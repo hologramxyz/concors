@@ -41,12 +41,25 @@ export function isUnread(room: TeamView["rooms"][number], seen: Seen, user: stri
   const at = seen[room.id];
   return !at || Date.parse(latest) > Date.parse(at);
 }
+function readStars(user: string | null): string[] {
+  if (!user) return [];
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem("concors:starred:" + user) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
 function draftStore(owner: string | null) {
   const entries = new Map<string, { text: string }>();
   const listeners = new Set<() => void>();
   return {
     owner,
     read: (key: string) => entries.get(key),
+    hasDraft(team: string, room: string) {
+      const prefix = JSON.stringify([team, room]).slice(0, -1) + ",";
+      return Array.from(entries.keys()).some((key) => key.startsWith(prefix));
+    },
     subscribe: (notify: () => void) => {
       listeners.add(notify);
       return () => {
@@ -76,19 +89,18 @@ export function useTeamState({
   user,
   open,
   openSettings,
-  allowCheckout,
 }: {
   user: string | null;
   open: () => void;
-  /** Settings → Team: the team, its people, bots and the person's credits. */
+  /** Settings → Team: the team, its people and bots. */
   openSettings: () => void;
-  /** The phone app spends credits bought on desktop. */
-  allowCheckout: boolean;
 }) {
   const drafts = useMemo(() => draftStore(user), [user]);
-  const home = useApiResource("team-home", () => api.teamHome(), { enabled: !!user });
+  const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
-  const team = home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0];
+  const team = user
+    ? (home.data?.teams.find((t) => t.id === selected) ?? home.data?.teams[0])
+    : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
   const [place, setPlace] = useState<Place>({ section: "tasks" });
@@ -96,6 +108,20 @@ export function useTeamState({
   const [read, setRead] = useState(() => ({ user, seen: readSeen(user) }));
   if (read.user !== user) setRead({ user, seen: readSeen(user) });
   const seen = read.seen;
+  const [stars, setStars] = useState(() => ({ user, ids: readStars(user) }));
+  if (stars.user !== user) setStars({ user, ids: readStars(user) });
+  function toggleStar(room: string) {
+    if (!user) return;
+    const ids = stars.ids.includes(room)
+      ? stars.ids.filter((id) => id !== room)
+      : [room, ...stars.ids];
+    setStars({ user, ids });
+    try {
+      localStorage.setItem("concors:starred:" + user, JSON.stringify(ids));
+    } catch {
+      /* Keep stars for this session if storage is unavailable. */
+    }
+  }
   const markSeen = useCallback(
     (room: string, at: string | null) => {
       if (!user || !at) return;
@@ -140,10 +166,11 @@ export function useTeamState({
     go,
     switchTeam,
     seen,
+    starred: stars.ids,
+    toggleStar,
     markSeen,
     drafts,
     openSettings,
-    allowCheckout,
   };
 }
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);

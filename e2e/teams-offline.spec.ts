@@ -1,7 +1,7 @@
 import { expect, signedIn, test } from "./signed-in";
 
 test.beforeEach(async ({ page }) => {
-  await signedIn(page, "Pilot member");
+  await signedIn(page, "Pilot member", undefined, { teamPilot: true });
   await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => socket.close());
   await page.route("**/api/v1/team/", (route) =>
     route.fulfill({
@@ -9,7 +9,9 @@ test.beforeEach(async ({ page }) => {
         teams: [],
         invitations: [],
         models: [],
-        checkoutAvailable: false,
+        held: 0,
+        spent: 0,
+        turnReserve: 250000,
         micros: 0,
         ledger: [],
       },

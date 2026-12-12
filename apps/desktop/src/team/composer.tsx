@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { QUICK_EMOJIS } from "./emojis";
+import { EmojiPicker } from "./emoji-picker";
 import { ModelLogo } from "./model-logo";
 import { shortModelName } from "./state";
 
@@ -101,6 +101,7 @@ export function TeamComposer({
   onDraft,
   pending,
   onSend,
+  onEditLast,
   placeholder,
 }: {
   mode?: "slack" | "agent";
@@ -115,12 +116,14 @@ export function TeamComposer({
   onDraft: (text: string) => void;
   pending: boolean;
   onSend: () => void;
+  onEditLast?: () => void;
   placeholder: string;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [showFormat, setShowFormat] = useState(mode === "slack" && !compact);
 
   const roomMembers = view.members.filter(
@@ -346,6 +349,24 @@ export function TeamComposer({
         onSelect={sync}
         onClick={sync}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "ArrowUp" && !draft && !e.shiftKey && onEditLast) {
+            e.preventDefault();
+            onEditLast();
+            return;
+          }
+          if (
+            (e.metaKey || e.ctrlKey) &&
+            !e.altKey &&
+            mode === "slack" &&
+            ["b", "i"].includes(e.key.toLowerCase())
+          ) {
+            e.preventDefault();
+            const bold = e.key.toLowerCase() === "b",
+              marker = bold ? "**" : "*";
+            wrapSelection(input.current, draft, onDraft, marker, marker, bold ? "bold" : "italic");
+            return;
+          }
           if (options.length) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
@@ -438,27 +459,16 @@ export function TeamComposer({
           >
             Aa
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={fmtBtn} aria-label="Insert emoji" title="Emoji">
-                <Smile className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56 p-2">
-              <div className="grid grid-cols-8 gap-1">
-                {QUICK_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => insertText(emoji)}
-                    className="flex size-6 items-center justify-center rounded text-base hover:bg-muted"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button
+            type="button"
+            className={fmtBtn}
+            aria-label="Insert emoji"
+            title="Emoji"
+            onClick={() => setPicking(true)}
+          >
+            <Smile className="size-4" />
+          </button>
+          {picking && <EmojiPicker select={insertText} close={() => setPicking(false)} />}
           <button
             type="button"
             className={fmtBtn}

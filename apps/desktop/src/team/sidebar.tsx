@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
@@ -13,6 +13,7 @@ const row =
 
 function Row({
   label,
+  roomId,
   icon,
   current,
   count,
@@ -20,12 +21,18 @@ function Row({
   onClick,
 }: {
   label: string;
+  roomId?: string | undefined;
   icon: React.ReactNode;
   current: boolean;
   count?: number;
   unread?: boolean;
   onClick: () => void;
 }) {
+  const { drafts, team, starred } = useTeam();
+  const draft = useSyncExternalStore(
+    drafts.subscribe,
+    () => !!roomId && !!team && drafts.hasDraft(team.id, roomId),
+  );
   return (
     <button
       type="button"
@@ -44,6 +51,14 @@ function Row({
     >
       <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {draft && !current && (
+        <span title="Unsent draft">
+          <Pencil size={12} />
+        </span>
+      )}
+      {roomId && starred.includes(roomId) && (
+        <Star className="size-3 fill-amber-400 text-amber-500" />
+      )}
       {unread ? (
         <span aria-hidden="true" title="Unread" className="flex size-4 items-center justify-center">
           <SidebarDot dot="done" />
@@ -72,7 +87,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
         label="Tasks"
         icon={<SquareKanban className="size-4" />}
         current={current}
-        count={view?.tasks.filter((t) => t.stage !== "done").length ?? 0}
+        count={view?.tasks.filter((t) => !t.archivedAt && t.stage !== "done").length ?? 0}
         onClick={() => go("tasks")}
       />
     ) : null;
@@ -92,7 +107,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
  * teammates. Something new is in bold with a dot. Someone invited to a team sees the invitation first.
  */
 export function TeamConversations({ active }: { active: boolean }) {
-  const { user, team, data, go, home, place, seen, openSettings } = useTeam();
+  const { user, team, data, go, home, place, seen, openSettings, starred } = useTeam();
   const [opening, setOpening] = useState<string | null>(null);
   const view = data.data;
   if (!user || !home.data) return null;
@@ -140,9 +155,24 @@ export function TeamConversations({ active }: { active: boolean }) {
       setOpening(null);
     }
   };
-  const bots = view?.bots.filter((b) => b.canDm) ?? [];
-  const channels = view?.rooms.filter((r) => r.kind === "channel") ?? [];
-  const directMessages = view?.rooms.filter((r) => r.kind === "dm" && r.bots.length === 0) ?? [];
+  const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
+  const bots =
+    view?.bots
+      .filter((b) => b.canDm)
+      .sort((a, b) => {
+        const dm = (id: string) =>
+          view.rooms.find((r) => r.kind === "dm" && r.bots.includes(id))?.id ?? "";
+        return rank(dm(a.id)) - rank(dm(b.id));
+      }) ?? [];
+  const channels =
+    view?.rooms
+      .filter((r) => r.kind === "channel")
+      .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)) ?? [];
+  const directMessages =
+    view?.rooms
+      .filter((r) => r.kind === "dm" && r.bots.length === 0)
+      .sort((a, b) => rank(a.id) - rank(b.id) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "")) ??
+    [];
   return (
     <>
       {invitations.length > 0 && (
@@ -168,6 +198,7 @@ export function TeamConversations({ active }: { active: boolean }) {
               return (
                 <Row
                   key={bot.id}
+                  roomId={room?.id}
                   label={bot.name}
                   icon={<BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
                   current={!!room && on(room.id)}
@@ -186,6 +217,7 @@ export function TeamConversations({ active }: { active: boolean }) {
             {channels.map((room) => (
               <Row
                 key={room.id}
+                roomId={room.id}
                 label={room.name}
                 icon={
                   room.visibility === "private" ? (
@@ -212,6 +244,7 @@ export function TeamConversations({ active }: { active: boolean }) {
               return (
                 <Row
                   key={room.id}
+                  roomId={room.id}
                   label={label}
                   icon={<PersonAvatar id={peerId} name={label} size={18} />}
                   current={on(room.id)}

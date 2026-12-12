@@ -183,12 +183,9 @@ function AppContent() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(() =>
     window.location.pathname === "/settings/billing" ? "billing" : "account",
   );
-  const settingsReturnView = useRef<Exclude<View, "settings">>("teams");
-  // Someone using this computer without an account has no team, so the default front page is
-  // their workspaces instead; they can still open Artifacts for this machine's previews.
-  const [teamsByDefault, setTeamsByDefault] = useState(() =>
-    [null, "supervisor"].includes(new URLSearchParams(window.location.search).get("view")),
-  );
+  const settingsReturnView = useRef<Exclude<View, "settings">>("projects");
+  // A direct Teams link also falls back to Workspaces without a pilot account.
+  const [teamsByDefault, setTeamsByDefault] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [startedEndpoint, setLocalEndpoint] = useState<{
     readonly user: string;
@@ -235,17 +232,19 @@ function AppContent() {
         : "";
   // Nothing is charged to this organization, so there is no billing to show.
   const billingStatus = useBillingStatus(organizationId ?? "", !!organizationId).data;
-  const hiddenSettings = useMemo(
-    () =>
-      new Set<SettingsPage>(
-        guest
-          ? ["billing", "ssh-keys", "team"]
-          : billingStatus?.waived || billingStatus?.configured === false
-            ? ["billing"]
-            : [],
-      ),
-    [guest, billingStatus?.waived, billingStatus?.configured],
-  );
+  const pilotUser =
+    auth.state.status === "signed-in" && auth.state.user.teamPilot ? auth.state.user.id : null;
+  const hiddenSettings = useMemo(() => {
+    const hidden = new Set<SettingsPage>();
+    if (guest || billingStatus?.waived || billingStatus?.configured === false)
+      hidden.add("billing");
+    if (guest) hidden.add("ssh-keys");
+    if (!pilotUser) {
+      hidden.add("team");
+      hidden.add("usage");
+    }
+    return hidden;
+  }, [guest, pilotUser, billingStatus?.waived, billingStatus?.configured]);
   // The bundled runtime partitions its data by account, with a partition of its own for a guest.
   const runtimeUser =
     auth.state.status === "signed-in" ? auth.state.user.id : guest ? GUEST_PROFILE_USER : "";
@@ -523,9 +522,9 @@ function AppContent() {
   };
 
   const signedIn = auth.state.status === "signed-in";
-  if (guest && view === "teams" && teamsByDefault) {
+  if ((guest || signedIn) && !pilotUser && teamsByDefault) {
     setTeamsByDefault(false);
-    setActiveView("projects");
+    if (view === "teams") setActiveView("projects");
   }
   // Schedules and Webhooks are Settings pages, drawn full width beside the settings list.
   const mainView =
@@ -622,7 +621,7 @@ function AppContent() {
         {starting ? (
           <StartupScreen
             {...(usable ? { onOpenSettings: connectionSettings } : {})}
-            {...(signedIn && needsWorkspace ? { onOpenTeams: () => setView("teams") } : {})}
+            {...(pilotUser && needsWorkspace ? { onOpenTeams: () => setView("teams") } : {})}
           />
         ) : auth.state.status !== "signed-in" ? (
           <AuthScreen
@@ -718,7 +717,7 @@ function AppContent() {
     >
       <TerminalConnectionContext value={connection.transport}>
         <TeamProvider
-          user={auth.state.status === "signed-in" ? auth.state.user.id : null}
+          user={pilotUser}
           onOpen={() => setView("teams")}
           onOpenSettings={() => openSettings("team")}
         >

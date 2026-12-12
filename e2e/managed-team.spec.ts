@@ -16,7 +16,11 @@ interface Fixture {
   users: [Person, Person];
 }
 async function connect(page: Page, fixture: Fixture, person: Person) {
-  await signedIn(page, person.name, undefined, { userId: person.id, email: person.email });
+  await signedIn(page, person.name, undefined, {
+    teamPilot: true,
+    userId: person.id,
+    email: person.email,
+  });
   await page.route("**/api/v1/team/**", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const uri = new URL(route.request().url());
@@ -49,7 +53,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(150000);
+  test.setTimeout(180000);
+  page.setDefaultTimeout(15000);
   const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
     path = join(dir, "sessions.json");
   const child = spawn(
@@ -99,6 +104,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(invite).toContainText(pattern);
     const code = pattern.exec(await invite.innerText())?.[0] ?? "";
     const other = await peer.newPage();
+    other.setDefaultTimeout(15000);
     // The two clients each have their own local daemon and independent provider settings.
     await other.addInitScript(() => {
       const Native = window.WebSocket;
@@ -175,6 +181,31 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await firstMsg.hover();
     await firstMsg.getByRole("button", { name: "React with 👍" }).click();
     await expect(firstMsg.locator("[data-team-reactions]")).toContainText("👍");
+    const peerFirst = other.locator("[data-team-message]").first();
+    await expect(peerFirst.locator("[data-team-reactions]")).toContainText("👍", {
+      timeout: 10000,
+    });
+    await peerFirst.locator("[data-team-reactions] button").click();
+    await expect(firstMsg.locator("[data-team-reactions]")).toContainText("2", { timeout: 10000 });
+    await firstMsg.hover();
+    await firstMsg.getByRole("button", { name: "Save for later" }).click();
+    await button(page, "Star conversation").click();
+    await expect(button(page, "Unstar conversation")).toBeVisible();
+    await button(page, "Saved").click();
+    await expect(page.locator("[data-team-search]")).toContainText("start a QA session");
+    await button(other, "Saved").click();
+    await expect(other.locator("[data-team-search]")).not.toContainText("start a QA session");
+    await button(other, "Messages").click();
+    await button(page, "Messages").click();
+    await firstMsg.hover();
+    await firstMsg.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Pin message" }).click();
+    await button(other, "Pins").click();
+    await expect(other.locator("[data-team-search]")).toContainText("start a QA session", {
+      timeout: 10000,
+    });
+    await button(other, "Messages").click();
+    await firstMsg.hover();
     await firstMsg.getByRole("button", { name: "Reply in thread" }).click();
     const threadPanel = page.locator("[data-team-thread-panel]");
     await expect(threadPanel).toBeVisible();
@@ -195,7 +226,11 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await firstMsg.locator("[data-team-thread-summary]").click();
     await expect(reply).toHaveValue("Unsent release question");
     await button(page, "Close thread").click();
-    await page.screenshot({ path: testInfo.outputPath("team-channel.png") });
+    await firstMsg.hover();
+    await page.screenshot({
+      path: testInfo.outputPath("team-channel.png"),
+      animations: "disabled",
+    });
     // Channel settings (topic) and in-chat search.
     await page.getByRole("button", { name: "Channel settings", exact: true }).click();
     const settingsDialog = page.locator("[data-team-channel-settings]");
@@ -247,10 +282,28 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(other, "Edit task").click();
     await other.getByLabel("Task title").fill("Verify first login");
     await other.getByLabel("Assignee").selectOption({ label: owner.name });
+    await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption("high");
+    await other.getByLabel("Due date", { exact: true }).fill("2027-01-08");
+    await other.getByLabel("Labels", { exact: true }).fill("Design, QA");
+    await other.getByLabel("Estimate", { exact: true }).fill("3");
     await button(other, "Save changes").click();
     await expect(other.getByRole("complementary", { name: "Task" })).toContainText(
       "Verify first login",
     );
+    const panel = other.getByRole("complementary", { name: "Task" });
+    await panel
+      .getByLabel("Add a comment")
+      .fill("The new onboarding flow is ready for a second look.");
+    await button(other, "Post comment").click();
+    await expect(panel.getByLabel("Add a comment")).toHaveValue("");
+    await expect(panel).toContainText("second look");
+    await button(other, "Add subtask").click();
+    await other.getByLabel("Task title").fill("Check mobile sign-in");
+    await button(other, "Create task").click();
+    await expect(panel).toContainText("Check mobile sign-in");
+    await panel.getByRole("button", { name: /Verify first login/ }).click();
+    await expect(panel).toContainText("second look");
+    await other.screenshot({ path: testInfo.outputPath("task-detail.png") });
     await button(other, "Close task").click();
     await button(page, "Tasks").click();
     await expect(page.getByText("Verify first login", { exact: true })).toBeVisible({
@@ -264,6 +317,20 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       "Verify first login",
       { timeout: 15000 },
     );
+    await button(page, "My tasks").click();
+    await expect(handoff).toBeVisible();
+    await expect(page.getByText("Release checklist", { exact: true })).toHaveCount(0);
+    await button(page, "My tasks").click();
+    await other.getByLabel("Search tasks").fill("QA");
+    await expect(other.getByText("Verify first login", { exact: true })).toBeVisible();
+    await other.getByLabel("Search tasks").fill("");
+    await button(other, "Display").click();
+    await other.getByRole("menuitem", { name: "Assignee", exact: true }).click();
+    await expect(other.getByRole("region", { name: owner.name })).toContainText(
+      "Verify first login",
+    );
+    await button(other, "Display").click();
+    await other.getByRole("menuitem", { name: "Status", exact: true }).click();
     await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
@@ -295,17 +362,87 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByLabel("Message", { exact: true }).fill("Yes, it works here.");
     await button(other, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Yes, it works here.");
-    await other.screenshot({ path: testInfo.outputPath("team-dm.png") });
+    const dm = other.getByRole("log").locator("[data-team-message]").last();
+    await dm.hover();
+    await dm.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "Edit message" }).click();
+    await other.getByLabel("Edit message text").fill("Yes, it works here. Ready to ship!");
+    await button(other, "Save edit").click();
+    await expect(page.getByRole("log")).toContainText("Ready to ship!", { timeout: 10000 });
+    await dm.hover();
+    await dm.getByRole("button", { name: "Add reaction" }).click();
+    await other.getByLabel("Search emoji").fill("rocket");
+    await button(other, "🚀").click();
+    await expect(page.locator("[data-team-reactions]")).toContainText("🚀", { timeout: 10000 });
+    await dm.hover();
+    await dm.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "Create task" }).click();
+    await expect(other.getByRole("dialog")).toContainText("Visible to everyone");
+    await other.getByLabel("Task title").fill("Publish release notes");
+    const description = other
+      .getByRole("dialog")
+      .getByRole("textbox", { name: "Description", exact: true });
+    await expect(description).toHaveValue("Yes, it works here. Ready to ship!");
+    await description.fill("Share the approved release notes with the team.");
+    await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption("urgent");
+    await other.getByLabel("Labels", { exact: true }).fill("Launch");
+    await button(other, "Create task").click();
+    await expect(panel).toContainText("Publish release notes");
+    await button(other, "Close task").click();
+    for (const [title, status, priority, labels] of [
+      ["Refresh project templates", "backlog", "low", "Design"],
+      ["Polish the invite flow", "working", "high", "Product"],
+      ["Test channel notifications", "working", "medium", "QA, Mobile"],
+      ["Update the changelog", "review", "medium", "Launch"],
+    ] as const) {
+      await button(other, "New task").click();
+      await other.getByLabel("Task title").fill(title);
+      await other.getByRole("combobox", { name: "Status", exact: true }).selectOption(status);
+      await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption(priority);
+      await other.getByLabel("Labels", { exact: true }).fill(labels);
+      await other.getByLabel("Assignee").selectOption({ label: caller.name });
+      await button(other, "Create task").click();
+      await expect(panel).toContainText(title);
+      await button(other, "Close task").click();
+    }
+    await other.mouse.move(1, 1);
+    await other.screenshot({
+      path: testInfo.outputPath("launch-board.png"),
+      animations: "disabled",
+    });
+    await button(other, owner.name).click();
+    await expect(dm).toContainText("Ready to ship!");
+    await dm.hover();
+    await other.screenshot({ path: testInfo.outputPath("team-dm.png"), animations: "disabled" });
+    await dm.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "Delete message" }).click();
+    await other.getByRole("dialog").getByRole("button", { name: "Delete message" }).click();
+    await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
+    await expect(page.getByRole("log")).not.toContainText("Ready to ship!");
     await button(other, "chief").click();
     await button(other, "What’s in review?").click();
     await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
     await other.getByPlaceholder("Message @chief").fill("What is ready for review?");
     await button(other, "Send message").click();
     await expect(other.getByRole("log")).toContainText("Moved the checklist to review");
+    const botReply = other.getByRole("log").locator("[data-team-message]").last();
+    await botReply.hover();
+    await botReply.getByRole("button", { name: "React with 👍" }).click();
+    await expect(botReply.locator("[data-team-reactions]")).toContainText("👍");
+    await botReply.getByRole("button", { name: "Reply in thread" }).click();
+    await expect(other.getByLabel("Thread reply", { exact: true })).toBeVisible();
+    await button(other, "Close thread").click();
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
     await other.getByRole("button", { name: "Account: " + caller.name }).click();
     await other.getByRole("menuitem", { name: "Invite people" }).click();
-    await expect(other.getByRole("region", { name: "Bot credits" })).toContainText("$9.97 left");
+    await button(other, "Usage").click();
+    const credits = other.getByRole("region", { name: "Bot credits" });
+    await expect(credits).toContainText("$9.967");
+    await expect(credits).toContainText("$0.033");
+    await expect(
+      other.getByRole("region", { name: "Recent activity" }).getByRole("listitem"),
+    ).toHaveCount(3);
+    await other.screenshot({ path: testInfo.outputPath("usage.png") });
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });
