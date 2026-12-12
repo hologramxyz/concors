@@ -12,6 +12,7 @@ import {
   type AgentEvent,
   type SupervisorBrief,
   type SupervisorControl,
+  type SupervisorDiscovery,
   type SupervisorDelivery,
   type SupervisorRequest,
   type SupervisorResult,
@@ -390,13 +391,7 @@ export class SupervisorManager {
     return work;
   }
 
-  private async execute(
-    source: AgentInfo,
-    request: SupervisorControl,
-    receipt: Receipt,
-    key?: string,
-  ): Promise<unknown> {
-    const op = request.operation;
+  private async discover(op: SupervisorDiscovery) {
     const snapshot = this.store.snapshot();
     if (op.kind === "workspaces")
       return {
@@ -410,38 +405,101 @@ export class SupervisorManager {
       if (!project) throw new Error("Open this workspace before inspecting its layout.");
       return { epoch: snapshot.epoch, project };
     }
-    if (op.kind === "sessions") {
-      const query = op.query?.trim().toLowerCase() ?? "";
-      const matches = query ? await this.store.searchAgentText(query) : null;
-      const rows = this.store
-        .agents()
-        .filter((a) => !a.supervisor && (!op.projectId || a.projectId === op.projectId))
-        .filter(
-          (a) =>
-            !query ||
-            [a.name, a.paneName, a.tabName].some((n) => n?.toLowerCase().includes(query)) ||
-            matches?.has(a.id),
-        )
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const query = op.query?.trim().toLowerCase() ?? "";
+    const matches = query ? await this.store.searchAgentText(query) : null;
+    const rows = this.store
+      .agents()
+      .filter((a) => !a.supervisor && (!op.projectId || a.projectId === op.projectId))
+      .filter(
+        (a) =>
+          !query ||
+          [a.name, a.paneName, a.tabName].some((n) => n?.toLowerCase().includes(query)) ||
+          matches?.has(a.id),
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return {
+      sessions: rows.slice(op.offset, op.offset + 40).map((a) => ({
+        id: a.id,
+        projectId: a.projectId,
+        name: a.paneName ?? a.tabName ?? a.name,
+        provider: a.provider,
+        directory: a.directory,
+        status: a.status,
+        pending: a.pending.length,
+        pendingRequests: sessionReport(this.store, a, false).pending,
+        permissions: permissionMode(a),
+        ...thinkingSettings(a),
+        queued: a.queue?.length ?? 0,
+        updatedAt: a.updatedAt,
+        historyRevision: a.historyRevision ?? 0,
+      })),
+      nextOffset: op.offset + 40 < rows.length ? op.offset + 40 : null,
+    };
+  }
+
+  /** A team bot can find targets without borrowing a local Supervisor session or its permissions.
+   * Keep paths, approval text and chat contents out of the managed model's directory. */
+  async teamDiscovery(request: SupervisorRequest): Promise<SupervisorResult> {
+    const base = { type: "supervisor.result" as const, requestId: request.requestId };
+    try {
+      if (request.operation.kind !== "team-discovery")
+        throw new Error("Expected a discovery request");
+      const result = await this.discover(request.operation.operation);
+      const data = result.workspaces
+        ? { workspaces: result.workspaces.map(({ id, name }) => ({ id, name })) }
+        : result.sessions
+          ? {
+              sessions: result.sessions.map(({ id, name, projectId, status, provider }) => ({
+                id,
+                name,
+                projectId,
+                status,
+                provider,
+              })),
+              nextOffset: result.nextOffset,
+            }
+          : {
+              tabs: result.project.tabs.map(({ id, name, nodes }) => ({
+                id,
+                name,
+                panes: nodes.flatMap((n) =>
+                  n.kind === "pane" ? [{ id: n.id, name: n.name, sessionId: n.sessionId }] : [],
+                ),
+              })),
+            };
+      // A row with a long session title can push a page past the action result limit.
+      let discovery = JSON.stringify(data);
+      if (data.sessions && request.operation.operation.kind === "sessions") {
+        while (discovery.length > 8000 && data.sessions.length > 1) {
+          data.sessions.pop();
+          data.nextOffset = request.operation.operation.offset + data.sessions.length;
+          discovery = JSON.stringify(data);
+        }
+      }
+      if (discovery.length > 8000)
+        throw new Error("Too many results. Narrow the session search or workspace.");
+      return { ...base, outcome: { status: "ok", deliveries: [], discovery } };
+    } catch (error) {
       return {
-        sessions: rows.slice(op.offset, op.offset + 40).map((a) => ({
-          id: a.id,
-          projectId: a.projectId,
-          name: a.paneName ?? a.tabName ?? a.name,
-          provider: a.provider,
-          directory: a.directory,
-          status: a.status,
-          pending: a.pending.length,
-          pendingRequests: sessionReport(this.store, a, false).pending,
-          permissions: permissionMode(a),
-          ...thinkingSettings(a),
-          queued: a.queue?.length ?? 0,
-          updatedAt: a.updatedAt,
-          historyRevision: a.historyRevision ?? 0,
-        })),
-        nextOffset: op.offset + 40 < rows.length ? op.offset + 40 : null,
+        ...base,
+        outcome: {
+          status: "error",
+          message: error instanceof Error ? error.message : "Workspace discovery failed",
+        },
       };
     }
+  }
+
+  private async execute(
+    source: AgentInfo,
+    request: SupervisorControl,
+    receipt: Receipt,
+    key?: string,
+  ): Promise<unknown> {
+    const op = request.operation;
+    const snapshot = this.store.snapshot();
+    if (op.kind === "workspaces" || op.kind === "layout" || op.kind === "sessions")
+      return this.discover(op);
     if (op.kind === "read") {
       const target = this.target(op.sessionId);
       const history = this.store.agentConversation(target.id, op.before);

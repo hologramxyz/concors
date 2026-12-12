@@ -530,8 +530,9 @@ export function registerProtocolEndpoint(
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
           if (supervisor && supervisorClients.has(socket)) {
-            // An explanation can take a model call; everything else answers at once.
-            if (message.operation.kind === "explain")
+            if (message.operation.kind === "team-discovery")
+              void supervisor.teamDiscovery(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "explain")
               void supervisor.explain(message).then((result) => send(socket, result));
             else send(socket, supervisor.request(message));
           } else
