@@ -146,6 +146,7 @@ export async function signedIn(
   options: {
     freshSetup?: boolean;
     userId?: string;
+    teamPilot?: boolean;
     email?: string;
   } = {},
 ): Promise<void> {
@@ -199,6 +200,7 @@ export async function signedIn(
               name,
               email: options.email ?? "e2e@example.com",
               emailVerified: true,
+              teamPilot: options.teamPilot ?? false,
               image: null,
               createdAt: "2026-09-07T00:00:00.000Z",
               updatedAt: "2026-09-07T00:00:00.000Z",
