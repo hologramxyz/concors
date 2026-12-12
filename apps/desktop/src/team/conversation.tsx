@@ -994,13 +994,22 @@ export function TeamConversation({
             <div className="w-full px-3 py-4 sm:px-6 sm:py-5">
               {bot && (
                 <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
-                {bot.owner === user ? (
-                  <button
-                    type="button"
-                    aria-label={`Customize @${bot.name} character`}
-                    onClick={() => setCustomizingBot(true)}
-                    className="rounded-2xl p-1 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
-                  >
+                  {bot.owner === user ? (
+                    <button
+                      type="button"
+                      aria-label={`Customize @${bot.name} character`}
+                      onClick={() => setCustomizingBot(true)}
+                      className="rounded-2xl p-1 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <BotAvatar
+                        name={bot.name}
+                        appearance={bot.appearance}
+                        size={64}
+                        animate
+                        working={mainWorking.length > 0}
+                      />
+                    </button>
+                  ) : (
                     <BotAvatar
                       name={bot.name}
                       appearance={bot.appearance}
@@ -1008,16 +1017,7 @@ export function TeamConversation({
                       animate
                       working={mainWorking.length > 0}
                     />
-                  </button>
-                ) : (
-                  <BotAvatar
-                    name={bot.name}
-                    appearance={bot.appearance}
-                    size={64}
-                    animate
-                    working={mainWorking.length > 0}
-                  />
-                )}
+                  )}
                   <div className="text-lg font-semibold">@{bot.name}</div>
                   <p className="max-w-md text-ui text-muted-foreground">{bot.instructions}</p>
                   {thread.data && !topMessages.length && !draft && (
@@ -1087,7 +1087,14 @@ export function TeamConversation({
               })}
               {mainWorking.map((t) => {
                 const b = view.bots.find((x) => x.id === t.botId);
-                return <WorkingRow key={t.id} name={b?.name ?? "bot"} appearance={b?.appearance} size={bot ? 28 : 30} />;
+                return (
+                  <WorkingRow
+                    key={t.id}
+                    name={b?.name ?? "bot"}
+                    appearance={b?.appearance}
+                    size={bot ? 28 : 30}
+                  />
+                );
               })}
               <div ref={end} />
             </div>
