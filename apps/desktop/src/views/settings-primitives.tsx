@@ -67,7 +67,7 @@ export function SettingsSectionHeader({
         )}
       >
         <div className="min-w-0">
-          <h2 className={titleHidden ? "sr-only" : "text-[15px] font-semibold"}>{title}</h2>
+          <h2 className={titleHidden ? "sr-only" : "ds-page-title"}>{title}</h2>
           {description && (
             <p
               className={cn(
