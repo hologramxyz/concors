@@ -12,6 +12,7 @@ import {
   Webhook,
 } from "lucide-react";
 import type { TeamAutomation, TeamAutomationCommand } from "@concors/api-client";
+import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -43,16 +44,17 @@ const dateLabel = (date: string) =>
     minute: "2-digit",
   });
 
-function scheduleLabel(trigger: Trigger) {
-  if (trigger.kind === "webhook") return "Incoming webhook";
-  if (trigger.kind === "interval") return intervalLabel(trigger.minutes);
+/** When an automation runs, and for a daily one the timezone it keeps, shown apart by space. */
+function scheduleLabel(trigger: Trigger): [string, string?] {
+  if (trigger.kind === "webhook") return ["Incoming webhook"];
+  if (trigger.kind === "interval") return [intervalLabel(trigger.minutes)];
   const label =
     trigger.days.join() === "1,2,3,4,5"
       ? "Weekdays"
       : trigger.days.length === 7
         ? "Every day"
         : trigger.days.map((d) => days[d - 1]).join(", ");
-  return label + " at " + trigger.time + " · " + trigger.timezone;
+  return [label + " at " + trigger.time, trigger.timezone];
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -158,7 +160,7 @@ function AutomationForm({
               key={key}
               type="button"
               variant="ghost"
-              className="px-1 aria-pressed:bg-background aria-pressed:shadow-sm"
+              className="px-1 aria-pressed:bg-fill-active"
               aria-pressed={kind === key}
               onClick={() => setKind(key)}
             >
@@ -371,22 +373,35 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                     <Icon className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>
                     {!item.enabled && (
-                      <span className="rounded bg-muted px-2 py-0.5 text-xs">Paused</span>
+                      <span className="rounded-ds-sm bg-fill-control px-ds-2 py-0.5 text-xs">
+                        Paused
+                      </span>
                     )}
                   </div>
-                  <p className="line-clamp-2 break-words text-muted-foreground">{item.prompt}</p>
-                  <div className="grid gap-1 text-xs">
-                    <span>{scheduleLabel(item.trigger)}</span>
-                    {item.nextAt && <span>Next run · {dateLabel(item.nextAt)}</span>}
+                  <p className="line-clamp-2 break-words text-fg-secondary">{item.prompt}</p>
+                  <div className="grid gap-ds-1 text-xs">
+                    <span className="flex flex-wrap gap-x-ds-2">
+                      {scheduleLabel(item.trigger).map((part) => (
+                        <span key={part}>{part}</span>
+                      ))}
+                    </span>
+                    {item.nextAt && (
+                      <span className="flex flex-wrap gap-x-ds-2">
+                        <span>Next run</span>
+                        <span>{dateLabel(item.nextAt)}</span>
+                      </span>
+                    )}
                     {item.lastAt && (
                       <span
-                        className={
+                        className={cn(
+                          "flex flex-wrap gap-x-ds-2",
                           item.lastError || item.status === "failed"
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                        }
+                            ? "text-status-danger"
+                            : "text-fg-secondary",
+                        )}
                       >
-                        {status} · {dateLabel(item.lastAt)}
+                        <span>{status}</span>
+                        <span>{dateLabel(item.lastAt)}</span>
                       </span>
                     )}
                   </div>

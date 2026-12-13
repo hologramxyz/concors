@@ -59,7 +59,7 @@ const PENDING_OPACITY = 0.5;
 const GLYPH = "text-foreground";
 const GLYPH_GRID = "grid grid-cols-6 gap-1.5 max-[380px]:grid-cols-4";
 const TILE =
-  "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
+  "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-focus has-disabled:cursor-default has-disabled:opacity-50";
 
 const REST_EYE = {
   open: 1,
@@ -463,7 +463,7 @@ export function TeamBotCustomizeDialog({
               <span
                 aria-hidden="true"
                 data-swatch=""
-                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus"
                 style={{ background: paletteColor(palette.id) }}
               />
             </ChoiceOption>
