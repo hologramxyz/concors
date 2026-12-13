@@ -52,5 +52,11 @@
       "title": "The chat keeps your place",
       "body": "Scrolling a working chat no longer jumps back to the top when its history reloads or loads more."
     }
+  ],
+  "0.20.17": [
+    {
+      "title": "Bigger files open",
+      "body": "Text files up to 4 MB now open in the editor, and larger web pages open straight in your browser."
+    }
   ]
 }
