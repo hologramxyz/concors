@@ -81,7 +81,7 @@ export function PullRequestView({
         <div className="my-16 flex flex-col items-center gap-3 text-center text-ui">
           {error ? (
             <>
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-status-danger">
                 {error}
               </p>
               <Button variant="outline" disabled={loading} onClick={reload}>
@@ -121,8 +121,8 @@ export function PullRequestView({
               </span>
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
-              <span className="text-emerald-600 dark:text-emerald-500">+{detail.additions}</span>{" "}
-              <span className="text-destructive">−{detail.deletions}</span>, {detail.changedFiles}{" "}
+              <span className="text-status-success">+{detail.additions}</span>{" "}
+              <span className="text-status-danger">−{detail.deletions}</span>, {detail.changedFiles}{" "}
               file{detail.changedFiles === 1 ? "" : "s"}, updated {ageLabel(detail.updatedAt)}
             </p>
             {detail.labels.length > 0 && (
@@ -170,13 +170,13 @@ export function PullRequestView({
             </p>
           )}
           {actionError && (
-            <p role="alert" className="mt-4 text-ui text-destructive">
+            <p role="alert" className="mt-4 text-ui text-status-danger">
               {actionError}
             </p>
           )}
           {detail.state === "open" && <MergeStatus detail={detail} />}
-          <section aria-label="Description" className="mt-6 rounded-lg border bg-background">
-            <h3 className="border-b px-4 py-2.5 text-ui font-medium">
+          <section aria-label="Description" className="mt-ds-6 rounded-ds-lg bg-surface-raised">
+            <h3 className="px-ds-4 pt-ds-3 text-ui font-medium">
               {detail.author ?? "Someone"} opened this {ageLabel(detail.createdAt)}
             </h3>
             <div className="px-4 py-3 text-ui">
@@ -263,7 +263,7 @@ export function PullRequestView({
 
 function Branch({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+    <code className="rounded-ds-sm bg-fill-control px-ds-1 py-0.5 font-mono text-xs text-fg-primary">
       {children}
     </code>
   );
@@ -272,17 +272,17 @@ function Branch({ children }: { children: ReactNode }) {
 function StateBadge({ detail }: { detail: PullRequestDetail }) {
   const [label, Icon, tone] =
     detail.state === "merged"
-      ? (["Merged", GitMerge, "bg-violet-600 text-white"] as const)
+      ? (["Merged", GitMerge, "bg-status-success-bg text-status-success"] as const)
       : detail.state === "closed"
-        ? (["Closed", GitPullRequestClosed, "bg-destructive text-white"] as const)
+        ? (["Closed", GitPullRequestClosed, "bg-status-danger-bg text-status-danger"] as const)
         : detail.draft
-          ? (["Draft", GitPullRequestDraft, "bg-muted-foreground/80 text-background"] as const)
-          : (["Open", GitPullRequest, "bg-emerald-600 text-white"] as const);
+          ? (["Draft", GitPullRequestDraft, "bg-fill-control text-fg-secondary"] as const)
+          : (["Open", GitPullRequest, "bg-status-info-bg text-status-info"] as const);
   return (
     <span
       data-pull-request-state={detail.state}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-ds-1 rounded-ds-pill px-ds-2 py-0.5 text-xs font-medium",
         tone,
       )}
     >
@@ -293,9 +293,9 @@ function StateBadge({ detail }: { detail: PullRequestDetail }) {
 }
 
 const checkIcon = {
-  passing: [CircleCheck, "text-emerald-600 dark:text-emerald-500"],
-  failing: [CircleX, "text-destructive"],
-  pending: [CircleDot, "text-amber-500"],
+  passing: [CircleCheck, "text-status-success"],
+  failing: [CircleX, "text-status-danger"],
+  pending: [CircleDot, "text-status-warning"],
   skipped: [CircleDot, "text-muted-foreground"],
 } as const;
 
@@ -315,17 +315,17 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
   return (
     <section
       aria-label="Merge status"
-      className="mt-6 overflow-hidden rounded-lg border bg-background text-ui"
+      className="mt-ds-6 overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
     >
       <div className="flex items-start gap-3 px-4 py-3">
         <Icon
           aria-hidden="true"
           className={cn(
             "mt-0.5 size-4 shrink-0",
-            readiness.tone === "ready" && "text-emerald-600 dark:text-emerald-500",
-            readiness.tone === "pending" && "animate-spin text-muted-foreground",
-            readiness.tone === "warning" && "text-amber-500",
-            readiness.tone === "blocked" && "text-destructive",
+            readiness.tone === "ready" && "text-status-success",
+            readiness.tone === "pending" && "animate-spin text-fg-secondary",
+            readiness.tone === "warning" && "text-status-warning",
+            readiness.tone === "blocked" && "text-status-danger",
           )}
         />
         <div className="min-w-0">
@@ -342,7 +342,7 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
             type="button"
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
-            className="flex w-full items-center gap-2 border-t px-4 py-2 text-left text-muted-foreground hover:bg-muted/70"
+            className="flex min-h-[36px] w-full items-center gap-ds-2 px-ds-4 text-left text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
             <span className="flex-1">
               {detail.checkCount} check{detail.checkCount === 1 ? "" : "s"}
@@ -352,7 +352,7 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
             <span className="text-xs">{expanded ? "Hide" : "Show"}</span>
           </button>
           {expanded && (
-            <ul className="divide-y border-t">
+            <ul className="pb-ds-2">
               {detail.checks.map((check, index) => (
                 <CheckRow key={`${check.name}-${index}`} check={check} />
               ))}
@@ -378,8 +378,8 @@ function CheckRow({ check }: { check: PullRequestCheck }) {
 }
 
 const reviewTone = {
-  approved: ["approved", "text-emerald-600 dark:text-emerald-500"],
-  "changes-requested": ["requested changes", "text-destructive"],
+  approved: ["approved", "text-status-success"],
+  "changes-requested": ["requested changes", "text-status-danger"],
   commented: ["reviewed", "text-muted-foreground"],
   dismissed: ["review was dismissed", "text-muted-foreground"],
 } as const;
@@ -387,14 +387,14 @@ const reviewTone = {
 function TimelineEntry({ entry }: { entry: PullRequestTimelineEntry }) {
   const review = entry.review ? reviewTone[entry.review] : null;
   return (
-    <li className="rounded-lg border bg-background text-ui">
-      <p className="flex flex-wrap items-center gap-x-1.5 border-b bg-muted/50 px-4 py-2 text-muted-foreground">
-        <span className="font-medium text-foreground">{entry.author ?? "Someone"}</span>
+    <li className="rounded-ds-lg bg-surface-raised text-ui">
+      <p className="flex flex-wrap items-center gap-x-ds-2 px-ds-4 py-ds-3 text-fg-secondary">
+        <span className="font-medium text-fg-primary">{entry.author ?? "Someone"}</span>
         {review ? <span className={review[1]}>{review[0]}</span> : <span>commented</span>}
         <span>{shortAge(entry.createdAt)}</span>
       </p>
       {entry.body && (
-        <div className="px-4 py-3">
+        <div className="px-ds-4 pb-ds-3">
           <AgentMarkdown>{entry.body}</AgentMarkdown>
           {entry.truncated && <Truncated />}
         </div>

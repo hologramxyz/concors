@@ -70,15 +70,15 @@ const states = [
     state: "open",
     label: "Open",
     Icon: GitPullRequest,
-    tone: "text-emerald-600 dark:text-emerald-500",
+    tone: "text-status-info",
   },
   {
     state: "merged",
     label: "Merged",
     Icon: GitMerge,
-    tone: "text-violet-600 dark:text-violet-400",
+    tone: "text-status-success",
   },
-  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-destructive" },
+  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-status-danger" },
 ] as const;
 
 /**
@@ -165,7 +165,7 @@ export function PullRequestsPage({
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
         <div className="flex h-full min-h-0 flex-col">
           <TeamHeader
-            icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+            icon={<GitPullRequest className="size-4 text-fg-secondary" />}
             title="Pull requests"
           />
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
@@ -204,7 +204,7 @@ export function PullRequestsPage({
     <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
       <div className="flex h-full min-h-0 flex-col">
         <TeamHeader
-          icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+          icon={<GitPullRequest className="size-4 text-fg-secondary" />}
           title="Pull requests"
         >
           {listed && !noRepositories && (
@@ -224,7 +224,7 @@ export function PullRequestsPage({
                 <div
                   role="tablist"
                   aria-label="Pull request state"
-                  className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
+                  className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
                 >
                   {states.map(({ state: option, label, Icon, tone }) => {
                     const count =
@@ -246,13 +246,16 @@ export function PullRequestsPage({
                           onNavigate({ ...view, state: option, pullRequest: null });
                         }}
                         className={cn(
-                          "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
+                          "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                           view.state === option
-                            ? "bg-background text-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground",
+                            ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
+                            : "text-fg-secondary hover:text-fg-primary",
                         )}
                       >
-                        <Icon className={cn("size-3.5", tone)} aria-hidden="true" />
+                        <Icon
+                          className={cn("size-3.5", view.state !== option && tone)}
+                          aria-hidden="true"
+                        />
                         {label}
                         {count !== null && (
                           <span className="text-xs tabular-nums opacity-70">{count}</span>
@@ -304,7 +307,7 @@ export function PullRequestsPage({
                     aria-label={`Show every repository in ${filtered.name}`}
                     onClick={() => filter(filtered.id)}
                     className={cn(
-                      "mobile-hit-area flex shrink-0 items-center gap-1.5 border border-foreground/20 bg-muted px-2.5 text-ui",
+                      "mobile-hit-area flex shrink-0 items-center gap-ds-2 bg-fill-active px-ds-3 text-ui text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus",
                       CHIP_SIZE,
                     )}
                   >
@@ -314,12 +317,12 @@ export function PullRequestsPage({
                         item.listing.repositories.map((entry) => entry.name),
                       ),
                     )}
-                    <X className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    <X className="size-3.5 text-fg-secondary" aria-hidden="true" />
                   </button>
                 )}
                 {showMine && (
                   <span className={showStates ? "hidden sm:contents" : "contents"}>
-                    <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+                    <span className="mx-ds-1 h-4 w-px shrink-0" aria-hidden="true" />
                     <MineFilter mine={mine} onChange={setMine}>
                       Opened by you
                     </MineFilter>
@@ -349,7 +352,7 @@ export function PullRequestsPage({
             ) : state.status === "signed-out" ? (
               <Empty title="Sign in to GitHub on this machine">
                 {state.message}
-                <code className="mt-3 block rounded-md bg-muted px-3 py-2 font-mono text-xs text-foreground select-all">
+                <code className="mt-ds-3 block rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2 font-mono text-xs text-fg-primary select-all">
                   gh auth login
                 </code>
               </Empty>
@@ -405,7 +408,7 @@ export function PullRequestsPage({
                             name={project.name}
                           />
                           <span className="min-w-0 truncate">{project.name}</span>
-                          <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                          <span className="text-xs font-normal text-fg-secondary tabular-nums">
                             {workspaceOpenCount(listing)}
                           </span>
                         </h3>
@@ -503,19 +506,19 @@ function Repository({
   return (
     <article
       aria-label={repository.name}
-      className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+      className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
     >
       <header
         className={cn(
-          "flex items-center gap-2 bg-muted/50 px-4 py-2.5",
-          (repository.error || pullRequests.length > 0) && "border-b",
+          "flex min-h-[36px] items-center gap-ds-2 px-ds-4 pt-ds-2",
+          !(repository.error || pullRequests.length > 0) && "pb-ds-2",
         )}
       >
         <h4 className="min-w-0 truncate font-medium">{repository.name}</h4>
         {folders && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">in {folders}</span>
+          <span className="min-w-0 truncate text-xs text-fg-secondary">in {folders}</span>
         )}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+        <span className="ml-auto shrink-0 text-xs text-fg-secondary tabular-nums">
           {repository.error
             ? "Unavailable"
             : mine && repository.openCount && !pullRequests.length
@@ -527,10 +530,10 @@ function Repository({
       </header>
       {/* A repository with nothing to list stays a one-line header. */}
       {repository.error ? (
-        <p className="px-4 py-3 text-muted-foreground">{repository.error}</p>
+        <p className="px-ds-4 py-ds-3 text-fg-secondary">{repository.error}</p>
       ) : (
         pullRequests.length > 0 && (
-          <ul className="divide-y">
+          <ul className="space-y-px p-ds-1">
             {pullRequests.map((pullRequest) => (
               <PullRequestRow
                 key={pullRequest.number}
@@ -546,8 +549,8 @@ function Repository({
       )}
       {!repository.error &&
         (repository.nextCursor || repository.openCount > repository.pullRequests.length) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 pt-ds-1 pb-ds-3">
+            <p className="text-xs text-fg-secondary">
               Showing {repository.pullRequests.length} of {repository.openCount} {state}.
             </p>
             {repository.nextCursor && (
@@ -567,10 +570,10 @@ function Repository({
 }
 
 const rowState = {
-  open: [GitPullRequest, "text-emerald-600 dark:text-emerald-500"],
-  draft: [GitPullRequestDraft, "text-muted-foreground"],
-  merged: [GitMerge, "text-violet-600 dark:text-violet-400"],
-  closed: [GitPullRequestClosed, "text-destructive"],
+  open: [GitPullRequest, "text-status-info"],
+  draft: [GitPullRequestDraft, "text-fg-secondary"],
+  merged: [GitMerge, "text-status-success"],
+  closed: [GitPullRequestClosed, "text-status-danger"],
 } as const;
 
 function PullRequestRow({
@@ -589,34 +592,34 @@ function PullRequestRow({
   const state = pullRequest.state ?? "open";
   const [Icon, tone] = rowState[state === "open" && pullRequest.draft ? "draft" : state];
   return (
-    <li className="flex items-start gap-2 pr-3 hover:bg-muted/70 has-[>button:focus-visible]:bg-muted/70">
+    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-md pr-ds-3 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
       <button
         type="button"
         onClick={onOpen}
         data-pull-request={pullRequest.number}
         data-pull-request-state={state}
-        className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-start gap-ds-3 py-ds-2 pl-ds-3 text-left focus-visible:outline-none"
       >
         <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="font-medium break-words">{pullRequest.title}</p>
-          <p className="mt-0.5 flex min-w-0 gap-2 text-xs text-muted-foreground">
+          <p className="mt-0.5 flex min-w-0 gap-ds-2 text-xs text-fg-secondary">
             <span className="shrink-0">#{pullRequest.number}</span>
             {pullRequest.author && <span className="shrink-0">{pullRequest.author}</span>}
             <span className="min-w-0 truncate">{pullRequest.branch}</span>
             <span className="shrink-0">{shortAge(pullRequest.updatedAt)}</span>
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-ds-2 text-xs text-fg-secondary">
           {pullRequest.draft && state === "open" && (
-            <span className="rounded-md border px-1.5 py-0.5 max-sm:hidden">Draft</span>
+            <span className="rounded-ds-sm bg-fill-control px-ds-1 max-sm:hidden">Draft</span>
           )}
           {pullRequest.review && state === "open" && (
             <span
               className={cn(
                 "max-sm:hidden",
-                pullRequest.review === "approved" && "text-emerald-600 dark:text-emerald-500",
-                pullRequest.review === "changes-requested" && "text-destructive",
+                pullRequest.review === "approved" && "text-status-success",
+                pullRequest.review === "changes-requested" && "text-status-danger",
               )}
             >
               {reviewLabel[pullRequest.review]}
@@ -663,7 +666,7 @@ function RowActions({
     return (
       <Button
         variant="outline"
-        className="mt-2.5 shrink-0"
+        className="mt-ds-2 shrink-0"
         aria-label={`Close pull request #${pullRequest.number}`}
         onClick={() => onAction("close")}
       >
@@ -673,7 +676,7 @@ function RowActions({
     );
   return (
     // Both halves share one height, including the taller touch targets on phones.
-    <div className="mt-2.5 flex shrink-0 items-stretch">
+    <div className="mt-ds-2 flex shrink-0 items-stretch">
       <SidebarTooltip
         place="above"
         disabled={offered.merge === "draft"}
@@ -727,9 +730,9 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
         aria-hidden="true"
         className={cn(
           "size-4",
-          state === "passing" && "text-emerald-600 dark:text-emerald-500",
-          state === "failing" && "text-destructive",
-          state === "pending" && "text-amber-500",
+          state === "passing" && "text-status-success",
+          state === "failing" && "text-status-danger",
+          state === "pending" && "text-status-warning",
         )}
       />
     </span>
@@ -741,8 +744,7 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
  * controls read as one set and "Opened by you" sits flush beside the switch; on wider screens, the
  * height of a tab inside the switch.
  */
-const CHIP_SIZE =
-  "h-7 rounded-md max-sm:h-8.5 max-sm:rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))]";
+const CHIP_SIZE = "h-[28px] rounded-ds-pill max-sm:h-8.5";
 
 function MineFilter({
   mine,
@@ -833,12 +835,12 @@ function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "mobile-hit-area flex max-w-56 shrink-0 items-center gap-1.5 border text-ui",
+        "mobile-hit-area flex max-w-56 shrink-0 items-center gap-ds-2 text-ui transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
         CHIP_SIZE,
-        icon ? "pr-2.5 pl-1.5" : "px-2.5",
+        icon ? "pr-ds-3 pl-ds-2" : "px-ds-3",
         pressed
-          ? "border-foreground/20 bg-muted text-foreground"
-          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+          ? "bg-fill-active text-fg-primary"
+          : "text-fg-secondary hover:bg-fill-hover hover:text-fg-primary",
         className,
       )}
     >
@@ -851,7 +853,7 @@ function FilterChip({
 
 function Status({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="my-16 text-center text-ui text-muted-foreground">
+    <p role="status" className="my-16 text-center text-ui text-fg-secondary">
       {children}
     </p>
   );
@@ -860,12 +862,12 @@ function Status({ children }: { children: ReactNode }) {
 function Empty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-      <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-        <GitPullRequest className="size-6 text-muted-foreground" />
+      <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
+        <GitPullRequest className="size-6 text-fg-secondary" />
       </div>
       <div className="flex max-w-sm flex-col items-center">
         <h3 className="text-xl font-medium">{title}</h3>
-        <div className="mt-2 text-ui leading-relaxed text-muted-foreground">{children}</div>
+        <div className="mt-ds-2 text-ui leading-relaxed text-fg-secondary">{children}</div>
       </div>
     </div>
   );
