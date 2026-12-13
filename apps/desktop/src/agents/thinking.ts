@@ -1,14 +1,10 @@
-import { emptyReply, type AgentItem } from "@concors/protocol";
+import type { AgentItem } from "@concors/protocol";
 import { toolGroupKey } from "./tool-label";
 
 /**
  * A timeline row: one item, or a run of similar tool calls folded under the first one's id.
- * `quiet` is a tool with an individual row inside the activity, `approval` the permission
- * granted for a step, and `answered` a run of Supervisor's answered-request notices folded into
- * one line (see `answeredRuns`). `pausedLater` marks a paused-queue notice that the same chat
- * posted another after (see `pausedRuns`), and `finishedLater` a turn-ended notice likewise (see
- * `finishedRuns`). `earlierResults` holds the result rows a run folds away above its latest
- * (see `finishedFolds`).
+ * `quiet` is a tool with an individual row inside the activity, and `approval` the permission
+ * granted for a step.
  */
 export type TimelineEntry = AgentItem & {
   group?: AgentItem[];
@@ -16,10 +12,6 @@ export type TimelineEntry = AgentItem & {
   activity?: TimelineEntry[];
   quiet?: true;
   approval?: string;
-  answered?: TimelineEntry[];
-  pausedLater?: true;
-  finishedLater?: true;
-  earlierResults?: TimelineEntry[];
 };
 
 /**
@@ -89,15 +81,12 @@ function groupStatus(group: readonly AgentItem[]): AgentItem["status"] {
 /**
  * What the timeline renders: items minus the redundant ones, with each run of adjacent reasoning
  * steps folded into one row, since Codex reports a separate item per short heading, and each run
- * of the same tool called back to back (Supervisor polling its chats, a dozen file reads) folded
- * into one row that opens to the calls. The row keeps its first call's id, so it does not remount
- * as the run grows. In Supervisor's chat, a reply that says nothing (see `emptyReply`) is left
- * out, and its copy button with it.
+ * of the same tool called back to back (a dozen file reads) folded into one row that opens to the
+ * calls. The row keeps its first call's id, so it does not remount as the run grows.
  */
 export function timelineView(
   items: readonly AgentItem[],
   hidden: ReadonlySet<string> = new Set(),
-  supervisor = false,
 ): TimelineEntry[] {
   const skip = new Set(hidden);
   redundantThinking(items, skip);
@@ -105,13 +94,6 @@ export function timelineView(
   const view: TimelineEntry[] = [];
   for (const item of items) {
     if (skip.has(item.id)) continue;
-    if (
-      supervisor &&
-      item.kind === "assistant" &&
-      item.presentation?.type !== "thinking" &&
-      emptyReply(item.text)
-    )
-      continue;
     const last = view.at(-1);
     const key = toolGroupKey(item);
     if (key && last && toolGroupKey(last.group?.[0] ?? last) === key) {

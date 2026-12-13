@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 test("mobile manages schedules through the native relay without horizontal overflow", async ({
   page,
@@ -29,8 +30,7 @@ test("mobile manages schedules through the native relay without horizontal overf
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     const ui = page.frameLocator('iframe[title="Concors workspace"]');
-    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-    await ui.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByRole("heading", { name: "No schedules yet", exact: true })).toBeVisible();
     // The form is a page in place of the list, not a sheet, and Back leaves it unsaved.
     await ui.getByRole("button", { name: "New schedule", exact: true }).click();
@@ -72,8 +72,7 @@ test("mobile manages schedules through the native relay without horizontal overf
     await page.screenshot({ path: test.info().outputPath("schedules-mobile.png") });
     await ui.getByRole("button", { name: "Open agent", exact: true }).click();
     await expect(ui.getByRole("log")).toContainText("Review the project");
-    await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-    await ui.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openMobileSettingsPage(ui, "Schedules");
     await ui.getByRole("button", { name: "Pause Mobile review", exact: true }).click();
     await expect.poll(() => desktop.schedules?.[0]?.enabled).toBe(false);
   } finally {

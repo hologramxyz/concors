@@ -1,0 +1,120 @@
+import { lazy, Suspense } from "react";
+import { AvatarImage } from "@/components/account-avatar";
+import { cn } from "cn";
+import { memberPhoto } from "./member-photo";
+
+const characterViews = () => import("./bot-character-views");
+const LazyTeamBotCharacterMark = lazy(() =>
+  characterViews().then((m) => ({ default: m.TeamBotCharacterMark })),
+);
+const LazyTeamBotCustomizeDialog = lazy(() =>
+  characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
+);
+
+// Keep the space stable until the character module is ready. A temporary avatar
+// here would change the bot's identity between first paint and the first frame.
+export function BotAvatar({
+  name,
+  appearance,
+  size = 20,
+  working = false,
+  animate = false,
+  className,
+}: {
+  name: string;
+  appearance?: Record<string, unknown> | null | undefined;
+  size?: number;
+  working?: boolean;
+  animate?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-bot-avatar=""
+      data-bot-character={name}
+      data-bot-working={working ? "" : undefined}
+      data-character-state={working ? "thinking" : "idle"}
+      className={cn("inline-flex shrink-0 items-center justify-center", className)}
+      style={{ width: size, height: size }}
+    >
+      <Suspense fallback={null}>
+        <LazyTeamBotCharacterMark
+          name={name}
+          appearance={appearance}
+          size={size}
+          working={working}
+          animate={animate}
+        />
+      </Suspense>
+    </span>
+  );
+}
+
+/** Lazy-loaded 3D character customizer dialog for a Team Bot. */
+export function CustomizeBotDialog({
+  botName,
+  initialAppearance,
+  onSave,
+  onClose,
+}: {
+  botName: string;
+  initialAppearance?: Record<string, unknown> | null | undefined;
+  onSave: (appearance: Record<string, unknown>) => Promise<void>;
+  onClose: () => void;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <LazyTeamBotCustomizeDialog
+        botName={botName}
+        initialAppearance={initialAppearance}
+        onSave={onSave}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
+
+export function PersonAvatar({
+  id,
+  name,
+  image,
+  size = 20,
+}: {
+  id: string;
+  name: string;
+  image?: string | null | undefined;
+  size?: number;
+}) {
+  const { src, backgroundColor } = memberPhoto(id, image);
+  const initial = (
+    <span
+      data-initial={(name.trim()[0] ?? "?").toUpperCase()}
+      className="before:content-[attr(data-initial)]"
+    />
+  );
+  return (
+    <span
+      aria-hidden="true"
+      data-team-avatar={id}
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg font-semibold text-white select-none"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(9, Math.round(size * 0.42)),
+        backgroundColor,
+      }}
+    >
+      {src ? <AvatarImage key={src} src={src} fallback={initial} /> : initial}
+    </span>
+  );
+}
+
+/** Overlapping faces, as a channel's header shows who is in it. */
+export function AvatarStack({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex items-center *:-ml-1.5 *:rounded-lg *:ring-2 *:ring-background first:*:ml-0">
+      {children}
+    </span>
+  );
+}

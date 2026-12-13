@@ -136,6 +136,7 @@ function DialogContent({
         }}
         className={cn(
           "chat-scroll fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating p-6 text-sm text-fg-primary duration-(--ds-motion-duration-enter) ease-ds-standard outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-(--ds-motion-duration-fast) data-closed:fade-out-0 data-closed:zoom-out-95",
+          (size === "default" || size === "wide") && "overflow-x-hidden wrap-anywhere",
           fullscreen
             ? "inset-0 h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none bg-black p-0 ring-0"
             : size === "media" || size === "fullscreen"
@@ -186,7 +187,10 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-body"
-      className={cn("chat-scroll min-h-0 min-w-0 overflow-y-auto overscroll-contain", className)}
+      className={cn(
+        "chat-scroll min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain",
+        className,
+      )}
       {...props}
     />
   );

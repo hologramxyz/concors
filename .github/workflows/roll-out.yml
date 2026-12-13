@@ -26,6 +26,8 @@ on:
 
 permissions:
   contents: write
+  # Signs in to AWS through GitHub OIDC; no AWS keys are stored here.
+  id-token: write
 
 concurrency:
   group: roll-out
@@ -35,8 +37,13 @@ env:
   GH_REPO: ${{ github.repository }}
   DESKTOP_VERSION: ${{ inputs.desktop_version }}
   DAEMON_VERSION: ${{ inputs.daemon_version }}
-  # The production control plane, in the Holoworld AI workspace's `concors` project.
+  # The production control plane: ECS service `server` in cluster `concors-prod` on AWS
+  # (hologramxyz/concors-infra), configured from SSM parameters under /concors/prod/server/.
   API_URL: https://api.concors.dev
+  AWS_REGION: us-east-1
+  CLUSTER: concors-prod
+  SERVICE: server
+  SSM_PREFIX: /concors/prod/server
 
 jobs:
   roll-out:
@@ -54,18 +61,29 @@ jobs:
           if [ -n "$DESKTOP_VERSION" ]; then gh release view "desktop-v$DESKTOP_VERSION" > /dev/null; fi
           if [ -n "$DAEMON_VERSION" ]; then gh release view "daemon-v$DAEMON_VERSION" > /dev/null; fi
 
-      # One `variable set` for both, so the server redeploys once.
+      # The role (concors-infra github.tf) can set only these two parameters and redeploy only
+      # the server. Production left Railway on 2026-12-11; pinning a version there restarted the
+      # old server on its stale database, which reinstalled machines with credentials AWS did
+      # not have.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::986608227451:role/concors-prod-github-release
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The server reads its parameters when a task starts: set both, then redeploy once.
       - name: Pin the versions on the control plane
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          [ -n "$RAILWAY_TOKEN" ] || {
-            echo "RAILWAY_TOKEN is not set; see Releasing in AGENTS.md" >&2; exit 1; }
-          variables=()
-          if [ -n "$DESKTOP_VERSION" ]; then variables+=("DESKTOP_VERSION=$DESKTOP_VERSION"); fi
-          if [ -n "$DAEMON_VERSION" ]; then variables+=("DAEMON_VERSION=$DAEMON_VERSION"); fi
-          npx --yes @railway/cli@5.62.1 variable set "${variables[@]}" \
-            --service concors-server --environment production
+          pin() {
+            aws ssm put-parameter --name "$SSM_PREFIX/$1" --value "$2" --type SecureString \
+              --overwrite > /dev/null
+            echo "Pinned $1=$2"
+          }
+          if [ -n "$DESKTOP_VERSION" ]; then pin DESKTOP_VERSION "$DESKTOP_VERSION"; fi
+          if [ -n "$DAEMON_VERSION" ]; then pin DAEMON_VERSION "$DAEMON_VERSION"; fi
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" \
+            --force-new-deployment > /dev/null
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+          echo "The server is running with the new versions."
 
       - name: Make the desktop release the one new downloads get
         if: inputs.desktop_version != ''

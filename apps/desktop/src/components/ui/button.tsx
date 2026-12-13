@@ -8,6 +8,10 @@ import { Slot } from "radix-ui";
 // Every button is a pill (design system: radius pill), icon-only ones included.
 const actionSize =
   "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+// The one large text action: 40px tall (7px + 24px line + 7px + the 1px border), the 16px text
+// size. Phones keep their 44px floor for every button.
+const largeActionSize =
+  "h-auto min-h-[40px] max-w-full gap-[8px] rounded-ds-pill px-[16px] py-[7px] text-[length:var(--text-lg)] leading-[24px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-4";
 const compactIconSize =
   "size-[28px] rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
 
@@ -40,6 +44,7 @@ const buttonVariants = cva(
         xs: actionSize,
         sm: actionSize,
         lg: actionSize,
+        xl: largeActionSize,
         icon: compactIconSize,
         "icon-xs":
           "size-6 rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",

@@ -74,6 +74,9 @@ export function mapCodexItem(
         title: "Run command",
         presentation: {
           type: "shell",
+          ...(text(item["description"]).trim()
+            ? { description: text(item["description"]).trim().slice(0, 300) }
+            : {}),
           command: (normalizeCommandExecutionCommand(item["command"]) ?? "Command").slice(0, 16000),
           cwd: text(item["cwd"]),
           exitCode: typeof item["exitCode"] === "number" ? item["exitCode"] : null,

@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 export function StartupScreen({
   embedded = false,
   onOpenSettings,
+  onOpenTeams,
 }: {
   embedded?: boolean;
   onOpenSettings?: () => void;
+  onOpenTeams?: () => void;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -33,6 +35,11 @@ export function StartupScreen({
             <Button variant="outline" onClick={() => window.location.reload()}>
               Retry
             </Button>
+            {onOpenTeams && (
+              <Button variant="ghost" onClick={onOpenTeams}>
+                Open Teams
+              </Button>
+            )}
             {onOpenSettings && (
               <Button variant="ghost" onClick={onOpenSettings}>
                 Connection settings

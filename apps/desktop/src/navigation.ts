@@ -1,6 +1,6 @@
 import {
   Activity,
-  Network,
+  Users,
   Clock,
   Webhook,
   FolderKanban,
@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 export type View =
-  "supervisor" | "projects" | "resources" | "schedules" | "webhooks" | "pull-requests" | "settings";
+  "teams" | "projects" | "resources" | "schedules" | "webhooks" | "pull-requests" | "settings";
 
 export interface NavItem {
   readonly view: View;
@@ -20,8 +20,8 @@ export interface NavItem {
   readonly comingSoon?: boolean;
 }
 
+// Schedules and Webhooks open inside Settings.
 export const PRIMARY_NAV: readonly NavItem[] = [
-  { view: "supervisor", label: "Supervisor", icon: Network },
   { view: "schedules", label: "Schedules", icon: Clock },
   { view: "webhooks", label: "Webhooks", icon: Webhook },
   { view: "pull-requests", label: "Pull requests", icon: GitPullRequest },
@@ -38,5 +38,6 @@ export const SETTINGS_NAV: NavItem = {
 export const ALL_NAV: readonly NavItem[] = [...PRIMARY_NAV, SETTINGS_NAV];
 
 export function navItemFor(view: View): NavItem {
+  if (view === "teams") return { view, label: "Teams", icon: Users };
   return ALL_NAV.find((item) => item.view === view) ?? SETTINGS_NAV;
 }

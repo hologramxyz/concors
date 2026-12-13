@@ -1,4 +1,5 @@
 import {
+  KANBAN_CAPABILITY,
   ATTACHMENT_UPLOADS_CAPABILITY,
   MAX_UPLOAD_BYTES,
   UPLOAD_CHUNK_BYTES,
@@ -99,6 +100,35 @@ function startConnection() {
 }
 
 describe("DaemonConnection", () => {
+  it("keeps Kanban access scoped to the bound session, user and team", async () => {
+    const { connection, socket, ready } = startConnection();
+    socket.serverOpen();
+    socket.serverSend({ ...READY, capabilities: [KANBAN_CAPABILITY] });
+    await ready;
+    const sessionId = crypto.randomUUID();
+    const call = {
+      type: "kanban.call",
+      sessionId,
+      requestId: crypto.randomUUID(),
+      input: { action: "list" },
+    } as const;
+    const handler = vi.fn().mockResolvedValue({ tasks: [] });
+    connection.useTeamBoard("me", "one", handler);
+    connection.bindTeamBoard(sessionId, "one", "me");
+    socket.serverSend(call);
+    await vi.waitFor(() => expect(socket.sent.at(-1)).toContain('"isError":false'));
+    socket.serverSend({ ...call, sessionId: crypto.randomUUID() });
+    connection.useTeamBoard("someone", "one", handler);
+    socket.serverSend(call);
+    const cleanup = connection.useTeamBoard("me", "two", handler);
+    socket.serverSend(call);
+    cleanup();
+    socket.serverSend(call);
+    await vi.waitFor(() =>
+      expect(socket.sent.filter((v) => v.includes('"isError":true'))).toHaveLength(4),
+    );
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
   it("keeps remote preview credentials in URL fragments and opens local previews directly", () => {
     const remote = new DaemonConnection({
       endpoint: describeDaemonEndpoint("wss://m-example.dev.concors.app/ws"),

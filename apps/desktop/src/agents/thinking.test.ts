@@ -49,21 +49,6 @@ describe("thinking rows", () => {
     ]);
   });
 
-  it("hides Supervisor's replies that only say no response was requested", () => {
-    const reply = (id: string, text: string) => item(id, { kind: "assistant", title: "", text });
-    const items = [
-      item("prompt", { kind: "user", text: "No response requested." }),
-      reply("empty", "No response requested."),
-      reply("shouting", " NO RESPONSE REQUESTED "),
-      reply("more", "No response requested. I wrote the file."),
-    ];
-    const ids = (supervisor: boolean) =>
-      timelineView(items, new Set(), supervisor).map((entry) => entry.id);
-    expect(ids(true)).toEqual(["prompt", "more"]);
-    // Any other chat shows what its agent said.
-    expect(ids(false)).toEqual(["prompt", "empty", "shouting", "more"]);
-  });
-
   it("hides a prompt saved again after its turn completed", () => {
     const view = timelineView([
       item("prompt", { kind: "user", turnId: "first" }),

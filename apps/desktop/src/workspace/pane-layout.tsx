@@ -990,12 +990,15 @@ function Split({
   const [committed, setCommitted] = useState<{ ratio: number; from: number } | null>(null);
   useEffect(() => {
     if (!committed) return;
-    // A rejected resize never comes back; fall back to the workspace's own ratio.
-    const timer = setTimeout(() => setCommitted(null), 3000);
+    // A rejected resize never comes back, and this split cannot see the rejection; fall back to the
+    // workspace's own ratio, but only long after any slow round trip would have answered.
+    const timer = setTimeout(() => setCommitted(null), 15_000);
     return () => clearTimeout(timer);
   }, [committed]);
+  // Once the workspace's ratio moves, it is the answer, whether it is ours or another client's;
+  // forget ours then, so a later move back to the old ratio is not mistaken for the wait.
+  if (committed && committed.from !== node.ratio) setCommitted(null);
   const horizontal = node.axis === "horizontal";
-  // Once the workspace's ratio moves, it is the answer, whether it is ours or another client's.
   const pending = committed?.from === node.ratio ? committed.ratio : null;
   // Every new split starts at half, so any other ratio means the resize has landed.
   const ratio =

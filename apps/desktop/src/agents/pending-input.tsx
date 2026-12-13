@@ -464,7 +464,7 @@ function LeadText({ text, command }: { text: string; command: string | undefined
 
 /**
  * "Review request details", closed at first, and the details it opens (see
- * `ApprovalDetailsView`). The approval card and the Supervisor chat's pending block both use it.
+ * `ApprovalDetailsView`). The approval card uses it.
  * In a short pane the details give up their height first; only they scroll.
  */
 export function ApprovalReview({ view }: { view: ApprovalView }) {

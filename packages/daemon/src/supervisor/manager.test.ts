@@ -1269,3 +1269,26 @@ it("clears the approval notice when the user answers and the worker resumes", as
       .items.filter((i) => i.title === "Agent needs your input"),
   ).toHaveLength(0);
 });
+
+it("uses Supervisor discovery for team bots without disclosing directories or the Supervisor chat", async () => {
+  const { manager, target, directory, projectId } = await setup();
+  const session = await target();
+  const discover = async (
+    operation: { kind: "sessions"; offset: number } | { kind: "workspaces" },
+  ) => {
+    const { outcome } = await manager.teamDiscovery({
+      type: "supervisor.request",
+      requestId: randomUUID(),
+      operation: { kind: "team-discovery", operation },
+    });
+    if (outcome.status !== "ok" || !outcome.discovery) throw new Error("Missing directory");
+    expect(outcome.discovery).not.toContain(directory);
+    return JSON.parse(outcome.discovery);
+  };
+  expect(await discover({ kind: "workspaces" })).toEqual({
+    workspaces: [{ id: projectId, name: "App" }],
+  });
+  expect(await discover({ kind: "sessions", offset: 0 })).toMatchObject({
+    sessions: [{ id: session.id, projectId }],
+  });
+});

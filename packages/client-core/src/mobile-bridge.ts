@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  teamCommandSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -8,6 +9,7 @@ import {
 } from "@concors/api-client";
 import {
   ClientMessageSchema,
+  KanbanInputSchema,
   DaemonMessageSchema,
   ProcessPreviewSchema,
   ThemeSelectionSchema,
@@ -21,6 +23,40 @@ const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("teamHome"), args: empty }),
+  z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
+  z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({
+    method: z.literal("teamRoom"),
+    args: z.tuple([z.uuid(), z.uuid(), z.uuid().nullish()]),
+  }),
+  z.object({
+    method: z.literal("sendTeamMessage"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.object({
+        id: z.uuid(),
+        text: z.string().min(1).max(4000),
+        binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
+        threadId: z.uuid().nullish(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamAction"),
+    args: z.tuple([
+      z.uuid(),
+      id,
+      z.uuid(),
+      z.enum(["claimed", "manual", "done", "failed"]),
+      // What a read returned. A missing argument crosses the WebView as JSON null.
+      z.string().max(20000).nullish(),
+    ]),
+  }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),
   z.object({ method: z.literal("getMachine"), args: z.tuple([id]) }),

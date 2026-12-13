@@ -59,7 +59,7 @@ export function FirstAgentStep({
     !target?.sessionId || !agent || isUntouchedChat(agent) || agent.status === "starting";
   useEffect(() => {
     if (!projectId || sent.current) return;
-    // The daemon can already select this project while the app is showing Supervisor.
+    // The daemon can already select this project while the app is showing another page.
     if (!selected || revealed.current !== projectId) {
       revealed.current = projectId;
       onSelectProject(projectId);

@@ -234,8 +234,8 @@ own, for a release held back or to roll back to an earlier one.
 check answering 502 until it does. Nothing is user-visible while that lasts — a failed check is
 silence, and the rest of the API is untouched — but there is no reason to arrange it.
 
-Rolling out sets `DESKTOP_VERSION` on the production `concors-server` (with the `RAILWAY_TOKEN`
-secret), then marks the release GitHub's Latest, which is what new downloads follow: the website
+Rolling out sets `DESKTOP_VERSION` for the production server (an SSM parameter on AWS, followed by
+a redeploy of its ECS service; see Releasing in AGENTS.md), then marks the release GitHub's Latest, which is what new downloads follow: the website
 links to `releases/latest/download/Concors-mac-arm64.dmg` and
 `releases/latest/download/Concors-linux-x86_64.AppImage`, copies of the disk image and the AppImage
 every release also publishes under those fixed names. Releases are published with `--latest=false` so that this,

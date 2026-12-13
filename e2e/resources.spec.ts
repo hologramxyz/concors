@@ -2,6 +2,16 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import type { Page } from "@playwright/test";
 import type { MachineProcess, ResourceOperation } from "@concors/protocol";
 
+/** This machine's previews, now among Artifacts; ones outside any workspace wait behind a line. */
+async function previewList(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Artifacts", exact: true })
+    .click();
+  await page.getByRole("button", { name: /more running on this machine/ }).click();
+  return page.getByRole("region", { name: "Previews" });
+}
+
 async function resources(page: Page, supported = true) {
   await signedIn(page);
   const operations: ResourceOperation[] = [];
@@ -108,9 +118,9 @@ test("detected previews stay separate from the process inventory and Resources o
 }) => {
   const operations = await resources(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+  const previews = await previewList(page);
   await expect(
-    sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
+    previews.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
   ).toBeVisible();
   await expect(sidebar.getByRole("button", { name: "Processes", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("button", { name: "View all processes" })).toHaveCount(0);
@@ -141,10 +151,9 @@ test("detected previews stay separate from the process inventory and Resources o
   await page.screenshot({ path: "test-results/resources-processes.png" });
 });
 
-test("detected previews stop from the sidebar after a confirmation", async ({ page }) => {
+test("detected previews stop from Artifacts after a confirmation", async ({ page }) => {
   const operations = await resources(page);
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }).hover();
+  const sidebar = await previewList(page);
   await sidebar.getByRole("button", { name: "Stop Vite preview", exact: true }).click();
   const stop = page.getByRole("dialog", { name: "Stop process?" });
   await expect(stop).toContainText("Vite preview, PID 11");
@@ -167,7 +176,7 @@ test("automatically detected previews open directly, say how long they ran and w
   await context.route("http://127.0.0.1:5173/**", (route) =>
     route.fulfill({ body: "Preview fixture" }),
   );
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const sidebar = await previewList(page);
   await expect(sidebar.getByRole("button", { name: "Add preview" })).toHaveCount(0);
   const link = sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true });
   await link.hover();
@@ -185,10 +194,7 @@ test("automatically detected previews open directly, say how long they ran and w
   await link.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: /preview/i })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // Collapsed, the sidebar and its previews are hidden.
-  await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(link).toBeHidden();
-  await page.screenshot({ path: "test-results/previews-sidebar.png" });
+  await page.screenshot({ path: "test-results/previews-artifacts.png" });
 });
 
 test("Resources opens the same automatically detected preview without an editor", async ({
@@ -212,7 +218,7 @@ test("a preview left running for days, or holding a lot of memory, is flagged wi
   page,
 }) => {
   await resources(page);
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const sidebar = await previewList(page);
   // RAM alone (40 MiB) would hide it: the memory it holds counts its swap.
   const warning = sidebar.getByRole("img", {
     name: "Running for 22 days and holding 2.3 GiB of memory, most of it in swap. Stop it if you no longer need it.",

@@ -922,6 +922,12 @@ export class AcpProvider extends EventProvider {
       } finally {
         this.loading = false;
       }
+      // agy's replay runs consecutive user messages together, as after a prompt that got no
+      // reply (an interrupted one, or Gemini's empty answers), and it marks no boundary between
+      // them, so it can count fewer turns than were shown. Numbered from that count, the next
+      // replies took the IDs of earlier ones and replaced them far up the chat, and nothing new
+      // appeared. The chat says how far it got; new turns continue after that.
+      this.turnIndex = Math.max(this.turnIndex, Number(p["turnFloor"]) || 0);
       this.checkBilling();
       if (
         ["acp-cursor", "acp-kiro", "acp-trae"].includes(this.config.id) &&

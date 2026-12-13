@@ -87,6 +87,10 @@ export function SettingsDrawer({
                 .filter((item) => item.page !== "billing")
                 .filter(
                   (item) =>
+                    host.me?.user.teamPilot || (item.page !== "team" && item.page !== "usage"),
+                )
+                .filter(
+                  (item) =>
                     !host.direct ||
                     [
                       "appearance",
@@ -95,6 +99,8 @@ export function SettingsDrawer({
                       "subscriptions",
                       "machines",
                       "account",
+                      "schedules",
+                      "webhooks",
                     ].includes(item.page),
                 )
                 .map(({ page, label, icon: Icon }) => ({

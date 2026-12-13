@@ -43,12 +43,9 @@ export function TriggerForm({
   const [name, setName] = useState(trigger?.name ?? "");
   const [prompt, setPrompt] = useState(trigger?.prompt ?? "");
   const [projectId, setProjectId] = useState(trigger?.projectId ?? workspace.projects[0]?.id ?? "");
+  // A webhook that went to Supervisor, which is gone, is pointed at a new agent chat to edit.
   const [target, setTarget] = useState(
-    trigger?.target.kind === "supervisor"
-      ? "supervisor"
-      : trigger?.target.kind === "session"
-        ? trigger.target.sessionId
-        : "agent",
+    trigger?.target.kind === "session" ? trigger.target.sessionId : "agent",
   );
   const [provider, setProvider] = useState(
     trigger?.target.kind === "agent" ? trigger.target.provider : "",
@@ -87,14 +84,12 @@ export function TriggerForm({
     const parsed = TriggerDefinitionSchema.safeParse({
       name,
       prompt,
-      projectId: target === "supervisor" ? null : projectId,
+      projectId,
       target:
         target === "agent"
           ? { kind: "agent", provider, model: model.trim() || null }
-          : target === "supervisor"
-            ? { kind: "supervisor" }
-            : { kind: "session", sessionId: target },
-      mode: target === "supervisor" ? "same" : mode,
+          : { kind: "session", sessionId: target },
+      mode,
       enabled,
     });
     if (!parsed.success) {
@@ -129,7 +124,6 @@ export function TriggerForm({
         placeholder="Choose a chat"
         options={[
           { value: "agent", label: "Start an agent chat" },
-          { value: "supervisor", label: "Supervisor" },
           // Every workspace's chats, by the names the sidebar shows them by (a tab or pane renamed
           // "Router V2" rather than the chat's first prompt), the most recently active first.
           ...agents
@@ -156,17 +150,6 @@ export function TriggerForm({
           if (chat) setProjectId(chat.projectId);
         }}
       />
-      {target === "supervisor" && (
-        // It can direct other chats, so outside text that steers it reaches further than one chat.
-        <p
-          role="note"
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
-        >
-          The Supervisor can start and direct other chats. Only point a webhook at it from sources
-          you trust: event bodies are marked as untrusted, but a cleverly written one can still try
-          to steer it.
-        </p>
-      )}
       {target === "agent" && (
         <ScheduleSelect
           label="Workspace"
@@ -211,8 +194,7 @@ export function TriggerForm({
       )}
       <ScheduleSelect
         label="Delivery mode"
-        value={target === "supervisor" ? "same" : mode}
-        disabled={target === "supervisor"}
+        value={mode}
         placeholder="Choose a mode"
         options={[
           { value: "same", label: "Same chat (keep context)" },

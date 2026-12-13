@@ -188,7 +188,7 @@ test("Send submits the dictated words, and Ctrl+Enter does too", async ({ page }
     await page.evaluate(() => window.testDictation.end());
     await expect(composer).toHaveValue("");
     await expect(log.getByText("Send this one", { exact: true })).toHaveCount(1);
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
 
     await page.getByRole("button", { name: "Start dictation", exact: true }).click();
     await page.evaluate(() => window.testDictation.result("And this one", true));

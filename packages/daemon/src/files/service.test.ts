@@ -7,6 +7,7 @@ import {
   MAX_DOWNLOAD_BYTES,
   DOWNLOAD_RANGE_BYTES,
   MAX_FILE_BYTES,
+  LEGACY_FILE_BYTES,
   MAX_PREVIEW_BYTES,
   type FileOperation,
 } from "@concors/protocol";
@@ -103,6 +104,55 @@ describe("project files", () => {
     const content = "\uFEFFconst café = 1;\r\n";
     await writeFile(join(root, "hello.ts"), content);
     expect(await read()).toMatchObject({ status: "read", file: { content } });
+  });
+  it("opens files up to 4 MB for a client that takes them, and 1 MB for one that does not", async () => {
+    const text = "a".repeat(LEGACY_FILE_BYTES + 1);
+    await writeFile(join(root, "hello.ts"), text);
+    // An older app's schema would refuse a larger file, so it keeps the old limit and message.
+    expect(await read()).toMatchObject({
+      status: "error",
+      message: "This file is larger than 1 MB, the most the editor opens.",
+    });
+    const large = () => request({ kind: "read", projectId, epoch, path: "hello.ts", large: true });
+    const opened = await large();
+    expect(opened).toMatchObject({ status: "read", file: { content: text } });
+    await writeFile(join(root, "hello.ts"), "a".repeat(MAX_FILE_BYTES + 1));
+    expect(await large()).toMatchObject({
+      status: "error",
+      message: "This file is larger than 4 MB, the most the editor opens.",
+    });
+    // Saving takes up to the same 4 MB.
+    await writeFile(join(root, "hello.ts"), text);
+    if (opened.status !== "read") throw Error("read");
+    const bigger = "b".repeat(MAX_FILE_BYTES - 10);
+    const saved = await request({
+      kind: "write",
+      projectId,
+      epoch,
+      path: "hello.ts",
+      content: bigger,
+      expectedRevision: opened.file.revision,
+    });
+    expect(saved).toMatchObject({ status: "written", file: { size: bigger.length } });
+  });
+  it("answers a check of an unchanged file without sending it again", async () => {
+    const first = await read();
+    if (first.status !== "read") throw Error("read");
+    const check = () =>
+      request({
+        kind: "read",
+        projectId,
+        epoch,
+        path: "hello.ts",
+        large: true,
+        known: first.file.revision,
+      });
+    expect(await check()).toEqual({ status: "unchanged" });
+    await writeFile(join(root, "hello.ts"), "export const hello = 2;\n");
+    expect(await check()).toMatchObject({
+      status: "read",
+      file: { content: "export const hello = 2;\n" },
+    });
   });
   it("previews PDFs and images by their contents, whole and read-only", async () => {
     const preview = (path: string) => request({ kind: "preview", projectId, epoch, path });

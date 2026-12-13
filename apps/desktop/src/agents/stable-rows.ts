@@ -10,7 +10,7 @@ import type { TimelineEntry } from "./thinking";
  */
 
 // Fields holding rows of their own: grouped tool calls, a turn's activity, folded runs.
-const NESTED = new Set(["group", "activity", "answered", "earlierResults"]);
+const NESTED = new Set(["group", "activity"]);
 
 /** Whether two timeline rows hold the same values, comparing nested row lists row by row. */
 export function sameRow(a: TimelineEntry, b: TimelineEntry): boolean {
@@ -57,7 +57,7 @@ export function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boole
 }
 
 interface Kept {
-  footers: { durations: Map<string, string>; hidden: Set<string> };
+  footers: { durations: Map<string, string>; hidden: Set<string>; interrupted: Set<string> };
   replies: Set<string>;
   sent: string[];
 }

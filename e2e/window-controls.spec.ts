@@ -1,10 +1,9 @@
 import { skipSetup } from "./support/setup.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
-import { resolve, extname, join } from "node:path";
+import { basename, resolve, extname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { signedIn } from "./signed-in.ts";
-import { openFolder } from "./support/projects.ts";
 
 test.beforeEach(async ({ page, baseURL }) => {
   if (baseURL !== "http://localhost:15397") return;
@@ -25,9 +24,9 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
 });
 
-async function native(page: Page, port: number, decorated = false) {
+async function native(page: Page, port: number, decorated = false, folder: string | null = null) {
   await page.addInitScript(
-    ({ port, decorated }) => {
+    ({ port, decorated, folder }) => {
       let maximized = false;
       let sequence = 0;
       const callbacks = new Map<number, (event: unknown) => void>();
@@ -51,6 +50,10 @@ async function native(page: Page, port: number, decorated = false) {
           // The test daemon was started without a token and accepts any client.
           if (command === "start_local_daemon")
             return { state: "running", pid: 1, port, token: "e2e-local-token" };
+          if (command === "plugin:dialog|open") {
+            const options = args["options"] as { directory?: boolean; multiple?: boolean };
+            return options.directory && !options.multiple ? folder : null;
+          }
           if (command === "plugin:window|is_decorated") return decorated;
           if (command === "plugin:window|is_maximized") return maximized;
           if (command === "plugin:window|is_fullscreen") return false;
@@ -73,7 +76,7 @@ async function native(page: Page, port: number, decorated = false) {
         },
       };
     },
-    { port, decorated },
+    { port, decorated, folder },
   );
 }
 
@@ -130,12 +133,15 @@ test("controls stay accessible alongside tabs and the narrow Files panel", async
 }) => {
   const folder = await mkdtemp(join(tmpdir(), "window-controls-"));
   try {
-    await native(page, baseURL === "http://localhost:15397" ? 7430 : 7429);
+    await native(page, baseURL === "http://localhost:15397" ? 7430 : 7429, false, folder);
     await signedIn(page);
     await page.goto("/");
     await expect(page.getByRole("group", { name: "Window controls" })).toHaveCount(1);
-    await openFolder(page, folder);
-    await expect(page.getByLabel("Project tabs")).toBeVisible();
+    // The local desktop uses the system folder dialog. Browser and remote projects use the in-app picker.
+    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
+    await expect(page.getByRole("heading", { name: basename(folder), exact: true })).toBeVisible();
+    await expect(page.getByLabel("Project tabs", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const panel = page.getByRole("complementary", { name: "Project files" });
     await expect(panel.getByRole("group", { name: "Window controls" })).toBeVisible();

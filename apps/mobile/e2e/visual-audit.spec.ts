@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 // Capture the public mobile surfaces in both appearances. Native SwiftUI drawing and the software
 // keyboard still require device acceptance; the same bridge has separate interaction coverage.
@@ -138,7 +139,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         .first()
         .click();
     };
-    await openPage("Schedules");
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByText("Morning review")).toBeVisible();
     await capture("schedules");
     await ui.getByRole("button", { name: "New schedule", exact: true }).click();

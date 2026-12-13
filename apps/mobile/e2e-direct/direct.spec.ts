@@ -189,7 +189,9 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await input.fill("primitive-read");
     await ui.getByRole("button", { name: "Send message", exact: true }).click();
     const activity = ui.getByRole("article", { name: "Turn activity", exact: true }).last();
-    await activity.getByRole("button", { name: /^Worked for/ }).click();
+    await activity
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / })
+      .click();
     await openStepRuns(activity);
     await activity
       .getByRole("article", { name: "Tool call", exact: true })

@@ -139,3 +139,12 @@ it("shows no banner for a session in view elsewhere, though its sound plays", as
   // Its sound still plays: the panel shows it, but nothing draws the eye there.
   expect(sink.sound).toHaveBeenCalledWith("needs_input");
 });
+
+it("ignores legacy Supervisor activity even when it needs input", async () => {
+  const { sink, engine } = setup();
+  engine.observe({ ...agent("legacy", "needs_input"), supervisor: true }, true, place(""));
+  await vi.runAllTimersAsync();
+  expect(sink.claim).not.toHaveBeenCalled();
+  expect(sink.show).not.toHaveBeenCalled();
+  expect(sink.sound).not.toHaveBeenCalled();
+});

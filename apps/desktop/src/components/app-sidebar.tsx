@@ -1,12 +1,9 @@
-import { SupervisorNav } from "@/supervisor/nav";
-import { SchedulesNav } from "@/schedules/nav";
-import { WebhooksNav } from "@/webhooks/nav";
+import { TeamConversations, TeamNav } from "@/team/sidebar";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
-import { PreviewsSidebar } from "@/host/previews-sidebar";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
@@ -25,7 +22,7 @@ import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { MachineSwitcher } from "@/workspace/machine-switcher";
 import type { Host } from "@/workspace/machines";
-import { settings, schedules, webhooks, pullRequests } from "@/startup/desktop-chunks";
+import { settings, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
   collapsed: boolean;
@@ -35,9 +32,6 @@ interface AppSidebarProps {
   onSelectTab: (projectId: string, tabId: string) => void;
   view: View;
   onOpenSettings: () => void;
-  onOpenSupervisor: () => void;
-  onOpenSchedules: () => void;
-  onOpenWebhooks: () => void;
   /** Opens the Pull requests page, for one workspace or one of its repositories when given. */
   onOpenPullRequests: (projectId?: string, repository?: string) => void;
   onOpenSearch: () => void;
@@ -118,23 +112,9 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+          {/* The team's layer first, as the agreed layout has it, then this person's workspaces. */}
           <div className="space-y-0.5">
-            <SupervisorNav
-              workspace={props.workspace}
-              selected={props.view === "supervisor"}
-              onClick={props.onOpenSupervisor}
-            />
-            <SchedulesNav
-              selected={props.view === "schedules"}
-              compact={false}
-              onClick={props.onOpenSchedules}
-              onIntent={schedules.preload}
-            />
-            <WebhooksNav
-              selected={props.view === "webhooks"}
-              onClick={props.onOpenWebhooks}
-              onIntent={webhooks.preload}
-            />
+            <TeamNav section="tasks" active={props.view === "teams"} />
             <PullRequestsNav
               workspace={props.workspace}
               selected={props.view === "pull-requests"}
@@ -142,7 +122,9 @@ export function AppSidebar(props: AppSidebarProps) {
               onClick={() => props.onOpenPullRequests()}
               onIntent={pullRequests.preload}
             />
+            <TeamNav section="artifacts" active={props.view === "teams"} />
           </div>
+          <TeamConversations active={props.view === "teams"} />
           <>
             <div>
               <SidebarSection
@@ -178,7 +160,6 @@ export function AppSidebar(props: AppSidebarProps) {
                 )}
               </SidebarSection>
             </div>
-            <PreviewsSidebar compact={false} />
           </>
         </div>
         <SidebarChatLimit workspace={props.workspace} execute={props.execute} />

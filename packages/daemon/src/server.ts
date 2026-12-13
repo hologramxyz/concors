@@ -88,8 +88,10 @@ export function createDaemonServer(
     options: {
       // Handshake messages are small, uploads arrive in chunks of a fraction of this, and agent
       // output is streamed in frames well below it. Older clients still send up to three
-      // attachments of 1 MB inline in one message, which this leaves room for.
-      maxPayload: 8 * 1024 * 1024,
+      // attachments of 1 MB inline in one message, which this leaves room for. Saving a file
+      // sends it whole: up to 4 MB of text (MAX_FILE_BYTES), which JSON escaping can grow by
+      // half or more in code full of quotes and backslashes.
+      maxPayload: 16 * 1024 * 1024,
     },
   });
 

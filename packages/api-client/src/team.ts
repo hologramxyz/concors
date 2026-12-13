@@ -1,0 +1,372 @@
+import { z } from "zod";
+const id = z.string().min(1);
+const entry = z.object({ id, name: z.string() });
+export const teamHome = z.object({
+  teams: z.array(entry.extend({ owner: id.nullable() })),
+  invitations: z.array(entry),
+  models: z.array(z.string()),
+  // Older servers only send the ordered IDs.
+  modelDetails: z
+    .array(
+      z.object({
+        id,
+        provider: z.string(),
+        name: z.string(),
+        inputPerMillion: z.number().nonnegative(),
+        outputPerMillion: z.number().nonnegative(),
+        contextWindow: z.number().positive(),
+      }),
+    )
+    .optional(),
+  turnReserve: z.number(),
+  spent: z.number(),
+  held: z.number(),
+  micros: z.number(),
+  ledger: z.array(
+    z.object({
+      bot: z.string(),
+      model: z.string(),
+      at: z.string(),
+      status: z.string(),
+      cost: z.number().nullable(),
+      charged: z.number().nullable(),
+    }),
+  ),
+});
+const botTrigger = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("weekly"),
+    days: z.array(z.number()),
+    time: z.string(),
+    timezone: z.string(),
+  }),
+  z.object({ kind: z.literal("interval"), minutes: z.number() }),
+  z.object({ kind: z.literal("webhook") }),
+]);
+
+export const teamAutomations = z.object({
+  webhookBase: z.url(),
+  items: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      prompt: z.string(),
+      trigger: botTrigger,
+      enabled: z.boolean(),
+      nextAt: z.string().nullable(),
+      lastAt: z.string().nullable(),
+      lastError: z.string().nullable(),
+      status: z.enum(["reserved", "done", "failed"]).nullable(),
+    }),
+  ),
+});
+
+export type TeamAutomation = z.infer<typeof teamAutomations>["items"][number];
+export type TeamAutomationCommand =
+  | ({ kind: "save"; id?: string } & Pick<TeamAutomation, "name" | "prompt" | "trigger">)
+  | { kind: "enable"; id: string; enabled: boolean }
+  | { kind: "delete" | "rotate"; id: string };
+
+const taskFields = {
+  priority: z.enum(["none", "urgent", "high", "medium", "low"]).optional(),
+  dueDate: z.iso.date().nullable().optional(),
+  labels: z.array(z.string().trim().min(1).max(32)).max(10).optional(),
+  estimate: z.number().int().min(0).max(100).nullable().optional(),
+  parentId: z.uuid().nullable().optional(),
+};
+export const taskStage = z.enum(["backlog", "todo", "working", "review", "done"]);
+export type TaskStage = z.infer<typeof taskStage>;
+/** What a bot's tools produced, kept on its message and drawn as a card. */
+export const teamCard = z.object({
+  kind: z.enum(["task", "pr", "artifact", "action"]),
+  id,
+});
+export type TeamCard = z.infer<typeof teamCard>;
+const pr = { repository: z.string(), number: z.number().int().positive() };
+export const teamOperation = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("concors_control"),
+    operation: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("workspaces") }),
+      z.object({ kind: z.literal("layout"), projectId: z.uuid() }),
+      z.object({
+        kind: z.literal("sessions"),
+        projectId: z.uuid().optional(),
+        query: z.string().max(500).optional(),
+        offset: z.number().int().nonnegative().default(0),
+      }),
+    ]),
+  }),
+  z.object({ kind: z.literal("create_tab"), name: z.string() }),
+  z.object({ kind: z.literal("rename_tab"), name: z.string(), tabId: id }),
+  z.object({
+    kind: z.literal("split_pane"),
+    tabId: id,
+    paneId: id,
+    axis: z.enum(["horizontal", "vertical"]),
+  }),
+  z.object({
+    kind: z.literal("start_session"),
+    name: z.string(),
+    provider: z.enum(["codex", "claude"]),
+    instruction: z.string(),
+  }),
+  z.object({ kind: z.literal("follow_up"), sessionId: id, instruction: z.string() }),
+  z.object({ kind: z.literal("interrupt_session"), sessionId: id }),
+  z.object({ kind: z.literal("read_session"), sessionId: id }),
+  z.object({ kind: z.literal("inspect_pr"), ...pr }),
+  z.object({ kind: z.literal("review_pr"), ...pr, provider: z.enum(["claude", "codex"]) }),
+  // The requester confirms a specific head. A bot can also require a particular commit.
+  z.object({ kind: z.literal("merge_pr"), ...pr, sha: z.string().optional() }),
+]);
+/** Work a bot asked of the requester's own machine; only they are sent it. */
+export const teamAction = z.object({
+  id,
+  turnId: id,
+  machine: id,
+  project: id,
+  status: z.string(),
+  operation: teamOperation,
+  createdAt: z.string().optional(),
+});
+export const teamView = z.object({
+  members: z.array(entry.extend({ image: z.string().nullish() })),
+  rooms: z.array(
+    entry.extend({
+      kind: z.enum(["dm", "channel"]),
+      topic: z.string().default(""),
+      description: z.string().default(""),
+      visibility: z.enum(["public", "private"]).default("public"),
+      people: id.array(),
+      bots: id.array(),
+      // When its latest message arrived; older servers leave it out.
+      lastMentionAt: z.string().nullish(),
+      lastAt: z.string().nullable().default(null),
+    }),
+  ),
+  bots: z.array(
+    entry.extend({
+      owner: id,
+      model: z.string(),
+      appearance: z.record(z.string(), z.unknown()).nullable().default(null),
+      sharedWith: id.array(),
+      canDm: z.boolean(),
+      role: z.string().default(""),
+      instructions: z.string().default(""),
+    }),
+  ),
+  tasks: z.array(
+    z.object({
+      id,
+      title: z.string(),
+      botId: id.nullable(),
+      userId: id.nullable().default(null),
+      description: z.string().nullable(),
+      assigneeId: id.nullish(),
+      stage: taskStage,
+      ...taskFields,
+      number: z.number().optional(),
+      position: z.number().optional(),
+      archivedAt: z.string().nullish(),
+      commentCount: z.number().optional(),
+      createdAt: z.string().optional(),
+    }),
+  ),
+  pulls: z.array(
+    z.object({
+      id,
+      repository: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+      number: z.number().int().positive(),
+      title: z.string(),
+      mergedAt: z.string().nullable(),
+    }),
+  ),
+  artifacts: z.array(
+    z.object({
+      id,
+      title: z.string(),
+      url: z.url({ protocol: /^https$/ }).nullable(),
+      body: z.string().nullable(),
+    }),
+  ),
+  // This person's recent requests still waiting for their machine, from any conversation.
+  actions: z.array(teamAction).default([]),
+  // Email links stay in the recipient’s inbox.
+  invites: z
+    .array(
+      z.object({
+        id,
+        email: z.string(),
+        canRevoke: z.boolean(),
+        createdAt: z.string(),
+      }),
+    )
+    .default([]),
+});
+export const teamReaction = z.object({
+  messageId: id,
+  userId: id,
+  emoji: z.string(),
+});
+export type TeamReaction = z.infer<typeof teamReaction>;
+export const replySnapshot = z.object({
+  seq: z.number().int().nonnegative(),
+  text: z.string().max(8000),
+});
+export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
+export const roomView = z.object({
+  typing: z
+    .array(z.object({ userId: id, threadId: id.nullable(), expiresAt: z.iso.datetime() }))
+    .optional(),
+  before: z.uuid().nullish(),
+  savedIds: z.array(id).optional(),
+  messages: z.array(
+    z.object({
+      id,
+      userId: id.nullable(),
+      botId: id.nullable(),
+      editedAt: z.string().nullish(),
+      pinnedAt: z.string().nullish(),
+      deletedAt: z.string().nullish(),
+      threadId: id.nullable().default(null),
+      text: z.string(),
+      followUpNeedsCredits: z.boolean().optional(),
+      cards: z.array(teamCard).default([]),
+      createdAt: z.string(),
+    }),
+  ),
+  reactions: z.array(teamReaction).default([]),
+  turns: z.array(
+    z.object({
+      id,
+      messageId: id,
+      botId: id,
+      status: z.string(),
+      // Present only for active turns on servers that support streaming.
+      stream: replySnapshot.optional(),
+    }),
+  ),
+  actions: z.array(teamAction),
+});
+export type TeamRoomView = z.infer<typeof roomView>;
+export type TeamMessage = TeamRoomView["messages"][number];
+export type TeamView = z.infer<typeof teamView>;
+export type TeamHome = z.infer<typeof teamHome>;
+export type TeamOperation = z.infer<typeof teamOperation>;
+export type TeamAction = z.infer<typeof teamAction>;
+const people = z.array(z.string().min(1).max(256)).max(64);
+const bots = z.array(z.uuid()).max(16);
+const label = z.string().min(1).max(80);
+const botName = z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/i);
+const botRole = z
+  .string()
+  .trim()
+  .max(80)
+  .regex(/^[^\r\n]*$/);
+const responsibilities = z.string().trim().min(1).max(1800);
+export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("typing"),
+    roomId: z.uuid(),
+    threadId: z.uuid().nullable(),
+    active: z.boolean(),
+  }),
+  z.object({ kind: z.literal("invite"), email: z.email().max(254) }),
+  z.object({ kind: z.literal("resend_invite"), id: z.uuid() }),
+  z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
+  z.object({
+    kind: z.literal("bot"),
+    name: botName,
+    role: botRole.optional(),
+    model: z.string().min(1).max(256),
+    instructions: responsibilities,
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
+    people,
+  }),
+  z.object({
+    kind: z.literal("configure_bot"),
+    botId: z.uuid(),
+    name: botName.optional(),
+    role: botRole.optional(),
+    instructions: responsibilities.optional(),
+    model: z.string().min(1).max(256).optional(),
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
+  }),
+  z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
+  z.object({
+    kind: z.literal("room"),
+    type: z.enum(["dm", "channel"]),
+    name: label,
+    topic: z.string().max(250).optional(),
+    description: z.string().max(1000).optional(),
+    visibility: z.enum(["public", "private"]).optional(),
+    people,
+    bots,
+  }),
+  z.object({
+    kind: z.literal("update_room"),
+    roomId: z.uuid(),
+    name: label.optional(),
+    topic: z.string().max(250).optional(),
+    description: z.string().max(1000).optional(),
+    visibility: z.enum(["public", "private"]).optional(),
+    expectedVisibility: z.enum(["public", "private"]).optional(),
+  }),
+  z.object({ kind: z.literal("add"), roomId: z.uuid(), people, bots }),
+  z.object({
+    kind: z.literal("task"),
+    ...taskFields,
+    title: z.string().min(1).max(120),
+    description: z.string().max(4000).optional(),
+    stage: taskStage,
+    assigneeId: id.nullish(),
+  }),
+  z.object({
+    kind: z.literal("update_task"),
+    ...taskFields,
+    archived: z.boolean().optional(),
+    stage: taskStage.optional(),
+    id: z.uuid(),
+    title: z.string().min(1).max(120).optional(),
+    description: z.string().max(4000).optional(),
+    assigneeId: id.nullish(),
+  }),
+  z.object({
+    kind: z.literal("move_task"),
+    beforeId: z.uuid().nullish(),
+    id: z.uuid(),
+    stage: taskStage,
+  }),
+  z.object({
+    kind: z.literal("edit_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    text: z.string().trim().min(1).max(4000),
+  }),
+  z.object({ kind: z.literal("delete_message"), roomId: z.uuid(), messageId: z.uuid() }),
+  z.object({
+    kind: z.literal("save_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    active: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("pin_message"),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    active: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("react"),
+    active: z.boolean().optional(),
+    roomId: z.uuid(),
+    messageId: z.uuid(),
+    emoji: z.string().min(1).max(32),
+  }),
+]);
+export type TeamCommand = z.infer<typeof teamCommandSchema>;
+export interface TeamBinding {
+  machine: string;
+  daemonId: string;
+}
+export const teamReceipt = z.object({ id });

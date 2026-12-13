@@ -122,7 +122,9 @@ test("a short pane with an existing chat scrolls its messages above a whole comp
       await composer.fill(message);
       await page.keyboard.press("Enter");
       await expect(pane.getByRole("log", { name: "Chat timeline" })).toContainText(message);
-      await expect(pane.getByText(/^Worked for /)).toHaveCount(index + 1);
+      await expect(pane.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(
+        index + 1,
+      );
       await expect(pane.getByRole("button", { name: "Send message", exact: true })).toBeVisible();
       await expect(composer).toBeEnabled();
     }

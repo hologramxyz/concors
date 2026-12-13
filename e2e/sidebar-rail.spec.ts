@@ -54,7 +54,7 @@ test("a collapsed sidebar hides entirely and its toggle brings it back", async (
     await seedProject(page, "Beta workspace", join(directory, "beta"));
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const shell = page.locator(".sidebar-shell");
-    await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
     await expectOnlyIconControlTooltips(page, sidebar);
     const tabs = await page.getByLabel("Project tabs", { exact: true }).boundingBox();
     await sidebar.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
@@ -180,7 +180,7 @@ test("only one sidebar tooltip shows, even when two were waiting out their delay
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     await page.mouse.move(700, 700);
     // Tabbing between controls without tooltips makes the focus that follows count as keyboard.
-    await sidebar.getByRole("button", { name: "Schedules", exact: true }).focus();
+    await sidebar.getByRole("button", { name: "Pull requests", exact: true }).focus();
     await page.keyboard.press("Tab");
     await sidebar.getByRole("button", { name: "Search", exact: true }).focus();
     await sidebar
@@ -218,7 +218,7 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
     await codex.fill("hello from the compact rail");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     // The open chat has seen its finished turn, so its tab carries no badge.
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
     await expect(codexTab.locator('[data-provider="codex"]')).toBeVisible();
     await expect(codexTab.locator("[data-agent-status-badge]")).toHaveCount(0);
     await codex.fill("Keep this draft");

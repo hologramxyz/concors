@@ -59,9 +59,16 @@ export function MergeDialog({
         <DialogHeader>
           <DialogTitle>Merge pull request #{number}?</DialogTitle>
           <DialogDescription>
-            {detail
-              ? `${detail.title}: ${detail.headBranch} into ${detail.baseBranch}`
-              : "Checking the pull request…"}
+            {detail ? (
+              <>
+                {detail.title} · {detail.headBranch} into {detail.baseBranch}
+                <span className="block break-all">
+                  {detail.repository} · <code>{detail.headSha}</code>
+                </span>
+              </>
+            ) : (
+              "Checking the pull request…"
+            )}
           </DialogDescription>
         </DialogHeader>
         {!detail ? (
