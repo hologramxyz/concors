@@ -3,13 +3,12 @@ import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
+import { Button } from "@/components/ui/button";
+import { SidebarItem } from "@/components/ui/sidebar-item";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { isUnread, placeTitle, roomName, useTeam, type TeamSection } from "./state";
-
-const row =
-  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
 
 function Row({
   label,
@@ -34,41 +33,42 @@ function Row({
     () => !!roomId && !!team && drafts.hasDraft(team.id, roomId),
   );
   return (
-    <button
+    <SidebarItem
       type="button"
       aria-label={label}
-      aria-current={current ? "page" : undefined}
+      selected={current}
       data-unread={unread || undefined}
       onClick={onClick}
-      className={cn(
-        row,
-        current
-          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
-          : unread
-            ? "font-medium text-sidebar-foreground"
-            : "text-muted-foreground",
-      )}
-    >
-      <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {draft && !current && (
-        <span title="Unsent draft">
-          <Pencil size={12} />
-        </span>
-      )}
-      {roomId && starred.includes(roomId) && (
-        <Star className="size-3 fill-amber-400 text-amber-500" />
-      )}
-      {unread ? (
-        <span aria-hidden="true" title="Unread" className="flex size-4 items-center justify-center">
-          <SidebarDot dot="done" />
-        </span>
-      ) : count ? (
-        <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
-          {count}
-        </span>
-      ) : null}
-    </button>
+      className={cn(!current && (unread ? "font-medium text-fg-primary" : "text-fg-secondary"))}
+      icon={<span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>}
+      label={label}
+      trailing={
+        <>
+          {draft && !current && (
+            <span title="Unsent draft">
+              <Pencil size={12} />
+            </span>
+          )}
+          {roomId && starred.includes(roomId) && <Star className="size-3 fill-current" />}
+          {unread ? (
+            <span
+              aria-hidden="true"
+              title="Unread"
+              className="flex size-4 items-center justify-center"
+            >
+              <SidebarDot dot="done" />
+            </span>
+          ) : count ? (
+            <span
+              aria-hidden="true"
+              className={cn("text-xs tabular-nums", !current && "text-fg-secondary")}
+            >
+              {count}
+            </span>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -114,20 +114,21 @@ export function TeamConversations({ active }: { active: boolean }) {
   const invitations = home.data.invitations;
   const on = (room: string) => active && place.section === "room" && place.room === room;
   const add = (section: TeamSection, name: string) => (
-    <button
-      type="button"
-      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="text-fg-secondary hover:text-fg-primary"
       aria-label={name}
       onClick={() => go(section)}
     >
       <Plus className="size-3.5" />
-    </button>
+    </Button>
   );
   const hint = (text: string, section: TeamSection) => (
     <button
       type="button"
       onClick={() => go(section)}
-      className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
+      className="rounded-ds-pill px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
     >
       {text}
     </button>
@@ -176,17 +177,18 @@ export function TeamConversations({ active }: { active: boolean }) {
   return (
     <>
       {invitations.length > 0 && (
-        <button
+        <SidebarItem
           type="button"
           onClick={openSettings}
-          className="flex w-full items-center gap-2 rounded-md border border-dashed px-2 py-2 text-left text-ui text-sidebar-foreground hover:bg-sidebar-accent/70"
-        >
-          <Users className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">
-            Join {invitations[0]?.name}
-            {invitations.length > 1 && " and " + (invitations.length - 1) + " more"}
-          </span>
-        </button>
+          className="bg-fill-control hover:bg-fill-active"
+          icon={<Users className="size-4 shrink-0 text-fg-secondary" />}
+          label={
+            <>
+              Join {invitations[0]?.name}
+              {invitations.length > 1 && " and " + (invitations.length - 1) + " more"}
+            </>
+          }
+        />
       )}
       {team && (
         <SidebarSection title="Bots" action={add("bot", "New bot")}>
