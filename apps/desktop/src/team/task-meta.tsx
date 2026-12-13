@@ -11,11 +11,11 @@ export function PriorityIcon({ priority = "none" }: { priority?: Priority | unde
       className="inline-flex size-3.5 shrink-0 items-end justify-center gap-0.5"
     >
       {priority === "urgent" ? (
-        <span className="size-3.5 rounded-[3px] bg-orange-600 text-center text-[11px] leading-[14px] font-bold text-white">
+        <span className="size-3.5 rounded-ds-sm bg-status-danger text-center text-xs leading-[14px] font-bold text-on-action">
           !
         </span>
       ) : priority === "none" ? (
-        <Ellipsis className="size-3.5 text-muted-foreground" />
+        <Ellipsis className="size-3.5 text-fg-secondary" />
       ) : (
         [4, 8, 12].map((h, i) => (
           <span
@@ -31,15 +31,10 @@ export function PriorityIcon({ priority = "none" }: { priority?: Priority | unde
     </span>
   );
 }
-const colors = ["#ac78d1", "#2eac91", "#6494e6", "#dc9055", "#e36c83"];
+/** A label: a faint pill, neutral, as colour is kept for what means something. */
 export function LabelChip({ label }: { label: string }) {
-  const hash = Array.from(label).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border px-1.5 py-0.5 text-[11px] leading-3.5 text-foreground/85">
-      <span
-        className="size-2 shrink-0 rounded-full"
-        style={{ background: colors[hash % colors.length] }}
-      />
+    <span className="inline-flex min-w-0 items-center rounded-ds-pill bg-fill-control px-ds-2 text-xs leading-[20px] text-fg-primary">
       <span className="truncate">{label}</span>
     </span>
   );
@@ -63,7 +58,7 @@ export function TaskMeta({
   return (
     <span
       className={cn(
-        "flex items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground",
+        "flex items-center gap-x-ds-2 gap-y-ds-1 text-xs text-fg-secondary",
         inline ? "shrink-0" : "flex-wrap",
       )}
     >
@@ -78,7 +73,7 @@ export function TaskMeta({
       {due && (
         <time
           dateTime={t.dueDate ?? undefined}
-          className={cn("inline-flex items-center gap-1", late && "text-destructive")}
+          className={cn("inline-flex items-center gap-1", late && "text-status-danger")}
           title={late ? "Overdue" : (t.dueDate ?? "")}
         >
           <CalendarDays size={12} />

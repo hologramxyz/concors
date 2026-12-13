@@ -23,7 +23,9 @@ import {
   type Task,
   type TaskDraft,
 } from "./tasks";
-const selectClass = "h-9 min-w-0 rounded-md border bg-background px-2 text-ui";
+// A select drawn as a field (components/ui/input.tsx): a faint fill inside a 3:1 outline.
+const selectClass =
+  "border-field focus:border-field-focus h-8 min-w-0 rounded-ds-md border bg-fill-control px-ds-2 text-sm text-fg-primary outline-none hover:bg-fill-active focus-visible:border-focus";
 export function TaskEditor({
   task,
   initial,
@@ -122,7 +124,7 @@ export function TaskEditor({
             <DialogTitle>{task ? "Edit task" : parent ? "New subtask" : "New task"}</DialogTitle>
             <DialogDescription>
               {parent
-                ? taskKey(parent) + " · " + parent.title
+                ? taskKey(parent) + " / " + parent.title
                 : "Visible to everyone on the team board."}
             </DialogDescription>
           </DialogHeader>
@@ -216,7 +218,7 @@ export function TaskEditor({
             </label>
           </div>
           {error && (
-            <p role="alert" className="text-destructive">
+            <p role="alert" className="text-status-danger">
               {error}
             </p>
           )}

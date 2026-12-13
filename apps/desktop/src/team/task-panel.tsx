@@ -48,7 +48,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
     <section className="grid gap-3 border-t pt-4">
       <div className="flex items-center gap-2">
         <h4 className="flex-1 font-medium">
-          Comments <span className="text-muted-foreground">{count || ""}</span>
+          Comments <span className="text-fg-secondary">{count || ""}</span>
         </h4>
         {page.data?.nextOffset != null && (
           <Button variant="ghost" size="sm" onClick={() => setOffset(offset + 10)}>
@@ -75,7 +75,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex items-center gap-2 font-medium">
                   {author?.name ?? "Former member"}
-                  <time className="text-xs font-normal text-muted-foreground">
+                  <time className="text-xs font-normal text-fg-secondary">
                     {new Date(note.createdAt).toLocaleString(undefined, {
                       dateStyle: "short",
                       timeStyle: "short",
@@ -90,7 +90,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           );
         })}
       <form
-        className="flex items-end gap-1 rounded-lg border p-1 focus-within:border-ring"
+        className="border-field flex items-end gap-ds-1 rounded-ds-md border bg-fill-control p-ds-1 focus-within:border-focus"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim() || busy) return;
@@ -132,7 +132,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
         </Button>
       </form>
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-status-danger">
           {error}
         </p>
       )}
@@ -162,12 +162,12 @@ export function TaskPanel({
   return (
     <aside
       aria-label="Task"
-      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l bg-card text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
+      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l bg-surface-raised text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
-        <span className="flex-1 text-xs font-medium text-muted-foreground">
+        <span className="flex flex-1 gap-ds-2 text-xs font-medium text-fg-secondary">
           {taskKey(task)}
-          {task.archivedAt && " · Archived"}
+          {task.archivedAt && <span>Archived</span>}
         </span>
         <Button variant="ghost" size="sm" onClick={() => setModal("edit")}>
           Edit task
@@ -189,20 +189,20 @@ export function TaskPanel({
         <div>
           {parent && (
             <button
-              className="mb-2 w-full truncate text-left text-xs text-muted-foreground hover:underline"
+              className="mb-ds-2 w-full truncate rounded-ds-sm text-left text-xs text-fg-secondary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
               onClick={() => open(parent.id)}
             >
               {taskKey(parent)} / {parent.title}
             </button>
           )}
-          <h3 className="text-xl font-semibold tracking-tight wrap-anywhere">{task.title}</h3>
+          <h3 className="ds-page-title wrap-anywhere">{task.title}</h3>
           {task.description && (
             <div className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-wrap">
               <MentionText text={task.description} view={view} />
             </div>
           )}
         </div>
-        <dl className="grid grid-cols-[90px_1fr] items-center gap-x-2 gap-y-1.5 [&_dt]:text-muted-foreground">
+        <dl className="grid grid-cols-[90px_1fr] items-center gap-x-2 gap-y-1.5 [&_dt]:text-fg-secondary">
           <dt>Status</dt>
           <dd>
             <DropdownMenu>
@@ -319,7 +319,7 @@ export function TaskPanel({
             {children.map((c) => (
               <button
                 key={c.id}
-                className="flex w-full items-center gap-2 rounded py-1.5 text-left hover:bg-muted"
+                className="-mx-ds-2 flex min-h-(--ds-size-menu-item) w-[calc(100%+16px)] items-center gap-ds-2 rounded-ds-md px-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                 onClick={() => open(c.id)}
               >
                 <StageIcon stage={c.stage} />
@@ -330,10 +330,10 @@ export function TaskPanel({
         )}
         <Discussion task={task} view={view} teamId={teamId} />
         {author && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center gap-ds-2 text-xs text-fg-secondary">
             <AuthorAvatar author={author} size={16} />
-            Created by {author.name}{" "}
-            {task.createdAt && " · " + new Date(task.createdAt).toLocaleDateString()}
+            <span>Created by {author.name}</span>
+            {task.createdAt && <span>{new Date(task.createdAt).toLocaleDateString()}</span>}
           </div>
         )}
       </div>

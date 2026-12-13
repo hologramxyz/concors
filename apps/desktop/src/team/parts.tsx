@@ -7,14 +7,18 @@ import { WindowControls } from "@/window/controls";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { TeamHeaderLeadingContext } from "./state";
 
-/** A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. */
+/**
+ * A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. Its colours
+ * are the design system's: secondary text before work starts, ink while working, the info colour in
+ * review and the success colour when done.
+ */
 export function StageIcon({ stage, className }: { stage: TaskStage; className?: string }) {
   const color = {
-    backlog: "var(--muted-foreground)",
-    todo: "var(--muted-foreground)",
-    working: "#e0a92d",
-    review: "#4cb782",
-    done: "#7c83f2",
+    backlog: "var(--ds-text-secondary)",
+    todo: "var(--ds-text-secondary)",
+    working: "var(--ds-text-primary)",
+    review: "var(--ds-status-info)",
+    done: "var(--ds-status-success)",
   }[stage];
   return (
     <svg aria-hidden="true" viewBox="0 0 14 14" className={cn("size-3.5 shrink-0", className)}>
@@ -23,7 +27,7 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
           <circle cx="7" cy="7" r="6.25" fill={color} />
           <path
             d="m4.4 7.2 1.8 1.8 3.4-3.6"
-            stroke="var(--background)"
+            stroke="var(--ds-text-on-action)"
             strokeWidth="1.5"
             fill="none"
             strokeLinecap="round"
@@ -78,13 +82,10 @@ export function TeamHeader({
     >
       {!compact && leading}
       {!compact && icon}
-      <h2
-        data-page-title=""
-        className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}
-      >
+      <h2 data-page-title="" className={compact ? "sr-only" : "min-w-0 truncate ds-page-title"}>
         {title}
       </h2>
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
         {!compact && detail}
       </span>
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
