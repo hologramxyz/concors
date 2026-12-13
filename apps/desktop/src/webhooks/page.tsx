@@ -124,13 +124,13 @@ export function WebhooksPage({
         </Button>
       </div>
       {!hostname && (
-        <p className="mt-5 rounded-lg border bg-muted/40 p-4 text-ui text-muted-foreground">
+        <p className="mt-5 rounded-ds-lg bg-surface-raised p-ds-4 text-ui text-fg-secondary">
           Webhooks need a cloud machine to receive external events. You can still create and manage
           triggers on this machine.
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-4 text-ui text-destructive">
+        <p role="alert" className="mt-4 text-ui text-status-danger">
           {error}
         </p>
       )}
@@ -156,7 +156,7 @@ export function WebhooksPage({
           {triggers.map((trigger) => (
             <article
               key={trigger.id}
-              className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+              className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
             >
               <div className="space-y-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -165,9 +165,9 @@ export function WebhooksPage({
                       <h3 className="font-medium break-words">{trigger.name}</h3>
                       <Badge variant="secondary">{trigger.enabled ? "Enabled" : "Disabled"}</Badge>
                     </div>
-                    <p className="mt-1 text-muted-foreground">
-                      {triggerTargetLabel(trigger, agents)} ·{" "}
-                      {trigger.mode === "same" ? "Same chat" : "New chat each time"}
+                    <p className="mt-1 flex flex-wrap gap-x-ds-2 text-fg-secondary">
+                      <span>{triggerTargetLabel(trigger, agents)}</span>
+                      <span>{trigger.mode === "same" ? "Same chat" : "New chat each time"}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -224,7 +224,7 @@ export function WebhooksPage({
                 {trigger.secretPending ? (
                   // Made by an agent, which never sees the secret: no one has it yet, so taking it
                   // stops nothing that already works.
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-3">
+                  <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
                     <p className="min-w-0 flex-1 text-muted-foreground">
                       An agent made this webhook. Get its secret to connect a service to it; it is
                       shown once.
@@ -247,20 +247,19 @@ export function WebhooksPage({
                   </p>
                 )}
               </div>
-              <details className="border-t">
-                <summary className="cursor-pointer px-4 py-3 text-muted-foreground hover:bg-muted/50 sm:px-5">
-                  Recent events · {trigger.events.length}
+              <details>
+                <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
+                  <span>Recent events</span>
+                  <span>{trigger.events.length}</span>
                 </summary>
                 {!trigger.events.length ? (
-                  <p className="border-t px-5 py-4 text-muted-foreground">
-                    No events received yet.
-                  </p>
+                  <p className="px-ds-5 pb-ds-4 text-fg-secondary">No events received yet.</p>
                 ) : (
-                  <ol className="space-y-2 border-t p-4">
+                  <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
                     {trigger.events.map((event) => (
                       <li
                         key={event.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2.5"
+                        className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -322,7 +321,7 @@ export function WebhooksPage({
               </DialogDescription>
             </DialogHeader>
             {error && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-status-danger">
                 {error}
               </p>
             )}

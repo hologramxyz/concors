@@ -67,7 +67,7 @@ export function BotSettings({
       </DialogTrigger>
       <DialogContent
         closeLabel="Close bot settings"
-        className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 shadow-xl sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-xl"
+        className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-ds-xl"
       >
         <div className="flex shrink-0 items-center gap-2 px-5 py-4 pr-14 group-data-[mobile-drawer]/settings:pl-0">
           <DialogTitle className="shrink-0">Bot settings</DialogTitle>
@@ -90,7 +90,7 @@ export function BotSettings({
                 <Tabs.Trigger
                   value={value}
                   key={value}
-                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
+                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
                 >
                   <Icon className="size-4 max-[390px]:hidden" />
                   {label}
@@ -99,7 +99,7 @@ export function BotSettings({
           </Tabs.List>
           <Tabs.Content value="general" className={panel}>
             <div className="space-y-6">
-              <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-5 text-center">
+              <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                 <BotAvatar
                   name={bot.name}
                   appearance={bot.appearance}
@@ -107,7 +107,7 @@ export function BotSettings({
                   animate
                   working={working}
                 />
-                <h3 className="max-w-full text-base font-semibold wrap-anywhere">@{bot.name}</h3>
+                <h3 className="max-w-full text-lg font-medium wrap-anywhere">@{bot.name}</h3>
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
                   <div className="mt-1 flex flex-wrap justify-center gap-2">
@@ -130,7 +130,7 @@ export function BotSettings({
                 {owner && home.data?.models.length ? (
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (
-                  <div className="flex items-center gap-2 rounded-lg border px-3 py-2">
+                  <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
                     <ModelLogo model={bot.model} size={15} />
                     <span className="truncate">
                       {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
@@ -150,7 +150,7 @@ export function BotSettings({
                   {bot.instructions || "No instructions yet."}
                 </p>
               </section>
-              <p className="border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+              <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits. The bot can work across workspaces on your connected
                 machine using your accounts. Tasks and notes are shared with the team.
               </p>

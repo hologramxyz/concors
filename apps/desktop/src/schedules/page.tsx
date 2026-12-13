@@ -36,9 +36,9 @@ import { cadenceLabel, dateLabel, runLabel } from "./schedule-labels";
 
 const runStatusColor = {
   running: "bg-foreground",
-  needs_input: "bg-amber-500",
-  done: "bg-emerald-500",
-  failed: "bg-destructive",
+  needs_input: "bg-status-warning",
+  done: "bg-status-success",
+  failed: "bg-status-danger",
   skipped: "bg-muted-foreground/60",
   interrupted: "bg-muted-foreground/60",
 } as const;
@@ -123,7 +123,7 @@ export function SchedulesPage({
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-4 text-ui text-destructive">
+        <p role="alert" className="mt-4 text-ui text-status-danger">
           {error}
         </p>
       )}
@@ -140,7 +140,7 @@ export function SchedulesPage({
         )
       ) : !schedules.length ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-          <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
+          <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
             <Clock className="size-6 text-muted-foreground" />
           </div>
           <h3 className="text-xl font-medium">No schedules yet</h3>
@@ -169,7 +169,7 @@ export function SchedulesPage({
               <article
                 data-schedule-card
                 key={schedule.id}
-                className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+                className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-5">
                   <div className="min-w-0 flex-1">
@@ -280,7 +280,7 @@ export function SchedulesPage({
                   <p className="line-clamp-2 w-full break-words whitespace-pre-wrap text-foreground/80">
                     {schedule.prompt}
                   </p>
-                  <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md bg-muted/50 px-3 py-2.5 text-muted-foreground">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-x-ds-4 gap-y-ds-2 text-fg-secondary">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="inline-flex items-center gap-2">
                         <Clock className="size-3.5 shrink-0" aria-hidden="true" />
@@ -300,22 +300,22 @@ export function SchedulesPage({
                   </div>
                 </div>
                 {!!schedule.runs.length && (
-                  <details className="group border-t">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-5 [&::-webkit-details-marker]:hidden">
+                  <details className="group">
+                    <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) select-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-ds-5 [&::-webkit-details-marker]:hidden">
                       <span className="inline-flex gap-2">
                         <span>Recent runs</span>
                         <span>{schedule.runs.length}</span>
                       </span>
                       <ChevronDown
-                        className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                        className="size-4 shrink-0 transition-transform duration-(--ds-motion-duration-hover) group-open:rotate-180"
                         aria-hidden="true"
                       />
                     </summary>
-                    <ol className="space-y-2 border-t px-4 py-3 sm:px-5">
+                    <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
                       {schedule.runs.map((run) => (
                         <li
                           key={run.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2.5"
+                          className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
                         >
                           <div className="min-w-0">
                             <span className="inline-flex items-center gap-2">

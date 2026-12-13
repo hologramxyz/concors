@@ -63,35 +63,35 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             </DropdownMenu>
           )}
         </div>
-        <p className="leading-relaxed text-muted-foreground">
+        <p className="leading-relaxed text-fg-secondary">
           Anyone in these channels can mention @{bot.name}. Replies use the sender’s credits.
         </p>
         {joined.length > 0 ? (
-          <div className="divide-y overflow-hidden rounded-xl border">
+          <div className="space-y-px">
             {joined.map((channel) => (
               <button
                 key={channel.id}
                 type="button"
                 onClick={() => go("room", channel.id)}
-                className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset"
+                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {channel.visibility === "private" ? (
-                  <Lock aria-label="Private" className="size-4 shrink-0 text-muted-foreground" />
+                  <Lock aria-label="Private" className="size-4 shrink-0 text-fg-secondary" />
                 ) : (
-                  <Hash className="size-4 shrink-0 text-muted-foreground" />
+                  <Hash className="size-4 shrink-0 text-fg-secondary" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                <ChevronRight className="size-4 text-muted-foreground" />
+                <ChevronRight className="size-4 text-fg-secondary" />
               </button>
             ))}
           </div>
         ) : (
-          <p className="rounded-xl border border-dashed p-5 text-center text-muted-foreground">
+          <p className="rounded-ds-lg bg-fill-control p-ds-5 text-center text-fg-secondary">
             No channels to show
           </p>
         )}
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-status-danger">
             {error}
           </p>
         )}
@@ -105,15 +105,15 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             </Button>
           )}
         </div>
-        <ul className="divide-y rounded-xl border">
+        <ul className="space-y-px">
           {[...people].map((id) => {
             const member = view.members.find((person) => person.id === id);
             const name = member?.name ?? "Teammate";
             return (
-              <li key={id} className="flex items-center gap-2.5 px-3.5 py-3">
+              <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
                 <PersonAvatar id={id} name={name} image={member?.image} size={22} />
                 <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
-                {id === bot.owner && <span className="text-xs text-muted-foreground">Owner</span>}
+                {id === bot.owner && <span className="text-xs text-fg-secondary">Owner</span>}
               </li>
             );
           })}

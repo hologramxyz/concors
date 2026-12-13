@@ -41,7 +41,7 @@ export function UsageSettings() {
         {!info && !home.error ? <p>Loading usage…</p> : null}
         {info && (
           <SettingsCard>
-            <dl className="grid grid-cols-2 gap-4 px-4 py-4 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-ds-4 px-ds-4 py-ds-4 sm:grid-cols-3">
               {(
                 [
                   ["Available", info.micros],
@@ -50,14 +50,14 @@ export function UsageSettings() {
                 ] as const
               ).map(([label, amount]) => (
                 <div key={label} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="mt-1 text-lg font-semibold tabular-nums">{money(amount)}</dd>
+                  <dt className="text-xs text-fg-secondary">{label}</dt>
+                  <dd className="mt-ds-1 text-lg font-medium tabular-nums">{money(amount)}</dd>
                 </div>
               ))}
             </dl>
-            <div className="space-y-2 border-t px-4 py-3 text-ui text-muted-foreground">
+            <div className="space-y-ds-2 px-ds-4 pb-ds-4 text-ui text-fg-secondary">
               {info.micros < info.turnReserve && (
-                <p className="font-medium text-foreground" role="status">
+                <p className="font-medium text-fg-primary" role="status">
                   You need {money(info.turnReserve)} available per bot. Ask the pilot operator for
                   credits.
                 </p>
@@ -74,22 +74,27 @@ export function UsageSettings() {
         <Section title="Recent activity" description="Your last 20 bot turns, newest first.">
           <SettingsCard>
             {!info.ledger.length ? (
-              <p className="px-4 py-4 text-ui text-muted-foreground">No bot activity yet.</p>
+              <p className="px-ds-4 py-ds-4 text-ui text-fg-secondary">No bot activity yet.</p>
             ) : (
-              <ul className="divide-y">
+              <ul>
                 {info.ledger.map((row, i) => (
-                  <li key={i} className="flex items-center justify-between gap-3 px-4 py-3 text-ui">
+                  <li
+                    key={i}
+                    className="flex min-h-(--ds-size-row-avatar) items-center justify-between gap-ds-3 px-ds-4 py-ds-2 text-ui"
+                  >
                     <ModelLogo model={row.model} size={18} />
                     <div className="min-w-0 flex-1 wrap-anywhere">
                       <div className="font-medium">@{row.bot}</div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {new Date(row.at).toLocaleString([], {
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}{" "}
-                        · {row.model}
+                      <div className="mt-0.5 flex flex-wrap gap-x-ds-2 text-xs text-fg-secondary">
+                        <span>
+                          {new Date(row.at).toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        <span>{row.model}</span>
                       </div>
                     </div>
                     <span className="shrink-0 text-right tabular-nums">

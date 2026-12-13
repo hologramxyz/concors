@@ -220,7 +220,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
           </DialogHeader>
           <BotProfileFields bot={bot} />
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
@@ -420,7 +420,7 @@ export function ConversationDialog({
             </div>
           )}
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
@@ -482,12 +482,12 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         Revoke
       </Button>
       {sent && (
-        <span role="status" className="text-xs text-muted-foreground">
+        <span role="status" className="text-xs text-fg-secondary">
           Email resent
         </span>
       )}
       {manage.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {manage.error}
         </p>
       )}
@@ -504,8 +504,11 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
     go("tasks");
   });
   return (
-    <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
-      <Users className="size-4 text-muted-foreground" />
+    <form
+      className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
+      onSubmit={join.onSubmit}
+    >
+      <Users className="size-4 text-fg-secondary" />
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
       </span>
@@ -513,7 +516,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
         Join {name}
       </Button>
       {join.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {join.error}
         </p>
       )}
@@ -547,7 +550,7 @@ export function TeamSettings() {
   });
   if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
   const createForm = (
-    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3.5">
+    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-ds-2 px-ds-4 py-ds-3">
       <label className={cn(field, "min-w-48 flex-1")}>
         Team name
         <Input required name="name" maxLength={80} placeholder="Hologram" />
@@ -556,7 +559,7 @@ export function TeamSettings() {
         Create team
       </Button>
       {create.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {create.error}
         </p>
       )}
@@ -625,34 +628,38 @@ export function TeamSettings() {
           <SettingsCard>
             <div className={box}>
               {view.members.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={24} />
+                <div
+                  key={m.id}
+                  className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
+                >
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
                   <span className="min-w-0 flex-1 truncate text-ui">
                     {m.name}
-                    {m.id === user && <span className="text-muted-foreground"> (you)</span>}
+                    {m.id === user && <span className="text-fg-secondary"> (you)</span>}
                   </span>
-                  {m.id === team.owner && (
-                    <span className="text-xs text-muted-foreground">Owner</span>
-                  )}
+                  {m.id === team.owner && <span className="text-xs text-fg-secondary">Owner</span>}
                 </div>
               ))}
               {view.invites.map((i) => (
                 <div
                   key={i.id}
                   data-team-invite
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
+                  className="flex min-h-(--ds-size-row) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-1"
                 >
-                  <Mail className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">
+                  <Mail className="size-4 shrink-0 text-fg-secondary" />
+                  <span className="min-w-0 flex-1 truncate text-ui text-fg-secondary">
                     {i.email}
                   </span>
-                  <span className="text-xs text-muted-foreground">Pending</span>
+                  <span className="text-xs text-fg-secondary">Pending</span>
                   {i.canRevoke && (
                     <InvitationActions key={i.id} teamId={team.id} id={i.id} email={i.email} />
                   )}
                 </div>
               ))}
-              <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3">
+              <form
+                onSubmit={invite.onSubmit}
+                className="flex flex-wrap items-end gap-ds-2 px-ds-4 py-ds-3"
+              >
                 <label className={cn(field, "min-w-48 flex-1")}>
                   Teammate’s email
                   <Input
@@ -669,12 +676,12 @@ export function TeamSettings() {
                   {invite.busy ? "Sending…" : "Send invite"}
                 </Button>
                 {invite.error && (
-                  <p role="alert" className="w-full text-ui text-destructive">
+                  <p role="alert" className="w-full text-ui text-status-danger">
                     {invite.error}
                   </p>
                 )}
                 {notice && (
-                  <p role="status" className="w-full text-xs text-muted-foreground">
+                  <p role="status" className="w-full text-xs text-fg-secondary">
                     {notice}
                   </p>
                 )}
@@ -697,11 +704,14 @@ export function TeamSettings() {
           <SettingsCard>
             <div className={box}>
               {view.bots.map((b) => (
-                <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <BotAvatar name={b.name} appearance={b.appearance} size={32} />
+                <div
+                  key={b.id}
+                  className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
+                >
+                  <BotAvatar name={b.name} appearance={b.appearance} size={36} />
                   <div className="min-w-0 flex-1 basis-32">
                     <div className="truncate font-medium">@{b.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate text-xs text-fg-secondary">
                       {b.role || b.instructions}
                     </div>
                   </div>
@@ -720,7 +730,7 @@ export function TeamSettings() {
                       }}
                     />
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-ds-2 font-mono text-xs text-fg-secondary">
                       <ModelLogo model={b.model} size={14} />
                       {shortModelName(b.model)}
                     </span>
@@ -748,7 +758,7 @@ export function TeamSettings() {
                 </div>
               ))}
               {!view.bots.length && (
-                <p className="px-4 py-3.5 text-ui text-muted-foreground">
+                <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary">
                   Create a bot, describe its responsibilities, then mention it in a channel.
                 </p>
               )}
@@ -822,7 +832,7 @@ export function ShareBotDialog({
           </DialogHeader>
           <Picker people={people} selected={bot.sharedWith} />
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
