@@ -63,6 +63,15 @@ describe("a declined request's row", () => {
   };
   const text = (html: string) => html.replace(/\s+/g, " ").trim();
 
+  it("shows the agent's purpose alongside the actual command", () => {
+    const described = {
+      ...command,
+      presentation: { type: "shell" as const, command: "pnpm test", description: "Check the fix" },
+    };
+    expect(text(row(described, false))).toBe("Ran pnpm test Check the fix");
+    expect(text(row({ ...described, approval: "Declined" }, false))).toBe("Declined pnpm test");
+  });
+
   it("says it declined a command, with no mark after it and no run's failure", () => {
     for (const status of ["completed", "failed"] as const) {
       const line = text(row({ ...command, status, approval: "Declined" }, false));

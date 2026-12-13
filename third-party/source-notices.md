@@ -43,6 +43,13 @@ Solorio's Symbols editor icons. The package is bundled locally for desktop and t
 renderer. Its MIT notice is retained in `third-party/react-symbols-LICENSE`. Concors adds filename
 normalization, common extension aliases, consistent sizing, and theme-aware brightness.
 
+## Managed model provider logos
+
+The six SVGs in `apps/desktop/src/team/provider-logos` come from
+[`@lobehub/icons-static-svg@1.107.0`](https://github.com/lobehub/lobe-icons).
+The MIT notice is retained in `third-party/lobe-icons-LICENSE`. The logos identify their
+respective providers. Concors displays monochrome marks in white on dark backgrounds.
+
 ## Agent notification sounds
 
 `apps/desktop/src/notifications/sounds/done.mp3` and `request.mp3` are "notification_high-intensity"

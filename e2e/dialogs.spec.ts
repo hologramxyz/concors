@@ -9,7 +9,7 @@ async function expectModalLayout(
   page: Page,
   dialog: Locator,
   maxWidth = 36,
-  { search = false } = {},
+  { search = false, description = !search } = {},
 ) {
   await expect(dialog).toBeVisible();
   const viewport = page.viewportSize();
@@ -32,7 +32,7 @@ async function expectModalLayout(
     })
     .toBe(true);
   await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "16px");
-  if (!search)
+  if (description)
     await expect(dialog.locator('[data-slot="dialog-description"]')).toHaveCSS("font-size", "15px");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toHaveCSS(
     "width",
@@ -113,6 +113,8 @@ test("pane, tab, search and form dialogs share layout and preserve pointer and k
       page,
       page.getByRole("dialog", { name: "Clone repository", exact: true }),
       56,
+      // Its title and steps say what it does, with no line below them.
+      { description: false },
     );
     // App shortcuts must not escape an ordinary form.
     await page.keyboard.press("Control+Shift+p");

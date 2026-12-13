@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("mobile keeps previews in the sidebar and process inspection in computer Resources", async ({
+test("mobile keeps previews in Artifacts and process inspection in computer Resources", async ({
   page,
 }) => {
   await page.goto("/?view=workspaces");
@@ -8,11 +8,13 @@ test("mobile keeps previews in the sidebar and process inspection in computer Re
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
   await ui.locator("#mobile-sidebar-toggle").click();
   const sidebar = ui.getByRole("navigation", { name: "Primary" });
-  await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
   await expect(sidebar).not.toContainText("Test runner");
-  const preview = sidebar.getByRole("button", { name: "Open preview: Dev server", exact: true });
+  await sidebar.getByRole("button", { name: "Artifacts", exact: true }).click();
+  const previews = ui.getByRole("region", { name: "Previews" });
+  await expect(previews).not.toContainText("Test runner");
+  const preview = previews.getByRole("button", { name: "Open preview: Dev server", exact: true });
   await expect(preview).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: "Add preview" })).toHaveCount(0);
+  await expect(previews.getByRole("button", { name: "Add preview" })).toHaveCount(0);
   await expect(ui.getByRole("dialog", { name: /preview/i })).toHaveCount(0);
   const dialogPromise = page.waitForEvent("dialog");
   const clickPromise = preview.click();
@@ -22,7 +24,8 @@ test("mobile keeps previews in the sidebar and process inspection in computer Re
   await clickPromise;
   expect(confirmation).toContain("https://concors.dev/");
   expect(confirmation).not.toContain("access_token");
-  await page.screenshot({ path: "test-results/mobile-previews-sidebar.png" });
+  await page.screenshot({ path: "test-results/mobile-previews-artifacts.png" });
+  await ui.locator("#mobile-sidebar-toggle").click();
   await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
   const machine = ui.getByRole("dialog", { name: "Machine", exact: true });
   await machine.getByRole("button", { name: "Resources", exact: true }).click();

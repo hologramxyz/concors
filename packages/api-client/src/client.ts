@@ -1,3 +1,16 @@
+import {
+  teamHome,
+  teamAutomations,
+  type TeamAutomationCommand,
+  teamView,
+  replyFrame,
+  type replySnapshot,
+  roomView,
+  teamReceipt,
+  teamOperation,
+  type TeamCommand,
+  type TeamBinding,
+} from "./team.ts";
 import { MachineIconSchema } from "./machine-icon.ts";
 import {
   GitHubStatusSchema,
@@ -6,7 +19,7 @@ import {
   GitHubPreparedSchema,
 } from "./github.ts";
 import type { DesktopUpdate, DevelopmentTools } from "./schemas.ts";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { ApiError, ApiNetworkError } from "./errors.ts";
 import {
@@ -701,15 +714,142 @@ export class ApiClient {
       )
     ).data;
   }
+  async teamHome() {
+    return (await this.#request("GET", "/api/v1/team/", { schema: teamHome })).data;
+  }
+  async createTeam(name: string) {
+    return (await this.#request("POST", "/api/v1/team/", { body: { name }, schema: teamReceipt }))
+      .data;
+  }
+  async joinTeam(id: string) {
+    return (await this.#request("POST", "/api/v1/team/join", { body: { id }, schema: teamReceipt }))
+      .data;
+  }
+  async teamView(id: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
+    ).data;
+  }
+  async teamCommand(id: string, body: TeamCommand) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/commands", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async teamKanban(id: string, input: unknown) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/kanban", {
+        body: input,
+        schema: z.record(z.string(), z.unknown()),
+      })
+    ).data;
+  }
+  async teamAutomations(team: string, room: string) {
+    return (
+      await this.#request("GET", this.teamRoomPath(team, room) + "/automations", {
+        schema: teamAutomations,
+      })
+    ).data;
+  }
+  async changeTeamAutomation(team: string, room: string, body: TeamAutomationCommand) {
+    return (
+      await this.#request("POST", this.teamRoomPath(team, room) + "/automations", {
+        body,
+        schema: teamReceipt.extend({ token: z.string().optional() }),
+      })
+    ).data;
+  }
+  async teamRoom(id: string, room: string, before?: string | null) {
+    return (
+      await this.#request(
+        "GET",
+        this.teamRoomPath(id, room) + (before ? "?before=" + encodeURIComponent(before) : ""),
+        { schema: roomView },
+      )
+    ).data;
+  }
+  /** A dropped connection is not a completed turn. Reopen it to receive the current snapshot. */
+  async streamTeamReply(
+    team: string,
+    room: string,
+    turn: string,
+    signal: AbortSignal,
+    onText: (snapshot: z.infer<typeof replySnapshot>) => void,
+  ): Promise<boolean> {
+    const path = this.teamRoomPath(team, room) + "/turns/" + encodeURIComponent(turn) + "/stream";
+    const { response } = await this.#request("GET", path, { schema: null, stream: signal });
+    if (!response.body) return false;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (!signal.aborted) {
+        const chunk = await reader.read();
+        if (chunk.done || signal.aborted) return false;
+        const lines = (buffer + decoder.decode(chunk.value, { stream: true })).split("\n");
+        buffer = lines.pop() ?? "";
+        if (buffer.length > 65536) throw new Error("Invalid reply stream");
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const frame = replyFrame.parse(JSON.parse(line));
+          if ("done" in frame) return true;
+          onText(frame);
+        }
+      }
+      return false;
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  }
+  async sendTeamMessage(
+    id: string,
+    room: string,
+    body: { id: string; text: string; binding: TeamBinding | null; threadId?: string | null },
+  ) {
+    return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
+      .data;
+  }
+  async teamAction(
+    id: string,
+    machine: string,
+    project: string,
+    state: "claimed" | "manual" | "done" | "failed",
+    /** What a read returned, or why it failed, for the agent to answer from. */
+    result?: string | null,
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id), {
+        body: { machine, project, state, ...(result == null ? {} : { result }) },
+        schema: teamReceipt.extend({
+          operation: teamOperation,
+          teamId: z.uuid().optional(),
+          userId: z.string().optional(),
+        }),
+      })
+    ).data;
+  }
+  private teamRoomPath(id: string, room: string) {
+    return "/api/v1/team/" + encodeURIComponent(id) + "/rooms/" + encodeURIComponent(room);
+  }
   async #request<T>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
-    options: { readonly body?: unknown; readonly schema: z.ZodType<T> | null },
+    options: {
+      readonly body?: unknown;
+      readonly schema: z.ZodType<T> | null;
+      readonly stream?: AbortSignal;
+    },
   ): Promise<{ data: T; response: Response }> {
     const headers = new Headers({ accept: "application/json" });
     const token = this.tokens.get();
     if (token !== null) headers.set("authorization", `Bearer ${token}`);
     const init: RequestInit = { method, headers, credentials: "include" };
+    if (options.stream) {
+      headers.set("accept", "application/x-ndjson");
+      init.signal = options.stream;
+    }
     if (options.body !== undefined) {
       headers.set("content-type", "application/json");
       init.body = JSON.stringify(options.body);

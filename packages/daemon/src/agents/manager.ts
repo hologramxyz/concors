@@ -18,6 +18,7 @@ import type { AgentAttachment, AgentUpload } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
 import { normalizeCommandExecutionCommand } from "./codex/command-display.ts";
 import { randomUUID } from "node:crypto";
+import { titleFallback } from "./title.ts";
 import { homedir } from "node:os";
 import { stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -419,6 +420,14 @@ export class AgentManager {
         void this.drain(id).catch((error) => this.fail(id, error));
       });
     return next;
+  }
+  /** Gives a chat its short title; nothing else about it changes, not even when it last changed. */
+  retitle(id: string, name: string): void {
+    const prior = this.#store.agent(id);
+    if (prior.name === name) return;
+    const next = { ...prior, name, revision: prior.revision + 1 };
+    this.#store.saveAgent(next);
+    this.#emit({ type: "agent.state", agent: next });
   }
   recordSupervisorUpdate(id: string, item: AgentItem): void {
     if (!this.#store.agent(id).supervisor) throw new Error("Expected a Supervisor session");
@@ -1950,9 +1959,8 @@ export class AgentManager {
           ...(implementation
             ? { settings: { ...(info.settings ?? defaultSettings), planMode: false } }
             : {}),
-          name: isUntitledChat(info)
-            ? op.text.split("\n")[0]?.slice(0, 80) || UNTITLED_CHAT_NAME
-            : info.name,
+          // Its first words until the small model writes its short title (see supervisor titles).
+          name: isUntitledChat(info) ? titleFallback(op.text) || UNTITLED_CHAT_NAME : info.name,
           status: "working" as const,
           turnId,
           turnStartedAt: new Date().toISOString(),

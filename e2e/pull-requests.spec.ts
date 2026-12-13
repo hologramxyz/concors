@@ -443,7 +443,8 @@ test("back returns to the filtered pull request list at the same scroll position
     await expect(rows).toHaveCount(20);
 
     const older = card.locator('[data-pull-request="19"]');
-    const scrollTop = () => main.evaluate((element) => element.scrollTop);
+    const scrollTop = () =>
+      main.locator("[data-pull-request-list]").evaluate((element) => element.scrollTop);
     await older.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(older).toBeInViewport();
     const before = await scrollTop();

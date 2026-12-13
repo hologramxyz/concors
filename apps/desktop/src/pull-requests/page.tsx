@@ -38,6 +38,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TeamHeader } from "@/team/parts";
+import { TeamHeaderLeadingContext } from "@/team/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { ProjectImage } from "@/workspace/project-image";
 import { tabStripFades } from "@/workspace/tab-strip-scroll";
@@ -94,6 +96,7 @@ export function PullRequestsPage({
   view,
   scrollContainer,
   onNavigate,
+  sidebarToggle,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
@@ -103,6 +106,7 @@ export function PullRequestsPage({
   view: PullRequestsView;
   scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
+  sidebarToggle?: ReactNode;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const open = usePullRequests(workspace);
@@ -114,11 +118,12 @@ export function PullRequestsPage({
     action: "merge" | "close";
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const bodyScroll = useRef<HTMLDivElement>(null);
   const listScrollTop = useRef(0);
   const restoreListScroll = useRef(false);
   const target = view.pullRequest;
   useLayoutEffect(() => {
-    const container = scrollContainer.current;
+    const container = bodyScroll.current ?? scrollContainer.current;
     if (!container) return;
     // Detail replaces the list in the same scroll container, which can clamp the offset.
     if (target || restoreListScroll.current)
@@ -157,16 +162,26 @@ export function PullRequestsPage({
     onNavigate({ ...view, projectId, repository, pullRequest: null });
   if (target)
     return (
-      <PullRequestView
-        key={JSON.stringify(target)}
-        workspace={workspace}
-        target={target}
-        onBack={() => {
-          restoreListScroll.current = true;
-          onNavigate({ ...view, pullRequest: null });
-        }}
-        onChanged={changed}
-      />
+      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+        <div className="flex h-full min-h-0 flex-col">
+          <TeamHeader
+            icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+            title="Pull requests"
+          />
+          <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
+            <PullRequestView
+              key={JSON.stringify(target)}
+              workspace={workspace}
+              target={target}
+              onBack={() => {
+                restoreListScroll.current = true;
+                onNavigate({ ...view, pullRequest: null });
+              }}
+              onChanged={changed}
+            />
+          </div>
+        </div>
+      </TeamHeaderLeadingContext.Provider>
     );
   const total = totalOpenCount(listings.map((item) => item.listing));
   const visible = (repository: PullRequestRepository) =>
@@ -186,263 +201,278 @@ export function PullRequestsPage({
   const loadingMore = state.pagination !== null && state.pagination.error === null;
   const paginationBusy = state.refreshing || loadingMore;
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 data-page-title className="text-xl font-semibold">
-            Pull requests
-          </h2>
-          <p className="mt-1 text-ui text-muted-foreground">
-            Pull requests in your workspaces&rsquo; GitHub repositories.
-          </p>
-        </div>
-        {listed && !noRepositories && (
-          <Button variant="outline" onClick={state.refresh} disabled={paginationBusy}>
-            <RefreshCw className={cn("size-4", state.refreshing && "animate-spin")} />
-            Refresh
-          </Button>
-        )}
-      </div>
-      {showStates && (
-        <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">
-          <div
-            role="tablist"
-            aria-label="Pull request state"
-            className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
-          >
-            {states.map(({ state: option, label, Icon, tone }) => {
-              const count =
-                option === "open"
-                  ? open.status === "listed"
-                    ? totalOpenCount(open.workspaces.values())
-                    : null
-                  : option === view.state && listed
-                    ? total
-                    : null;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="tab"
-                  aria-selected={view.state === option}
-                  onClick={() => {
-                    setNotice(null);
-                    onNavigate({ ...view, state: option, pullRequest: null });
-                  }}
-                  className={cn(
-                    "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
-                    view.state === option
-                      ? "bg-background text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+      <div className="flex h-full min-h-0 flex-col">
+        <TeamHeader
+          icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+          title="Pull requests"
+        >
+          {listed && !noRepositories && (
+            <Button variant="outline" size="sm" onClick={state.refresh} disabled={paginationBusy}>
+              <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
+              Refresh
+            </Button>
+          )}
+        </TeamHeader>
+        <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
+            <p className="text-ui text-muted-foreground">
+              Pull requests in your workspaces&rsquo; GitHub repositories.
+            </p>
+            {showStates && (
+              <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label="Pull request state"
+                  className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
                 >
-                  <Icon className={cn("size-3.5", tone)} aria-hidden="true" />
-                  {label}
-                  {count !== null && (
-                    <span className="text-xs tabular-nums opacity-70">{count}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {/* On a phone the workspace chips scroll sideways, where this filter would sit past the
+                  {states.map(({ state: option, label, Icon, tone }) => {
+                    const count =
+                      option === "open"
+                        ? open.status === "listed"
+                          ? totalOpenCount(open.workspaces.values())
+                          : null
+                        : option === view.state && listed
+                          ? total
+                          : null;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="tab"
+                        aria-selected={view.state === option}
+                        onClick={() => {
+                          setNotice(null);
+                          onNavigate({ ...view, state: option, pullRequest: null });
+                        }}
+                        className={cn(
+                          "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
+                          view.state === option
+                            ? "bg-background text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <Icon className={cn("size-3.5", tone)} aria-hidden="true" />
+                        {label}
+                        {count !== null && (
+                          <span className="text-xs tabular-nums opacity-70">{count}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* On a phone the workspace chips scroll sideways, where this filter would sit past the
               edge unseen; next to the state switch it is always in view. "Yours" keeps the two on
               one line even with a count on Merged or Closed. */}
-          {showMine && (
-            <MineFilter mine={mine} onChange={setMine} className="ml-auto sm:hidden">
-              Yours
-            </MineFilter>
-          )}
-        </div>
-      )}
-      {showChips && (
-        <FilterStrip>
-          <FilterChip pressed={!filtered} onClick={() => filter(null)} count={total}>
-            All workspaces
-          </FilterChip>
-          {listings.map(({ project, listing }) => {
-            const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
-            return (
-              <FilterChip
-                key={project.id}
-                pressed={filtered === project && !repository}
-                onClick={() => filter(project.id)}
-                count={workspaceOpenCount(listing)}
-                icon={
-                  <ProjectImage
-                    key={icon?.source ?? "fallback"}
-                    source={icon?.source ?? null}
-                    isGit={icon?.isGit ?? false}
-                    name={project.name}
-                    size={16}
-                  />
-                }
-              >
-                {project.name}
-              </FilterChip>
-            );
-          })}
-          {filtered && repository && (
-            <button
-              type="button"
-              aria-label={`Show every repository in ${filtered.name}`}
-              onClick={() => filter(filtered.id)}
-              className={cn(
-                "mobile-hit-area flex shrink-0 items-center gap-1.5 border border-foreground/20 bg-muted px-2.5 text-ui",
-                CHIP_SIZE,
-              )}
-            >
-              {repositoryLabel(
-                repository,
-                listings.flatMap((item) => item.listing.repositories.map((entry) => entry.name)),
-              )}
-              <X className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            </button>
-          )}
-          {showMine && (
-            <span className={showStates ? "hidden sm:contents" : "contents"}>
-              <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-              <MineFilter mine={mine} onChange={setMine}>
-                Opened by you
-              </MineFilter>
-            </span>
-          )}
-        </FilterStrip>
-      )}
-      {notice && (
-        <p role="status" className="mt-4 text-ui text-muted-foreground">
-          {notice}
-        </p>
-      )}
-      {listed && state.message && (
-        <p role="status" className="mt-4 text-ui text-muted-foreground">
-          Showing the last loaded pull requests. {state.message}
-        </p>
-      )}
-      {!connected ? (
-        // Still connecting says nothing: the machine is usually here a moment later.
-        connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
-      ) : !supported ? (
-        <Status>
-          {view.state === "open"
-            ? "Update the daemon on this machine to see pull requests."
-            : `Update the daemon on this machine to see ${view.state} pull requests.`}
-        </Status>
-      ) : state.status === "signed-out" ? (
-        <Empty title="Sign in to GitHub on this machine">
-          {state.message}
-          <code className="mt-3 block rounded-md bg-muted px-3 py-2 font-mono text-xs text-foreground select-all">
-            gh auth login
-          </code>
-        </Empty>
-      ) : state.status === "error" ? (
-        <Empty title="Could not load pull requests">
-          {state.message}
-          <Button className="mt-4" variant="outline" onClick={state.refresh}>
-            Try again
-          </Button>
-        </Empty>
-      ) : state.status !== "listed" ? (
-        <Status>Loading pull requests…</Status>
-      ) : !shown.some((item) => item.repositories.length) ? (
-        <Empty
-          title={
-            filtered ? `No GitHub repositories in ${filtered.name}` : "No GitHub repositories yet"
-          }
-        >
-          Open a GitHub repository to see its pull requests.
-          {!filtered && (
-            <div className="mt-4 flex flex-col items-center gap-4">
-              <Button
-                disabled={!canOpenFolder}
-                onClick={(event) => onOpenFolder("open", event.currentTarget)}
-              >
-                <FolderOpen />
-                Open folder
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={!canOpenFolder}
-                onClick={(event) => onOpenFolder("clone", event.currentTarget)}
-              >
-                Clone repository
-              </Button>
-            </div>
-          )}
-        </Empty>
-      ) : (
-        <div className="mt-6 space-y-8">
-          {shown.map(({ project, listing, repositories }) => {
-            const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
-            return (
-              <section key={project.id} aria-label={project.name}>
-                {
-                  <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
-                    <ProjectImage
-                      key={icon?.source ?? "fallback"}
-                      source={icon?.source ?? null}
-                      isGit={icon?.isGit ?? false}
-                      name={project.name}
-                    />
-                    <span className="min-w-0 truncate">{project.name}</span>
-                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                      {workspaceOpenCount(listing)}
-                    </span>
-                  </h3>
-                }
-                <div className="space-y-3">
-                  {repositories.map((item) => (
-                    <Repository
-                      key={item.name}
-                      repository={item}
-                      state={view.state}
-                      actions={actions}
-                      pullRequests={visible(item)}
-                      mine={mine}
-                      onLoadMore={() => state.loadMore(project, item.name)}
-                      pagination={
-                        state.pagination?.repository === item.name.toLowerCase()
-                          ? state.pagination
-                          : null
+                {showMine && (
+                  <MineFilter mine={mine} onChange={setMine} className="ml-auto sm:hidden">
+                    Yours
+                  </MineFilter>
+                )}
+              </div>
+            )}
+            {showChips && (
+              <FilterStrip>
+                <FilterChip pressed={!filtered} onClick={() => filter(null)} count={total}>
+                  All workspaces
+                </FilterChip>
+                {listings.map(({ project, listing }) => {
+                  const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
+                  return (
+                    <FilterChip
+                      key={project.id}
+                      pressed={filtered === project && !repository}
+                      onClick={() => filter(project.id)}
+                      count={workspaceOpenCount(listing)}
+                      icon={
+                        <ProjectImage
+                          key={icon?.source ?? "fallback"}
+                          source={icon?.source ?? null}
+                          isGit={icon?.isGit ?? false}
+                          name={project.name}
+                          size={16}
+                        />
                       }
-                      paginationBusy={paginationBusy}
-                      onOpen={(number) => {
-                        listScrollTop.current = scrollContainer.current?.scrollTop ?? 0;
-                        onNavigate({
-                          ...view,
-                          pullRequest: { projectId: project.id, repository: item.name, number },
-                        });
-                      }}
-                      onAction={(number, action) => {
-                        setNotice(null);
-                        setQuick({
-                          target: { projectId: project.id, repository: item.name, number },
-                          action,
-                        });
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+                    >
+                      {project.name}
+                    </FilterChip>
+                  );
+                })}
+                {filtered && repository && (
+                  <button
+                    type="button"
+                    aria-label={`Show every repository in ${filtered.name}`}
+                    onClick={() => filter(filtered.id)}
+                    className={cn(
+                      "mobile-hit-area flex shrink-0 items-center gap-1.5 border border-foreground/20 bg-muted px-2.5 text-ui",
+                      CHIP_SIZE,
+                    )}
+                  >
+                    {repositoryLabel(
+                      repository,
+                      listings.flatMap((item) =>
+                        item.listing.repositories.map((entry) => entry.name),
+                      ),
+                    )}
+                    <X className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                )}
+                {showMine && (
+                  <span className={showStates ? "hidden sm:contents" : "contents"}>
+                    <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+                    <MineFilter mine={mine} onChange={setMine}>
+                      Opened by you
+                    </MineFilter>
+                  </span>
+                )}
+              </FilterStrip>
+            )}
+            {notice && (
+              <p role="status" className="mt-4 text-ui text-muted-foreground">
+                {notice}
+              </p>
+            )}
+            {listed && state.message && (
+              <p role="status" className="mt-4 text-ui text-muted-foreground">
+                Showing the last loaded pull requests. {state.message}
+              </p>
+            )}
+            {!connected ? (
+              // Still connecting says nothing: the machine is usually here a moment later.
+              connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
+            ) : !supported ? (
+              <Status>
+                {view.state === "open"
+                  ? "Update the daemon on this machine to see pull requests."
+                  : `Update the daemon on this machine to see ${view.state} pull requests.`}
+              </Status>
+            ) : state.status === "signed-out" ? (
+              <Empty title="Sign in to GitHub on this machine">
+                {state.message}
+                <code className="mt-3 block rounded-md bg-muted px-3 py-2 font-mono text-xs text-foreground select-all">
+                  gh auth login
+                </code>
+              </Empty>
+            ) : state.status === "error" ? (
+              <Empty title="Could not load pull requests">
+                {state.message}
+                <Button className="mt-4" variant="outline" onClick={state.refresh}>
+                  Try again
+                </Button>
+              </Empty>
+            ) : state.status !== "listed" ? (
+              <Status>Loading pull requests…</Status>
+            ) : !shown.some((item) => item.repositories.length) ? (
+              <Empty
+                title={
+                  filtered
+                    ? `No GitHub repositories in ${filtered.name}`
+                    : "No GitHub repositories yet"
+                }
+              >
+                Open a GitHub repository to see its pull requests.
+                {!filtered && (
+                  <div className="mt-4 flex flex-col items-center gap-4">
+                    <Button
+                      disabled={!canOpenFolder}
+                      onClick={(event) => onOpenFolder("open", event.currentTarget)}
+                    >
+                      <FolderOpen />
+                      Open folder
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={!canOpenFolder}
+                      onClick={(event) => onOpenFolder("clone", event.currentTarget)}
+                    >
+                      Clone repository
+                    </Button>
+                  </div>
+                )}
+              </Empty>
+            ) : (
+              <div className="mt-6 space-y-8">
+                {shown.map(({ project, listing, repositories }) => {
+                  const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
+                  return (
+                    <section key={project.id} aria-label={project.name}>
+                      {
+                        <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
+                          <ProjectImage
+                            key={icon?.source ?? "fallback"}
+                            source={icon?.source ?? null}
+                            isGit={icon?.isGit ?? false}
+                            name={project.name}
+                          />
+                          <span className="min-w-0 truncate">{project.name}</span>
+                          <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                            {workspaceOpenCount(listing)}
+                          </span>
+                        </h3>
+                      }
+                      <div className="space-y-3">
+                        {repositories.map((item) => (
+                          <Repository
+                            key={item.name}
+                            repository={item}
+                            state={view.state}
+                            actions={actions}
+                            pullRequests={visible(item)}
+                            mine={mine}
+                            onLoadMore={() => state.loadMore(project, item.name)}
+                            pagination={
+                              state.pagination?.repository === item.name.toLowerCase()
+                                ? state.pagination
+                                : null
+                            }
+                            paginationBusy={paginationBusy}
+                            onOpen={(number) => {
+                              listScrollTop.current =
+                                bodyScroll.current?.scrollTop ??
+                                scrollContainer.current?.scrollTop ??
+                                0;
+                              onNavigate({
+                                ...view,
+                                pullRequest: {
+                                  projectId: project.id,
+                                  repository: item.name,
+                                  number,
+                                },
+                              });
+                            }}
+                            onAction={(number, action) => {
+                              setNotice(null);
+                              setQuick({
+                                target: { projectId: project.id, repository: item.name, number },
+                                action,
+                              });
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+            {quick && (
+              <QuickAction
+                key={JSON.stringify(quick)}
+                workspace={workspace}
+                target={quick.target}
+                action={quick.action}
+                onFinish={(result) => {
+                  setQuick(null);
+                  if (!result) return;
+                  setNotice(result);
+                  changed();
+                }}
+              />
+            )}
+          </div>
         </div>
-      )}
-      {quick && (
-        <QuickAction
-          key={JSON.stringify(quick)}
-          workspace={workspace}
-          target={quick.target}
-          action={quick.action}
-          onFinish={(result) => {
-            setQuick(null);
-            if (!result) return;
-            setNotice(result);
-            changed();
-          }}
-        />
-      )}
-    </div>
+      </div>
+    </TeamHeaderLeadingContext.Provider>
   );
 }
 

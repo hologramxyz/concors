@@ -102,6 +102,30 @@ export class TestAgentProvider implements AgentProvider {
     if (!response.ok) throw new Error("Fixture Supervisor control failed");
     return response.json();
   }
+  private async checkBoard(turnId: string) {
+    const url = this.tools?.env?.CONCORS_SCHEDULE_URL?.replace(/\/schedules$/, "/mcp");
+    if (!url) throw new Error("Missing fixture MCP");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + this.tools?.env?.CONCORS_SCHEDULE_TOKEN,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "concors_kanban",
+          arguments: { action: "create", title: "Check onboarding", stage: "working" },
+        },
+      }),
+    });
+    if (!response.ok || !(await response.text()).includes("Check onboarding"))
+      throw new Error("Board update failed");
+    this.reply(turnId, "Added the onboarding check.");
+  }
   private async makeWebhook(turnId: string) {
     const url = this.tools?.env?.CONCORS_SCHEDULE_URL?.replace(/\/schedules$/, "/webhooks");
     const token = this.tools?.env?.CONCORS_SCHEDULE_TOKEN;
@@ -320,6 +344,11 @@ export class TestAgentProvider implements AgentProvider {
     ) {
       const turnId = this.turnId;
       void this.supervisorDelegationFixture(turnId).catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
+    if (text === "Record an onboarding check on the team board.") {
+      const turnId = this.turnId;
+      void this.checkBoard(turnId).catch(() => this.finish("failed", turnId));
       return { turn: { id: turnId, status: "inProgress", items: [] } };
     }
     if (this.tools?.env?.CONCORS_SCHEDULE_URL && text.startsWith("Make me a webhook")) {

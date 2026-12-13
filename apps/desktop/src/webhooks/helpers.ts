@@ -56,7 +56,8 @@ export function webhookCurl(url: string | null, secret: string): string {
   ].join(" \\\n");
 }
 export function triggerTargetLabel(trigger: AgentTrigger, agents: AgentInfo[]): string {
-  if (trigger.target.kind === "supervisor") return "Supervisor";
+  // Supervisor is gone; a webhook that still points at it delivers nowhere the app shows.
+  if (trigger.target.kind === "supervisor") return "Supervisor (removed)";
   const id =
     trigger.sessionId ?? (trigger.target.kind === "session" ? trigger.target.sessionId : null);
   return (

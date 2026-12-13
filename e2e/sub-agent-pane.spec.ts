@@ -110,7 +110,7 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await page.getByRole("button", { name: "Send message", exact: true }).click();
 
     // The turn that started it is over, yet the sub-agent is still working.
-    await expect(page.getByText(/^Worked for /)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toBeVisible();
     const row = page.getByLabel("Sub-agent activity");
     await expect(row).toHaveAttribute("aria-busy", "true");
     await expect(row).toHaveAttribute("data-tool-status", "running");
@@ -123,8 +123,13 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(marker).toHaveAttribute("data-row-state", "working");
     await expect(agents.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
 
-    // Pinned above the composer however far the timeline moves on, and it opens from there.
+    // While it works it is pinned above the composer, whether or not its own card is on screen,
+    // and it opens from there.
     const pinned = page.getByRole("region", { name: "Sub-agents" });
+    await expect(pinned).toBeVisible();
+    await composer.fill("long-reply");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("All ten steps pass.");
     const pin = pinned.getByRole("button", { name: /Explore/ });
     await expect(pin).toContainText("Check the test coverage");
     await expect(pin).toContainText("pnpm test --coverage");
@@ -140,14 +145,11 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await pin.click();
     await expect(panel).toBeVisible();
 
-    // It finishes on its own and reports back, and stays pinned, finished, to be checked from
-    // there rather than by scrolling back to its row.
+    // It finishes on its own and reports back, and leaves the pin; its card shows how it ended.
     await expect(row).toHaveAttribute("data-tool-status", "completed", { timeout: 10_000 });
     await expect(row).toHaveAttribute("aria-busy", "false");
     await expect(marker).toHaveCount(0);
-    await expect(pin).toHaveAttribute("data-sub-agent-state", "done");
-    await expect(pin).toContainText("Done");
-    await expect(pin).not.toContainText("pnpm test --coverage");
+    await expect(pinned).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("sub-agent-pinned-done.png") });
     await expect(panel.getByRole("status").filter({ hasText: "Working" })).toHaveCount(0);
     await expect(panel.getByRole("log", { name: "Sub-agent progress" })).toContainText(

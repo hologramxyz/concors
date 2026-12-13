@@ -1,4 +1,5 @@
 import { expect as baseExpect, test } from "@playwright/test";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 const expect = baseExpect.configure({ timeout: 15000 });
 test.setTimeout(120000);
 
@@ -83,8 +84,7 @@ test("schedule field drawers preserve the form and support rich-label typeahead"
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
   const ui = page.frameLocator('iframe[title="Concors workspace"]');
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Schedules", exact: true }).click();
+  await openMobileSettingsPage(ui, "Schedules");
   await ui.getByRole("button", { name: "New schedule", exact: true }).click();
   const form = ui.getByRole("form", { name: "New schedule", exact: true });
   await form.getByLabel("Name", { exact: true }).fill("Keep this schedule draft");

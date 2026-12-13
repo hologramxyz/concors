@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 async function pick(dialog: Locator, field: string, option: string) {
   await dialog.getByRole("combobox", { name: field, exact: true }).click();
@@ -30,7 +31,7 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
   try {
     await signedIn(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await expect(page.getByRole("heading", { name: "No schedules yet" })).toBeVisible();
     await expect(page.getByRole("button", { name: "New schedule", exact: true })).toBeDisabled();
     await expect(
@@ -40,7 +41,7 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     await expect(page.getByText(/Set up a prompt here/)).toHaveCount(0);
     await page.reload();
     await seedProject(page, "Scheduled project", directory);
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Daily review");
@@ -74,7 +75,7 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     await page.getByRole("button", { name: "Open agent", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Review recent commits");
     await expect(page.getByLabel("Scheduled agent")).toBeVisible();
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await badgeShots(page, card.locator('[data-slot="badge"]', { hasText: "Active" }), "active");
     await page.getByRole("button", { name: "Pause Daily review", exact: true }).click();
     await expect(
@@ -97,7 +98,7 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     await expect(dialog).not.toBeVisible();
     await expect(card.getByText("Weekdays at 5:30 PM", { exact: true })).toBeVisible();
     await page.reload();
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await expect(page.getByRole("heading", { name: "Weekly review", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Delete Weekly review", exact: true }).click();
     await expect(dialog.getByRole("heading")).toHaveText("Delete “Weekly review”?");
@@ -122,7 +123,7 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Job search", directory);
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Name", { exact: true }).fill("Find internships");
@@ -159,7 +160,7 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
     await page.screenshot({ path: test.info().outputPath("schedule-files-run.png") });
 
     // Removing one in an edit takes it off the schedule.
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await page.getByRole("button", { name: "Edit Find internships", exact: true }).click();
     await dialog.getByRole("button", { name: "Remove letter.pdf", exact: true }).click();
     await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -176,24 +177,23 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
   }
 });
 
-test("pages without tabs start where a chat's content does, under an empty strip", async ({
+test("Pull requests and Artifacts share one header at the top of the workspace", async ({
   page,
 }) => {
-  const directory = await mkdtemp(join(tmpdir(), "concors-page-strip-"));
-  try {
-    await signedIn(page);
-    await page.goto("/");
-    await seedProject(page, "Strip project", directory, { initialPane: "default" });
-    const tabs = await page.locator("[data-workspace-tab-row]").boundingBox();
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
-    const main = await page.getByRole("main").boundingBox();
-    expect(main?.y).toBe((tabs?.y ?? 0) + (tabs?.height ?? 0));
-    const strip = page.getByRole("banner");
-    await expect(strip).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
-    await expect(strip.getByRole("heading")).toHaveClass(/sr-only/);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+  await signedIn(page);
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const header = main.locator("header").first();
+  const positions = [];
+  for (const name of ["Artifacts", "Pull requests"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(header.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.locator("[data-workspace-tab-row]")).toHaveCount(0);
+    const box = await header.boundingBox();
+    expect(box?.y).toBe((await main.boundingBox())?.y);
+    positions.push([box?.y, box?.height]);
   }
+  expect(positions[1]).toEqual(positions[0]);
 });
 
 test("the schedule form keeps to its labels and to the window", async ({ page }) => {
@@ -202,7 +202,7 @@ test("the schedule form keeps to its labels and to the window", async ({ page })
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Form project", directory);
-    await page.getByRole("button", { name: "Schedules", exact: true }).click();
+    await openSettingsPage(page, "Schedules");
     await page.getByRole("button", { name: "New schedule", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.locator("select")).toHaveCount(0);
@@ -258,7 +258,7 @@ test.describe("on a 24-hour clock", () => {
       await signedIn(page);
       await page.goto("/");
       await seedProject(page, "Clock project", directory);
-      await page.getByRole("button", { name: "Schedules", exact: true }).click();
+      await openSettingsPage(page, "Schedules");
       await page.getByRole("button", { name: "New schedule", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByLabel("At", { exact: true })).toHaveValue("9:00");

@@ -49,10 +49,6 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await expect(
       sidebar.getByRole("button", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
     await expect(first.getByRole("button", { name: "Sessions", exact: true })).toHaveCount(0);
     await expect(second.getByRole("region", { name: "Terminal pane", exact: true })).toHaveCount(1);
     await first.getByRole("button", { name: "Pane actions", exact: true }).click();

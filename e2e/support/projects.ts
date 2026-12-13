@@ -75,8 +75,8 @@ export async function seedProject(
         name: "Tab 1",
         profile: "shell",
       });
-      // Seeding through the daemon does not navigate away from Supervisor.
-      if (await page.getByTestId("supervisor-page").isVisible())
+      // Seeding through the daemon does not navigate away from the team's pages.
+      if (await page.locator("[data-team-page]").isVisible())
         await page.locator(`button[data-workspace-id="${projectId}"]`).click();
       // The heading appears with the empty project; the spec's own edits need the page to have
       // the tab as well, or they are rejected as based on an outdated project.
@@ -96,9 +96,15 @@ export async function seedProject(
 export async function openFolder(page: Page, directory: string) {
   await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
+  // The breadcrumb's empty end turns into the path field.
+  await page.getByRole("button", { name: "Type a path", exact: true }).click();
   await page.getByRole("textbox", { name: "Folder path", exact: true }).fill(directory);
-  await page.getByRole("button", { name: "Go", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open folder", exact: true }).click();
+  await page.getByRole("textbox", { name: "Folder path", exact: true }).press("Enter");
+  // The dialog's button names the folder it opens.
+  const name = directory.split(/[\\/]/).filter(Boolean).at(-1) ?? directory;
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: `Open ${name}`, exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }

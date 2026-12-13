@@ -1,0 +1,482 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  CalendarClock,
+  Check,
+  Clock3,
+  Copy,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  Trash2,
+  Webhook,
+} from "lucide-react";
+import type { TeamAutomation, TeamAutomationCommand } from "@concors/api-client";
+import { api } from "@/auth/api";
+import { describeAuthError } from "@/auth/auth-state";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useApiResource } from "@/data/api-resource";
+import { copyText } from "@/lib/clipboard";
+
+interface Chat {
+  team: string;
+  room: string;
+  name: string;
+  active: boolean;
+}
+type Trigger = TeamAutomation["trigger"];
+const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const intervals = [15, 30, 60, 120, 240, 360, 720, 1440];
+const intervalLabel = (minutes: number) =>
+  minutes === 60
+    ? "Every hour"
+    : minutes % 60
+      ? "Every " + minutes + " minutes"
+      : "Every " + minutes / 60 + " hours";
+const dateLabel = (date: string) =>
+  new Date(date).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+function scheduleLabel(trigger: Trigger) {
+  if (trigger.kind === "webhook") return "Incoming webhook";
+  if (trigger.kind === "interval") return intervalLabel(trigger.minutes);
+  const label =
+    trigger.days.join() === "1,2,3,4,5"
+      ? "Weekdays"
+      : trigger.days.length === 7
+        ? "Every day"
+        : trigger.days.map((d) => days[d - 1]).join(", ");
+  return label + " at " + trigger.time + " · " + trigger.timezone;
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <div className="grid gap-1.5 text-ui">
+      <span>{label}</span>
+      <div className="flex items-center gap-2">
+        <Input
+          readOnly
+          aria-label={label}
+          value={value}
+          onFocus={(e) => e.target.select()}
+          className="font-mono text-xs"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label={"Copy " + label}
+          onClick={() =>
+            void copyText(value).then(
+              () => setStatus("copied"),
+              () => setStatus("failed"),
+            )
+          }
+        >
+          {status === "copied" ? <Check /> : <Copy />}
+        </Button>
+      </div>
+      {status === "failed" && <span role="alert">Select the text and copy it manually.</span>}
+    </div>
+  );
+}
+
+function AutomationForm({
+  initial,
+  busy,
+  save,
+  cancel,
+}: {
+  initial: TeamAutomation | null;
+  busy: boolean;
+  save: (command: TeamAutomationCommand) => void;
+  cancel: () => void;
+}) {
+  const rule = initial?.trigger;
+  const [kind, setKind] = useState<Trigger["kind"]>(rule?.kind ?? "weekly");
+  const [selected, setSelected] = useState(rule?.kind === "weekly" ? rule.days : [1, 2, 3, 4, 5]);
+  const timezone =
+    rule?.kind === "weekly" ? rule.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const trigger: Trigger =
+      kind === "weekly"
+        ? { kind, days: selected, time: String(form.get("time")), timezone }
+        : kind === "interval"
+          ? { kind, minutes: Number(form.get("minutes")) }
+          : { kind };
+    save({
+      kind: "save",
+      ...(initial ? { id: initial.id } : {}),
+      name: String(form.get("name")),
+      prompt: String(form.get("prompt")),
+      trigger,
+    });
+  };
+  return (
+    <form onSubmit={submit} className="@container grid grid-cols-1 gap-4 text-ui">
+      <label className="grid gap-1.5">
+        Name
+        <Input
+          name="name"
+          required
+          maxLength={80}
+          defaultValue={initial?.name}
+          placeholder="Morning briefing"
+        />
+      </label>
+      <label className="grid gap-1.5">
+        Prompt
+        <Textarea
+          name="prompt"
+          required
+          maxLength={3500}
+          rows={4}
+          defaultValue={initial?.prompt}
+          placeholder="Summarize open tasks and flag anything blocked since yesterday."
+        />
+      </label>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5">Trigger</legend>
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+          {(
+            [
+              { key: "weekly", label: "Schedule", Icon: CalendarClock },
+              { key: "interval", label: "Interval", Icon: Repeat },
+              { key: "webhook", label: "Webhook", Icon: Webhook },
+            ] as const
+          ).map(({ key, label, Icon }) => (
+            <Button
+              key={key}
+              type="button"
+              variant="ghost"
+              className="px-1 aria-pressed:bg-background aria-pressed:shadow-sm"
+              aria-pressed={kind === key}
+              onClick={() => setKind(key)}
+            >
+              <Icon className="hidden size-4 sm:block" />
+              {label}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      {kind === "weekly" && (
+        <>
+          <div
+            className="grid grid-cols-4 gap-1 @min-[328px]:grid-cols-7"
+            role="group"
+            aria-label="Repeat on"
+          >
+            {days.map((label, i) => (
+              <Button
+                key={label}
+                type="button"
+                className="px-0 text-xs"
+                aria-pressed={selected.includes(i + 1)}
+                variant={selected.includes(i + 1) ? "default" : "outline"}
+                onClick={() =>
+                  setSelected(
+                    selected.includes(i + 1)
+                      ? selected.filter((day) => day !== i + 1)
+                      : [...selected, i + 1].sort(),
+                  )
+                }
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2">
+              Run at
+              <Input
+                type="time"
+                className="w-auto"
+                name="time"
+                required
+                defaultValue={rule?.kind === "weekly" ? rule.time : "09:00"}
+              />
+            </label>
+            <span className="text-xs text-muted-foreground">{timezone}</span>
+          </div>
+          {!selected.length && <p role="status">Choose at least one day.</p>}
+        </>
+      )}
+      {kind === "interval" && (
+        <label className="grid gap-1.5">
+          Repeat
+          <select
+            className="h-9 rounded-lg border bg-background px-2"
+            name="minutes"
+            defaultValue={rule?.kind === "interval" ? rule.minutes : 60}
+          >
+            {intervals.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {intervalLabel(minutes)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {kind === "webhook" && (
+        <p className="text-muted-foreground">
+          An authenticated POST runs your saved prompt up to once every 15 minutes. Request bodies
+          are ignored.{" "}
+          {rule?.kind !== "webhook" && "You’ll get a URL and a secret token when you save."}
+        </p>
+      )}
+      {rule?.kind === "webhook" && kind !== "webhook" && (
+        <p>Saving will revoke the current webhook token.</p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy || (kind === "weekly" && !selected.length)}>
+          {initial ? "Save changes" : "Create automation"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function BotAutomations({ team, room, name, active }: Chat) {
+  const list = useApiResource(
+    "team-automations:" + team + ":" + room,
+    () => api.teamAutomations(team, room),
+    { staleTime: 0, enabled: active },
+  );
+  const [edit, setEdit] = useState<TeamAutomation | "new" | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "delete" | "rotate"; id: string } | null>(null);
+  const [secret, setSecret] = useState<{ id: string; token: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { resource } = list;
+  useEffect(() => {
+    if (!active || edit || busy || secret) return;
+    const timer = setInterval(() => void resource.load(0), 15000);
+    return () => clearInterval(timer);
+  }, [active, resource, edit, busy, secret]);
+  const change = async (command: TeamAutomationCommand) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.changeTeamAutomation(team, room, command);
+      if (result.token) setSecret({ id: result.id, token: result.token });
+      setEdit(null);
+      setConfirm(null);
+      resource.invalidate();
+      await list.refresh();
+    } catch (e) {
+      setError(describeAuthError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const create = list.data && (
+    <Button
+      disabled={busy}
+      onClick={() => {
+        setEdit("new");
+        setConfirm(null);
+        setError("");
+      }}
+    >
+      <Plus />
+      New automation
+    </Button>
+  );
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {secret && (
+        <>
+          <h3 className="font-medium">Connect your webhook</h3>
+          <p className="leading-relaxed text-muted-foreground">
+            Copy the token now. It’s shown only once. Anyone with it can trigger this prompt and
+            spend your credits.
+          </p>
+          <CopyField label="POST URL" value={(list.data?.webhookBase ?? "") + secret.id} />
+          <CopyField label="Authorization header" value={"Bearer " + secret.token} />
+          <p className="text-ui text-muted-foreground">
+            Send a unique Idempotency-Key header per event to prevent duplicate runs on retries.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onClick={() => setSecret(null)}>Done</Button>
+          </div>
+        </>
+      )}
+      {edit && (
+        <>
+          <h3 className="font-medium">{edit === "new" ? "New automation" : "Edit automation"}</h3>
+          <AutomationForm
+            initial={edit === "new" ? null : edit}
+            busy={busy}
+            cancel={() => {
+              setError("");
+              setEdit(null);
+            }}
+            save={(command) => void change(command)}
+          />
+        </>
+      )}
+      {!edit && !secret && (
+        <>
+          {list.data && list.data.items.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-medium">Schedules and webhooks</h3>
+              {create}
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3">
+            {!list.data && !list.error && (
+              <p role="status" className="text-ui">
+                Loading automations…
+              </p>
+            )}
+            {list.data?.items.length === 0 && (
+              <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-7 text-center">
+                <span className="mb-1 rounded-xl bg-muted p-3">
+                  <CalendarClock className="size-6" />
+                </span>
+                <h3 className="text-sm font-medium">No automations yet</h3>
+                <p className="mb-2 max-w-72 leading-relaxed text-muted-foreground">
+                  Schedule a recurring briefing or trigger a prompt from a webhook.
+                </p>
+                {create}
+              </div>
+            )}
+            {list.data?.items.map((item) => {
+              const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;
+              const status =
+                item.lastError ??
+                (item.status === "reserved"
+                  ? "Running"
+                  : item.status === "done"
+                    ? "Completed"
+                    : item.status === "failed"
+                      ? "Failed"
+                      : "Last run");
+              return (
+                <div key={item.id} className="grid min-w-0 gap-2 rounded-xl border p-3.5 text-ui">
+                  <div className="flex items-center gap-2">
+                    <Icon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>
+                    {!item.enabled && (
+                      <span className="rounded bg-muted px-2 py-0.5 text-xs">Paused</span>
+                    )}
+                  </div>
+                  <p className="line-clamp-2 break-words text-muted-foreground">{item.prompt}</p>
+                  <div className="grid gap-1 text-xs">
+                    <span>{scheduleLabel(item.trigger)}</span>
+                    {item.nextAt && <span>Next run · {dateLabel(item.nextAt)}</span>}
+                    {item.lastAt && (
+                      <span
+                        className={
+                          item.lastError || item.status === "failed"
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {status} · {dateLabel(item.lastAt)}
+                      </span>
+                    )}
+                  </div>
+                  {item.trigger.kind === "webhook" && (
+                    <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
+                  )}
+                  {confirm?.id === item.id ? (
+                    <div className="grid gap-2 border-t pt-3">
+                      <p>
+                        {confirm.kind === "delete"
+                          ? "Delete this automation? Past messages and charges will stay in your history."
+                          : "Replace the token? The current token will stop working immediately."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" disabled={busy} onClick={() => setConfirm(null)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          disabled={busy}
+                          onClick={() => void change(confirm)}
+                        >
+                          {confirm.kind === "delete" ? "Delete automation" : "Replace token"}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1 border-t pt-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void change({ kind: "enable", id: item.id, enabled: !item.enabled })
+                        }
+                      >
+                        {item.enabled ? <Pause /> : <Play />}
+                        {item.enabled ? "Pause" : "Resume"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setEdit(item);
+                          setConfirm(null);
+                          setError("");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      {item.trigger.kind === "webhook" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setConfirm({ kind: "rotate", id: item.id })}
+                        >
+                          Replace token
+                        </Button>
+                      )}
+                      <Button
+                        className="ml-auto"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={busy}
+                        aria-label={"Delete " + item.name}
+                        onClick={() => setConfirm({ kind: "delete", id: item.id })}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {!!(error || list.error) && (
+        <p role="alert" className="text-ui text-destructive">
+          {error || describeAuthError(list.error)}
+        </p>
+      )}
+      {!secret && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Automations run in your private chat with @{name} even when Concors is closed. Each run
+          uses your credits and needs $0.25 available. Automations can’t access your machine.
+        </p>
+      )}
+    </div>
+  );
+}

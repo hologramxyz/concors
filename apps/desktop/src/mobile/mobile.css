@@ -1329,6 +1329,10 @@ body {
 [data-mobile-drawer] select {
   min-height: 44px;
 }
+/* The large field is never under the phone's 44px, in a sheet or not. */
+[data-slot="input"][data-size="xl"] {
+  min-height: 44px;
+}
 [data-mobile-drawer] select {
   border-radius: var(--radius-lg);
   color: var(--foreground);

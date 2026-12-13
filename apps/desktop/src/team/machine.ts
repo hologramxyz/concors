@@ -1,0 +1,277 @@
+import type { DaemonConnection } from "@concors/daemon-client";
+import {
+  ApiError,
+  ApiNetworkError,
+  type TeamAction,
+  type TeamOperation,
+} from "@concors/api-client";
+import {
+  TEAM_DISCOVERY_CAPABILITY,
+  type AgentOperation,
+  type MergeMethod,
+  type WorkspaceOperation,
+} from "@concors/protocol";
+import { api } from "@/auth/api";
+import { reportAction } from "./reports";
+
+/** Discovery is addressed to the exact daemon, even when several computers call themselves
+ * "local". Only its directory, never the Supervisor conversation or credentials, goes back. */
+async function discover(
+  action: TeamAction,
+  machine: string,
+  c: DaemonConnection,
+  onClaim?: () => void,
+) {
+  if (c.workspace?.machineId !== action.project) throw new Error("The selected machine changed.");
+  // This short-lived lookup has no card to retry from. Only retry the atomic claim once.
+  const claim = () => api.teamAction(action.id, machine, action.project, "claimed");
+  const { operation: op } = await claim().catch((error: unknown) => {
+    if (!(error instanceof ApiNetworkError || (error instanceof ApiError && error.status >= 500)))
+      throw error;
+    if (c.state.status !== "ready" || c.workspace?.machineId !== action.project) throw error;
+    return claim();
+  });
+  onClaim?.();
+  let result: string;
+  try {
+    if (
+      op.kind !== "concors_control" ||
+      c.state.status !== "ready" ||
+      c.workspace?.machineId !== action.project
+    )
+      throw new Error("The workspace connection changed.");
+    if (c.state.daemon.capabilities?.includes(TEAM_DISCOVERY_CAPABILITY)) {
+      const { outcome } = await c.requestSupervisor(
+        { kind: "team-discovery", operation: op.operation },
+        crypto.randomUUID(),
+      );
+      if (outcome.status === "error") throw new Error(outcome.message);
+      if (!outcome.discovery) throw new Error("Missing discovery result.");
+      result = outcome.discovery;
+    } else {
+      // Previous daemons already send the open projects. A saved-chat search needs the update.
+      if (op.operation.kind !== "workspaces")
+        throw new Error("Update this machine to search its chats and layouts.");
+      result = JSON.stringify({
+        workspaces: c.workspace.projects.map(({ id, name }) => ({ id, name })),
+      });
+    }
+  } catch (error) {
+    await api.teamAction(
+      action.id,
+      machine,
+      action.project,
+      "failed",
+      error instanceof Error ? error.message.slice(0, 500) : "Discovery failed.",
+    );
+    throw error;
+  }
+  await api.teamAction(action.id, machine, action.project, "done", result);
+  // A live lookup has no result card. Keep the private directory out of the UI outcome cache.
+  return "Lookup complete";
+}
+
+export type Approval =
+  | "manual"
+  | {
+      repository: string;
+      number: number;
+      method: MergeMethod;
+      expectedHeadSha: string;
+    };
+
+function checkApproval(op: TeamOperation, approval?: Approval) {
+  if (op.kind !== "merge_pr" && typeof approval !== "object") return;
+  if (
+    op.kind !== "merge_pr" ||
+    typeof approval !== "object" ||
+    op.repository !== approval.repository ||
+    op.number !== approval.number
+  )
+    throw new Error("Review this pull request before merging.");
+  if (op.sha && op.sha !== approval.expectedHeadSha)
+    throw new Error("The pull request changed after the bot looked at it.");
+}
+
+/**
+ * Runs what a bot asked of the requester's own machine, with their accounts. The server hands it
+ * only to them and only one of their apps can claim it, so it runs once, on its own. What a read
+ * returns goes back to the agent, which answers from it; nothing else that runs is reported.
+ */
+export async function runPersonalAction(
+  action: TeamAction,
+  machine: string,
+  c: DaemonConnection,
+  approval?: Approval,
+  onClaim?: () => void,
+) {
+  const workspace = c.workspace;
+  if (c.state.status !== "ready" || !workspace || action.machine !== machine)
+    throw new Error("Open the machine you sent this request from.");
+  checkApproval(action.operation, approval);
+  if (action.operation.kind === "concors_control") return discover(action, machine, c, onClaim);
+  const project = workspace.projects.find((p) => p.id === action.project);
+  if (!project) throw new Error("Open the workspace for this request.");
+  const epoch = workspace.epoch;
+  const current = () => {
+    const p = c.workspace?.projects.find((p) => p.id === project.id);
+    if (!p || c.workspace?.epoch !== epoch || c.state.status !== "ready")
+      throw new Error("The workspace connection changed.");
+    return p;
+  };
+  const edit = async (operation: WorkspaceOperation) => {
+    current();
+    const result = await c.executeWorkspace({
+      type: "workspace.command",
+      commandId: crypto.randomUUID(),
+      epoch,
+      operation,
+    });
+    if (result.outcome.status === "rejected") throw new Error(result.outcome.message);
+  };
+  const agent = async (operation: AgentOperation) => {
+    current();
+    const result = await c.requestAgent(operation, crypto.randomUUID());
+    if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    return result.outcome.conversation;
+  };
+  const {
+    operation: op,
+    teamId,
+    userId,
+  } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
+  onClaim?.();
+  let detail = "";
+  try {
+    // The server returns the operation it actually claimed. Keep confirmation bound to its target.
+    checkApproval(op, approval);
+    if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
+    const target = { projectId: project.id, expectedVersion: current().version };
+    const createTab = async (name: string) => {
+      const tabId = crypto.randomUUID(),
+        paneId = crypto.randomUUID();
+      await edit({ kind: "tab.create", ...target, tabId, paneId, name, profile: "chat" });
+      return { tabId, paneId };
+    };
+    const start = async (name: string, provider: "codex" | "claude", text: string) => {
+      const place = await createTab(name);
+      const started = await agent({
+        kind: "start",
+        epoch,
+        ...target,
+        expectedVersion: current().version,
+        ...place,
+        provider,
+      });
+      if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);
+      await agent({ kind: "queue-add", sessionId: started.agent.id, text });
+      return "Started " + name + " in " + project.name;
+    };
+    if (op.kind === "create_tab") {
+      await createTab(op.name);
+    } else if (op.kind === "start_session") {
+      detail = await start(op.name, op.provider, op.instruction);
+    } else if (op.kind === "split_pane") {
+      await edit({
+        kind: "pane.split",
+        ...target,
+        tabId: op.tabId,
+        paneId: op.paneId,
+        newPaneId: crypto.randomUUID(),
+        splitId: crypto.randomUUID(),
+        axis: op.axis,
+        profile: "chat",
+      });
+    } else if (op.kind === "rename_tab") {
+      await edit({ kind: "tab.rename", ...target, tabId: op.tabId, name: op.name });
+    } else if (op.kind === "merge_pr") {
+      if (typeof approval !== "object") throw new Error("Confirm the merge first.");
+      // GitHub rejects a push after confirmation, even while this action waits in the queue.
+      const { outcome } = await c.requestPullRequests(
+        { kind: "merge", epoch, projectId: project.id, ...approval },
+        crypto.randomUUID(),
+      );
+      if (outcome.status !== "updated")
+        throw new Error("message" in outcome ? outcome.message : "Merge was not confirmed.");
+      detail = "Merged " + op.repository + " #" + op.number;
+    } else if (op.kind === "review_pr" || op.kind === "inspect_pr") {
+      const pr = { epoch, projectId: project.id, repository: op.repository, number: op.number };
+      const { outcome } = await c.requestPullRequests(
+        { kind: "detail", ...pr },
+        crypto.randomUUID(),
+      );
+      if (outcome.status !== "detail")
+        throw new Error("message" in outcome ? outcome.message : "Pull request unavailable");
+      const info = outcome.detail;
+      if (op.kind === "review_pr") {
+        detail = await start(
+          "Review PR #" + op.number,
+          op.provider,
+          "Review the changes in https://github.com/" +
+            op.repository +
+            "/pull/" +
+            op.number +
+            " at commit " +
+            info.headSha +
+            ". Report findings in this session.",
+        );
+      } else {
+        detail = [info.title, info.state, info.review, info.headSha, info.body].join("\n");
+      }
+    } else {
+      const session = c.agents.find(
+        (a) => a.id === op.sessionId && a.projectId === project.id && !a.supervisor,
+      );
+      if (!session) throw new Error("This chat does not belong to the selected workspace.");
+      if (op.kind === "follow_up")
+        await agent({ kind: "queue-add", sessionId: session.id, text: op.instruction });
+      else if (op.kind === "read_session") {
+        const transcript = await agent({ kind: "read", sessionId: session.id });
+        detail =
+          transcript.items
+            .filter((i) => i.kind === "assistant" && i.text)
+            .slice(-3)
+            .map((i) => i.text)
+            .join("\n\n")
+            .slice(-8000) || "No agent replies yet.";
+      } else if (session.turnId)
+        await agent({ kind: "interrupt", sessionId: session.id, turnId: session.turnId });
+      else throw new Error("This session has no running turn.");
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "It could not be read.";
+    await reportAction(action, userId, "failed", reads(op) ? reason.slice(0, 8000) : undefined);
+    throw error;
+  }
+  await reportAction(action, userId, "done", reads(op) ? detail.slice(0, 8000) : undefined);
+  return detail || "Completed on " + project.name;
+}
+const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";
+/** What it asked for, in a few words. */
+export function describeOperation(op: TeamOperation) {
+  const provider = (p: string) => (p === "claude" ? "Claude" : "Codex");
+  switch (op.kind) {
+    case "concors_control":
+      return "Find " + op.operation.kind;
+    case "start_session":
+      return provider(op.provider) + " session “" + op.name + "”";
+    case "follow_up":
+      return "Follow-up to a session";
+    case "interrupt_session":
+      return "Stop a running turn";
+    case "read_session":
+      return "Read a session";
+    case "inspect_pr":
+      return "Look at " + op.repository + " #" + op.number;
+    case "review_pr":
+      return provider(op.provider) + " review of " + op.repository + " #" + op.number;
+    case "merge_pr":
+      return "Merge " + op.repository + " #" + op.number;
+    case "create_tab":
+      return "Tab “" + op.name + "”";
+    case "rename_tab":
+      return "Rename a tab to “" + op.name + "”";
+    case "split_pane":
+      return "Split a pane";
+  }
+}
