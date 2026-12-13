@@ -20,6 +20,15 @@ it("links the registered Expo project by default without changing the app identi
   expect(config.ios?.bundleIdentifier).toBe("xyz.hologram.concors");
 });
 
+it("runs on iPad as well as iPhone, in every orientation", async () => {
+  vi.stubEnv("APP_VARIANT", "production");
+  const { default: config } = await import("./app.config");
+  expect(config.ios?.supportsTablet).toBe(true);
+  // iPad multitasking (Split View, Stage Manager) needs every orientation and no full-screen lock.
+  expect(config.orientation).toBe("default");
+  expect(config.ios?.requireFullScreen).not.toBe(true);
+});
+
 it("explains the microphone on iOS and keeps recording blocked on Android", async () => {
   vi.stubEnv("APP_VARIANT", "production");
   const { default: config } = await import("./app.config");

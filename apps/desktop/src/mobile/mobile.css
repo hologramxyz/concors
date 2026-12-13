@@ -1248,6 +1248,15 @@ body {
   overscroll-behavior: contain;
   box-shadow: 0 -12px 48px #00000018;
 }
+/* An iPad's sheets rise from the bottom like a phone's, but at a readable width, centered,
+   rather than stretched across a landscape screen. */
+@media (min-width: 700px) {
+  [data-mobile-drawer] {
+    right: 0 !important;
+    width: min(100%, 600px) !important;
+    margin-inline: auto;
+  }
+}
 [data-mobile-drawer][data-state="open"] {
   animation: mobile-drawer-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
