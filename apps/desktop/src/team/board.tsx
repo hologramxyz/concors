@@ -36,8 +36,10 @@ import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
 import { TaskEditor } from "./task-editor";
+import { TaskCardButton } from "./task-card";
+import { taskCardClass } from "./task-card-class";
 import { TaskPanel } from "./task-panel";
-import { PriorityIcon, TaskMeta } from "./task-meta";
+import { PriorityIcon } from "./task-meta";
 
 interface Group {
   key: string;
@@ -268,56 +270,16 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           }
         }}
         onDrop={(e) => drop(e, group, t.id)}
-        className={cn(
-          "group/task relative min-w-0",
-          "transition-[background-color,box-shadow] duration-(--ds-motion-duration-hover) ease-ds-standard",
-          list
-            ? "rounded-ds-md hover:bg-fill-hover"
-            : "rounded-ds-lg bg-surface-raised hover:ring-1 hover:ring-border-default",
-          open?.id === t.id && "ring-1 ring-focus hover:ring-focus",
-          over === t.id && "border-t-2 border-t-focus",
-        )}
+        className={taskCardClass({ list, open: open?.id === t.id, over: over === t.id })}
       >
-        <button
-          type="button"
-          className={cn(
-            "flex w-full min-w-0 rounded-[inherit] text-left outline-none focus-visible:ring-1 focus-visible:ring-focus",
-            list
-              ? "min-h-(--ds-size-row) items-center gap-ds-2 py-ds-1 pr-9 pl-ds-2"
-              : "flex-col gap-ds-2 p-ds-3",
-          )}
+        <TaskCardButton
+          task={t}
+          list={list}
+          member={member}
+          showStage={by !== "stage"}
+          childrenTasks={childrenByParent.get(t.id) ?? []}
           onClick={() => go("tasks", undefined, t.id)}
-        >
-          <span
-            className={cn(
-              "flex items-center gap-ds-2 text-xs font-medium text-fg-secondary",
-              !list && "w-full pr-6",
-            )}
-          >
-            <PriorityIcon priority={t.priority} />
-            <span className={cn(list && "max-sm:hidden")}>{taskKey(t)}</span>
-            {!list && member && (
-              <span className="ml-auto" title={member.name}>
-                <AuthorAvatar author={{ kind: "person", ...member }} size={18} />
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "flex min-w-0 items-start gap-ds-2 text-ui leading-5 font-medium",
-              list ? "flex-1" : "w-full",
-            )}
-          >
-            {(by !== "stage" || list) && <StageIcon className="mt-0.5" stage={t.stage} />}
-            <span className={cn(list ? "truncate" : "line-clamp-3 wrap-anywhere")}>{t.title}</span>
-          </span>
-          <TaskMeta task={t} inline={list} childrenTasks={childrenByParent.get(t.id) ?? []} />
-          {list && member && (
-            <span title={member.name}>
-              <AuthorAvatar author={{ kind: "person", ...member }} size={19} />
-            </span>
-          )}
-        </button>
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
