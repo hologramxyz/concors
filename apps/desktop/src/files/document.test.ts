@@ -16,6 +16,28 @@ describe("editor drafts", () => {
     expect(doc.dirty).toBe(true);
   });
 
+  it("checks by revision: an unchanged answer keeps the text and clears a stale notice", async () => {
+    const doc = new FileDocument(target);
+    await doc.load(read);
+    const asked: unknown[] = [];
+    doc.edit("my draft");
+    await doc.check(async () => ({
+      status: "read",
+      file: { ...initial, content: "agent", revision: "2" },
+    }));
+    expect(doc.getSnapshot()).toMatchObject({ changed: true, content: "my draft" });
+    // The agent put the file back: the machine says so without sending it.
+    await doc.check(async (operation) => {
+      asked.push(operation);
+      return { status: "unchanged" };
+    });
+    expect(asked).toEqual([expect.objectContaining({ kind: "read", known: "1" })]);
+    expect(doc.getSnapshot()).toMatchObject({ changed: false, disk: null, content: "my draft" });
+    await doc.check(async () => ({ status: "error", message: "Temporarily unreadable" }));
+    await doc.check(async () => ({ status: "unchanged" }));
+    expect(doc.getSnapshot().error).toBeNull();
+  });
+
   it("keeps failed-save feedback through successful and failed background reads", async () => {
     const doc = new FileDocument(target);
     await doc.load(read);

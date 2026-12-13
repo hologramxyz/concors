@@ -65,3 +65,43 @@ test("a web page opens in the browser with the styles, scripts and images beside
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("files up to 4 MB open in the editor, and a larger page still opens in the browser", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-large-files-"));
+  const filler = (bytes: number) => `<!-- ${"x".repeat(bytes)} -->`;
+  writeFileSync(
+    join(root, "Studio.html"),
+    `<!doctype html><html><body><h1>Studio</h1>${filler(2_000_000)}</body></html>`,
+  );
+  writeFileSync(
+    join(root, "Huge.html"),
+    `<!doctype html><html><body><h1>Huge page</h1>${filler(5_000_000)}</body></html>`,
+  );
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Large files", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    await tree.getByRole("button", { name: "Studio.html", exact: true }).click();
+    const studio = page.getByRole("region", { name: "File Studio.html" });
+    await expect(studio.getByText("Saved on machine.")).toBeVisible({ timeout: 15_000 });
+    await expect(studio.getByRole("alert")).toHaveCount(0);
+
+    await tree.getByRole("button", { name: "Huge.html", exact: true }).click();
+    const huge = page.getByRole("region", { name: "File Huge.html" });
+    await expect(huge.getByRole("alert")).toHaveText(
+      "This file is larger than 4 MB, the most the editor opens.",
+    );
+    await expect(huge.getByText("You can still see the page in your browser.")).toBeVisible();
+    const open = huge.getByRole("status").getByRole("button", { name: "Open in browser" });
+    const [opened] = await Promise.all([page.waitForEvent("popup"), open.click()]);
+    await expect(opened.getByRole("heading", { name: "Huge page" })).toBeVisible({
+      timeout: 20_000,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
