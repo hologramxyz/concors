@@ -1,0 +1,385 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { expect, signedIn, test } from "../signed-in.ts";
+import { seedProject } from "../support/projects.ts";
+
+/**
+ * The design system on main's team screens: the signed-in sidebar, the Tasks board and list, a
+ * channel with a bot's message and its cards, a direct message with a bot, Artifacts, Pull requests
+ * and Settings → Team, light and dark, in screens/design-system-latest/. The team is made up and
+ * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
+ * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
+ * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
+ * (an absolute path, or relative to the repository) changes the folder.
+ */
+const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
+const shots = folder.startsWith("/") ? folder : join(import.meta.dirname, "../..", folder);
+const user = "e2e-user";
+const team = { id: "northwind", name: "Northwind", owner: user };
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const day = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+const members = [
+  { id: user, name: "Riley Park", image: null },
+  { id: "sam", name: "Sam Okafor", image: null },
+  { id: "ana", name: "Ana Lima", image: null },
+];
+const bots = [
+  {
+    id: "scout",
+    name: "scout",
+    owner: user,
+    model: "openai/gpt-5",
+    appearance: null,
+    sharedWith: [],
+    canDm: true,
+    role: "Keeps the board current",
+    instructions: "Keep the board current and open pull requests for small fixes.",
+  },
+];
+const room = (
+  id: string,
+  name: string,
+  kind: "dm" | "channel",
+  people: string[],
+  botIds: string[],
+  lastAt: string | null,
+  visibility: "public" | "private" = "public",
+) => ({ id, name, kind, topic: "", description: "", visibility, people, bots: botIds, lastAt });
+const rooms = [
+  room("design", "design", "channel", [user, "sam", "ana"], ["scout"], minutesAgo(3)),
+  room("general", "general", "channel", [user, "sam", "ana"], [], minutesAgo(1)),
+  room("releases", "releases", "channel", [user, "sam"], ["scout"], null),
+  room("leads", "leads", "channel", [user, "ana"], [], null, "private"),
+  room("scout-dm", "scout", "dm", [user], ["scout"], minutesAgo(30), "private"),
+  room("sam-dm", "Sam Okafor", "dm", [user, "sam"], [], minutesAgo(90), "private"),
+];
+const task = (
+  number: number,
+  title: string,
+  stage: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  id: "task-" + number,
+  number,
+  title,
+  stage,
+  botId: null,
+  userId: user,
+  description: null,
+  assigneeId: null,
+  priority: "none",
+  position: number,
+  createdAt: minutesAgo(600),
+  ...extra,
+});
+const tasks = [
+  task(18, "Sketch the team invite flow", "backlog", { priority: "low", labels: ["Teams"] }),
+  task(17, "Audit empty states across the app", "todo", { priority: "medium", assigneeId: "ana" }),
+  task(16, "Move release notes into the app", "todo", { priority: "low", estimate: 2 }),
+  task(12, "Ship the onboarding checklist", "working", {
+    priority: "urgent",
+    assigneeId: "sam",
+    labels: ["Onboarding", "Web"],
+    dueDate: day(0),
+    estimate: 3,
+    commentCount: 4,
+  }),
+  task(14, "Tidy the billing page copy", "working", { priority: "high", assigneeId: user }),
+  task(13, "Review the checklist pull request", "review", {
+    priority: "medium",
+    assigneeId: "ana",
+    botId: "scout",
+    userId: null,
+    labels: ["Onboarding"],
+  }),
+  task(9, "Pick the new default theme", "done", { priority: "low", assigneeId: user }),
+  task(8, "Remove the old settings page", "done", { assigneeId: "sam" }),
+];
+const pulls = [
+  {
+    id: "pr-412",
+    repository: "northwind/app",
+    number: 412,
+    title: "Onboarding checklist",
+    mergedAt: null,
+  },
+];
+const artifacts = [
+  { id: "preview", title: "Checklist preview", url: "https://example.com/checklist", body: null },
+  {
+    id: "notes",
+    title: "Release notes draft",
+    url: null,
+    body: "The checklist ships this week.\nThe billing page copy is tidier.",
+  },
+];
+const actions = [
+  {
+    id: "review",
+    turnId: "turn-1",
+    machine: "machine",
+    project: "project",
+    status: "done",
+    operation: { kind: "inspect_pr", repository: "northwind/app", number: 412 },
+  },
+];
+const view = {
+  members,
+  rooms,
+  bots,
+  tasks,
+  pulls,
+  artifacts,
+  actions: [],
+  invites: [
+    { id: "invite", email: "jo@example.com", canRevoke: true, createdAt: minutesAgo(2000) },
+  ],
+};
+const message = (
+  id: string,
+  from: { userId?: string; botId?: string },
+  text: string,
+  minutes: number,
+  extra: Record<string, unknown> = {},
+) => ({
+  id,
+  userId: from.userId ?? null,
+  botId: from.botId ?? null,
+  threadId: null,
+  text,
+  cards: [],
+  createdAt: minutesAgo(minutes),
+  ...extra,
+});
+const conversations: Record<string, unknown> = {
+  design: {
+    messages: [
+      message(
+        "m1",
+        { userId: "sam" },
+        "Can someone take the onboarding checklist? It is the last thing before the release.",
+        42,
+      ),
+      message(
+        "m2",
+        { userId: user },
+        "@scout can you make a task for it and get a first pass going?",
+        40,
+      ),
+      message(
+        "m3",
+        { botId: "scout" },
+        "I made a task for it and opened a pull request with a first pass. The preview is up, and I read the pull request on your machine.",
+        38,
+        {
+          cards: [
+            { kind: "task", id: "task-13" },
+            { kind: "pr", id: "pr-412" },
+            { kind: "artifact", id: "preview" },
+            { kind: "action", id: "review" },
+          ],
+        },
+      ),
+      message("m4", { userId: "ana" }, "Looks good, I will review it after lunch.", 12, {
+        threadId: "m3",
+      }),
+      message("m5", { userId: "ana" }, "The empty states audit is on the board too.", 3),
+    ],
+    reactions: [
+      { messageId: "m3", userId: "sam", emoji: "👍" },
+      { messageId: "m3", userId: user, emoji: "👍" },
+      { messageId: "m3", userId: "ana", emoji: "🎉" },
+    ],
+    turns: [],
+    actions,
+  },
+  "scout-dm": {
+    messages: [
+      message("d1", { userId: user }, "What is in review right now?", 31),
+      message(
+        "d2",
+        { botId: "scout" },
+        "One task is in review: **Review the checklist pull request**, with Ana.\n\nTo try the checklist locally:\n\n```sh\npnpm --filter @concors/desktop dev\n```",
+        30,
+        { cards: [{ kind: "task", id: "task-13" }] },
+      ),
+    ],
+    reactions: [],
+    turns: [],
+    actions: [],
+  },
+};
+
+async function mockTeam(page: Page) {
+  await page.route("**/api/v1/team/**", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") return route.fulfill({ json: {} });
+    if (path.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          teams: [team],
+          invitations: [{ id: "guild", name: "Design guild" }],
+          models: ["openai/gpt-5"],
+          turnReserve: 250000,
+          micros: 18_400_000,
+          spent: 6_250_000,
+          held: 250_000,
+          ledger: [
+            {
+              at: minutesAgo(38),
+              bot: "scout",
+              model: "openai/gpt-5",
+              status: "charged",
+              cost: 37000,
+              charged: 41000,
+            },
+            {
+              at: minutesAgo(30),
+              bot: "scout",
+              model: "openai/gpt-5",
+              status: "charged",
+              cost: 21000,
+              charged: 23000,
+            },
+          ],
+        },
+      });
+    if (path.endsWith("/team/" + team.id)) return route.fulfill({ json: view });
+    const roomId = /\/rooms\/([^/]+)$/.exec(path)?.[1];
+    if (roomId)
+      return route.fulfill({
+        json: conversations[roomId] ?? { messages: [], reactions: [], turns: [], actions: [] },
+      });
+    return route.fallback();
+  });
+}
+
+async function characters(page: Page) {
+  // The bots' characters settle before a shot, as they would after a moment in the app.
+  const marks = page.locator("[data-bot-avatar]");
+  for (const mark of await marks.all())
+    await expect(mark.locator('[data-material-status="ready"], [data-body-glyph]').first())
+      .toBeVisible({ timeout: 15000 })
+      .catch(() => undefined);
+}
+
+async function prepare(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem("concors.mobile-app-ios.dismissed", "true");
+    localStorage.setItem(
+      "concors.notifications.v2",
+      JSON.stringify({ sound: false, desktop: false }),
+    );
+  });
+  await signedIn(page, "Riley Park", undefined, { teamPilot: true });
+  await mockTeam(page);
+}
+
+const themes = ["light", "dark"] as const;
+
+async function inTheme(page: Page, theme: (typeof themes)[number]) {
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+  await page.reload();
+  await page.getByRole("navigation", { name: "Primary" }).waitFor();
+}
+
+async function take(page: Page, name: string, clip?: { width: number }) {
+  await page.mouse.move(1430, 890);
+  await characters(page);
+  await page.waitForTimeout(600);
+  await page.screenshot({
+    path: join(shots, name + ".png"),
+    ...(clip ? { clip: { x: 0, y: 0, width: clip.width, height: 900 } } : {}),
+  });
+}
+
+async function openTasks(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "New task" })).toBeVisible();
+}
+
+test("design system latest capture: Tasks board", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== "board" && process.env["DS_ONLY"] !== undefined);
+  mkdirSync(shots, { recursive: true });
+  await prepare(page);
+  await page.goto("/?view=teams");
+  for (const theme of themes) {
+    await inTheme(page, theme);
+    await openTasks(page);
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    const board = process.env["DS_BOARD"];
+    await take(page, board ? `09-tasks-board-${board}-${theme}` : `02-tasks-board-${theme}`);
+  }
+});
+
+test("design system latest capture: team screens", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined);
+  test.setTimeout(8 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-latest-"));
+  try {
+    for (const [name, remote] of [
+      ["app", "https://github.com/hologram/app.git"],
+      ["site", "https://github.com/hologram/site.git"],
+    ] as const) {
+      execFileSync("git", ["init", "--quiet", join(root, "northwind", name)]);
+      execFileSync("git", ["-C", join(root, "northwind", name), "remote", "add", "origin", remote]);
+    }
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "northwind", join(root, "northwind"));
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await openTasks(page);
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await take(page, `01-sidebar-${theme}`, { width: 232 });
+      await take(page, `02-tasks-board-${theme}`);
+      await page.getByRole("button", { name: "List", exact: true }).click();
+      await take(page, `03-tasks-list-${theme}`);
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+
+      await sidebar.getByRole("button", { name: "design", exact: true }).click();
+      await expect(page.locator("[data-team-card]").first()).toBeVisible();
+      await take(page, `04-channel-bot-message-${theme}`);
+
+      await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+      await expect(page.getByText("To try the checklist locally:")).toBeVisible();
+      await take(page, `05-agent-dm-${theme}`);
+
+      await sidebar.getByRole("button", { name: "Artifacts", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "From the team" })).toBeVisible();
+      await page.getByRole("button", { name: "Read", exact: true }).click();
+      await take(page, `06-artifacts-${theme}`);
+
+      await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+      await expect(page.getByText("Show pull requests in workspaces")).toBeVisible({
+        timeout: 20000,
+      });
+      await take(page, `07-pull-requests-${theme}`);
+
+      await page.getByRole("button", { name: /^Account: / }).click();
+      await page.getByRole("menuitem", { name: "Team settings", exact: true }).click();
+      await expect(page.getByRole("region", { name: "Members" })).toBeVisible();
+      await take(page, `08-settings-team-${theme}`);
+      await page.keyboard.press("Escape");
+      await page.goto("/?view=teams");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
