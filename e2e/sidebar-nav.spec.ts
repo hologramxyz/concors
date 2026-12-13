@@ -33,7 +33,8 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     await page.mouse.move(800, 500);
     await expect(page.getByRole("heading", { name: "Resources", level: 2 })).toBeVisible();
     await expect(page.locator('#app-sidebar [aria-current="page"]')).toHaveCount(0);
-    expect(await background("Pull requests")).toBe(plain);
+    // Polled: the row fades out of its selected fill on the design system's hover timing.
+    await expect.poll(() => background("Pull requests")).toBe(plain);
 
     await open("Artifacts");
     await expect(row("Pull requests")).not.toHaveAttribute("aria-current", "page");

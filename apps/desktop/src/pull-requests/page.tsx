@@ -224,7 +224,7 @@ export function PullRequestsPage({
                 <div
                   role="tablist"
                   aria-label="Pull request state"
-                  className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
+                  className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-[2px]"
                 >
                   {states.map(({ state: option, label, Icon, tone }) => {
                     const count =
@@ -744,7 +744,7 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
  * controls read as one set and "Opened by you" sits flush beside the switch; on wider screens, the
  * height of a tab inside the switch.
  */
-const CHIP_SIZE = "h-[28px] rounded-ds-pill max-sm:h-8.5";
+const CHIP_SIZE = "h-[28px] rounded-ds-pill max-sm:h-[32px]";
 
 function MineFilter({
   mine,
