@@ -240,10 +240,7 @@ function ChoiceGroup({
   const id = useId();
   return (
     <div role="radiogroup" aria-labelledby={`${id}-title`}>
-      <div
-        id={`${id}-title`}
-        className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-      >
+      <div id={`${id}-title`} className="mb-ds-2 text-xs font-medium text-fg-secondary">
         {title}
       </div>
       <div className={className}>{children(`${id}-choice`)}</div>

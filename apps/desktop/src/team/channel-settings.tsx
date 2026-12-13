@@ -244,7 +244,7 @@ export function ChannelSettingsDialog({
               <legend className="text-xs font-medium text-muted-foreground">
                 Unread indicators on this device
               </legend>
-              <div className="divide-y overflow-hidden rounded-lg border">
+              <div className="space-y-px">
                 {NOTIF_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -252,8 +252,8 @@ export function ChannelSettingsDialog({
                     aria-pressed={notif === opt.id}
                     onClick={() => onNotif(opt.id)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
-                      notif === opt.id ? "bg-muted/60" : "hover:bg-muted/30",
+                      "flex w-full items-center gap-ds-3 rounded-ds-md px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      notif === opt.id ? "bg-fill-active" : "hover:bg-fill-hover",
                     )}
                   >
                     {opt.id === "muted" ? (
@@ -278,7 +278,7 @@ export function ChannelSettingsDialog({
             </fieldset>
 
             {error && (
-              <p role="alert" className="text-ui text-destructive">
+              <p role="alert" className="text-ui text-status-danger">
                 {error}
               </p>
             )}
@@ -299,9 +299,15 @@ export function ChannelSettingsDialog({
         ) : (
           <div className="grid max-h-[70dvh] grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">
-                {people.length} {people.length === 1 ? "person" : "people"}
-                {bots.length > 0 && ` · ${bots.length} ${bots.length === 1 ? "bot" : "bots"}`}
+              <span className="flex gap-ds-2 text-xs text-fg-secondary">
+                <span>
+                  {people.length} {people.length === 1 ? "person" : "people"}
+                </span>
+                {bots.length > 0 && (
+                  <span>
+                    {bots.length} {bots.length === 1 ? "bot" : "bots"}
+                  </span>
+                )}
               </span>
               <Button
                 type="button"
@@ -316,9 +322,12 @@ export function ChannelSettingsDialog({
                 Add people or bots
               </Button>
             </div>
-            <div className="divide-y overflow-hidden rounded-lg border">
+            <div className="space-y-px">
               {people.map((p) => (
-                <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div
+                  key={p.id}
+                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                >
                   <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
                   <span className="min-w-0 flex-1 truncate text-ui font-medium">
                     {p.name}
@@ -329,12 +338,15 @@ export function ChannelSettingsDialog({
                 </div>
               ))}
               {bots.map((b) => (
-                <div key={b.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div
+                  key={b.id}
+                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                >
                   <BotAvatar name={b.name} appearance={b.appearance} size={24} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ui font-medium">
                       <span className="truncate">@{b.name}</span>
-                      <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
                         Bot
                       </span>
                     </div>

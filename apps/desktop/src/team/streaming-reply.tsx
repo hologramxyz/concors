@@ -119,7 +119,7 @@ export function StreamingReply({
       ) : (
         <div className="mt-3 flex items-start gap-2 px-3 py-1">
           <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
-          <div className="min-w-0 text-[15px] leading-[22px]">
+          <div className="min-w-0 text-ui leading-[24px]">
             <div className="font-semibold">{bot?.name}</div>
             <MentionText text={text} view={view} />
           </div>

@@ -77,10 +77,7 @@ export function ModelPicker({
           )}
         >
           {retired ? (
-            <TriangleAlert
-              aria-hidden="true"
-              className="size-4 text-amber-600 dark:text-amber-400"
-            />
+            <TriangleAlert aria-hidden="true" className="size-4 text-status-warning" />
           ) : (
             <ModelLogo model={model} size={15} />
           )}

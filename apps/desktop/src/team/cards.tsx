@@ -22,8 +22,9 @@ import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { describeOperation } from "./machine";
 import { STAGES, useTeam } from "./state";
 
+// A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
-  "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-0.5 text-[13px] hover:bg-muted";
+  "inline-flex min-h-[28px] max-w-full min-w-0 items-center gap-ds-2 rounded-ds-pill bg-fill-control px-ds-3 text-sm text-fg-primary outline-none transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus";
 
 /**
  * What a bot's tools made, as small links under its message: a task, a pull request, a note or a
@@ -61,7 +62,7 @@ export function MessageCards({
         >
           <StageIcon stage={task.stage} />
           <span className="truncate font-medium">{task.title}</span>
-          <span className="shrink-0 text-muted-foreground">
+          <span className="shrink-0 text-fg-secondary">
             {STAGES.find((s) => s.id === task.stage)?.name}
           </span>
         </button>
@@ -81,11 +82,11 @@ export function MessageCards({
           }
         >
           {pr.mergedAt ? (
-            <GitMerge className="size-3.5 shrink-0 text-[#a371f7]" />
+            <GitMerge className="size-3.5 shrink-0 text-status-success" />
           ) : (
-            <GitPullRequest className="size-3.5 shrink-0 text-[#3fb950]" />
+            <GitPullRequest className="size-3.5 shrink-0 text-status-info" />
           )}
-          <span className="shrink-0 text-muted-foreground">
+          <span className="shrink-0 text-fg-secondary">
             {pr.repository.split("/")[1]} #{pr.number}
           </span>
           <span className="truncate font-medium">{pr.title}</span>
@@ -106,9 +107,9 @@ export function MessageCards({
           onClick={() => (url ? void openExternal(url) : go("artifacts", undefined, artifact.id))}
         >
           {url ? (
-            <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+            <Globe className="size-3.5 shrink-0 text-fg-secondary" />
           ) : (
-            <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+            <FileText className="size-3.5 shrink-0 text-fg-secondary" />
           )}
           <span className="truncate font-medium">{artifact.title}</span>
         </button>
@@ -123,8 +124,8 @@ export function MessageCards({
   });
   if (!links.length && !mine.length) return null;
   return (
-    <div className="mt-1.5 space-y-1.5">
-      {links.length > 0 && <div className="flex flex-wrap gap-1.5">{links}</div>}
+    <div className="mt-ds-2 space-y-ds-2">
+      {links.length > 0 && <div className="flex flex-wrap gap-ds-2">{links}</div>}
       {mine.map((action) => (
         <ActionLine
           key={action.id}
@@ -194,26 +195,26 @@ function ActionLine({
   const result = outcome?.status === "done" ? outcome.result : "";
   const read = action.operation.kind === "read_session" || action.operation.kind === "inspect_pr";
   return (
-    <div className="text-[13px] text-muted-foreground" data-team-action={action.operation.kind}>
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+    <div className="text-xs text-fg-secondary" data-team-action={action.operation.kind}>
+      <div className="flex flex-wrap items-center gap-x-ds-2 gap-y-0.5">
         {state === "running" ? (
           <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
         ) : state === "done" ? (
-          <Check className="size-3.5 shrink-0 text-[#3fb950]" />
+          <Check className="size-3.5 shrink-0 text-status-success" />
         ) : state === "failed" ? (
-          <X className="size-3.5 shrink-0 text-destructive" />
+          <X className="size-3.5 shrink-0 text-status-danger" />
         ) : (
           <TerminalSquare className="size-3.5 shrink-0" />
         )}
-        <span className="text-foreground/85">{describeOperation(action.operation)}</span>
-        {project && <span>· {project.name}</span>}
-        <span>· {status}</span>
-        {delivery === "waiting" && <span>· Waiting to sync</span>}
-        {delivery === "rejected" && <span>· Couldn’t sync with the team</span>}
+        <span className="text-fg-primary">{describeOperation(action.operation)}</span>
+        {project && <span>{project.name}</span>}
+        <span>{status}</span>
+        {delivery === "waiting" && <span>Waiting to sync</span>}
+        {delivery === "rejected" && <span>Couldn’t sync with the team</span>}
         {(stale || retry) && here && connection && (
           <button
             type="button"
-            className="text-[var(--link)] hover:underline"
+            className="rounded-ds-sm font-medium text-fg-primary underline decoration-fg-tertiary underline-offset-2 outline-none hover:decoration-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
             onClick={() =>
               action.operation.kind === "merge_pr"
                 ? setConfirming(true)
@@ -226,7 +227,7 @@ function ActionLine({
         {result && (
           <button
             type="button"
-            className="text-[var(--link)] hover:underline"
+            className="rounded-ds-sm font-medium text-fg-primary underline decoration-fg-tertiary underline-offset-2 outline-none hover:decoration-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
@@ -247,12 +248,12 @@ function ActionLine({
         />
       )}
       {outcome?.status === "failed" && outcome.error && (
-        <p role="alert" className="mt-0.5 text-destructive">
+        <p role="alert" className="mt-0.5 text-status-danger">
           {outcome.error}
         </p>
       )}
       {open && result && (
-        <div className="mt-1.5 max-w-xl rounded-lg border bg-muted/40 px-3 py-2">
+        <div className="mt-ds-2 max-w-xl rounded-ds-md bg-surface-sunken px-ds-3 py-ds-2">
           <p className="mb-1 text-xs">
             {read && delivery === "waiting"
               ? "Waiting to send to the bot"

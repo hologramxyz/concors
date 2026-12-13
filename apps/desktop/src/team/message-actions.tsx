@@ -85,14 +85,14 @@ export function MessageActions({
         className={cn(
           agentChat
             ? cn(
-                "mt-1 flex max-w-full flex-wrap items-center text-muted-foreground [&_.mobile-copy-button]:size-[28px] [&_svg]:size-[15px]",
+                "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_svg]:size-[15px]",
                 mine &&
                   !compact &&
                   "transition-opacity group-hover/msg:!opacity-100 focus-within:!opacity-100 has-[[data-state=open]]:!opacity-100 [@media(hover:hover)]:opacity-0",
               )
             : compact
               ? "order-last -mr-2"
-              : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-lg border bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+              : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
         )}
       >
         {agentChat && (
@@ -149,7 +149,7 @@ export function MessageActions({
             {quick.map((emoji) => (
               <button
                 key={emoji}
-                className="size-7 rounded-md text-base hover:bg-muted"
+                className="size-[28px] rounded-ds-pill text-base outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                 aria-label={"React with " + emoji}
                 title={"React with " + emoji}
                 onClick={() => react(emoji)}
@@ -188,7 +188,7 @@ export function MessageActions({
               title={saveLabel}
               onClick={save}
             >
-              <Save className={saved ? "text-[var(--link)]" : ""} />
+              <Save className={saved ? "fill-current" : ""} />
             </Button>
           </>
         )}
@@ -301,7 +301,7 @@ export function MessageActions({
                   <Pencil />
                   Edit message
                 </DropdownMenuItem>
-                <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
                   <Trash2 />
                   Delete message
                 </DropdownMenuItem>

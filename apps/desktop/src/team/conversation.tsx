@@ -72,8 +72,9 @@ function day(at: string) {
 // Draft edits and room polls should not parse the entire transcript again.
 const BotAnswer = memo(AgentMarkdown);
 const dmColumn = "mx-auto max-w-[800px]";
+// Your message to a bot: a bubble on the 16px radius, 14px text on the 4px grid.
 const promptClass =
-  "ml-auto w-fit max-w-[86%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 wrap-anywhere";
+  "ml-auto w-fit max-w-[86%] rounded-ds-lg bg-fill-control px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere";
 interface Sending {
   id: string;
   draft: { text: string };
@@ -95,7 +96,7 @@ function ReactionBar({
   const nameOf = (uid: string) =>
     uid === user ? "You" : (view.members.find((m) => m.id === uid)?.name ?? "Member");
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1" data-team-reactions="">
+    <div className="mt-ds-2 flex flex-wrap items-center gap-ds-1" data-team-reactions="">
       {entries.map(([emoji, users]) => {
         const mine = !!user && users.includes(user);
         return (
@@ -107,10 +108,10 @@ function ReactionBar({
             title={users.map(nameOf).join(", ")}
             onClick={() => onToggle(emoji)}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
+              "inline-flex h-6 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
               mine
-                ? "border-[var(--link)]/50 bg-[color-mix(in_srgb,var(--link)_14%,transparent)] text-foreground"
-                : "border-border/70 bg-muted/40 text-muted-foreground hover:border-border hover:bg-muted",
+                ? "bg-fill-active text-fg-primary ring-1 ring-fg-primary ring-inset"
+                : "bg-fill-control text-fg-secondary hover:bg-fill-active",
             )}
           >
             <span className="text-sm">{emoji}</span>
@@ -634,17 +635,17 @@ export function TeamConversation({
         key={m.id}
         data-team-message={m.id}
         className={cn(
-          "selectable group/msg relative rounded-lg transition-colors",
+          "selectable group/msg relative rounded-ds-md transition-colors duration-(--ds-motion-duration-hover)",
           bot
             ? "mb-5"
-            : "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-2 px-3 hover:bg-muted/35",
-          !bot && (grouped ? "py-px" : "mt-3 py-1"),
-          m.pinnedAt && "bg-amber-400/10",
-          highlightedId === m.id && "bg-[color-mix(in_srgb,var(--link)_14%,transparent)]",
+            : "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
+          !bot && (grouped ? "py-px" : "mt-ds-3 py-ds-1"),
+          m.pinnedAt && "bg-fill-control",
+          highlightedId === m.id && "bg-fill-active",
         )}
       >
         {(m.pinnedAt || saved) && (
-          <div className="col-start-2 col-end-[-1] mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+          <div className="col-start-2 col-end-[-1] mb-0.5 flex items-center gap-ds-1 text-xs text-fg-secondary">
             {m.pinnedAt && (
               <>
                 <Pin size={12} />
@@ -653,7 +654,7 @@ export function TeamConversation({
             )}
             {saved && (
               <>
-                <Bookmark className="text-[var(--link)]" size={12} />
+                <Bookmark className="fill-current" size={12} />
                 Saved
               </>
             )}
@@ -665,7 +666,7 @@ export function TeamConversation({
             {!grouped ? (
               <AuthorAvatar author={author} size={36} />
             ) : (
-              <time className="block text-center text-[10px] text-muted-foreground opacity-0 group-hover/msg:opacity-100">
+              <time className="block text-center text-xs text-fg-secondary opacity-0 group-hover/msg:opacity-100">
                 {new Date(m.createdAt).toLocaleTimeString(undefined, {
                   hour: "numeric",
                   minute: "2-digit",
@@ -679,7 +680,7 @@ export function TeamConversation({
           className={cn("min-w-0 flex-1", bot && mine && "flex flex-col items-end [&_form]:w-full")}
         >
           {!bot && !grouped && (
-            <header className="flex min-w-0 items-baseline gap-2 text-[15px] leading-5">
+            <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
               <span className="truncate font-bold">
                 {author
                   ? author.kind === "bot"
@@ -688,17 +689,17 @@ export function TeamConversation({
                   : "Former member"}
               </span>
               {author?.kind === "bot" && (
-                <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
                   Bot
                 </span>
               )}
-              <time dateTime={m.createdAt} className="shrink-0 text-xs text-muted-foreground">
+              <time dateTime={m.createdAt} className="shrink-0 text-xs text-fg-secondary">
                 {shortTime(m.createdAt)}
               </time>
             </header>
           )}
           {m.deletedAt ? (
-            <p className="text-muted-foreground italic">Message deleted</p>
+            <p className="text-fg-secondary italic">Message deleted</p>
           ) : editing === m.id ? (
             <EditMessage
               message={m}
@@ -720,14 +721,14 @@ export function TeamConversation({
                 className={
                   bot && mine
                     ? promptClass
-                    : "text-[15px] leading-[22px] break-words [&_pre]:mt-1 [&_pre]:rounded [&_pre]:px-2 [&_pre]:py-1.5 [&_pre]:text-[13px]"
+                    : "text-ui leading-[24px] break-words [&_pre]:mt-ds-1 [&_pre]:rounded-ds-sm [&_pre]:px-ds-2 [&_pre]:py-ds-2 [&_pre]:text-xs"
                 }
               >
                 <MentionText text={m.text} view={view} />
                 {m.editedAt && (
                   <span
                     title={new Date(m.editedAt).toLocaleString()}
-                    className="ml-1 text-xs text-muted-foreground"
+                    className="ml-ds-1 text-xs text-fg-secondary"
                   >
                     (edited)
                   </span>
@@ -737,7 +738,7 @@ export function TeamConversation({
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
           {m.followUpNeedsCredits && (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
               credits. Check Settings → Usage.
             </p>
@@ -754,7 +755,7 @@ export function TeamConversation({
               type="button"
               data-team-thread-summary={m.id}
               onClick={() => setActiveThreadId(m.id)}
-              className="group/thread mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 text-xs transition-colors hover:border-border/70 hover:bg-card"
+              className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
             >
               {!bot && (
                 <AvatarStack>
@@ -763,13 +764,13 @@ export function TeamConversation({
                   ))}
                 </AvatarStack>
               )}
-              <span className="font-semibold text-[var(--link)] group-hover/thread:underline">
+              <span className="font-medium text-fg-primary group-hover/thread:underline">
                 {replies.length} {replies.length === 1 ? "reply" : "replies"}
               </span>
-              <span className="text-muted-foreground">
+              <span className="text-fg-secondary">
                 Last reply {shortTime(replies.at(-1)?.createdAt ?? m.createdAt)}
               </span>
-              <ChevronRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/thread:opacity-100" />
+              <ChevronRight className="size-3.5 text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
             </button>
           )}
         </div>
@@ -782,9 +783,9 @@ export function TeamConversation({
       icon={
         room.kind === "channel" ? (
           room.visibility === "private" ? (
-            <Lock className="size-4 shrink-0 text-muted-foreground" />
+            <Lock className="size-4 shrink-0 text-fg-secondary" />
           ) : (
-            <Hash className="size-4 shrink-0 text-muted-foreground" />
+            <Hash className="size-4 shrink-0 text-fg-secondary" />
           )
         ) : bot ? (
           <BotAvatar name={bot.name} appearance={bot.appearance} size={20} />
@@ -795,10 +796,7 @@ export function TeamConversation({
       title={name}
     >
       {room.kind === "channel" && notif === "muted" && (
-        <BellOff
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-label="Notifications muted"
-        />
+        <BellOff className="size-3.5 shrink-0 text-fg-secondary" aria-label="Notifications muted" />
       )}
       <Button
         size="icon-sm"
@@ -809,9 +807,7 @@ export function TeamConversation({
         onClick={() => toggleStar(id)}
       >
         <Star
-          className={
-            starred.includes(id) ? "fill-amber-400 text-amber-500" : "text-muted-foreground"
-          }
+          className={starred.includes(id) ? "fill-current text-fg-primary" : "text-fg-secondary"}
         />
       </Button>
       <Button
@@ -897,7 +893,7 @@ export function TeamConversation({
                   <DropdownMenuItem key={p.id}>
                     <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
                     {p.name}
-                    {p.id === user && <span className="text-muted-foreground">(you)</span>}
+                    {p.id === user && <span className="text-fg-secondary">(you)</span>}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -913,10 +909,10 @@ export function TeamConversation({
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (
-          <div className="border-b bg-muted/25 px-3 py-2 sm:px-4" data-team-search="">
+          <div className="px-ds-3 py-ds-2 sm:px-ds-4" data-team-search="">
             <div className="w-full">
               <div className="flex items-center gap-2">
-                <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                <Search className="size-3.5 shrink-0 text-fg-secondary" />
                 <Input
                   ref={searchInput}
                   type="search"
@@ -935,7 +931,7 @@ export function TeamConversation({
                   className="h-8 border-0 bg-transparent px-0 text-ui shadow-none focus-visible:ring-0"
                 />
                 {normalizedQuery && (
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-xs text-fg-secondary tabular-nums">
                     {searchMatches.length} {searchMatches.length === 1 ? "match" : "matches"}
                   </span>
                 )}
@@ -953,7 +949,7 @@ export function TeamConversation({
                 </Button>
               </div>
               {normalizedQuery && (
-                <div className="mt-1.5 max-h-52 divide-y overflow-y-auto rounded-lg border bg-background">
+                <div className="mt-ds-2 max-h-52 overflow-y-auto rounded-ds-lg bg-surface-raised p-ds-1">
                   {searchMatches.length > 0 ? (
                     searchMatches.map((m) => {
                       const author = authorOf(view, m);
@@ -962,11 +958,11 @@ export function TeamConversation({
                           key={m.id}
                           type="button"
                           onClick={() => jumpToMessage(m)}
-                          className="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+                          className="flex w-full items-start gap-ds-2 rounded-ds-md px-ds-2 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                         >
                           <AuthorAvatar author={author} size={20} />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 text-xs">
+                            <div className="flex items-center gap-ds-2 text-xs">
                               <span className="font-medium">
                                 {author
                                   ? author.kind === "bot"
@@ -975,15 +971,13 @@ export function TeamConversation({
                                   : "Former member"}
                               </span>
                               {m.threadId && (
-                                <span className="rounded bg-muted px-1 py-px text-[10px] text-muted-foreground">
+                                <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs text-fg-secondary">
                                   in thread
                                 </span>
                               )}
-                              <span className="text-muted-foreground">
-                                {shortTime(m.createdAt)}
-                              </span>
+                              <span className="text-fg-secondary">{shortTime(m.createdAt)}</span>
                             </div>
-                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                            <p className="mt-0.5 line-clamp-2 text-xs text-fg-secondary">
                               {m.text}
                             </p>
                           </div>
@@ -991,7 +985,7 @@ export function TeamConversation({
                       );
                     })
                   ) : (
-                    <p className="px-3 py-2.5 text-xs text-muted-foreground">
+                    <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">
                       No matching messages.
                     </p>
                   )}
@@ -1050,18 +1044,18 @@ export function TeamConversation({
                       type="button"
                       aria-label={`Customize @${bot.name} character`}
                       onClick={() => setCustomizingBot(true)}
-                      className="rounded-2xl p-1 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
                     >
                       <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
                     </button>
                   ) : (
                     <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
                   )}
-                  <div className="text-lg font-semibold">@{bot.name}</div>
+                  <div className="text-xl font-medium">@{bot.name}</div>
                   {bot.role && (
                     <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
                   )}
-                  <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+                  <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary">
                     {bot.instructions}
                   </p>
                   {!draft && (
@@ -1091,13 +1085,13 @@ export function TeamConversation({
               )}
               {!topMessages.length && !bot && (
                 <div className="py-10 text-center">
-                  <p className="text-ui text-muted-foreground">
+                  <p className="text-ui text-fg-secondary">
                     {room.kind === "channel"
                       ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
                       : "This is the start of your conversation with " + name + "."}
                   </p>
                   {room.kind === "channel" && room.description && (
-                    <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground/80">
+                    <p className="mx-auto mt-ds-2 max-w-md text-xs text-fg-secondary">
                       {room.description}
                     </p>
                   )}
@@ -1112,14 +1106,14 @@ export function TeamConversation({
                       (!bot || previous || date !== "Today") && (
                         <div className="my-3 flex items-center">
                           <span className="h-px flex-1 bg-border" />
-                          <span className="rounded-full border bg-card px-3 py-1 text-xs font-medium shadow-xs">
+                          <span className="rounded-ds-pill bg-fill-control px-ds-3 py-ds-1 text-xs font-medium">
                             {date}
                           </span>
                           <span className="h-px flex-1 bg-border" />
                         </div>
                       )}
                     {firstNew === m.id && (
-                      <div className="mt-2 flex items-center gap-2 text-xs font-medium text-destructive">
+                      <div className="mt-ds-2 flex items-center gap-ds-2 text-xs font-medium text-fg-primary">
                         <span className="h-px flex-1 bg-current" />
                         New
                       </div>
@@ -1138,7 +1132,7 @@ export function TeamConversation({
             <Button
               variant={newBelow ? "default" : "outline"}
               size="sm"
-              className="absolute right-5 bottom-3 z-10 rounded-full shadow-sm"
+              className="absolute right-5 bottom-3 z-10 shadow-(--ds-shadow-floating)"
               onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
             >
               <ArrowDown />
@@ -1148,7 +1142,7 @@ export function TeamConversation({
         </div>
         <div className={cn("w-full px-3 pb-3 sm:px-6 sm:pb-4", bot && dmColumn)}>
           {!!(error || thread.error) && (
-            <p role="alert" className="mb-2 text-xs text-destructive">
+            <p role="alert" className="mb-ds-2 text-xs text-status-danger">
               {error || describeAuthError(thread.error)}
             </p>
           )}
@@ -1190,11 +1184,11 @@ export function TeamConversation({
         <aside
           aria-label="Thread"
           data-team-thread-panel=""
-          className="flex w-full max-w-md shrink-0 flex-col border-l bg-background max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-xl max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+          className="flex w-full max-w-md shrink-0 flex-col border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
         >
           <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-            <h3 className="text-ui font-semibold">Thread</h3>
-            <span className="truncate text-xs text-muted-foreground">
+            <h3 className="text-ui font-medium">Thread</h3>
+            <span className="truncate text-xs text-fg-secondary">
               {room.kind === "channel" ? "#" + name : name}
             </span>
             <span className="flex-1" />
@@ -1216,7 +1210,7 @@ export function TeamConversation({
           >
             {renderMessage(activeParent, undefined, { allowReply: false })}
             <div className="my-3 flex items-center gap-3 px-2">
-              <span className="text-xs font-medium text-muted-foreground">
+              <span className="text-xs font-medium text-fg-secondary">
                 {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
               </span>
               <span className="h-px flex-1 bg-border/70" />
