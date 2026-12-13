@@ -65,11 +65,11 @@ function TeamPageBody({
       <div className="flex h-full min-h-0 flex-col">
         <TeamHeader title="Teams" />
         <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Users className="size-6 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">
+          <Users className="size-6 text-fg-secondary" />
+          <h2 className="text-xl font-medium">
             {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           </h2>
-          <p className="text-ui text-muted-foreground">
+          <p className="text-ui text-fg-secondary">
             A team shares a task board, artifacts, channels and bots. Everyone keeps their own
             machines and chats.
           </p>
@@ -122,36 +122,34 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
+      <TeamHeader icon={<Box className="size-4 text-fg-secondary" />} title="Artifacts" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          <p className="mb-5 text-ui text-muted-foreground">
+        <div className="mx-auto max-w-4xl px-ds-3 py-ds-4 sm:px-ds-6 sm:py-ds-6">
+          <p className="mb-ds-6 text-ui text-fg-secondary">
             {view
               ? "Previews running on this machine and links and notes shared by your team’s bots."
               : "Previews running on this machine."}
           </p>
-          <h2 className="mb-2 text-ui font-semibold">Yours</h2>
+          {/* Section labels: row size, medium weight; groups set apart by 24px. */}
+          <h2 className="mb-ds-2 px-ds-2 text-ui font-medium">Yours</h2>
           <RunningPreviews />
-          {view && <h2 className="mt-7 mb-2 text-ui font-semibold">From the team</h2>}
+          {view && <h2 className="mt-ds-6 mb-ds-2 px-ds-2 text-ui font-medium">From the team</h2>}
           {view && (
-            <div className="divide-y overflow-hidden rounded-xl border">
+            <div className="space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
               {view.artifacts.map((a) => {
                 const url = a.url;
                 return (
-                  <article key={a.id} className="px-4 py-3">
-                    <div className="flex items-center gap-3">
+                  <article key={a.id} className="rounded-ds-md px-ds-3 py-ds-2">
+                    <div className="flex min-h-[36px] items-center gap-ds-3">
                       {a.url ? (
-                        <Box className="size-4 shrink-0 text-muted-foreground" />
+                        <Box className="size-4 shrink-0 text-fg-secondary" />
                       ) : (
-                        <FileText className="size-4 shrink-0 text-muted-foreground" />
+                        <FileText className="size-4 shrink-0 text-fg-secondary" />
                       )}
                       <div className="min-w-0 flex-1">
                         <h3 className="font-medium">{a.title}</h3>
                         <p
-                          className={cn(
-                            "truncate text-xs text-muted-foreground",
-                            a.url && "font-mono",
-                          )}
+                          className={cn("truncate text-xs text-fg-secondary", a.url && "font-mono")}
                         >
                           {a.url ?? a.body?.split("\n")[0]}
                         </p>
@@ -190,15 +188,13 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
                       )}
                     </div>
                     {reading === a.id && a.body && (
-                      <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui whitespace-pre-wrap">
-                        {a.body}
-                      </p>
+                      <p className="mt-ds-2 pl-7 text-ui whitespace-pre-wrap">{a.body}</p>
                     )}
                   </article>
                 );
               })}
               {!view.artifacts.length && (
-                <p className="px-4 py-3 text-ui text-muted-foreground">
+                <p className="px-ds-3 py-ds-2 text-ui text-fg-secondary">
                   Nothing shared yet. Ask a bot to share a preview link or publish a note.
                 </p>
               )}

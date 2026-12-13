@@ -80,15 +80,15 @@ export function RunningPreviews() {
         onStopped={() => setStopping(null)}
       />
       {items.length > 0 ? (
-        <ul className="divide-y overflow-hidden rounded-xl border">
+        <ul className="space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
             return (
               <li
                 key={preview.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
+                className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-ds-md px-ds-3 py-ds-2"
               >
-                <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Globe className="size-4 shrink-0 text-fg-secondary" aria-hidden="true" />
                 {renaming?.id === preview.id ? (
                   <input
                     aria-label="Preview name"
@@ -108,7 +108,7 @@ export function RunningPreviews() {
                         setRenaming(null);
                       }
                     }}
-                    className="min-w-0 flex-1 rounded bg-background px-2 py-1 ring-1 ring-ring outline-none"
+                    className="min-w-0 flex-1 rounded-ds-md bg-fill-control px-ds-2 py-ds-1 text-sm ring-1 ring-focus outline-none"
                   />
                 ) : (
                   <SidebarTooltip
@@ -130,12 +130,12 @@ export function RunningPreviews() {
                       type="button"
                       aria-label={`Open preview: ${preview.name}`}
                       onClick={() => open(preview)}
-                      className="min-w-0 flex-1 text-left"
+                      className="min-w-0 flex-1 rounded-ds-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-focus"
                     >
                       <span className="block truncate font-medium">{preview.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
+                      <span className="block truncate text-xs text-fg-secondary">
                         {projectOf(preview) && (
-                          <span className="font-sans">{projectOf(preview)?.name} · </span>
+                          <span className="mr-ds-2 font-sans">{projectOf(preview)?.name}</span>
                         )}
                         <span className="font-mono">{preview.url}</span>
                       </span>
@@ -149,7 +149,7 @@ export function RunningPreviews() {
                       tabIndex={0}
                       aria-label={usage.warning}
                       data-preview-warning
-                      className="flex shrink-0 rounded p-1 text-amber-500 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex shrink-0 rounded-ds-sm p-ds-1 text-status-warning outline-none focus-visible:ring-1 focus-visible:ring-focus"
                     >
                       <TriangleAlert className="size-3.5" aria-hidden="true" />
                     </span>
@@ -200,7 +200,7 @@ export function RunningPreviews() {
           })}
         </ul>
       ) : (
-        <p className="rounded-xl border px-4 py-3 text-ui text-muted-foreground">
+        <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
           {loading
             ? "Discovering previews…"
             : "Nothing your workspaces started is serving a page right now."}
@@ -211,7 +211,7 @@ export function RunningPreviews() {
           type="button"
           aria-expanded={showAll}
           onClick={() => setShowAll(!showAll)}
-          className="mt-2 text-xs text-muted-foreground hover:text-foreground"
+          className="mt-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
         >
           {showAll
             ? "Show only your workspaces’ previews"
@@ -221,7 +221,7 @@ export function RunningPreviews() {
         </button>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-ui text-destructive">
+        <p role="alert" className="mt-ds-2 text-ui text-status-danger">
           {error}
         </p>
       )}
