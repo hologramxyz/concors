@@ -1,6 +1,18 @@
 import { z } from "zod";
 
-export const MAX_FILE_BYTES = 1024 * 1024;
+/** The largest text file the editor opens and saves. */
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+/**
+ * The limit before `LARGE_FILES_CAPABILITY`. A client that does not say it takes larger files
+ * still gets this one: its own schema would refuse a larger file, and it would read as an error.
+ */
+export const LEGACY_FILE_BYTES = 1024 * 1024;
+/**
+ * Text files up to `MAX_FILE_BYTES` for a read that asks (`large`), and a read naming the
+ * revision it has (`known`) answers `unchanged` instead of sending the same file again: a tab
+ * checks its file every few seconds, and resending megabytes each time is slow on a remote link.
+ */
+export const LARGE_FILES_CAPABILITY = "project-files-large";
 export const MAX_DIRECTORY_ENTRIES = 2000;
 export const PROJECT_ICON_CAPABILITY = "project-icons";
 export const MAX_PROJECT_ICON_BYTES = 256 * 1024;
@@ -50,7 +62,17 @@ export const FileRequestSchema = z.object({
   operation: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("project-icon"), ...Target, path: z.literal("") }),
     z.object({ kind: z.literal("list"), ...Target }),
-    z.object({ kind: z.literal("read"), ...Target }),
+    z.object({
+      kind: z.literal("read"),
+      ...Target,
+      /** Takes files up to `MAX_FILE_BYTES`; without it, `LEGACY_FILE_BYTES`. */
+      large: z.boolean().optional(),
+      /** The revision the client has; the same file answers `unchanged`. */
+      known: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    }),
     z.object({ kind: z.literal("preview"), ...Target }),
     z.object({ kind: z.literal("download"), ...Target }),
     z.object({ kind: z.literal("locate"), ...Target, path: Path.min(1) }),
@@ -135,6 +157,8 @@ export const FileResultSchema = z.object({
       truncated: z.boolean(),
     }),
     z.object({ status: z.literal("read"), file: ProjectFileSchema }),
+    /** The file is still at the revision the read named. */
+    z.object({ status: z.literal("unchanged") }),
     z.object({ status: z.literal("preview"), preview: FilePreviewSchema }),
     z.object({ status: z.literal("downloaded"), download: FileDownloadSchema }),
     z.object({ status: z.literal("range"), range: FileRangeSchema }),

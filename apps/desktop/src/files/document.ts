@@ -77,14 +77,23 @@ export class FileDocument {
     const generation = this.generation;
     const checkGeneration = ++this.checkGeneration;
     try {
-      const result = await request({ kind: "read", ...this.target });
+      // Naming what we have lets the machine answer "unchanged" instead of resending the file.
+      const known = this.snapshot.base.revision;
+      const result = await request({ kind: "read", ...this.target, known });
       if (
         generation !== this.generation ||
         checkGeneration !== this.checkGeneration ||
         this.snapshot.busy
       )
         return;
-      if (result.status === "read") {
+      if (result.status === "unchanged") {
+        if (this.snapshot.changed || this.errorOrigin === "check")
+          this.update({
+            changed: false,
+            disk: null,
+            ...(this.errorOrigin === "check" ? { error: null } : {}),
+          });
+      } else if (result.status === "read") {
         const changed = result.file.revision !== this.snapshot.base?.revision;
         const clearCheckError = this.errorOrigin === "check" ? { error: null } : {};
         // Nothing typed here: show what is on the machine now, as an agent edits the file, rather

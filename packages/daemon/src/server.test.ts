@@ -164,6 +164,7 @@ describe("WebSocket handshake", () => {
           "file-downloads",
           "file-range-downloads",
           "file-locate",
+          "project-files-large",
           "heartbeat",
           "machine-mcp-servers",
           "machine-plugins",
