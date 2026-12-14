@@ -418,7 +418,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             New task
           </Button>
         </TeamHeader>
-        <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-1 border-b px-ds-gutter py-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant={filterCount ? "secondary" : "ghost"} size="sm">
@@ -531,7 +531,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           </DropdownMenu>
         </div>
         {(filterCount > 0 || archived || query) && (
-          <div className="flex flex-wrap items-center gap-ds-2 px-ds-4 py-ds-2 text-xs">
+          <div className="flex flex-wrap items-center gap-ds-2 px-ds-gutter py-ds-2 text-xs">
             {archived && (
               <button
                 className="flex h-6 items-center gap-ds-1 rounded-ds-pill bg-fill-control px-ds-2 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus"
@@ -560,7 +560,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           </div>
         )}
         {error && (
-          <p className="px-ds-4 py-ds-2 text-ui text-status-danger" role="alert">
+          <p className="px-ds-gutter py-ds-2 text-ui text-status-danger" role="alert">
             {error}
           </p>
         )}
@@ -569,7 +569,13 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             {archived && !active.length ? "No archived tasks" : "No matching tasks"}
           </div>
         ) : (
-          <div className={cn("min-h-0 flex-1 overflow-auto p-ds-3", !list && "flex gap-ds-3")}>
+          // Full width inside the page gutters; board columns sit the board gap apart.
+          <div
+            className={cn(
+              "min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group",
+              !list && "flex gap-ds-board-gap",
+            )}
+          >
             {options.map((group) => {
               const rows = filtered.filter(
                 (t) => (t[by] ?? (by === "priority" ? "none" : "")) === group.key,
