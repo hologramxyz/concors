@@ -89,7 +89,8 @@ for (const native of [false, true]) {
       await expect(ui.getByRole("button", { name: /Load (earlier|newer) messages/ })).toHaveCount(
         0,
       );
-      for (let step = 0; step < 4; step++) {
+      // Go back far enough to evict the latest page from the three-page cache.
+      for (let step = 0; step < 6; step++) {
         await scrollToEdge("top");
         await expect(timeline.locator("[data-message-position]").first()).toHaveAttribute(
           "data-message-position",
@@ -97,14 +98,21 @@ for (const native of [false, true]) {
         );
         expect(await timeline.locator("[data-message-id]").count()).toBeLessThanOrEqual(240);
       }
-      for (const last of [559, 639]) {
+      const reads = history.requests.length;
+      for (const last of [399, 479, 559]) {
         await scrollToEdge("bottom");
         await expect(timeline.locator("[data-message-position]").last()).toHaveAttribute(
           "data-message-position",
           String(last),
         );
+        expect(history.requests).toHaveLength(reads);
       }
-      expect(history.requests.some((request) => request.after !== undefined)).toBe(true);
+      await scrollToEdge("bottom");
+      await expect(timeline.locator("[data-message-position]").last()).toHaveAttribute(
+        "data-message-position",
+        "639",
+      );
+      expect(history.requests.slice(reads).map((request) => request.after)).toEqual([559]);
       for (const position of [0, 639]) {
         await ui.getByRole("button", { name: "Browse your messages", exact: true }).click();
         const dialog = ui.getByRole("dialog", { name: "Your messages", exact: true });

@@ -50,9 +50,15 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await newChat();
     await timeline.hover();
     if (expandedActivity) {
-      await timeline
-        .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / })
-        .click();
+      // A sign-in prompt can put the activity just above the viewport. Scroll as a reader
+      // would so following stops before Playwright tries to click the activity.
+      await page.mouse.wheel(0, -230);
+      await expect(latest).toBeVisible();
+      const activity = timeline.getByRole("button", {
+        name: /^(?:Ran|Read|Created|Edited|Searched|Used) /,
+      });
+      await expect(activity).toBeInViewport();
+      await activity.click();
       await openStepRuns(timeline);
       const row = timeline.locator('[data-message-id="history-0-607"]');
       await expect(row).toBeVisible();
