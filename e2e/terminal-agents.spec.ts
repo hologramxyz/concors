@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { tab } from "./support/tabs.ts";
-import { showClosedChats } from "./support/closed-chats.ts";
+import { backgroundTerminals } from "./support/closed-chats.ts";
 import type { Page } from "@playwright/test";
 
 /**
@@ -233,21 +233,18 @@ test("Codex terminal profiles appear across clients and agent clicks focus the o
     ).toHaveCount(0);
     await panes.last().getByRole("button", { name: "Start new session" }).click();
     await expect(agents.getByRole("button", { name: /Open in terminal.*Codex/ })).toHaveCount(1);
-    // Closing its pane leaves the running agent under its workspace, in "Closed", until stopped.
+    // Both clients can still manage the running CLI after its pane closes.
     await panes.last().getByRole("button", { name: "Close pane" }).click();
-    await showClosedChats(page, "Terminal agents");
-    await showClosedChats(second, "Terminal agents");
-    const background = agents.locator("[data-background-terminal]", { hasText: "Codex" });
-    await expect(background).toHaveCount(1);
-    await expect(
-      remoteAgents.locator("[data-background-terminal]", { hasText: "Codex" }),
-    ).toHaveCount(1);
-    await background.hover();
-    await agents
-      .getByRole("button", { name: /^Actions for / })
-      .last()
-      .click();
-    await page.getByRole("menuitem", { name: "Stop", exact: true }).click();
+    const local = await backgroundTerminals(page, "Terminal agents");
+    const remote = await backgroundTerminals(second, "Terminal agents");
+    const codex = local.locator("[data-background-terminal]", { hasText: "Codex" });
+    await expect(codex).toHaveCount(1);
+    await expect(remote.locator("[data-background-terminal]", { hasText: "Codex" })).toHaveCount(1);
+    await codex.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(codex).toHaveCount(0);
+    await expect(remote.locator("[data-background-terminal]", { hasText: "Codex" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await second.keyboard.press("Escape");
     await expect(agents.getByRole("button", { name: /Open in terminal.*Codex/ })).toHaveCount(0);
     await expect(remoteAgents.getByRole("button", { name: /Open in terminal.*Codex/ })).toHaveCount(
       0,

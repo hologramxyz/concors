@@ -1,6 +1,11 @@
-import { AgentDraftScopeContext, useAgentDraft, type InputDraft as Draft } from "./draft";
+import {
+  AgentDraftScopeContext,
+  useAgentDraft,
+  type ComposerAttempt,
+  type InputDraft as Draft,
+} from "./draft";
 import { NO_RECALL, recallStep, type PromptRecall } from "./prompt-history";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Brain,
@@ -100,6 +105,10 @@ import {
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
 const defaults: AgentSettings = { model: null, effort: null, mode: "default" };
+function draftLabel(input: Draft) {
+  return input.message || input.attachments.map((file) => file.name).join(", ");
+}
+
 export function AgentComposer({
   agent,
   connected,
@@ -153,11 +162,14 @@ export function AgentComposer({
     queue,
     setQueue,
     uncertain,
-    setUncertain,
     busy,
-    setBusy,
-    attempt: attemptRef,
-    sending: sendingRef,
+    attempt,
+    beginSend,
+    finishSend,
+    recovered,
+    restoreDraft,
+    showAttempt,
+    isSending,
   } = useAgentDraft(
     useContext(AgentDraftScopeContext) ?? connection,
     agent.id,
@@ -329,9 +341,10 @@ export function AgentComposer({
       setConfiguring(false);
     }
   };
-  const send = async (input: Draft, steering = false) => {
+  const send = async (input: Draft, queued: boolean, steering: boolean) => {
     if (!connection) throw new Error("Machine is disconnected");
-    const next = attemptRef.current ?? {
+    const next: ComposerAttempt = attempt ?? {
+      source: queued ? queue.indexOf(input) : "composer",
       id: crypto.randomUUID(),
       draft: input,
       operation: {
@@ -346,7 +359,6 @@ export function AgentComposer({
         ...messageFiles(input.attachments),
       },
     };
-    attemptRef.current = next;
     // In the order the chat lists them: inline files, then uploaded ones.
     const listed = [
       ...input.attachments.filter((file) => !isUpload(file)),
@@ -357,22 +369,22 @@ export function AgentComposer({
       next.id,
       listed.map((file) => (isUpload(file) ? filePreview(file.id) : file)),
     );
+    // Store the request ID and release the field together, before the first network wait.
+    beginSend(next);
+    let result;
     try {
-      const result = await connection.requestAgent(next.operation, next.id);
-      if (result.outcome.status === "error") {
-        attemptRef.current = null;
-        setUncertain(false);
-        throw new Error(result.outcome.message);
-      }
-      setQueue((q) => q.filter((entry) => entry !== next.draft));
-      attemptRef.current = null;
-      setUncertain(false);
-      // The machine has the files now; the bytes kept to upload them are no longer needed.
-      for (const file of input.attachments) if (isUpload(file)) forgetFile(file.id);
-    } catch (e) {
-      if (attemptRef.current) setUncertain(true);
-      throw e;
+      result = await connection.requestAgent(next.operation, next.id);
+    } catch (error) {
+      finishSend("uncertain");
+      throw error;
     }
+    if (result.outcome.status === "error") {
+      finishSend("rejected");
+      throw new Error(result.outcome.message);
+    }
+    finishSend("accepted");
+    // The machine has the files now; the bytes kept to upload them are no longer needed.
+    for (const file of input.attachments) if (isUpload(file)) forgetFile(file.id);
   };
   // Claude Code's /mcp is an interactive menu, which a chat cannot show: sent, it only printed
   // "Use /mcp in the terminal", and nothing could be picked or signed in to. Here it opens the
@@ -383,7 +395,7 @@ export function AgentComposer({
     queued = false,
     steering = false,
   ) => {
-    if (sendingRef.current) return;
+    if (isSending()) return;
     if (
       !queued &&
       input.message.trim() === "/mcp" &&
@@ -402,37 +414,25 @@ export function AgentComposer({
       );
       return;
     }
-    sendingRef.current = true;
     const canSubmit = connected && !busy && !attaching && !configuring && !!agent.threadId;
-    if (canSubmit && !queued && (input.message.trim() || input.attachments.length)) onSend?.();
-    try {
-      return await submitAgentInput({
-        message: input.message,
-        attachments: input.attachments,
-        canSubmit,
-        isAgentRunning: active && !durableQueue,
-        forceSend: attemptRef.current !== null || steering,
-        submitBehavior: "preserve-and-lock",
-        queueMessage: (value) => {
-          setQueue((q) => [...q, value]);
-          setDraft("");
-          setAttachments([]);
-        },
-        submitMessage: () => send(input, steering),
-        clearDraft: () => {
-          if (!queued) {
-            setDraft("");
-            setAttachments([]);
-          }
-        },
-        setUserInput: setDraft,
-        setAttachments,
-        setSendError: setError,
-        setIsProcessing: setBusy,
-      });
-    } finally {
-      sendingRef.current = false;
+    if (canSubmit && !queued && (input.message.trim() || input.attachments.length)) {
+      onSend?.();
+      if (!compact && !attempt) textarea.current?.focus();
     }
+    return submitAgentInput({
+      message: input.message,
+      attachments: input.attachments,
+      canSubmit,
+      isAgentRunning: active && !durableQueue,
+      forceSend: !!attempt || steering,
+      queueMessage: (value) => {
+        setQueue((q) => [...q, value]);
+        setDraft("");
+        setAttachments([]);
+      },
+      submitMessage: () => send(input, queued, steering),
+      setSendError: setError,
+    });
   };
   // Retry with the original receipt ID after the machine reconnects. Changing tabs also changes
   // whether the composer can submit, but the reader should still be able to choose how to recover.
@@ -440,9 +440,8 @@ export function AgentComposer({
   useEffect(() => {
     const reconnected = reachable && !wasReachable.current;
     wasReachable.current = reachable;
-    const attempt = attemptRef.current;
     if (reconnected && connected && uncertain && attempt)
-      void submit(attempt.draft, queue.includes(attempt.draft));
+      void submit(attempt.draft, attempt.source !== "composer");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, reachable]);
   /**
@@ -495,21 +494,16 @@ export function AgentComposer({
       textarea.current?.focus();
     } else void submit({ message: `/${command.name}`, attachments });
   };
+  // Check the latest delivery state without retrying a failed send just because busy cleared.
+  const deliverQueued = useEffectEvent((entry: Draft) => {
+    if (!busy && !uncertain) void submit(entry, true);
+  });
   const queueHead = queue[0];
   useEffect(() => {
-    if (
-      durableQueue ||
-      active ||
-      !queueHead ||
-      !connected ||
-      busy ||
-      uncertain ||
-      sendingRef.current
-    )
-      return;
-    void submit(queueHead, true);
-    // Queue delivery is triggered by authoritative agent state; failures require explicit retry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (durableQueue || active || !queueHead || !connected) return;
+    // The machine became idle. Start delivery and record its request ID before another send.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    deliverQueued(queueHead);
   }, [active, queueHead, connected, durableQueue]);
   const queueAction = async (operation: AgentOperation) => {
     try {
@@ -723,7 +717,7 @@ export function AgentComposer({
       draft,
       editAck,
       expanded,
-      editable: writable && !busy && !uncertain && !deferred && !!agent.threadId,
+      editable: writable && !uncertain && !deferred && !!agent.threadId,
       placeholder: prompt,
       active: looksActive,
       canSend:
@@ -772,9 +766,9 @@ export function AgentComposer({
     (event) => {
       if (event.kind === "text") {
         if (
-          connected &&
-          !busy &&
+          writable &&
           !uncertain &&
+          !deferred &&
           agent.threadId &&
           event.sequence > nativeEditSequence.current
         ) {
@@ -1236,17 +1230,45 @@ export function AgentComposer({
             </button>
           </div>
         )}
-        {uncertain && (
+        {busy &&
+          attempt?.operation.kind === "queue-add" &&
+          !agent.queue?.some((entry) => entry.id === attempt.id) && (
+            <p role="status" className="truncate text-xs text-muted-foreground">
+              Queuing… {draftLabel(attempt.draft)}
+            </p>
+          )}
+        {!!recovered.length && (
+          <div className="max-h-28 space-y-2 overflow-y-auto">
+            {recovered.map((input, index) => (
+              <div key={index} className="flex items-center gap-2 text-xs">
+                <span className="min-w-0 flex-1 truncate">Unsent: {draftLabel(input)}</span>
+                <button
+                  type="button"
+                  className="text-primary"
+                  disabled={
+                    busy || uncertain || attaching || waiting || !!deferred || dictation.active
+                  }
+                  onClick={() => {
+                    restoreDraft(index);
+                    setError(null);
+                    textarea.current?.focus();
+                  }}
+                >
+                  {draft || attachments.length ? "Swap drafts" : "Restore draft"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {uncertain && attempt && (
           <div data-composer-delivery className="flex items-center gap-2 text-xs">
             <span>Your message may not have arrived.</span>
+            {!showAttempt && (
+              <span className="min-w-0 flex-1 truncate">{draftLabel(attempt.draft)}</span>
+            )}
             <button
               className="text-primary"
-              onClick={() =>
-                void submit(
-                  attemptRef.current?.draft,
-                  !!attemptRef.current && queue.includes(attemptRef.current.draft),
-                )
-              }
+              onClick={() => void submit(attempt.draft, attempt.source !== "composer")}
             >
               Send again
             </button>
@@ -1254,13 +1276,11 @@ export function AgentComposer({
             <button
               className="text-primary"
               onClick={() => {
-                // The message stays where it was, now editable: in the composer, or in the queue.
-                attemptRef.current = null;
-                setUncertain(false);
+                finishSend("rejected");
                 setError(null);
               }}
             >
-              Edit message
+              {attempt.source === "composer" && !showAttempt ? "Keep both drafts" : "Edit message"}
             </button>
           </div>
         )}
@@ -1368,7 +1388,7 @@ export function AgentComposer({
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
                 maxLength={16000}
-                disabled={!writable || busy || uncertain || !agent.threadId}
+                disabled={!writable || uncertain || !agent.threadId}
                 // Read-only, not disabled, so focus stays here for Escape and for typing after.
                 readOnly={!!deferred}
                 onChange={(e) => {
