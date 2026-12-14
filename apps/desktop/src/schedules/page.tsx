@@ -41,8 +41,8 @@ const NEEDS_INPUT_PILL =
 const runStatusColor = {
   running: "bg-foreground",
   needs_input: "bg-attention",
-  done: "bg-status-success",
-  failed: "bg-status-danger",
+  done: "bg-status-success-mark",
+  failed: "bg-status-danger-mark",
   skipped: "bg-muted-foreground/60",
   interrupted: "bg-muted-foreground/60",
 } as const;

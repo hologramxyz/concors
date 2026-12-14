@@ -177,7 +177,7 @@ export function Steps({ steps }: { steps: readonly AgentActivityStep[] }) {
             {step.status === "running" ? (
               <BrailleSpinner />
             ) : step.status === "failed" ? (
-              <X className="size-ds-icon-xs text-status-danger" aria-label="Failed" />
+              <X className="size-ds-icon-xs text-status-danger-mark" aria-label="Failed" />
             ) : (
               <Check className="size-ds-icon-xs text-fg-secondary" aria-label="Done" />
             )}

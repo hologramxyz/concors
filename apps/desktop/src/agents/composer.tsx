@@ -905,7 +905,7 @@ export function AgentComposer({
           value={settings.serviceTier ?? ""}
           icon={
             <Zap
-              className={`size-ds-icon-sm ${settings.serviceTier ? "text-status-warning" : ""}`}
+              className={`size-ds-icon-sm ${settings.serviceTier ? "text-status-warning-mark" : ""}`}
             />
           }
           disabled={!connected || busy || configuring}
@@ -954,7 +954,7 @@ export function AgentComposer({
           value={settings.nativeMode ?? agent.controls.currentMode ?? ""}
           icon={
             (settings.nativeMode ?? agent.controls.currentMode) === "bypassPermissions" ? (
-              <ShieldOff className="size-ds-icon-sm text-status-warning" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
             ) : (
               <Shield className="size-ds-icon-sm" />
             )
@@ -1018,7 +1018,7 @@ export function AgentComposer({
             settings.mode === "auto-review" ? (
               <ShieldCheck className="size-ds-icon-sm" />
             ) : settings.mode === "full-access" ? (
-              <ShieldOff className="size-ds-icon-sm text-status-warning" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
             ) : (
               <Shield className="size-ds-icon-sm" />
             )
@@ -1031,7 +1031,7 @@ export function AgentComposer({
                 mode.id === "auto-review" ? (
                   <ShieldCheck className="size-ds-icon-sm" />
                 ) : mode.id === "full-access" ? (
-                  <ShieldOff className="size-ds-icon-sm text-status-warning" />
+                  <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
                 ) : (
                   <Shield className="size-ds-icon-sm" />
                 ),

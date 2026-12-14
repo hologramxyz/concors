@@ -8,9 +8,9 @@ const COLOR: Record<Status, string> = {
   working: "bg-status-neutral",
   // Attention: the amber on light (3:1), the yellow on dark.
   "needs-you": "bg-attention-mark",
-  ready: "bg-status-info",
-  done: "bg-status-success",
-  failed: "bg-status-danger",
+  ready: "bg-status-info-mark",
+  done: "bg-status-success-mark",
+  failed: "bg-status-danger-mark",
 };
 
 /**

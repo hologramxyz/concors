@@ -74,13 +74,15 @@ export const primitive = {
     warning: { light: "#82531e", dark: "#d68b37" },
     danger: { light: "#a92724", dark: "#f27165" },
     info: { light: "#1e5cb2", dark: "#689ff1" },
-    // Status tints (the backgrounds behind status text): one lightness per theme, 50% of each
-    // hue's most chroma.
-    tint: {
-      success: { light: "#d5f5da", dark: "#1e3423" },
-      warning: { light: "#f5e9de", dark: "#392a1c" },
-      danger: { light: "#f5e8e6", dark: "#48201d" },
-      info: { light: "#e5ecf5", dark: "#1c2e49" },
+    // Status marks (dots, squares, status icons, progress, the done tick): marks need 3:1, not
+    // 4.5:1, so each takes the most chroma its hue allows (in sRGB) at one lightness per theme,
+    // the highest that keeps every hue at 3:1 on the darkest surface (STATUS_SCALE.mark). Hues as
+    // the text's. The tints behind status text are mixed from these.
+    mark: {
+      success: { light: "#039242", dark: "#06d463" },
+      warning: { light: "#ad6702", dark: "#f99605" },
+      danger: { light: "#e4031a", dark: "#ff8b7f" },
+      info: { light: "#0272f4", dark: "#7fb3ff" },
     },
   },
   space: {
@@ -236,6 +238,12 @@ interface Pair {
 const both = (value: Value): Pair => ({ light: value, dark: value });
 const mix = (token: string, amount: string) =>
   `color-mix(in srgb, var(--ds-${token}) ${amount}, transparent)`;
+/** A status tint: its mark colour at TINT's share over whatever is under it. */
+const TINT = { light: "10%", dark: "14%" };
+const tint = (status: string): Pair => ({
+  light: mix(`status-${status}-mark`, TINT.light),
+  dark: mix(`status-${status}-mark`, TINT.dark),
+});
 
 /**
  * The OKLCH scale of the status colours and their tints: one lightness per theme, and for each hue
@@ -246,7 +254,9 @@ const mix = (token: string, amount: string) =>
 export const STATUS_SCALE = {
   hue: { danger: 27, warning: 65, success: 150, info: 258 },
   text: { light: 0.485, dark: 0.7, share: [0.8, 0.9] },
-  tint: { light: 0.94, dark: 0.3, share: [0.4, 0.6] },
+  // Marks: as light as 3:1 on the light canvas allows (0.578, under the 0.62 aimed for), 0.76 in
+  // dark, and all the chroma the gamut gives.
+  mark: { light: 0.578, dark: 0.76, share: [0.98, 1] },
   amber: { l: 0.58, h: 75, share: [0.9, 1] },
 } as const;
 
@@ -326,10 +336,17 @@ export const semantic = {
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
   "status-danger": { light: "{color.danger.light}", dark: "{color.danger.dark}" },
   "status-info": { light: "{color.info.light}", dark: "{color.info.dark}" },
-  "status-success-bg": { light: "{color.tint.success.light}", dark: "{color.tint.success.dark}" },
-  "status-warning-bg": { light: "{color.tint.warning.light}", dark: "{color.tint.warning.dark}" },
-  "status-danger-bg": { light: "{color.tint.danger.light}", dark: "{color.tint.danger.dark}" },
-  "status-info-bg": { light: "{color.tint.info.light}", dark: "{color.tint.info.dark}" },
+  // Marks: dots, squares, status icons, progress, check marks and the done tick (3:1). Text keeps
+  // the status colours above (4.5:1).
+  "status-success-mark": { light: "{color.mark.success.light}", dark: "{color.mark.success.dark}" },
+  "status-warning-mark": { light: "{color.mark.warning.light}", dark: "{color.mark.warning.dark}" },
+  "status-danger-mark": { light: "{color.mark.danger.light}", dark: "{color.mark.danger.dark}" },
+  "status-info-mark": { light: "{color.mark.info.light}", dark: "{color.mark.info.dark}" },
+  // Tints behind status text, from the mark colour.
+  "status-success-bg": tint("success"),
+  "status-warning-bg": tint("warning"),
+  "status-danger-bg": tint("danger"),
+  "status-info-bg": tint("info"),
   "status-neutral": { light: "{color.light.600}", dark: "{color.dark.400}" },
   // Overlays and edges.
   scrim: { light: "rgb(0 0 0 / 0.16)", dark: "rgb(0 0 0 / 0.5)" },

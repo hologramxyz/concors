@@ -56,7 +56,7 @@ export function PlanProgress({
                 {step.status === "completed" ? (
                   <Check
                     aria-label="Completed"
-                    className="mt-0.5 size-ds-icon-sm shrink-0 text-status-success"
+                    className="mt-0.5 size-ds-icon-sm shrink-0 text-status-success-mark"
                   />
                 ) : step.status === "inProgress" && animate ? (
                   <BrailleSpinner />

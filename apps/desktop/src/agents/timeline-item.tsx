@@ -200,7 +200,7 @@ function TimelineItemRow({
         {animated ? (
           <BrailleSpinner />
         ) : item.status === "failed" ? (
-          <XCircle className="size-ds-icon-sm shrink-0 text-status-danger" />
+          <XCircle className="size-ds-icon-sm shrink-0 text-status-danger-mark" />
         ) : (
           <Icon className="size-4 shrink-0 text-muted-foreground" />
         )}
@@ -521,7 +521,7 @@ function StepRow({
   const lead = (
     <>
       {failed ? (
-        <XCircle className="size-ds-icon-xs shrink-0 text-status-danger" />
+        <XCircle className="size-ds-icon-xs shrink-0 text-status-danger-mark" />
       ) : (
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       )}

@@ -49,12 +49,12 @@ export const Icons: Story = {
           <div key={color.token} className="flex items-center gap-ds-4">
             <span className="w-40 shrink-0 font-mono text-xs text-fg-secondary">{color.token}</span>
             <span className="flex gap-ds-2">
-              {color.token === "text-status-*" ? (
+              {color.token === "text-status-*-mark" ? (
                 [
-                  "text-status-success",
-                  "text-status-warning",
-                  "text-status-danger",
-                  "text-status-info",
+                  "text-status-success-mark",
+                  "text-status-warning-mark",
+                  "text-status-danger-mark",
+                  "text-status-info-mark",
                 ].map((token) => (
                   <Check key={token} className={`size-ds-icon-md ${token}`} aria-hidden="true" />
                 ))

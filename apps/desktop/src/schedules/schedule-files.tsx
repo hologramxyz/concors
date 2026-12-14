@@ -57,7 +57,7 @@ export function ScheduleFiles({
               >
                 {file.error ? (
                   <CircleAlert
-                    className="size-ds-icon-sm shrink-0 text-status-danger"
+                    className="size-ds-icon-sm shrink-0 text-status-danger-mark"
                     aria-hidden="true"
                   />
                 ) : (

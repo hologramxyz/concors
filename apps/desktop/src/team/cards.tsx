@@ -82,9 +82,9 @@ export function MessageCards({
           }
         >
           {pr.mergedAt ? (
-            <GitMerge className="size-ds-icon-xs shrink-0 text-status-success" />
+            <GitMerge className="size-ds-icon-xs shrink-0 text-status-success-mark" />
           ) : (
-            <GitPullRequest className="size-ds-icon-xs shrink-0 text-status-info" />
+            <GitPullRequest className="size-ds-icon-xs shrink-0 text-status-info-mark" />
           )}
           <span className="shrink-0 text-fg-secondary">
             {pr.repository.split("/")[1]} #{pr.number}
@@ -200,9 +200,9 @@ function ActionLine({
         {state === "running" ? (
           <LoaderCircle className="size-ds-icon-xs shrink-0 animate-spin" />
         ) : state === "done" ? (
-          <Check className="size-ds-icon-xs shrink-0 text-status-success" />
+          <Check className="size-ds-icon-xs shrink-0 text-status-success-mark" />
         ) : state === "failed" ? (
-          <X className="size-ds-icon-xs shrink-0 text-status-danger" />
+          <X className="size-ds-icon-xs shrink-0 text-status-danger-mark" />
         ) : (
           <TerminalSquare className="size-ds-icon-xs shrink-0" />
         )}

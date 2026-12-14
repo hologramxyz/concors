@@ -57,19 +57,19 @@ const GROUPS: [string, string, [string, string][]][] = [
     ],
   ],
   [
-    "Status",
-    "One OKLCH lightness per theme (48.5% light, 70% dark). Each hue takes 85% of the most chroma it allows there, so all look equally vivid.",
+    "Status text",
+    "For words: one OKLCH lightness per theme (48.5% light, 70% dark), each hue at 85% of the most chroma it allows there, so all look equally vivid. 4.5:1 on every surface and on its tint.",
     STATUSES.flatMap((s): [string, string][] => [
       [`${s}.light`, color[s].light],
       [`${s}.dark`, color[s].dark],
     ]),
   ],
   [
-    "Status tints",
-    "The backgrounds behind status text: one lightness per theme (94% light, 30% dark), 50% of each hue's most chroma.",
+    "Status marks",
+    "For dots, squares, status icons, progress, check marks and the done tick: 3:1 is enough, so each hue takes all the chroma the gamut gives, at one lightness per theme (57.8% light, the most 3:1 on the light canvas allows; 76% dark). The tints behind status text are the mark at 10% (light) or 14% (dark) over the surface.",
     STATUSES.flatMap((s): [string, string][] => [
-      [`tint.${s}.light`, color.tint[s].light],
-      [`tint.${s}.dark`, color.tint[s].dark],
+      [`mark.${s}.light`, color.mark[s].light],
+      [`mark.${s}.dark`, color.mark[s].dark],
     ]),
   ],
   [

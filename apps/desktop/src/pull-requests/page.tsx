@@ -70,15 +70,15 @@ const states = [
     state: "open",
     label: "Open",
     Icon: GitPullRequest,
-    tone: "text-status-info",
+    tone: "text-status-info-mark",
   },
   {
     state: "merged",
     label: "Merged",
     Icon: GitMerge,
-    tone: "text-status-success",
+    tone: "text-status-success-mark",
   },
-  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-status-danger" },
+  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-status-danger-mark" },
 ] as const;
 
 /**
@@ -576,10 +576,10 @@ function Repository({
 }
 
 const rowState = {
-  open: [GitPullRequest, "text-status-info"],
+  open: [GitPullRequest, "text-status-info-mark"],
   draft: [GitPullRequestDraft, "text-fg-secondary"],
-  merged: [GitMerge, "text-status-success"],
-  closed: [GitPullRequestClosed, "text-status-danger"],
+  merged: [GitMerge, "text-status-success-mark"],
+  closed: [GitPullRequestClosed, "text-status-danger-mark"],
 } as const;
 
 function PullRequestRow({

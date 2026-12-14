@@ -87,7 +87,10 @@ export function ProjectStep({
                     </span>
                   </span>
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Check className="size-ds-icon-xs text-status-success" aria-hidden="true" />
+                    <Check
+                      className="size-ds-icon-xs text-status-success-mark"
+                      aria-hidden="true"
+                    />
                     Added
                   </span>
                 </li>

@@ -622,7 +622,7 @@ function MachineCard({
         <div className="border-t p-5 sm:p-6">
           <div role="status" className="flex items-start gap-3 rounded-lg bg-destructive/5 p-4">
             <CircleAlert
-              className="mt-0.5 size-ds-icon-sm shrink-0 text-status-danger"
+              className="mt-0.5 size-ds-icon-sm shrink-0 text-status-danger-mark"
               aria-hidden="true"
             />
             <div className="min-w-0 space-y-1">
@@ -812,7 +812,7 @@ function DaemonUpdateNotice({
     >
       <div className="flex min-w-0 items-start gap-3">
         <CircleArrowUp
-          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-info dark:text-status-info"
+          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-info-mark dark:text-status-info-mark"
           aria-hidden="true"
         />
         <div className="min-w-0 space-y-1">
@@ -916,7 +916,7 @@ function SetupPanel({
     >
       {problem ? (
         <CircleAlert
-          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-warning"
+          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-warning-mark"
           aria-hidden="true"
         />
       ) : (

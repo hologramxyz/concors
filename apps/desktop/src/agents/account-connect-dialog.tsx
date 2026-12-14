@@ -177,7 +177,7 @@ export function AccountConnectDialog({
         {account?.status === "connected" && (
           <div className="space-y-3 text-sm">
             <p className="flex items-center gap-1.5">
-              <Check className="size-ds-icon-sm text-status-success" />
+              <Check className="size-ds-icon-sm text-status-success-mark" />
               Connected{account.label ? ` as ${account.label}` : ""}.
             </p>
             <div className="flex justify-end gap-2">

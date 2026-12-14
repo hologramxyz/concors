@@ -103,8 +103,8 @@ function QuietSteps() {
           />
         </div>
         <p className="flex items-center gap-1">
-          <Check className="size-ds-icon-xs text-status-success" aria-hidden="true" /> Open it once
-          the workspace is ready.
+          <Check className="size-ds-icon-xs text-status-success-mark" aria-hidden="true" /> Open it
+          once the workspace is ready.
         </p>
       </div>
     </MiniWindow>

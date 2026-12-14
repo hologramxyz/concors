@@ -44,7 +44,7 @@ export function PaymentFailedWarning({
       )}
     >
       <TriangleAlert
-        className="mt-0.5 size-ds-icon-md shrink-0 text-status-danger"
+        className="mt-0.5 size-ds-icon-md shrink-0 text-status-danger-mark"
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1">

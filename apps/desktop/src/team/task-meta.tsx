@@ -19,7 +19,7 @@ export function PriorityIcon({ priority = "none" }: { priority?: Priority | unde
     >
       {priority === "urgent" ? (
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-ds-icon-sm">
-          <circle cx="12" cy="12" r="10" fill="var(--ds-status-danger)" />
+          <circle cx="12" cy="12" r="10" fill="var(--ds-status-danger-mark)" />
           <g data-urgent-mark="" fill="var(--ds-text-on-action)">
             <rect x="10.75" y="6" width="2.5" height="7.5" rx="1.25" />
             <circle cx="12" cy="16.5" r="1.5" />

@@ -1,7 +1,7 @@
 /**
  * The icon system. lucide-react is the one line icon set: one 1.5px stroke at every size
  * (components/icon-provider.tsx), four sizes, colours from the text tokens (primary, secondary,
- * tertiary) or a status token, never a raw colour. @react-symbols draws file types only
+ * tertiary) or a status mark token, never a raw colour. @react-symbols draws file types only
  * (files/file-type-icon.tsx). Bot avatars, provider and tool logos and the Concors mark are
  * artwork, not icons.
  */
@@ -19,7 +19,7 @@ export const ICON_COLORS = [
   { token: "text-fg-primary", use: "An icon that is the action or the subject" },
   { token: "text-fg-secondary", use: "Most icons: beside a label, in a row, in a menu" },
   { token: "text-fg-tertiary", use: "Placeholders and empty states" },
-  { token: "text-status-*", use: "State: success, warning, danger, info" },
+  { token: "text-status-*-mark", use: "State: success, warning, danger, info (the vivid marks)" },
 ] as const;
 
 /**

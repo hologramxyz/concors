@@ -97,7 +97,7 @@ export function scanIcons(src: string): IconUse[] {
               : "inherits";
       const color =
         tag.match(
-          /(?<![\w-])text-(fg-(primary|secondary|tertiary)|status-\w+|on-\w+)(?![\w-])/,
+          /(?<![\w-])text-(fg-(primary|secondary|tertiary)|status-[a-z]+(?:-mark)?|on-\w+)(?![\w-])/,
         )?.[0] ?? "inherits";
       uses.push({
         name,

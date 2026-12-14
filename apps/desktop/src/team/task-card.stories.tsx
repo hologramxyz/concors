@@ -36,9 +36,9 @@ export const Board: Story = {
     await expect(style.borderTopLeftRadius).toBe("16px");
     await expect(style.borderTopWidth).toBe("0px");
     await expect(style.boxShadow).toBe("none");
-    // The done stage is drawn in the success colour.
+    // The done stage is drawn in the success mark colour.
     await expect(
-      canvasElement.querySelector('circle[fill="var(--ds-status-success)"]'),
+      canvasElement.querySelector('circle[fill="var(--ds-status-success-mark)"]'),
     ).not.toBeNull();
   },
 };

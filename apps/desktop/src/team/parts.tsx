@@ -21,8 +21,8 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
     backlog: "var(--ds-text-secondary)",
     todo: "var(--ds-text-secondary)",
     working: "var(--ds-text-primary)",
-    review: "var(--ds-status-info)",
-    done: "var(--ds-status-success)",
+    review: "var(--ds-status-info-mark)",
+    done: "var(--ds-status-success-mark)",
   }[stage];
   return (
     <svg

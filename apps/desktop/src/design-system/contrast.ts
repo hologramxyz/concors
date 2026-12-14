@@ -112,6 +112,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
       kind: "text",
       use: `Status text on its tint: ${status}`,
     },
+    ...onEverySurface(`status-${status}-mark`, `Status mark: ${status}`, "control"),
   ]),
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),

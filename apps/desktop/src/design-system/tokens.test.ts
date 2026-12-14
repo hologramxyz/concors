@@ -43,7 +43,7 @@ describe("design tokens", () => {
     }
   });
 
-  it("status colours and tints share one lightness per theme and look equally vivid", () => {
+  it("status colours and marks share one lightness per theme and look equally vivid", () => {
     const statuses = ["success", "warning", "danger", "info"] as const;
     const check = (
       label: string,
@@ -74,14 +74,14 @@ describe("design tokens", () => {
           STATUS_SCALE.text.share,
           2,
         );
-        // A tint has little chroma, so its hue rounds further in 8 bits.
+        // A mark: one lightness per theme, the most chroma its hue allows.
         check(
-          `${mode} ${status} tint`,
-          primitive.color.tint[status][mode],
-          STATUS_SCALE.tint[mode],
+          `${mode} ${status} mark`,
+          primitive.color.mark[status][mode],
+          STATUS_SCALE.mark[mode],
           hue,
-          STATUS_SCALE.tint.share,
-          5,
+          STATUS_SCALE.mark.share,
+          2,
         );
       }
     const { amber } = STATUS_SCALE;

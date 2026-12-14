@@ -90,6 +90,10 @@
   --color-status-danger: var(--ds-status-danger);
   --color-status-info: var(--ds-status-info);
   --color-status-neutral: var(--ds-status-neutral);
+  --color-status-success-mark: var(--ds-status-success-mark);
+  --color-status-warning-mark: var(--ds-status-warning-mark);
+  --color-status-danger-mark: var(--ds-status-danger-mark);
+  --color-status-info-mark: var(--ds-status-info-mark);
   --color-status-success-bg: var(--ds-status-success-bg);
   --color-status-warning-bg: var(--ds-status-warning-bg);
   --color-status-danger-bg: var(--ds-status-danger-bg);

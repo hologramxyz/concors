@@ -296,11 +296,11 @@ function ProgressRow({
     <li className="flex items-start gap-3" data-state={state}>
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         {state === "done" ? (
-          <CircleCheck className="size-ds-icon-sm text-status-success" />
+          <CircleCheck className="size-ds-icon-sm text-status-success-mark" />
         ) : state === "active" ? (
           <LoaderCircle className="size-ds-icon-sm animate-spin text-fg-secondary motion-reduce:animate-none" />
         ) : state === "problem" ? (
-          <CircleAlert className="size-ds-icon-sm text-status-warning" />
+          <CircleAlert className="size-ds-icon-sm text-status-warning-mark" />
         ) : (
           <span className="size-2.5 rounded-full border border-muted-foreground/40" />
         )}
