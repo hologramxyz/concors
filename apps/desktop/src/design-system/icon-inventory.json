@@ -340,7 +340,7 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 6
+    "uses": 8
   },
   {
     "name": "CircleArrowUp",
@@ -856,9 +856,10 @@
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 3
   },
   {
     "name": "Italic",
@@ -1670,14 +1671,15 @@
     "sizes": [
       "12",
       "14",
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits",
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Undo2",
