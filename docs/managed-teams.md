@@ -10,6 +10,12 @@ Personal work is available without a team. In **Tasks**, open the **Personal** d
 
 **Artifacts** always opens your machine’s previews. Any links or notes saved by personal bots appear under **From your bots**. After you create or join a team, choose its name from the **Personal** dropdown to see its shared links and notes. Opening a note from a conversation takes you to its own view. You can switch back to your previews even if the team service is unavailable.
 
+Use **… → Share with team** on a personal note or link and choose the team. **View** opens the new copy. Future edits or deletions affect only the copy you choose. Your original stays private. Sharing a link leaves the destination’s access rules unchanged.
+
+Use **… → Edit** to change the title, text or HTTPS link, or **… → Delete** to remove it after confirmation. Everyone on a team can edit or delete its saved artifacts. Conversation cards follow edits and disappear when the artifact is deleted. Deleting a link leaves the linked page alone.
+
+To share a running workspace preview, choose **Share with team** beside the preview and enter a deployed HTTPS link your teammates can open. Concors doesn’t publish the local server or grant access to your machine. Use **Stop** to shut down a running preview.
+
 ## Personal bots
 
 With a pilot account, use **+** beside **Bots** to create a personal bot. If you have a team, choose **Personal bot** in the menu. No team membership is needed. Replies spend your own bot credits. To give several bots one conversation, use **Channels → + → Channel with my bots**. Select your bots, then type `@` to ask one or more of them to reply. **Group agent chats** keeps each local agent’s history separate.

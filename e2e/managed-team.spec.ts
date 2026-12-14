@@ -485,6 +485,34 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
+    // Publish the personal bot's note from before the owner joined the team.
+    await button(page, "Artifacts").click();
+    await button(page, "Actions for QA notes").click();
+    await page.getByRole("menuitem", { name: "Edit…" }).click();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("Onboarding draft");
+    await button(page, "Save changes").click();
+    await button(page, "Actions for Onboarding draft").click();
+    await page.getByRole("menuitem", { name: "Share with team…" }).click();
+    await expect(page.getByRole("dialog").getByRole("combobox")).toContainText("Hologram");
+    await page.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click();
+    await expect(page.getByText("Shared with Hologram", { exact: true })).toBeVisible();
+    await button(other, "Actions for Onboarding draft").click();
+    await other.getByRole("menuitem", { name: "Edit…" }).click();
+    await other
+      .getByRole("dialog")
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill("Check mobile onboarding.");
+    await button(other, "Save changes").click();
+    await expect(other.getByText("Check mobile onboarding.", { exact: true })).toBeVisible();
+    await button(other, "Actions for Onboarding draft").click();
+    await other.getByRole("menuitem", { name: "Delete…" }).click();
+    await button(other, "Delete").click();
+    await expect(other.getByText("Onboarding draft", { exact: true })).toHaveCount(0);
+    await button(page, "Read").click();
+    await expect(
+      page.getByText("Check the onboarding flow.", { exact: true }).last(),
+    ).toBeVisible();
+    await expect(page.getByText("Check mobile onboarding.", { exact: true })).toHaveCount(0);
     // Exercise human messaging and drafts in a private channel without adding a bot.
     await button(page, "New channel").click();
     await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();

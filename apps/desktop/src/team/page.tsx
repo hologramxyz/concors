@@ -16,6 +16,7 @@ import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
+import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
 import { WorkScope } from "./work-scope";
 
 export function TeamPage({
@@ -137,9 +138,9 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { team, data, soloData, solo, place } = useTeam();
+  const { team, data, place } = useTeam();
   const shared = team && !place.solo;
-  const mine = solo && soloData.data?.artifacts;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
@@ -164,25 +165,50 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
               {data.error != null && <ArtifactError retry={data.refresh} />}
             </section>
           ) : (
-            <>
-              <p className="mb-4 text-ui text-muted-foreground">
-                Previews running on this machine.
-              </p>
-              <RunningPreviews />
-              {mine && mine.length > 0 && (
-                <>
-                  <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
-                  <ArtifactList artifacts={mine} open={open} />
-                </>
-              )}
-              {solo && soloData.error != null && (
-                <ArtifactError retry={soloData.refresh} personal />
-              )}
-            </>
+            <PersonalArtifacts open={open} />
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function PersonalArtifacts({ open }: { open: string | undefined }) {
+  const { solo, soloData, team, switchTeam } = useTeam();
+  const mine = solo && soloData.data?.artifacts;
+  const [sharing, setSharing] = useState<ShareSource | null>(null);
+  const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
+  const share = (source: ShareSource) => {
+    setShared(null);
+    setSharing(source);
+  };
+  return (
+    <>
+      {shared && (
+        <div
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+        >
+          <Check className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
+          <Button size="sm" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+            View
+          </Button>
+        </div>
+      )}
+      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
+      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      {mine && mine.length > 0 && (
+        <>
+          <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
+          <ArtifactList personal artifacts={mine} open={open} onShare={team ? share : undefined} />
+        </>
+      )}
+      {solo && soloData.error != null && <ArtifactError retry={soloData.refresh} personal />}
+      {sharing && (
+        <ShareArtifactDialog source={sharing} close={() => setSharing(null)} onShared={setShared} />
+      )}
+    </>
   );
 }
 
@@ -198,9 +224,13 @@ function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => P
 }
 
 function ArtifactList({
+  personal = false,
+  onShare,
   artifacts,
   open,
 }: {
+  personal?: boolean;
+  onShare?: ((source: ShareSource) => void) | undefined;
   artifacts: TeamView["artifacts"];
   open: string | undefined;
 }) {
@@ -208,19 +238,19 @@ function ArtifactList({
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="divide-y overflow-hidden rounded-xl border">
+    <div className="@container divide-y overflow-hidden rounded-xl border">
       {artifacts.map((a) => {
         const url = a.url;
         return (
-          <article key={a.id} className="px-4 py-3">
-            <div className="flex items-center gap-3">
+          <article key={a.id} className="px-2 py-3 @min-[240px]:px-4">
+            <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
               {a.url ? (
-                <Box className="size-4 shrink-0 text-muted-foreground" />
+                <Box className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
               ) : (
-                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                <FileText className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
               )}
-              <div className="min-w-0 flex-1">
-                <h3 className="font-medium">{a.title}</h3>
+              <div className="min-w-0 basis-full @min-[240px]:flex-1">
+                <h3 className="font-medium wrap-anywhere">{a.title}</h3>
                 <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
                   {a.url ?? a.body?.split("\n")[0]}
                 </p>
@@ -237,11 +267,13 @@ function ArtifactList({
                     }}
                   >
                     {copied === a.id ? <Check /> : <Copy />}
-                    {copied === a.id ? "Copied" : "Copy link"}
+                    <span className="sr-only @min-[420px]:not-sr-only">
+                      {copied === a.id ? "Copied" : "Copy link"}
+                    </span>
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void openExternal(url)}>
                     <ExternalLink />
-                    Open
+                    <span className="sr-only @min-[420px]:not-sr-only">Open</span>
                   </Button>
                 </>
               ) : (
@@ -253,9 +285,10 @@ function ArtifactList({
                   {reading === a.id ? "Close" : "Read"}
                 </Button>
               )}
+              <ArtifactActions artifact={a} personal={personal} onShare={onShare} />
             </div>
             {reading === a.id && a.body && (
-              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui whitespace-pre-wrap">
+              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
                 {a.body}
               </p>
             )}
