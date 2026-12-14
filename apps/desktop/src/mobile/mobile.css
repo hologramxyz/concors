@@ -422,6 +422,37 @@ body {
 .mobile-sidebar-content button {
   min-height: 44px;
 }
+/* The header must contain its controls so their hit areas never overlap the first row. */
+.mobile-sidebar-content section:has(> div > .mobile-tap-target) > div:first-child {
+  min-height: 44px;
+}
+.mobile-sidebar-content section > div > .mobile-tap-target svg {
+  width: 18px;
+  height: 18px;
+}
+[data-team-conversation] > div > header,
+[data-team-thread-panel] > header {
+  min-height: 48px;
+}
+[data-team-conversation] > div > header button > svg,
+[data-team-composer] button:has(> svg:only-child) > svg {
+  width: 18px;
+  height: 18px;
+}
+[data-team-composer] button {
+  min-height: 44px;
+  min-width: 44px;
+}
+[data-team-composer] textarea {
+  font-size: 16px;
+  max-height: min(25dvh, 160px);
+}
+/* Formatting is opt-in on the phone. Keep the keyboard and transcript visible. */
+[data-team-composer] [role="toolbar"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
 .mobile-sidebar-content h2 {
   font-size: 13px;
 }

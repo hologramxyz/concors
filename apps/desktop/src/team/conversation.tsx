@@ -890,7 +890,7 @@ export function TeamConversation({
   );
 
   return (
-    <section className="relative isolate flex h-full min-h-0">
+    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (

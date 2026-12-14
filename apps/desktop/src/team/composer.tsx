@@ -215,7 +215,7 @@ export function TeamComposer({
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact);
+  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact && !mobile);
 
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
@@ -315,6 +315,7 @@ export function TeamComposer({
 
   return (
     <form
+      data-team-composer=""
       onSubmit={(e) => {
         e.preventDefault();
         onSend();
@@ -345,7 +346,7 @@ export function TeamComposer({
         <div
           role="listbox"
           aria-label="Mention"
-          className="absolute bottom-full left-0 z-30 mb-2 w-80 rounded-xl border bg-popover p-1 shadow-lg"
+          className="absolute bottom-full left-0 z-30 mb-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
         >
           {options.map((c, i) => (
             <button
