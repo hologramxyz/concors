@@ -671,7 +671,7 @@ export function TeamSettings() {
                     onChange={() => setNotice("")}
                   />
                 </label>
-                <Button type="submit" disabled={invite.busy}>
+                <Button type="submit" variant="secondary" disabled={invite.busy}>
                   <UserPlus />
                   {invite.busy ? "Sending…" : "Send invite"}
                 </Button>
