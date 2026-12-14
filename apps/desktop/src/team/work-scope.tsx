@@ -14,7 +14,7 @@ export function WorkScope({ page }: { page: "tasks" | "artifacts" }) {
       value: "personal",
       label: "Personal",
       icon: <UserRound />,
-      description: tasks ? "Your agent chats" : "Your previews and bot notes",
+      description: tasks ? "Your agent chats" : "Previews and bot notes",
     },
   ];
   if (tasks && (bots || soloData.data?.tasks.length))
@@ -22,7 +22,7 @@ export function WorkScope({ page }: { page: "tasks" | "artifacts" }) {
       value: "bots",
       label: "Bot tasks",
       icon: <Bot />,
-      description: "Tasks with your personal bots",
+      description: "Your personal bots",
     });
   if (user)
     for (const membership of home.data?.teams ?? [])

@@ -49,7 +49,7 @@ export function PageMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         aria-label={label}
-        className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-64 max-w-[calc(100vw-1rem)]"
+        className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-72 max-w-[calc(100vw-1rem)]"
       >
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {options.map((option) => (
@@ -58,7 +58,7 @@ export function PageMenu({
               value={option.value}
               textValue={option.label}
               title={option.label}
-              className="gap-2 px-2 py-2 pr-8 text-ui"
+              className="gap-2 py-2 pr-8 pl-2 text-ui"
             >
               {option.icon}
               <span className="min-w-0 flex-1">
