@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, signedIn, test } from "../signed-in.ts";
+import { chooseProvider } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
 
@@ -12,7 +13,9 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * The design system on main's team screens: the signed-in sidebar, the Tasks board and list, a
  * channel with a bot's message and its cards, a direct message with a bot, Artifacts, Pull requests
  * and Settings → Team, light and dark, in screens/design-system-latest/; with a selected row next to
- * a hovered one, a field's outline and a schedule run that needs input. The team is made up and
+ * a hovered one (in dark also the two closest quieter options, A and B), a field's outline, a
+ * schedule run that needs input, the Settings sidebar, a workspace with several chats and an open
+ * menu. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
  * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
@@ -386,10 +389,25 @@ test("design system latest capture: team screens", async ({ page }) => {
       const selectedRow = await sidebar
         .getByRole("button", { name: "Tasks", exact: true })
         .boundingBox();
-      await takeArea(page, `10-selected-vs-hover-${theme}`, [
+      const pair = [
         selectedRow && { ...selectedRow, x: 0, width: 232 },
         await artifactsRow.boundingBox(),
-      ]);
+      ];
+      await takeArea(page, `10-selected-vs-hover-${theme}`, pair);
+      if (theme === "dark")
+        // The quieter selection is not decided: the next grey down (#2c2c2c) with hover one step
+        // fainter (4%) misses the 1.25:1 step (1.23:1); with hover at 3% it meets it (1.26:1).
+        for (const [option, hover] of [
+          ["a", "4%"],
+          ["b", "3%"],
+        ] as const) {
+          const style = await page.addStyleTag({
+            content: `html.dark { --ds-sidebar-row-selected: var(--ds-color-dark-700); --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) ${hover}, transparent); }`,
+          });
+          await page.waitForTimeout(300);
+          await takeArea(page, `10-selected-vs-hover-dark-option-${option}`, pair);
+          await style.evaluate((tag) => tag.remove());
+        }
       await take(page, `02-tasks-board-${theme}`);
       await page.getByRole("button", { name: "List", exact: true }).click();
       await take(page, `03-tasks-list-${theme}`);
@@ -485,6 +503,87 @@ test("design system latest capture: schedule run that needs input", async ({ pag
       await page.mouse.move(1430, 890);
       await page.waitForTimeout(600);
       await page.screenshot({ path: join(shots, `12-schedule-needs-input-${theme}.png`) });
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+async function send(page: Page, message: string) {
+  const composer = page.getByRole("textbox", { name: "Message Codex" }).filter({ visible: true });
+  const button = page
+    .getByRole("button", { name: "Send message", exact: true })
+    .filter({ visible: true });
+  await expect(composer).toBeEnabled();
+  await expect(async () => {
+    await composer.fill(message, { timeout: 1_000 });
+    await expect(button).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  await button.click();
+}
+
+test("design system latest capture: Settings sidebar, workspace rows and a menu", async ({
+  page,
+}) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "rows");
+  test.setTimeout(4 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const directory = await mkdtemp(join(tmpdir(), "concors-design-system-rows-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "northwind", directory);
+    for (const message of [
+      "Tidy the billing copy",
+      "Sketch the invite flow",
+      "Audit empty states",
+    ]) {
+      await page.getByRole("button", { name: "New tab", exact: true }).click();
+      await chooseProvider(page);
+      await send(page, message);
+    }
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const rows = sidebar
+      .getByRole("list", { name: "northwind tabs" })
+      .locator("li[data-sidebar-row]");
+    await expect(rows).toHaveCount(4);
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(600);
+      await page.screenshot({
+        path: join(shots, `14-workspace-rows-${theme}.png`),
+        clip: { x: 0, y: 0, width: 232, height: 900 },
+      });
+      const last = rows.last();
+      await last.hover();
+      await last.getByRole("button", { name: /^Actions for / }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      await menu.getByRole("menuitem").first().hover();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(shots, `15-menu-open-${theme}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: /^Settings/ }).click();
+    const settings = page.getByRole("navigation", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    // Whether the Settings list still fits at this window height, for the report.
+    const fit = await settings.locator(".overflow-y-auto").evaluate((list) => ({
+      scrollHeight: list.scrollHeight,
+      clientHeight: list.clientHeight,
+    }));
+    writeFileSync(join(tmpdir(), "concors-settings-sidebar-fit.json"), JSON.stringify(fit));
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(600);
+      await page.screenshot({
+        path: join(shots, `13-settings-sidebar-${theme}.png`),
+        clip: { x: 0, y: 0, width: 216, height: 900 },
+      });
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
