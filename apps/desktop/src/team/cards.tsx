@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
-  Check,
+  Columns2,
+  Eye,
   FileText,
   GitMerge,
   GitPullRequest,
   Globe,
-  LoaderCircle,
-  TerminalSquare,
-  X,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Square,
+  SquareTerminal,
+  TextSearch,
 } from "lucide-react";
 import { cn } from "cn";
 import { openExternal } from "@/tauri";
@@ -19,7 +23,8 @@ import { usePullRequest } from "@/pull-requests/use-pull-request";
 import type { Approval } from "./machine";
 import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
-import { describeOperation } from "./machine";
+import { operationParts } from "./machine";
+import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { STAGES, useTeam } from "./state";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
@@ -126,19 +131,38 @@ export function MessageCards({
   return (
     <div className="mt-ds-2 space-y-ds-2">
       {links.length > 0 && <div className="flex flex-wrap gap-ds-2">{links}</div>}
-      {mine.map((action) => (
-        <ActionLine
-          key={action.id}
-          action={action}
-          machine={machine}
-          workspace={workspace}
-          connection={connection}
-          onSettled={onSettled}
-        />
-      ))}
+      {mine.length > 0 && (
+        <WorkLines>
+          {mine.map((action) => (
+            <ActionLine
+              key={action.id}
+              action={action}
+              machine={machine}
+              workspace={workspace}
+              connection={connection}
+              onSettled={onSettled}
+            />
+          ))}
+        </WorkLines>
+      )}
     </div>
   );
 }
+
+/** The same icon for each kind of work, wherever it shows. */
+const WORK_ICON: Record<TeamAction["operation"]["kind"], ReactNode> = {
+  concors_control: <TextSearch />,
+  start_session: <SquareTerminal />,
+  follow_up: <MessageSquare />,
+  interrupt_session: <Square />,
+  read_session: <FileText />,
+  inspect_pr: <GitPullRequest />,
+  review_pr: <Eye />,
+  merge_pr: <GitMerge />,
+  create_tab: <Plus />,
+  rename_tab: <Pencil />,
+  split_pane: <Columns2 />,
+};
 
 /**
  * A bot's request of your machine, as one quiet line only you see: it runs by itself in your
@@ -194,32 +218,29 @@ function ActionLine({
   }[state];
   const result = outcome?.status === "done" ? outcome.result : "";
   const read = action.operation.kind === "read_session" || action.operation.kind === "inspect_pr";
+  const parts = operationParts(action.operation);
   return (
-    <div className="text-xs text-fg-secondary" data-team-action={action.operation.kind}>
-      <div className="flex flex-wrap items-center gap-x-ds-2 gap-y-0.5">
-        {state === "running" ? (
-          <LoaderCircle className="size-ds-icon-xs shrink-0 animate-spin" />
-        ) : state === "done" ? (
-          <Check className="size-ds-icon-xs shrink-0 text-status-success-mark" />
-        ) : state === "failed" ? (
-          <X className="size-ds-icon-xs shrink-0 text-status-danger-mark" />
-        ) : (
-          <TerminalSquare className="size-ds-icon-xs shrink-0" />
+    <div data-team-action={action.operation.kind}>
+      <WorkLine
+        icon={WORK_ICON[action.operation.kind]}
+        label={parts.label}
+        subject={parts.subject}
+        meta={project?.name}
+        state={status}
+        tone={
+          state === "done"
+            ? "success"
+            : state === "failed"
+              ? "danger"
+              : state === "stale"
+                ? "attention"
+                : "neutral"
+        }
+      >
+        {delivery === "waiting" && <span className="text-fg-secondary">Waiting to sync</span>}
+        {delivery === "rejected" && (
+          <span className="text-fg-secondary">Couldn’t sync with the team</span>
         )}
-        <span className="text-fg-primary">{describeOperation(action.operation)}</span>
-        {project && <span>{project.name}</span>}
-        {/* Waiting for someone's approval needs you: the yellow pill. The button beside it stays
-            monochrome. */}
-        <span
-          className={cn(
-            state === "stale" &&
-              "inline-flex h-[18px] items-center rounded-ds-pill bg-attention px-ds-2 font-medium text-on-attention",
-          )}
-        >
-          {status}
-        </span>
-        {delivery === "waiting" && <span>Waiting to sync</span>}
-        {delivery === "rejected" && <span>Couldn’t sync with the team</span>}
         {(stale || retry) && here && connection && (
           <button
             type="button"
@@ -243,7 +264,7 @@ function ActionLine({
             {open ? "Hide result" : "Result"}
           </button>
         )}
-      </div>
+      </WorkLine>
       {confirming && here && connection && action.operation.kind === "merge_pr" && (
         <TeamMergeDialog
           workspace={workspace}
@@ -257,12 +278,13 @@ function ActionLine({
         />
       )}
       {outcome?.status === "failed" && outcome.error && (
-        <p role="alert" className="mt-0.5 text-status-danger">
+        // Under the text, past the icon slot (16) and its gap (8).
+        <p role="alert" className="mt-ds-control pl-ds-6 text-xs text-status-danger">
           {outcome.error}
         </p>
       )}
       {open && result && (
-        <div className="mt-ds-2 max-w-xl rounded-ds-md bg-surface-sunken px-ds-3 py-ds-2">
+        <div className="mt-ds-2 ml-ds-6 max-w-xl rounded-ds-md bg-surface-sunken px-ds-3 py-ds-2 text-xs">
           <p className="mb-1 text-xs">
             {read && delivery === "waiting"
               ? "Waiting to send to the bot"

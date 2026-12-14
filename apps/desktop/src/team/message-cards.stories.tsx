@@ -81,7 +81,7 @@ export const WithCards: Story = {
   },
 };
 
-/** The bot's work on your machine: one quiet line each, done in the success colour, with no "·". */
+/** The bot's work on your machine: one Work line each, done in the success colour, with no "·". */
 export const WorkLines: Story = {
   render: () => (
     <Message
@@ -95,7 +95,8 @@ export const WorkLines: Story = {
   play: async ({ canvasElement }) => {
     const lines = canvasElement.querySelectorAll<HTMLElement>("[data-team-action]");
     await expect(lines.length).toBe(2);
-    await expect(lines[0]?.querySelector(".text-status-success-mark")).not.toBeNull();
+    // Done in the success text colour.
+    await expect(lines[0]?.querySelector('[data-work-state="success"]')?.textContent).toBe("Done");
     // Waiting for approval needs you: a yellow pill with ink text; nothing else on the line is yellow.
     const waiting = lines[1]?.querySelector<HTMLElement>(".bg-attention");
     await expect(waiting?.textContent).toBe("Waiting for approval");
