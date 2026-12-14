@@ -487,3 +487,22 @@ and sign in on a phone and desktop with access to `test-vps-3`. Select that mach
 (`m-cjs3xaa6hk.dev.concors.app`), open the same terminal pane on both devices, and
 run `printf 'companion-%s\n' acceptance`. Confirm both viewers show the output.
 Background/resume the phone and confirm it returns to the same terminal.
+
+### Teams on signed phones
+
+Use the approved GitHub sign-in for a pilot account. In both native apps, team bots ask
+separately about sharing with OpenRouter and model providers. The grant lasts for the current
+account and organization session, independent of the selected machine. A message in a channel
+with bots can become context later. Settings → Account → Team bot sharing lets you review or
+withdraw permission. Existing server jobs keep running until paused or deleted.
+
+Before store submission, check these on a signed iPhone and Android device.
+
+1. With no machine connected, cancel the team prompt in a bot chat. Check that the draft remains
+   and no bot turn is charged. Allow sharing, send, and check the reply and Settings → Usage.
+2. In Bot settings → Automations, save a schedule, pause it, and check that a webhook shows its
+   secret only once. Withdraw sharing, confirm pausing and deleting still work, then sign out.
+   Verify a regular account has neither the Teams controls nor the permission prompt.
+3. Open a channel, type a long draft with the keyboard up, background the app and reconnect.
+   Check the draft, thread position and unread state, then send once. Verify a machine approval
+   notification opens the intended session and its reply reaches that machine.
