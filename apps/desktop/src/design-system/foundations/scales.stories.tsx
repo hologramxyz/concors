@@ -75,7 +75,7 @@ export const Spacing: Story = {
   render: () => (
     <Page
       title="Spacing"
-      lead="A 4px scale. Group with space instead of lines: 8px inside a group, 20 to 24px between groups."
+      lead="A 4px scale. Group with space instead of lines: 8px between related items, 16 between groups, 32 between sections (see Layout)."
     >
       {Object.entries(primitive.space).map(([step, size]) => (
         <div key={step} className="flex items-center gap-ds-4 text-xs">

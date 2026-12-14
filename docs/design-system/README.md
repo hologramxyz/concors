@@ -11,7 +11,8 @@ set apart by space rather than lines, and glass only on floating layers.
 
 **To open Storybook,** run `pnpm --filter @concors/desktop storybook` and open
 <http://localhost:6006>. Start with **Foundations** (colour, contrast, type, spacing, radii, motion,
-glass, the ban list, attention and the primary action), then the **UI** components.
+layout, glass, the ban list, attention and the primary action), then the **UI** components. The page
+frame (sidebar, gutters, header row, content widths, spacing roles) is in [layout.md](layout.md).
 
 ## Principles
 
@@ -19,8 +20,8 @@ glass, the ban list, attention and the primary action), then the **UI** componen
 2. **Soft.** Depth comes from tone (canvas, surface, raised, sunken) and from glass on floating
    layers. The only shadow is the floating elevation (`--ds-shadow-floating`: two faint layers in
    light, nearly none in dark) under menus, popovers, toasts and dialogs.
-3. **Spacing over lines.** Groups are set apart by space (8px inside a group, 20 to 24px between
-   groups) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
+3. **Spacing over lines.** Groups are set apart by space (8px between related items, 16 between groups, 32 between sections;
+   see [layout.md](layout.md)) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
    edge, table cells, and the composer's faint edge (the composer is exempt from the 3:1 field outline: its raised surface sets it apart). Fields (inputs, textareas and input groups) keep
    an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
    ring in its place on focus; cards, rows and panels have no outline.
@@ -215,7 +216,7 @@ included.
 | Show the Needs-you count, needs-you marks and attention notices in yellow, with ink on it. | Use yellow on a button, link, focus ring, switch or selection.                |
 | Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).          | Fade or dim the primary.                                                      |
 | Give a card one surface and group its contents by space and a label.                       | Put a filled box or a strip inside a card.                                    |
-| Separate groups with 20 to 24px of space.                                                  | Draw a line between list rows or settings rows.                               |
+| Separate groups with 16px of space, sections with 32.                                      | Draw a line between list rows or settings rows.                               |
 | Use glass on menus, popovers, tooltips and toasts.                                         | Use glass on cards, rows, the reading area, or inside a scrolling list.       |
 | Read timing from `--ds-motion-*`, and let reduced motion make it instant.                  | Hard-code `duration-200` or a `cubic-bezier`.                                 |
 | Use the status colours as marks and text.                                                  | Fill a row or card with a status colour.                                      |
