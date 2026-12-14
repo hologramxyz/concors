@@ -466,20 +466,20 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(typing).toContainText("Leo is typing", { timeout: 7500 });
     await button(other, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Yes, it works here.");
-    const reply = other.getByRole("log").locator("[data-team-message]").last();
-    await reply.hover();
-    await reply.getByRole("button", { name: "More actions" }).click();
+    const privateReply = other.getByRole("log").locator("[data-team-message]").last();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Edit message" }).click();
     await other.getByLabel("Edit message text").fill("Yes, it works here. Ready to ship!");
     await button(other, "Save edit").click();
     await expect(page.getByRole("log")).toContainText("Ready to ship!", { timeout: 10000 });
-    await reply.hover();
-    await reply.getByRole("button", { name: "Add reaction" }).click();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "Add reaction" }).click();
     await other.getByLabel("Search emoji").fill("rocket");
     await button(other, "🚀").click();
     await expect(page.locator("[data-team-reactions]")).toContainText("🚀", { timeout: 10000 });
-    await reply.hover();
-    await reply.getByRole("button", { name: "More actions" }).click();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Create task" }).click();
     await expect(other.getByRole("dialog")).toContainText("Visible to everyone");
     await other.getByLabel("Task title").fill("Publish release notes");
@@ -515,13 +515,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       animations: "disabled",
     });
     await button(other, "testing").click();
-    await expect(reply).toContainText("Ready to ship!");
-    await reply.hover();
+    await expect(privateReply).toContainText("Ready to ship!");
+    await privateReply.hover();
     await other.screenshot({
       path: testInfo.outputPath("team-private-channel.png"),
       animations: "disabled",
     });
-    await reply.getByRole("button", { name: "More actions" }).click();
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Delete message" }).click();
     await other.getByRole("dialog").getByRole("button", { name: "Delete message" }).click();
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
