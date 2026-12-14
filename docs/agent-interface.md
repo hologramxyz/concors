@@ -67,10 +67,14 @@ Source provenance, adaptation notes, and license locations are recorded in
 - Enter sends; Shift+Enter adds a line. While working, Enter queues a follow-up
   on the daemon. Up to 20 queued messages can continue after all clients close.
   Stop, failure, and a daemon restart pause delivery until explicitly resumed.
+- Sending a typed or dictated message clears the field immediately. You can
+  type the next draft while waiting for delivery. If the machine rejects the
+  message, it returns to the field or appears beside your newer draft. Use
+  **Swap drafts** to edit either one with its own attachments.
 - Unsent drafts are scoped to machine and conversation. They survive view
-  unmounts; browser storage also preserves them for seven days when available.
-  Restricted webviews fall back to scoped memory. Uncertain sends retain their
-  request ID and require an explicit retry.
+  unmounts, and browser storage also preserves them for seven days when available.
+  Restricted webviews fall back to scoped memory. Retrying an uncertain send
+  reuses its request ID.
 - Attach any number of files, each up to 50 MB (see
   [Attachment uploads](#attachment-uploads)). Each uploads as soon as it is
   attached; a message sent meanwhile goes once the uploads finish. Images reach
