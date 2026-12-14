@@ -268,43 +268,46 @@ export function useConversationScroll(
       setAtBottom(true);
     }
   };
-  const jumpToMessage = async (entry: MessageEntry) => {
-    following.current = false;
-    history.setFollowing(false);
-    setAtBottom(false);
-    anchor.current = null;
-    travel.current = null;
-    jumping.current = true;
-    try {
-      await history.reveal(entry.position);
-      // Commit the fetched window before measuring or resuming edge loading.
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const viewport = scroll.current;
-      const target = viewport?.querySelector<HTMLElement>(
-        `[data-user-message="${CSS.escape(entry.id)}"]`,
-      );
-      if (!viewport || !target) throw new Error("This message is no longer available.");
-      const inset = Math.max(
-        16,
-        Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
-      );
-      viewport.scrollTop +=
-        target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
-      target.focus({ preventScroll: true });
-      target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
-        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
-      });
-      remember();
-    } finally {
-      requestAnimationFrame(() => {
-        jumping.current = false;
-        // The DOM may contain a different window than this callback's render.
-        scroll.current?.dispatchEvent(new Event("scroll"));
-      });
-    }
-  };
+  const jumpToMessage = useCallback(
+    async (entry: MessageEntry) => {
+      following.current = false;
+      history.setFollowing(false);
+      setAtBottom(false);
+      anchor.current = null;
+      travel.current = null;
+      jumping.current = true;
+      try {
+        await history.reveal(entry.position);
+        // Commit the fetched window before measuring or resuming edge loading.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const viewport = scroll.current;
+        const target = viewport?.querySelector<HTMLElement>(
+          `[data-user-message="${CSS.escape(entry.id)}"]`,
+        );
+        if (!viewport || !target) throw new Error("This message is no longer available.");
+        const inset = Math.max(
+          16,
+          Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
+        );
+        viewport.scrollTop +=
+          target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
+        target.focus({ preventScroll: true });
+        target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
+        });
+        remember();
+      } finally {
+        requestAnimationFrame(() => {
+          jumping.current = false;
+          // The DOM may contain a different window than this callback's render.
+          scroll.current?.dispatchEvent(new Event("scroll"));
+        });
+      }
+    },
+    [history, remember],
+  );
   return {
     scroll,
     onScroll,
