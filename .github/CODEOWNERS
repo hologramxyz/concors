@@ -1,0 +1,19 @@
+# Tier C paths: any listed human other than the PR author can approve.
+/.github/workflows/daemon-release.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/desktop-release.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/mobile-android.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/mobile-ios.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/mobile-ios-store.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/release.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/.github/workflows/roll-out.yml @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/desktop/src/auth/ @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/desktop/src/billing/ @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/desktop/src/settings/billing-section.tsx @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/desktop/src/tauri/sign-in-listener.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/mobile/app/sign-in.tsx @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/apps/mobile/src/auth/ @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/packages/api-client/src/token-store.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/packages/client-core/src/sign-in.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/packages/client-core/src/token-store.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/packages/daemon/src/managed/auth.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
+/packages/protocol/src/auth-refresh.ts @0xslurpy @ava194 @cireix @dashk04 @dekid-beep @estellechoi @G-Knanochaos @IreneSZ @jianne96 @pier0x @quta233 @roy105703007 @simozampa @tong0x
