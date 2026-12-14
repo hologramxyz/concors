@@ -116,7 +116,7 @@ export function TeamConversations({ active }: { active: boolean }) {
   const add = (section: TeamSection, name: string) => (
     <button
       type="button"
-      className="mobile-tap-target flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
       aria-label={name}
       onClick={() => go(section)}
     >
