@@ -171,7 +171,7 @@ export class ConversationHistory {
       if (generation === this.generation) this.update({ loading: null });
     }
   };
-  load = async (direction: HistoryDirection): Promise<void> => {
+  load = async (direction: HistoryDirection, stillWanted?: () => boolean): Promise<void> => {
     const current = this.snapshot;
     if (direction !== "latest" && (current.loading || !current.ready || this.stale)) return;
     if (direction === "earlier" && (!current.hasEarlier || !current.items.length)) return;
@@ -180,7 +180,7 @@ export class ConversationHistory {
       (!this.bidirectional || !current.hasNewer || !current.items.length)
     )
       return;
-    return this.fetch(direction);
+    return this.fetch(direction, false, stillWanted);
   };
   /**
    * After a reconnect: fetch only what arrived while disconnected, keeping the reader's window
@@ -193,7 +193,11 @@ export class ConversationHistory {
     if (this.bidirectional && current.hasNewer) return;
     return this.fetch(this.bidirectional ? "newer" : "latest", true);
   };
-  private fetch = async (direction: HistoryDirection, resuming = false): Promise<void> => {
+  private fetch = async (
+    direction: HistoryDirection,
+    resuming = false,
+    stillWanted?: () => boolean,
+  ): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
     const first = current.items[0],
@@ -215,6 +219,12 @@ export class ConversationHistory {
       }
       if (revision !== this.revision && direction !== "latest") {
         this.invalidate(page.agent);
+        return;
+      }
+      // The reader may have reversed direction during the round trip. Applying the page
+      // now can evict what they just scrolled back to. A revision change above still wins.
+      if (stillWanted && !stillWanted()) {
+        this.update({ loading: null });
         return;
       }
       const reset = revision !== this.revision || this.stale;
@@ -274,10 +284,13 @@ export class ConversationHistory {
       if (generation === this.generation)
         this.update({
           loading: null,
-          error: {
-            direction,
-            message: cause instanceof Error ? cause.message : "Could not load messages",
-          },
+          error:
+            stillWanted && !stillWanted()
+              ? null
+              : {
+                  direction,
+                  message: cause instanceof Error ? cause.message : "Could not load messages",
+                },
         });
     }
   };

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
-import type { ConversationHistory } from "./conversation-history";
+import { HISTORY_WINDOW, type ConversationHistory } from "./conversation-history";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
-const EDGE = 200;
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -88,26 +87,51 @@ export function useConversationScroll(
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
+  const [fits, setFits] = useState(false);
+  const travel = useRef<"earlier" | "newer" | null>(null);
+  const full = items.length >= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || !ready || loading || error || jumping.current)
       return;
-    const short = viewport.scrollHeight <= viewport.clientHeight + 1;
-    if (hasEarlier && viewport.scrollTop < EDGE && (!following.current || short))
-      void load("earlier");
-    else if (hasNewer && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < EDGE)
-      void load("newer");
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, load]);
+    const edge = () => {
+      const range = viewport.scrollHeight - viewport.clientHeight;
+      // A long run of folded tools can fit on one screen. Fill an initial short page,
+      // but never automatically evict the tail or bounce between two short windows.
+      if (range <= 1) return hasEarlier && !full && !hasNewer ? "earlier" : null;
+      // Give the daemon a screen of runway, without overlapping the two trigger zones.
+      const buffer = Math.min(range / 3, Math.max(320, viewport.clientHeight * 1.5));
+      if (
+        hasEarlier &&
+        !following.current &&
+        travel.current !== "newer" &&
+        viewport.scrollTop < buffer
+      )
+        return "earlier";
+      if (hasNewer && travel.current !== "earlier" && range - viewport.scrollTop < buffer)
+        return "newer";
+      return null;
+    };
+    const direction = edge();
+    if (direction)
+      void load(
+        direction,
+        () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
+      );
+  }, [visible, ready, loading, error, hasEarlier, hasNewer, full, load]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
+    if (user && viewport.scrollTop !== lastTop.current)
+      travel.current = viewport.scrollTop < lastTop.current ? "earlier" : "newer";
     // At the very bottom a lower scrollTop is a clamp (the viewport grew), never a scroll up.
     if (hasNewer) following.current = false;
     else if (distance < 2) following.current = true;
-    else if (user && viewport.scrollTop < lastTop.current - 1) following.current = false;
-    else if (user && distance < 80) following.current = true;
+    else if (user && viewport.scrollTop < lastTop.current) following.current = false;
+    else if (user && viewport.scrollTop > lastTop.current && distance < 80)
+      following.current = true;
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
     lastTop.current = viewport.scrollTop;
@@ -149,6 +173,7 @@ export function useConversationScroll(
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
+      setFits(viewport.scrollHeight <= viewport.clientHeight + 1);
       if (following.current && !hasNewer) pin();
       remember();
       edges();
@@ -231,6 +256,7 @@ export function useConversationScroll(
     };
   }, [pin]);
   const latest = () => {
+    travel.current = null;
     following.current = true;
     history.setFollowing(true);
     anchor.current = null;
@@ -247,6 +273,7 @@ export function useConversationScroll(
     history.setFollowing(false);
     setAtBottom(false);
     anchor.current = null;
+    travel.current = null;
     jumping.current = true;
     try {
       await history.reveal(entry.position);
@@ -278,5 +305,12 @@ export function useConversationScroll(
       });
     }
   };
-  return { scroll, onScroll, atBottom, latest, jumpToMessage };
+  return {
+    scroll,
+    onScroll,
+    atBottom,
+    latest,
+    jumpToMessage,
+    manualPaging: fits && (full || hasNewer) && !loading && !error,
+  };
 }

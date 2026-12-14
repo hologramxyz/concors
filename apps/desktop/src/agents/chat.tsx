@@ -494,7 +494,7 @@ export function Chat({
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const { scroll, onScroll, atBottom, latest, jumpToMessage } = useConversationScroll(
+  const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
     visible,
   );
@@ -796,11 +796,20 @@ export function Chat({
                   )}
                 {(conversation.hasEarlier || slowLoad) && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "earlier"
-                      ? "Loading earlier messages…"
-                      : slowLoad
-                        ? "Loading messages…"
-                        : ""}
+                    {manualPaging && conversation.hasEarlier ? (
+                      <button
+                        className="hover:underline"
+                        onClick={() => void conversation.load("earlier")}
+                      >
+                        Load earlier messages
+                      </button>
+                    ) : conversation.loading === "earlier" ? (
+                      "Loading earlier messages…"
+                    ) : slowLoad ? (
+                      "Loading messages…"
+                    ) : (
+                      ""
+                    )}
                   </div>
                 )}
                 {conversation.error && conversation.error.direction !== "newer" && (
@@ -828,7 +837,18 @@ export function Chat({
                 )}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                    {manualPaging ? (
+                      <button
+                        className="hover:underline"
+                        onClick={() => void conversation.load("newer")}
+                      >
+                        Load newer messages
+                      </button>
+                    ) : conversation.loading === "newer" ? (
+                      "Loading newer messages…"
+                    ) : (
+                      ""
+                    )}
                   </div>
                 )}
                 {conversation.error?.direction === "newer" && (
