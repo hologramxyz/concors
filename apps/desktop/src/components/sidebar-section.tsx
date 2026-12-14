@@ -27,6 +27,7 @@ export function SidebarSection({
   return (
     <section aria-label={title}>
       <div
+        data-sidebar-section-header=""
         className={`group/section flex items-center gap-1 rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 ${compact ? "h-[32px] justify-center" : label ? "h-7" : "h-8"}`}
       >
         {compact && action ? (

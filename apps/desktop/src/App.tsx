@@ -719,7 +719,7 @@ function AppContent() {
         <TeamProvider
           user={pilotUser}
           onOpen={() => setView("teams")}
-          onOpenSettings={() => openSettings("team")}
+          onOpenSettings={openSettings}
         >
           <TeamActionRunner machine={selectedMachineId} workspace={workspace} />
           <BackgroundTerminalsContext value={background.actions}>

@@ -94,7 +94,7 @@ export function useTeamState({
   user: string | null;
   open: () => void;
   /** Settings → Team: the team, its people and bots. */
-  openSettings: () => void;
+  openSettings: (page: "team" | "usage") => void;
 }) {
   const drafts = useMemo(() => draftStore(user), [user]);
   const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
@@ -171,7 +171,8 @@ export function useTeamState({
     toggleStar,
     markSeen,
     drafts,
-    openSettings,
+    openSettings: () => openSettings("team"),
+    openUsage: () => openSettings("usage"),
   };
 }
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);
