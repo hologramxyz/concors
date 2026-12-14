@@ -470,7 +470,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitem", { name: "Edit…" }).click();
     await other
       .getByRole("dialog")
-      .getByLabel("Note", { exact: true })
+      .getByRole("textbox", { name: "Note", exact: true })
       .fill("Check mobile onboarding.");
     await button(other, "Save changes").click();
     await expect(other.getByText("Check mobile onboarding.", { exact: true })).toBeVisible();

@@ -92,7 +92,7 @@ test("personal artifacts can be edited, copied to one team and deleted independe
   await button("Artifacts").click();
   await action("Launch", "Edit…");
   await dialog.getByLabel("Title").fill("Release plan");
-  await dialog.getByLabel("Note", { exact: true }).fill("Launch\nReview on mobile");
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Launch\nReview on mobile");
   await button("Save changes").click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog.getByLabel("Title")).toHaveValue("Release plan");
