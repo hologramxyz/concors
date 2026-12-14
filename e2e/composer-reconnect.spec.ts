@@ -92,6 +92,9 @@ test("the composer keeps taking typing while a workspace change saves, and sends
     const handle = page.getByRole("separator", { name: "Resize split" });
     await expect(handle).toHaveAttribute("aria-valuenow", "50");
     await expect(handle).not.toHaveAttribute("aria-disabled", "true");
+    // Both chat panes must be ready before the test starts delaying the resize reply.
+    await expect(composer).toHaveCount(2);
+    await expect(composer.last()).toBeEnabled();
     await composer.first().click();
     await page.keyboard.type("Hello ");
 

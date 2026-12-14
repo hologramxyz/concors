@@ -30,9 +30,11 @@ it("retains existing-machine access and SSH key management", () => {
       assertCompanionApiAllowed({ method, args: [] } as unknown as MobileApiCall),
     ).not.toThrow();
 });
-it("dispatches only the explicit GitHub and machine metadata methods", async () => {
+it("dispatches the explicit team, GitHub and machine metadata methods", async () => {
   const calls: MobileApiCall[] = [
     { method: "teamHome", args: [] },
+    { method: "teamAutomations", args: ["team", "room"] },
+    { method: "changeTeamAutomation", args: ["team", "room", { kind: "rotate", id: "hook" }] },
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
     {

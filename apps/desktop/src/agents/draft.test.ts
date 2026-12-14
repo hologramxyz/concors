@@ -1,11 +1,11 @@
 import * as React from "react";
+import { draftStorageKey, writeDraft } from "./draft-storage";
 import { afterEach, expect, it, vi } from "vitest";
 import { moveAgentDraft, useAgentDraft as renderDraft, type ComposerAttempt } from "./draft";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof React>()),
   useCallback: <T>(callback: T) => callback,
-  useMemo: <T>(factory: () => T) => factory(),
   useSyncExternalStore: vi.fn(<T>(_subscribe: unknown, snapshot: () => T) => snapshot()),
 }));
 
@@ -17,6 +17,15 @@ function subscribeToDraft(connection: object, id: string) {
     return snapshot();
   });
   return { ...renderDraft(connection, id), listener, unsubscribe: unsubscribe! };
+}
+
+function mockStorage() {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -73,12 +82,7 @@ it("notifies both sessions that change when moving a draft", () => {
 });
 
 it("synchronously persists drafts and recovers an in-flight attempt in a fresh store", () => {
-  const storage = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
-    removeItem: (key: string) => storage.delete(key),
-  });
+  mockStorage();
   const sessionId = crypto.randomUUID();
   const machineId = "machine";
   const current = renderDraft({}, sessionId, machineId);
@@ -86,17 +90,119 @@ it("synchronously persists drafts and recovers an in-flight attempt in a fresh s
   expect(renderDraft({}, sessionId, machineId).draft).toBe("unsent text");
 
   const attempt: ComposerAttempt = {
+    source: "composer",
     id: crypto.randomUUID(),
     draft: { message: "unsent text", attachments: [] },
     operation: { kind: "send", sessionId, text: "unsent text" },
   };
-  current.attempt.current = attempt;
-  current.sending.current = true;
-  current.setBusy(true);
+  current.beginSend(attempt);
   const recovered = renderDraft({}, sessionId, machineId);
 
   expect(recovered).toMatchObject({ draft: "unsent text", busy: false, uncertain: true });
-  expect(recovered.attempt.current).toEqual(attempt);
-  expect(recovered.sending.current).toBe(false);
+  expect(recovered.attempt).toEqual(attempt);
+  expect(recovered.isSending()).toBe(false);
   expect(renderDraft({}, crypto.randomUUID(), machineId).draft).toBe("");
+});
+
+it("recognizes a locked draft from before the composer cleared on send", () => {
+  mockStorage();
+  const sessionId = crypto.randomUUID();
+  const draft = { message: "Pending", attachments: [] };
+  writeDraft(localStorage, draftStorageKey("machine", sessionId), {
+    version: 1,
+    updatedAt: Date.now(),
+    draft: { ...draft, queue: [] },
+    attempt: {
+      id: crypto.randomUUID(),
+      draft,
+      operation: { kind: "send", sessionId, text: draft.message },
+    },
+  });
+  const scope = {};
+  const read = () => renderDraft(scope, sessionId, "machine");
+  expect(read()).toMatchObject({ draft: draft.message, showAttempt: true, uncertain: true });
+  read().finishSend("rejected");
+  expect(read()).toMatchObject({ draft: draft.message, recovered: [], uncertain: false });
+});
+
+it("keeps a new draft even when it repeats the pending prompt across a reload and retry", () => {
+  mockStorage();
+  const sessionId = crypto.randomUUID();
+  const connection = {};
+  const read = () => renderDraft(connection, sessionId, "machine");
+  const message = "Same message";
+  const attempt: ComposerAttempt = {
+    source: "composer",
+    id: crypto.randomUUID(),
+    draft: { message, attachments: [] },
+    operation: { kind: "send", sessionId, text: message },
+  };
+  read().setDraft(message);
+  const before = read();
+  before.beginSend(attempt);
+  expect(before.isSending()).toBe(true);
+  expect(read()).toMatchObject({ draft: "", busy: true });
+  read().setDraft(message);
+  const reloaded = {};
+  const restored = () => renderDraft(reloaded, sessionId, "machine");
+  expect(restored()).toMatchObject({
+    draft: message,
+    uncertain: true,
+    showAttempt: false,
+    attempt,
+  });
+  restored().beginSend(attempt);
+  expect(restored().draft).toBe(message);
+  restored().finishSend("accepted");
+  expect(restored()).toMatchObject({
+    draft: message,
+    busy: false,
+    uncertain: false,
+    attempt: null,
+  });
+});
+
+it("keeps a rejected message with its own files apart from a newer edit", () => {
+  const scope = {};
+  const sessionId = crypto.randomUUID();
+  const read = () => renderDraft(scope, sessionId);
+  const file = { name: "notes.txt", mime: "text/plain", data: btoa("hello") };
+  const draft = { message: "First", attachments: [file] };
+  read().beginSend({
+    id: crypto.randomUUID(),
+    source: "composer",
+    draft,
+    operation: { kind: "send", sessionId, text: draft.message, attachments: [file] },
+  });
+  read().setDraft("Second");
+  read().finishSend("rejected");
+  expect(read()).toMatchObject({ draft: "Second", attachments: [], recovered: [draft], queue: [] });
+  read().restoreDraft(0);
+  expect(read()).toMatchObject({
+    draft: "First",
+    attachments: [file],
+    recovered: [{ message: "Second", attachments: [] }],
+  });
+  read().setDraft("");
+  read().setAttachments([]);
+  read().restoreDraft(0);
+  expect(read()).toMatchObject({ draft: "Second", recovered: [] });
+});
+
+it("draining a local queue never takes the draft from the field", () => {
+  const scope = {};
+  const sessionId = crypto.randomUUID();
+  const read = () => renderDraft(scope, sessionId);
+  const draft = { message: "Queued", attachments: [] };
+  read().setQueue([draft]);
+  read().setDraft("Still editing");
+  read().beginSend({
+    id: crypto.randomUUID(),
+    source: 0,
+    draft,
+    operation: { kind: "send", sessionId, text: draft.message },
+  });
+  expect(read().draft).toBe("Still editing");
+  read().finishSend("accepted");
+  expect(read()).toMatchObject({ draft: "Still editing", queue: [] });
 });

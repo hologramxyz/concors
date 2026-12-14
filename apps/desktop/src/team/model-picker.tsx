@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
 import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,6 +55,7 @@ export function ModelPicker({
   onSelect: (id: string) => void | Promise<void>;
 }) {
   const { home } = useTeam();
+  const mobile = useContext(CompactLayoutContext);
   const [open, setOpen] = useState(false);
   const info = home.data;
   if (!info?.models.length) return null;
@@ -90,7 +92,15 @@ export function ModelPicker({
           <ChevronDown className="size-3.5 shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
-      <DialogContent size="wide" className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0">
+      <DialogContent
+        size="wide"
+        data-team-model-picker=""
+        className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0"
+        onOpenAutoFocus={(event) => {
+          // Leave the list visible until the person explicitly taps search.
+          if (mobile) event.preventDefault();
+        }}
+      >
         <ModelChoices
           home={info}
           current={model}
@@ -147,7 +157,7 @@ function ModelChoices({
   ];
   return (
     <>
-      <div className="space-y-3 border-b px-5 py-4">
+      <div data-model-search="" className="space-y-3 border-b px-5 py-4">
         <DialogTitle>Choose a model</DialogTitle>
         {!home.models.includes(current) && (
           <p role="status" className="text-ui text-muted-foreground">
@@ -176,10 +186,11 @@ function ModelChoices({
           />
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+      <div data-model-body="" className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <div
           role="group"
           aria-label="Providers"
+          data-model-providers=""
           className="chat-scroll grid max-h-[45%] shrink-0 grid-cols-2 gap-1 overflow-x-hidden overflow-y-auto border-b bg-muted/25 p-2 sm:flex sm:max-h-none sm:w-48 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
         >
           {filters.map(({ name, icon, count }) => (
@@ -187,7 +198,11 @@ function ModelChoices({
               key={name}
               type="button"
               aria-pressed={provider === name}
-              onClick={() => setProvider(name)}
+              onClick={(event) => {
+                setProvider(name);
+                if (event.currentTarget.closest("[data-mobile-drawer]"))
+                  event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
               className="flex min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-ui hover:bg-muted aria-pressed:bg-foreground/10 aria-pressed:font-medium max-sm:first:col-span-2"
             >
               {icon}
@@ -207,6 +222,7 @@ function ModelChoices({
           </div>
           <div
             ref={list}
+            data-model-list=""
             key={JSON.stringify([query, provider])}
             className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
             onKeyDown={(event) => {

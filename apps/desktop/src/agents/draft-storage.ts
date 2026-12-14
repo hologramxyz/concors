@@ -30,9 +30,15 @@ const saved = z.object({
   updatedAt: z.number(),
   draft: input.extend({
     queue: z.array(input).max(20),
+    recovered: z.array(input).optional(),
   }),
   attempt: z
-    .object({ id: z.string().uuid(), draft: input, operation: AgentOperationSchema })
+    .object({
+      id: z.string().uuid(),
+      draft: input,
+      operation: AgentOperationSchema,
+      source: z.union([z.literal("composer"), z.number().int().nonnegative()]).optional(),
+    })
     .nullable(),
 });
 export type SavedDraft = z.infer<typeof saved>;
@@ -71,6 +77,7 @@ export function writeDraft(storage: DraftStorage, key: string, value: SavedDraft
       !value.draft.message &&
       !value.draft.attachments.length &&
       !value.draft.queue.length &&
+      !value.draft.recovered?.length &&
       !value.attempt
     )
       storage.removeItem(key);

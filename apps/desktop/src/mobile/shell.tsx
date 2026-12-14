@@ -35,6 +35,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TerminalProfilesContext } from "@/terminal/profiles-context";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
+import { ManageTerminalsDialog } from "@/terminal/session-list";
 import { useBackgroundTerminals } from "@/terminal/use-background-terminals";
 import { DEFAULT_TERMINAL_PROFILES } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
@@ -609,9 +610,9 @@ function MobileWorkspaceContent({
         setPage({ kind: "teams" });
         setSidebarOpen(false);
       }}
-      onOpenSettings={() => {
+      onOpenSettings={(page) => {
         setSidebarOpen(false);
-        openSettings("team");
+        openSettings(page);
       }}
     >
       <TeamActionRunner machine={host.machineId ?? ""} workspace={workspace} />
@@ -777,6 +778,11 @@ function MobileWorkspaceContent({
                               }}
                               execute={execute}
                               onCommand={command}
+                            />
+                            <ManageTerminalsDialog
+                              open={background.managing}
+                              onOpenChange={background.setManaging}
+                              workspace={workspace}
                             />
                           </BackgroundTerminalsContext>
                           {!workspace?.projects.length && (

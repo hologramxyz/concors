@@ -422,6 +422,40 @@ body {
 .mobile-sidebar-content button {
   min-height: 44px;
 }
+/* The header must contain its controls so their hit areas never overlap the first row. */
+.mobile-sidebar-content [data-sidebar-section-header] {
+  min-height: 44px;
+}
+.mobile-sidebar-content [data-sidebar-section-header] > button {
+  min-width: 44px;
+}
+.mobile-sidebar-content [data-sidebar-section-header] > button svg {
+  width: 18px;
+  height: 18px;
+}
+[data-team-conversation] > div > header,
+[data-team-thread-panel] > header {
+  min-height: 48px;
+}
+[data-team-conversation] > div > header button > svg,
+[data-team-composer] button:has(> svg:only-child) > svg {
+  width: 18px;
+  height: 18px;
+}
+[data-team-composer] button {
+  min-height: 44px;
+  min-width: 44px;
+}
+[data-team-composer] textarea {
+  font-size: 16px;
+  max-height: min(25dvh, 160px);
+}
+/* Formatting is opt-in on the phone. Keep the keyboard and transcript visible. */
+[data-team-composer] [role="toolbar"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
 .mobile-sidebar-content h2 {
   font-size: 13px;
 }
@@ -455,9 +489,7 @@ body {
 }
 /* Desktop's 6px status dots, and the workspace icon's, are hard to make out on a phone. The Tabs
    sheet draws its rows' dots as the sidebar does. */
-:is(.mobile-sidebar-content, .mobile-workspace-list)
-  :is([data-row-state], [data-show-more-dot])
-  > span.rounded-full {
+:is(.mobile-sidebar-content, .mobile-workspace-list) [data-row-state] > span.rounded-full {
   width: 8px;
   height: 8px;
 }
@@ -1255,6 +1287,68 @@ body {
     right: 0 !important;
     width: min(100%, 600px) !important;
     margin-inline: auto;
+  }
+}
+/* One horizontal row of providers leaves the model list as the only vertical
+   scroll area, even after the keyboard reduces the available height. */
+[data-mobile-drawer][data-team-model-picker] {
+  height: min(94dvh, 800px);
+  gap: 0;
+  padding-inline: max(12px, var(--mobile-safe-left)) max(12px, var(--mobile-safe-right)) !important;
+}
+[data-team-model-picker] [data-model-search] {
+  padding: 2px 4px 10px;
+  flex-shrink: 0;
+}
+[data-team-model-picker] [data-model-search] input {
+  min-height: 44px;
+  padding-left: 36px;
+  font-size: 16px;
+}
+[data-team-model-picker] [data-model-body] {
+  flex-direction: column;
+}
+[data-team-model-picker] [data-model-providers] {
+  display: flex;
+  width: 100%;
+  flex-direction: row;
+  max-height: none;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding: 6px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+[data-team-model-picker] [data-model-providers] button {
+  min-width: max-content;
+  border-radius: var(--mobile-round-radius);
+  padding: 0 12px;
+}
+[data-team-model-picker] button {
+  min-height: 44px;
+}
+[data-team-model-picker] [data-model-list] {
+  padding-inline: 0;
+}
+[data-team-model-picker] [data-slot="dialog-description"] {
+  padding: 8px 4px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media (max-height: 480px) {
+  [data-mobile-drawer][data-team-model-picker] {
+    padding-block: 24px max(6px, var(--mobile-safe-bottom)) !important;
+  }
+  [data-team-model-picker] [data-model-search] {
+    padding: 0 56px 4px 0;
+  }
+  [data-team-model-picker] [data-slot="dialog-title"] {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  [data-team-model-picker] [data-model-providers] {
+    padding: 2px 0;
   }
 }
 [data-mobile-drawer][data-state="open"] {

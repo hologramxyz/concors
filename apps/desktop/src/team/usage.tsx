@@ -4,14 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { ModelLogo } from "./model-logo";
 import { useTeam } from "./state";
-
-// Keep sub-cent charges visible and never round an insufficient balance up to the minimum.
-const dollars = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 6,
-});
-const money = (micros: number) => dollars.format(micros / 1_000_000);
+import { money } from "./credits";
 
 export function UsageSettings() {
   const { home } = useTeam();

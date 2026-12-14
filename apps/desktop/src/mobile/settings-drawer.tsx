@@ -274,6 +274,31 @@ export function SettingsDrawer({
                   </Button>
                 </SettingsCard>
               </Section>
+              {host.teamSharing !== undefined && (
+                <Section
+                  title="Team bot sharing"
+                  description="Team bots use OpenRouter and the selected AI providers. This permission applies to this session, including when no machine is connected."
+                >
+                  <p className="py-3 text-sm text-muted-foreground">
+                    {host.teamSharing ? "Sharing is allowed." : "Sharing is off."} Pause or delete
+                    saved schedules and webhooks in Bot settings to stop them running on the server.
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() =>
+                        hostAction({
+                          kind: "team-sharing",
+                          action: host.teamSharing ? "withdraw" : "review",
+                        }),
+                      )
+                    }
+                  >
+                    {host.teamSharing ? "Withdraw team bot permission" : "Review team bot sharing"}
+                  </Button>
+                </Section>
+              )}
               {host.aiSharing !== undefined && (
                 <Section
                   title="AI data sharing"
