@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
+import { NAV_ROW } from "@/components/ui/nav-row";
 import { useWindowChrome } from "@/window/context";
 import { SidebarNotice } from "@/notifications/provider";
 
@@ -63,7 +64,8 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
                         aria-current={active ? "page" : undefined}
                         onClick={() => onNavigate(item.page)}
                         className={cn(
-                          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left",
+                          NAV_ROW,
+                          "w-full text-left",
                           active
                             ? "ds-row-selected font-medium"
                             : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",

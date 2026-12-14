@@ -3,6 +3,7 @@ import { useContext } from "react";
 import { WEBHOOK_TRIGGERS_CAPABILITY } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cn } from "cn";
+import { NAV_ROW } from "@/components/ui/nav-row";
 
 export function WebhooksNav({
   selected,
@@ -29,7 +30,8 @@ export function WebhooksNav({
       onPointerDown={onIntent}
       onFocus={onIntent}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui",
+        NAV_ROW,
+        "w-full",
         selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-accent/70",
       )}
     >

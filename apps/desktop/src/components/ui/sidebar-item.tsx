@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
+import { NAV_ROW } from "./nav-row";
 
 /**
  * A sidebar row: an icon, a label and an optional trailing count or mark. Selected, it is the one
@@ -32,7 +33,8 @@ function SidebarItem({
       data-selected={selected || undefined}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-[length:var(--text-ui)] text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch) [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        NAV_ROW,
+        "w-full text-left text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch)",
         selected ? "ds-row-selected" : "hover:bg-fill-hover",
         className,
       )}

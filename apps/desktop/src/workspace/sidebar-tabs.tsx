@@ -180,7 +180,7 @@ export function SidebarTabRow({
       data-sidebar-tab-id={row.kind === "tab" ? row.tabId : undefined}
       data-background-terminal={row.kind === "terminal" ? row.terminal.id : undefined}
       onClick={onOpen}
-      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) pl-ds-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <RowDot state={rowState(row)} status={status} />
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
@@ -224,7 +224,7 @@ export function SidebarTabRow({
       }}
       onDragEnd={onMoveDragEnd}
       className={cn(
-        "group/row flex items-center rounded-md",
+        "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
@@ -232,7 +232,7 @@ export function SidebarTabRow({
       )}
     >
       {renaming !== null ? (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2">
+        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           <span aria-hidden="true" className="w-[20px] shrink-0" />
           <input
             ref={renameInput}
@@ -415,7 +415,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
   if (!chats.length) return null;
   return (
     <li>
-      <p className="flex h-8 items-center px-2 text-ui text-muted-foreground">
+      <p className="flex h-(--ds-sidebar-row-height) items-center px-ds-2 text-ui text-muted-foreground">
         Unavailable workspace
       </p>
       <ul className="space-y-0.5">
@@ -423,7 +423,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
           <li
             key={chat.id}
             data-agent-id={chat.id}
-            className="flex h-8 items-center gap-2 px-2 text-ui text-muted-foreground"
+            className="flex h-(--ds-sidebar-row-height) items-center gap-ds-2 px-ds-2 text-ui text-muted-foreground"
           >
             <span aria-hidden="true" className="w-[20px] shrink-0" />
             <span className="min-w-0 flex-1 truncate">

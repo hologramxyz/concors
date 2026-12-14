@@ -1,5 +1,6 @@
 import { Clock } from "lucide-react";
 import { cn } from "cn";
+import { NAV_ROW } from "@/components/ui/nav-row";
 export function SchedulesNav({
   selected,
   compact = false,
@@ -21,7 +22,8 @@ export function SchedulesNav({
       aria-label="Schedules"
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui",
+        NAV_ROW,
+        "w-full",
         selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-accent/70",
         compact && "sidebar-rail-control justify-center px-0",
       )}

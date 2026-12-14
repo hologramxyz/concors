@@ -151,7 +151,9 @@ export function WorkspaceSidebarItem({
       aria-expanded={toggles ? !!expanded : undefined}
       className={cn(
         "flex min-w-0 flex-1 items-center rounded-md text-ui disabled:opacity-50",
-        compact ? "sidebar-rail-control font-semibold" : "h-8 gap-2 px-2",
+        compact
+          ? "sidebar-rail-control font-semibold"
+          : "h-(--ds-sidebar-row-height) gap-ds-2 px-ds-2",
       )}
     >
       {image}
@@ -211,7 +213,7 @@ export function WorkspaceSidebarItem({
         // An open menu is matched by `aria-expanded`, as the tooltip around its trigger keeps
         // `data-state` closed, and by its popup, as the fold chevron is `aria-expanded` too.
         // `data-state` still marks the pull request count's open hover card.
-        "group relative flex items-center rounded-md",
+        "group relative flex items-center rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected has-[:focus-visible:not([data-pointer-focus])]:ring-1 has-[:focus-visible:not([data-pointer-focus])]:ring-focus"
           : "hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent/70 has-[[data-state=open]]:bg-sidebar-accent/70",
@@ -227,7 +229,7 @@ export function WorkspaceSidebarItem({
             aria-expanded={!!expanded}
             data-workspace-toggle={project.id}
             onClick={onToggleExpanded}
-            className="absolute inset-y-0 left-0 z-10 flex w-[calc(0.5rem+22px)] items-center rounded-md pl-2 text-muted-foreground opacity-0 group-hover:opacity-100 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-100 hover:text-sidebar-foreground"
+            className="absolute inset-y-0 left-0 z-10 flex w-[30px] items-center rounded-(--ds-sidebar-row-radius) pl-ds-2 text-muted-foreground opacity-0 group-hover:opacity-100 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-100 hover:text-sidebar-foreground"
           >
             {/* In pixels, as `ProjectImage` is: the folder glyph it replaces is 16 of its 20. */}
             <span className="flex size-[20px] items-center justify-center">
@@ -242,7 +244,7 @@ export function WorkspaceSidebarItem({
         </SidebarTooltip>
       )}
       {renaming !== null ? (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2">
+        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           {image}
           <input
             ref={renameInput}
