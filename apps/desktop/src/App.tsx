@@ -113,8 +113,7 @@ const noPendingChunk = () => true;
 function initialView(): View {
   if (window.location.pathname === "/settings/billing") return "settings";
   const view = new URLSearchParams(window.location.search).get("view");
-  // The team's board is the front page; the team's agents replaced Supervisor, and an old link to
-  // it lands here too.
+  // Pilot users land on personal tasks. Old Supervisor links go to the usual front page.
   return view === "workspaces" ? "projects" : "teams";
 }
 
@@ -685,6 +684,21 @@ function AppContent() {
     setView("projects");
     command({ kind: "selection.set", projectId, tabId });
   };
+  const newChat = async (projectId: string) => {
+    const project = workspace?.projects.find((p) => p.id === projectId);
+    if (!project) return;
+    const tabId = crypto.randomUUID();
+    await execute({
+      kind: "tab.create",
+      projectId,
+      expectedVersion: project.version,
+      tabId,
+      paneId: crypto.randomUUID(),
+      name: nextWorkspaceTabName(project.tabs),
+      profile: "chat",
+    });
+    selectTab(projectId, tabId);
+  };
   const selectMachine = (host: Host, destination: View = "projects") => {
     if (beforeLeaveFiles.current?.() === false) return;
     saveHost(hostScope, host);
@@ -941,6 +955,18 @@ function AppContent() {
                                 }
                                 machine={selectedMachineId}
                                 workspace={workspace}
+                                canEdit={canEdit && !newWorkspace.busy}
+                                onStartChat={() => {
+                                  const project = activeProject ?? workspace?.projects[0];
+                                  if (!project) return startWorkspace();
+                                  void newChat(project.id).catch((cause: unknown) =>
+                                    setError(
+                                      cause instanceof Error
+                                        ? cause.message
+                                        : "Could not start chat",
+                                    ),
+                                  );
+                                }}
                                 sidebarToggle={titleBarToggle}
                               />
                             ) : mainView === "schedules" ? (
@@ -1102,21 +1128,7 @@ function AppContent() {
                         onNewWorkspace={startWorkspace}
                         newWorkspaceBusy={newWorkspace.busy}
                         onSelectProject={selectProject}
-                        onNewChat={async (projectId) => {
-                          const project = workspace?.projects.find((p) => p.id === projectId);
-                          if (!project) return;
-                          const tabId = crypto.randomUUID();
-                          await execute({
-                            kind: "tab.create",
-                            projectId,
-                            expectedVersion: project.version,
-                            tabId,
-                            paneId: crypto.randomUUID(),
-                            name: nextWorkspaceTabName(project.tabs),
-                            profile: "chat",
-                          });
-                          selectTab(projectId, tabId);
-                        }}
+                        onNewChat={newChat}
                         onShowChat={(projectId, tabId) => {
                           if (projectId && tabId) selectTab(projectId, tabId);
                         }}

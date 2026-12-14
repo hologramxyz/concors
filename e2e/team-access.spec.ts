@@ -12,7 +12,10 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
     page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
   ).toBeEnabled();
   await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tasks", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Team board" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await expect(page.getByText("Previews running on this machine.", { exact: true })).toBeVisible();

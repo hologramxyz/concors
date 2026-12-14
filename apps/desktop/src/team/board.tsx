@@ -404,9 +404,18 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
       <div className="flex min-w-0 flex-1 flex-col">
         <TeamHeader
           icon={<SquareKanban className="size-4 text-muted-foreground" />}
-          title={archived ? "Archived tasks" : "Tasks"}
+          title={archived ? "Archived tasks" : "Team board"}
           detail={filtered.length.toString()}
         >
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => go("personal")}
+            aria-label="Personal tasks"
+          >
+            <UserRound />
+            {!compact && "Personal"}
+          </Button>
           <div role="group" aria-label="Task view" className="mr-2 flex rounded-md bg-muted p-0.5">
             {[false, true].map((l) => (
               <Button

@@ -362,6 +362,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     expect((await sent).postDataJSON()).toMatchObject({ binding: null });
     await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
+    await button(other, "Team board").click();
     await expect(other.getByRole("region", { name: "In review" })).toContainText(
       "Release checklist",
     );
@@ -400,6 +401,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.screenshot({ path: testInfo.outputPath("task-detail.png") });
     await button(other, "Close task").click();
     await button(page, "Tasks").click();
+    await button(page, "Team board").click();
     await expect(page.getByText("Verify first login", { exact: true })).toBeVisible({
       timeout: 15000,
     });

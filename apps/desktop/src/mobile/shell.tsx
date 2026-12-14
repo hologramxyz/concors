@@ -174,7 +174,7 @@ function MobileWorkspaceContent({
     host.direct ||
     !host.me?.user.teamPilot
       ? null
-      : // Signed in, the team's board is the front page; the team's agents replaced Supervisor.
+      : // Pilot users start on their own agent tasks.
         { kind: "teams" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -950,7 +950,14 @@ function MobileWorkspaceContent({
                             >
                               {page?.kind === "teams" ? (
                                 <div className="h-full overflow-y-auto">
-                                  <TeamPage machine={host.machineId ?? ""} workspace={workspace} />
+                                  <TeamPage
+                                    machine={host.machineId ?? ""}
+                                    workspace={workspace}
+                                    canEdit={canEdit}
+                                    onStartChat={() =>
+                                      project ? createTab("chat") : setAddingProject("open")
+                                    }
+                                  />
                                 </div>
                               ) : page?.kind === "schedules" ? (
                                 <div className="h-full overflow-y-auto">

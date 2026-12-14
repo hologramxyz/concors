@@ -12,7 +12,7 @@ import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
-export type TeamSection = "tasks" | "artifacts" | "room" | "channel" | "bot";
+export type TeamSection = "personal" | "tasks" | "artifacts" | "room" | "channel" | "bot";
 interface Place {
   section: TeamSection;
   room?: string;
@@ -104,7 +104,7 @@ export function useTeamState({
     : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
-  const [place, setPlace] = useState<Place>({ section: "tasks" });
+  const [place, setPlace] = useState<Place>({ section: "personal" });
   // What this person has read, kept per person; another sign-in brings its own.
   const [read, setRead] = useState(() => ({ user, seen: readSeen(user) }));
   if (read.user !== user) setRead({ user, seen: readSeen(user) });
@@ -240,6 +240,7 @@ export function shortModelName(model: string) {
 /** The name of where Teams is, for a header that has room for one line. */
 export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
   if (place.section === "artifacts") return "Artifacts";
+  if (place.section === "tasks") return "Team board";
   if (place.section === "room" && place.room && view) {
     const room = view.rooms.find((r) => r.id === place.room);
     if (room) return (room.kind === "channel" ? "#" : "") + roomName(room, view, user);

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
 import { Box, Check, Copy, ExternalLink, FileText, Users } from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
@@ -14,32 +14,25 @@ import { TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { TasksPage } from "./board";
 
-/** The team's part of the app: its board, artifacts and conversations. */
 export function TeamPage({
-  machine,
-  workspace,
   sidebarToggle,
-}: {
-  machine: string;
-  workspace: WorkspaceSnapshot | null;
-  sidebarToggle?: ReactNode;
-}) {
+  ...props
+}: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
+  const { place } = useTeam();
   return (
     <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
       <div data-team-page className="h-full">
-        <TeamPageBody machine={machine} workspace={workspace} />
+        {place.section === "personal" ? (
+          <PersonalTasks key={props.machine} {...props} />
+        ) : (
+          <TeamPageBody {...props} />
+        )}
       </div>
     </TeamHeaderLeadingContext.Provider>
   );
 }
 
-function TeamPageBody({
-  machine,
-  workspace,
-}: {
-  machine: string;
-  workspace: WorkspaceSnapshot | null;
-}) {
+function TeamPageBody({ machine, workspace }: PersonalWorkspace & { machine: string }) {
   const { user, home, team, data, place, go, openSettings } = useTeam();
   // Without an account there is no team, but this machine's previews still have a place.
   if (!user || (place.section === "artifacts" && !team))

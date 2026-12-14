@@ -72,25 +72,22 @@ function Row({
   );
 }
 
-/**
- * Tasks or Artifacts, at the top of the sidebar beside Pull requests. Tasks needs an account;
- * Artifacts also lists what this machine is serving, so it is there without one.
- */
+/** Personal work remains available when Teams is disabled or still loading. */
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
   const { user, data, go, place } = useTeam();
   const previews = useRunningPreviewCount();
   const view = user ? data.data : undefined;
-  const current = active && place.section === section;
+  const current =
+    active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
-    return user ? (
+    return (
       <Row
         label="Tasks"
         icon={<SquareKanban className="size-4" />}
         current={current}
-        count={view?.tasks.filter((t) => !t.archivedAt && t.stage !== "done").length ?? 0}
-        onClick={() => go("tasks")}
+        onClick={() => go("personal")}
       />
-    ) : null;
+    );
   return (
     <Row
       label="Artifacts"
