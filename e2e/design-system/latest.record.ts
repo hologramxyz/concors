@@ -7,15 +7,16 @@ import type { Page } from "@playwright/test";
 import { expect, signedIn, test } from "../signed-in.ts";
 import { chooseProvider } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
+import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
 
 /**
  * The design system on main's team screens: the signed-in sidebar, the Tasks board and list, a
  * channel with a bot's message and its cards, a direct message with a bot, Artifacts, Pull requests
  * and Settings → Team, light and dark, in screens/design-system-latest/; with a selected row next to
- * a hovered one (in dark also the two closest quieter options, A and B), a field's outline, a
- * schedule run that needs input, the Settings sidebar, a workspace with several chats and an open
- * menu. The team is made up and
+ * a hovered one, a field's outline, a schedule run that needs input, the Settings sidebar, a
+ * workspace with several chats, an open menu, the search fields (Tasks, the command palette, the
+ * model picker) and a Settings page with several blocks. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
  * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
@@ -394,21 +395,14 @@ test("design system latest capture: team screens", async ({ page }) => {
         await artifactsRow.boundingBox(),
       ];
       await takeArea(page, `10-selected-vs-hover-${theme}`, pair);
-      if (theme === "dark")
-        // The quieter selection is not decided: the next grey down (#2c2c2c) with hover one step
-        // fainter (4%) misses the 1.25:1 step (1.23:1); with hover at 3% it meets it (1.26:1).
-        for (const [option, hover] of [
-          ["a", "4%"],
-          ["b", "3%"],
-        ] as const) {
-          const style = await page.addStyleTag({
-            content: `html.dark { --ds-sidebar-row-selected: var(--ds-color-dark-700); --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) ${hover}, transparent); }`,
-          });
-          await page.waitForTimeout(300);
-          await takeArea(page, `10-selected-vs-hover-dark-option-${option}`, pair);
-          await style.evaluate((tag) => tag.remove());
-        }
       await take(page, `02-tasks-board-${theme}`);
+      const taskSearch = page.getByRole("textbox", { name: "Search tasks" });
+      await takeArea(
+        page,
+        `16-search-fields-tasks-${theme}`,
+        [await taskSearch.locator("xpath=..").boundingBox()],
+        24,
+      );
       await page.getByRole("button", { name: "List", exact: true }).click();
       await take(page, `03-tasks-list-${theme}`);
       await page.getByRole("button", { name: "Board", exact: true }).click();
@@ -566,6 +560,16 @@ test("design system latest capture: Settings sidebar, workspace rows and a menu"
       await page.keyboard.press("Escape");
       await expect(menu).toBeHidden();
     }
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await sidebar.getByRole("button", { name: "Search", exact: true }).click();
+      const palette = page.getByRole("dialog", { name: "Search", exact: true });
+      await expect(palette).toBeVisible();
+      await page.waitForTimeout(400);
+      await takeArea(page, `16-search-fields-palette-${theme}`, [await palette.boundingBox()], 24);
+      await page.keyboard.press("Escape");
+      await expect(palette).toBeHidden();
+    }
     await page.getByRole("button", { name: /^Account: / }).click();
     await page.getByRole("menuitem", { name: /^Settings/ }).click();
     const settings = page.getByRole("navigation", { name: "Settings" });
@@ -585,7 +589,34 @@ test("design system latest capture: Settings sidebar, workspace rows and a menu"
         clip: { x: 0, y: 0, width: 216, height: 900 },
       });
     }
+    await openSettingsPage(page, "Appearance");
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: join(shots, `17-settings-general-${theme}.png`) });
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: model picker search", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "picker");
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const button = await openBot(page);
+  await button("Bot model").click();
+  const picker = page.getByRole("dialog", { name: "Choose a model" });
+  await expect(picker).toBeVisible();
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.waitForTimeout(600);
+    await takeArea(
+      page,
+      `16-search-fields-model-picker-${theme}`,
+      [await picker.boundingBox()],
+      24,
+    );
   }
 });
