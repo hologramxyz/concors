@@ -588,6 +588,28 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       other.getByRole("region", { name: "Recent activity" }).getByRole("listitem"),
     ).toHaveCount(3);
     await other.screenshot({ path: testInfo.outputPath("usage.png") });
+
+    // A board request reaches the same private bot and uses the sender's machine. The
+    // fixture bot starts a real agent via the action runner, as it did from the channel.
+    await button(other, "Back to app").click();
+    await button(other, "Tasks").click();
+    await button(other, "Task board: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
+    await other.getByText("Publish release notes", { exact: true }).click();
+    await button(other, "Ask a bot").click();
+    await other.getByLabel("Bot request").fill("@chief Start a QA session for this task");
+    const request = other.waitForRequest(
+      (req) => req.method() === "POST" && req.url().includes("/rooms/"),
+    );
+    await button(other, "Send to @chief").click();
+    expect((await request).postDataJSON()).toMatchObject({
+      text: expect.stringContaining("board task ID"),
+      binding: { daemonId: expect.any(String) },
+    });
+    await button(other, "Open bot chat").click();
+    await expect(other.getByRole("log")).toContainText("Start a QA session for this task");
+    await expect(action).toContainText("Done", { timeout: 20000 });
+    await expect(page.getByRole("log")).not.toContainText("Start a QA session for this task");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });

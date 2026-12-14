@@ -45,6 +45,7 @@ import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
 import {
   authorOf,
+  TeamBindingContext,
   useTeamDraft,
   readChannelNotif,
   roomName,
@@ -140,6 +141,7 @@ export function TeamConversation({
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
+  const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
     [pending, setPending] = useState<Sending | null>(null),
     [threadPending, setThreadPending] = useState<Sending | null>(null),
@@ -422,14 +424,7 @@ export function TeamConversation({
       void home.refresh();
       return;
     }
-    const binding =
-      botCount &&
-      machine &&
-      workspace &&
-      conn?.state.status === "ready" &&
-      conn.workspace?.machineId === workspace.machineId
-        ? { machine, daemonId: workspace.machineId }
-        : null;
+    const binding = botCount ? target : null;
     const ref = threadId ? threadRetry : retry;
     const key = JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };

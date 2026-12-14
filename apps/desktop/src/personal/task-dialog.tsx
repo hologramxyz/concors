@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { AskTaskBot } from "@/team/ask-task-bot";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,11 @@ export function TaskDialog({
         <DialogHeader className="gap-1 border-b py-3 pr-14 pl-5">
           <div className="flex min-w-0 items-center gap-2">
             <DialogTitle className="min-w-0 flex-1 truncate">{task.title}</DialogTitle>
+            <AskTaskBot
+              key={task.agent.id}
+              target={{ kind: "chat", projectId: task.agent.projectId, sessionId: task.agent.id }}
+              title={task.title}
+            />
             {open && (
               <Button
                 variant="ghost"

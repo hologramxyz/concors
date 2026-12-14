@@ -16,6 +16,14 @@ With a pilot account, use **+** beside **Bots** to create a personal bot. If you
 
 Joining a team keeps personal bots, conversations and notes private. Use **Team bot** or **Team channel** when creating a bot or channel for collaboration. Earlier server versions only support managed bots inside teams.
 
+## Ask a bot from a task
+
+Open a personal chat card or an active board task and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Start a Codex session in Website to fix this task`. Select **Send to @editor**, then **Open bot chat** to follow the work. You can keep the task open while the bot works. The request uses your bot credits.
+
+A personal card can reach your personal bots and bots you can message on the selected team. If two bots share a name, choose the one you want. A board task offers only that board’s bots. Ordinary replies, comments and assignments never start a bot.
+
+The request goes to your private bot conversation with a reference to the task or chat. The bot can look up the details and work on your connected machine. A team bot’s changes to the team board are visible to the team. Keep Concors connected for coding work.
+
 ## Teams pilot
 
 Teams is available only to designated pilot admins. Sign in to Concors with the approved GitHub account. Connecting a repository or receiving an invitation cannot enable the pilot. The server setup guide in `concors-server/docs/managed-team-pilot.md` covers the GitHub sign-in list and manual credit grants.
