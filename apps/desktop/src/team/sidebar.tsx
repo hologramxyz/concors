@@ -85,9 +85,9 @@ function Row({
 
 /** Personal work remains available when Teams is disabled or still loading. */
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
-  const { user, team, solo, soloData, data, go, place } = useTeam();
+  const { user, team, solo, soloData, data, go, goSolo, place } = useTeam();
   const previews = useRunningPreviewCount();
-  const view = user && team ? data.data : undefined;
+  const shared = user && team && active && place.section === "artifacts" && !place.solo;
   const current =
     active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
@@ -105,11 +105,11 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
       icon={<Box className="size-4" />}
       current={current}
       count={
-        previews +
-        (view?.artifacts.length ?? 0) +
-        (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
+        shared
+          ? data.data?.artifacts.length
+          : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
       }
-      onClick={() => go("artifacts")}
+      onClick={() => goSolo("artifacts")}
     />
   );
 }

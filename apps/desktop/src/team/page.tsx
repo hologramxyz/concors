@@ -126,26 +126,21 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { team, data, soloData, solo } = useTeam();
+  const { team, data, soloData, solo, place } = useTeam();
+  const shared = team && !place.solo;
   const mine = solo && soloData.data?.artifacts;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <TeamHeader
+        icon={<Box className="size-4 text-muted-foreground" />}
+        title="Artifacts"
+        selector={team && <WorkScope page="artifacts" />}
+      />
+      <div key={shared ? team.id : "personal"} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          {team && <h2 className="mb-2 text-ui font-semibold">Yours</h2>}
-          <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
-          <RunningPreviews />
-          {mine && mine.length > 0 && (
-            <>
-              <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
-              <ArtifactList artifacts={mine} open={open} />
-            </>
-          )}
-          {solo && soloData.error != null && <ArtifactError retry={soloData.refresh} personal />}
-          {team && (
+          {shared ? (
             <section aria-label="From the team">
-              <h2 className="mt-7 mb-2 text-ui font-semibold">From the team</h2>
+              <h2 className="mb-2 text-ui font-semibold">From the team</h2>
               {data.data ? (
                 <ArtifactList key={team.id} artifacts={data.data.artifacts} open={open} />
               ) : (
@@ -157,6 +152,22 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
               )}
               {data.error != null && <ArtifactError retry={data.refresh} />}
             </section>
+          ) : (
+            <>
+              <p className="mb-4 text-ui text-muted-foreground">
+                Previews running on this machine.
+              </p>
+              <RunningPreviews />
+              {mine && mine.length > 0 && (
+                <>
+                  <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
+                  <ArtifactList artifacts={mine} open={open} />
+                </>
+              )}
+              {solo && soloData.error != null && (
+                <ArtifactError retry={soloData.refresh} personal />
+              )}
+            </>
           )}
         </div>
       </div>
