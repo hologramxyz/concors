@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, Globe, Link, Pencil, Square, TriangleAlert } from "lucide-react";
+import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
 import { newRequestId } from "@concors/client-core";
 import {
   PREVIEW_NAME_MAX,
@@ -18,7 +18,7 @@ import { useProcesses } from "./use-processes";
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
  * give it a name, or stop it.
  */
-export function RunningPreviews() {
+export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void) | undefined }) {
   const { connection, snapshot, loading, refresh } = useProcesses();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
@@ -166,8 +166,21 @@ export function RunningPreviews() {
                     }}
                   >
                     {copied === preview.id ? <Check /> : <Link />}
-                    {copied === preview.id ? "Copied" : "Copy link"}
+                    <span className="max-sm:sr-only">
+                      {copied === preview.id ? "Copied" : "Copy link"}
+                    </span>
                   </Button>
+                  {onShare && projectOf(preview) && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      title="Share with team"
+                      aria-label={`Share ${preview.name} with team`}
+                      onClick={() => onShare(preview.name)}
+                    >
+                      <Share2 />
+                    </Button>
+                  )}
                   <Button
                     size="icon-sm"
                     variant="ghost"

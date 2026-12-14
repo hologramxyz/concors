@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Ellipsis, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, Pencil, Share2, Trash2 } from "lucide-react";
 import type { TeamView } from "@concors/api-client";
+import { apiCache } from "@/data/api-resource";
 import { api } from "@/auth/api";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -117,7 +118,81 @@ function ArtifactDialog({
   );
 }
 
-export function ArtifactActions({ artifact, personal }: { artifact: Artifact; personal: boolean }) {
+export type ShareSource = Pick<Artifact, "id" | "title" | "url"> | { title: string };
+
+export function ShareArtifactDialog({
+  source,
+  close,
+  onShared,
+}: {
+  source: ShareSource;
+  close: () => void;
+  onShared: (team: { id: string; name: string }) => void;
+}) {
+  const { home } = useTeam();
+  const teams = home.data?.teams ?? [];
+  const saved = "id" in source;
+  return (
+    <ArtifactDialog
+      title="Share with team"
+      description={
+        saved
+          ? `Everyone on the team can view, edit or delete a copy of “${source.title}”. Your personal version stays private and won’t sync with the copy.`
+          : `To share “${source.title}”, enter a deployed link your team can open. Sharing a link doesn’t grant access to this machine.`
+      }
+      action="Share"
+      close={close}
+      submit={async (form) => {
+        const destination = teams.find((t) => t.id === form.get("team"));
+        if (!destination) throw new Error("Choose a team.");
+        await api.teamCommand(destination.id, {
+          kind: "share_artifact",
+          source: saved ? { id: source.id } : { title: source.title, url: link(form) },
+        });
+        apiCache().invalidate("team:" + destination.id);
+        onShared(destination);
+      }}
+    >
+      <label className={field}>
+        Team
+        <select
+          name="team"
+          required
+          defaultValue={teams.length === 1 ? teams[0]?.id : ""}
+          className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-2"
+        >
+          <option disabled value="">
+            Choose a team
+          </option>
+          {teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {saved ? (
+        source.url && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            Sharing the link won’t change access to the linked page.
+          </p>
+        )
+      ) : (
+        <LinkField url="" />
+      )}
+    </ArtifactDialog>
+  );
+}
+
+export function ArtifactActions({
+  artifact,
+  personal,
+  onShare,
+}: {
+  artifact: Artifact;
+  personal: boolean;
+  onShare?: ((source: ShareSource) => void) | undefined;
+}) {
   const { team, solo, data, soloData } = useTeam();
   const space = personal ? solo : team;
   const [mode, setMode] = useState<"edit" | "delete" | null>(null);
@@ -133,6 +208,11 @@ export function ArtifactActions({ artifact, personal }: { artifact: Artifact; pe
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
+          {personal && onShare && (
+            <DropdownMenuItem onSelect={() => onShare(artifact)}>
+              <Share2 /> Share with team…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => setMode("edit")}>
             <Pencil /> Edit…
           </DropdownMenuItem>

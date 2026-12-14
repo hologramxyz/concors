@@ -15,7 +15,7 @@ import { TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
-import { ArtifactActions } from "./artifact-actions";
+import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
 import { WorkScope } from "./work-scope";
 
 export function TeamPage({
@@ -127,9 +127,9 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { team, data, soloData, solo, place } = useTeam();
+  const { team, data, place } = useTeam();
   const shared = team && !place.solo;
-  const mine = solo && soloData.data?.artifacts;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
@@ -154,25 +154,50 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
               {data.error != null && <ArtifactError retry={data.refresh} />}
             </section>
           ) : (
-            <>
-              <p className="mb-4 text-ui text-muted-foreground">
-                Previews running on this machine.
-              </p>
-              <RunningPreviews />
-              {mine && mine.length > 0 && (
-                <>
-                  <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
-                  <ArtifactList personal artifacts={mine} open={open} />
-                </>
-              )}
-              {solo && soloData.error != null && (
-                <ArtifactError retry={soloData.refresh} personal />
-              )}
-            </>
+            <PersonalArtifacts open={open} />
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function PersonalArtifacts({ open }: { open: string | undefined }) {
+  const { solo, soloData, team, switchTeam } = useTeam();
+  const mine = solo && soloData.data?.artifacts;
+  const [sharing, setSharing] = useState<ShareSource | null>(null);
+  const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
+  const share = (source: ShareSource) => {
+    setShared(null);
+    setSharing(source);
+  };
+  return (
+    <>
+      {shared && (
+        <div
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+        >
+          <Check className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
+          <Button size="sm" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+            View
+          </Button>
+        </div>
+      )}
+      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
+      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      {mine && mine.length > 0 && (
+        <>
+          <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
+          <ArtifactList personal artifacts={mine} open={open} onShare={team ? share : undefined} />
+        </>
+      )}
+      {solo && soloData.error != null && <ArtifactError retry={soloData.refresh} personal />}
+      {sharing && (
+        <ShareArtifactDialog source={sharing} close={() => setSharing(null)} onShared={setShared} />
+      )}
+    </>
   );
 }
 
@@ -189,10 +214,12 @@ function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => P
 
 function ArtifactList({
   personal = false,
+  onShare,
   artifacts,
   open,
 }: {
   personal?: boolean;
+  onShare?: ((source: ShareSource) => void) | undefined;
   artifacts: TeamView["artifacts"];
   open: string | undefined;
 }) {
@@ -247,7 +274,7 @@ function ArtifactList({
                   {reading === a.id ? "Close" : "Read"}
                 </Button>
               )}
-              <ArtifactActions artifact={a} personal={personal} />
+              <ArtifactActions artifact={a} personal={personal} onShare={onShare} />
             </div>
             {reading === a.id && a.body && (
               <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">

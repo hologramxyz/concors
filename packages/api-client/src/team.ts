@@ -268,6 +268,16 @@ const botRole = z
 const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({
+    kind: z.literal("share_artifact"),
+    source: z.union([
+      z.strictObject({ id: z.uuid() }),
+      z.strictObject({
+        title: z.string().trim().min(1).max(120),
+        url: z.url({ protocol: /^https$/ }).max(2048),
+      }),
+    ]),
+  }),
+  z.object({
     kind: z.literal("update_artifact"),
     id: z.uuid(),
     title: z.string().trim().min(1).max(120),
