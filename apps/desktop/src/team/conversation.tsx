@@ -71,7 +71,6 @@ function day(at: string) {
 
 // Draft edits and room polls should not parse the entire transcript again.
 const BotAnswer = memo(AgentMarkdown);
-const dmColumn = "mx-auto max-w-[800px]";
 // Your message to a bot: a bubble on the 16px radius, 14px text on the 4px grid.
 const promptClass =
   "ml-auto w-fit max-w-[86%] rounded-ds-lg bg-fill-control px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere";
@@ -909,7 +908,7 @@ export function TeamConversation({
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (
-          <div className="px-ds-3 py-ds-2 sm:px-ds-4" data-team-search="">
+          <div className="px-ds-gutter py-ds-2" data-team-search="">
             <div className="w-full">
               <div className="flex items-center gap-2">
                 <Search className="size-3.5 shrink-0 text-fg-secondary" />
@@ -1008,7 +1007,9 @@ export function TeamConversation({
           <div
             role="log"
             aria-label="Conversation"
-            className="min-h-0 flex-1 overflow-y-auto"
+            // One column for every conversation (a bot, a person or a channel): the reading width,
+            // centred inside the page gutters.
+            className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
             onScroll={(e) => {
               const log = e.currentTarget;
               nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
@@ -1028,7 +1029,7 @@ export function TeamConversation({
                 </Button>
               </div>
             )}
-            <div className={cn("w-full px-3 py-4 sm:px-6 sm:py-5", bot && dmColumn)}>
+            <div className="mx-auto w-full max-w-ds-reading py-ds-group">
               {bot && !thread.data && !thread.error && !sending && (
                 <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
                   <span className="sr-only">Loading conversation</span>
@@ -1140,43 +1141,47 @@ export function TeamConversation({
             </Button>
           )}
         </div>
-        <div className={cn("w-full px-3 pb-3 sm:px-6 sm:pb-4", bot && dmColumn)}>
-          {!!(error || thread.error) && (
-            <p role="alert" className="mb-ds-2 text-xs text-status-danger">
-              {error || describeAuthError(thread.error)}
-            </p>
-          )}
-          {!bot && (
-            <TypingIndicator
-              typing={thread.data?.typing}
-              members={view.members}
-              user={user}
+        <div className="w-full px-ds-gutter pb-ds-group">
+          <div className="mx-auto w-full max-w-ds-reading">
+            {!!(error || thread.error) && (
+              <p role="alert" className="mb-ds-2 text-xs text-status-danger">
+                {error || describeAuthError(thread.error)}
+              </p>
+            )}
+            {!bot && (
+              <TypingIndicator
+                typing={thread.data?.typing}
+                members={view.members}
+                user={user}
+                threadId={null}
+              />
+            )}
+            <TeamComposer
+              teamId={teamId}
               threadId={null}
+              input={composer}
+              mode={bot ? "agent" : "slack"}
+              room={room}
+              view={view}
+              user={user}
+              model={bot && bot.owner === user ? bot.model : undefined}
+              onModel={
+                bot && bot.owner === user ? (next) => updateBotModel(bot.id, next) : undefined
+              }
+              onEditLast={() => editLast(topMessages)}
+              draft={draft}
+              onDraft={setDraft}
+              pending={!!pending}
+              onSend={() => void sendMessage(null)}
+              placeholder={
+                bot
+                  ? "Message @" + bot.name
+                  : room.kind === "channel"
+                    ? "Message #" + name
+                    : "Message " + name
+              }
             />
-          )}
-          <TeamComposer
-            teamId={teamId}
-            threadId={null}
-            input={composer}
-            mode={bot ? "agent" : "slack"}
-            room={room}
-            view={view}
-            user={user}
-            model={bot && bot.owner === user ? bot.model : undefined}
-            onModel={bot && bot.owner === user ? (next) => updateBotModel(bot.id, next) : undefined}
-            onEditLast={() => editLast(topMessages)}
-            draft={draft}
-            onDraft={setDraft}
-            pending={!!pending}
-            onSend={() => void sendMessage(null)}
-            placeholder={
-              bot
-                ? "Message @" + bot.name
-                : room.kind === "channel"
-                  ? "Message #" + name
-                  : "Message " + name
-            }
-          />
+          </div>
         </div>
       </div>
 
