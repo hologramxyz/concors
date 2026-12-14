@@ -171,7 +171,7 @@ export function AppSidebar(props: AppSidebarProps) {
           />
         )}
         <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
-        <div ref={footer} className="space-y-1 p-2">
+        <div ref={footer} className="shrink-0 space-y-1 p-2">
           <UpdateBadge collapsed={false} />
           <AccountMenu
             collapsed={false}
