@@ -20,6 +20,7 @@ import { cn } from "cn";
 import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
+import { AgentHeader } from "@/components/ui/agent-header";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -786,13 +787,13 @@ export function TeamConversation({
           ) : (
             <Hash className="size-4 shrink-0 text-fg-secondary" />
           )
-        ) : bot ? (
-          <BotAvatar name={bot.name} appearance={bot.appearance} size={20} />
-        ) : (
+        ) : bot ? undefined : (
           <PersonAvatar id={peer?.id ?? id} name={name} image={peer?.image} size={20} />
         )
       }
       title={name}
+      // A bot's conversation names it under its avatar (the Agent header), not in this row.
+      titleHidden={!!bot}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff className="size-3.5 shrink-0 text-fg-secondary" aria-label="Notifications muted" />
@@ -1003,6 +1004,30 @@ export function TeamConversation({
             </div>
           </div>
         )}
+        {bot && (
+          // Fixed above the messages, as the Supervisor's page keeps its avatar and name.
+          <div className="shrink-0 px-ds-gutter">
+            <AgentHeader
+              name={name}
+              avatar={
+                // The owner customizes the character from it while the conversation is empty, as
+                // before.
+                bot.owner === user && thread.data && !topMessages.length && !sending ? (
+                  <button
+                    type="button"
+                    aria-label={`Customize @${bot.name} character`}
+                    onClick={() => setCustomizingBot(true)}
+                    className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
+                  >
+                    <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
+                  </button>
+                ) : (
+                  <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
+                )
+              }
+            />
+          </div>
+        )}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             role="log"
@@ -1029,7 +1054,13 @@ export function TeamConversation({
                 </Button>
               </div>
             )}
-            <div className="mx-auto w-full max-w-ds-reading py-ds-group">
+            <div
+              className={cn(
+                "mx-auto w-full max-w-ds-reading",
+                // Under an Agent header, which already leaves 32 before the first message.
+                bot ? "pb-ds-group" : "py-ds-group",
+              )}
+            >
               {bot && !thread.data && !thread.error && !sending && (
                 <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
                   <span className="sr-only">Loading conversation</span>
@@ -1039,20 +1070,8 @@ export function TeamConversation({
                 </div>
               )}
               {bot && thread.data && !topMessages.length && !sending && (
-                <div className="flex flex-col items-center gap-2 pt-4 pb-6 text-center">
-                  {bot.owner === user ? (
-                    <button
-                      type="button"
-                      aria-label={`Customize @${bot.name} character`}
-                      onClick={() => setCustomizingBot(true)}
-                      className="rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
-                    >
-                      <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
-                    </button>
-                  ) : (
-                    <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
-                  )}
-                  <div className="text-xl font-medium">@{bot.name}</div>
+                // The avatar and name are in the Agent header above.
+                <div className="flex flex-col items-center gap-2 pb-6 text-center">
                   {bot.role && (
                     <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
                   )}

@@ -59,10 +59,14 @@ export function TeamHeader({
   title,
   detail,
   phone = "shown",
+  titleHidden = false,
   children,
 }: {
   icon?: ReactNode;
   title: ReactNode;
+  /** The page shows its title elsewhere (an agent's conversation, under its avatar): the row keeps
+   *  the heading for assistive tech and shows only its controls. */
+  titleHidden?: boolean;
   detail?: ReactNode;
   /** A conversation on the phone gives its header's room to the messages. */
   phone?: "shown" | "hidden";
@@ -82,7 +86,10 @@ export function TeamHeader({
     >
       {!compact && leading}
       {!compact && icon}
-      <h2 data-page-title="" className={compact ? "sr-only" : "min-w-0 truncate ds-page-title"}>
+      <h2
+        data-page-title=""
+        className={compact || titleHidden ? "sr-only" : "min-w-0 truncate ds-page-title"}
+      >
         {title}
       </h2>
       <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
