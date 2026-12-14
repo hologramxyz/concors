@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 /**
- * The top of a conversation with an agent: its avatar centred in the reading column, its name under
- * it as plain text at 16, and, only when something needs the person, the attention pill (yellow
- * fill, ink text, as the Needs-you count). Nothing else. Related items sit 8 apart and the first
- * message starts 32 below (design-system/tokens.ts: layout).
+ * The top of a conversation with an agent, floating over it like an identity: its avatar (56)
+ * centred in the reading column at the very top, its name in a small elevated pill that overlaps
+ * the avatar's base (28 tall, 14px label, the raised surface with the floating elevation, a pill as
+ * it is a label), and, only when something needs the person, the attention pill (yellow fill, ink
+ * text, as the Needs-you count) 8 below. Nothing else. The first message starts 32 below.
  */
 export function AgentHeader({
   avatar,
@@ -13,7 +14,7 @@ export function AgentHeader({
   attention,
   className,
 }: {
-  /** The agent's avatar from the existing size scale, or the button around it. */
+  /** The agent's avatar at 56, or the button around it. */
   avatar: ReactNode;
   name: string;
   /** What needs the person, as the pill's text; leave out when nothing does. */
@@ -24,18 +25,21 @@ export function AgentHeader({
     <div
       data-agent-header=""
       className={cn(
-        "mx-auto flex w-full max-w-ds-reading min-w-0 flex-col items-center gap-ds-related pt-ds-group pb-ds-section text-center",
+        "mx-auto flex w-full max-w-ds-reading min-w-0 flex-col items-center pt-ds-related pb-ds-section text-center",
         className,
       )}
     >
       {avatar}
-      <p data-agent-name="" className="max-w-full truncate ds-page-title text-fg-primary">
-        {name}
+      <p
+        data-agent-name=""
+        className="relative -mt-ds-2 inline-flex h-(--ds-size-control) max-w-full min-w-0 items-center rounded-ds-pill bg-surface-raised px-ds-3 text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) font-medium text-fg-primary shadow-(--ds-shadow-floating)"
+      >
+        <span className="min-w-0 truncate">{name}</span>
       </p>
       {attention && (
         <span
           data-agent-attention=""
-          className="inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
+          className="mt-ds-related inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
         >
           {attention}
         </span>

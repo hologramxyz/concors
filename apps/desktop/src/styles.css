@@ -1256,11 +1256,14 @@ html[data-pane-resizing="row"] * {
     transparent var(--edge-blur-reach)
   );
 }
+/* A parent can lengthen an edge's band, to start under something that floats over the scroller. */
 .ds-edge-blur[data-edge-blur="top"] {
   --edge-blur-direction: to bottom;
+  height: var(--edge-blur-top, var(--ds-size-edge-blur));
 }
 .ds-edge-blur[data-edge-blur="bottom"] {
   --edge-blur-direction: to top;
+  height: var(--edge-blur-bottom, var(--ds-size-edge-blur));
 }
 .ds-edge-blur > span:nth-child(1) {
   --edge-blur-layer: 1px;

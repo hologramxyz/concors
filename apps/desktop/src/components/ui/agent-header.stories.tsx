@@ -8,7 +8,7 @@ const meta = {
   title: "UI/Agent header",
   component: AgentHeader,
   args: {
-    avatar: <BotAvatar name="scout" size={64} />,
+    avatar: <BotAvatar name="scout" size={56} />,
     name: "scout",
   },
   decorators: [
@@ -42,16 +42,17 @@ async function checkFrame(canvasElement: HTMLElement) {
     const b = part.getBoundingClientRect();
     await expect(Math.abs(b.left + b.width / 2 - centre)).toBeLessThanOrEqual(1);
   }
-  // The name: plain text at 16, no box or border.
+  // The name: a 28px elevated pill with the 14px label, overlapping the avatar's base.
   const style = getComputedStyle(name);
-  await expect(style.fontSize).toBe("16px");
-  await expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  await expect(style.borderTopWidth).toBe("0px");
-  await expect(style.whiteSpace).toBe("nowrap");
-  // 8 between the avatar and the name, 32 before the first message.
-  await expect(
-    Math.round(name.getBoundingClientRect().top - avatar.getBoundingClientRect().bottom),
-  ).toBe(8);
+  await expect(style.fontSize).toBe("14px");
+  await expect(name.getBoundingClientRect().height).toBe(28);
+  await expect(style.borderTopLeftRadius).toBe("999px");
+  await expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(style.boxShadow).not.toBe("none");
+  await expect(name.getBoundingClientRect().top).toBeLessThan(
+    avatar.getBoundingClientRect().bottom,
+  );
+  await expect(avatar.getBoundingClientRect().width).toBe(56);
   const last = canvasElement.querySelector<HTMLElement>("[data-agent-attention]") ?? name;
   await expect(
     Math.round(first.getBoundingClientRect().top - last.getBoundingClientRect().bottom),
@@ -99,8 +100,10 @@ export const LongName: Story = {
   },
   play: async ({ canvasElement }) => {
     const { name } = await checkFrame(canvasElement);
-    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
-    await expect(name.getBoundingClientRect().height).toBe(24);
+    const label = name.querySelector("span");
+    if (!label) throw new Error("No label");
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    await expect(name.getBoundingClientRect().height).toBe(28);
   },
 };
 
@@ -109,14 +112,14 @@ export const States: Story = {
   decorators: [],
   render: () => (
     <div className="flex w-[880px] max-w-full flex-col gap-ds-section bg-surface px-ds-gutter text-fg-primary">
-      <AgentHeader avatar={<BotAvatar name="scout" size={64} />} name="scout" />
+      <AgentHeader avatar={<BotAvatar name="scout" size={56} />} name="scout" />
       <AgentHeader
-        avatar={<BotAvatar name="scout" size={64} />}
+        avatar={<BotAvatar name="scout" size={56} />}
         name="scout"
         attention="Needs you 2"
       />
       <AgentHeader
-        avatar={<BotAvatar name="release-keeper" size={64} />}
+        avatar={<BotAvatar name="release-keeper" size={56} />}
         name="release-notes-and-changelog-keeper-for-the-northwind-design-guild-the-mobile-team-and-everyone-else-who-ships"
       />
     </div>

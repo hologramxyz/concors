@@ -1,4 +1,14 @@
-import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -1009,31 +1019,32 @@ export function TeamConversation({
             </div>
           </div>
         )}
-        {bot && (
-          // Fixed above the messages, as the Supervisor's page keeps its avatar and name.
-          <div className="shrink-0 px-ds-gutter">
-            <AgentHeader
-              name={name}
-              avatar={
-                // The owner customizes the character from it while the conversation is empty, as
-                // before.
-                bot.owner === user && thread.data && !topMessages.length && !sending ? (
-                  <button
-                    type="button"
-                    aria-label={`Customize @${bot.name} character`}
-                    onClick={() => setCustomizingBot(true)}
-                    className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
-                  >
-                    <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
-                  </button>
-                ) : (
-                  <BotAvatar name={bot.name} appearance={bot.appearance} size={64} animate />
-                )
-              }
-            />
-          </div>
-        )}
         <div className="relative flex min-h-0 flex-1 flex-col">
+          {bot && (
+            // Floats over the top of the log like an identity, as the Supervisor's page keeps its
+            // avatar and name; messages scroll under it through the edge blur.
+            <FloatingAgentHeader>
+              <AgentHeader
+                name={name}
+                avatar={
+                  // The owner customizes the character from it while the conversation is empty, as
+                  // before.
+                  bot.owner === user && thread.data && !topMessages.length && !sending ? (
+                    <button
+                      type="button"
+                      aria-label={`Customize @${bot.name} character`}
+                      onClick={() => setCustomizingBot(true)}
+                      className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
+                    >
+                      <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
+                    </button>
+                  ) : (
+                    <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
+                  )
+                }
+              />
+            </FloatingAgentHeader>
+          )}
           {/* The log's edges blur progressively as messages scroll under them. */}
           <ScrollEdgeBlur scroller={log} />
           <div
@@ -1065,9 +1076,8 @@ export function TeamConversation({
             <div
               className={cn(
                 "mx-auto w-full max-w-ds-reading",
-                // Under an Agent header, which already leaves 32 before the first message; the edge
-                // fade's 12px stays clear of it.
-                bot ? "pt-(--ds-edge-fade) pb-ds-group" : "py-ds-group",
+                // Under the floating Agent header, whose own 32 leads to the first message.
+                bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
               )}
             >
               {bot && !thread.data && !thread.error && !sending && (
@@ -1312,5 +1322,41 @@ export function TeamConversation({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * The Agent header floating over the log's top: it measures itself and tells its parent how much
+ * room to leave (--agent-header-height, the log's top padding) and how far the top edge blur
+ * reaches (the header and 32 more). Only the avatar and the pills take the pointer.
+ */
+function FloatingAgentHeader({ children }: { children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = root.current;
+    const parent = element?.parentElement;
+    if (!element || !parent) return;
+    const measure = () => {
+      const height = element.getBoundingClientRect().height;
+      parent.style.setProperty("--agent-header-height", `${height}px`);
+      parent.style.setProperty("--edge-blur-top", `calc(${height}px + var(--ds-size-edge-blur))`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      parent.style.removeProperty("--agent-header-height");
+      parent.style.removeProperty("--edge-blur-top");
+    };
+  }, []);
+  return (
+    <div
+      ref={root}
+      data-floating-agent-header=""
+      className="pointer-events-none absolute inset-x-0 top-0 z-20 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
+    >
+      {children}
+    </div>
   );
 }
