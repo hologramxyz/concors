@@ -9,7 +9,8 @@ export function firstBelow(
   let high = rows.length;
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
-    if (rows[mid]!.getBoundingClientRect()[edge] > line) high = mid;
+    const row = rows[mid];
+    if (row && row.getBoundingClientRect()[edge] > line) high = mid;
     else low = mid + 1;
   }
   return low;
