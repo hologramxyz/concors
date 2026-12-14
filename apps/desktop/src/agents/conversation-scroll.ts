@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
 import type { ConversationHistory } from "./conversation-history";
+import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 const EDGE = 200;
@@ -17,11 +18,10 @@ interface ReadingPosition {
 /** The anchor lives as long as its cached message window, even if the workspace unmounts. */
 const readingPositions = new WeakMap<ConversationHistory, ReadingPosition>();
 
-/** The message rows the reader can see; a folded run's rows keep a box under its shut panel. */
-function shownMessages(viewport: HTMLElement) {
-  return Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).filter(
-    (item) => !item.closest("[data-collapsed]"),
-  );
+// Folded runs keep their boxes under the closed panel, outside reading order.
+const ROW = "[data-message-id]:not([data-collapsed] *)";
+function findMessage(viewport: HTMLElement, id: string) {
+  return viewport.querySelector<HTMLElement>(`${ROW}[data-message-id="${CSS.escape(id)}"]`);
 }
 
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
@@ -78,7 +78,8 @@ export function useConversationScroll(
       return;
     }
     const top = viewport.getBoundingClientRect().top;
-    const item = shownMessages(viewport).find((item) => item.getBoundingClientRect().bottom > top);
+    const rows = viewport.querySelectorAll<HTMLElement>(ROW);
+    const item = rows[firstBelow(rows, top, "bottom")];
     if (!item?.dataset.messageId || !restored.current) return;
     anchor.current = {
       id: item.dataset.messageId,
@@ -125,9 +126,7 @@ export function useConversationScroll(
       // A reloaded window (the history changed under it) keeps the reader on the message they
       // were reading when it is still there; only a window that lost it goes to the bottom.
       anchor.current =
-        saved &&
-        (saved.reset === historyReset ||
-          shownMessages(viewport).some((item) => item.dataset.messageId === saved.id))
+        saved && (saved.reset === historyReset || findMessage(viewport, saved.id))
           ? { ...saved, reset: historyReset }
           : null;
       following.current = !anchor.current && !hasNewer;
@@ -135,7 +134,7 @@ export function useConversationScroll(
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
       const saved = anchor.current;
-      const item = shownMessages(viewport).find((item) => item.dataset.messageId === saved.id);
+      const item = findMessage(viewport, saved.id);
       if (item)
         viewport.scrollTop +=
           item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;

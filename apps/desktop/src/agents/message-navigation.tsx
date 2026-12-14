@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ControlTooltip } from "./control-tooltip";
+import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 export function MessageNavigation({
@@ -78,12 +79,8 @@ export function MessageNavigation({
       const inset = Math.max(36, Number.parseFloat(getComputedStyle(el).scrollPaddingTop) || 0);
       const top = el.getBoundingClientRect().top + inset;
       const messages = el.querySelectorAll<HTMLElement>("[data-user-message]");
-      let current = messages[0]?.dataset.userMessage ?? null;
-      for (const message of messages) {
-        if (message.getBoundingClientRect().top > top) break;
-        current = message.dataset.userMessage ?? current;
-      }
-      setActive(current);
+      const index = Math.max(0, firstBelow(messages, top, "top") - 1);
+      setActive(messages[index]?.dataset.userMessage ?? null);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -115,7 +112,7 @@ export function MessageNavigation({
   };
   if (!entries.length && !loading && !error && !hasEarlier) return null;
   const problem = jumpError ?? error;
-  const list = (
+  const list = open && (
     <>
       {hasEarlier && (
         <p className="px-2 py-2 text-xs text-muted-foreground">
