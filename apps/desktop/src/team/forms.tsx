@@ -116,7 +116,8 @@ function Picker({
             </span>
           }
         >
-          <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
+          <BotAvatar name={b.name} appearance={b.appearance} size={20} />
+          <span className="min-w-0 truncate">@{b.name}</span>
         </Choice>
       ))}
     </fieldset>
@@ -131,7 +132,14 @@ function botProfile(form: FormData) {
   return { name: value(form, "name").toLowerCase(), role: value(form, "role"), instructions };
 }
 
+/** The longest bot name (api-client's botName: a letter and up to 30 more). */
+const BOT_NAME_MAX = 31;
+/** The count shows once a name is this long. */
+const BOT_NAME_COUNT_FROM = 24;
+
 function BotProfileFields({ bot }: { bot?: Bot }) {
+  const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
+  const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
     <>
       <label className={field}>
@@ -146,15 +154,26 @@ function BotProfileFields({ bot }: { bot?: Bot }) {
           <Input
             required
             name="name"
-            className="pl-7"
+            className={counting ? "pr-12 pl-7" : "pl-7"}
             defaultValue={bot?.name}
-            maxLength={31}
+            maxLength={BOT_NAME_MAX}
+            onInput={(event) => setNameLength(event.currentTarget.value.length)}
             pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
             title="Start with a letter. Use letters, numbers, underscores or hyphens."
             autoCapitalize="none"
             spellCheck={false}
             placeholder="chief"
           />
+          {counting && (
+            <span
+              aria-live="polite"
+              data-name-count=""
+              className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+            >
+              {nameLength}/{BOT_NAME_MAX}
+              <span className="sr-only"> characters</span>
+            </span>
+          )}
         </div>
       </label>
       <label className={field}>
@@ -824,7 +843,7 @@ export function ShareBotDialog({
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle>Who can message @{bot.name}</DialogTitle>
+            <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
             <DialogDescription>
               Anyone in a channel with it can mention it there. These people can also message it
               directly.

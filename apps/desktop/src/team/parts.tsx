@@ -148,7 +148,8 @@ function renderMentions(text: string, names: Set<string>, keyPrefix: string): Re
     part.startsWith("@") && names.has(part.slice(1).toLowerCase()) ? (
       <span
         key={`${keyPrefix}-m-${i}`}
-        className="rounded bg-[color-mix(in_srgb,var(--link)_15%,transparent)] px-1 py-px font-medium text-[var(--link)]"
+        // One line: a long name truncates rather than breaking across lines.
+        className="inline-block max-w-full truncate rounded-ds-sm bg-[color-mix(in_srgb,var(--link)_15%,transparent)] px-1 py-px align-bottom font-medium text-[var(--link)]"
       >
         {part}
       </span>

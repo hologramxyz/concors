@@ -346,7 +346,9 @@ export function TeamComposer({
               ) : (
                 <PersonAvatar id={c.id} name={c.name} image={c.image} size={20} />
               )}
-              <span className="font-medium">{c.kind === "bot" ? "@" + c.handle : c.name}</span>
+              <span className="min-w-0 truncate font-medium">
+                {c.kind === "bot" ? "@" + c.handle : c.name}
+              </span>
               <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{c.detail}</span>
             </button>
           ))}

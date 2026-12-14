@@ -107,7 +107,7 @@ export function BotSettings({
                   animate
                   working={working}
                 />
-                <h3 className="max-w-full text-lg font-medium wrap-anywhere">@{bot.name}</h3>
+                <h3 className="max-w-full truncate text-lg font-medium">@{bot.name}</h3>
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
                   <div className="mt-1 flex flex-wrap justify-center gap-2">

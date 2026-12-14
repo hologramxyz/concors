@@ -26,6 +26,9 @@ const meta = {
 } satisfies Meta<typeof AgentHeader>;
 
 export default meta;
+
+/** The longest bot name (api-client's botName: a letter and up to 30 more). */
+const LONGEST = "release-notes-and-changelog-bot";
 type Story = StoryObj<typeof meta>;
 
 async function checkFrame(canvasElement: HTMLElement) {
@@ -93,11 +96,17 @@ export const WithAttention: Story = {
   },
 };
 
-/** A long name stays on one line and truncates. */
+/** The longest name a bot can have (31 characters) stays on one line and truncates. */
 export const LongName: Story = {
-  args: {
-    name: "release-notes-and-changelog-keeper-for-the-northwind-design-guild-the-mobile-team-and-everyone-else-who-ships",
-  },
+  args: { name: LONGEST },
+  decorators: [
+    (Story) => (
+      // A narrow pane, such as a phone's: the longest name truncates on one line.
+      <div className="w-[200px]">
+        <Story />
+      </div>
+    ),
+  ],
   play: async ({ canvasElement }) => {
     const { name } = await checkFrame(canvasElement);
     const label = name.querySelector("span");
@@ -118,10 +127,7 @@ export const States: Story = {
         name="scout"
         attention="Needs you 2"
       />
-      <AgentHeader
-        avatar={<BotAvatar name="release-keeper" size={56} />}
-        name="release-notes-and-changelog-keeper-for-the-northwind-design-guild-the-mobile-team-and-everyone-else-who-ships"
-      />
+      <AgentHeader avatar={<BotAvatar name="release-keeper" size={56} />} name={LONGEST} />
     </div>
   ),
   play: async ({ canvasElement }) => {
