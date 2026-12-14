@@ -2,7 +2,16 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { maxChroma, oklch } from "./oklch";
-import { STATUS_SCALE, ds, primitive, resolveSemantic, semantic, tokensCss } from "./tokens";
+import {
+  LAYOUT_COMPACT_BELOW,
+  STATUS_SCALE,
+  ds,
+  primitive,
+  resolveLayout,
+  resolveSemantic,
+  semantic,
+  tokensCss,
+} from "./tokens";
 
 describe("design tokens", () => {
   it("tokens.css is generated from tokens.ts and up to date", () => {
@@ -86,5 +95,25 @@ describe("design tokens", () => {
   it("exposes every semantic token as a CSS variable reference", () => {
     for (const name of Object.keys(semantic))
       expect(ds[name as keyof typeof ds]).toBe(`var(--ds-${name})`);
+  });
+
+  it("the page frame: sidebar, gutters, header, content widths, spacing roles and board", () => {
+    expect(resolveLayout()).toEqual({
+      sidebar: "232px",
+      gutter: "24px",
+      "gutter-compact": "16px",
+      header: "48px",
+      narrow: "640px",
+      reading: "768px",
+      "space-control": "4px",
+      "space-related": "8px",
+      "space-group": "16px",
+      "space-section": "32px",
+      "space-empty": "48px",
+      "board-column": "240px",
+      "board-gap": "16px",
+    });
+    expect(LAYOUT_COMPACT_BELOW).toBe(720);
+    for (const value of Object.values(resolveLayout())) expect(parseInt(value) % 4).toBe(0);
   });
 });

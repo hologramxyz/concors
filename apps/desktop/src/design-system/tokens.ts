@@ -172,6 +172,50 @@ export const primitive = {
   },
 } as const satisfies Tree;
 
+/**
+ * Layout: the page frame every screen shares. Literal values or `{primitive}` references, the same
+ * in light and dark. The gutter narrows under `LAYOUT_COMPACT_BELOW` (the generated stylesheet
+ * swaps it in a media query).
+ * - sidebar: the app and Settings sidebars' width.
+ * - gutter: the space between the page's edge and its content; gutter-compact under 720 wide.
+ * - header: the page header row; its title is the page title (16, see page-title-*).
+ * - narrow: Settings pages and forms. reading: every conversation and its composer, and row lists
+ *   (Pull requests, Artifacts). Full-width screens (the Tasks board, tables) take the gutters only.
+ *   Content is centred in the area left of any side panel.
+ * - Spacing roles on the 4px scale: control (inside a control), related (between related items),
+ *   group (between groups, and a card's padding), section (between sections), empty (above a
+ *   page-level empty state).
+ * - board-column, board-gap: the Tasks board's narrowest column and the gap between columns.
+ */
+export const layout = {
+  sidebar: "232px",
+  gutter: "{space.6}",
+  "gutter-compact": "{space.4}",
+  header: "48px",
+  narrow: "640px",
+  reading: "768px",
+  "space-control": "{space.1}",
+  "space-related": "{space.2}",
+  "space-group": "{space.4}",
+  "space-section": "{space.8}",
+  "space-empty": "{space.12}",
+  "board-column": "240px",
+  "board-gap": "{space.4}",
+} as const;
+
+/** Under this window width the page gutter narrows to `gutter-compact`. */
+export const LAYOUT_COMPACT_BELOW = 720;
+
+export type LayoutToken = keyof typeof layout;
+
+/** Every layout token with its references resolved. */
+export function resolveLayout(): Record<LayoutToken, string> {
+  const out = {} as Record<LayoutToken, string>;
+  for (const [name, value] of Object.entries(layout) as [LayoutToken, string][])
+    out[name] = value.replace(REF, (_, path: string) => lookup(path));
+  return out;
+}
+
 /** A semantic token: one value for light and one for dark. */
 interface Pair {
   light: Value;
@@ -382,6 +426,18 @@ export function tokensCss(): string {
     "/* Primitive tokens. */",
     ":root {",
     ...primitiveEntries().map(([name, value]) => declaration(name, value)),
+    "}",
+    "",
+    "/* Layout tokens; the gutter narrows on a narrow window. */",
+    ":root {",
+    ...Object.entries(layout).map(([name, value]) =>
+      declaration(`--ds-layout-${name}`, cssValue(value)),
+    ),
+    "}",
+    `@media (width < ${LAYOUT_COMPACT_BELOW}px) {`,
+    "  :root {",
+    "    --ds-layout-gutter: var(--ds-layout-gutter-compact);",
+    "  }",
     "}",
     "",
   ];

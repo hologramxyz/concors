@@ -127,6 +127,28 @@
   --ds-size-edge-fade: 12px;
 }
 
+/* Layout tokens; the gutter narrows on a narrow window. */
+:root {
+  --ds-layout-sidebar: 232px;
+  --ds-layout-gutter: var(--ds-space-6);
+  --ds-layout-gutter-compact: var(--ds-space-4);
+  --ds-layout-header: 48px;
+  --ds-layout-narrow: 640px;
+  --ds-layout-reading: 768px;
+  --ds-layout-space-control: var(--ds-space-1);
+  --ds-layout-space-related: var(--ds-space-2);
+  --ds-layout-space-group: var(--ds-space-4);
+  --ds-layout-space-section: var(--ds-space-8);
+  --ds-layout-space-empty: var(--ds-space-12);
+  --ds-layout-board-column: 240px;
+  --ds-layout-board-gap: var(--ds-space-4);
+}
+@media (width < 720px) {
+  :root {
+    --ds-layout-gutter: var(--ds-layout-gutter-compact);
+  }
+}
+
 /* Semantic and component tokens, light. */
 :root {
   --ds-canvas: var(--ds-color-light-150);

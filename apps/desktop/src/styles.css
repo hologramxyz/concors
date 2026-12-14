@@ -18,8 +18,12 @@
  */
 @theme inline {
   /* Keep compact rem-based spacing, but give text sizes explicit, readable values. */
-  /* The chat's reading width, shared by its messages and prompt box. */
-  --container-chat: 768px;
+  /* The page frame (design-system/tokens.ts: layout): content widths as max-w-ds-narrow and
+     max-w-ds-reading (the chat's reading width, shared by its messages and composer, as
+     max-w-chat too); the gutter, header row, spacing roles and board sizes as spacing below. */
+  --container-chat: var(--ds-layout-reading);
+  --container-ds-narrow: var(--ds-layout-narrow);
+  --container-ds-reading: var(--ds-layout-reading);
   /* The type scale is five even sizes (design-system/tokens.ts): 12, 14, 16, 20 and 24px, with
      line heights on the 4px grid. Tailwind's names map onto it, so screens follow without edits:
      xs 12, ui, sm and base 14, lg 16 (titles), xl 20, 2xl and 3xl 24 (headings). */
@@ -100,6 +104,15 @@
   --spacing-ds-8: var(--ds-space-8);
   --spacing-ds-10: var(--ds-space-10);
   --spacing-ds-12: var(--ds-space-12);
+  --spacing-ds-gutter: var(--ds-layout-gutter);
+  --spacing-ds-header: var(--ds-layout-header);
+  --spacing-ds-control: var(--ds-layout-space-control);
+  --spacing-ds-related: var(--ds-layout-space-related);
+  --spacing-ds-group: var(--ds-layout-space-group);
+  --spacing-ds-section: var(--ds-layout-space-section);
+  --spacing-ds-empty: var(--ds-layout-space-empty);
+  --spacing-ds-board-column: var(--ds-layout-board-column);
+  --spacing-ds-board-gap: var(--ds-layout-board-gap);
   --radius-ds-sm: var(--ds-radius-sm);
   --radius-ds-md: var(--ds-radius-md);
   --radius-ds-lg: var(--ds-radius-lg);
