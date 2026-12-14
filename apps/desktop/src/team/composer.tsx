@@ -1,7 +1,8 @@
-import { useContext, useRef, useLayoutEffect, useState, type RefObject } from "react";
+import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
 import type { TeamView } from "@concors/api-client";
 import {
   ArrowUp,
+  ChevronRight,
   AtSign,
   Bold,
   Code,
@@ -126,6 +127,7 @@ export function TeamComposer({
   placeholder: string;
 }) {
   const { home, openUsage } = useTeam();
+  const balanceId = useId();
   const count = addressedBots(draft, room, view);
   const balance = home.data?.micros;
   const hold = count * (home.data?.turnReserve ?? 0);
@@ -328,13 +330,21 @@ export function TeamComposer({
       {hold > 0 && balance !== undefined && (
         <button
           type="button"
+          aria-label="View bot usage"
+          aria-describedby={balanceId}
           onClick={openUsage}
           className="mobile-tap-target flex w-full items-center justify-between gap-2 rounded-t-[inherit] border-b border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
         >
-          <span role="status" className={short ? "font-medium text-destructive" : undefined}>
+          <span
+            id={balanceId}
+            role="status"
+            className={short ? "font-medium text-destructive" : undefined}
+          >
             {money(balance)} available · {money(hold)} {short ? "required" : "hold"}
           </span>
-          <span className="shrink-0 font-medium text-foreground">Usage ↗</span>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
+            Usage <ChevronRight aria-hidden="true" className="size-3.5" />
+          </span>
         </button>
       )}
       {notice && (
