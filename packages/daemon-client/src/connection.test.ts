@@ -113,14 +113,18 @@ describe("DaemonConnection", () => {
       input: { action: "list" },
     } as const;
     const handler = vi.fn().mockResolvedValue({ tasks: [] });
-    connection.useTeamBoard("me", "one", handler);
+    connection.useTaskBoards("me", { teamId: "one", personalId: undefined }, handler);
     connection.bindTeamBoard(sessionId, "one", "me");
     socket.serverSend(call);
     await vi.waitFor(() => expect(socket.sent.at(-1)).toContain('"isError":false'));
     socket.serverSend({ ...call, sessionId: crypto.randomUUID() });
-    connection.useTeamBoard("someone", "one", handler);
+    connection.useTaskBoards("someone", { teamId: "one", personalId: undefined }, handler);
     socket.serverSend(call);
-    const cleanup = connection.useTeamBoard("me", "two", handler);
+    const cleanup = connection.useTaskBoards(
+      "me",
+      { teamId: "two", personalId: undefined },
+      handler,
+    );
     socket.serverSend(call);
     cleanup();
     socket.serverSend(call);
@@ -128,6 +132,50 @@ describe("DaemonConnection", () => {
       expect(socket.sent.filter((v) => v.includes('"isError":true'))).toHaveLength(4),
     );
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+  it("routes each agent to its bound board with or without a shared team", async () => {
+    const { connection, socket, ready } = startConnection();
+    socket.serverOpen();
+    socket.serverSend({ ...READY, capabilities: [KANBAN_CAPABILITY] });
+    await ready;
+    const personal = crypto.randomUUID();
+    const shared = crypto.randomUUID();
+    const handler = vi.fn().mockResolvedValue({ tasks: [] });
+    const input = { action: "list" } as const;
+    const call = (sessionId: string) =>
+      socket.serverSend({
+        type: "kanban.call",
+        sessionId,
+        requestId: crypto.randomUUID(),
+        input,
+      });
+    const select = (teamId: string | undefined, personalId: string | undefined = "mine") =>
+      connection.useTaskBoards("me", { teamId, personalId }, handler);
+    const previous = select(undefined);
+    connection.bindTeamBoard(personal, "mine", "me");
+    connection.bindTeamBoard(shared, "studio", "me");
+    call(personal);
+    call(shared);
+    select("studio");
+    previous();
+    call(personal);
+    call(shared);
+    select("design");
+    call(shared);
+    call(personal);
+    const stop = select("studio", "other");
+    call(personal);
+    stop();
+    call(shared);
+    await vi.waitFor(() =>
+      expect(socket.sent.filter((v) => v.includes('"isError":true'))).toHaveLength(4),
+    );
+    expect(handler.mock.calls).toEqual([
+      ["mine", input],
+      ["mine", input],
+      ["studio", input],
+      ["mine", input],
+    ]);
   });
   it("keeps remote preview credentials in URL fragments and opens local previews directly", () => {
     const remote = new DaemonConnection({

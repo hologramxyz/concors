@@ -137,6 +137,25 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(button(page, "Task board: Personal")).toHaveCount(0);
     await button(page, "Artifacts").click();
     await expect(page.getByText("From the team")).toHaveCount(0);
+    // The managed bot creates the checklist itself. Its coding agent must also be
+    // able to update that same private board, before a team has ever been selected.
+    await mkdir(join(dir, "private"));
+    await seedProject(page, "Private workspace", join(dir, "private"));
+    await button(page, "editor").click();
+    await page
+      .getByPlaceholder("Message @editor")
+      .fill("Start a QA session and create the release checklist");
+    await button(page, "Send message").click();
+    await expect(page.locator('[data-team-action="start_session"]')).toContainText("Done", {
+      timeout: 20000,
+    });
+    await button(page, "Tasks").click();
+    await button(page, "Task board: Personal").click();
+    await page.getByRole("menuitemradio", { name: /^Bot tasks/ }).click();
+    await expect(page.getByText("Release checklist", { exact: true })).toBeVisible();
+    await expect(page.getByText("Check onboarding", { exact: true })).toBeVisible({
+      timeout: 15000,
+    });
     // The team lives in Settings; the account menu leads there.
     await page.getByRole("button", { name: "Account: " + owner.name }).click();
     await page.getByRole("menuitem", { name: "Create a team" }).click();
