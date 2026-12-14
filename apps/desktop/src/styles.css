@@ -168,7 +168,7 @@
 }
 
 :root {
-  --sidebar-width: 216px;
+  --sidebar-width: var(--ds-layout-sidebar);
   /* Room macOS keeps at the left of the unified title bar for its traffic lights, plus a gap
      before the controls that follow them. */
   --traffic-lights-width: 84px;

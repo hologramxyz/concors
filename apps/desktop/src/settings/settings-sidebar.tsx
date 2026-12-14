@@ -21,7 +21,7 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
       <nav
         id="app-sidebar"
         aria-label="Settings"
-        className="flex h-full w-[216px] flex-col bg-sidebar text-ui text-sidebar-foreground"
+        className="flex h-full w-(--sidebar-width) flex-col bg-sidebar text-ui text-sidebar-foreground"
       >
         {windowChrome.inset && (
           <div data-tauri-drag-region className="box-content h-11 shrink-0 pt-2" />

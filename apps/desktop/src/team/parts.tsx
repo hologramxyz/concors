@@ -78,7 +78,7 @@ export function TeamHeader({
       data-tauri-drag-region={
         !compact && (windowChrome.enabled || windowChrome.inset) ? "deep" : undefined
       }
-      className="flex h-12 shrink-0 items-center gap-2 border-b px-3 select-none sm:px-4"
+      className="flex h-ds-header shrink-0 items-center gap-2 border-b px-ds-gutter select-none"
     >
       {!compact && leading}
       {!compact && icon}

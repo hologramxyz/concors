@@ -1191,7 +1191,7 @@ export function TeamConversation({
           data-team-thread-panel=""
           className="flex w-full max-w-md shrink-0 flex-col border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
         >
-          <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <header className="flex h-ds-header shrink-0 items-center gap-2 border-b px-4">
             <h3 className="text-ui font-medium">Thread</h3>
             <span className="truncate text-xs text-fg-secondary">
               {room.kind === "channel" ? "#" + name : name}
