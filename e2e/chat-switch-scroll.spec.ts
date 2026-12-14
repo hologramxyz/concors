@@ -30,7 +30,7 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
 
   try {
     await page.clock.install();
-    await mockChatHistory(page, undefined, (item) =>
+    const history = await mockChatHistory(page, undefined, (item) =>
       expandedActivity && item.position >= 580 && item.position <= 630
         ? {
             ...item,
@@ -133,7 +133,7 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await expect.poll(distanceFromBottom).toBeLessThanOrEqual(2);
 
     // Once the inactive workspace has expired, its chat remounts from cached history.
-    await page.clock.fastForward(11 * 60 * 1000);
+    await history.advanceTime(11 * 60 * 1000);
     await expect(firstTimeline).toHaveCount(0);
     await reopenAtReadingPosition();
     await openChat(design);

@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
+import { HEARTBEAT_INTERVAL_MS } from "../../packages/protocol/src/heartbeat.ts";
 import type { AgentInfo, AgentItem } from "../../packages/protocol/src/index.ts";
 
 /** History-only transport fixture; workspace setup, provider selection and chat rendering are real. */
@@ -103,6 +104,14 @@ export async function mockChatHistory(
   });
   return {
     requests,
+    // The browser clock advances independently of the real daemon running in the test.
+    async advanceTime(ms: number) {
+      if (!client) throw new Error("History fixture is not connected");
+      for (let remaining = ms; remaining > 0; remaining -= HEARTBEAT_INTERVAL_MS) {
+        client.send(JSON.stringify({ type: "daemon.heartbeat" }));
+        await page.clock.fastForward(Math.min(remaining, HEARTBEAT_INTERVAL_MS));
+      }
+    },
     failNext(direction: "earlier" | "newer") {
       failure = direction;
     },
