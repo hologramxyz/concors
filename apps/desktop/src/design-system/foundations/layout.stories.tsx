@@ -22,7 +22,7 @@ const s = (value: number) => value * SCALE;
 const WIDTHS: { name: string; token: string; width: number | null; use: string }[] = [
   {
     name: "Narrow",
-    token: "max-w-ds-narrow",
+    token: "max-w-ds-narrow, or max-w-ds-narrow-page with its own gutters",
     width: px(L.narrow),
     use: "Settings pages and forms",
   },

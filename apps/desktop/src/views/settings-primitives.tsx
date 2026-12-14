@@ -35,7 +35,7 @@ export function Section({
     <section
       data-settings-section
       aria-label={title}
-      className="mb-8 min-w-0 [overflow-wrap:anywhere] last:mb-0"
+      className="mb-ds-section min-w-0 [overflow-wrap:anywhere] last:mb-0"
     >
       <SettingsSectionHeader title={title} description={description} actions={actions} />
       <div className="flex flex-col">{children}</div>
@@ -81,7 +81,9 @@ export function SettingsSectionHeader({
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
-      {!compact && (!titleHidden || description || actions) && <Separator className="my-4" />}
+      {!compact && (!titleHidden || description || actions) && (
+        <Separator className="my-ds-group" />
+      )}
     </>
   );
 }
@@ -120,7 +122,7 @@ export function Row({
     <div
       data-settings-row
       data-inline={inline || undefined}
-      className="flex flex-col gap-3 px-4 py-3.5 md:flex-row md:items-center md:justify-between md:gap-6"
+      className="flex flex-col gap-3 px-ds-group py-3.5 md:flex-row md:items-center md:justify-between md:gap-6"
     >
       <div className="min-w-0 md:max-w-[45%] md:shrink-0">
         <div className="font-medium">{label}</div>

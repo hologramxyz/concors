@@ -164,5 +164,8 @@ export function SettingsView({
     }
   }
 
-  return <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">{content}</div>;
+  // A Settings page: the narrow width, centred inside the page gutters.
+  return (
+    <div className="mx-auto w-full max-w-ds-narrow-page px-ds-gutter py-ds-gutter">{content}</div>
+  );
 }

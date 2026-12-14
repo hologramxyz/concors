@@ -102,10 +102,11 @@ export function WebhooksPage({
     ) : null;
   if (compact && form) return form;
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
+    // A Settings page: the narrow width, centred inside the page gutters.
+    <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 data-page-title className="text-xl font-semibold">
+          <h2 data-page-title className="ds-page-title">
             Webhooks
           </h2>
           <p className="mt-1 text-ui text-muted-foreground">
@@ -158,7 +159,7 @@ export function WebhooksPage({
               key={trigger.id}
               className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
             >
-              <div className="space-y-3 p-4 sm:p-5">
+              <div className="space-y-3 p-ds-group">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

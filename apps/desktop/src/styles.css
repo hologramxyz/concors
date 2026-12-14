@@ -24,6 +24,8 @@
   --container-chat: var(--ds-layout-reading);
   --container-ds-narrow: var(--ds-layout-narrow);
   --container-ds-reading: var(--ds-layout-reading);
+  /* A narrow page that carries its own gutters: the narrow width plus a gutter each side. */
+  --container-ds-narrow-page: calc(var(--ds-layout-narrow) + 2 * var(--ds-layout-gutter));
   /* The type scale is five even sizes (design-system/tokens.ts): 12, 14, 16, 20 and 24px, with
      line heights on the 4px grid. Tailwind's names map onto it, so screens follow without edits:
      xs 12, ui, sm and base 14, lg 16 (titles), xl 20, 2xl and 3xl 24 (headings). */

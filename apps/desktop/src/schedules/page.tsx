@@ -111,10 +111,11 @@ export function SchedulesPage({
   // On a phone the form is a page of its own, shown instead of the list.
   if (compact && form) return form;
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
+    // A Settings page: the narrow width, centred inside the page gutters.
+    <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 data-page-title className="text-xl font-semibold">
+          <h2 data-page-title className="ds-page-title">
             Schedules
           </h2>
           <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
@@ -175,7 +176,7 @@ export function SchedulesPage({
                 key={schedule.id}
                 className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4 p-ds-group">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium break-words">{schedule.name}</h3>
