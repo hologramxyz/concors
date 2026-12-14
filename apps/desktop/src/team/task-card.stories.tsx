@@ -68,3 +68,83 @@ export const List: Story = {
     await expect(canvasElement.textContent).not.toContain("·");
   },
 };
+
+const base = view.tasks[0];
+
+/**
+ * Every state a card shows: each stage and each priority, a bare card (title only), every detail
+ * (labels, due date, estimate, comments, assignee), a long title, and the open card.
+ */
+export const States: Story = {
+  render: () => {
+    if (!base) return <></>;
+    const stages = ["backlog", "todo", "working", "review", "done"] as const;
+    const priorities = ["none", "low", "medium", "high", "urgent"] as const;
+    const cards = [
+      ...stages.map((stage, index) => ({
+        ...base,
+        id: `stage-${stage}`,
+        number: 100 + index,
+        title: `A task in ${stage}`,
+        stage,
+        priority: priorities[index] ?? "none",
+        labels: [],
+        dueDate: null,
+        commentCount: 0,
+        estimate: null,
+        assigneeId: null,
+      })),
+      {
+        ...base,
+        id: "bare",
+        number: 110,
+        title: "Just a title",
+        labels: [],
+        dueDate: null,
+        commentCount: 0,
+        estimate: null,
+        assigneeId: null,
+      },
+      { ...base, id: "full", number: 111 },
+      {
+        ...base,
+        id: "long",
+        number: 112,
+        title:
+          "Audit every empty state across the app, the phone layout included, and write down what each one should say",
+      },
+    ];
+    return (
+      <ul aria-label="Tasks" className="flex w-[300px] flex-col gap-ds-2 bg-surface p-ds-3">
+        {cards.map((task) => (
+          <li
+            key={task.id}
+            data-card={task.id}
+            className={taskCardClass({ list: false, open: task.id === "full" })}
+          >
+            <TaskCardButton
+              task={task}
+              list={false}
+              member={member(task.assigneeId)}
+              showStage
+              childrenTasks={[]}
+              onClick={() => undefined}
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    for (const stage of ["backlog", "todo", "working", "review", "done"])
+      await expect(canvasElement.querySelector(`[data-stage-icon="${stage}"]`)).not.toBeNull();
+    for (const priority of ["low", "medium", "high", "urgent"])
+      await expect(
+        canvasElement.querySelector(`[data-priority-icon="${priority}"]`),
+      ).not.toBeNull();
+    // Every card keeps the same 16px radius and no outline, open or not.
+    for (const card of canvasElement.querySelectorAll<HTMLElement>("[data-card]"))
+      await expect(getComputedStyle(card).borderTopLeftRadius).toBe("16px");
+    await expect(canvasElement.textContent).not.toContain("·");
+  },
+};
