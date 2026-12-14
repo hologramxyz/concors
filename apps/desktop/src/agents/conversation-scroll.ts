@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
-import type { ConversationHistory } from "./conversation-history";
+import {
+  HISTORY_PAGE_LIMIT,
+  HISTORY_WINDOW,
+  type ConversationHistory,
+} from "./conversation-history";
+import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
-const EDGE = 200;
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -17,11 +21,10 @@ interface ReadingPosition {
 /** The anchor lives as long as its cached message window, even if the workspace unmounts. */
 const readingPositions = new WeakMap<ConversationHistory, ReadingPosition>();
 
-/** The message rows the reader can see; a folded run's rows keep a box under its shut panel. */
-function shownMessages(viewport: HTMLElement) {
-  return Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).filter(
-    (item) => !item.closest("[data-collapsed]"),
-  );
+// Folded runs keep their boxes under the closed panel, outside reading order.
+const ROW = "[data-message-id]:not([data-collapsed] *)";
+function findMessage(viewport: HTMLElement, id: string) {
+  return viewport.querySelector<HTMLElement>(`${ROW}[data-message-id="${CSS.escape(id)}"]`);
 }
 
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
@@ -78,7 +81,8 @@ export function useConversationScroll(
       return;
     }
     const top = viewport.getBoundingClientRect().top;
-    const item = shownMessages(viewport).find((item) => item.getBoundingClientRect().bottom > top);
+    const rows = viewport.querySelectorAll<HTMLElement>(ROW);
+    const item = rows[firstBelow(rows, top, "bottom")];
     if (!item?.dataset.messageId || !restored.current) return;
     anchor.current = {
       id: item.dataset.messageId,
@@ -87,26 +91,50 @@ export function useConversationScroll(
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
+  const [fits, setFits] = useState(false);
+  const travel = useRef<"earlier" | "newer" | null>(null);
+  const roomForPage = items.length + HISTORY_PAGE_LIMIT <= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
-    if (!visible || !viewport?.clientHeight || !ready || loading || error || jumping.current)
-      return;
-    const short = viewport.scrollHeight <= viewport.clientHeight + 1;
-    if (hasEarlier && viewport.scrollTop < EDGE && (!following.current || short))
-      void load("earlier");
-    else if (hasNewer && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < EDGE)
-      void load("newer");
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, load]);
+    if (!visible || !viewport?.clientHeight || !ready || error || jumping.current) return;
+    const edge = () => {
+      const range = viewport.scrollHeight - viewport.clientHeight;
+      // A long run of folded tools can fit on one screen. Fill an initial short page,
+      // but never automatically evict the tail or bounce between two short windows.
+      if (range <= 1) return hasEarlier && roomForPage && !hasNewer ? "earlier" : null;
+      // Give the daemon a screen of runway, without overlapping the two trigger zones.
+      const buffer = Math.min(range / 3, Math.max(320, viewport.clientHeight * 1.5));
+      if (
+        hasEarlier &&
+        !following.current &&
+        travel.current !== "newer" &&
+        viewport.scrollTop < buffer
+      )
+        return "earlier";
+      if (hasNewer && travel.current !== "earlier" && range - viewport.scrollTop < buffer)
+        return "newer";
+      return null;
+    };
+    const direction = edge();
+    if (direction && direction !== loading)
+      void load(
+        direction,
+        () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
+      );
+  }, [visible, ready, loading, error, hasEarlier, hasNewer, roomForPage, load]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
+    if (user && viewport.scrollTop !== lastTop.current)
+      travel.current = viewport.scrollTop < lastTop.current ? "earlier" : "newer";
     // At the very bottom a lower scrollTop is a clamp (the viewport grew), never a scroll up.
     if (hasNewer) following.current = false;
     else if (distance < 2) following.current = true;
-    else if (user && viewport.scrollTop < lastTop.current - 1) following.current = false;
-    else if (user && distance < 80) following.current = true;
+    else if (user && viewport.scrollTop < lastTop.current) following.current = false;
+    else if (user && viewport.scrollTop > lastTop.current && distance < 80)
+      following.current = true;
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
     lastTop.current = viewport.scrollTop;
@@ -125,9 +153,7 @@ export function useConversationScroll(
       // A reloaded window (the history changed under it) keeps the reader on the message they
       // were reading when it is still there; only a window that lost it goes to the bottom.
       anchor.current =
-        saved &&
-        (saved.reset === historyReset ||
-          shownMessages(viewport).some((item) => item.dataset.messageId === saved.id))
+        saved && (saved.reset === historyReset || findMessage(viewport, saved.id))
           ? { ...saved, reset: historyReset }
           : null;
       following.current = !anchor.current && !hasNewer;
@@ -135,7 +161,7 @@ export function useConversationScroll(
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
       const saved = anchor.current;
-      const item = shownMessages(viewport).find((item) => item.dataset.messageId === saved.id);
+      const item = findMessage(viewport, saved.id);
       if (item)
         viewport.scrollTop +=
           item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;
@@ -150,6 +176,7 @@ export function useConversationScroll(
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
+      setFits(viewport.scrollHeight <= viewport.clientHeight + 1);
       if (following.current && !hasNewer) pin();
       remember();
       edges();
@@ -232,6 +259,7 @@ export function useConversationScroll(
     };
   }, [pin]);
   const latest = () => {
+    travel.current = null;
     following.current = true;
     history.setFollowing(true);
     anchor.current = null;
@@ -243,41 +271,52 @@ export function useConversationScroll(
       setAtBottom(true);
     }
   };
-  const jumpToMessage = async (entry: MessageEntry) => {
-    following.current = false;
-    history.setFollowing(false);
-    setAtBottom(false);
-    anchor.current = null;
-    jumping.current = true;
-    try {
-      await history.reveal(entry.position);
-      // Commit the fetched window before measuring or resuming edge loading.
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const viewport = scroll.current;
-      const target = viewport?.querySelector<HTMLElement>(
-        `[data-user-message="${CSS.escape(entry.id)}"]`,
-      );
-      if (!viewport || !target) throw new Error("This message is no longer available.");
-      const inset = Math.max(
-        16,
-        Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
-      );
-      viewport.scrollTop +=
-        target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
-      target.focus({ preventScroll: true });
-      target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
-        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
-      });
-      remember();
-    } finally {
-      requestAnimationFrame(() => {
-        jumping.current = false;
-        // The DOM may contain a different window than this callback's render.
-        scroll.current?.dispatchEvent(new Event("scroll"));
-      });
-    }
+  const jumpToMessage = useCallback(
+    async (entry: MessageEntry) => {
+      following.current = false;
+      history.setFollowing(false);
+      setAtBottom(false);
+      anchor.current = null;
+      travel.current = null;
+      jumping.current = true;
+      try {
+        await history.reveal(entry.position);
+        // Commit the fetched window before measuring or resuming edge loading.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const viewport = scroll.current;
+        const target = viewport?.querySelector<HTMLElement>(
+          `[data-user-message="${CSS.escape(entry.id)}"]`,
+        );
+        if (!viewport || !target) throw new Error("This message is no longer available.");
+        const inset = Math.max(
+          16,
+          Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
+        );
+        viewport.scrollTop +=
+          target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
+        target.focus({ preventScroll: true });
+        target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
+        });
+        remember();
+      } finally {
+        requestAnimationFrame(() => {
+          jumping.current = false;
+          // The DOM may contain a different window than this callback's render.
+          scroll.current?.dispatchEvent(new Event("scroll"));
+        });
+      }
+    },
+    [history, remember],
+  );
+  return {
+    scroll,
+    onScroll,
+    atBottom,
+    latest,
+    jumpToMessage,
+    manualPaging: fits && (!roomForPage || hasNewer) && !loading && !error,
   };
-  return { scroll, onScroll, atBottom, latest, jumpToMessage };
 }

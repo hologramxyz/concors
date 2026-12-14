@@ -132,12 +132,8 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     // A finished turn reads how long it worked; an activity under a second, what it did.
     const finished = page
-      .getByText(/^Worked for /)
-      .or(
-        page
-          .getByRole("article", { name: "Turn activity" })
-          .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / }),
-      );
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / });
     await expect(finished).toBeVisible();
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await expect(row.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
@@ -155,10 +151,11 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
-    // Once the next turn has replied, the question turn has surely ended: it was under a second,
-    // with no reply or steps, so it shows no time at all, not even "Worked for 0s".
+    // The second client can take over a second to answer. That gives the question its
+    // own duration, but only the approval has activity, and zero seconds stays hidden.
     await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(2);
     await expect(finished).toHaveCount(1);
+    await expect(page.getByText("Worked for 0s", { exact: true })).toHaveCount(0);
     const replyFooter = page.getByRole("article").filter({ hasText: "Hello from Codex" }).last();
     const copy = replyFooter.getByRole("button", { name: "Copy message", exact: true });
     await expect(copy).toBeVisible();

@@ -30,7 +30,7 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
 
   try {
     await page.clock.install();
-    await mockChatHistory(page, undefined, (item) =>
+    const history = await mockChatHistory(page, undefined, (item) =>
       expandedActivity && item.position >= 580 && item.position <= 630
         ? {
             ...item,
@@ -50,9 +50,15 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await newChat();
     await timeline.hover();
     if (expandedActivity) {
-      await timeline
-        .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / })
-        .click();
+      // A sign-in prompt can put the activity just above the viewport. Scroll as a reader
+      // would so following stops before Playwright tries to click the activity.
+      await page.mouse.wheel(0, -230);
+      await expect(latest).toBeVisible();
+      const activity = timeline.getByRole("button", {
+        name: /^(?:Ran|Read|Created|Edited|Searched|Used) /,
+      });
+      await expect(activity).toBeInViewport();
+      await activity.click();
       await openStepRuns(timeline);
       const row = timeline.locator('[data-message-id="history-0-607"]');
       await expect(row).toBeVisible();
@@ -133,7 +139,7 @@ async function checkReadingPosition(page: Page, expandedActivity: boolean) {
     await expect.poll(distanceFromBottom).toBeLessThanOrEqual(2);
 
     // Once the inactive workspace has expired, its chat remounts from cached history.
-    await page.clock.fastForward(11 * 60 * 1000);
+    await history.advanceTime(11 * 60 * 1000);
     await expect(firstTimeline).toHaveCount(0);
     await reopenAtReadingPosition();
     await openChat(design);
