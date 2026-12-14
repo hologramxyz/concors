@@ -29,6 +29,8 @@ import { Button } from "@/components/ui/button";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
+import { useTeam } from "./state";
+import { addressedBots, money } from "./credits";
 import { ModelPicker } from "./model-picker";
 
 interface Candidate {
@@ -123,6 +125,11 @@ export function TeamComposer({
   onEditLast?: () => void;
   placeholder: string;
 }) {
+  const { home, openUsage } = useTeam();
+  const count = addressedBots(draft, room, view);
+  const balance = home.data?.micros;
+  const hold = count * (home.data?.turnReserve ?? 0);
+  const short = balance !== undefined && balance < hold;
   const typing = useTyping(teamId, room.id, threadId, mode === "slack");
   useLayoutEffect(() => {
     if (pending || !draft) typing?.stop();
@@ -265,7 +272,7 @@ export function TeamComposer({
   };
 
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
-  const canSend = !!draft.trim() && draft.length <= 4000 && !pending;
+  const canSend = !short && !!draft.trim() && draft.length <= 4000 && !pending;
   const microphone = (
     <ControlTooltip
       text={unavailable ?? "Dictate a message"}
@@ -291,7 +298,7 @@ export function TeamComposer({
           state={dictation}
           onStop={dictation.stop}
           onCancel={dictation.cancel}
-          canSend={connected && !pending}
+          canSend={connected && !pending && !short}
           queued={false}
           levels={!mobile}
         />
@@ -317,6 +324,18 @@ export function TeamComposer({
         mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
       )}
     >
+      {hold > 0 && balance !== undefined && (
+        <button
+          type="button"
+          onClick={openUsage}
+          className="mobile-tap-target flex w-full items-center justify-between gap-2 rounded-t-[inherit] border-b border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
+        >
+          <span role="status" className={short ? "font-medium text-destructive" : undefined}>
+            {money(balance)} available · {money(hold)} {short ? "required" : "hold"}
+          </span>
+          <span className="shrink-0 font-medium text-foreground">Usage ↗</span>
+        </button>
+      )}
       {notice && (
         <p role="alert" className="px-3 pt-2 text-xs text-muted-foreground">
           {notice}

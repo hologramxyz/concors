@@ -8,7 +8,7 @@ export function TeamProvider({
 }: {
   user: string | null;
   onOpen: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (page: "team" | "usage") => void;
   children: ReactNode;
 }) {
   return (

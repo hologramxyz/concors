@@ -37,6 +37,7 @@ import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TypingIndicator } from "./typing-indicator";
+import { addressedBots } from "./credits";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -394,31 +395,11 @@ export function TeamConversation({
       setError("Shorten your message to 4,000 characters before sending.");
       return;
     }
-    const handles = new Set(
-      [
-        ...text
-          .replace(/^[ \t]*>.*$/gm, "")
-          .matchAll(/(?:^|\s)@((?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu),
-      ].map((m) => m[1]?.toLowerCase()),
-    );
-    const botCount = bot
-      ? 1
-      : view.bots.filter(
-          (b) =>
-            room.bots.includes(b.id) &&
-            (handles.has("bot:" + b.name) ||
-              (handles.has(b.name) &&
-                !view.members.some(
-                  (m) =>
-                    (room.visibility === "public" || room.people.includes(m.id)) &&
-                    m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name,
-                ))),
-        ).length;
+    const botCount = addressedBots(text, room, view);
     const info = home.data;
     if (botCount && info && info.micros < info.turnReserve * botCount) {
-      setError(
-        "You need $0.25 available per bot. Check Settings → Usage or ask the pilot operator for credits.",
-      );
+      // The composer already shows the shortfall. Keyboard and dictation submits
+      // recheck the latest text here, even before the next paint.
       void home.refresh();
       return;
     }

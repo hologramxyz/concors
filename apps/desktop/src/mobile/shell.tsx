@@ -610,9 +610,9 @@ function MobileWorkspaceContent({
         setPage({ kind: "teams" });
         setSidebarOpen(false);
       }}
-      onOpenSettings={() => {
+      onOpenSettings={(page) => {
         setSidebarOpen(false);
-        openSettings("team");
+        openSettings(page);
       }}
     >
       <TeamActionRunner machine={host.machineId ?? ""} workspace={workspace} />
