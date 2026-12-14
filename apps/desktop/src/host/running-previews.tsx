@@ -16,7 +16,7 @@ import { useProcesses } from "./use-processes";
 
 /**
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
- * give it a name, or stop it.
+ * share a deployed link, give it a name, or stop it.
  */
 export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void) | undefined }) {
   const { connection, snapshot, loading, refresh } = useProcesses();
@@ -80,7 +80,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         onStopped={() => setStopping(null)}
       />
       {items.length > 0 ? (
-        <ul className="divide-y overflow-hidden rounded-xl border">
+        <ul className="@container divide-y overflow-hidden rounded-xl border">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
             return (
@@ -130,7 +130,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                       type="button"
                       aria-label={`Open preview: ${preview.name}`}
                       onClick={() => open(preview)}
-                      className="min-w-0 flex-1 text-left"
+                      className="min-w-0 flex-1 basis-2/3 text-left @min-[360px]:basis-0"
                     >
                       <span className="block truncate font-medium">{preview.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
@@ -155,7 +155,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                     </span>
                   </SidebarTooltip>
                 )}
-                <span className="flex shrink-0 items-center gap-1">
+                <span className="flex max-w-full flex-wrap items-center gap-1">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -166,7 +166,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                     }}
                   >
                     {copied === preview.id ? <Check /> : <Link />}
-                    <span className="max-sm:sr-only">
+                    <span className="sr-only @min-[480px]:not-sr-only">
                       {copied === preview.id ? "Copied" : "Copy link"}
                     </span>
                   </Button>

@@ -227,18 +227,18 @@ function ArtifactList({
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="divide-y overflow-hidden rounded-xl border">
+    <div className="@container divide-y overflow-hidden rounded-xl border">
       {artifacts.map((a) => {
         const url = a.url;
         return (
-          <article key={a.id} className="px-4 py-3">
-            <div className="flex items-center gap-1 sm:gap-3">
+          <article key={a.id} className="px-2 py-3 @min-[240px]:px-4">
+            <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
               {a.url ? (
-                <Box className="size-4 shrink-0 text-muted-foreground" />
+                <Box className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
               ) : (
-                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                <FileText className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
               )}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 basis-full @min-[240px]:flex-1">
                 <h3 className="font-medium wrap-anywhere">{a.title}</h3>
                 <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
                   {a.url ?? a.body?.split("\n")[0]}
@@ -256,13 +256,13 @@ function ArtifactList({
                     }}
                   >
                     {copied === a.id ? <Check /> : <Copy />}
-                    <span className="max-sm:sr-only">
+                    <span className="sr-only @min-[420px]:not-sr-only">
                       {copied === a.id ? "Copied" : "Copy link"}
                     </span>
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void openExternal(url)}>
                     <ExternalLink />
-                    <span className="max-sm:sr-only">Open</span>
+                    <span className="sr-only @min-[420px]:not-sr-only">Open</span>
                   </Button>
                 </>
               ) : (
