@@ -16,7 +16,8 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * and Settings → Team, light and dark, in screens/design-system-latest/; with a selected row next to
  * a hovered one, a field's outline, a schedule run that needs input, the Settings sidebar, a
  * workspace with several chats, an open menu, the search fields (Tasks, the command palette, the
- * model picker) and a Settings page with several blocks. The team is made up and
+ * model picker), a Settings page with several blocks, the sidebar footer at two window heights and
+ * the bot and person DMs at one size. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
  * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
@@ -414,6 +415,11 @@ test("design system latest capture: team screens", async ({ page }) => {
       await sidebar.getByRole("button", { name: "scout", exact: true }).click();
       await expect(page.getByText("To try the checklist locally:")).toBeVisible();
       await take(page, `05-agent-dm-${theme}`);
+      // The bot DM and the person DM at one window size, so their columns can be compared.
+      await take(page, `20-bot-dm-${theme}`);
+      await sidebar.getByRole("button", { name: "Sam Okafor", exact: true }).click();
+      await expect(page.getByText(/This is the start of your conversation/)).toBeVisible();
+      await take(page, `21-person-dm-${theme}`);
 
       await sidebar.getByRole("button", { name: "Artifacts", exact: true }).click();
       await expect(page.getByRole("heading", { name: "From the team" })).toBeVisible();
@@ -598,6 +604,31 @@ test("design system latest capture: Settings sidebar, workspace rows and a menu"
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: sidebar footer", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "footer");
+  mkdirSync(shots, { recursive: true });
+  await prepare(page);
+  await page.goto("/?view=teams");
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  for (const theme of themes) {
+    await inTheme(page, theme);
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 640 },
+    ]) {
+      await page.setViewportSize(size);
+      await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
+      await page.mouse.move(size.width - 10, size.height - 10);
+      await characters(page);
+      await page.waitForTimeout(600);
+      await page.screenshot({
+        path: join(shots, `19-sidebar-footer-${size.width}x${size.height}-${theme}.png`),
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
 
