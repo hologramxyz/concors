@@ -81,8 +81,12 @@ test("corner styles update the live workspace and portaled controls, sync, and p
       await expect.poll(() => radius(surface)).toBe(subtle[index]);
     await second.keyboard.press("ArrowRight");
     await expect(second.getByRole("radio", { name: "Rounded", exact: true })).toBeChecked();
-    for (const [index, surface] of surfaces.entries())
-      await expect.poll(() => radius(surface)).toBeGreaterThan(subtle[index] ?? 0);
+    // Every surface gets rounder, except a pill (a button), already as round as it gets.
+    for (const [index, surface] of surfaces.entries()) {
+      const before = subtle[index] ?? 0;
+      if (before >= 999) await expect.poll(() => radius(surface)).toBe(before);
+      else await expect.poll(() => radius(surface)).toBeGreaterThan(before);
+    }
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
       "Keep this draft while changing corners",
     );

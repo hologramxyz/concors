@@ -339,6 +339,8 @@ export const component = {
   "composer-edge": both("0 0 0 1px var(--ds-border-default)"),
   "composer-radius": both("{radius.xl}"),
   "composer-padding": both("{space.3}"),
+  // Every button is a pill. The square corner preference still squares them (styles.css).
+  "button-radius": both("{radius.pill}"),
   "sidebar-row-height": both("{size.row}"),
   "sidebar-row-radius": both("{radius.sm}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
