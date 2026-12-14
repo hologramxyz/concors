@@ -135,7 +135,7 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, markSeen, seen, starred, toggleStar } = useTeam();
+  const { user, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
@@ -1072,7 +1072,9 @@ export function TeamConversation({
                     >
                       {[
                         "What’s in review?",
-                        "Summarize the latest team notes",
+                        place.solo
+                          ? "Summarize my latest notes"
+                          : "Summarize the latest team notes",
                         "Help me plan my next task",
                       ].map((prompt) => (
                         <Button
@@ -1093,7 +1095,11 @@ export function TeamConversation({
                 <div className="py-10 text-center">
                   <p className="text-ui text-muted-foreground">
                     {room.kind === "channel"
-                      ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
+                      ? "This is the start of #" +
+                        name +
+                        (place.solo
+                          ? ". Type @ to mention your bots."
+                          : ". Type @ to mention teammates or bots.")
                       : "This is the start of your conversation with " + name + "."}
                   </p>
                   {room.kind === "channel" && room.description && (

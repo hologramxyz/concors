@@ -246,7 +246,8 @@ export function ConversationDialog({
   roomId?: string;
   onClose: () => void;
 }) {
-  const { user, team, data, home, go } = useTeam();
+  const { user, team, data, home, go, place } = useTeam();
+  const solo = !!place.solo;
   const view = data.data;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
@@ -276,7 +277,7 @@ export function ConversationDialog({
         name: value(f, "name"),
         ...(topic ? { topic } : {}),
         ...(description ? { description } : {}),
-        visibility,
+        visibility: solo ? "private" : visibility,
         people,
         bots,
       };
@@ -298,19 +299,25 @@ export function ConversationDialog({
   if (!team || !view) return null;
   const usable = view.bots.filter((b) => b.canDm);
   const title = {
-    channel: "New channel",
-    bot: "New bot",
+    channel: solo ? "Channel with my bots" : "New channel",
+    bot: solo ? "New personal bot" : "New bot",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
-    bot: "Describe what your bot should do. Replies use the credits of whoever asks.",
-    add: "Everyone in the channel can mention the bots you add.",
+    channel: solo
+      ? "Only you and the bots you choose can see this conversation. Mention a bot with @ to get a reply."
+      : "People and bots together. Anyone here can ask the channel’s bots for help.",
+    bot: solo
+      ? "Only you can use this bot. Replies use your bot credits."
+      : "Describe what your bot should do. Replies use the credits of whoever asks.",
+    add: solo
+      ? "Choose which of your bots to add."
+      : "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
     channel: "Create channel",
     bot: "Create bot",
-    add: "Add participants",
+    add: solo ? "Add bots" : "Add participants",
   }[mode];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -339,7 +346,7 @@ export function ConversationDialog({
                   </p>
                 )}
               </div>
-              <Picker title="Who else can message it" people={peers} />
+              {!solo && <Picker title="Who else can message it" people={peers} />}
             </>
           )}
           {mode === "channel" && (
@@ -352,40 +359,50 @@ export function ConversationDialog({
                   placeholder="What is this channel working on?"
                 />
               </label>
-              <fieldset className="grid min-w-0 gap-1.5">
-                <legend className="text-ui">Visibility</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: "public", label: "Public", Icon: Globe },
-                      { id: "private", label: "Private", Icon: Lock },
-                    ] as const
-                  ).map(({ id, label, Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={visibility === id}
-                      onClick={() => setVisibility(id)}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
-                        visibility === id
-                          ? "border-foreground/50 bg-muted/60 font-medium"
-                          : "border-border text-muted-foreground hover:bg-muted/30",
-                      )}
-                    >
-                      <Icon className="size-3.5" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <Picker title="People" people={peers} />
-              <Picker title="Bots" people={[]} bots={usable} />
+              {!solo && (
+                <fieldset className="grid min-w-0 gap-1.5">
+                  <legend className="text-ui">Visibility</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: "public", label: "Public", Icon: Globe },
+                        { id: "private", label: "Private", Icon: Lock },
+                      ] as const
+                    ).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={visibility === id}
+                        onClick={() => setVisibility(id)}
+                        className={cn(
+                          "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
+                          visibility === id
+                            ? "border-foreground/50 bg-muted/60 font-medium"
+                            : "border-border text-muted-foreground hover:bg-muted/30",
+                        )}
+                      >
+                        <Icon className="size-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {!solo && <Picker title="People" people={peers} />}
+              {solo && !usable.length ? (
+                <p className="text-ui text-muted-foreground">
+                  You can add bots here after creating your first personal bot.
+                </p>
+              ) : (
+                <Picker title="Bots" people={[]} bots={usable} />
+              )}
             </div>
           )}
           {mode === "add" && room && (
             <div className="grid gap-3">
-              <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              {!solo && (
+                <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              )}
               <Picker
                 title="Bots"
                 people={[]}

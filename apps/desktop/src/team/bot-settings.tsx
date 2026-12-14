@@ -43,7 +43,7 @@ export function BotSettings({
   onCustomize: () => void;
   onModel: (id: string) => Promise<void>;
 }) {
-  const { user, home } = useTeam();
+  const { user, home, place } = useTeam();
   const owner = user === bot.owner;
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState("general");
@@ -152,7 +152,10 @@ export function BotSettings({
               </section>
               <p className="border-t pt-4 text-xs leading-relaxed text-muted-foreground">
                 Replies use your credits. The bot can work across workspaces on your connected
-                machine using your accounts. Tasks and notes are shared with the team.
+                machine using your accounts.{" "}
+                {place.solo
+                  ? "Your bot’s tasks and notes are private."
+                  : "Tasks and notes are shared with the team."}
               </p>
             </div>
           </Tabs.Content>

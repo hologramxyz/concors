@@ -28,6 +28,7 @@ export function TeamActionRunner({
   }, [user, id, connection]);
   usePendingActions(data, machine, workspace);
   usePendingActions(soloData, machine, workspace);
+  return null;
 }
 
 function usePendingActions(
@@ -42,5 +43,4 @@ function usePendingActions(
       if (!needsConfirmation(action) && runsHere(action, machine, workspace, connection))
         runOnce(action, machine, connection, () => data.refresh());
   }, [actions, machine, workspace, connection, data]);
-  return null;
 }
