@@ -34,6 +34,7 @@ import {
 import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
+import { WorkScope } from "./work-scope";
 import { TaskEditor } from "./task-editor";
 import { TaskPanel } from "./task-panel";
 import { PriorityIcon, TaskMeta } from "./task-meta";
@@ -405,15 +406,16 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
         <TeamHeader
           icon={<SquareKanban className="size-4 text-muted-foreground" />}
           title={archived ? "Archived tasks" : "Tasks"}
+          selector={<WorkScope page="tasks" />}
           detail={filtered.length.toString()}
         >
-          <div role="group" aria-label="Task view" className="mr-2 flex rounded-md bg-muted p-0.5">
+          <div role="group" aria-label="Task view" className="mr-1 flex rounded-lg bg-muted p-0.5">
             {[false, true].map((l) => (
               <Button
                 key={String(l)}
                 size="sm"
                 className={cn(
-                  "h-6 px-2 text-xs",
+                  "h-7 px-2",
                   list === l ? "bg-card shadow-xs" : "text-muted-foreground",
                 )}
                 variant="ghost"
@@ -440,10 +442,11 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               setArchived(false);
               setCreating({});
             }}
+            aria-label="New task"
             title="New task (C)"
           >
             <Plus />
-            New task
+            <span className="hidden sm:inline">New task</span>
           </Button>
         </TeamHeader>
         <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
@@ -487,7 +490,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               onClick={() => toggle("assigneeId", user)}
             >
               <UserRound />
-              My tasks
+              {place.solo ? "My tasks" : "Assigned to me"}
             </Button>
           )}
           <label className="ml-auto flex min-w-12 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground focus-within:bg-muted sm:max-w-48">

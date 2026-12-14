@@ -2,6 +2,8 @@ import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
+  // Older servers omit this field. Null means the first personal bot can create a space.
+  personalSpaceId: id.nullish(),
   teams: z.array(entry.extend({ owner: id.nullable() })),
   invitations: z.array(entry),
   models: z.array(z.string()),

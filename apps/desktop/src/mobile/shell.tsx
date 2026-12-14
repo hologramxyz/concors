@@ -1,3 +1,4 @@
+import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
 import { TeamActionRunner } from "@/team/runner";
@@ -175,7 +176,7 @@ function MobileWorkspaceContent({
     host.direct ||
     !host.me?.user.teamPilot
       ? null
-      : // Signed in, the team's board is the front page; the team's agents replaced Supervisor.
+      : // Pilot users start on their own agent tasks.
         { kind: "teams" },
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -605,6 +606,7 @@ function MobileWorkspaceContent({
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
+      personalKey={workspace ? channelKey(host.me?.user.id ?? null, workspace.machineId) : null}
       user={!host.direct && host.me?.user.teamPilot ? host.me.user.id : null}
       onOpen={() => {
         setPage({ kind: "teams" });
@@ -956,7 +958,14 @@ function MobileWorkspaceContent({
                             >
                               {page?.kind === "teams" ? (
                                 <div className="h-full overflow-y-auto">
-                                  <TeamPage machine={host.machineId ?? ""} workspace={workspace} />
+                                  <TeamPage
+                                    machine={host.machineId ?? ""}
+                                    workspace={workspace}
+                                    canEdit={canEdit}
+                                    onStartChat={() =>
+                                      project ? createTab("chat") : setAddingProject("open")
+                                    }
+                                  />
                                 </div>
                               ) : page?.kind === "schedules" ? (
                                 <div className="h-full overflow-y-auto">

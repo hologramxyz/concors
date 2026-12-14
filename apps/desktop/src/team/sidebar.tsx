@@ -1,12 +1,20 @@
 import { useState, useSyncExternalStore } from "react";
-import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, UserRound, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
+import { describeAuthError } from "@/auth/auth-state";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotAvatar, PersonAvatar } from "./avatars";
-import { isUnread, placeTitle, roomName, useTeam, type TeamSection } from "./state";
+import { BotAvatar } from "./avatars";
+import { isUnread, placeTitle, useTeam } from "./state";
 
 const row =
   "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
@@ -14,6 +22,7 @@ const row =
 function Row({
   label,
   roomId,
+  shared,
   icon,
   current,
   count,
@@ -22,6 +31,7 @@ function Row({
 }: {
   label: string;
   roomId?: string | undefined;
+  shared?: boolean;
   icon: React.ReactNode;
   current: boolean;
   count?: number;
@@ -51,6 +61,7 @@ function Row({
     >
       <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {shared && <Users aria-label="Team" className="size-3 shrink-0 opacity-60" />}
       {draft && !current && (
         <span title="Unsent draft">
           <Pencil size={12} />
@@ -72,74 +83,61 @@ function Row({
   );
 }
 
-/**
- * Tasks or Artifacts, at the top of the sidebar beside Pull requests. Tasks needs an account;
- * Artifacts also lists what this machine is serving, so it is there without one.
- */
+/** Personal work remains available when Teams is disabled or still loading. */
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
-  const { user, data, go, place } = useTeam();
+  const { user, team, solo, soloData, data, go, goSolo, place } = useTeam();
   const previews = useRunningPreviewCount();
-  const view = user ? data.data : undefined;
-  const current = active && place.section === section;
+  const shared = user && team && active && place.section === "artifacts" && !place.solo;
+  const current =
+    active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
-    return user ? (
+    return (
       <Row
         label="Tasks"
         icon={<SquareKanban className="size-4" />}
         current={current}
-        count={view?.tasks.filter((t) => !t.archivedAt && t.stage !== "done").length ?? 0}
-        onClick={() => go("tasks")}
+        onClick={() => go("personal")}
       />
-    ) : null;
+    );
   return (
     <Row
       label="Artifacts"
       icon={<Box className="size-4" />}
       current={current}
-      count={previews + (view?.artifacts.length ?? 0)}
-      onClick={() => go("artifacts")}
+      count={
+        shared
+          ? (data.data?.artifacts.length ?? 0)
+          : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
+      }
+      onClick={() => goSolo("artifacts")}
     />
   );
 }
 
-/**
- * The team's bots (each opening a direct message with it), channels, and direct messages with
- * teammates. Something new is in bold with a dot. Someone invited to a team sees the invitation first.
- */
-export function TeamConversations({ active }: { active: boolean }) {
-  const { user, team, data, go, home, place, seen, openSettings, starred } = useTeam();
+function ConversationRows({
+  active,
+  kind,
+  shared = false,
+}: {
+  active: boolean;
+  kind: "bot" | "channel";
+  shared?: boolean;
+}) {
+  const { user, team, data, go, place, seen, starred } = useTeam();
   const [opening, setOpening] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const view = data.data;
-  if (!user || !home.data) return null;
-  const invitations = home.data.invitations;
   const on = (room: string) => active && place.section === "room" && place.room === room;
-  const add = (section: TeamSection, name: string) => (
-    <button
-      type="button"
-      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-      aria-label={name}
-      onClick={() => go(section)}
-    >
-      <Plus className="size-3.5" />
-    </button>
-  );
-  const hint = (text: string, section: TeamSection) => (
-    <button
-      type="button"
-      onClick={() => go(section)}
-      className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
-    >
-      {text}
-    </button>
-  );
+  if (!user || !team || !view) return null;
   // A bot's direct message is made the first time someone opens it.
   const openBot = async (bot: string) => {
-    if (!team || !view || opening) return;
+    if (!user || !team || !view || opening) return;
     const room = view.rooms.find(
       (r) => r.kind === "dm" && r.bots.includes(bot) && r.people.includes(user),
     );
     if (room) return go("room", room.id);
     setOpening(bot);
+    setError("");
     try {
       const name = view.bots.find((b) => b.id === bot)?.name ?? "Bot";
       const created = await api.teamCommand(team.id, {
@@ -151,6 +149,8 @@ export function TeamConversations({ active }: { active: boolean }) {
       });
       await data.refresh();
       go("room", created.id);
+    } catch (err) {
+      setError(describeAuthError(err));
     } finally {
       setOpening(null);
     }
@@ -168,11 +168,173 @@ export function TeamConversations({ active }: { active: boolean }) {
     view?.rooms
       .filter((r) => r.kind === "channel")
       .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)) ?? [];
-  const directMessages =
-    view?.rooms
-      .filter((r) => r.kind === "dm" && r.bots.length === 0)
-      .sort((a, b) => rank(a.id) - rank(b.id) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "")) ??
-    [];
+
+  if (kind === "channel")
+    return (
+      <>
+        {channels.map((room) => (
+          <Row
+            key={room.id}
+            shared={shared}
+            roomId={room.id}
+            label={room.name}
+            icon={
+              room.visibility === "private" ? (
+                <Lock className="size-3.5" />
+              ) : (
+                <Hash className="size-4" />
+              )
+            }
+            current={on(room.id)}
+            unread={!on(room.id) && isUnread(room, seen, user)}
+            onClick={() => go("room", room.id)}
+          />
+        ))}
+      </>
+    );
+  return (
+    <>
+      {bots.map((bot) => {
+        const room = view?.rooms.find(
+          (r) => r.kind === "dm" && r.bots.includes(bot.id) && r.people.includes(user),
+        );
+        return (
+          <Row
+            key={bot.id}
+            shared={shared}
+            roomId={room?.id}
+            label={bot.name}
+            icon={
+              <BotAvatar
+                name={bot.name}
+                appearance={bot.appearance}
+                size={24}
+                className="-mx-0.5"
+              />
+            }
+            current={!!room && on(room.id)}
+            unread={!!room && !on(room.id) && isUnread(room, seen, user)}
+            onClick={() => void openBot(bot.id)}
+          />
+        );
+      })}
+      {error && (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+interface Choice {
+  label: string;
+  select: () => void;
+  icon: typeof Users;
+}
+
+function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]; busy: boolean }) {
+  const first = choices[0];
+  if (!first) return null;
+  const trigger = (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label={name}
+      title={name}
+      onClick={choices.length === 1 ? first.select : undefined}
+      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+    >
+      <Plus className="size-3.5" />
+    </button>
+  );
+  if (choices.length === 1) return trigger;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {choices.map(({ label, icon: Icon, select }) => (
+          <DropdownMenuItem key={label} onSelect={select}>
+            <Icon />
+            {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function TeamConversations({ active }: { active: boolean }) {
+  const { user, personal, team, data, go, home, place, openSettings, solo, soloData, goSolo } =
+    useTeam();
+  const invitations = user ? (home.data?.invitations ?? []) : [];
+  const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+  async function createPersonal(kind: "bot" | "channel") {
+    if (opening || !user || !home.data) return;
+    setError("");
+    if (!solo) {
+      setOpening(true);
+      try {
+        const { id } = await api.ensurePersonalSpace();
+        const current = home.resource.getSnapshot().data;
+        if (!current) return;
+        home.resource.set({ ...current, personalSpaceId: id });
+      } catch (err) {
+        setError(describeAuthError(err));
+        return;
+      } finally {
+        setOpening(false);
+      }
+    }
+    goSolo(kind);
+  }
+  function choices(kind: "bot" | "channel") {
+    const items: Choice[] = [];
+    if (supportsPersonal)
+      items.push({
+        icon: Lock,
+        label: kind === "bot" ? "Personal bot" : "Channel with my bots",
+        select: () => void createPersonal(kind),
+      });
+    if (kind === "channel" && personal.available)
+      items.push({
+        icon: UserRound,
+        label: "Group agent chats",
+        select: () => go("personal-channel"),
+      });
+    if (team)
+      items.push({
+        icon: Users,
+        label: kind === "bot" ? "Team bot" : "Team channel",
+        select: () => go(kind),
+      });
+    return items;
+  }
+  const conversations = (kind: "bot" | "channel") => (
+    <>
+      {solo && (
+        <PersonalSpace>
+          <ConversationRows kind={kind} active={active && !!place.solo} />
+        </PersonalSpace>
+      )}
+      {team && (
+        <ConversationRows kind={kind} active={active && !place.solo} shared={supportsPersonal} />
+      )}
+    </>
+  );
+  const views = [soloData.data, data.data];
+  const hint = (label: string, select: () => void) => (
+    <button
+      type="button"
+      disabled={opening}
+      onClick={select}
+      className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
+    >
+      {label}
+    </button>
+  );
   return (
     <>
       {invitations.length > 0 && (
@@ -188,86 +350,58 @@ export function TeamConversations({ active }: { active: boolean }) {
           </span>
         </button>
       )}
-      {team && (
-        <SidebarSection title="Bots" action={add("bot", "New bot")}>
+
+      {error && (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {(supportsPersonal || team) && (
+        <SidebarSection
+          title="Bots"
+          action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
+        >
           <div className="space-y-0.5">
-            {bots.map((bot) => {
-              const room = view?.rooms.find(
-                (r) => r.kind === "dm" && r.bots.includes(bot.id) && r.people.includes(user),
-              );
-              return (
-                <Row
-                  key={bot.id}
-                  roomId={room?.id}
-                  label={bot.name}
-                  icon={
-                    <BotAvatar
-                      name={bot.name}
-                      appearance={bot.appearance}
-                      size={24}
-                      className="-mx-0.5"
-                    />
-                  }
-                  current={!!room && on(room.id)}
-                  unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-                  onClick={() => void openBot(bot.id)}
-                />
-              );
-            })}
-            {!bots.length && hint("Make a bot", "bot")}
+            {conversations("bot")}
+            {!views.some((v) => v?.bots.some((b) => b.canDm)) &&
+              hint(supportsPersonal ? "Create a personal bot" : "Make a bot", () =>
+                supportsPersonal ? void createPersonal("bot") : go("bot"),
+              )}
           </div>
         </SidebarSection>
       )}
-      {team && (
-        <SidebarSection title="Channels" action={add("channel", "New channel")}>
+      {(supportsPersonal || team || personal.available) && (
+        <SidebarSection
+          title="Channels"
+          action={
+            <CreateAction
+              choices={choices("channel")}
+              name={!supportsPersonal && !team ? "New personal channel" : "New channel"}
+              busy={opening}
+            />
+          }
+        >
           <div className="space-y-0.5">
-            {channels.map((room) => (
+            {personal.channels.map((channel) => (
               <Row
-                key={room.id}
-                roomId={room.id}
-                label={room.name}
-                icon={
-                  room.visibility === "private" ? (
-                    <Lock className="size-3.5" />
-                  ) : (
-                    <Hash className="size-4" />
-                  )
+                key={channel.id}
+                label={channel.name}
+                icon={<UserRound aria-label="Personal" className="size-3.5" />}
+                current={
+                  active && place.section === "personal-channel" && place.room === channel.id
                 }
-                current={on(room.id)}
-                unread={!on(room.id) && isUnread(room, seen, user)}
-                onClick={() => go("room", room.id)}
+                onClick={() => go("personal-channel", channel.id)}
               />
             ))}
-            {!channels.length && hint("Start a channel", "channel")}
-          </div>
-        </SidebarSection>
-      )}
-      {team && view && (
-        <SidebarSection title="Direct messages" action={add("dm", "New direct message")}>
-          <div className="space-y-0.5">
-            {directMessages.map((room) => {
-              const peer = view.members.find((p) => p.id !== user && room.people.includes(p.id));
-              const label = roomName(room, view, user);
-              return (
-                <Row
-                  key={room.id}
-                  roomId={room.id}
-                  label={label}
-                  icon={
-                    <PersonAvatar
-                      id={peer?.id ?? room.id}
-                      name={label}
-                      image={peer?.image}
-                      size={20}
-                    />
-                  }
-                  current={on(room.id)}
-                  unread={!on(room.id) && isUnread(room, seen, user)}
-                  onClick={() => go("room", room.id)}
-                />
-              );
-            })}
-            {!directMessages.length && hint("Message a teammate", "dm")}
+
+            {conversations("channel")}
+            {!personal.channels.length &&
+              !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
+              (personal.available
+                ? hint("Group agent chats", () => go("personal-channel"))
+                : supportsPersonal
+                  ? hint("Channel with my bots", () => void createPersonal("channel"))
+                  : hint("Start a team channel", () => go("channel")))}
           </div>
         </SidebarSection>
       )}
@@ -277,6 +411,8 @@ export function TeamConversations({ active }: { active: boolean }) {
 
 /** Where Teams is, for the phone's one-line header. */
 export function TeamTitle() {
-  const { place, data, user } = useTeam();
-  return placeTitle(place, data.data, user);
+  const { place, data, user, personal, soloData } = useTeam();
+  if (place.section === "personal-channel")
+    return personal.channels.find((c) => c.id === place.room)?.name ?? "Personal channels";
+  return placeTitle(place, place.solo ? soloData.data : data.data, user);
 }

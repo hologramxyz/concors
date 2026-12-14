@@ -7,6 +7,8 @@ export function dispatchMobileApi(api: ApiClient, call: MobileApiCall) {
   switch (call.method) {
     case "teamHome":
       return api.teamHome(...call.args);
+    case "ensurePersonalSpace":
+      return api.ensurePersonalSpace();
     case "createTeam":
       return api.createTeam(...call.args);
     case "joinTeam":
@@ -81,6 +83,7 @@ export function assertCompanionApiAllowed(call: MobileApiCall) {
   if (
     ![
       "teamHome",
+      "ensurePersonalSpace",
       "createTeam",
       "joinTeam",
       "teamView",

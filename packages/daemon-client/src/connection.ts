@@ -566,16 +566,25 @@ export class DaemonConnection {
   #projectSetups: ProjectSetup[] = [];
   #agents: AgentInfo[] = [];
   #boards = new Map<string, { teamId: string; userId: string }>();
-  #boardHandler: ((input: KanbanInput) => Promise<unknown>) | undefined;
-  #activeTeam: { userId: string; teamId: string } | undefined;
-  useTeamBoard(userId: string, teamId: string, handler: (input: KanbanInput) => Promise<unknown>) {
-    this.#boardHandler = handler;
-    this.#activeTeam = { userId, teamId };
-    return () => {
-      if (this.#boardHandler === handler) {
-        this.#boardHandler = undefined;
-        this.#activeTeam = undefined;
+  #boardAccess:
+    | {
+        userId: string;
+        teamId: string | undefined;
+        personalId: string | undefined;
+        handle: (boardId: string, input: KanbanInput) => Promise<unknown>;
       }
+    | undefined;
+  // A personal agent keeps working while the user views or switches a shared team.
+  // Only the binding issued at session start chooses the destination of a call.
+  useTaskBoards(
+    userId: string,
+    { teamId, personalId }: { teamId: string | undefined; personalId: string | undefined },
+    handle: (boardId: string, input: KanbanInput) => Promise<unknown>,
+  ) {
+    const access = { userId, teamId, personalId, handle };
+    this.#boardAccess = access;
+    return () => {
+      if (this.#boardAccess === access) this.#boardAccess = undefined;
     };
   }
   bindTeamBoard(sessionId: string, teamId: string, userId: string) {
@@ -589,15 +598,16 @@ export class DaemonConnection {
   }
   async #callBoard(sessionId: string, input: KanbanInput) {
     const bound = this.#boards.get(sessionId);
+    const access = this.#boardAccess;
     if (
       !bound ||
-      !this.#boardHandler ||
-      this.#activeTeam?.userId !== bound.userId ||
-      this.#activeTeam.teamId !== bound.teamId
+      !access ||
+      access.userId !== bound.userId ||
+      (bound.teamId !== access.teamId && bound.teamId !== access.personalId)
     )
       return { isError: true, text: "Open the original team to use its board." };
     try {
-      const text = JSON.stringify(await this.#boardHandler(input));
+      const text = JSON.stringify(await access.handle(bound.teamId, input));
       if (text && text.length <= 64000) return { isError: false, text };
     } catch {
       /* Account data and raw API errors stay out of tool output. */
