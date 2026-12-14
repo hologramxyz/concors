@@ -7,6 +7,7 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { ChevronDown } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -344,7 +345,7 @@ function ResumeChatContent({
   return (
     <>
       <div className="flex min-w-0 shrink-0 flex-col gap-2">
-        <input
+        <Input
           autoFocus
           role="combobox"
           aria-label="Search chats"
@@ -369,7 +370,7 @@ function ResumeChatContent({
               pick(results[selected]);
             }
           }}
-          className="min-w-0 rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-auto px-3 py-2"
         />
         <div className="-ml-2 flex min-w-0 items-center gap-1">
           <FilterMenu

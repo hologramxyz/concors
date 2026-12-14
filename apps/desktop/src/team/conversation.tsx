@@ -928,7 +928,7 @@ export function TeamConversation({
                   placeholder={
                     room.kind === "channel" ? `Search in #${name}…` : `Search in ${name}…`
                   }
-                  className="h-8 border-0 bg-transparent px-0 text-ui shadow-none focus-visible:ring-0"
+                  className="h-8 text-ui"
                 />
                 {normalizedQuery && (
                   <span className="shrink-0 text-xs text-fg-secondary tabular-nums">

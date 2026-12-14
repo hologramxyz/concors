@@ -463,7 +463,8 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               My tasks
             </Button>
           )}
-          <label className="ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-pill px-ds-2 text-xs text-fg-secondary focus-within:bg-fill-hover sm:max-w-48">
+          {/* A search field: the field rule (radius 8, the 1px outline), no pill. */}
+          <label className="ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-sm border border-border-field bg-fill-control px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) focus-within:border-border-field-focus hover:bg-fill-active has-[[data-keyboard-focus]]:border-focus sm:max-w-48">
             <Search className="size-3.5 shrink-0" />
             <input
               ref={search}

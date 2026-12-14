@@ -1,4 +1,5 @@
 import { WindowControls } from "@/window/controls";
+import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 import { useWindowChrome } from "@/window/context";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -171,12 +172,12 @@ export function FileTree({
         </SidebarTooltip>
       </div>
       <div className="shrink-0 p-2">
-        <input
+        <Input
           aria-label="Filter loaded files"
           placeholder="Filter loaded files…"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          className="h-8 w-full rounded-md border bg-transparent px-2 text-ui outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          className="px-2 text-ui"
         />
       </div>
       {creating && (
