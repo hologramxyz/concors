@@ -30,7 +30,7 @@ from the page's edge to the content.
 
 | Screen                                                           | Width before                  | Gutter before | Width after            | Gutter after |
 | ---------------------------------------------------------------- | ----------------------------- | ------------- | ---------------------- | ------------ |
-| App and Settings sidebars                                        | 216                           |               | 232                    |              |
+| App and Settings sidebars                                        | 216                           |               | 216 (left)             |              |
 | Page header row (Tasks, Artifacts, Pull requests, conversations) | 39 tall                       | 13            | 48 tall                | 24           |
 | Tasks board                                                      | full, columns 12 apart        | 12            | full, columns 16 apart | 24           |
 | Tasks list                                                       | full                          | 12            | full                   | 24           |
@@ -52,6 +52,9 @@ Webhooks cards padded 16 (were 13 and 16.25), Artifacts sections 32 apart (were 
 
 These would need a layout or behaviour change to take the tokens:
 
+- **The sidebars** stay 216 (the token is 232). At 232, a 560-wide window leaves the agent chat its
+  320 minimum, and there the composer's Fast mode switch no longer takes a click
+  (`composer-menus-sidebar.spec.ts`, "Fast mode is one switch with its icon and name").
 - **Tasks board columns** keep their 156 minimum. At 240, five columns need 1264 plus the gutters;
   the 1440 window leaves 1152, so the Done column would move off screen.
 - **Pull requests on a phone** (under 520 wide) keep their 9.75 edge. At 16 the Yours chip no longer
