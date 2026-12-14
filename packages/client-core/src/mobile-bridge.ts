@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  teamAutomationCommandSchema,
   teamCommandSchema,
   MachineSchema,
   MachineIconSchema,
@@ -29,6 +30,11 @@ export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("changeTeamAutomation"),
+    args: z.tuple([z.uuid(), z.uuid(), teamAutomationCommandSchema]),
+  }),
   z.object({
     method: z.literal("teamRoom"),
     args: z.tuple([z.uuid(), z.uuid(), z.uuid().nullish()]),

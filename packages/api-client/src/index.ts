@@ -129,4 +129,4 @@ export type {
   TaskStage,
 } from "./team.ts";
 
-export { teamCommandSchema } from "./team.ts";
+export { teamAutomationCommandSchema, teamCommandSchema } from "./team.ts";
