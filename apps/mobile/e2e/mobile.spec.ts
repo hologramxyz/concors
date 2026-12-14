@@ -1687,8 +1687,7 @@ test("the tab strip marks replies in progress, finishes and failures as desktop 
   const ui = workspace(page);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   const tab = (name: string) => tabStrip(ui).locator("[data-pane-choice]", { hasText: name });
-  // Open tabs only, in the tab bar's order: closed chats and background terminals stay in the
-  // sidebar.
+  // Open tabs only, in the tab bar's order.
   await expect(tabStrip(ui).locator("[data-pane-choice]")).toHaveText([
     "Mobile launch 1",
     "Mobile launch 2",
@@ -1981,7 +1980,7 @@ test("the sidebar lists each workspace's tabs under it, as desktop does", async 
   await expect(workspaces).toHaveCount(2);
   await expect(workspaces.nth(0)).toContainText(/Concors\s*alex/);
   await expect(workspaces.nth(1)).toContainText(/Concors\s*forks/);
-  // Pins first, then open tabs in the tab bar's order, then what closed, folded apart.
+  // Pins first, then open tabs in the tab bar's order, then the running command.
   const first = sidebar.getByRole("list", { name: "Concors tabs" }).first();
   await expect(first.getByRole("listitem")).toHaveText([
     /^Roadmap/,
@@ -1990,14 +1989,9 @@ test("the sidebar lists each workspace's tabs under it, as desktop does", async 
     /^Fix sign-in/,
     /^Flaky upload test/,
     /^pnpm dev/,
-    /^Closed$/,
   ]);
   await expect(row(treeIds.pinnedTab).getByLabel("Pinned")).toBeVisible();
-  const closedChats = first.getByRole("button", { name: /^Closed$/ });
-  expect((await closedChats.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  await closedChats.click();
-  await expect(row(treeIds.closed).locator("[data-agent-closed]")).toBeVisible();
-  await expect(row(treeIds.closed)).toContainText("Old onboarding copy");
+  await expect(row(treeIds.closed)).toHaveCount(0);
   // Each status as desktop shows it: a spinner while replying, red for a question or a failure,
   // the accent once finished, grey for a terminal running with its tab closed.
   await expect(state(treeIds.workingTab)).toHaveAttribute("data-row-state", "working");
@@ -2033,15 +2027,11 @@ test("the sidebar lists each workspace's tabs under it, as desktop does", async 
   await row(treeIds.forkTab).locator("> button").first().click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
   await expect(currentTab(ui)).toContainText("Try the new parser");
-  // A closed chat opens again from its row. The phone keeps no storage for the open group, so
-  // after the demo was entered again it starts folded.
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  if ((await closedChats.getAttribute("aria-expanded")) !== "true") await closedChats.click();
-  await row(treeIds.closed).locator("> button").first().click();
-  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
-  await expect(ui.getByRole("log", { name: "Chat timeline" })).toContainText(
-    "Old onboarding copy: can you take this on?",
-  );
+  await expect(row(treeIds.closed)).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "Actions for Concors", exact: true }).first().click();
+  await ui.getByRole("menuitem", { name: "Background terminals" }).click();
+  await expect(ui.getByRole("dialog", { name: "Background terminals" })).toContainText("pnpm dev");
 });
 test("workspace rows show their fold chevron, and their menu starts a tab there", async ({
   page,

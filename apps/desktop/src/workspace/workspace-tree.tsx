@@ -20,7 +20,6 @@ import {
 import { usePullRequests } from "@/pull-requests/use-pull-requests";
 import { pullRequestKey } from "@/pull-requests/store";
 import { useAgents } from "@/agents/context";
-import { strongestDot } from "@/agents/agent-status";
 import { DeleteChatDialog, type ChatToDelete } from "@/agents/chat-limit";
 import { chatName } from "@/agents/chat-actions";
 import { useChatRowActions } from "@/agents/chat-row-actions";
@@ -30,18 +29,14 @@ import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { useClosedTerminalNames } from "@/terminal/closed-names";
 import { useSchedules } from "@/schedules/use-schedules";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "./collapsed-workspaces";
-import { setClosedChatsOpen, useOpenClosedChats } from "./open-closed-chats";
 import { WorkspaceSidebarItem } from "./sidebar-item";
 import { clashingWorkspaceParents } from "./workspace-parents";
 import { useProjectIcons } from "./use-project-icons";
 import { projectIconKey } from "./project-icons";
-import { ChevronRight } from "lucide-react";
-import { SidebarDot, SidebarTabRow, UnavailableChats } from "./sidebar-tabs";
+import { SidebarTabRow, UnavailableChats } from "./sidebar-tabs";
 import {
-  foldRows,
-  rowDot,
   sidebarRows,
-  surfacesRow,
+  showInSidebar,
   stableOrder,
   useMinuteClock,
   type OpenTabRow,
@@ -127,7 +122,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
   const rows = new Map(
     [...all.rows].map(([id, list]) => [
       id,
-      list.filter((row) => !rowActions.hidden.has(rowChatId(row) ?? "")),
+      list.filter((row) => showInSidebar(row) && !rowActions.hidden.has(rowChatId(row) ?? "")),
     ]),
   );
   const unavailable = all.unavailable.filter((chat) => !rowActions.hidden.has(chat.id));
@@ -144,7 +139,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
     setWorkspaceExpanded(id, true);
     props.onSelectProject(id);
   };
-  const openClosedChats = useOpenClosedChats();
+
   // The order rows were last shown in. It follows every change except while the pointer is over
   // the list: rows then keep their places and new ones go after them. Hovering itself changes no
   // state, so it never repaints anything; only a change that arrives meanwhile is held back. The
@@ -153,19 +148,11 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
   const list = useRef<HTMLUListElement>(null);
   const [shownOrder, setShownOrder] = useState<ReadonlyMap<string, string[]>>(new Map());
   const order = JSON.stringify([...rows].map(([id, list]) => [id, list.map((row) => row.key)]));
-  // Closed rows whose dot keeps them out of the fold, held still with the order.
-  const [shownSurfaced, setShownSurfaced] = useState<ReadonlyMap<string, string[]>>(new Map());
-  const surfaced = JSON.stringify(
-    [...rows].map(([id, list]) => [id, list.filter(surfacesRow).map((row) => row.key)]),
-  );
-  const followRows = () => {
-    setShownOrder((previous) => followOrder(previous, order));
-    setShownSurfaced((previous) => followOrder(previous, surfaced));
-  };
+  const followRows = () => setShownOrder((previous) => followOrder(previous, order));
   useLayoutEffect(() => {
     if (!list.current?.matches(":hover")) followRows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, surfaced]);
+  }, [order]);
   const canRenamePanes =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
@@ -376,17 +363,13 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
         >
           {props.workspace.projects.map((project) => {
             const expanded = !props.collapsed && isExpanded(project.id);
-            const ordered = stableOrder(rows.get(project.id) ?? [], shownOrder.get(project.id));
-            const selectedRow = ordered.find(
+            // Rendered while the workspace is folded too, so the list can ease open and shut.
+            const listed = props.collapsed
+              ? []
+              : stableOrder(rows.get(project.id) ?? [], shownOrder.get(project.id));
+            const selectedRow = listed.find(
               (row) => row.kind === "tab" && row.tabId === selectedTabId,
             );
-            const fold = foldRows(ordered, new Set(shownSurfaced.get(project.id)));
-            const closedOpen = openClosedChats.has(project.id);
-            // Rendered while collapsed too, so the list can ease open and shut.
-            const listed = props.collapsed ? [] : fold.listed;
-            const folded = props.collapsed ? [] : fold.folded;
-            const foldedDot = strongestDot(fold.folded.map(rowDot));
-            const shown = expanded ? [...listed, ...(closedOpen ? folded : [])] : [];
             const current = currentProjectId === project.id;
             const renderRow = (row: SidebarRow) => {
               const move = moveRow(project, row);
@@ -448,7 +431,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                   project={project}
                   parent={parents.get(project.id)}
                   compact={props.collapsed}
-                  selected={current && !(selectedRow && shown.includes(selectedRow))}
+                  selected={current && !(expanded && selectedRow)}
                   current={current}
                   expanded={expanded}
                   canEdit={props.canEdit}
@@ -471,7 +454,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                   execute={props.execute}
                   onCommand={props.onCommand}
                 />
-                {listed.length + folded.length > 0 && (
+                {listed.length > 0 && (
                   <li
                     data-drop-workspace={project.id}
                     className="sidebar-collapse"
@@ -480,41 +463,6 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                     <div>
                       <ul aria-label={`${project.name} tabs`} className="space-y-0.5">
                         {listed.map(renderRow)}
-                        {folded.length > 0 && (
-                          // Closed chats and idle CLIs, folded apart: history, not work in hand.
-                          <li>
-                            <button
-                              type="button"
-                              aria-expanded={closedOpen}
-                              onClick={() => setClosedChatsOpen(project.id, !closedOpen)}
-                              className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-xs text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
-                            >
-                              <span
-                                data-show-more-dot={closedOpen ? undefined : foldedDot}
-                                className="flex size-[20px] shrink-0 items-center justify-center"
-                              >
-                                {!closedOpen && foldedDot ? (
-                                  <SidebarDot dot={foldedDot} />
-                                ) : (
-                                  <ChevronRight
-                                    aria-hidden="true"
-                                    className={`size-3.5 transition-transform motion-reduce:transition-none ${closedOpen ? "rotate-90" : ""}`}
-                                  />
-                                )}
-                              </span>
-                              {/* No count: how many were closed tells nobody anything. */}
-                              <span className="flex-1">Closed</span>
-                            </button>
-                            {closedOpen && (
-                              <ul
-                                aria-label={`${project.name} closed`}
-                                className="mt-0.5 ml-[17px] space-y-0.5 border-l border-sidebar-border pl-1"
-                              >
-                                {folded.map(renderRow)}
-                              </ul>
-                            )}
-                          </li>
-                        )}
                       </ul>
                     </div>
                   </li>
