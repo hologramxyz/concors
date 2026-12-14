@@ -267,6 +267,7 @@ const botRole = z
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("delete_artifact"), id: z.uuid() }),
   z.object({
     kind: z.literal("typing"),
     roomId: z.uuid(),

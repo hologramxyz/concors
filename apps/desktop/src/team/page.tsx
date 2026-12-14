@@ -15,6 +15,7 @@ import { TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
+import { ArtifactActions } from "./artifact-actions";
 import { WorkScope } from "./work-scope";
 
 export function TeamPage({
@@ -161,7 +162,7 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
               {mine && mine.length > 0 && (
                 <>
                   <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
-                  <ArtifactList artifacts={mine} open={open} />
+                  <ArtifactList personal artifacts={mine} open={open} />
                 </>
               )}
               {solo && soloData.error != null && (
@@ -187,9 +188,11 @@ function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => P
 }
 
 function ArtifactList({
+  personal = false,
   artifacts,
   open,
 }: {
+  personal?: boolean;
   artifacts: TeamView["artifacts"];
   open: string | undefined;
 }) {
@@ -202,14 +205,14 @@ function ArtifactList({
         const url = a.url;
         return (
           <article key={a.id} className="px-4 py-3">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 sm:gap-3">
               {a.url ? (
                 <Box className="size-4 shrink-0 text-muted-foreground" />
               ) : (
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
               )}
               <div className="min-w-0 flex-1">
-                <h3 className="font-medium">{a.title}</h3>
+                <h3 className="font-medium wrap-anywhere">{a.title}</h3>
                 <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
                   {a.url ?? a.body?.split("\n")[0]}
                 </p>
@@ -226,11 +229,13 @@ function ArtifactList({
                     }}
                   >
                     {copied === a.id ? <Check /> : <Copy />}
-                    {copied === a.id ? "Copied" : "Copy link"}
+                    <span className="max-sm:sr-only">
+                      {copied === a.id ? "Copied" : "Copy link"}
+                    </span>
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void openExternal(url)}>
                     <ExternalLink />
-                    Open
+                    <span className="max-sm:sr-only">Open</span>
                   </Button>
                 </>
               ) : (
@@ -242,9 +247,10 @@ function ArtifactList({
                   {reading === a.id ? "Close" : "Read"}
                 </Button>
               )}
+              <ArtifactActions artifact={a} personal={personal} />
             </div>
             {reading === a.id && a.body && (
-              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui whitespace-pre-wrap">
+              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
                 {a.body}
               </p>
             )}
