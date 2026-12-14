@@ -99,7 +99,7 @@ describe("design tokens", () => {
 
   it("the page frame: sidebar, gutters, header, content widths, spacing roles and board", () => {
     expect(resolveLayout()).toEqual({
-      sidebar: "232px",
+      sidebar: "216px",
       gutter: "24px",
       "gutter-compact": "16px",
       header: "48px",
@@ -110,7 +110,7 @@ describe("design tokens", () => {
       "space-group": "16px",
       "space-section": "32px",
       "space-empty": "48px",
-      "board-column": "240px",
+      "board-column": "160px",
       "board-gap": "16px",
     });
     expect(LAYOUT_COMPACT_BELOW).toBe(720);

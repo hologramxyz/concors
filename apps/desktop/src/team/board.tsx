@@ -592,7 +592,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                   onDrop={(e) => drop(e, group, null)}
                   className={cn(
                     "rounded-lg",
-                    list ? "mb-3" : "flex min-w-48 flex-1 flex-col",
+                    list ? "mb-3" : "flex min-w-ds-board-column flex-1 flex-col",
                     over === "column-" + group.key && "bg-fill-hover",
                   )}
                 >

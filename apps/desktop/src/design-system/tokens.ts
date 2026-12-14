@@ -179,16 +179,17 @@ export const primitive = {
  * - sidebar: the app and Settings sidebars' width.
  * - gutter: the space between the page's edge and its content; gutter-compact under 720 wide.
  * - header: the page header row; its title is the page title (16, see page-title-*).
- * - narrow: Settings pages and forms. reading: every conversation and its composer, and row lists
+ * - narrow: Settings pages, Schedules and Webhooks. reading: every conversation and its composer, and row lists
  *   (Pull requests, Artifacts). Full-width screens (the Tasks board, tables) take the gutters only.
  *   Content is centred in the area left of any side panel.
  * - Spacing roles on the 4px scale: control (inside a control), related (between related items),
  *   group (between groups, and a card's padding), section (between sections), empty (above a
  *   page-level empty state).
- * - board-column, board-gap: the Tasks board's narrowest column and the gap between columns.
+ * - board-column, board-gap: the Tasks board's narrowest column (columns share the full width
+ *   above it) and the gap between columns.
  */
 export const layout = {
-  sidebar: "232px",
+  sidebar: "216px",
   gutter: "{space.6}",
   "gutter-compact": "{space.4}",
   header: "48px",
@@ -199,7 +200,7 @@ export const layout = {
   "space-group": "{space.4}",
   "space-section": "{space.8}",
   "space-empty": "{space.12}",
-  "board-column": "240px",
+  "board-column": "160px",
   "board-gap": "{space.4}",
 } as const;
 
