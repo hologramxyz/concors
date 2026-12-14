@@ -234,6 +234,7 @@
   --ds-segmented-thumb-ink: var(--ds-text-on-action);
   --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
+  --ds-own-bubble-tint: 28%;
   --ds-toast-bg: var(--ds-glass);
   --ds-toast-radius: var(--ds-radius-lg);
 }
@@ -315,6 +316,7 @@
   --ds-segmented-thumb-ink: var(--ds-text-on-action);
   --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
+  --ds-own-bubble-tint: 34%;
   --ds-toast-bg: var(--ds-glass);
   --ds-toast-radius: var(--ds-radius-lg);
 }

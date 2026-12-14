@@ -14,12 +14,10 @@ import {
 } from "react";
 import { cn } from "cn";
 import {
-  DEFAULT_APPEARANCE,
   SupervisorCharacter,
   defaultRegistry,
   sameAppearance,
   supervisorBody,
-  validateAppearance,
   type BodyShapeDefinition,
   type CharacterAppearance,
   type FaceDefinition,
@@ -43,6 +41,7 @@ import {
   useMediaQuery,
   useReducedMotion,
 } from "./bot-character-support";
+import { paletteColor, resolveBotAppearance } from "./bot-palette";
 
 const BODIES = [...defaultRegistry.bodies.values()];
 const PALETTES = [...defaultRegistry.palettes.values()];
@@ -84,42 +83,6 @@ const REST_FRAME: RigFrame = {
   body: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 },
   turn: { yaw: 0, pitch: 0, lean: 0 },
 };
-
-function hashName(text: string): number {
-  let n = 0;
-  for (const ch of text) n = (n * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(n);
-}
-
-function paletteColor(id: string): string {
-  const base = defaultRegistry.palettes.get(id)?.base ?? [0, 0, 0];
-  return `rgb(${base.join(" ")})`;
-}
-
-/** Unsaved bots keep the Flat material and derive their body, color and face from their name. */
-function resolveBotAppearance(
-  name: string,
-  stored?: Record<string, unknown> | null,
-): CharacterAppearance {
-  if (stored) {
-    const checked = validateAppearance(stored);
-    if (checked.ok) return checked.appearance;
-  }
-  // Renaming a bot preserves the handle that generated its original character.
-  const seed = typeof stored?.["seed"] === "string" ? stored["seed"] : name;
-  const h = hashName(seed.toLowerCase());
-  const body = BODIES[h % BODIES.length]?.id ?? DEFAULT_APPEARANCE.body;
-  const palette = PALETTES[Math.floor(h / 7) % PALETTES.length]?.id ?? DEFAULT_APPEARANCE.palette;
-  const face = FACES[Math.floor(h / 19) % FACES.length]?.id ?? DEFAULT_APPEARANCE.face;
-  const candidate: CharacterAppearance = {
-    ...DEFAULT_APPEARANCE,
-    body,
-    palette,
-    face,
-  };
-  const checked = validateAppearance(candidate);
-  return checked.ok ? checked.appearance : DEFAULT_APPEARANCE;
-}
 
 /**
  * Renders a Team Bot as a live 3D character via `@concors/supervisor-character`.

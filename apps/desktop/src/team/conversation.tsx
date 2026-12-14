@@ -65,6 +65,8 @@ import {
   type ChannelNotif,
 } from "./state";
 import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
+import { OwnMessage } from "@/components/ui/own-message";
+import { useBotColor } from "./bot-color";
 
 function day(at: string) {
   const date = new Date(at);
@@ -83,8 +85,8 @@ function day(at: string) {
 
 // Draft edits and room polls should not parse the entire transcript again.
 const BotAnswer = memo(AgentMarkdown);
-// Your message to a bot: a bubble on the 16px radius, 14px text on the 4px grid.
-const promptClass =
+// A message being sent outside a bot's conversation: today's bubble on the 16px radius.
+const sendingClass =
   "ml-auto w-fit max-w-[86%] rounded-ds-lg bg-fill-control px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere";
 interface Sending {
   id: string;
@@ -150,6 +152,8 @@ export function TeamConversation({
   const { user, data, home, markSeen, seen, starred, toggleStar } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
+  // Your messages to a bot sit in its colour (the colour of its avatar).
+  const botColor = useBotColor(bot?.name, bot?.appearance);
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -543,9 +547,15 @@ export function TeamConversation({
       <>
         {outgoing && (
           <div className="mb-5 flex flex-col items-end">
-            <div className={promptClass}>
-              <MentionText text={outgoing.draft.text} view={view} />
-            </div>
+            {bot ? (
+              <OwnMessage tint={botColor}>
+                <MentionText text={outgoing.draft.text} view={view} />
+              </OwnMessage>
+            ) : (
+              <div className={sendingClass}>
+                <MentionText text={outgoing.draft.text} view={view} />
+              </div>
+            )}
             <div aria-hidden="true" className="mt-1 h-[28px]" />
           </div>
         )}
@@ -727,14 +737,23 @@ export function TeamConversation({
               </div>
             )
           ) : (
-            m.text && (
+            m.text &&
+            (bot && mine ? (
+              <OwnMessage data-team-text="" tint={botColor}>
+                <MentionText text={m.text} view={view} />
+                {m.editedAt && (
+                  <span
+                    title={new Date(m.editedAt).toLocaleString()}
+                    className="ml-ds-1 text-xs text-fg-secondary"
+                  >
+                    (edited)
+                  </span>
+                )}
+              </OwnMessage>
+            ) : (
               <div
                 data-team-text=""
-                className={
-                  bot && mine
-                    ? promptClass
-                    : "text-ui leading-[24px] break-words [&_pre]:mt-ds-1 [&_pre]:rounded-ds-sm [&_pre]:px-ds-2 [&_pre]:py-ds-2 [&_pre]:text-xs"
-                }
+                className="text-ui leading-[24px] break-words [&_pre]:mt-ds-1 [&_pre]:rounded-ds-sm [&_pre]:px-ds-2 [&_pre]:py-ds-2 [&_pre]:text-xs"
               >
                 <MentionText text={m.text} view={view} />
                 {m.editedAt && (
@@ -746,7 +765,7 @@ export function TeamConversation({
                   </span>
                 )}
               </div>
-            )
+            ))
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
           {m.followUpNeedsCredits && (

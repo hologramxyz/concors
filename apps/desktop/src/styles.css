@@ -1228,6 +1228,20 @@ html[data-pane-resizing="row"] * {
     transparent
   );
 }
+/* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
+   own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
+[data-own-bubble][data-tinted] {
+  background-color: color-mix(
+    in srgb,
+    rgb(var(--bubble-rgb)) var(--ds-own-bubble-tint),
+    var(--ds-surface)
+  );
+  color: var(--bubble-text-light);
+}
+.dark [data-own-bubble][data-tinted] {
+  color: var(--bubble-text-dark);
+}
+
 /*
  * Progressive edge blur (components/ui/edge-blur.tsx): over a scroll area's top or bottom edge, four
  * stacked backdrop blurs (1, 2, 4, 8px), each masked over less of the 32px band, so the blur grows

@@ -389,6 +389,9 @@ export const component = {
   "segmented-thumb-ink": both("var(--ds-text-on-action)"),
   "segmented-thumb-disabled": both("var(--ds-surface-disabled)"),
   "segmented-thumb-ink-disabled": both("var(--ds-text-disabled)"),
+  // Your message to a bot, in the bot's colour: its palette colour at this share over the surface,
+  // with ink or white text, whichever reaches 4.5:1 (components/ui/own-message.tsx).
+  "own-bubble-tint": { light: "28%", dark: "34%" },
   "toast-bg": both("var(--ds-glass)"),
   "toast-radius": both("{radius.lg}"),
 } as const satisfies Record<string, Pair>;
