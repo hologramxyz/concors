@@ -92,8 +92,8 @@ test("a folder of repositories shows a child favicon, its pull request count and
     await page.getByRole("button", { name: "View all", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Pull requests", level: 2 })).toBeVisible();
     await expect(breakdown).toHaveCount(0);
-    const chip = page.getByRole("button", { name: /^hologram/, pressed: true });
-    await expect(chip.locator('[data-project-icon="favicon"]')).toBeVisible();
+    const workspace = page.getByRole("button", { name: "Workspace: hologram" });
+    await expect(workspace.locator('[data-project-icon="favicon"]')).toBeVisible();
     // One workspace still gets its heading and logo.
     await expect(
       page.getByRole("heading", { name: /^hologram/, level: 3 }).locator("[data-project-icon]"),
@@ -131,8 +131,13 @@ test("a folder of repositories shows a child favicon, its pull request count and
     await expect(page.getByRole("article", { name: "hologram/site" })).toContainText(
       "None opened by you",
     );
-    await page.getByRole("button", { name: /^All workspaces/ }).click();
-    await expect(page.getByRole("button", { name: /^All workspaces/ })).toHaveAttribute(
+    await workspace.click();
+    const selected = page.getByRole("menuitemradio", { name: /^hologram/ });
+    await expect(selected).toHaveAttribute("aria-checked", "true");
+    await expect(selected).toContainText("3");
+    await page.getByRole("menuitemradio", { name: /^All workspaces/ }).click();
+    await expect(page.getByRole("button", { name: "Workspace: All workspaces" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Opened by you" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -151,7 +156,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
   try {
     await signedIn(page);
     await page.goto("/");
-    // Enough workspaces that their chips overflow a phone's width.
+    // The workspace selector must fit regardless of how many projects are open.
     for (const name of ["Hackathon", "Avastudio", "Marketing site", "Infrastructure"]) {
       repository(join(root, name), `https://github.com/hologram/${name.replace(" ", "-")}.git`);
       await seedProject(page, name, join(root, name));
@@ -163,10 +168,15 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     // The page alone, full width, as the phone app shows it.
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
-    const filters = page.getByRole("toolbar", { name: "Filter pull requests" });
-    await expect(filters.getByRole("button", { name: /^Infrastructure/ })).toBeAttached();
+    const workspace = page.getByRole("button", { name: "Workspace: All workspaces" });
+    await expect(workspace).toBeInViewport({ ratio: 1 });
+    await workspace.click();
+    await expect(page.getByRole("menuitemradio", { name: /^Infrastructure/ })).toBeInViewport({
+      ratio: 1,
+    });
+    await page.keyboard.press("Escape");
+    await expect(workspace).toBeFocused();
 
-    // "Opened by you" leaves the scrolling chips for the state switch's row, fully on screen.
     const mine = page.getByRole("button", { name: "Yours", exact: true });
     const tabs = page.getByRole("tablist", { name: "Pull request state" });
     // Same line, same height as the switch; polled, as the page widens while the sidebar slides.
@@ -189,21 +199,31 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     await mine.click();
     await expect(mine).toHaveAttribute("aria-pressed", "true");
 
-    // The chips past the edge are marked by a fade, which follows the scroll to the far end.
-    const strip = filters.locator("xpath=../..");
-    const fade = (edge: "first" | "last") => strip.locator("> [aria-hidden]")[edge]();
-    await expect(fade("last")).toHaveAttribute("data-visible", "true");
-    await expect(fade("first")).toHaveAttribute("data-visible", "false");
+    await workspace.click();
+    await expect(page.getByRole("menuitemradio", { name: /^All workspaces/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await page.screenshot({ path: test.info().outputPath("phone-pull-request-filters.png") });
-    await filters.locator("xpath=..").evaluate((list) => (list.scrollLeft = list.scrollWidth));
-    await expect(fade("first")).toHaveAttribute("data-visible", "true");
-    await expect(fade("last")).toHaveAttribute("data-visible", "false");
+    await page.getByRole("menuitemradio", { name: /^Infrastructure/ }).click();
+    const selected = page.getByRole("button", { name: "Workspace: Infrastructure" });
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("tab", { name: /^Merged/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(mine).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("article", { name: "hologram/Infrastructure" })).toBeVisible();
+    await expect(page.getByRole("article", { name: "hologram/Avastudio" })).toHaveCount(0);
 
-    // Wide enough to wrap, the chips never overflow and "Opened by you" ends their row again.
     await page.setViewportSize({ width: 1360, height: 850 });
-    await expect(filters.getByRole("button", { name: "Opened by you" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Opened by you" })).toBeVisible();
     await expect(mine).toBeHidden();
-    await expect(fade("last")).toHaveAttribute("data-visible", "false");
+    await selected.click();
+    await page.keyboard.press("h");
+    await expect(page.getByRole("menuitemradio", { name: /^Hackathon/ })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Workspace: Hackathon" })).toBeVisible();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -431,9 +451,9 @@ test("back returns to the filtered pull request list at the same scroll position
       .click();
     const main = page.getByRole("main");
     const merged = main.getByRole("tab", { name: /^Merged/ });
-    const filter = main.getByRole("button", { name: /^History/ });
     await merged.click();
-    await filter.click();
+    await main.getByRole("button", { name: "Workspace: All workspaces" }).click();
+    await page.getByRole("menuitemradio", { name: /^History/ }).click();
 
     const card = main.getByRole("article", { name: "hologram/history" });
     const rows = card.locator("[data-pull-request]");
@@ -456,7 +476,7 @@ test("back returns to the filtered pull request list at the same scroll position
     await expect(back).toBeInViewport();
     await back.click();
     await expect(merged).toHaveAttribute("aria-selected", "true");
-    await expect(filter).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByRole("button", { name: "Workspace: History" })).toBeVisible();
     await expect(main.getByRole("article", { name: "hologram/app" })).toHaveCount(0);
     await expect(rows).toHaveCount(20);
     await expect.poll(scrollTop).toBe(before);
