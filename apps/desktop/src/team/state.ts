@@ -11,7 +11,7 @@ import {
 } from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
-import type { TeamView } from "@concors/api-client";
+import type { TeamBinding, TeamView } from "@concors/api-client";
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
 export type TeamSection =
   "personal" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel" | "bot";
@@ -197,6 +197,8 @@ export function useTeamState({
     openUsage: () => openSettings("usage"),
   };
 }
+/** Both conversations and task requests target the machine selected on this page. */
+export const TeamBindingContext = createContext<TeamBinding | null>(null);
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);
 export function useTeam() {
   const state = useContext(TeamContext);

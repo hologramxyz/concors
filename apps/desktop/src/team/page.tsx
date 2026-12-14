@@ -1,5 +1,5 @@
 import { PersonalChannelPage } from "@/personal/channel-page";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
 import { Box, Check, Copy, ExternalLink, FileText, Users } from "lucide-react";
@@ -11,7 +11,8 @@ import { TeamConversation } from "./conversation";
 import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
-import { TeamHeaderLeadingContext, useTeam } from "./state";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
@@ -22,24 +23,34 @@ export function TeamPage({
   ...props
 }: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
   const { place } = useTeam();
+  const connection = useContext(TerminalConnectionContext);
+  const binding =
+    props.machine &&
+    props.workspace &&
+    connection?.state.status === "ready" &&
+    connection.workspace?.machineId === props.workspace.machineId
+      ? { machine: props.machine, daemonId: props.workspace.machineId }
+      : null;
   return (
-    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
-      <div data-team-page className="h-full">
-        {place.section === "personal" ? (
-          <PersonalTasks key={props.machine} {...props} />
-        ) : place.section === "personal-channel" ? (
-          <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
-        ) : place.section === "artifacts" ? (
-          <ArtifactsPage key={place.item} open={place.item} />
-        ) : place.solo ? (
-          <PersonalSpace>
+    <TeamBindingContext value={binding}>
+      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+        <div data-team-page className="h-full">
+          {place.section === "personal" ? (
+            <PersonalTasks key={props.machine} {...props} />
+          ) : place.section === "personal-channel" ? (
+            <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
+          ) : place.section === "artifacts" ? (
+            <ArtifactsPage key={place.item} open={place.item} />
+          ) : place.solo ? (
+            <PersonalSpace>
+              <TeamPageBody {...props} />
+            </PersonalSpace>
+          ) : (
             <TeamPageBody {...props} />
-          </PersonalSpace>
-        ) : (
-          <TeamPageBody {...props} />
-        )}
-      </div>
-    </TeamHeaderLeadingContext.Provider>
+          )}
+        </div>
+      </TeamHeaderLeadingContext.Provider>
+    </TeamBindingContext>
   );
 }
 

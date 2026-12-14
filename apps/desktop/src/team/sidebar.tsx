@@ -14,6 +14,7 @@ import { SidebarSection } from "@/components/sidebar-section";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
+import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
 
 const row =
@@ -132,23 +133,14 @@ function ConversationRows({
   // A bot's direct message is made the first time someone opens it.
   const openBot = async (bot: string) => {
     if (!user || !team || !view || opening) return;
-    const room = view.rooms.find(
-      (r) => r.kind === "dm" && r.bots.includes(bot) && r.people.includes(user),
-    );
+    const room = botRoom(view, user, bot);
     if (room) return go("room", room.id);
     setOpening(bot);
     setError("");
     try {
-      const name = view.bots.find((b) => b.id === bot)?.name ?? "Bot";
-      const created = await api.teamCommand(team.id, {
-        kind: "room",
-        type: "dm",
-        name,
-        people: [],
-        bots: [bot],
-      });
+      const id = await ensureBotRoom(team.id, view, user, bot);
       await data.refresh();
-      go("room", created.id);
+      go("room", id);
     } catch (err) {
       setError(describeAuthError(err));
     } finally {
@@ -195,9 +187,7 @@ function ConversationRows({
   return (
     <>
       {bots.map((bot) => {
-        const room = view?.rooms.find(
-          (r) => r.kind === "dm" && r.bots.includes(bot.id) && r.people.includes(user),
-        );
+        const room = botRoom(view, user, bot.id);
         return (
           <Row
             key={bot.id}
