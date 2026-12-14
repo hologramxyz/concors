@@ -486,7 +486,6 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             <Button
               size="sm"
               variant={filters.assigneeId === user ? "secondary" : "ghost"}
-              aria-label="My tasks"
               aria-pressed={filters.assigneeId === user}
               onClick={() => toggle("assigneeId", user)}
             >
