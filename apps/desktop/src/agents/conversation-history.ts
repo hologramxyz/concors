@@ -213,19 +213,17 @@ export class ConversationHistory {
   };
   load = async (direction: HistoryDirection, stillWanted?: () => boolean): Promise<void> => {
     const current = this.snapshot;
-    if (direction !== "latest" && (current.loading || !current.ready || this.stale)) return;
-    if (direction === "earlier" && (!current.hasEarlier || !current.items.length)) return;
-    if (
-      direction === "newer" &&
-      (!this.bidirectional || !current.hasNewer || !current.items.length)
-    )
-      return;
     if (direction !== "latest") {
+      if (!current.ready || this.stale || !current.items.length) return;
+      const earlier = direction === "earlier";
+      if (earlier ? !current.hasEarlier : !this.bidirectional || !current.hasNewer) return;
+      const opposite = earlier ? "newer" : "earlier";
+      if (current.loading && current.loading !== opposite) return;
       const page = this.cache[direction].pop();
       if (page) {
-        // Restore just the transcript. Replaying a previous page's plan or sub-agents
-        // would turn back the clock on live activity.
-        const earlier = direction === "earlier";
+        // A cached reversal can supersede an in-flight read at the other end immediately.
+        // Restore only transcript rows so live plans and sub-agents stay current.
+        this.generation++;
         const items = mergeItems(current.items, page.items);
         const more = page.more || (!earlier && (items.at(-1)?.position ?? -1) < this.newest);
         this.update({
@@ -233,12 +231,14 @@ export class ConversationHistory {
             items,
             earlier ? more : current.hasEarlier,
             earlier ? current.hasNewer : more,
-            earlier ? "newer" : "earlier",
+            opposite,
           ),
+          loading: null,
           error: null,
         });
         return;
       }
+      if (current.loading) return;
     }
     return this.fetch(direction, false, stillWanted);
   };

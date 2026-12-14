@@ -176,6 +176,23 @@ it("reuses adjacent pages in both directions, including streamed revisions and a
   expect(history.getSnapshot().items.at(-1)?.position).toBe(800);
   expect(history.getSnapshot().hasNewer).toBe(false);
 });
+it("returns to a cached page without waiting for an opposite read", async () => {
+  const { history, read, page } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  const slow = deferred<AgentConversation>();
+  read.mockReturnValueOnce(slow.promise);
+  const pending = history.load("earlier");
+  expect(history.getSnapshot().loading).toBe("earlier");
+  await history.load("newer");
+  const restored = history.getSnapshot();
+  expect(restored.loading).toBeNull();
+  expect(restored.items.at(-1)?.position).toBe(799);
+  slow.resolve(page({ before: 480 }));
+  await pending;
+  expect(history.getSnapshot()).toBe(restored);
+  expect(read).toHaveBeenCalledTimes(5);
+});
 it("drops cached pages on disconnect and reloads any changes made while offline", async () => {
   const { history, read, all } = fixture();
   await history.load("latest");

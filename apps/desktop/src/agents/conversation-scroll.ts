@@ -92,8 +92,7 @@ export function useConversationScroll(
   const full = items.length >= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
-    if (!visible || !viewport?.clientHeight || !ready || loading || error || jumping.current)
-      return;
+    if (!visible || !viewport?.clientHeight || !ready || error || jumping.current) return;
     const edge = () => {
       const range = viewport.scrollHeight - viewport.clientHeight;
       // A long run of folded tools can fit on one screen. Fill an initial short page,
@@ -113,7 +112,7 @@ export function useConversationScroll(
       return null;
     };
     const direction = edge();
-    if (direction)
+    if (direction && direction !== loading)
       void load(
         direction,
         () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
