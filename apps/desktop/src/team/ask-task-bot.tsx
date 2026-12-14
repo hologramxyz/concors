@@ -43,6 +43,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
         open,
       }));
   });
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<{ space: string; id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,8 +96,10 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
 
   return (
     <Dialog
-      onOpenChange={(open) => {
-        if (!open && sent) {
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next && sent) {
           setText("");
           setChoice(null);
           setSent(null);
@@ -108,108 +111,110 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
           <AtSign /> <span className="hidden sm:inline">Ask a bot</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md gap-4">
-        <DialogHeader>
-          <DialogTitle>Ask a bot</DialogTitle>
-          <DialogDescription className="truncate">{title}</DialogDescription>
-        </DialogHeader>
-        {sent ? (
-          <>
-            <p role="status" className="flex items-center gap-2 text-ui">
-              <Check className="size-4" /> Sent privately to @{sent.name}.
-            </p>
-            <DialogFooter>
-              <Button onClick={sent.open}>
-                Open bot chat <ArrowUpRight />
-              </Button>
-            </DialogFooter>
-          </>
-        ) : (
-          <form
-            className="grid min-w-0 gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <Textarea
-              ref={field}
-              aria-label="Bot request"
-              placeholder="@bot What should it do?"
-              rows={3}
-              value={text}
-              disabled={busy}
-              onChange={(e) => {
-                const value = e.target.value;
-                setText(value);
-                if (choice && !value.startsWith(`@${choice.name} `)) setChoice(null);
-                setError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                if (e.metaKey || e.ctrlKey) {
-                  e.preventDefault();
-                  e.currentTarget.form?.requestSubmit();
-                } else if (!e.shiftKey && !instruction && options.length === 1 && options[0]) {
-                  e.preventDefault();
-                  choose(options[0]);
-                }
-              }}
-            />
-            <div
-              className="max-h-44 space-y-1 overflow-y-auto"
-              aria-label="Available bots"
-              role="group"
-            >
-              {(recipient && (choice || instruction) ? [recipient] : options).map((bot) => (
-                <Button
-                  type="button"
-                  key={bot.id}
-                  variant={recipient === bot ? "secondary" : "ghost"}
-                  className="w-full justify-start"
-                  disabled={busy}
-                  onClick={() => choose(bot)}
-                >
-                  <BotAvatar name={bot.name} appearance={bot.appearance} />
-                  <span className="truncate">@{bot.name}</span>
-                  <span className="ml-auto truncate text-xs text-muted-foreground">
-                    {bot.label}
-                  </span>
+      {open && (
+        <DialogContent className="max-w-md gap-4">
+          <DialogHeader>
+            <DialogTitle>Ask a bot</DialogTitle>
+            <DialogDescription className="truncate">{title}</DialogDescription>
+          </DialogHeader>
+          {sent ? (
+            <>
+              <p role="status" className="flex items-center gap-2 text-ui">
+                <Check className="size-4" /> Sent privately to @{sent.name}.
+              </p>
+              <DialogFooter>
+                <Button onClick={sent.open}>
+                  Open bot chat <ArrowUpRight />
                 </Button>
-              ))}
-              {!options.length && (
-                <p className="text-ui text-muted-foreground">
-                  No matching bot. Type @ to see available bots.
+              </DialogFooter>
+            </>
+          ) : (
+            <form
+              className="grid min-w-0 gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <Textarea
+                ref={field}
+                aria-label="Bot request"
+                placeholder="@bot What should it do?"
+                rows={3}
+                value={text}
+                disabled={busy}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setText(value);
+                  if (choice && !value.startsWith(`@${choice.name} `)) setChoice(null);
+                  setError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  if (e.metaKey || e.ctrlKey) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  } else if (!e.shiftKey && !instruction && options.length === 1 && options[0]) {
+                    e.preventDefault();
+                    choose(options[0]);
+                  }
+                }}
+              />
+              <div
+                className="max-h-44 space-y-1 overflow-y-auto"
+                aria-label="Available bots"
+                role="group"
+              >
+                {(recipient && (choice || instruction) ? [recipient] : options).map((bot) => (
+                  <Button
+                    type="button"
+                    key={bot.id}
+                    variant={recipient === bot ? "secondary" : "ghost"}
+                    className="w-full justify-start"
+                    disabled={busy}
+                    onClick={() => choose(bot)}
+                  >
+                    <BotAvatar name={bot.name} appearance={bot.appearance} />
+                    <span className="truncate">@{bot.name}</span>
+                    <span className="ml-auto truncate text-xs text-muted-foreground">
+                      {bot.label}
+                    </span>
+                  </Button>
+                ))}
+                {!options.length && (
+                  <p className="text-ui text-muted-foreground">
+                    No matching bot. Type @ to see available bots.
+                  </p>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {target.kind === "chat"
+                  ? "The bot can read this chat and work on your machine. Your request is private."
+                  : binding
+                    ? "Your request is private. The bot can update this board and work on your machine."
+                    : "Your request is private. Reconnect your machine for coding work. The bot can still update the board."}{" "}
+                Uses your bot credits.
+              </p>
+              {(error || offline || message.length > 4000) && (
+                <p className="text-ui text-destructive" role="alert">
+                  {error ||
+                    (offline
+                      ? "Reconnect this machine to ask about this chat."
+                      : "Shorten your request to include the task reference.")}
                 </p>
               )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {target.kind === "chat"
-                ? "The bot can read this chat and work on your machine. Your request is private."
-                : binding
-                  ? "Your request is private. The bot can update this board and work on your machine."
-                  : "Your request is private. Reconnect your machine for coding work. The bot can still update the board."}{" "}
-              Uses your bot credits.
-            </p>
-            {(error || offline || message.length > 4000) && (
-              <p className="text-ui text-destructive" role="alert">
-                {error ||
-                  (offline
-                    ? "Reconnect this machine to ask about this chat."
-                    : "Shorten your request to include the task reference.")}
-              </p>
-            )}
-            <DialogFooter>
-              <Button type="submit" className="max-w-full" disabled={!ready}>
-                {busy && <LoaderCircle className="animate-spin" />}
-                <span className="truncate">
-                  {recipient ? `Send to @${recipient.name}` : "Send request"}
-                </span>
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
+              <DialogFooter>
+                <Button type="submit" className="max-w-full" disabled={!ready}>
+                  {busy && <LoaderCircle className="animate-spin" />}
+                  <span className="truncate">
+                    {recipient ? `Send to @${recipient.name}` : "Send request"}
+                  </span>
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

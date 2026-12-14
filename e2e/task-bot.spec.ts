@@ -81,6 +81,20 @@ async function setup(page: Page, rejectFirst = false) {
         return route.fulfill({ status: 503, json: { message: "Try again" } });
       return route.fulfill({ json: { id: sends[0]?.id } });
     }
+    if (path.endsWith(messages) && req.method() === "GET")
+      return route.fulfill({
+        json: {
+          messages: sends.map(({ id, text }) => ({
+            id,
+            text,
+            userId: user,
+            botId: null,
+            createdAt: new Date().toISOString(),
+          })),
+          turns: [],
+          actions: [],
+        },
+      });
     throw new Error("Unexpected team request " + path);
   });
   return sends;
@@ -132,6 +146,7 @@ test("a personal chat can ask a private bot without publishing the transcript or
       binding: { machine: expect.any(String), daemonId: expect.any(String) },
     });
     await ask.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(ask).toHaveCount(0);
     await expect(composer).toHaveValue("Unsent draft");
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -159,6 +174,11 @@ test("a bot board request goes only to that space and leaves the comment alone",
   await expect(button("Open bot chat")).toBeVisible();
   expect(sends).toHaveLength(1);
   expect(sends[0]?.text).toBe("Prepare a plan\n\nCON-17 (board task ID task-id)");
-  await ask.getByRole("button", { name: "Close", exact: true }).click();
+  await button("Open bot chat").click();
+  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("Prepare a plan");
+  await button("Tasks").click();
+  await button("Task board: Personal").click();
+  await page.getByRole("menuitemradio", { name: /^Bot tasks/ }).click();
+  await page.getByText("Plan launch", { exact: true }).click();
   await expect(comment).toHaveValue("@editor This is still a comment");
 });
