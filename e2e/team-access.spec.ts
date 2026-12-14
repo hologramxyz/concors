@@ -56,3 +56,48 @@ test("an unfunded pilot admin can see Usage without checkout", async ({ page }) 
   await expect(page.getByText("No bot activity yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: /buy|add .*credits/i })).toHaveCount(0);
 });
+
+test("personal artifacts stay available when the team cannot load", async ({ page }) => {
+  await signedIn(page, "Morgan", undefined, { teamPilot: true });
+  await page.route("**/api/v1/team/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    if (path.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          personalSpaceId: "mine",
+          teams: [{ id: "group", name: "Studio", owner: "other" }],
+          invitations: [],
+          models: [],
+          turnReserve: 250000,
+          micros: 0,
+          held: 0,
+          spent: 0,
+          ledger: [],
+        },
+      });
+    if (path.endsWith("/mine"))
+      return route.fulfill({
+        json: {
+          members: [],
+          rooms: [],
+          bots: [],
+          tasks: [],
+          pulls: [],
+          artifacts: [{ id: "note", title: "Private review", body: "My review notes", url: null }],
+        },
+      });
+    if (path.endsWith("/group"))
+      return route.fulfill({ status: 503, json: { message: "Offline" } });
+    return route.fallback();
+  });
+  await page.goto("/?view=teams");
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "From the team" })).toContainText(
+    "Couldn’t load shared artifacts.",
+  );
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  await expect(page.getByText("My review notes", { exact: true })).toHaveCount(2);
+});
