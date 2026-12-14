@@ -455,9 +455,7 @@ body {
 }
 /* Desktop's 6px status dots, and the workspace icon's, are hard to make out on a phone. The Tabs
    sheet draws its rows' dots as the sidebar does. */
-:is(.mobile-sidebar-content, .mobile-workspace-list)
-  :is([data-row-state], [data-show-more-dot])
-  > span.rounded-full {
+:is(.mobile-sidebar-content, .mobile-workspace-list) [data-row-state] > span.rounded-full {
   width: 8px;
   height: 8px;
 }

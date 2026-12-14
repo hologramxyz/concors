@@ -411,7 +411,7 @@ export function sidebarTreeDemo() {
     // Working until the app is watching: a failure from before it opened counts as seen.
     treeChat(treeIds.failed, ids.project, "Flaky upload test", "working", 25),
     treeChat(treeIds.pinned, ids.project, "Roadmap", "idle", 180, { pinned: true }),
-    // No tab shows it, so it is listed closed, muted, under its workspace.
+    // An idle closed chat stays out of the sidebar.
     treeChat(treeIds.closed, ids.project, "Old onboarding copy", "idle", 60 * 26),
     treeChat(treeIds.forkAgent, treeIds.fork, "Try the new parser", "done", 40),
   ];
