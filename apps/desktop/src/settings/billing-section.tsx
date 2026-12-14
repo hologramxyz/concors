@@ -123,7 +123,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant={status.hasPaymentMethod ? "outline" : "default"}
-                  size="sm"
+                  size="md"
                   disabled={busy || billing.checkout !== null}
                   onClick={addCard}
                 >
@@ -135,12 +135,12 @@ export function BillingSection({ organization }: BillingSectionProps) {
                       : "Add a card"}
                 </Button>
                 {status.hasPaymentMethod && (
-                  <Button variant="outline" size="sm" disabled={busy} onClick={portal.open}>
+                  <Button variant="outline" size="md" disabled={busy} onClick={portal.open}>
                     <ExternalLink data-icon="inline-start" aria-hidden="true" />
                     {portal.opening ? "Opening…" : "Manage billing"}
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" disabled={busy} onClick={reload}>
+                <Button variant="ghost" size="md" disabled={busy} onClick={reload}>
                   Refresh
                 </Button>
               </div>
@@ -150,14 +150,14 @@ export function BillingSection({ organization }: BillingSectionProps) {
             <div className="mt-3 flex gap-2">
               <Button
                 variant="link"
-                size="sm"
+                size="md"
                 onClick={() => {
                   if (billing.checkout) void openExternal(billing.checkout.url);
                 }}
               >
                 Open Stripe again
               </Button>
-              <Button variant="ghost" size="sm" onClick={billing.stopWaiting}>
+              <Button variant="ghost" size="md" onClick={billing.stopWaiting}>
                 Back to payment
               </Button>
             </div>
@@ -190,7 +190,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
                         {invoiceUrl && (
                           <Button
                             variant="ghost"
-                            size="icon-xs"
+                            size="icon-sm"
                             aria-label="Open invoice"
                             onClick={() => void openExternal(invoiceUrl)}
                           >

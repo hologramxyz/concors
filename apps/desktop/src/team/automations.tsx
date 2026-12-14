@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
 import { copyText } from "@/lib/clipboard";
+import { fieldClass } from "@/components/ui/field";
 
 interface Chat {
   team: string;
@@ -181,7 +182,8 @@ function AutomationForm({
               <Button
                 key={label}
                 type="button"
-                className="px-0 text-xs"
+                size="sm"
+                className="px-0"
                 aria-pressed={selected.includes(i + 1)}
                 variant={selected.includes(i + 1) ? "default" : "outline"}
                 onClick={() =>
@@ -216,7 +218,7 @@ function AutomationForm({
         <label className="grid gap-1.5">
           Repeat
           <select
-            className="h-9 rounded-lg border bg-background px-2"
+            className={fieldClass}
             name="minutes"
             defaultValue={rule?.kind === "interval" ? rule.minutes : 60}
           >
@@ -435,7 +437,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                     <div className="flex flex-wrap items-center gap-1 border-t pt-2">
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         disabled={busy}
                         onClick={() =>
                           void change({ kind: "enable", id: item.id, enabled: !item.enabled })
@@ -446,7 +448,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       </Button>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         disabled={busy}
                         onClick={() => {
                           setEdit(item);
@@ -459,7 +461,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       {item.trigger.kind === "webhook" && (
                         <Button
                           variant="ghost"
-                          size="sm"
+                          size="md"
                           disabled={busy}
                           onClick={() => setConfirm({ kind: "rotate", id: item.id })}
                         >

@@ -185,7 +185,7 @@ function IconEditor({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           disabled={busy}
           onClick={() => {
             setDraft(null);
@@ -194,7 +194,7 @@ function IconEditor({
         >
           Reset to default
         </Button>
-        <Button type="submit" size="sm" disabled={!valid || busy}>
+        <Button type="submit" size="md" disabled={!valid || busy}>
           {busy ? "Saving…" : "Save icon"}
         </Button>
       </div>

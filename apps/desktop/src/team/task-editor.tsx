@@ -23,9 +23,9 @@ import {
   type Task,
   type TaskDraft,
 } from "./tasks";
+import { fieldClass } from "@/components/ui/field";
 // A select drawn as a field (components/ui/input.tsx): a faint fill inside a 3:1 outline.
-const selectClass =
-  "border-border-field focus:border-border-field-focus h-8 min-w-0 rounded-ds-sm border bg-fill-control px-ds-2 text-sm text-fg-primary outline-none hover:bg-fill-active focus-visible:border-focus";
+const selectClass = fieldClass;
 export function TaskEditor({
   task,
   initial,

@@ -208,7 +208,7 @@ export function PullRequestsPage({
           title="Pull requests"
         >
           {listed && !noRepositories && (
-            <Button variant="outline" size="sm" onClick={state.refresh} disabled={paginationBusy}>
+            <Button variant="outline" size="md" onClick={state.refresh} disabled={paginationBusy}>
               <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
               Refresh
             </Button>
@@ -560,7 +560,7 @@ function Repository({
               Showing {repository.pullRequests.length} of {repository.openCount} {state}.
             </p>
             {repository.nextCursor && (
-              <Button size="sm" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
+              <Button size="md" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
                 {pagination && pagination.error === null ? "Loading more…" : "Load more"}
               </Button>
             )}

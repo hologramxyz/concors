@@ -463,7 +463,7 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         type="submit"
         name="action"
         value="resend"
-        size="sm"
+        size="md"
         variant="ghost"
         disabled={manage.busy}
         aria-label={"Resend invitation to " + email}
@@ -474,7 +474,7 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         type="submit"
         name="action"
         value="revoke"
-        size="sm"
+        size="md"
         variant="ghost"
         disabled={manage.busy}
         aria-label={"Revoke invitation to " + email}
@@ -512,7 +512,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
       </span>
-      <Button type="submit" size="sm" disabled={join.busy}>
+      <Button type="submit" size="md" disabled={join.busy}>
         Join {name}
       </Button>
       {join.error && (
@@ -572,7 +572,7 @@ export function TeamSettings() {
         description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
+            <Button variant="outline" size="md" onClick={() => setCreating(true)}>
               <Plus />
               New team
             </Button>
@@ -597,7 +597,7 @@ export function TeamSettings() {
               {info.teams.length > 1 ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="md">
                       {team.name}
                       <ChevronDown className="size-3" />
                     </Button>
@@ -695,7 +695,7 @@ export function TeamSettings() {
           title="Bots"
           description="Bots keep the board current and get coding sessions going, always on the machine of whoever asks them."
           actions={
-            <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
+            <Button size="md" variant="outline" onClick={() => setNewBot(true)}>
               <Plus />
               New bot
             </Button>
@@ -737,7 +737,7 @@ export function TeamSettings() {
                   )}
                   {b.owner === user && (
                     <Button
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       aria-label={`Edit @${b.name}`}
                       onClick={() => setEditing(b)}
@@ -746,12 +746,12 @@ export function TeamSettings() {
                     </Button>
                   )}
                   {b.owner === user && (
-                    <Button size="sm" variant="ghost" onClick={() => setCustomizing(b)}>
+                    <Button size="md" variant="ghost" onClick={() => setCustomizing(b)}>
                       Character
                     </Button>
                   )}
                   {b.owner === user && (
-                    <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
+                    <Button size="md" variant="ghost" onClick={() => setSharing(b)}>
                       Sharing
                     </Button>
                   )}

@@ -105,12 +105,12 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
         )}
         <div data-empty-state-actions className="flex flex-wrap items-center gap-2 border-t p-4">
           {device.supported && !device.registered && (
-            <Button size="sm" disabled={device.settingUp} onClick={device.setUp}>
+            <Button size="md" disabled={device.settingUp} onClick={device.setUp}>
               <KeyRound data-icon="inline-start" aria-hidden="true" />
               {device.settingUp ? "Setting up…" : "Set up SSH on this computer"}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+          <Button variant="outline" size="md" onClick={() => setAdding(true)}>
             <Plus data-icon="inline-start" aria-hidden="true" />
             Add your own key
           </Button>

@@ -21,6 +21,7 @@ import { accountName, UNNAMED_SUBSCRIPTION } from "./account-name";
 import { accountChanges, requestAccount } from "./account-requests";
 import { accountPromptKey, setAccountPromptDismissed } from "./dismissed-account-prompts";
 import { invalidateModelCatalogs } from "./model-catalog";
+import { fieldClass } from "@/components/ui/field";
 
 /**
  * Signing in to a provider without going through an open chat. Settings → Subscriptions and the
@@ -310,7 +311,7 @@ export function AccountConnectDialog({
             {methods.length > 1 && (
               <select
                 aria-label="Account sign-in method"
-                className="max-w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-xs"
+                className={`${fieldClass} max-w-full`}
                 value={selected?.id ?? ""}
                 onChange={(e) => setMethod(e.target.value)}
                 disabled={busy}

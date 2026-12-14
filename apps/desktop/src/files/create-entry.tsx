@@ -103,10 +103,10 @@ export function CreateEntry({
         </p>
       )}
       <div className="flex justify-end gap-1">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+        <Button type="button" size="md" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={busy || !path.trim()}>
+        <Button type="submit" size="md" disabled={busy || !path.trim()}>
           {busy ? "Creating…" : "Create"}
         </Button>
       </div>

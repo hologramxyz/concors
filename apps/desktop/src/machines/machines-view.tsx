@@ -183,7 +183,7 @@ export function MachinesView({
               {purchases && !empty && (
                 <NewMachineMenu
                   variant="outline"
-                  size="sm"
+                  size="md"
                   disabled={state.catalog === null || !organization}
                   onNewVps={newVps}
                   onConnectServer={connectServer}
@@ -233,7 +233,7 @@ export function MachinesView({
                 </p>
               </div>
             </div>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={onSelectLocal}>
+            <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
               {localSelected ? "Open workspace" : "Use this computer"}
             </Button>
           </div>
@@ -565,7 +565,7 @@ function MachineCard({
             onOpen && (
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 className="shrink-0"
                 onClick={onOpen}
                 disabled={opening}
@@ -575,17 +575,17 @@ function MachineCard({
             )
           ) : undeployed ? (
             <div className="flex shrink-0 flex-wrap justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
+              <Button variant="ghost" size="md" onClick={onRemove} disabled={removing}>
                 <Trash2 data-icon="inline-start" aria-hidden="true" />
                 Remove
               </Button>
-              <Button variant="outline" size="sm" onClick={onRetry} disabled={removing}>
+              <Button variant="outline" size="md" onClick={onRetry} disabled={removing}>
                 <RotateCcw data-icon="inline-start" aria-hidden="true" />
                 Try again
               </Button>
             </div>
           ) : ending ? (
-            <Button variant="outline" size="sm" onClick={onResume} disabled={resuming}>
+            <Button variant="outline" size="md" onClick={onResume} disabled={resuming}>
               <Undo2 data-icon="inline-start" aria-hidden="true" />
               {resuming ? "Resuming…" : "Keep machine"}
             </Button>
@@ -650,7 +650,7 @@ function MachineCard({
             }
           >
             {purchases ? (
-              <Button variant="outline" size="sm" onClick={onShowConnectCommand}>
+              <Button variant="outline" size="md" onClick={onShowConnectCommand}>
                 <Terminal data-icon="inline-start" aria-hidden="true" />
                 Show setup command
               </Button>
@@ -828,7 +828,7 @@ function DaemonUpdateNotice({
         }}
       >
         <DialogTrigger asChild>
-          <Button variant="outline" size="sm" className="shrink-0">
+          <Button variant="outline" size="md" className="shrink-0">
             Update now
           </Button>
         </DialogTrigger>
@@ -944,7 +944,7 @@ function NewMachineMenu({
   onConnectServer,
 }: {
   readonly variant?: "outline";
-  readonly size?: "sm";
+  readonly size?: "md";
   readonly disabled: boolean;
   readonly onNewVps: () => void;
   readonly onConnectServer: () => void;
@@ -1026,7 +1026,7 @@ function SshAccess({ machine, ssh }: { readonly machine: Machine; readonly ssh: 
     }
     return (
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <Button variant="outline" size="sm" disabled={ssh.settingUp} onClick={ssh.setUp}>
+        <Button variant="outline" size="md" disabled={ssh.settingUp} onClick={ssh.setUp}>
           <KeyRound data-icon="inline-start" aria-hidden="true" />
           {ssh.settingUp ? "Setting up…" : "Set up SSH on this computer"}
         </Button>
@@ -1073,7 +1073,7 @@ function CopyButton({ text }: { readonly text: string }) {
     >
       <Button
         variant="ghost"
-        size="icon-xs"
+        size="icon-sm"
         aria-label={error ? "Copy failed; try again" : "Copy SSH command"}
         onClick={() => {
           void copyText(text).then(

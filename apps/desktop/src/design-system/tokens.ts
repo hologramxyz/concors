@@ -157,11 +157,22 @@ export const primitive = {
     "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
     "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
   },
-  // Density: icon buttons 28, menu items 32, the tab strip 28 (tabs 24 in it), nav and sidebar rows 36, list rows with an avatar 52
+  // Density: menu items 32, the tab strip 28 (tabs 24 in it), nav and sidebar rows 36, list rows with an avatar 52
   // (the avatar 36), and 44 under a coarse pointer.
+  // Buttons and fields: control-sm 24 (12 text, inline and toolbar), control 28 (14 text, the
+  // default), control-lg 32 (14 text, page actions), control-xl 40 (16 text, empty states and
+  // onboarding). Icon-only buttons are squares of the same heights, their icon 14 in sm, 16 in md
+  // and lg, 20 in xl. Icons come in four sizes: 12, 14, 16 and 20.
   size: {
     touch: "44px",
+    "control-sm": "24px",
     control: "28px",
+    "control-lg": "32px",
+    "control-xl": "40px",
+    "icon-xs": "12px",
+    "icon-sm": "14px",
+    "icon-md": "16px",
+    "icon-lg": "20px",
     "menu-item": "32px",
     "tab-strip": "28px",
     tab: "24px",

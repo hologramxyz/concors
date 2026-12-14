@@ -59,14 +59,14 @@ export function ResourceProcessRow({
           {/* On a phone the buttons' icons line up with the text above them. */}
           <div className={`flex flex-wrap gap-1 ${compact ? "-ml-2.5 pt-1" : ""}`}>
             {compact && item.previews.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={onPreview}>
+              <Button variant="ghost" size="md" onClick={onPreview}>
                 <ExternalLink />
                 Preview
               </Button>
             )}
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`Stop ${item.name} (PID ${item.pid})`}
               disabled={!!item.stopBlocked || !canStop}
               onClick={onStop}
@@ -78,7 +78,7 @@ export function ResourceProcessRow({
         </div>
       </details>
       {!compact && item.previews.length > 0 && (
-        <Button variant="ghost" size="sm" className="mt-1" onClick={onPreview}>
+        <Button variant="ghost" size="md" className="mt-1" onClick={onPreview}>
           <ExternalLink />
           Preview
         </Button>

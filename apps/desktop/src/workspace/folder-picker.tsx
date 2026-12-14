@@ -415,7 +415,7 @@ export function FolderPicker({
                       : "Couldn't read this folder."
                     : error}
                 </p>
-                <Button type="button" variant="outline" size="sm" onClick={() => browse(directory)}>
+                <Button type="button" variant="outline" size="md" onClick={() => browse(directory)}>
                   Retry
                 </Button>
               </div>

@@ -200,8 +200,7 @@ export function MessageActions({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-sm"
-              className={compact ? "size-10" : ""}
+              size={compact ? "icon-xl" : "icon-sm"}
               aria-label={compact ? "Message actions" : "More actions"}
               title="More actions"
               onPointerDownCapture={(e) => {
@@ -410,10 +409,10 @@ export function EditMessage({
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button size="sm" type="button" variant="outline" onClick={close}>
+        <Button size="md" type="button" variant="outline" onClick={close}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={busy || !text.trim()}>
+        <Button type="submit" size="md" disabled={busy || !text.trim()}>
           Save edit
         </Button>
       </div>

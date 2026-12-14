@@ -162,7 +162,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
                       {url ? (
                         <>
                           <Button
-                            size="sm"
+                            size="md"
                             variant="ghost"
                             onClick={async () => {
                               await navigator.clipboard.writeText(url);
@@ -174,7 +174,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
                             {copied === a.id ? "Copied" : "Copy link"}
                           </Button>
                           <Button
-                            size="sm"
+                            size="md"
                             variant="outline"
                             onClick={() => void openExternal(url)}
                           >
@@ -184,7 +184,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
                         </>
                       ) : (
                         <Button
-                          size="sm"
+                          size="md"
                           variant="outline"
                           onClick={() => setReading(reading === a.id ? null : a.id)}
                         >

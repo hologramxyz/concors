@@ -121,7 +121,7 @@ export function ConnectServerDialog({
                   maxLength={MACHINE_NAME_MAX_LENGTH}
                   disabled={pending}
                   aria-invalid={name !== "" && !nameOk}
-                  className="h-10"
+                  size="lg"
                 />
                 <span className="block text-xs text-muted-foreground">
                   How it appears in Concors. Lowercase letters, digits and hyphens.
@@ -416,7 +416,7 @@ function CommandBox({
         <Button
           type="button"
           variant={compact ? "ghost" : "outline"}
-          size={compact ? "icon-xs" : "sm"}
+          size={compact ? "icon-sm" : "md"}
           className="shrink-0"
           aria-label={failed ? "Copy failed; select the text and copy it" : label}
           onClick={() => {

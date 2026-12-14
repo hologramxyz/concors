@@ -263,13 +263,13 @@ export function NotificationProvider({
               {problem.settings && (
                 <Button
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => void openNotificationSettings().catch(() => undefined)}
                 >
                   Open System Settings
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={() => setProblem(null)}>
+              <Button variant="ghost" size="md" onClick={() => setProblem(null)}>
                 Dismiss
               </Button>
             </div>

@@ -196,7 +196,7 @@ export function CreateMachineDialog({
                       maxLength={MACHINE_NAME_MAX_LENGTH}
                       disabled={pending}
                       aria-invalid={name !== "" && !nameOk}
-                      className="h-10"
+                      size="lg"
                     />
                     <span className="block text-xs text-muted-foreground">
                       Lowercase letters, digits and hyphens.
@@ -357,7 +357,7 @@ export function CreateMachineDialog({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={busy}
                       onClick={() => setStep(0)}
                       aria-label="Edit server"
@@ -385,7 +385,7 @@ export function CreateMachineDialog({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={busy}
                       onClick={() => setStep(1)}
                       aria-label="Edit customization"
@@ -433,7 +433,7 @@ export function CreateMachineDialog({
                     </div>
                   </div>
                   {!billing.status && billing.error && (
-                    <Button type="button" variant="outline" size="sm" onClick={billing.refresh}>
+                    <Button type="button" variant="outline" size="md" onClick={billing.refresh}>
                       Reload billing
                     </Button>
                   )}
@@ -463,7 +463,7 @@ export function CreateMachineDialog({
                         <Button
                           type="button"
                           variant={billing.status?.hasPaymentMethod ? "ghost" : "outline"}
-                          size="sm"
+                          size="md"
                           disabled={pending || billing.opening || billing.checkout !== null}
                           onClick={() => void billing.addCard()}
                         >
@@ -484,7 +484,7 @@ export function CreateMachineDialog({
                             <Button
                               type="button"
                               variant="link"
-                              size="sm"
+                              size="md"
                               onClick={() => {
                                 if (billing.checkout) void openExternal(billing.checkout.url);
                               }}
@@ -494,7 +494,7 @@ export function CreateMachineDialog({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="md"
                               onClick={billing.stopWaiting}
                             >
                               Back to payment

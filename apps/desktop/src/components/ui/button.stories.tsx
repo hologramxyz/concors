@@ -15,7 +15,7 @@ const meta = {
     },
     size: {
       control: "select",
-      options: ["default", "xs", "sm", "lg", "xl", "icon", "icon-xs", "icon-sm", "icon-lg"],
+      options: ["sm", "md", "lg", "xl", "icon-sm", "icon", "icon-lg", "icon-xl"],
     },
   },
 } satisfies Meta<typeof Button>;
@@ -85,8 +85,8 @@ export const Disabled: Story = {
   },
 };
 
-/** A long label wraps instead of overflowing its container. */
-export const LongLabel: Story = {
+/** A long label stays on one line and truncates with an ellipsis at the button's width. */
+export const Truncated: Story = {
   args: { children: "Update and restart to install the new version of the daemon" },
   decorators: [
     (Story) => (
@@ -97,7 +97,12 @@ export const LongLabel: Story = {
   ],
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button");
-    await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    const label = button.querySelector("span");
+    if (!label) throw new Error("No label");
+    await expect(button.getBoundingClientRect().height).toBe(28);
+    await expect(button.getBoundingClientRect().width).toBeLessThanOrEqual(192);
+    await expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   },
 };
 
@@ -124,25 +129,54 @@ export const Loading: Story = {
   },
 };
 
-/** Every size, the text sizes sharing one set of dimensions. */
+/** The size scale: sm 24, md 28, lg 32, xl 40, and icon-only squares of the same heights. */
 export const Sizes: Story = {
   render: (args) => (
-    <div className="flex flex-wrap items-center gap-2">
-      {(["xs", "sm", "default", "lg"] as const).map((size) => (
-        <Button key={size} {...args} size={size}>
-          {size}
-        </Button>
-      ))}
-      {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
-        <Button key={size} {...args} size={size} variant="ghost" aria-label={`Add (${size})`}>
-          <Plus aria-hidden="true" />
-        </Button>
-      ))}
+    <div className="flex flex-col gap-ds-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {(["sm", "md", "lg", "xl"] as const).map((size) => (
+          <Button key={size} {...args} size={size}>
+            <Plus aria-hidden="true" />
+            {size}
+          </Button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {(["icon-sm", "icon", "icon-lg", "icon-xl"] as const).map((size) => (
+          <Button key={size} {...args} size={size} variant="secondary" aria-label={`Add (${size})`}>
+            <Plus aria-hidden="true" />
+          </Button>
+        ))}
+      </div>
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const expected: Record<string, [number, number, string]> = {
+      sm: [24, 14, "12px"],
+      md: [28, 16, "14px"],
+      lg: [32, 16, "14px"],
+      xl: [40, 20, "16px"],
+      "icon-sm": [24, 14, ""],
+      icon: [28, 16, ""],
+      "icon-lg": [32, 16, ""],
+      "icon-xl": [40, 20, ""],
+    };
+    for (const button of canvasElement.querySelectorAll<HTMLElement>("[data-slot=button]")) {
+      const size = button.dataset["size"] ?? "";
+      const [height, icon, text] = expected[size] ?? [0, 0, ""];
+      const box = button.getBoundingClientRect();
+      const svg = button.querySelector("svg")?.getBoundingClientRect();
+      await expect(`${size} ${box.height} icon ${svg?.width}`).toBe(
+        `${size} ${height} icon ${icon}`,
+      );
+      if (size.startsWith("icon"))
+        await expect(`${size} width ${box.width}`).toBe(`${size} width ${height}`);
+      else await expect(`${size} ${getComputedStyle(button).fontSize}`).toBe(`${size} ${text}`);
+    }
+  },
 };
 
-const SIZES = ["default", "xs", "sm", "lg", "xl", "icon", "icon-xs", "icon-sm", "icon-lg"] as const;
+const SIZES = ["sm", "md", "lg", "xl", "icon-sm", "icon", "icon-lg", "icon-xl"] as const;
 const VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
 
 /** Every button is a pill: each size in each variant has the 999px radius. */

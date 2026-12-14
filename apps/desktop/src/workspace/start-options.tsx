@@ -55,7 +55,7 @@ export function StartOptions({
             <Button
               key={option.id}
               variant="outline"
-              size="sm"
+              size="md"
               // 4px between chips and inside them keeps the desktop row narrow enough that a
               // half-width split pane still shows it, as it did with 13px text.
               className={compact ? "text-muted-foreground" : "gap-[4px] text-muted-foreground"}

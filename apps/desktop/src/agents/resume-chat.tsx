@@ -127,7 +127,7 @@ function FilterMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
+          size="md"
           aria-label={label}
           className="min-w-0 text-muted-foreground"
         >

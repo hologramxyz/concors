@@ -91,7 +91,7 @@ export function ColorThemeSettings() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Custom themes</h3>
           {catalog && (
-            <Button variant="ghost" size="sm" onClick={refresh}>
+            <Button variant="ghost" size="md" onClick={refresh}>
               <RefreshCw /> Refresh themes
             </Button>
           )}
@@ -107,7 +107,7 @@ export function ColorThemeSettings() {
             >
               {catalog.directory}
             </code>
-            <Button variant="outline" size="sm" onClick={() => void copyExample()}>
+            <Button variant="outline" size="md" onClick={() => void copyExample()}>
               <Copy /> {copied ? "Instructions copied" : "Copy theme instructions"}
             </Button>
             {catalog.issues.map((issue, index) => (

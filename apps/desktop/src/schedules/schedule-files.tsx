@@ -26,7 +26,7 @@ export function ScheduleFiles({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           disabled={disabled || files.length >= MAX_SCHEDULE_FILES}
           onClick={() => picker.current?.click()}
           className="-mr-2"
@@ -82,7 +82,7 @@ export function ScheduleFiles({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label={`Remove ${file.name}`}
                   disabled={disabled}
                   onClick={() => onRemove(file.id)}

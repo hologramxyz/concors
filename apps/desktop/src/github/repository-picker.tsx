@@ -93,7 +93,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               disabled={props.disabled}
               onClick={() => void github.manage()}
             >
@@ -287,14 +287,14 @@ function Repositories({
       <>
         {account ? (
           <>
-            <div className="flex h-9 shrink-0 gap-2">
+            <div className="flex shrink-0 gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
                     variant="outline"
                     aria-label={`GitHub account: ${account.login}`}
-                    className="h-9 w-48 max-w-[48%] min-w-0 justify-start px-2"
+                    className="w-48 max-w-[48%] min-w-0 justify-start px-2"
                     disabled={disabled}
                   >
                     <GitHubAccountLabel
@@ -332,7 +332,7 @@ function Repositories({
                 <Input
                   aria-label="Search repositories"
                   placeholder="Search repositories…"
-                  className="h-9 pl-9"
+                  className="pl-9"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -426,7 +426,7 @@ function Repositories({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   disabled={loading}
                   onClick={() => {
                     if (error) resource.invalidate();

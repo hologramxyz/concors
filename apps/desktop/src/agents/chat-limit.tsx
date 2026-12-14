@@ -131,7 +131,7 @@ export function ChatLimitBanner({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size="sm"
             onClick={() => {
               setReviews((count) => count + 1);
               setReviewing(true);

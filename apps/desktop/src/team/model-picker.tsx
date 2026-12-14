@@ -66,14 +66,13 @@ export function ModelPicker({
         <Button
           type="button"
           variant={placement === "composer" ? "ghost" : "outline"}
-          size="sm"
+          size={placement === "composer" ? "sm" : "md"}
           aria-label={label}
           className={cn(
-            "min-w-0 gap-1.5 font-normal",
-            placement === "composer" &&
-              "h-7 max-w-56 px-2.5 text-muted-foreground hover:text-foreground",
-            placement === "settings" && "h-8 max-w-52",
-            placement === "field" && "h-9 w-full px-2.5",
+            "min-w-0 font-normal",
+            placement === "composer" && "max-w-56 text-muted-foreground hover:text-foreground",
+            placement === "settings" && "max-w-52",
+            placement === "field" && "w-full",
           )}
         >
           {retired ? (
@@ -158,7 +157,7 @@ function ModelChoices({
             type="search"
             aria-label="Search models or providers"
             placeholder="Search models or providers…"
-            className="h-9 pl-9"
+            className="pl-9"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -253,7 +252,7 @@ function ModelChoices({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     setProvider("");
                     setSearch("");

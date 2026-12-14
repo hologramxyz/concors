@@ -20,6 +20,7 @@ import {
 import { ProviderIcon } from "@/agents/provider-icon";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
 import { Section, SettingsCard } from "@/views/settings-primitives";
+import { fieldClass } from "@/components/ui/field";
 
 interface ProviderList {
   revision: number;
@@ -121,7 +122,7 @@ export function ProvidersSettings() {
           </Button>
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!supported}
             onClick={() => setEditing("new")}
           >
@@ -196,7 +197,7 @@ export function ProvidersSettings() {
                     {!p.installed && p.canInstall && (
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="md"
                         disabled={busy || p.installStatus === "installing"}
                         onClick={() =>
                           void execute({ kind: "install", id: p.id }).catch(() => {
@@ -219,7 +220,7 @@ export function ProvidersSettings() {
                       >
                         <Button
                           variant="outline"
-                          size="sm"
+                          size="md"
                           disabled={busy || !!p.version.updating}
                           onClick={() =>
                             void execute({ kind: "update", id: p.id }).catch(() => {
@@ -382,7 +383,7 @@ function ProviderEditor({
           <label className="block space-y-1 text-sm">
             Protocol
             <select
-              className="h-9 w-full rounded border bg-background px-3"
+              className={`${fieldClass} w-full`}
               value={engine}
               onChange={(e) => setEngine(e.target.value as typeof engine)}
             >

@@ -162,7 +162,7 @@ export function NotificationSettings({
                 {hint.text}
                 {hint.action && (
                   <Button
-                    size="sm"
+                    size="md"
                     variant="outline"
                     disabled={busy}
                     className="mt-2 block"
@@ -179,7 +179,7 @@ export function NotificationSettings({
               </div>
             )}
             <Button
-              size="sm"
+              size="md"
               // The desktop app asks on the first notification; a browser only asks from the switch.
               disabled={
                 busy ||

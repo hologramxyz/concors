@@ -147,7 +147,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         </span>
         {/\.(md|markdown)$/i.test(file.path) && (
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             onClick={() => setMode({ preview: !preview, navigation: file.navigation })}
           >
@@ -156,7 +156,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         )}
         {isHtmlPath(file.path) && canOpenPages && (
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             disabled={!available || opening}
             onClick={openInBrowser}
@@ -217,7 +217,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         ) : (
           <>
             <Button
-              size="sm"
+              size="md"
               variant="ghost"
               aria-pressed={vimEnabled}
               onClick={() => {
@@ -233,7 +233,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
               Vim
             </Button>
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label="Toggle word wrap"
               aria-pressed={wrap}
@@ -243,7 +243,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
             </Button>
             <CopyButton text={state.content} label="Copy file" />
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label="Reload file from disk"
               disabled={!available || state.busy}
@@ -260,7 +260,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
           </>
         )}
         <Button
-          size="sm"
+          size="md"
           variant="outline"
           disabled={!available || state.busy || !dirty || state.changed}
           onClick={save}
@@ -286,7 +286,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         >
           <span className="flex-1">This file changed on the machine. Your version is kept.</span>
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             disabled={!available || state.busy}
             onClick={() => {
@@ -303,7 +303,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
           <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-ui">
             <span className="flex-1">Latest version on disk</span>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               onClick={async () => {
                 if (
@@ -318,7 +318,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
               Use disk version
             </Button>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               disabled={state.busy || !available}
               onClick={async () => {
@@ -386,7 +386,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
             </p>
             {!state.busy && tooLarge && isHtmlPath(file.path) && canOpenPages && (
               <Button
-                size="sm"
+                size="md"
                 variant="outline"
                 disabled={!available || opening}
                 onClick={openInBrowser}

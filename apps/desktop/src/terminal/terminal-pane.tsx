@@ -134,7 +134,7 @@ export function TerminalPane({
               />
             )}
           <Button
-            size="sm"
+            size="md"
             variant={cliId ? "outline" : "default"}
             disabled={!canEdit || busy}
             onClick={() => void start()}
@@ -142,7 +142,7 @@ export function TerminalPane({
             {busy ? "Starting…" : "Retry terminal"}
           </Button>
           {/^Maximum of \d+ running terminals/.test(error) && background && (
-            <Button size="sm" variant="outline" onClick={background.manage}>
+            <Button size="md" variant="outline" onClick={background.manage}>
               Manage terminals
             </Button>
           )}

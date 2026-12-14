@@ -348,7 +348,7 @@ export function ScheduleForm({
               <Button
                 key={day}
                 type="button"
-                size="sm"
+                size="md"
                 variant={weekdays.includes(i) ? "default" : "outline"}
                 aria-pressed={weekdays.includes(i)}
                 onClick={() =>

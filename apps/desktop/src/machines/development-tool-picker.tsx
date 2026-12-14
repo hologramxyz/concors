@@ -6,6 +6,7 @@ import dockerLogo from "./tool-logos/docker.svg";
 import pythonLogo from "./tool-logos/python.svg";
 import goLogo from "./tool-logos/go.svg";
 import rustLogo from "./tool-logos/rust.svg";
+import { fieldClass } from "@/components/ui/field";
 
 const additionalTools = [
   { id: "python", name: "Python", description: "Python & uv", logo: pythonLogo, color: "#4B8BBE" },
@@ -100,7 +101,7 @@ export function DevelopmentToolPicker({
             onChange={(event) =>
               onChange({ ...tools, node: event.target.value as DevelopmentTools["node"] })
             }
-            className="h-9 w-full appearance-none rounded-md border border-border/70 bg-background/50 py-1.5 pr-8 pl-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+            className={`${fieldClass} w-full appearance-none pr-8`}
           >
             {catalog.nodeVersions.map((version) => (
               <option key={version} value={version}>

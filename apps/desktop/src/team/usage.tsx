@@ -28,7 +28,7 @@ export function UsageSettings() {
         actions={
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={home.pending}
             onClick={() => void home.refresh()}
           >

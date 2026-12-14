@@ -117,7 +117,7 @@ export function TeamConversations({ active }: { active: boolean }) {
   const add = (section: TeamSection, name: string) => (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size="icon-sm"
       className="text-fg-secondary hover:text-fg-primary"
       aria-label={name}
       onClick={() => go(section)}

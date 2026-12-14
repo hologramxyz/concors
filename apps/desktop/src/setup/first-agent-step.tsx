@@ -167,7 +167,7 @@ export function FirstAgentStep({
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {IDEAS.map((idea) => (
-          <Button key={idea} variant="outline" size="sm" onClick={() => setText(idea)}>
+          <Button key={idea} variant="outline" size="md" onClick={() => setText(idea)}>
             {idea}
           </Button>
         ))}

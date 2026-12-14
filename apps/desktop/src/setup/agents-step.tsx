@@ -145,16 +145,16 @@ function AgentRow({
           {readiness === "installing" ? "Installing…" : "Checking…"}
         </span>
       ) : readiness === "sign-in" ? (
-        <Button size="sm" variant="outline" onClick={onSignIn}>
+        <Button size="md" variant="outline" onClick={onSignIn}>
           Sign in
         </Button>
       ) : provider.canInstall ? (
-        <Button size="sm" variant="outline" onClick={onInstall}>
+        <Button size="md" variant="outline" onClick={onInstall}>
           Install
         </Button>
       ) : provider.installLink ? (
         <Button
-          size="sm"
+          size="md"
           variant="outline"
           onClick={() => void openExternal(provider.installLink ?? "").catch(() => undefined)}
         >

@@ -56,7 +56,7 @@ export function BotSettings({
       <DialogTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
+          size="md"
           aria-label="Bot settings"
           title="Bot settings"
           className="max-sm:px-1.5"
@@ -111,10 +111,10 @@ export function BotSettings({
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
                   <div className="mt-1 flex flex-wrap justify-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                    <Button size="md" variant="outline" onClick={() => setEditing(true)}>
                       <Pencil /> Edit bot
                     </Button>
-                    <Button size="sm" variant="outline" onClick={onCustomize}>
+                    <Button size="md" variant="outline" onClick={onCustomize}>
                       <Palette /> Customize character
                     </Button>
                   </div>

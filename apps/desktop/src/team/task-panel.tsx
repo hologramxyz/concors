@@ -51,12 +51,12 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           Comments <span className="text-fg-secondary">{count || ""}</span>
         </h4>
         {page.data?.nextOffset != null && (
-          <Button variant="ghost" size="sm" onClick={() => setOffset(offset + 10)}>
+          <Button variant="ghost" size="md" onClick={() => setOffset(offset + 10)}>
             Older
           </Button>
         )}
         {offset > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => setOffset(offset - 10)}>
+          <Button variant="ghost" size="md" onClick={() => setOffset(offset - 10)}>
             Newer
           </Button>
         )}
@@ -169,7 +169,7 @@ export function TaskPanel({
           {taskKey(task)}
           {task.archivedAt && <span>Archived</span>}
         </span>
-        <Button variant="ghost" size="sm" onClick={() => setModal("edit")}>
+        <Button variant="ghost" size="md" onClick={() => setModal("edit")}>
           Edit task
         </Button>
         <Button
@@ -207,7 +207,7 @@ export function TaskPanel({
           <dd>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2" variant="ghost" size="sm">
+                <Button className="-ml-2" variant="ghost" size="md">
                   <StageIcon stage={task.stage} />
                   {STAGES.find((s) => s.id === task.stage)?.name}
                 </Button>
@@ -229,7 +229,7 @@ export function TaskPanel({
           <dd>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2" variant="ghost" size="sm">
+                <Button className="-ml-2" variant="ghost" size="md">
                   <PriorityIcon priority={task.priority} />
                   {priorityName[task.priority ?? "none"]}
                 </Button>
@@ -251,7 +251,7 @@ export function TaskPanel({
           <dd className="min-w-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2 max-w-full" variant="ghost" size="sm">
+                <Button className="-ml-2 max-w-full" variant="ghost" size="md">
                   {assignee && <AuthorAvatar author={{ ...assignee, kind: "person" }} size={18} />}
                   <span className="truncate">
                     {assignee?.name ?? (task.assigneeId ? "Former member" : "Unassigned")}
@@ -310,7 +310,7 @@ export function TaskPanel({
             <div className="flex items-center">
               <h4 className="flex-1 font-medium">Subtasks</h4>
               {!task.archivedAt && (
-                <Button variant="ghost" size="sm" onClick={() => setModal("child")}>
+                <Button variant="ghost" size="md" onClick={() => setModal("child")}>
                   <Plus />
                   Add subtask
                 </Button>

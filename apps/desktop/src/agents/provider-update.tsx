@@ -54,7 +54,7 @@ export function ProviderUpdateFooter({
               }
             >
               <Button
-                size="sm"
+                size="md"
                 onClick={() => {
                   setGuideError(null);
                   if (command) onUpdate();

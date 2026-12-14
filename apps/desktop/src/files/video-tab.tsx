@@ -165,7 +165,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
         {save && (
           <SidebarTooltip place="title-bar" content="Download" disabled={!ready || saving !== null}>
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label={
                 saving === null ? "Download video" : `Downloading ${Math.round(saving * 100)}%`
@@ -178,7 +178,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
           </SidebarTooltip>
         )}
         <Button
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           aria-label="Reload file from disk"
           disabled={!ready || busy}

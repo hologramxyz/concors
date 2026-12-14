@@ -92,7 +92,7 @@ export function ProjectSetupDialog({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="md"
             disabled={!connected}
             onClick={() => {
               if (!connection) return;
@@ -225,7 +225,7 @@ export function ProjectSetupDialog({
                   >
                     <Button
                       type="button"
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       className={
                         source === "github" ? "bg-background shadow-xs" : "text-muted-foreground"
@@ -238,7 +238,7 @@ export function ProjectSetupDialog({
                     </Button>
                     <Button
                       type="button"
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       className={
                         source === "url" ? "bg-background shadow-xs" : "text-muted-foreground"
@@ -272,7 +272,7 @@ export function ProjectSetupDialog({
                         maxLength={4096}
                         placeholder="https://github.com/owner/repository.git"
                         disabled={busy || !choosing}
-                        className="h-10"
+                        size="lg"
                       />
                     </label>
                     <p className="text-xs text-muted-foreground">
@@ -309,7 +309,8 @@ export function ProjectSetupDialog({
                       onChange={(event) => setCustomDirectory(event.target.value)}
                       placeholder="~/repos/owner/my-project"
                       disabled={busy}
-                      className="h-10 font-mono"
+                      size="lg"
+                      className="font-mono"
                     />
                     <span className="block text-xs text-muted-foreground">
                       Existing folders are never overwritten.

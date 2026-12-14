@@ -83,7 +83,7 @@ export function SecretDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-ui">Ready-to-use curl</span>
-              <Button variant="outline" size="sm" onClick={() => void copy("curl", curl)}>
+              <Button variant="outline" size="md" onClick={() => void copy("curl", curl)}>
                 <Copy />
                 {copied === "curl" ? "Copied" : "Copy curl"}
               </Button>

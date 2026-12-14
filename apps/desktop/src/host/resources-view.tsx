@@ -10,6 +10,7 @@ import { canInspectProcesses, isInspectionWarning, processStore } from "./proces
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ResourceProcessRow } from "./process-row";
 import { StopProcessDialog } from "./stop-process-dialog";
+import { fieldClass } from "@/components/ui/field";
 
 export function ResourcesView() {
   const connection = useContext(TerminalConnectionContext);
@@ -107,7 +108,7 @@ function ResourceContent() {
             aria-label="Sort processes"
             value={sort}
             onChange={(event) => setSort(event.target.value)}
-            className={`rounded-md border bg-background px-2 text-sm ${compact ? "h-9 flex-1" : ""}`}
+            className={`${fieldClass} ${compact ? "flex-1" : ""}`}
           >
             <option value="memory">RAM usage</option>
             <option value="cpu">CPU usage</option>

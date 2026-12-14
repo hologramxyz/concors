@@ -842,7 +842,7 @@ export function TeamConversation({
             <>
               <Button
                 variant="ghost"
-                size="sm"
+                size="md"
                 aria-label="Members"
                 onClick={() => setChannelSettings("members")}
               >
@@ -878,7 +878,7 @@ export function TeamConversation({
           ) : (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" aria-label="Members">
+                <Button variant="ghost" size="md" aria-label="Members">
                   <AvatarStack>
                     {people.slice(0, 4).map((p) => (
                       <PersonAvatar key={p.id} id={p.id} name={p.name} image={p.image} size={20} />
@@ -991,7 +991,7 @@ export function TeamConversation({
                   )}
                   {before && (
                     <Button
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       onClick={() => void loadEarlier()}
                       disabled={loadingHistory}
@@ -1045,7 +1045,7 @@ export function TeamConversation({
             {before && (
               <div className="flex justify-center py-2">
                 <Button
-                  size="sm"
+                  size="md"
                   variant="ghost"
                   disabled={loadingHistory}
                   onClick={() => void loadEarlier()}
@@ -1092,7 +1092,7 @@ export function TeamConversation({
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="md"
                           key={prompt}
                           onClick={() => setDraft(prompt)}
                         >
@@ -1151,7 +1151,7 @@ export function TeamConversation({
           {away && (
             <Button
               variant={newBelow ? "default" : "outline"}
-              size="sm"
+              size="md"
               className="absolute right-5 bottom-3 z-10 shadow-(--ds-shadow-floating)"
               onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
             >

@@ -1,27 +1,30 @@
 import * as React from "react";
 import { cn } from "cn";
 
+import { fieldClass, fieldSize, type FieldSize } from "./field";
+
 /**
- * `xl` is the one large field: 40px tall with the 16px text size, matching the Button's `xl`.
- * Phones keep their 44px floor for it (mobile.css).
+ * A text field on the button scale: md 28 (the default), lg 32, and the one large field, xl 40 with
+ * the 16px text, matching the Button's sizes. Phones keep their 44px floor for xl (mobile.css).
  */
 function Input({
   className,
   type,
-  size = "default",
+  size = "md",
   ...props
-}: Omit<React.ComponentProps<"input">, "size"> & { size?: "default" | "xl" | undefined }) {
+}: Omit<React.ComponentProps<"input">, "size"> & {
+  size?: FieldSize | "default" | undefined;
+}) {
+  const scale = size === "default" ? "md" : size;
   return (
     <input
       type={type}
       data-slot="input"
-      data-size={size === "xl" ? size : undefined}
+      data-size={scale === "md" ? undefined : scale}
       className={cn(
-        // A field is a faint fill of the text colour inside an outline that reaches 3:1 on any surface.
-        // Every edge is 1px: a click steps it up a shade; keyboard focus (Tab) makes it full ink
-        // (white in dark); an invalid field keeps its 1px danger edge, focused or not.
-        "h-8 w-full min-w-0 rounded-ds-sm border border-border-field bg-fill-control px-2.5 py-1 text-sm text-fg-primary transition-[background-color,box-shadow] duration-(--ds-motion-duration-hover) outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-fg-tertiary hover:bg-fill-active focus:border-border-field-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-status-danger aria-invalid:focus:border-status-danger data-[keyboard-focus]:border-focus aria-invalid:data-[keyboard-focus]:border-status-danger",
-        size === "xl" && "h-[40px] px-[12px] md:text-lg",
+        fieldClass,
+        "w-full py-(--ds-space-1) file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
+        fieldSize[scale],
         className,
       )}
       {...props}

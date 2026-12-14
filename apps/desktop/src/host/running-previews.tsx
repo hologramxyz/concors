@@ -157,7 +157,7 @@ export function RunningPreviews() {
                 )}
                 <span className="flex shrink-0 items-center gap-1">
                   <Button
-                    size="sm"
+                    size="md"
                     variant="ghost"
                     onClick={async () => {
                       await navigator.clipboard.writeText(preview.url);

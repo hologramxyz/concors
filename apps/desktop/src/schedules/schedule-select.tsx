@@ -78,7 +78,7 @@ export function ScheduleSelect<Value extends string>({
               role="combobox"
               aria-labelledby={labelId}
               disabled={disabled}
-              className="flex h-8 min-h-0 w-full min-w-0 justify-start bg-transparent px-2.5 py-1 font-normal dark:bg-input/30"
+              className="flex w-full min-w-0 justify-start bg-transparent font-normal dark:bg-input/30"
             >
               <span className="flex min-w-0 flex-1 gap-2 truncate text-left">
                 {chosen ? chosen.label : placeholder}

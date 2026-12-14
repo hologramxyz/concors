@@ -480,7 +480,7 @@ export function SubscriptionsSettings({
             <p className="mt-0.5 text-xs text-muted-foreground">One account per provider.</p>
           </div>
           <Button
-            size="sm"
+            size="md"
             disabled={!pendingAssignmentCount || savingAssignments}
             onClick={() => {
               setAssignmentError(null);
@@ -541,7 +541,7 @@ export function SubscriptionsSettings({
           <h3 className="text-sm font-medium">Your subscriptions</h3>
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!local.supported || !local.data || !libraryReady}
             onClick={() => setAdding(true)}
           >
@@ -1370,7 +1370,7 @@ function ProviderAssignment({
         {draftId === undefined && active && managed && account?.status === "disconnected" && (
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!machine.supported || machine.busy}
             aria-label={`Connect ${subscriptionEngineLabels[engine]} on ${machineName}`}
             onClick={() => onConnect(active.id)}
@@ -1700,7 +1700,7 @@ function SubscriptionLibraryRow({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {(usable || (!provider && localSupported)) && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onConnect}>
+          <Button variant="outline" size="md" disabled={busy} onClick={onConnect}>
             {connected ? "Manage" : "Connect"}
           </Button>
         )}
@@ -1717,7 +1717,7 @@ function SubscriptionLibraryRow({
           <>
             <Button
               variant="destructive"
-              size="sm"
+              size="md"
               disabled={busy}
               onClick={() => {
                 setConfirming(false);

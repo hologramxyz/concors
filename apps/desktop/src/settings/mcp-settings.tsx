@@ -23,6 +23,7 @@ import { Section, SettingsCard } from "@/views/settings-primitives";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
 import { directoryServer, hasDirectoryEntry, MCP_DIRECTORY } from "./mcp-directory";
+import { fieldClass } from "@/components/ui/field";
 
 /**
  * MCP servers for every agent on the connected machine. Secret values (env, headers) stay on the
@@ -85,7 +86,7 @@ export function McpSettings() {
         !(compact && !supported) && (
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!supported || !servers || servers.length >= 32}
             onClick={() => setEditing("new")}
           >
@@ -208,7 +209,7 @@ export function McpSettings() {
                   ) : (
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="md"
                       className="shrink-0"
                       aria-label={`Add ${entry.label}`}
                       disabled={adding !== null || servers.length >= 32}
@@ -334,7 +335,7 @@ function McpServerEditor({
             <span className="font-medium">Type</span>
             <select
               aria-label="Type"
-              className="h-9 rounded-md border bg-background px-2"
+              className={fieldClass}
               value={type}
               onChange={(event) => {
                 const next = event.target.value as McpServerSummary["type"];
@@ -424,7 +425,7 @@ function McpServerEditor({
             ))}
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               className="justify-self-start"
               onClick={() => setSecrets([...secrets, { key: "", value: "", saved: false }])}
             >

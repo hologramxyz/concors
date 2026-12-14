@@ -311,7 +311,7 @@ export function ChannelSettingsDialog({
               </span>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 onClick={() => {
                   onClose();

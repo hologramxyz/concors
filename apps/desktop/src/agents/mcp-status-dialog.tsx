@@ -224,7 +224,6 @@ export function McpStatusDialog({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-xs"
                           disabled={signIn?.busy}
                           aria-label={`Sign in to ${server.name}`}
                           onClick={() => void start(server.name)}
@@ -256,7 +255,7 @@ export function McpStatusDialog({
                 : "Missing a server you just added? Reload to restart this chat's agent. The conversation is kept."}
             </span>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               disabled={working || reloading || (!servers && !error)}
               onClick={() => void reload()}
@@ -317,14 +316,9 @@ function SignInProgress({
             placeholder="http://localhost:…/callback?code=…"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
-            className="h-7 font-mono text-xs"
+            className="font-mono text-xs"
           />
-          <Button
-            type="submit"
-            size="sm"
-            className="h-7 text-xs"
-            disabled={!address.trim() || signIn.busy}
-          >
+          <Button type="submit" size="sm" disabled={!address.trim() || signIn.busy}>
             Finish
           </Button>
         </form>

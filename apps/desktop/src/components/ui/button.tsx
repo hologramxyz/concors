@@ -3,19 +3,33 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
 
-// Every text action uses the same spacing, regardless of its color variant.
-// Use pixels because the app's 13px root makes rem-based heights smaller than expected.
+// The size scale (design-system/tokens.ts: size.control-*): sm 24 (12 text, inline and toolbar),
+// md 28 (14 text, the default), lg 32 (14 text, page actions), xl 40 (16 text, empty states and
+// onboarding). Icon-only buttons are squares of the same heights; the icon is 14 in sm, 16 in md and
+// lg, 20 in xl. A label stays on one line and truncates with an ellipsis at the button's width.
+// Classes read the tokens as `h-(--…)` so the class merger knows them for what they are, and a
+// height or padding passed in still replaces them.
 // Every button is a pill (design system: button-radius, the pill), icon-only ones included; the
 // square corner preference squares them. The radius is set once on the base class: the class
 // merger does not know a token radius is a radius, so a second radius class beside it would win in
 // the stylesheet's order.
-const actionSize =
-  "h-auto min-h-[28px] max-w-full gap-[6px] px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal [&_svg:not([class*='size-'])]:size-3.5";
-// The one large text action: 40px tall (7px + 24px line + 7px + the 1px border), the 16px text
-// size. Phones keep their 44px floor for every button.
-const largeActionSize =
-  "h-auto min-h-[40px] max-w-full gap-[8px] px-[16px] py-[7px] text-[length:var(--text-lg)] leading-[24px] text-center whitespace-normal [&_svg:not([class*='size-'])]:size-4";
-const compactIconSize = "size-[28px] [&_svg:not([class*='size-'])]:size-3.5";
+const oneLine = "max-w-full overflow-hidden whitespace-nowrap text-center";
+// Written out in full: Tailwind only generates classes it finds whole in the source.
+const icon = {
+  sm: "[&_svg:not([class*='size-'])]:size-(--ds-size-icon-sm)",
+  md: "[&_svg:not([class*='size-'])]:size-(--ds-size-icon-md)",
+  lg: "[&_svg:not([class*='size-'])]:size-(--ds-size-icon-lg)",
+};
+const sizes = {
+  sm: `h-(--ds-size-control-sm) gap-(--ds-space-1) px-(--ds-space-2) text-[length:var(--ds-font-size-12)] leading-(--ds-font-leading-12) ${oneLine} ${icon.sm}`,
+  md: `h-(--ds-size-control) gap-(--ds-space-2) px-(--ds-space-2) text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) ${oneLine} ${icon.md}`,
+  lg: `h-(--ds-size-control-lg) gap-(--ds-space-2) px-(--ds-space-3) text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) ${oneLine} ${icon.md}`,
+  xl: `h-(--ds-size-control-xl) gap-(--ds-space-2) px-(--ds-space-4) text-[length:var(--ds-font-size-16)] leading-(--ds-font-leading-16) ${oneLine} ${icon.lg}`,
+  "icon-sm": `size-(--ds-size-control-sm) ${icon.sm}`,
+  icon: `size-(--ds-size-control) ${icon.md}`,
+  "icon-lg": `size-(--ds-size-control-lg) ${icon.md}`,
+  "icon-xl": `size-(--ds-size-control-xl) ${icon.lg}`,
+};
 
 // Only colors, the focus ring and the press scale animate, on the design system's hover timing.
 // Only colors and the focus ring animate. Fading the disabled opacity while a busy label resizes
@@ -42,20 +56,23 @@ const buttonVariants = cva(
         link: "text-fg-primary underline decoration-fg-tertiary underline-offset-4 hover:decoration-fg-primary",
       },
       size: {
-        default: actionSize,
-        xs: actionSize,
-        sm: actionSize,
-        lg: actionSize,
-        xl: largeActionSize,
-        icon: compactIconSize,
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": compactIconSize,
-        "icon-lg": "size-9",
+        sm: sizes.sm,
+        md: sizes.md,
+        lg: sizes.lg,
+        xl: sizes.xl,
+        "icon-sm": sizes["icon-sm"],
+        icon: sizes.icon,
+        "icon-lg": sizes["icon-lg"],
+        "icon-xl": sizes["icon-xl"],
+        // Older names, on the scale: default is md, xs is sm, icon-xs is icon-sm.
+        default: sizes.md,
+        xs: sizes.sm,
+        "icon-xs": sizes["icon-sm"],
       },
     },
     defaultVariants: {
       variant: "default",
-      size: "default",
+      size: "md",
     },
   },
 );
@@ -63,8 +80,9 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "default",
-  size = "default",
+  size = "md",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -79,8 +97,50 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {asChild ? children : oneLineLabel(children)}
+    </Comp>
   );
+}
+
+/**
+ * Text in a button truncates on one line: each run of text (adjacent strings and numbers, so
+ * `Merge #{number}` stays one run) gets one box that can shrink.
+ */
+function oneLineLabel(children: React.ReactNode): React.ReactNode {
+  const flat: React.ReactNode[] = [];
+  // toArray keys every element, so the list renders without key warnings.
+  const walk = (nodes: React.ReactNode) => {
+    for (const child of React.Children.toArray(nodes)) {
+      if (
+        React.isValidElement<{ children?: React.ReactNode }>(child) &&
+        child.type === React.Fragment
+      )
+        walk(child.props.children);
+      else flat.push(child);
+    }
+  };
+  walk(children);
+  const out: React.ReactNode[] = [];
+  let run = "";
+  const close = () => {
+    if (run)
+      out.push(
+        <span key={`text-${out.length}`} className="min-w-0 truncate">
+          {run}
+        </span>,
+      );
+    run = "";
+  };
+  for (const child of flat) {
+    if (typeof child === "string" || typeof child === "number") run += String(child);
+    else {
+      close();
+      out.push(child);
+    }
+  }
+  close();
+  return out;
 }
 
 export { Button, buttonVariants };

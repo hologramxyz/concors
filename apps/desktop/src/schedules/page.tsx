@@ -121,7 +121,7 @@ export function SchedulesPage({
           <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
         </div>
         {!!schedules?.length && (
-          <Button disabled={!canCreate} onClick={() => setEditing("new")}>
+          <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
             <Plus className="size-4" />
             New schedule
           </Button>
@@ -149,7 +149,7 @@ export function SchedulesPage({
             <Clock className="size-6 text-muted-foreground" />
           </div>
           <h3 className="text-xl font-medium">No schedules yet</h3>
-          <Button disabled={!canCreate} onClick={() => setEditing("new")}>
+          <Button size="xl" disabled={!canCreate} onClick={() => setEditing("new")}>
             <Plus className="size-4" />
             New schedule
           </Button>
@@ -355,7 +355,7 @@ export function SchedulesPage({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="md"
                               onClick={() => {
                                 if (run.sessionId) onOpenAgent(run.sessionId);
                               }}

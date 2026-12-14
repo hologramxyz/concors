@@ -54,7 +54,7 @@ export function PaymentFailedWarning({
         )}
         <Button
           className="mt-3"
-          size="sm"
+          size="md"
           disabled={portal.opening || organizationId === undefined}
           onClick={portal.open}
         >

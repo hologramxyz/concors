@@ -38,7 +38,7 @@ export function ProviderSwitchNotice({ agent, disabled }: { agent: AgentInfo; di
       </p>
       <Button
         variant="outline"
-        size="sm"
+        size="md"
         disabled={disabled || switching}
         onClick={() => void choose("", previous.provider)}
       >

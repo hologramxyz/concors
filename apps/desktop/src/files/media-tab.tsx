@@ -115,7 +115,7 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
           <div role="group" aria-label="Zoom" className="flex items-center">
             <SidebarTooltip place="title-bar" content="Zoom out" keys="⌘−">
               <Button
-                size="icon-xs"
+                size="icon-sm"
                 variant="ghost"
                 aria-label="Zoom out"
                 disabled={zoom <= MIN_ZOOM}
@@ -126,10 +126,10 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
             </SidebarTooltip>
             <SidebarTooltip place="title-bar" content="Fit to the tab" keys="⌘0">
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to fit`}
-                className="min-h-6 min-w-12 px-1.5 py-0 font-mono text-xs tabular-nums"
+                className="min-w-12 px-1.5 font-mono tabular-nums"
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
@@ -137,7 +137,7 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
             </SidebarTooltip>
             <SidebarTooltip place="title-bar" content="Zoom in" keys="⌘+">
               <Button
-                size="icon-xs"
+                size="icon-sm"
                 variant="ghost"
                 aria-label="Zoom in"
                 disabled={zoom >= MAX_ZOOM}
@@ -149,7 +149,7 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
           </div>
         )}
         <Button
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           aria-label="Reload file from disk"
           disabled={!ready || busy}

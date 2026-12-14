@@ -114,6 +114,7 @@ export function WebhooksPage({
           </p>
         </div>
         <Button
+          size="lg"
           disabled={!available || pending || (triggers?.length ?? 0) >= 64}
           onClick={() => {
             setError(null);
@@ -174,7 +175,7 @@ export function WebhooksPage({
                   <div className="flex flex-wrap gap-1">
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={pending || !available}
                       aria-label={`${trigger.enabled ? "Disable" : "Enable"} ${trigger.name}`}
                       onClick={() =>
@@ -231,7 +232,7 @@ export function WebhooksPage({
                       shown once.
                     </p>
                     <Button
-                      size="sm"
+                      size="md"
                       disabled={pending || !available}
                       aria-label={`Get secret for ${trigger.name}`}
                       onClick={() =>
@@ -282,7 +283,7 @@ export function WebhooksPage({
                         </div>
                         {event.sessionId && (
                           <Button
-                            size="sm"
+                            size="md"
                             variant="ghost"
                             onClick={() => {
                               if (event.sessionId) onOpenAgent(event.sessionId);

@@ -383,7 +383,6 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                 key={String(l)}
                 size="sm"
                 className={cn(
-                  "min-h-[24px] px-ds-2 py-0 text-xs",
                   list === l
                     ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
                     : "text-fg-secondary hover:text-fg-primary",
@@ -407,7 +406,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             ))}
           </div>
           <Button
-            size="sm"
+            size="lg"
             onClick={() => {
               setArchived(false);
               setCreating({});

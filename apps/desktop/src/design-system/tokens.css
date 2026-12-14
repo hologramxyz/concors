@@ -117,7 +117,14 @@
   --ds-shadow-floating-light: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06);
   --ds-shadow-floating-dark: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04);
   --ds-size-touch: 44px;
+  --ds-size-control-sm: 24px;
   --ds-size-control: 28px;
+  --ds-size-control-lg: 32px;
+  --ds-size-control-xl: 40px;
+  --ds-size-icon-xs: 12px;
+  --ds-size-icon-sm: 14px;
+  --ds-size-icon-md: 16px;
+  --ds-size-icon-lg: 20px;
   --ds-size-menu-item: 32px;
   --ds-size-tab-strip: 28px;
   --ds-size-tab: 24px;

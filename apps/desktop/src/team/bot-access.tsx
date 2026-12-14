@@ -48,7 +48,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           {owner && available.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" disabled={adding}>
+                <Button size="md" variant="outline" disabled={adding}>
                   <Plus /> {adding ? "Adding…" : "Add to channel"}
                 </Button>
               </DropdownMenuTrigger>
@@ -100,7 +100,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">Private chat access</h3>
           {owner && (
-            <Button size="sm" variant="outline" onClick={() => setSharing(true)}>
+            <Button size="md" variant="outline" onClick={() => setSharing(true)}>
               <Users /> Manage access
             </Button>
           )}
