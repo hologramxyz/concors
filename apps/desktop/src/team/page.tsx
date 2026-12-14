@@ -15,6 +15,7 @@ import { TeamHeaderLeadingContext, useTeam } from "./state";
 
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
+import { WorkScope } from "./work-scope";
 
 export function TeamPage({
   sidebarToggle,
@@ -46,10 +47,16 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   const { machine, workspace } = props;
   const { user, home, team, data, place, go, openSettings } = useTeam();
   if (!user) return null;
+  const header =
+    place.section === "tasks" ? (
+      <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
+    ) : (
+      <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
+    );
   if (home.error || data.error)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title={place.solo ? "Personal" : "Teams"} />
+        {header}
         <p role="alert" className="p-6">
           {describeAuthError(home.error ?? data.error)}
         </p>
@@ -58,7 +65,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   if (!home.data)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title={place.solo ? "Personal" : "Teams"} />
+        {header}
         <p className="p-6 text-muted-foreground">Loading…</p>
       </div>
     );
@@ -71,7 +78,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   if (!team)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title={place.solo ? "Personal" : "Teams"} />
+        {header}
         <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <Users className="size-6 text-muted-foreground" />
           <h2 className="text-lg font-semibold">
@@ -92,7 +99,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   if (!view)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title={team.name} />
+        {header}
         <p className="p-6 text-muted-foreground">Loading {team.name}…</p>
       </div>
     );

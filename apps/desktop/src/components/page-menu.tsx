@@ -37,7 +37,7 @@ export function PageMenu({
         <Button
           variant="outline"
           size="sm"
-          className="min-w-0 max-w-56 shrink"
+          className="max-w-56 min-w-0 shrink"
           aria-label={label + ": " + current.label}
           title={current.label}
           data-tauri-drag-region="false"

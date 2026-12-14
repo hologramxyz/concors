@@ -70,7 +70,8 @@ export function TeamHeader({
   const compact = useContext(CompactLayoutContext);
   const leading = useContext(TeamHeaderLeadingContext);
   const windowChrome = useWindowChrome();
-  if (compact && ((!children && !selector) || phone === "hidden")) return <h2 className="sr-only">{title}</h2>;
+  if (compact && ((!children && !selector) || phone === "hidden"))
+    return <h2 className="sr-only">{title}</h2>;
   return (
     <header
       data-tauri-drag-region={

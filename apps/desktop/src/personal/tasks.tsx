@@ -14,7 +14,7 @@ import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
-import { TaskScope } from "@/team/task-scope";
+import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
@@ -66,7 +66,7 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 }
 
 export function PersonalTasks(props: PersonalWorkspace) {
-  const { team, goSolo, soloData, home, user, openSettings } = useTeam();
+  const { team, home, user, openSettings } = useTeam();
   const [selected, setSelected] = useState<string | null>(null);
   const compact = useContext(CompactLayoutContext);
   const [list, setList] = useState(compact);
@@ -77,19 +77,17 @@ export function PersonalTasks(props: PersonalWorkspace) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<SquareKanban className="size-4 text-muted-foreground" />} title="Tasks">
+      <TeamHeader
+        icon={<SquareKanban className="size-4 text-muted-foreground" />}
+        title="Tasks"
+        selector={<WorkScope page="tasks" />}
+      >
         {user && !team && home.data && !props.workspace && (
           <Button size="sm" variant="ghost" onClick={openSettings}>
             <Users />
             {home.data.invitations.length ? "See invitation" : "Create a team"}
           </Button>
         )}
-        {!!soloData.data?.tasks.length && (
-          <Button size="sm" variant="ghost" onClick={() => goSolo("tasks")}>
-            Bot tasks
-          </Button>
-        )}
-        <TaskScope />
         <div
           role="group"
           aria-label="Personal task view"
