@@ -6,11 +6,13 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, signedIn, test } from "../signed-in.ts";
 import { seedProject } from "../support/projects.ts";
+import { openSettingsPage } from "../support/settings-pages.ts";
 
 /**
  * The design system on main's team screens: the signed-in sidebar, the Tasks board and list, a
  * channel with a bot's message and its cards, a direct message with a bot, Artifacts, Pull requests
- * and Settings → Team, light and dark, in screens/design-system-latest/. The team is made up and
+ * and Settings → Team, light and dark, in screens/design-system-latest/; with a selected row next to
+ * a hovered one, a field's outline and a schedule run that needs input. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
  * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
@@ -131,6 +133,15 @@ const actions = [
     status: "done",
     operation: { kind: "inspect_pr", repository: "northwind/app", number: 412 },
   },
+  {
+    // A merge waits for its requester's approval: the work line's yellow pill.
+    id: "merge",
+    turnId: "turn-1",
+    machine: "machine",
+    project: "project",
+    status: "pending",
+    operation: { kind: "merge_pr", repository: "northwind/app", number: 412 },
+  },
 ];
 const view = {
   members,
@@ -186,6 +197,7 @@ const conversations: Record<string, unknown> = {
             { kind: "pr", id: "pr-412" },
             { kind: "artifact", id: "preview" },
             { kind: "action", id: "review" },
+            { kind: "action", id: "merge" },
           ],
         },
       ),
@@ -304,6 +316,25 @@ async function take(page: Page, name: string, clip?: { width: number }) {
   });
 }
 
+/** A part of the page, with some room around it. */
+async function takeArea(
+  page: Page,
+  name: string,
+  boxes: ({ x: number; y: number; width: number; height: number } | null)[],
+  room = 16,
+) {
+  const found = boxes.filter((box) => box !== null);
+  if (found.length !== boxes.length) throw new Error(`${name}: an area has no box`);
+  const left = Math.max(0, Math.min(...found.map((b) => b.x)) - room);
+  const top = Math.max(0, Math.min(...found.map((b) => b.y)) - room);
+  const right = Math.max(...found.map((b) => b.x + b.width)) + room;
+  const bottom = Math.max(...found.map((b) => b.y + b.height)) + room;
+  await page.screenshot({
+    path: join(shots, name + ".png"),
+    clip: { x: left, y: top, width: right - left, height: bottom - top },
+  });
+}
+
 async function openTasks(page: Page) {
   await page
     .getByRole("navigation", { name: "Primary" })
@@ -348,6 +379,17 @@ test("design system latest capture: team screens", async ({ page }) => {
       await openTasks(page);
       await page.getByRole("button", { name: "Board", exact: true }).click();
       await take(page, `01-sidebar-${theme}`, { width: 232 });
+      // Tasks is selected; Artifacts below it is hovered.
+      const artifactsRow = sidebar.getByRole("button", { name: "Artifacts", exact: true });
+      await artifactsRow.hover();
+      await page.waitForTimeout(400);
+      const selectedRow = await sidebar
+        .getByRole("button", { name: "Tasks", exact: true })
+        .boundingBox();
+      await takeArea(page, `10-selected-vs-hover-${theme}`, [
+        selectedRow && { ...selectedRow, x: 0, width: 232 },
+        await artifactsRow.boundingBox(),
+      ]);
       await take(page, `02-tasks-board-${theme}`);
       await page.getByRole("button", { name: "List", exact: true }).click();
       await take(page, `03-tasks-list-${theme}`);
@@ -376,10 +418,75 @@ test("design system latest capture: team screens", async ({ page }) => {
       await page.getByRole("menuitem", { name: "Team settings", exact: true }).click();
       await expect(page.getByRole("region", { name: "Members" })).toBeVisible();
       await take(page, `08-settings-team-${theme}`);
+      const email = page.getByRole("textbox", { name: "Teammate’s email" });
+      await email.scrollIntoViewIfNeeded();
+      await takeArea(page, `11-field-outline-${theme}`, [
+        await page.locator("form").filter({ has: email }).boundingBox(),
+      ]);
       await page.keyboard.press("Escape");
       await page.goto("/?view=teams");
     }
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: schedule run that needs input", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "schedule");
+  mkdirSync(shots, { recursive: true });
+  const directory = await mkdtemp(join(tmpdir(), "concors-design-system-schedule-"));
+  // The daemon's schedule list, with its last run waiting for input: a run only gets there when an
+  // agent stops to ask, which the test providers do not do.
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+    const server = client.connectToServer();
+    client.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      if (typeof message !== "string" || !message.includes('"schedule.list"'))
+        return client.send(message);
+      const parsed = JSON.parse(message) as {
+        type?: string;
+        schedules?: { runs: unknown[] }[] | null;
+      };
+      if (parsed.type !== "schedule.list" || !parsed.schedules) return client.send(message);
+      for (const schedule of parsed.schedules)
+        schedule.runs = [
+          {
+            id: "6f1c3a52-8d9b-4b7e-9a51-3c2d1e0f4a10",
+            scheduledAt: minutesAgo(6),
+            startedAt: minutesAgo(6),
+            finishedAt: null,
+            sessionId: null,
+            turnId: null,
+            status: "needs_input",
+            message: null,
+          },
+          ...schedule.runs,
+        ];
+      client.send(JSON.stringify(parsed));
+    });
+  });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "northwind", directory);
+    await openSettingsPage(page, "Schedules");
+    await page.getByRole("button", { name: "New schedule", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name", { exact: true }).fill("Morning triage");
+    await dialog.getByLabel("Prompt", { exact: true }).fill("Triage new issues");
+    await dialog.getByRole("button", { name: "Create schedule", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(
+      page.getByRole("article").getByText("Needs input", { exact: true }).first(),
+    ).toBeVisible();
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: join(shots, `12-schedule-needs-input-${theme}.png`) });
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
