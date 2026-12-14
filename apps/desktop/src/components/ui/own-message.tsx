@@ -71,7 +71,7 @@ function OwnMessage({
       data-lines={lines}
       className={cn(
         "ml-auto w-fit max-w-[86%] px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere",
-        lines === "one" ? "rounded-ds-pill" : "rounded-ds-lg rounded-br-ds-sm",
+        lines === "one" ? "rounded-(--ds-own-bubble-radius)" : "rounded-ds-lg rounded-br-ds-sm",
         !color && "bg-fill-control",
         className,
       )}

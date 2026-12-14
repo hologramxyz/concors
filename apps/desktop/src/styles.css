@@ -246,6 +246,7 @@
   --ds-radius-xl: 0px;
   /* Buttons are pills, and square with everything else when someone picks square corners. */
   --ds-button-radius: 0px;
+  --ds-own-bubble-radius: 0px;
 }
 
 /* The rounded preference moves every radius one step up the same scale; xl, already at the top,

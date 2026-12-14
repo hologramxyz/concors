@@ -392,6 +392,8 @@ export const component = {
   // Your message to a bot, in the bot's colour: its palette colour at this share over the surface,
   // with ink or white text, whichever reaches 4.5:1 (components/ui/own-message.tsx).
   "own-bubble-tint": { light: "28%", dark: "34%" },
+  // A one-line own message is a pill; square corners square it, as they square buttons.
+  "own-bubble-radius": both("{radius.pill}"),
   "toast-bg": both("var(--ds-glass)"),
   "toast-radius": both("{radius.lg}"),
 } as const satisfies Record<string, Pair>;
