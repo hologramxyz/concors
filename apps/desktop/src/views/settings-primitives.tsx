@@ -97,7 +97,8 @@ export function SettingsCard({
   return (
     <div
       data-settings-card
-      className={cn("min-w-0 overflow-hidden rounded-xl border bg-card/30", className)}
+      // The raised card surface, as the Tasks board's cards: no outline, no shadow.
+      className={cn("min-w-0 overflow-hidden rounded-ds-lg bg-surface-raised", className)}
     >
       {children}
     </div>

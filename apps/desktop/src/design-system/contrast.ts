@@ -34,6 +34,8 @@ export interface ContrastPair {
   kind: PairKind;
   /** What the pair is, in the words a reader of the Foundations page needs. */
   use: string;
+  /** The ratio it needs, where the kind's default does not apply. */
+  min?: number;
   /** Measured in these modes only (both when absent). */
   modes?: Mode[];
   /** A translucent foreground or background sits on this surface first. */
@@ -124,6 +126,15 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     use: "Selected pill against the sidebar",
   },
   { fg: "selected", bg: "canvas", kind: "step", use: "Selected row against the sidebar" },
+  // Cards and blocks on a page (the Tasks board's cards, every Settings block): the raised surface
+  // on the work area, at least what the Tasks cards get (1.10:1 in light, 1.09:1 in dark).
+  {
+    fg: "surface-raised",
+    bg: "surface",
+    kind: "step",
+    min: 1.08,
+    use: "Card or block against the page",
+  },
   {
     fg: "selected",
     bg: "sidebar-row-hover",
@@ -209,7 +220,8 @@ export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
   const fg = opaqueToken(pair.fg, mode, bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
   const needs =
-    pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : pair.kind === "step" ? 1.2 : 1;
+    pair.min ??
+    (pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : pair.kind === "step" ? 1.2 : 1);
   return { ...pair, mode, ratio, needs, passes: ratio >= needs };
 }
 

@@ -345,7 +345,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
               </p>
             )}
             {list.data?.items.length === 0 && (
-              <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-7 text-center">
+              <div className="grid justify-items-center gap-2 rounded-ds-lg bg-surface-raised p-7 text-center">
                 <span className="mb-1 rounded-xl bg-muted p-3">
                   <CalendarClock className="size-6" />
                 </span>
@@ -368,7 +368,10 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       ? "Failed"
                       : "Last run");
               return (
-                <div key={item.id} className="grid min-w-0 gap-2 rounded-xl border p-3.5 text-ui">
+                <div
+                  key={item.id}
+                  className="grid min-w-0 gap-2 rounded-ds-lg bg-surface-raised p-3.5 text-ui"
+                >
                   <div className="flex items-center gap-2">
                     <Icon className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>

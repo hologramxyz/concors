@@ -86,7 +86,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             ))}
           </div>
         ) : (
-          <p className="rounded-ds-lg bg-fill-control p-ds-5 text-center text-fg-secondary">
+          <p className="rounded-ds-lg bg-surface-raised p-ds-5 text-center text-fg-secondary">
             No channels to show
           </p>
         )}
