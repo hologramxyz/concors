@@ -69,7 +69,7 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.screenshot({ path: "test-results/sidebar-collapsed.png" });
     await page.keyboard.press("Enter");
     await expect(sidebar).toBeVisible();
-    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "232px");
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "216px");
     await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Development", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -88,7 +88,7 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "0px");
     await page.getByRole("button", { name: "Expand sidebar" }).click();
-    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "232px");
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "216px");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

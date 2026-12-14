@@ -85,7 +85,7 @@ test("a collapsed sidebar hides entirely and its toggle brings it back", async (
     await page.screenshot({ path: test.info().outputPath("collapsed-narrow-dark.png") });
     await expand.focus();
     await page.keyboard.press("Enter");
-    await expect(shell).toHaveCSS("width", "232px");
+    await expect(shell).toHaveCSS("width", "216px");
     await expect(shell).not.toHaveAttribute("inert");
     await expect(
       sidebar.getByRole("button", { name: "Collapse sidebar", exact: true }),
