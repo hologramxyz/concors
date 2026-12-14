@@ -157,14 +157,13 @@ export function useTeamState({
     open();
   };
   const goSolo = (section: TeamSection, room?: string, item?: string) => {
-    if (section === "personal" || section === "personal-channel" || section === "artifacts")
-      return go(section, room, item);
+    if (section === "personal" || section === "personal-channel") return go(section, room, item);
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
-  const switchTeam = (id: string) => {
+  const switchTeam = (id: string, section: "tasks" | "artifacts" = "tasks") => {
     setSelected(id);
-    setPlace({ section: "tasks" });
+    setPlace({ section });
   };
   useEffect(() => {
     if (!user) return;

@@ -34,7 +34,7 @@ import {
 import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
-import { TaskScope } from "./task-scope";
+import { WorkScope } from "./work-scope";
 import { TaskEditor } from "./task-editor";
 import { TaskPanel } from "./task-panel";
 import { PriorityIcon, TaskMeta } from "./task-meta";
@@ -405,10 +405,10 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
       <div className="flex min-w-0 flex-1 flex-col">
         <TeamHeader
           icon={<SquareKanban className="size-4 text-muted-foreground" />}
-          title={archived ? "Archived tasks" : place.solo ? "Bot tasks" : "Tasks"}
+          title={archived ? "Archived tasks" : "Tasks"}
+          selector={<WorkScope page="tasks" />}
           detail={filtered.length.toString()}
         >
-          <TaskScope />
           <div role="group" aria-label="Task view" className="mr-1 flex rounded-lg bg-muted p-0.5">
             {[false, true].map((l) => (
               <Button

@@ -71,7 +71,9 @@ test("the signed-in phone opens a team board and sends a channel message through
   const sidebar = ui.getByRole("button", { name: "Open sidebar", exact: true });
   await sidebar.click();
   await ui.getByRole("button", { name: "Tasks", exact: true }).click();
-  await ui.getByRole("button", { name: "Team board", exact: true }).click();
+  await ui.getByRole("button", { name: "Task board: Personal", exact: true }).click();
+  await ui.getByRole("menuitemradio", { name: /^Studio/ }).click();
+  await expect(ui.getByRole("button", { name: "Task board: Studio" })).toBeInViewport({ ratio: 1 });
   await expect(ui.getByRole("region", { name: "In review" })).toContainText("Check the build");
   await ui.getByText("Check the build", { exact: true }).click();
   await expect(ui.getByRole("complementary", { name: "Task" })).toContainText("Check the build");
