@@ -592,7 +592,7 @@ function PullRequestRow({
   const state = pullRequest.state ?? "open";
   const [Icon, tone] = rowState[state === "open" && pullRequest.draft ? "draft" : state];
   return (
-    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-md pr-ds-3 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
+    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-sm pr-ds-3 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
       <button
         type="button"
         onClick={onOpen}

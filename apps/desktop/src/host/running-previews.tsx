@@ -86,7 +86,7 @@ export function RunningPreviews() {
             return (
               <li
                 key={preview.id}
-                className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-ds-md px-ds-3 py-ds-2"
+                className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-ds-sm px-ds-3 py-ds-2"
               >
                 <Globe className="size-4 shrink-0 text-fg-secondary" aria-hidden="true" />
                 {renaming?.id === preview.id ? (

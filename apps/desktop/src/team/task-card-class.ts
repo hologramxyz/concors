@@ -18,7 +18,7 @@ export function taskCardClass({
     "group/task relative min-w-0",
     "transition-[background-color,box-shadow] duration-(--ds-motion-duration-hover) ease-ds-standard",
     list
-      ? "rounded-ds-md hover:bg-fill-hover"
+      ? "rounded-ds-sm hover:bg-fill-hover"
       : "rounded-ds-lg bg-surface-raised hover:ring-1 hover:ring-border-default",
     open && "ring-1 ring-focus hover:ring-focus",
     over && "border-t-2 border-t-focus",

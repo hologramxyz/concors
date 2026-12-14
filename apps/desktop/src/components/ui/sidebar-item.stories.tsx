@@ -10,8 +10,9 @@ export default meta;
 type Story = StoryObj;
 
 /**
- * Rows as the sidebar shows them: one selected (an ink pill in light, a quiet grey fill one step
- * above hover in dark, white text in both), one with a count.
+ * Rows as the sidebar shows them: one selected (an ink fill in light, a quiet grey fill one step
+ * above hover in dark, white text in both), one with a count. Rows are 36px at radius 8, never a
+ * pill.
  */
 export const Rows: Story = {
   render: () => (
@@ -28,7 +29,7 @@ export const Rows: Story = {
   ),
 };
 
-/** The selected row with its count: the yellow count stays readable on the ink pill. */
+/** The selected row with its count: the yellow count stays readable on the ink fill. */
 export const SelectedWithCount: Story = {
   render: () => (
     <div className="w-56 bg-canvas p-2">
@@ -68,6 +69,7 @@ export const SelectedAndHovered: Story = {
     const plain = canvas.getByRole("button", { name: "Artifacts" });
     const fill = paint("--ds-sidebar-row-selected");
     await expect(getComputedStyle(selected).backgroundColor).toBe(fill);
+    await expect(getComputedStyle(selected).borderTopLeftRadius).toBe("8px");
     await expect(getComputedStyle(selected).color).toBe(paint("--ds-sidebar-row-selected-text"));
     // Hover fills only rows that are not selected (contrast.ts measures the step between them).
     await expect(selected.className).not.toMatch(/hover:bg-/);

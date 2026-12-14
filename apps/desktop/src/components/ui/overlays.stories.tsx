@@ -116,7 +116,8 @@ export const Menu: Story = {
   },
 };
 
-// The same menu left open, so its 32px items show in captures and their height is checked.
+// The same menu left open, so its 32px items show in captures and their height is checked. Items
+// are rows: radius 8, never a pill.
 // Not modal: a modal menu hides the page from screen readers, which axe flags once the menu stays open.
 export const MenuOpen: Story = {
   render: ({ onRename }) => <ActionsMenu onRename={onRename} modal={false} />,
@@ -124,8 +125,10 @@ export const MenuOpen: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
     const menu = await screen.findByRole("menu");
     await waitFor(() => expect(menu).toBeVisible());
-    for (const item of screen.getAllByRole("menuitem"))
+    for (const item of screen.getAllByRole("menuitem")) {
       await expect((item as HTMLElement).offsetHeight).toBe(32);
+      await expect(getComputedStyle(item).borderTopLeftRadius).toBe("8px");
+    }
     await expect(getComputedStyle(menu).paddingTop).toBe("4px");
     const rename = getComputedStyle(screen.getByRole("menuitem", { name: /Rename/ }));
     await expect([rename.paddingTop, rename.paddingLeft, rename.lineHeight]).toEqual([

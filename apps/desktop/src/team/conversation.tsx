@@ -635,7 +635,7 @@ export function TeamConversation({
         key={m.id}
         data-team-message={m.id}
         className={cn(
-          "selectable group/msg relative rounded-ds-md transition-colors duration-(--ds-motion-duration-hover)",
+          "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
           bot
             ? "mb-5"
             : "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
@@ -958,7 +958,7 @@ export function TeamConversation({
                           key={m.id}
                           type="button"
                           onClick={() => jumpToMessage(m)}
-                          className="flex w-full items-start gap-ds-2 rounded-ds-md px-ds-2 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+                          className="flex w-full items-start gap-ds-2 rounded-ds-sm px-ds-2 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                         >
                           <AuthorAvatar author={author} size={20} />
                           <div className="min-w-0 flex-1">

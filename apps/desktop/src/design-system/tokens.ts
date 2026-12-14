@@ -94,9 +94,11 @@ export const primitive = {
     10: "40px",
     12: "48px",
   },
-  // sm: small parts (kbd, chips, checkboxes, small marks, tooltips). md: fields, the composer, the
-  // segmented track. lg: cards, menus, popovers, toasts, hover cards. xl: dialogs, sheets, the
-  // phone drawer. pill: buttons, sidebar rows, counts, the segmented thumb. No other values.
+  // sm: rows (sidebar and Settings rows, workspace and chat rows, list rows, menu and command
+  // items, selected or hovered) and small parts (kbd, checkboxes, small marks, tooltips). md:
+  // fields, the composer, the segmented track. lg: cards, menus, popovers, toasts, hover cards. xl:
+  // dialogs, sheets, the phone drawer. pill: buttons, toggles (the segmented thumb, switches) and
+  // labels (chips, counts, status pills). Rows are never pills. No other values.
   radius: { sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
   font: {
     sans: '"Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif',
@@ -234,7 +236,7 @@ export const semantic = {
   attention: both("{color.yellow.500}"),
   "text-on-attention": both("{color.ink}"),
   "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
-  // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink pill
+  // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink fill
   // with white text in light; in dark a quiet grey fill one clear step above the hover fill, with
   // text and icon at full white. A row's quieter text (counts, times, a parent name) is 70% of
   // the same white. Never yellow.
@@ -293,7 +295,7 @@ export const component = {
   "composer-radius": both("{radius.xl}"),
   "composer-padding": both("{space.3}"),
   "sidebar-row-height": both("{size.row}"),
-  "sidebar-row-radius": both("{radius.pill}"),
+  "sidebar-row-radius": both("{radius.sm}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
   // The selected row: the selection fill and its white text (see `selected`).
   "sidebar-row-selected": both("var(--ds-selected)"),

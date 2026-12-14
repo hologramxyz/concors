@@ -188,7 +188,7 @@
   --ds-composer-radius: var(--ds-radius-xl);
   --ds-composer-padding: var(--ds-space-3);
   --ds-sidebar-row-height: var(--ds-size-row);
-  --ds-sidebar-row-radius: var(--ds-radius-pill);
+  --ds-sidebar-row-radius: var(--ds-radius-sm);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
   --ds-sidebar-row-selected: var(--ds-selected);
   --ds-sidebar-row-selected-text: var(--ds-on-selected);
@@ -263,7 +263,7 @@
   --ds-composer-radius: var(--ds-radius-xl);
   --ds-composer-padding: var(--ds-space-3);
   --ds-sidebar-row-height: var(--ds-size-row);
-  --ds-sidebar-row-radius: var(--ds-radius-pill);
+  --ds-sidebar-row-radius: var(--ds-radius-sm);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
   --ds-sidebar-row-selected: var(--ds-selected);
   --ds-sidebar-row-selected-text: var(--ds-on-selected);

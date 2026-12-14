@@ -139,7 +139,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
               {view.artifacts.map((a) => {
                 const url = a.url;
                 return (
-                  <article key={a.id} className="rounded-ds-md px-ds-3 py-ds-2">
+                  <article key={a.id} className="rounded-ds-sm px-ds-3 py-ds-2">
                     <div className="flex min-h-[36px] items-center gap-ds-3">
                       {a.url ? (
                         <Box className="size-4 shrink-0 text-fg-secondary" />

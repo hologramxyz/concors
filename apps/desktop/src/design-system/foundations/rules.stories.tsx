@@ -202,9 +202,9 @@ export const Primary: Story = {
       <Section title="Selected row">
         <p className="max-w-xl text-[length:var(--text-ui)] text-fg-secondary">
           One selection for every selected row, in the app sidebar and the Settings sidebar: an ink
-          pill with white text in light; in dark a quiet grey fill one clear step above the hover
-          fill, with text and icon at full white. Hover never changes the selected row, and a
-          hovered row stays fainter than the selected one.
+          fill with white text in light, at the row radius (8, never a pill); in dark a quiet grey
+          fill one clear step above the hover fill, with text and icon at full white. Hover never
+          changes the selected row, and a hovered row stays fainter than the selected one.
         </p>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
           <SidebarItem label="Tasks" selected />

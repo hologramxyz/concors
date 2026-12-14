@@ -4,10 +4,10 @@ import { Slot } from "radix-ui";
 
 /**
  * A sidebar row: an icon, a label and an optional trailing count or mark. Selected, it is the one
- * selected row of every sidebar (`ds-row-selected`): an ink pill with white text in light, a quiet
+ * selected row of every sidebar (`ds-row-selected`): an ink fill with white text in light, a quiet
  * grey fill one step above hover with full white text in dark (never yellow, which means
- * attention); hovered, a faint pill, and the selected row does not change on hover. 36px tall,
- * 44px under a coarse pointer (the phone layout).
+ * attention); hovered, a faint fill, and the selected row does not change on hover. 36px tall at
+ * radius 8 (rows are never pills), 44px under a coarse pointer (the phone layout).
  */
 function SidebarItem({
   icon,
