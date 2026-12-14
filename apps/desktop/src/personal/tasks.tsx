@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { agentProviderName, type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import { AgentStartedContext, useAgents } from "@/agents/context";
+import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
@@ -18,6 +18,7 @@ import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { personalTasks, stages, taskSummary, type PersonalTask } from "./work";
+import { TaskDialog } from "./task-dialog";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
@@ -65,12 +66,13 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 
 export function PersonalTasks(props: PersonalWorkspace) {
   const { team, go, home, user, openSettings } = useTeam();
-  const openAgent = useContext(AgentStartedContext);
+  const [selected, setSelected] = useState<string | null>(null);
   const compact = useContext(CompactLayoutContext);
   const [list, setList] = useState(compact);
   const now = useMinuteClock();
   const rows = personalTasks(useAgents(), props.workspace);
   const briefs = useBriefs(rows);
+  const active = rows.find((row) => row.agent.id === selected);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -163,7 +165,7 @@ export function PersonalTasks(props: PersonalWorkspace) {
                       <button
                         type="button"
                         key={agent.id}
-                        onClick={() => openAgent?.(agent.id)}
+                        onClick={() => setSelected(agent.id)}
                         className={cn(
                           "flex w-full flex-col gap-2 p-3 text-left text-ui hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                           list
@@ -201,6 +203,9 @@ export function PersonalTasks(props: PersonalWorkspace) {
             );
           })}
         </div>
+      )}
+      {active && (
+        <TaskDialog task={active} canEdit={props.canEdit} onClose={() => setSelected(null)} />
       )}
     </div>
   );
