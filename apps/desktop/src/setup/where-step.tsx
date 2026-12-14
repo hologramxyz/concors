@@ -140,9 +140,7 @@ function SignedInWhere({
                     onClick={() => onChoose("cloud", candidate.id)}
                     className={cn(
                       "rounded-lg border px-3 py-2.5 text-left text-xs",
-                      candidate.id === size
-                        ? "border-foreground ring-2 ring-foreground/10"
-                        : "hover:bg-muted/50",
+                      candidate.id === size ? "border-foreground" : "hover:bg-muted/50",
                     )}
                   >
                     <span className="block text-sm font-semibold">{sizeName(candidate.id)}</span>
@@ -282,8 +280,8 @@ function Choice({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-card px-4 py-3.5 has-[[role=radio]:focus-visible]:ring-2 has-[[role=radio]:focus-visible]:ring-ring",
-        selected && "border-foreground ring-2 ring-foreground/5",
+        "rounded-xl border bg-card px-4 py-3.5 has-[[role=radio]:focus-visible]:ring-1 has-[[role=radio]:focus-visible]:ring-focus",
+        selected && "border-foreground",
       )}
     >
       <button

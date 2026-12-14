@@ -452,7 +452,7 @@ function FilePathLink({ path, label }: { path: string; label: string }) {
       title={path}
       onClick={open}
       // Above a row's own toggle, which lies under the whole line.
-      className={`relative min-w-0 truncate rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${FILE_LINK}`}
+      className={`relative min-w-0 truncate rounded-sm text-left focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none ${FILE_LINK}`}
     >
       {label}
     </button>
@@ -539,8 +539,8 @@ function StepRow({
       {/* A side with nothing to count is left out: a new file reads "+4", not "+4 −0". */}
       {stat && (stat.added > 0 || stat.removed > 0) && (
         <span className="flex shrink-0 gap-1 text-xs tabular-nums">
-          {stat.added > 0 && <span className="text-emerald-600">+{stat.added}</span>}
-          {stat.removed > 0 && <span className="text-red-500">−{stat.removed}</span>}
+          {stat.added > 0 && <span className="text-status-success">+{stat.added}</span>}
+          {stat.removed > 0 && <span className="text-status-danger">−{stat.removed}</span>}
         </span>
       )}
       {failed && (
@@ -573,7 +573,7 @@ function StepRow({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={hasDetails ? open : undefined}
             aria-labelledby={`${id}-lead ${id}-path ${id}-rest`}
-            className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="absolute inset-0 rounded-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           />
           <span id={`${id}-lead`} aria-hidden className="contents">
             {lead}

@@ -1793,7 +1793,7 @@ function MachineAssignmentsHover({ machines }: { machines: AssignedMachine[] }) 
 
 const usageBarColors = {
   ok: "bg-foreground/65",
-  warning: "bg-amber-500",
+  warning: "bg-status-warning-mark",
   danger: "bg-destructive",
 } as const;
 

@@ -32,5 +32,5 @@ export function connectionIndicator(
   if (reconnecting) return { label: "Reconnecting", color: "bg-status-warning-mark" };
   if (status === "connecting" || status === "handshaking")
     return { label: "Connecting", color: "bg-status-warning-mark" };
-  return { label: "Offline", color: "bg-red-500" };
+  return { label: "Offline", color: "bg-status-danger-mark" };
 }

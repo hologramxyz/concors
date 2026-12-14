@@ -256,7 +256,7 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
         type="button"
         data-inline-image="ready"
         aria-label={`Open ${name}`}
-        className="my-2 block max-w-full cursor-pointer overflow-hidden rounded-lg border hover:opacity-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="my-2 block max-w-full cursor-pointer overflow-hidden rounded-lg border hover:opacity-95 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
       >
         <img className="block max-h-[28rem] max-w-full object-contain" src={source} alt={name} />
       </button>
@@ -303,7 +303,7 @@ function ImageThumbnail({
         type="button"
         data-image-attachment="ready"
         aria-label={`Open ${attachment.name}`}
-        className={`${tile} cursor-pointer hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
+        className={`${tile} cursor-pointer hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none`}
       >
         <img className="size-full object-cover" src={source} alt={attachment.name} />
       </button>

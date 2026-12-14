@@ -268,7 +268,7 @@ export function PendingInput({
                 required: q.required !== false && !answers[q.id]?.length,
                 disabled,
                 className:
-                  "w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50",
+                  "w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:opacity-50",
                 maxLength: 16000,
               };
               // Codex labels its questions "Question N" itself; that only repeats the numbering.
@@ -354,7 +354,7 @@ export function PendingInput({
                               choices[index]?.click();
                             }}
                             key={option.label}
-                            className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
+                            className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
                             disabled={disabled}
                             onClick={() => {
                               setAnswers((current) => ({
@@ -576,9 +576,9 @@ export function DiffLines({ diff }: { diff: string }) {
           key={i}
           className={
             line.startsWith("+")
-              ? "bg-emerald-500/10 text-emerald-600"
+              ? "bg-status-success-bg text-status-success"
               : line.startsWith("-")
-                ? "bg-red-500/10 text-red-500"
+                ? "bg-status-danger-bg text-status-danger"
                 : ""
           }
         >

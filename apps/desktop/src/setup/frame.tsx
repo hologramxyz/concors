@@ -111,8 +111,7 @@ export function StepRail({ step, onGoTo }: { step: number; onGoTo: (step: number
                   className={cn(
                     "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
                     current && "border-foreground bg-foreground text-background",
-                    done &&
-                      "border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400",
+                    done && "border-transparent bg-status-success-bg text-status-success",
                   )}
                 >
                   {done ? <Check className="size-ds-icon-xs" /> : index + 1}

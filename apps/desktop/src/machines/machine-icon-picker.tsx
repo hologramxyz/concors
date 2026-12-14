@@ -58,7 +58,7 @@ export function MachineIconPicker({
     <button
       type="button"
       aria-label={`Change icon for ${machine.name}`}
-      className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
     >
       <MachineIcon icon={machine.icon} className="size-5 text-xl" />
     </button>
@@ -151,7 +151,7 @@ function IconEditor({
               setDraft(value);
               setError(null);
             }}
-            className="flex size-10 items-center justify-center rounded-lg text-xl hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
+            className="flex size-10 items-center justify-center rounded-lg text-xl hover:bg-muted/70 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
           >
             <span aria-hidden="true">{value}</span>
           </button>

@@ -43,7 +43,7 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
           <button
             type="button"
             aria-label="Dismiss iOS app announcement"
-            className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="-mr-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring"
             onClick={() => {
               try {
                 localStorage.setItem(DISMISSED_KEY, "true");
@@ -64,7 +64,7 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
           ref={trigger}
           type="button"
           aria-haspopup="dialog"
-          className="mt-2 inline-flex items-center gap-1.5 rounded font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          className="mt-2 inline-flex items-center gap-1.5 rounded font-medium text-primary hover:underline focus-visible:outline-1 focus-visible:outline-ring"
           onClick={() => setOpen(true)}
         >
           Get the iOS app <ArrowRight className="size-ds-icon-xs" aria-hidden="true" />

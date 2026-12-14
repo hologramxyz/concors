@@ -19,8 +19,8 @@ import { openExternal } from "@/tauri/open-external";
 import { mcpStatusLabel } from "./mcp-status";
 
 const TONES = {
-  ok: "text-emerald-600 dark:text-emerald-400",
-  warning: "text-amber-600 dark:text-amber-400",
+  ok: "text-status-success",
+  warning: "text-status-warning",
   error: "text-destructive",
   muted: "text-muted-foreground",
 } as const;

@@ -126,7 +126,7 @@ export function ResourceStatus({
           type="button"
           aria-label="Open resources"
           onClick={onOpenResources}
-          className={`absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${compact ? "active:bg-foreground/5" : "hover:bg-foreground/5"}`}
+          className={`absolute inset-0 rounded-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none ${compact ? "active:bg-foreground/5" : "hover:bg-foreground/5"}`}
         />
       )}
     </div>

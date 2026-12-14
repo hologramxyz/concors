@@ -109,7 +109,7 @@ export function SidebarTooltip({
             role={disabled ? "note" : undefined}
             aria-label={disabled && typeof content === "string" ? content : undefined}
             className={cn(
-              "inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&>button:disabled]:pointer-events-none",
+              "inline-flex rounded-md focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none [&>button:disabled]:pointer-events-none",
               anchorClassName,
             )}
           >

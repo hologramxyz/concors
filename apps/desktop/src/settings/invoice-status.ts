@@ -11,9 +11,9 @@ const STATUS_TONE: Readonly<Record<string, InvoiceStatusTone>> = {
 };
 
 const TONE_CLASS: Record<InvoiceStatusTone, string> = {
-  success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  info: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-  warning: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  success: "border-transparent bg-status-success-bg text-status-success",
+  info: "border-transparent bg-status-info-bg text-status-info",
+  warning: "border-transparent bg-status-warning-bg text-status-warning",
   danger: "border-destructive/30 bg-destructive/10 text-destructive",
   neutral: "border-border bg-muted/50 text-muted-foreground",
 };

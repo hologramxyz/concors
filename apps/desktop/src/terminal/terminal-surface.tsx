@@ -524,7 +524,7 @@ export function TerminalSurface({
         {dropping && (
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-background/80 text-sm font-medium text-primary"
+            className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-md border border-dashed border-primary bg-background/80 text-sm font-medium text-primary"
           >
             Drop images to paste their paths
           </div>

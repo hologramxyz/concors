@@ -62,7 +62,7 @@ function ToolCard({
         </span>
         <span
           aria-hidden="true"
-          className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
+          className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
         >
           {checked && <Check className="size-ds-icon-xs" />}
         </span>

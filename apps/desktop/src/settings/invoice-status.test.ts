@@ -4,9 +4,9 @@ import { describeInvoiceStatus } from "./invoice-status";
 
 describe("invoice status presentation", () => {
   it.each([
-    ["paid", "Paid", "emerald"],
-    ["open", "Open", "sky"],
-    ["pending", "Pending", "amber"],
+    ["paid", "Paid", "success"],
+    ["open", "Open", "info"],
+    ["pending", "Pending", "warning"],
     ["past_due", "Past due", "destructive"],
     ["uncollectible", "Uncollectible", "destructive"],
     ["draft", "Draft", "muted"],

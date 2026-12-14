@@ -135,7 +135,7 @@ function AgentRow({
         <span className="block truncate text-xs text-muted-foreground">{hint}</span>
       </span>
       {readiness === "ready" ? (
-        <span className="flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="flex items-center gap-1 rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-semibold text-status-success">
           <Check className="size-ds-icon-xs" aria-hidden="true" />
           Ready
         </span>

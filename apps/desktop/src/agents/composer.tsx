@@ -1762,7 +1762,7 @@ function AttachmentChip({
             <button
               type="button"
               aria-label={`Open ${file.name}`}
-              className="block size-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="block size-full cursor-pointer focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
             >
               <img
                 className="size-full object-cover"

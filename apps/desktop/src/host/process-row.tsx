@@ -27,7 +27,7 @@ export function ResourceProcessRow({
       <details className="group/process min-w-0 flex-1">
         <summary
           aria-label={`Details for ${item.name} (PID ${item.pid})`}
-          className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-2 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
+          className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-1 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
         >
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
@@ -41,7 +41,7 @@ export function ResourceProcessRow({
           </span>
           <span
             aria-label={item.state}
-            className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
+            className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-status-success-mark" : "bg-muted-foreground/50"}`}
           />
           <ChevronRight
             className="size-ds-icon-xs shrink-0 text-fg-secondary group-open/process:rotate-90"

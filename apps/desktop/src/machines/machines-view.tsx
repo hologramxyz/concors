@@ -272,7 +272,7 @@ export function MachinesView({
             <li
               key={machine.id}
               id={`cloud-machine-${machine.id}`}
-              className={cn(machine.id === focusedMachineId && "rounded-lg ring-2 ring-primary/40")}
+              className={cn(machine.id === focusedMachineId && "rounded-lg ring-1 ring-focus")}
             >
               <MachineCard
                 machine={machine}
@@ -379,18 +379,18 @@ export function MachinesView({
 
 const TONE_CLASS: Record<StatusTone, string> = {
   neutral: "bg-muted-foreground/50",
-  pending: "bg-amber-500",
-  success: "bg-emerald-500",
+  pending: "bg-status-warning-mark",
+  success: "bg-status-success-mark",
   danger: "bg-destructive",
 };
 
 /** Same palette as invoice statuses in Settings → Billing. */
 const BADGE_TONE_CLASS: Record<StatusTone | "info", string> = {
   neutral: "border-border bg-muted/50 text-muted-foreground",
-  pending: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  pending: "border-transparent bg-status-warning-bg text-status-warning",
+  success: "border-transparent bg-status-success-bg text-status-success",
   danger: "border-destructive/30 bg-destructive/10 text-destructive",
-  info: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  info: "border-transparent bg-status-info-bg text-status-info",
 };
 
 export function MachinesRefreshButton({
@@ -808,7 +808,7 @@ function DaemonUpdateNotice({
     <div
       role="group"
       aria-label="Update available"
-      className="mx-5 mb-5 flex flex-col items-start gap-3 rounded-lg bg-sky-500/5 p-4 sm:mx-6 sm:mb-6 sm:flex-row sm:items-center sm:justify-between"
+      className="mx-5 mb-5 flex flex-col items-start gap-3 rounded-lg bg-status-info-bg p-4 sm:mx-6 sm:mb-6 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex min-w-0 items-start gap-3">
         <CircleArrowUp
@@ -878,7 +878,7 @@ function DaemonUpdateNotice({
 function AdvancedDetails({ children }: { readonly children: ReactNode }) {
   return (
     <details className="group border-t">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
           <Settings2 className="size-ds-icon-xs" aria-hidden="true" />
           Advanced
@@ -911,7 +911,7 @@ function SetupPanel({
       role="status"
       className={cn(
         "flex items-start gap-3 rounded-lg p-4",
-        problem ? "bg-amber-500/10" : "bg-muted/50",
+        problem ? "bg-status-warning-bg" : "bg-muted/50",
       )}
     >
       {problem ? (
@@ -929,9 +929,7 @@ function SetupPanel({
         <div className="space-y-1">
           <p className="text-sm font-medium">{title}</p>
           {problem && (
-            <p className="selectable text-sm break-words text-amber-800 dark:text-amber-300">
-              {problem}
-            </p>
+            <p className="selectable text-sm break-words text-status-warning">{problem}</p>
           )}
           <p className="text-sm text-muted-foreground">{detail}</p>
         </div>

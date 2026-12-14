@@ -198,7 +198,7 @@ export function FolderPicker({
         disabled={disabled}
         aria-current={current ? "location" : undefined}
         onClick={() => browse(item.directory)}
-        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${current ? "bg-muted" : "hover:bg-muted/50"} ${compact ? "min-h-11 border" : "py-1.5"}`}
+        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${current ? "bg-muted" : "hover:bg-muted/50"} ${compact ? "min-h-11 border" : "py-1.5"}`}
       >
         <item.icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate">{item.label}</span>
@@ -289,7 +289,7 @@ export function FolderPicker({
                   disabled={disabled}
                   aria-current={index === crumbs.length - 1 ? "location" : undefined}
                   onClick={() => browse(crumb.directory)}
-                  className={`mobile-tap-target inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-[current=location]:font-medium`}
+                  className={`mobile-tap-target inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-[current=location]:font-medium`}
                 >
                   {/* Home by its name in the app, not by the account's folder name. */}
                   {index === 0 && home && crumb.directory === home.replace(/[\\/]+$/, "") ? (
@@ -448,7 +448,7 @@ export function FolderPicker({
                         keepFocus.current = true;
                         browse(entry.directory);
                       }}
-                      className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
+                      className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
                     >
                       <Folder className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                       <span className="truncate">{entry.name}</span>

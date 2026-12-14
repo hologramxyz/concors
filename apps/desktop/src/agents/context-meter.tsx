@@ -150,7 +150,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
 
 const tones = {
   ok: "bg-foreground/70",
-  warning: "bg-amber-500",
+  warning: "bg-status-warning-mark",
   danger: "bg-destructive",
 } as const;
 
