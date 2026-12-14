@@ -4,8 +4,13 @@ import { contrastReport, type ContrastResult } from "../contrast";
 import { formatOklch } from "../oklch";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
 import { Page, Section } from "./page";
+import { scrollsToEnd } from "./scroll";
 
-const meta: Meta = { title: "Foundations/Colour", parameters: { layout: "fullscreen" } };
+const meta: Meta = {
+  title: "Foundations/Colour",
+  parameters: { layout: "fullscreen" },
+  play: ({ canvasElement }) => scrollsToEnd(canvasElement),
+};
 export default meta;
 type Story = StoryObj;
 

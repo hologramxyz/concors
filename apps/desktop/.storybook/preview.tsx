@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { markPointerFocus } from "../src/lib/pointer-focus";
 import "../src/styles.css";
+import "./preview.css";
 
 // Focus is marked as in the app (main.tsx): keyboard focus draws the full ring, a click does not.
 markPointerFocus();

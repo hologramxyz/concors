@@ -10,8 +10,13 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SidebarItem } from "@/components/ui/sidebar-item";
 import { StatusMark } from "@/components/ui/status-mark";
 import { Page, Section } from "./page";
+import { scrollsToEnd } from "./scroll";
 
-const meta: Meta = { title: "Foundations/Rules", parameters: { layout: "fullscreen" } };
+const meta: Meta = {
+  title: "Foundations/Rules",
+  parameters: { layout: "fullscreen" },
+  play: ({ canvasElement }) => scrollsToEnd(canvasElement),
+};
 export default meta;
 type Story = StoryObj;
 

@@ -2,10 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { primitive } from "../tokens";
 import { Page, Section } from "./page";
+import { scrollsToEnd } from "./scroll";
 
 const meta: Meta = {
   title: "Foundations/Type, spacing and radii",
   parameters: { layout: "fullscreen" },
+  play: ({ canvasElement }) => scrollsToEnd(canvasElement),
 };
 export default meta;
 type Story = StoryObj;

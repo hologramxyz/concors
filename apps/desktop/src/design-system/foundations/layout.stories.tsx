@@ -4,10 +4,12 @@ import { expect } from "storybook/test";
 
 import { LAYOUT_COMPACT_BELOW, resolveLayout } from "../tokens";
 import { Page, Section } from "./page";
+import { scrollsToEnd } from "./scroll";
 
 const meta: Meta = {
   title: "Foundations/Layout",
   parameters: { layout: "fullscreen" },
+  play: ({ canvasElement }) => scrollsToEnd(canvasElement),
 };
 export default meta;
 type Story = StoryObj;
@@ -247,5 +249,6 @@ export const Layout: Story = {
       "[data-layout-frame=Reading] [data-layout-part=column]",
     );
     await expect(reading?.getBoundingClientRect().width).toBe(px(L.reading) * SCALE);
+    await scrollsToEnd(canvasElement);
   },
 };

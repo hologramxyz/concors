@@ -4,8 +4,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { primitive } from "../tokens";
 import { Page } from "./page";
+import { scrollsToEnd } from "./scroll";
 
-const meta: Meta = { title: "Foundations/Motion", parameters: { layout: "fullscreen" } };
+const meta: Meta = {
+  title: "Foundations/Motion",
+  parameters: { layout: "fullscreen" },
+  play: ({ canvasElement }) => scrollsToEnd(canvasElement),
+};
 export default meta;
 type Story = StoryObj;
 
