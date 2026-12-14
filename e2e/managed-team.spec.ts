@@ -466,6 +466,18 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
+    await button(other, "Actions for QA notes").click();
+    await other.getByRole("menuitem", { name: "Edit…" }).click();
+    await other
+      .getByRole("dialog")
+      .getByLabel("Note", { exact: true })
+      .fill("Check mobile onboarding.");
+    await button(other, "Save changes").click();
+    await expect(other.getByText("Check mobile onboarding.", { exact: true })).toBeVisible();
+    await button(other, "Actions for QA notes").click();
+    await other.getByRole("menuitem", { name: "Delete…" }).click();
+    await button(other, "Delete").click();
+    await expect(other.getByText("QA notes", { exact: true })).toHaveCount(0);
     // Exercise human messaging and drafts in a private channel without adding a bot.
     await button(page, "New channel").click();
     await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
