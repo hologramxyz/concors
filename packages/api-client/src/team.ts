@@ -267,6 +267,15 @@ const botRole = z
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("update_artifact"),
+    id: z.uuid(),
+    title: z.string().trim().min(1).max(120),
+    content: z.union([
+      z.strictObject({ body: z.string().trim().min(1).max(4000) }),
+      z.strictObject({ url: z.url({ protocol: /^https$/ }).max(2048) }),
+    ]),
+  }),
   z.object({ kind: z.literal("delete_artifact"), id: z.uuid() }),
   z.object({
     kind: z.literal("typing"),
