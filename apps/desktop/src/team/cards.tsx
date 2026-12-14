@@ -20,7 +20,7 @@ import type { Approval } from "./machine";
 import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { describeOperation } from "./machine";
-import { STAGES, useTeam } from "./state";
+import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 
 const chip =
   "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-0.5 text-[13px] hover:bg-muted";
@@ -49,6 +49,7 @@ export function MessageCards({
   const { go } = useTeam();
   const links = cards.flatMap((c) => {
     if (c.kind === "task") {
+      if (!manualBoardsEnabled) return [];
       const task = view.tasks.find((t) => t.id === c.id);
       if (!task) return [];
       return (

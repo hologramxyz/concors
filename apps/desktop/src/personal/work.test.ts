@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
-import { personalTasks, stageFor, taskSummary } from "./work";
+import { personalTasks, stageFor, taskProgress, taskSummary } from "./work";
 
 const session: AgentInfo = {
   id: "chat",
@@ -88,4 +88,20 @@ it("shows only the matching turn's summary and prioritizes the live question", (
   ];
   expect(stageFor({ ...session, status: "working", pending })).toBe("Needs you");
   expect(taskSummary({ ...session, pending }, brief)).toBe("Which branch?");
+});
+
+it("keeps background work and queued messages on one session card", () => {
+  const queue = [{ id: "q", text: "Review", queuedAt: session.startedAt, attachments: [] }];
+  const agent = { ...session, status: "done" as const, backgroundAgents: 2, queue };
+  const cards = personalTasks([agent], workspace);
+  expect(cards.map(taskProgress)).toEqual(["2 background agents · 1 queued"]);
+  expect(personalTasks([{ ...agent, queuePaused: true }], workspace).map(taskProgress)).toEqual([
+    "",
+  ]);
+  expect(
+    personalTasks([{ ...agent, backgroundAgents: 1, queue: [] }], workspace).map(taskProgress),
+  ).toEqual(["1 background agent"]);
+  expect(
+    personalTasks([{ ...agent, backgroundAgents: 0, queue: [] }], workspace).map(taskProgress),
+  ).toEqual([""]);
 });

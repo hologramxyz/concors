@@ -153,9 +153,7 @@ export function BotSettings({
               <p className="border-t pt-4 text-xs leading-relaxed text-muted-foreground">
                 Replies use your credits. The bot can work across workspaces on your connected
                 machine using your accounts.{" "}
-                {place.solo
-                  ? "Your bot’s tasks and notes are private."
-                  : "Tasks and notes are shared with the team."}
+                {place.solo ? "Your bot’s notes are private." : "Notes are shared with the team."}
               </p>
             </div>
           </Tabs.Content>

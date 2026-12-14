@@ -43,6 +43,19 @@ export function personalTasks(agents: readonly AgentInfo[], workspace: Workspace
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }
 
+/** A finished turn may still have sub-agents running or messages waiting. */
+export function taskProgress({ agent, stage }: PersonalTask) {
+  if (stage !== "Working") return "";
+  const background = agent.backgroundAgents ?? 0;
+  const queued = agent.queue?.length ?? 0;
+  return [
+    background && `${background} background agent${background === 1 ? "" : "s"}`,
+    queued && `${queued} queued`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
   const pending = agent.pending[0];
   if (pending)

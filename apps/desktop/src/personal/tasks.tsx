@@ -5,8 +5,8 @@ import {
   CircleHelp,
   List,
   MessageSquarePlus,
+  Monitor,
   SquareKanban,
-  Users,
 } from "lucide-react";
 import { agentProviderName, type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
@@ -16,14 +16,17 @@ import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
 import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
-import { useTeam } from "@/team/state";
+import { manualBoardsEnabled } from "@/team/state";
+import { formatDuration } from "@/agents/duration";
+import { useElapsed } from "@/agents/use-elapsed";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { personalTasks, stages, taskSummary, type PersonalTask } from "./work";
+import { personalTasks, stages, taskProgress, taskSummary, type PersonalTask } from "./work";
 import { TaskDialog } from "./task-dialog";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
+  machineName?: string | undefined;
   canEdit: boolean;
   onStartChat: () => void;
 }
@@ -33,6 +36,15 @@ const icons = {
   Working: <CircleDashed className="size-4 text-muted-foreground" />,
   Done: <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />,
 };
+
+function TurnTime({ since }: { since: string }) {
+  const seconds = useElapsed(since, true);
+  return (
+    <time dateTime={since} className="shrink-0 tabular-nums">
+      Working for {formatDuration(seconds)}
+    </time>
+  );
+}
 
 function nextStep({ agent, stage }: PersonalTask) {
   if (stage !== "Needs you") return null;
@@ -66,7 +78,6 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 }
 
 export function PersonalTasks(props: PersonalWorkspace) {
-  const { team, home, user, openSettings } = useTeam();
   const [selected, setSelected] = useState<string | null>(null);
   const compact = useContext(CompactLayoutContext);
   const [list, setList] = useState(compact);
@@ -80,14 +91,19 @@ export function PersonalTasks(props: PersonalWorkspace) {
       <TeamHeader
         icon={<SquareKanban className="size-4 text-muted-foreground" />}
         title="Tasks"
-        selector={<WorkScope page="tasks" />}
+        selector={
+          manualBoardsEnabled ? (
+            <WorkScope page="tasks" />
+          ) : (
+            props.machineName && (
+              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
+                <Monitor className="size-3.5 shrink-0" />
+                <span className="truncate">{props.machineName}</span>
+              </span>
+            )
+          )
+        }
       >
-        {user && !team && home.data && !props.workspace && (
-          <Button size="sm" variant="ghost" onClick={openSettings}>
-            <Users />
-            {home.data.invitations.length ? "See invitation" : "Create a team"}
-          </Button>
-        )}
         <div
           role="group"
           aria-label="Personal task view"
@@ -156,6 +172,7 @@ export function PersonalTasks(props: PersonalWorkspace) {
                     const { agent, project, title } = task;
                     const summary = taskSummary(agent, briefs?.get(agent.id));
                     const action = nextStep(task);
+                    const progress = taskProgress(task);
                     return (
                       <button
                         type="button"
@@ -172,7 +189,13 @@ export function PersonalTasks(props: PersonalWorkspace) {
                           <span className="min-w-0 flex-1 truncate">
                             {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
                           </span>
-                          <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
+                          {stage === "Working" &&
+                          agent.status === "working" &&
+                          agent.turnStartedAt ? (
+                            <TurnTime since={agent.turnStartedAt} />
+                          ) : (
+                            <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
+                          )}
                         </span>
                         <span className="line-clamp-2 font-medium wrap-anywhere">{title}</span>
                         {summary && summary !== title && (
@@ -184,6 +207,9 @@ export function PersonalTasks(props: PersonalWorkspace) {
                           >
                             {summary}
                           </span>
+                        )}
+                        {progress && (
+                          <span className="text-xs text-muted-foreground">{progress}</span>
                         )}
                         {action && (
                           <span className="self-start rounded-md bg-muted px-2 py-1 text-xs font-medium">
