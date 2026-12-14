@@ -88,8 +88,9 @@ and up 24. Square corners set them all to 0; rounded moves each one step up (xl 
 
 ### Glass and the native sidebar blur
 
-Glass (`ds-glass`, `--ds-glass`) is a translucent surface (white at 60% in light, near-black at
-80% in dark) with a 24px backdrop blur, a 120% saturation lift and a light 1px inner edge. The
+Glass (`ds-glass`, `--ds-glass`) is a translucent surface (white at 48% in light, near-black at
+64% in dark) with a 32px backdrop blur, a 150% saturation lift and a 1px highlight along its top
+edge (white at 8% in light, 6% in dark). The
 contrast check measures text on it over busy content (the surface with 25% of the text colour on
 it): every text level stays at 4.5:1 or more. With reduced transparency it is solid
 (`--ds-glass-solid`).

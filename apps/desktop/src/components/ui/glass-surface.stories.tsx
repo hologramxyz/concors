@@ -12,6 +12,7 @@ import {
 } from "./dropdown-menu";
 import { GlassSurface } from "./glass-surface";
 import { StatusMark, type Status } from "./status-mark";
+import { BotAvatar } from "@/team/avatars";
 import { Toast } from "./toast";
 
 const meta: Meta = { title: "UI/Glass surface", parameters: { layout: "fullscreen" } };
@@ -27,6 +28,14 @@ const CARDS: [string, string, Status, number][] = [
   ["Physics", "A test failed on the slope", "failed", 0],
 ];
 
+const CODE = `export function SaveSystem({ slots }: Props) {
+  const [active, setActive] = useState(slots[0]);
+  useEffect(() => persist(active), [active]);
+  return slots.map((slot) => (
+    <Slot key={slot.id} slot={slot} onPick={setActive} />
+  ));
+}`;
+
 /**
  * A Board-like page to put glass over: columns of cards with text, yellow counts and status
  * marks, taller than the frame so it scrolls under the glass.
@@ -41,6 +50,15 @@ function Board({ children, toolbar }: { children?: React.ReactNode; toolbar?: Re
         role="region"
         aria-label="Board"
       >
+        {/* Busy content of every kind: a code block and an image above the cards. */}
+        <div className="mb-ds-3 grid grid-cols-3 gap-ds-3" data-glass-backdrop="">
+          <pre className="col-span-2 overflow-hidden rounded-ds-md bg-fill-control p-ds-3 font-mono text-xs leading-[16px] text-fg-primary">
+            {CODE}
+          </pre>
+          <div className="flex items-center justify-center rounded-ds-md bg-surface-raised">
+            <BotAvatar name="scout" size={120} />
+          </div>
+        </div>
         <div className="grid grid-cols-3 gap-ds-3">
           {Array.from({ length: 4 }, (_, round) =>
             CARDS.map(([title, line, status, count]) => (
@@ -65,17 +83,37 @@ function Board({ children, toolbar }: { children?: React.ReactNode; toolbar?: Re
   );
 }
 
-/** Glass over a busy Board that scrolls under it: translucent, blurred, a light 1px inner edge. */
+/**
+ * Glass over busy content (the Board's cards, a code block, an image) that scrolls under it: 48%
+ * white in light, 64% near-black in dark, a 32px blur at 150% saturation, a 1px highlight along
+ * its top edge and the floating elevation. Text on it keeps 4.5:1 over busy content (contrast.ts).
+ * With reduced transparency it is the solid surface.
+ */
 export const OverContent: Story = {
   render: () => (
     <Board>
-      <GlassSurface className="absolute top-ds-8 right-ds-8 flex w-64 flex-col gap-ds-1 p-ds-3 text-[length:var(--text-ui)]">
+      <GlassSurface className="absolute top-ds-8 left-[44%] flex w-80 flex-col gap-ds-1 p-ds-3 text-[length:var(--text-ui)]">
         <span className="font-medium">A popover on glass</span>
         <span className="text-fg-secondary">Secondary text stays readable.</span>
         <span className="text-xs text-fg-tertiary">Tertiary text too, at 4.5:1 or more.</span>
       </GlassSurface>
     </Board>
   ),
+  play: async ({ canvasElement }) => {
+    const glass = canvasElement.querySelector<HTMLElement>("[data-slot=glass-surface]");
+    if (!glass) throw new Error("No glass");
+    const style = getComputedStyle(glass);
+    const dark = document.documentElement.classList.contains("dark");
+    await expect(style.backgroundColor).toBe(
+      dark ? "rgba(18, 18, 18, 0.64)" : "rgba(255, 255, 255, 0.48)",
+    );
+    await expect(style.backdropFilter).toBe("blur(32px) saturate(1.5)");
+    await expect(style.boxShadow).toContain(
+      dark
+        ? "rgba(255, 255, 255, 0.06) 0px 1px 0px 0px inset"
+        : "rgba(255, 255, 255, 0.08) 0px 1px 0px 0px inset",
+    );
+  },
 };
 
 /** A menu, open over the Board: the same glass. */

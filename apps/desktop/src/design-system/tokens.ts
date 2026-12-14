@@ -137,9 +137,9 @@ export const primitive = {
       out: "cubic-bezier(0, 0, 0.2, 1)",
     },
   },
-  blur: { none: "0px", glass: "24px" },
+  blur: { none: "0px", glass: "32px" },
   // The light lift in colour that glass gives what shows through it.
-  saturate: { glass: "120%" },
+  saturate: { glass: "150%" },
   opacity: { 4: "4%", 6: "6%", 10: "10%", 12: "12%", 16: "16%", 50: "50%" },
   z: {
     base: 0,
@@ -270,11 +270,12 @@ export const semantic = {
   "surface-disabled": { light: "{color.light.100}", dark: "{color.dark.700}" },
   // Translucent enough to read as glass, opaque enough that tertiary text keeps 4.5:1 over busy
   // content (contrast.ts measures it over the surface with 25% of the text colour on it).
-  glass: { light: "rgb(255 255 255 / 0.6)", dark: "rgb(30 30 30 / 0.8)" },
+  glass: { light: "rgb(255 255 255 / 0.48)", dark: "rgb(18 18 18 / 0.64)" },
   "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
+  // A 1px highlight along the glass's top edge, inside it.
   "glass-edge": {
-    light: "inset 0 0 0 1px rgb(255 255 255 / 0.7)",
-    dark: "inset 0 0 0 1px rgb(255 255 255 / 0.1)",
+    light: "inset 0 1px 0 rgb(255 255 255 / 0.08)",
+    dark: "inset 0 1px 0 rgb(255 255 255 / 0.06)",
   },
   "glass-blur": both("{blur.glass}"),
   "glass-saturate": both("{saturate.glass}"),

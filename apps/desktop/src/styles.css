@@ -334,7 +334,7 @@
 /*
  * Design system surfaces (docs/design-system/README.md). Glass: a neutral frosted layer for
  * floating and edge layers only (menus, popovers, tooltips, toasts, the composer, the sidebar),
- * translucent, blurred, with a 1px light inner edge and one ambient shadow. With reduced
+ * translucent, blurred, with a 1px highlight along its top edge and one ambient shadow. With reduced
  * transparency it is solid. Floating: the same edge and shadow on a solid surface (dialogs).
  */
 @utility ds-glass {
