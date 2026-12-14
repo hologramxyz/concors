@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -24,33 +24,13 @@ import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
+import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
 const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
 
-/** A form that shows its own errors and stays put while it works. */
-function useSubmit(run: (form: FormData) => Promise<void>) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = e.currentTarget;
-    setBusy(true);
-    setError("");
-    try {
-      await run(new FormData(form, (e.nativeEvent as SubmitEvent).submitter));
-      form.reset();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, onSubmit: (e: FormEvent<HTMLFormElement>) => void onSubmit(e) };
-}
 function Choice({
   name,
   value: id,
