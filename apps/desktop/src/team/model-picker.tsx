@@ -71,7 +71,7 @@ export function ModelPicker({
           className={cn(
             "min-w-0 gap-1.5 font-normal",
             placement === "composer" &&
-              "h-7 max-w-56 rounded-full px-2.5 text-muted-foreground hover:text-foreground",
+              "h-7 max-w-56 px-2.5 text-muted-foreground hover:text-foreground",
             placement === "settings" && "h-8 max-w-52",
             placement === "field" && "h-9 w-full px-2.5",
           )}

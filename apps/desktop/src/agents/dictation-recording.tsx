@@ -167,7 +167,6 @@ export function DictationRecording({
             type="button"
             variant="secondary"
             size="icon"
-            className="rounded-full"
             aria-label="Edit dictated message"
             disabled={stopping}
             onClick={() => stop("insert")}
@@ -183,7 +182,6 @@ export function DictationRecording({
           <Button
             type="button"
             size="icon"
-            className="rounded-full"
             aria-label={queued ? "Queue dictated message" : "Send dictated message"}
             disabled={stopping || !canSend}
             onClick={() => stop("send")}

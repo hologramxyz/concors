@@ -5,22 +5,23 @@ import { Slot } from "radix-ui";
 
 // Every text action uses the same spacing, regardless of its color variant.
 // Use pixels because the app's 13px root makes rem-based heights smaller than expected.
-// Every button is a pill (design system: radius pill), icon-only ones included.
+// Every button is a pill (design system: radius pill), icon-only ones included. The pill is set
+// once on the base class: the class merger does not know rounded-ds-pill is a radius, so a second
+// radius class beside it would win in the stylesheet's order.
 const actionSize =
-  "h-auto min-h-[28px] max-w-full gap-[6px] rounded-ds-pill px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "h-auto min-h-[28px] max-w-full gap-[6px] px-[8px] py-[4px] text-[length:var(--text-ui)] leading-[20px] text-center whitespace-normal [&_svg:not([class*='size-'])]:size-3.5";
 // The one large text action: 40px tall (7px + 24px line + 7px + the 1px border), the 16px text
 // size. Phones keep their 44px floor for every button.
 const largeActionSize =
-  "h-auto min-h-[40px] max-w-full gap-[8px] rounded-ds-pill px-[16px] py-[7px] text-[length:var(--text-lg)] leading-[24px] text-center whitespace-normal in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-4";
-const compactIconSize =
-  "size-[28px] rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3.5";
+  "h-auto min-h-[40px] max-w-full gap-[8px] px-[16px] py-[7px] text-[length:var(--text-lg)] leading-[24px] text-center whitespace-normal [&_svg:not([class*='size-'])]:size-4";
+const compactIconSize = "size-[28px] [&_svg:not([class*='size-'])]:size-3.5";
 
 // Only colors, the focus ring and the press scale animate, on the design system's hover timing.
 // Only colors and the focus ring animate. Fading the disabled opacity while a busy label resizes
 // its neighbour (Not now beside Update and restart → Installing…) left a full-opacity copy of the
 // neighbour at its old place in the Mac app's WebKit, over the dialog's blurred backdrop.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-(--ds-motion-duration-hover) ease-ds-standard outline-none select-none focus-visible:ring-1 focus-visible:ring-focus active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-ds-pill border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-(--ds-motion-duration-hover) ease-ds-standard outline-none select-none focus-visible:ring-1 focus-visible:ring-focus active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -46,8 +47,7 @@ const buttonVariants = cva(
         lg: actionSize,
         xl: largeActionSize,
         icon: compactIconSize,
-        "icon-xs":
-          "size-6 rounded-ds-pill in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": compactIconSize,
         "icon-lg": "size-9",
       },

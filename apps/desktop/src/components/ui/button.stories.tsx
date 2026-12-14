@@ -15,7 +15,7 @@ const meta = {
     },
     size: {
       control: "select",
-      options: ["default", "xs", "sm", "lg", "icon", "icon-xs", "icon-sm", "icon-lg"],
+      options: ["default", "xs", "sm", "lg", "xl", "icon", "icon-xs", "icon-sm", "icon-lg"],
     },
   },
 } satisfies Meta<typeof Button>;
@@ -140,4 +140,46 @@ export const Sizes: Story = {
       ))}
     </div>
   ),
+};
+
+const SIZES = ["default", "xs", "sm", "lg", "xl", "icon", "icon-xs", "icon-sm", "icon-lg"] as const;
+const VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
+
+/** Every button is a pill: each size in each variant has the 999px radius. */
+export const Shapes: Story = {
+  render: (args) => (
+    <div className="flex flex-col gap-2">
+      {VARIANTS.map((variant) => (
+        <div key={variant} className="flex flex-wrap items-center gap-2">
+          {SIZES.map((size) =>
+            size.startsWith("icon") ? (
+              <Button
+                key={size}
+                {...args}
+                variant={variant}
+                size={size}
+                aria-label={`Add (${variant}, ${size})`}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button key={size} {...args} variant={variant} size={size}>
+                {variant} {size}
+              </Button>
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const buttons = [...canvasElement.querySelectorAll<HTMLElement>("[data-slot=button]")];
+    await expect(buttons).toHaveLength(SIZES.length * VARIANTS.length);
+    for (const button of buttons) {
+      const style = getComputedStyle(button);
+      await expect(
+        `${button.dataset["variant"]} ${button.dataset["size"]} ${style.borderTopLeftRadius} ${style.borderBottomRightRadius}`,
+      ).toBe(`${button.dataset["variant"]} ${button.dataset["size"]} 999px 999px`);
+    }
+  },
 };
