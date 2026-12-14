@@ -6,18 +6,18 @@ The page frame every screen shares. The tokens live in `apps/desktop/src/design-
 
 | Token                              | Value                                  | Tailwind                                  |
 | ---------------------------------- | -------------------------------------- | ----------------------------------------- |
-| Sidebar                            | 232                                    | `w-(--sidebar-width)`                     |
+| Sidebar                            | 216                                    | `w-(--sidebar-width)`                     |
 | Gutter                             | 24, and 16 under 720 wide              | `px-ds-gutter`, `py-ds-gutter`            |
 | Page header row                    | 48, title 16                           | `h-ds-header`, `ds-page-title`            |
-| Narrow (Settings, forms)           | 640                                    | `max-w-ds-narrow`, `max-w-ds-narrow-page` |
+| Narrow (Settings pages)            | 640                                    | `max-w-ds-narrow`, `max-w-ds-narrow-page` |
 | Reading (conversations, row lists) | 768                                    | `max-w-ds-reading` (also `max-w-chat`)    |
-| Full (Tasks board, tables)         | gutters only                           | `px-ds-gutter`                            |
+| Full (Tasks board and list)        | gutters only                           | `px-ds-gutter`                            |
 | Control                            | 4, inside a control                    | `ds-control`                              |
 | Related                            | 8, between related items               | `ds-related`                              |
 | Group                              | 16, between groups and as card padding | `ds-group`                                |
 | Section                            | 32, between sections                   | `ds-section`                              |
 | Empty                              | 48, above a page-level empty state     | `ds-empty`                                |
-| Board column                       | at least 240                           | `min-w-ds-board-column`                   |
+| Board column                       | at least 160, sharing the width        | `min-w-ds-board-column`                   |
 | Board gap                          | 16                                     | `gap-ds-board-gap`                        |
 
 `max-w-ds-narrow-page` is the narrow width plus a gutter each side, for a page that carries its own
@@ -28,35 +28,35 @@ gutters. Content is centred in the area left of any side panel.
 Measured in the browser build at 1440 by 900. Widths are the content column; the gutter is the space
 from the page's edge to the content.
 
-| Screen                                                           | Width before                  | Gutter before | Width after            | Gutter after |
-| ---------------------------------------------------------------- | ----------------------------- | ------------- | ---------------------- | ------------ |
-| App and Settings sidebars                                        | 216                           |               | 216 (left)             |              |
-| Page header row (Tasks, Artifacts, Pull requests, conversations) | 39 tall                       | 13            | 48 tall                | 24           |
-| Tasks board                                                      | full, columns 12 apart        | 12            | full, columns 16 apart | 24           |
-| Tasks list                                                       | full                          | 12            | full                   | 24           |
-| Bot DM                                                           | 761 (an 800 column)           | 19.5          | 768                    | 24           |
-| Person DM                                                        | full (composer 1177)          | 19.5          | 768                    | 24           |
-| Channel                                                          | full (composer 1177)          | 19.5          | 768                    | 24           |
-| Pull requests                                                    | 793 (an 832 column)           | 19.5          | 768                    | 24           |
-| Pull request detail                                              | 676 (a 728 column)            | 26            | 768                    | 24           |
-| Artifacts                                                        | 680 (a 728 column)            | 24            | 768                    | 24           |
-| Settings pages                                                   | 585 (a 624 column)            | 19.5          | 640                    | 24           |
-| Schedules                                                        | 780 (an 832 column), title 20 | 26            | 640, title 16          | 24           |
-| Webhooks                                                         | 780 (an 832 column), title 20 | 26            | 640, title 16          | 24           |
+| Screen                                                           | Width before                  | Gutter before | Width after                          | Gutter after |
+| ---------------------------------------------------------------- | ----------------------------- | ------------- | ------------------------------------ | ------------ |
+| App and Settings sidebars                                        | 216                           |               | 216                                  |              |
+| Page header row (Tasks, Artifacts, Pull requests, conversations) | 39 tall                       | 13            | 48 tall                              | 24           |
+| Tasks board                                                      | full, columns 12 apart        | 12            | full, columns 16 apart, at least 160 | 24           |
+| Tasks list                                                       | full                          | 12            | full                                 | 24           |
+| Bot DM                                                           | 761 (an 800 column)           | 19.5          | 768                                  | 24           |
+| Person DM                                                        | full (composer 1177)          | 19.5          | 768                                  | 24           |
+| Channel                                                          | full (composer 1177)          | 19.5          | 768                                  | 24           |
+| Pull requests                                                    | 793 (an 832 column)           | 19.5          | 768                                  | 24           |
+| Pull request detail                                              | 676 (a 728 column)            | 26            | 768                                  | 24           |
+| Artifacts                                                        | 680 (a 728 column)            | 24            | 768                                  | 24           |
+| Settings pages                                                   | 585 (a 624 column)            | 19.5          | 640                                  | 24           |
+| Schedules                                                        | 780 (an 832 column), title 20 | 26            | 640, title 16                        | 24           |
+| Webhooks                                                         | 780 (an 832 column), title 20 | 26            | 640, title 16                        | 24           |
 
 Under 720 wide every gutter is 16 (it was 9.75 to 19.5 depending on the screen). Spacing roles
 applied with the pass: Settings sections 32 apart (were 26), Settings rows and Schedules and
 Webhooks cards padded 16 (were 13 and 16.25), Artifacts sections 32 apart (were 24).
 
+The sidebars stay 216: at 232 a 560-wide window left the agent chat its 320 minimum, where the
+composer's Fast mode switch no longer took a click. Board columns keep their minimum, snapped to the
+4px grid (156 to 160), and share the full width: five fit from a 1136-wide window (at 1280 each is
+189).
+
 ## Left as they were
 
 These would need a layout or behaviour change to take the tokens:
 
-- **The sidebars** stay 216 (the token is 232). At 232, a 560-wide window leaves the agent chat its
-  320 minimum, and there the composer's Fast mode switch no longer takes a click
-  (`composer-menus-sidebar.spec.ts`, "Fast mode is one switch with its icon and name").
-- **Tasks board columns** keep their 156 minimum. At 240, five columns need 1264 plus the gutters;
-  the 1440 window leaves 1152, so the Done column would move off screen.
 - **Pull requests on a phone** (under 520 wide) keep their 9.75 edge. At 16 the Yours chip no longer
   fits beside the state switch (`pull-requests.spec.ts`, "on a phone the pull request filters stay in
   reach").

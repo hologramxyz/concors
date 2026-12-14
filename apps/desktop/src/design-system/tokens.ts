@@ -180,7 +180,7 @@ export const primitive = {
  * - gutter: the space between the page's edge and its content; gutter-compact under 720 wide.
  * - header: the page header row; its title is the page title (16, see page-title-*).
  * - narrow: Settings pages, Schedules and Webhooks. reading: every conversation and its composer, and row lists
- *   (Pull requests, Artifacts). Full-width screens (the Tasks board, tables) take the gutters only.
+ *   (Pull requests, Artifacts). Full-width screens (the Tasks board and list) take the gutters only.
  *   Content is centred in the area left of any side panel.
  * - Spacing roles on the 4px scale: control (inside a control), related (between related items),
  *   group (between groups, and a card's padding), section (between sections), empty (above a

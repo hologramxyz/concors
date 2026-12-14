@@ -19,52 +19,73 @@ const SCALE = 0.5;
 const WINDOW = { width: 1440, height: 520 };
 const s = (value: number) => value * SCALE;
 
-const WIDTHS: { name: string; token: string; width: number | null; use: string }[] = [
+const WIDTHS: {
+  name: string;
+  token: string;
+  width: number | null;
+  use: string;
+  /** Whether the page has the header row, or its title sits in the page. */
+  header: boolean;
+}[] = [
   {
     name: "Narrow",
     token: "max-w-ds-narrow, or max-w-ds-narrow-page with its own gutters",
     width: px(L.narrow),
-    use: "Settings pages and forms",
+    use: "Settings pages, Schedules and Webhooks (no header row: the 16px title sits in the page)",
+    header: false,
   },
   {
     name: "Reading",
     token: "max-w-ds-reading",
     width: px(L.reading),
-    use: "Every conversation and its composer; row lists such as Pull requests and Artifacts",
+    use: "Every conversation and its composer; Pull requests (list and detail) and Artifacts",
+    header: true,
   },
   {
     name: "Full",
     token: "gutters only",
     width: null,
-    use: "The Tasks board and tables",
+    use: "The Tasks board and list",
+    header: true,
   },
 ];
 
-const ROLES: { name: string; token: string; value: string; use: string }[] = [
-  { name: "Control", token: "ds-control", value: L["space-control"], use: "Inside a control" },
+const ROLES: { name: string; token: string; value: string; use: string; where: string }[] = [
+  {
+    name: "Control",
+    token: "ds-control",
+    value: L["space-control"],
+    use: "Inside a control",
+    where: "Not used by a screen yet",
+  },
   {
     name: "Related",
     token: "ds-related",
     value: L["space-related"],
     use: "Between related items",
+    where: "The Agent header; Artifacts' section labels",
   },
   {
     name: "Group",
     token: "ds-group",
     value: L["space-group"],
     use: "Between groups, and a card's padding",
+    where:
+      "Settings rows, Schedules and Webhooks cards; the Tasks board's and conversations' top and bottom",
   },
   {
     name: "Section",
     token: "ds-section",
     value: L["space-section"],
     use: "Between sections",
+    where: "Settings sections; Artifacts; before an agent's first message",
   },
   {
     name: "Empty",
     token: "ds-empty",
     value: L["space-empty"],
     use: "Above a page-level empty state",
+    where: "Not used by a screen yet: empty states stay centred",
   },
 ];
 
@@ -80,10 +101,18 @@ function Note({ children, className }: { children: ReactNode; className?: string
 }
 
 /** One window: the sidebar, the page header row and a content column of the given width. */
-function Frame({ width, name }: { width: number | null; name: string }) {
+function Frame({
+  width,
+  name,
+  withHeader,
+}: {
+  width: number | null;
+  name: string;
+  withHeader: boolean;
+}) {
   const sidebar = px(L.sidebar);
   const gutter = px(L.gutter);
-  const header = px(L.header);
+  const header = withHeader ? px(L.header) : 0;
   const area = WINDOW.width - sidebar;
   const column = width === null ? area - 2 * gutter : Math.min(width, area - 2 * gutter);
   const left = (area - column) / 2;
@@ -101,16 +130,18 @@ function Frame({ width, name }: { width: number | null; name: string }) {
           <Note className="top-ds-2 left-ds-2">sidebar {sidebar}</Note>
         </div>
         <div className="absolute inset-y-0 right-0 bg-surface" style={{ left: s(sidebar) }}>
-          <div
-            className="absolute inset-x-0 top-0 flex items-center border-b border-border-default"
-            style={{ height: s(header), paddingLeft: s(gutter) }}
-            data-layout-part="header"
-          >
-            <span className="text-[length:var(--ds-page-title-size)] leading-none font-medium">
-              Title
-            </span>
-            <Note className="right-ds-2">header {header}, title 16</Note>
-          </div>
+          {withHeader && (
+            <div
+              className="absolute inset-x-0 top-0 flex items-center border-b border-border-default"
+              style={{ height: s(header), paddingLeft: s(gutter) }}
+              data-layout-part="header"
+            >
+              <span className="text-[length:var(--ds-page-title-size)] leading-none font-medium">
+                Title
+              </span>
+              <Note className="right-ds-2">header {header}, title 16</Note>
+            </div>
+          )}
           <div
             className="absolute bg-[repeating-linear-gradient(45deg,var(--ds-fill-active)_0_4px,transparent_4px_8px)]"
             style={{ top: s(header), bottom: 0, left: 0, width: s(gutter) }}
@@ -130,6 +161,11 @@ function Frame({ width, name }: { width: number | null; name: string }) {
             }}
             data-layout-part="column"
           >
+            {!withHeader && (
+              <span className="absolute top-ds-2 left-ds-2 text-[length:var(--ds-page-title-size)] leading-none font-medium">
+                Title
+              </span>
+            )}
             <Note className="top-ds-2 left-1/2 -translate-x-1/2">
               {width === null ? "full width" : `${name.toLowerCase()} ${width}`}
             </Note>
@@ -145,7 +181,7 @@ export const Layout: Story = {
   render: () => (
     <Page
       title="Layout"
-      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter (${L["gutter-compact"]} under ${LAYOUT_COMPACT_BELOW}px wide). Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
+      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter (${L["gutter-compact"]} under ${LAYOUT_COMPACT_BELOW}px wide; the Pull requests list keeps its 9.75px edge under 520px wide, so its filters fit a phone). Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
     >
       {WIDTHS.map((width) => (
         <Section key={width.name} title={`${width.name}: ${width.use}`}>
@@ -153,7 +189,7 @@ export const Layout: Story = {
             {width.token}
             {width.width === null ? "" : ` (${width.width}px)`}
           </p>
-          <Frame width={width.width} name={width.name} />
+          <Frame width={width.width} name={width.name} withHeader={width.header} />
         </Section>
       ))}
       <Section title="Spacing roles, on the 4px scale">
@@ -166,7 +202,7 @@ export const Layout: Story = {
               <span className="h-ds-4 bg-fg-primary" style={{ width: role.value }} />
             </span>
             <span className="text-[length:var(--text-ui)]">
-              {role.name}: {role.use}
+              {role.name}: {role.use}. <span className="text-fg-secondary">{role.where}.</span>
             </span>
           </div>
         ))}
@@ -174,7 +210,8 @@ export const Layout: Story = {
       <Section title="Board">
         <p className="text-[length:var(--text-ui)] text-fg-secondary">
           Columns at least {L["board-column"]} wide, {L["board-gap"]} apart (min-w-ds-board-column,
-          gap-ds-board-gap), inside the gutters. Drawn at half size.
+          gap-ds-board-gap), sharing the full width inside the gutters: five columns fit from a
+          1136px window. Drawn at half size.
         </p>
         <div className="flex" style={{ gap: s(px(L["board-gap"])) }} data-layout-part="board">
           {["Backlog", "Todo", "In progress"].map((name) => (
