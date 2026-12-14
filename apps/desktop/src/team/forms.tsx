@@ -54,14 +54,12 @@ function useSubmit(run: (form: FormData) => Promise<void>) {
 function Choice({
   name,
   value: id,
-  type = "checkbox",
   checked,
   aside,
   children,
 }: {
   name: string;
   value: string;
-  type?: "checkbox" | "radio";
   checked?: boolean;
   /** Shown beside the choice, outside its label, so it is not part of the choice's name. */
   aside?: ReactNode;
@@ -71,7 +69,7 @@ function Choice({
     <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
         <input
-          type={type}
+          type="checkbox"
           name={name}
           value={id}
           defaultChecked={checked}
@@ -238,13 +236,13 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
   );
 }
 
-/** Start a DM or a channel, make a bot, or add people and bots to a channel. */
+/** Start a channel, make a bot, or add people and bots to a channel. */
 export function ConversationDialog({
   mode,
   roomId,
   onClose,
 }: {
-  mode: "dm" | "channel" | "bot" | "add";
+  mode: "channel" | "bot" | "add";
   roomId?: string;
   onClose: () => void;
 }) {
@@ -268,17 +266,7 @@ export function ConversationDialog({
         ...botProfile(f),
         people,
       };
-    else if (mode === "dm") {
-      const id = value(f, "recipient");
-      if (!peers.some((p) => p.id === id)) throw new Error("Choose a teammate");
-      op = {
-        kind: "room",
-        type: "dm",
-        name: "Direct message",
-        people: [id],
-        bots: [],
-      };
-    } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
+    else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
     else {
       const topic = value(f, "topic");
       const description = value(f, "description");
@@ -310,19 +298,16 @@ export function ConversationDialog({
   if (!team || !view) return null;
   const usable = view.bots.filter((b) => b.canDm);
   const title = {
-    dm: "New direct message",
     channel: "New channel",
     bot: "New bot",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    dm: peers.length ? "Choose a teammate to message." : "Invite a teammate to start messaging.",
     channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: "Describe what your bot should do. Replies use the credits of whoever asks.",
     add: "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
-    dm: "Open direct message",
     channel: "Create channel",
     bot: "Create bot",
     add: "Add participants",
@@ -335,17 +320,6 @@ export function ConversationDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {mode === "dm" && peers.length > 0 && (
-            <fieldset className="grid max-h-72 min-w-0 grid-cols-1 gap-0.5 overflow-y-auto">
-              <legend className="sr-only">Recipient</legend>
-              {peers.map((p) => (
-                <Choice key={p.id} type="radio" name="recipient" value={p.id}>
-                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
-                  {p.name}
-                </Choice>
-              ))}
-            </fieldset>
-          )}
           {mode === "channel" && (
             <label className={field}>
               Channel name
@@ -428,12 +402,7 @@ export function ConversationDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                busy || (mode === "bot" && !models.length) || (mode === "dm" && !peers.length)
-              }
-            >
+            <Button type="submit" disabled={busy || (mode === "bot" && !models.length)}>
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>

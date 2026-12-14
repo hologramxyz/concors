@@ -12,7 +12,7 @@ import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
-export type TeamSection = "tasks" | "artifacts" | "room" | "dm" | "channel" | "bot";
+export type TeamSection = "tasks" | "artifacts" | "room" | "channel" | "bot";
 interface Place {
   section: TeamSection;
   room?: string;

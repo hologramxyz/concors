@@ -223,13 +223,12 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await page.getByLabel("@chief", { exact: true }).check();
     await page.getByLabel("@maya", { exact: true }).check();
     await button(page, "Create channel").click();
-    // The agreed layout: the team's Tasks, Pull requests and Artifacts, then Bots, Channels,
-    // Direct messages, and this person's workspaces.
     const primary = other.getByRole("navigation", { name: "Primary" });
     for (const gone of ["Supervisor", "Schedules", "Webhooks", "Previews"])
       await expect(primary.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
     await expect(primary).toContainText("Bots");
-    await expect(primary).toContainText("Direct messages");
+    await expect(primary).not.toContainText("Direct messages");
+    await expect(button(page, "New direct message")).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
     await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
@@ -429,12 +428,12 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
-    await button(page, "New direct message").click();
-    const recipients = page.getByRole("dialog", { name: "New direct message" });
-    await expect(recipients.getByRole("radio")).toHaveCount(1);
-    await expect(recipients.getByRole("button", { name: "New bot" })).toHaveCount(0);
-    await recipients.getByRole("radio", { name: caller.name }).check();
-    await button(page, "Open direct message").click();
+    // Exercise human messaging and drafts in a private channel without adding a bot.
+    await button(page, "New channel").click();
+    await page.getByLabel("Channel name").fill("testing");
+    await button(page, "Private").click();
+    await page.getByLabel(caller.name, { exact: true }).check();
+    await button(page, "Create channel").click();
     const compose = page.getByLabel("Message", { exact: true });
     await expect(page.getByLabel("Bot workspace")).toHaveCount(0);
     await compose.fill("Have you tried the latest build?");
@@ -453,13 +452,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(compose).toHaveValue("Second message draft");
     await button(page, "shipping").click();
     await expect(compose).toHaveValue("");
-    await button(page, caller.name).click();
+    await button(page, "testing").click();
     await expect(compose).toHaveValue("Second message draft");
-    await primary.getByRole("button", { name: owner.name, exact: true }).click();
+    await button(other, "testing").click();
     await expect(other.getByRole("log")).toContainText("Have you tried");
-    await expect(
-      primary.getByRole("button", { name: owner.name, exact: true }).locator("img"),
-    ).toHaveAttribute("src", "https://profiles.example.test/Maya.svg");
     await expect(other.getByRole("log").locator("[data-team-avatar] img").first()).toHaveAttribute(
       "src",
       "https://profiles.example.test/Maya.svg",
@@ -468,20 +464,20 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(typing).toContainText("Leo is typing", { timeout: 7500 });
     await button(other, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Yes, it works here.");
-    const dm = other.getByRole("log").locator("[data-team-message]").last();
-    await dm.hover();
-    await dm.getByRole("button", { name: "More actions" }).click();
+    const reply = other.getByRole("log").locator("[data-team-message]").last();
+    await reply.hover();
+    await reply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Edit message" }).click();
     await other.getByLabel("Edit message text").fill("Yes, it works here. Ready to ship!");
     await button(other, "Save edit").click();
     await expect(page.getByRole("log")).toContainText("Ready to ship!", { timeout: 10000 });
-    await dm.hover();
-    await dm.getByRole("button", { name: "Add reaction" }).click();
+    await reply.hover();
+    await reply.getByRole("button", { name: "Add reaction" }).click();
     await other.getByLabel("Search emoji").fill("rocket");
     await button(other, "🚀").click();
     await expect(page.locator("[data-team-reactions]")).toContainText("🚀", { timeout: 10000 });
-    await dm.hover();
-    await dm.getByRole("button", { name: "More actions" }).click();
+    await reply.hover();
+    await reply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Create task" }).click();
     await expect(other.getByRole("dialog")).toContainText("Visible to everyone");
     await other.getByLabel("Task title").fill("Publish release notes");
@@ -516,11 +512,14 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       path: testInfo.outputPath("launch-board.png"),
       animations: "disabled",
     });
-    await button(other, owner.name).click();
-    await expect(dm).toContainText("Ready to ship!");
-    await dm.hover();
-    await other.screenshot({ path: testInfo.outputPath("team-dm.png"), animations: "disabled" });
-    await dm.getByRole("button", { name: "More actions" }).click();
+    await button(other, "testing").click();
+    await expect(reply).toContainText("Ready to ship!");
+    await reply.hover();
+    await other.screenshot({
+      path: testInfo.outputPath("team-private-channel.png"),
+      animations: "disabled",
+    });
+    await reply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Delete message" }).click();
     await other.getByRole("dialog").getByRole("button", { name: "Delete message" }).click();
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });

@@ -5,8 +5,8 @@ import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotAvatar, PersonAvatar } from "./avatars";
-import { isUnread, placeTitle, roomName, useTeam, type TeamSection } from "./state";
+import { BotAvatar } from "./avatars";
+import { isUnread, placeTitle, useTeam, type TeamSection } from "./state";
 
 const row =
   "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
@@ -102,10 +102,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   );
 }
 
-/**
- * The team's bots (each opening a direct message with it), channels, and direct messages with
- * teammates. Something new is in bold with a dot. Someone invited to a team sees the invitation first.
- */
+/** Keep conversations with bots available while person-to-person messaging is hidden. */
 export function TeamConversations({ active }: { active: boolean }) {
   const { user, team, data, go, home, place, seen, openSettings, starred } = useTeam();
   const [opening, setOpening] = useState<string | null>(null);
@@ -168,11 +165,6 @@ export function TeamConversations({ active }: { active: boolean }) {
     view?.rooms
       .filter((r) => r.kind === "channel")
       .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)) ?? [];
-  const directMessages =
-    view?.rooms
-      .filter((r) => r.kind === "dm" && r.bots.length === 0)
-      .sort((a, b) => rank(a.id) - rank(b.id) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "")) ??
-    [];
   return (
     <>
       {invitations.length > 0 && (
@@ -239,35 +231,6 @@ export function TeamConversations({ active }: { active: boolean }) {
               />
             ))}
             {!channels.length && hint("Start a channel", "channel")}
-          </div>
-        </SidebarSection>
-      )}
-      {team && view && (
-        <SidebarSection title="Direct messages" action={add("dm", "New direct message")}>
-          <div className="space-y-0.5">
-            {directMessages.map((room) => {
-              const peer = view.members.find((p) => p.id !== user && room.people.includes(p.id));
-              const label = roomName(room, view, user);
-              return (
-                <Row
-                  key={room.id}
-                  roomId={room.id}
-                  label={label}
-                  icon={
-                    <PersonAvatar
-                      id={peer?.id ?? room.id}
-                      name={label}
-                      image={peer?.image}
-                      size={20}
-                    />
-                  }
-                  current={on(room.id)}
-                  unread={!on(room.id) && isUnread(room, seen, user)}
-                  onClick={() => go("room", room.id)}
-                />
-              );
-            })}
-            {!directMessages.length && hint("Message a teammate", "dm")}
           </div>
         </SidebarSection>
       )}

@@ -101,7 +101,7 @@ function TeamPageBody({
     );
   // A new conversation or bot opens over the board, and the board stays behind it.
   const dialog =
-    section === "dm" || section === "channel" || section === "bot" ? (
+    section === "channel" || section === "bot" ? (
       <ConversationDialog key={section} mode={section} onClose={() => go("tasks")} />
     ) : null;
   return (
