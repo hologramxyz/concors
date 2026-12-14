@@ -106,7 +106,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
       current={current}
       count={
         shared
-          ? data.data?.artifacts.length
+          ? (data.data?.artifacts.length ?? 0)
           : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
       }
       onClick={() => goSolo("artifacts")}
