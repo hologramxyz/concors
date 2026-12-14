@@ -33,6 +33,7 @@ it("retains existing-machine access and SSH key management", () => {
 it("dispatches only the explicit GitHub and machine metadata methods", async () => {
   const calls: MobileApiCall[] = [
     { method: "teamHome", args: [] },
+    { method: "ensurePersonalSpace", args: [] },
     { method: "teamRoom", args: ["team", "room"] },
     { method: "teamKanban", args: ["team", { action: "list" }] },
     {
