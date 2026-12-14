@@ -72,7 +72,7 @@ export function PullRequestView({
       .finally(() => setCommenting(false));
   };
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 py-6 sm:px-8 sm:py-8">
+    <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
       <Button variant="ghost" onClick={onBack} className="-ml-2 self-start">
         <ArrowLeft />
         Pull requests

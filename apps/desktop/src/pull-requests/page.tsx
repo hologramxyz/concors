@@ -168,7 +168,7 @@ export function PullRequestsPage({
             icon={<GitPullRequest className="size-4 text-fg-secondary" />}
             title="Pull requests"
           />
-          <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
             <PullRequestView
               key={JSON.stringify(target)}
               workspace={workspace}
@@ -214,8 +214,14 @@ export function PullRequestsPage({
             </Button>
           )}
         </TeamHeader>
-        <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
+        <div
+          ref={bodyScroll}
+          data-pull-request-list=""
+          className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-ds-gutter"
+        >
+          {/* A row list: the reading width, centred inside the page gutters. On a phone the
+              filters keep their narrower edge, so the Yours chip still fits beside the switch. */}
+          <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
             <p className="text-ui text-muted-foreground">
               Pull requests in your workspaces&rsquo; GitHub repositories.
             </p>

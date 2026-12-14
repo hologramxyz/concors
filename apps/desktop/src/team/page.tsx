@@ -123,17 +123,22 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader icon={<Box className="size-4 text-fg-secondary" />} title="Artifacts" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-ds-3 py-ds-4 sm:px-ds-6 sm:py-ds-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
+        {/* A row list: the reading width, centred inside the page gutters. */}
+        <div className="mx-auto max-w-ds-reading py-ds-gutter">
           <p className="mb-ds-6 text-ui text-fg-secondary">
             {view
               ? "Previews running on this machine and links and notes shared by your team’s bots."
               : "Previews running on this machine."}
           </p>
-          {/* Section labels: row size, medium weight; groups set apart by 24px. */}
-          <h2 className="mb-ds-2 px-ds-2 text-ui font-medium">Yours</h2>
+          {/* Section labels: row size, medium weight; sections set apart by the section spacing. */}
+          <h2 className="mb-ds-related px-ds-2 text-ui font-medium">Yours</h2>
           <RunningPreviews />
-          {view && <h2 className="mt-ds-6 mb-ds-2 px-ds-2 text-ui font-medium">From the team</h2>}
+          {view && (
+            <h2 className="mt-ds-section mb-ds-related px-ds-2 text-ui font-medium">
+              From the team
+            </h2>
+          )}
           {view && (
             <div className="space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
               {view.artifacts.map((a) => {
