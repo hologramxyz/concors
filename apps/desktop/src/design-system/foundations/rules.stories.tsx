@@ -179,7 +179,7 @@ export const Primary: Story = {
   render: () => (
     <Page
       title="Primary action"
-      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb and the focus ring follow the same rule; the selected sidebar row is ink in light and a lighter grey pill in dark. Never yellow."
+      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb and the focus ring follow the same rule. Never yellow."
     >
       <Section title="Controls">
         <div className="flex flex-wrap items-center gap-ds-4">
@@ -198,9 +198,17 @@ export const Primary: Story = {
             ]}
           />
         </div>
+      </Section>
+      <Section title="Selected row">
+        <p className="max-w-xl text-[length:var(--text-ui)] text-fg-secondary">
+          One selection for every selected row, in the app sidebar and the Settings sidebar: an ink
+          pill with white text in light; in dark a quiet grey fill one clear step above the hover
+          fill, with text and icon at full white. Hover never changes the selected row, and a
+          hovered row stays fainter than the selected one.
+        </p>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
-          <SidebarItem label="Supervisor" selected />
-          <SidebarItem label="Schedules" />
+          <SidebarItem label="Tasks" selected />
+          <SidebarItem label="Artifacts" />
         </div>
       </Section>
       <Section title="One primary action per view">

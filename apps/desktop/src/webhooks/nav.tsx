@@ -29,8 +29,8 @@ export function WebhooksNav({
       onPointerDown={onIntent}
       onFocus={onIntent}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
-        selected ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground",
+        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui",
+        selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-accent/70",
       )}
     >
       <Webhook className="size-4 shrink-0" aria-hidden="true" />

@@ -63,8 +63,10 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
                         aria-current={active ? "page" : undefined}
                         onClick={() => onNavigate(item.page)}
                         className={cn(
-                          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                          active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left",
+                          active
+                            ? "ds-row-selected font-medium"
+                            : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                         )}
                       >
                         <Icon className="size-4 shrink-0" aria-hidden="true" />

@@ -154,6 +154,7 @@
   --ds-attention-mark: var(--ds-color-amber-light);
   --ds-selected: var(--ds-color-ink);
   --ds-on-selected: var(--ds-color-white);
+  --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);
   --ds-needs-you: var(--ds-color-yellow-500);
   --ds-on-needs-you: var(--ds-color-ink);
   --ds-focus-ring: var(--ds-color-ink);
@@ -189,6 +190,9 @@
   --ds-sidebar-row-height: var(--ds-size-row);
   --ds-sidebar-row-radius: var(--ds-radius-pill);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
+  --ds-sidebar-row-selected: var(--ds-selected);
+  --ds-sidebar-row-selected-text: var(--ds-on-selected);
+  --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-segmented-thumb: var(--ds-action);
   --ds-segmented-thumb-ink: var(--ds-text-on-action);
@@ -223,8 +227,9 @@
   --ds-attention: var(--ds-color-yellow-500);
   --ds-text-on-attention: var(--ds-color-ink);
   --ds-attention-mark: var(--ds-color-yellow-500);
-  --ds-selected: var(--ds-color-dark-450);
+  --ds-selected: var(--ds-color-dark-600);
   --ds-on-selected: var(--ds-color-white);
+  --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);
   --ds-needs-you: var(--ds-color-yellow-500);
   --ds-on-needs-you: var(--ds-color-ink);
   --ds-focus-ring: var(--ds-color-dark-100);
@@ -260,6 +265,9 @@
   --ds-sidebar-row-height: var(--ds-size-row);
   --ds-sidebar-row-radius: var(--ds-radius-pill);
   --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
+  --ds-sidebar-row-selected: var(--ds-selected);
+  --ds-sidebar-row-selected-text: var(--ds-on-selected);
+  --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-segmented-thumb: var(--ds-action);
   --ds-segmented-thumb-ink: var(--ds-text-on-action);

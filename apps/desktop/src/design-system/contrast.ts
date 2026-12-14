@@ -20,9 +20,10 @@ import {
 export type Mode = "light" | "dark";
 /**
  * WCAG 2: 4.5:1 for text, 3:1 for large text and for the parts of a control that identify it.
- * Disabled controls are exempt (WCAG 1.4.3); their numbers are reported, not required.
+ * Disabled controls are exempt (WCAG 1.4.3); their numbers are reported, not required. A step
+ * is a fill that must read as clearly different from a neighbouring state's fill (1.25:1).
  */
-export type PairKind = "text" | "control" | "disabled";
+export type PairKind = "text" | "control" | "disabled" | "step";
 
 /** A semantic token, or a component token where a component has its own background. */
 export type MeasuredToken = SemanticToken | ComponentToken;
@@ -33,6 +34,8 @@ export interface ContrastPair {
   kind: PairKind;
   /** What the pair is, in the words a reader of the Foundations page needs. */
   use: string;
+  /** Measured in these modes only (both when absent). */
+  modes?: Mode[];
   /** A translucent foreground or background sits on this surface first. */
   over?: SemanticToken;
   /**
@@ -91,6 +94,12 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     ],
   ),
   { fg: "on-selected", bg: "selected", kind: "text", use: "Selected sidebar row" },
+  {
+    fg: "on-selected-muted",
+    bg: "selected",
+    kind: "text",
+    use: "Quieter text on the selected row (counts, times)",
+  },
   { fg: "on-needs-you", bg: "needs-you", kind: "text", use: "Needs-you count" },
   ...(["success", "warning", "danger", "info"] as const).flatMap((status): ContrastPair[] => [
     ...onEverySurface(`status-${status}`, `Status text: ${status}`),
@@ -104,7 +113,24 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   ]),
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),
-  { fg: "selected", bg: "canvas", kind: "control", use: "Selected pill against the sidebar" },
+  // In light the selected row is an ink pill (3:1 against the sidebar). In dark it is a quiet
+  // fill: measured instead as a clear step above the sidebar and above a hovered row (the
+  // strongest hover fill, fill-active).
+  {
+    fg: "selected",
+    bg: "canvas",
+    kind: "control",
+    modes: ["light"],
+    use: "Selected pill against the sidebar",
+  },
+  { fg: "selected", bg: "canvas", kind: "step", use: "Selected row against the sidebar" },
+  {
+    fg: "selected",
+    bg: "fill-active",
+    over: "canvas",
+    kind: "step",
+    use: "Selected row against a hovered row",
+  },
   {
     fg: "needs-you",
     bg: "selected",
@@ -182,13 +208,16 @@ export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
   const bg = opaqueToken(pair.bg, mode, under);
   const fg = opaqueToken(pair.fg, mode, bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
-  const needs = pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : 1;
+  const needs =
+    pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : pair.kind === "step" ? 1.25 : 1;
   return { ...pair, mode, ratio, needs, passes: ratio >= needs };
 }
 
 export function contrastReport(): ContrastResult[] {
   return (["light", "dark"] as const).flatMap((mode) =>
-    CONTRAST_PAIRS.map((pair) => measure(pair, mode)),
+    CONTRAST_PAIRS.filter((pair) => !pair.modes || pair.modes.includes(mode)).map((pair) =>
+      measure(pair, mode),
+    ),
   );
 }
 

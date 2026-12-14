@@ -234,11 +234,13 @@ export const semantic = {
   attention: both("{color.yellow.500}"),
   "text-on-attention": both("{color.ink}"),
   "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
-  // Selection: an ink pill with white text in light; in dark a lighter neutral grey pill with
-  // white text, so it reads against the sidebar (3:1) and the yellow count keeps a clear edge.
-  // Never yellow.
-  selected: { light: "{color.ink}", dark: "{color.dark.450}" },
+  // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink pill
+  // with white text in light; in dark a quiet grey fill one clear step above the hover fill, with
+  // text and icon at full white. A row's quieter text (counts, times, a parent name) is 70% of
+  // the same white. Never yellow.
+  selected: { light: "{color.ink}", dark: "{color.dark.600}" },
   "on-selected": { light: "{color.white}", dark: "{color.white}" },
+  "on-selected-muted": both(mix("on-selected", "70%")),
   "needs-you": both("{color.yellow.500}"),
   "on-needs-you": both("{color.ink}"),
   "focus-ring": { light: "{color.ink}", dark: "{color.dark.100}" },
@@ -293,6 +295,10 @@ export const component = {
   "sidebar-row-height": both("{size.row}"),
   "sidebar-row-radius": both("{radius.pill}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
+  // The selected row: the selection fill and its white text (see `selected`).
+  "sidebar-row-selected": both("var(--ds-selected)"),
+  "sidebar-row-selected-text": both("var(--ds-on-selected)"),
+  "sidebar-row-selected-muted": both("var(--ds-on-selected-muted)"),
   "segmented-track": both(mix("text-ink", "6%")),
   "segmented-thumb": both("var(--ds-action)"),
   "segmented-thumb-ink": both("var(--ds-text-on-action)"),

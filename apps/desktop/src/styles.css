@@ -350,6 +350,21 @@
   font-weight: var(--ds-page-title-weight);
 }
 
+/* The selected row of every sidebar (the app sidebar, the Settings sidebar): the selection fill
+   with white text and icons, and the row's quieter text (counts, times, a parent name) at 70% of
+   the same white. A row with it drops its hover fill, so hover never changes the selected row. */
+@utility ds-row-selected {
+  background-color: var(--ds-sidebar-row-selected);
+  color: var(--ds-sidebar-row-selected-text);
+  --ds-sidebar-row-text: var(--ds-sidebar-row-selected-text);
+  --ds-text-primary: var(--ds-sidebar-row-selected-text);
+  --ds-text-secondary: var(--ds-sidebar-row-selected-muted);
+  --ds-text-tertiary: var(--ds-sidebar-row-selected-muted);
+  --sidebar-foreground: var(--ds-sidebar-row-selected-text);
+  --sidebar-accent-foreground: var(--ds-sidebar-row-selected-text);
+  --muted-foreground: var(--ds-sidebar-row-selected-muted);
+}
+
 @utility ds-floating {
   background-color: var(--ds-glass-solid);
   box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
@@ -1328,13 +1343,7 @@ html[data-pane-resizing="row"] * {
   --badge-overlay: color-mix(in oklab, var(--sidebar-accent) 70%, transparent);
 }
 [data-workspace-row][data-selected] {
-  --badge-overlay: var(--sidebar-accent);
-}
-[data-workspace-row][data-selected]:where(
-    :has(:focus-visible:not([data-pointer-focus])),
-    :has([data-state="open"])
-  ) {
-  --badge-overlay: color-mix(in oklab, var(--sidebar-accent) 70%, transparent);
+  --badge-overlay: var(--ds-sidebar-row-selected);
 }
 /* A status badge on the selected tab: opaque enough to cut into the logo, in the tab's exact color. */
 .tab-badge-surface {

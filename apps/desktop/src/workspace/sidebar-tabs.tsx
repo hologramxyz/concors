@@ -224,9 +224,10 @@ export function SidebarTabRow({
       }}
       onDragEnd={onMoveDragEnd}
       className={cn(
-        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
-        selected &&
-          "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
+        "group/row flex items-center rounded-md",
+        selected
+          ? "ds-row-selected"
+          : "hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
         phone && "mobile-sidebar-tab",
       )}
     >
