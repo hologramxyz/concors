@@ -111,9 +111,9 @@ export function useTeamState({
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
   // Keep the private conversation cache separate even while a team is selected.
-  const personalId = user ? home.data?.personalSpaceId : null;
+  const personalId = user ? (home.data?.personalSpaceId ?? "") : "";
   const solo = personalId && user ? { id: personalId, name: "Personal", owner: user } : undefined;
-  const soloData = useApiResource("personal-space:" + personalId, () => api.teamView(personalId!), {
+  const soloData = useApiResource("personal-space:" + personalId, () => api.teamView(personalId), {
     enabled: !!personalId,
   });
   const [place, setPlace] = useState<Place>({ section: "personal" });
