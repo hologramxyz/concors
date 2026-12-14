@@ -132,6 +132,7 @@
   --ds-size-avatar: 36px;
   --ds-size-row-avatar: 52px;
   --ds-size-edge-fade: 12px;
+  --ds-size-edge-blur: 32px;
 }
 
 /* Layout tokens; the gutter narrows on a narrow window. */

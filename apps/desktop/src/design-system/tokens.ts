@@ -182,6 +182,9 @@ export const primitive = {
     avatar: "36px",
     "row-avatar": "52px",
     "edge-fade": "12px",
+    // The progressive blur over a scroll area's edge: four layers (1, 2, 4, 8px) stronger toward
+    // the edge, over this height.
+    "edge-blur": "32px",
   },
 } as const satisfies Tree;
 

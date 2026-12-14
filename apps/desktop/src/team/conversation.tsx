@@ -54,6 +54,7 @@ import {
   writeChannelNotif,
   type ChannelNotif,
 } from "./state";
+import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
 
 function day(at: string) {
   const date = new Date(at);
@@ -172,6 +173,7 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1032,12 +1034,15 @@ export function TeamConversation({
           </div>
         )}
         <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* The log's edges blur progressively as messages scroll under them. */}
+          <ScrollEdgeBlur scroller={log} />
           <div
+            ref={log}
             role="log"
             aria-label="Conversation"
             // One column for every conversation (a bot, a person or a channel): the reading width,
             // centred inside the page gutters.
-            className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
+            className="ds-edge-fade min-h-0 flex-1 overflow-y-auto px-ds-gutter"
             onScroll={(e) => {
               const log = e.currentTarget;
               nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
@@ -1060,8 +1065,9 @@ export function TeamConversation({
             <div
               className={cn(
                 "mx-auto w-full max-w-ds-reading",
-                // Under an Agent header, which already leaves 32 before the first message.
-                bot ? "pb-ds-group" : "py-ds-group",
+                // Under an Agent header, which already leaves 32 before the first message; the edge
+                // fade's 12px stays clear of it.
+                bot ? "pt-(--ds-edge-fade) pb-ds-group" : "py-ds-group",
               )}
             >
               {bot && !thread.data && !thread.error && !sending && (

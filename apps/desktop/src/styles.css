@@ -1218,7 +1218,8 @@ html[data-pane-resizing="row"] * {
  * sits in the timeline's own padding, so at rest nothing is faded. The one gradient the design
  * system allows (docs/design-system/README.md); ScrollArea uses the same token.
  */
-.chat-timeline-shell > .chat-scroll {
+.chat-timeline-shell > .chat-scroll,
+.ds-edge-fade {
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -1227,6 +1228,66 @@ html[data-pane-resizing="row"] * {
     transparent
   );
 }
+/*
+ * Progressive edge blur (components/ui/edge-blur.tsx): over a scroll area's top or bottom edge, four
+ * stacked backdrop blurs (1, 2, 4, 8px), each masked over less of the 32px band, so the blur grows
+ * toward the edge. It shows only while content sits under that edge, so at rest nothing is blurred.
+ * With reduced transparency or reduced motion only the plain fade stays.
+ */
+.ds-edge-blur {
+  pointer-events: none;
+  z-index: 10;
+  height: var(--ds-size-edge-blur);
+  opacity: 0;
+  transition: opacity var(--ds-motion-duration-hover) var(--ease-ds-standard);
+}
+.ds-edge-blur[data-shown] {
+  opacity: 1;
+}
+.ds-edge-blur > span {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(var(--edge-blur-layer));
+  -webkit-backdrop-filter: blur(var(--edge-blur-layer));
+  mask-image: linear-gradient(
+    var(--edge-blur-direction),
+    #000 0%,
+    #000 var(--edge-blur-solid),
+    transparent var(--edge-blur-reach)
+  );
+}
+.ds-edge-blur[data-edge-blur="top"] {
+  --edge-blur-direction: to bottom;
+}
+.ds-edge-blur[data-edge-blur="bottom"] {
+  --edge-blur-direction: to top;
+}
+.ds-edge-blur > span:nth-child(1) {
+  --edge-blur-layer: 1px;
+  --edge-blur-solid: 50%;
+  --edge-blur-reach: 100%;
+}
+.ds-edge-blur > span:nth-child(2) {
+  --edge-blur-layer: 2px;
+  --edge-blur-solid: 35%;
+  --edge-blur-reach: 75%;
+}
+.ds-edge-blur > span:nth-child(3) {
+  --edge-blur-layer: 4px;
+  --edge-blur-solid: 20%;
+  --edge-blur-reach: 50%;
+}
+.ds-edge-blur > span:nth-child(4) {
+  --edge-blur-layer: 8px;
+  --edge-blur-solid: 0%;
+  --edge-blur-reach: 25%;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
+  .ds-edge-blur {
+    display: none;
+  }
+}
+
 .message-rail {
   display: none;
   position: absolute;

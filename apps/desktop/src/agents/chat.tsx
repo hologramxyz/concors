@@ -63,6 +63,7 @@ import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
+import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
 
 export function ChatPane({
   project,
@@ -783,6 +784,8 @@ export function Chat({
             // Beside a composer that fills a very short pane, the messages keep a window to scroll.
             className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
+            {/* The timeline's edges blur progressively as messages scroll under them. */}
+            <ScrollEdgeBlur scroller={scroll} />
             <div
               ref={scroll}
               role="log"
