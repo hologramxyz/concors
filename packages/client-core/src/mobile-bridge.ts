@@ -24,6 +24,7 @@ const page = z.number().int().positive().max(10000);
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamHome"), args: empty }),
+  z.object({ method: z.literal("ensurePersonalSpace"), args: empty }),
   z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
