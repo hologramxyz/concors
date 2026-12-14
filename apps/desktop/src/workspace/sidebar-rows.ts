@@ -278,44 +278,16 @@ export function chatState(chat: AgentInfo) {
   });
 }
 
-/** The dot a row shows, if any. */
-export function rowDot(row: SidebarRow): AgentDot | undefined {
-  const state = rowState(row);
-  return state === "attention" || state === "done" ? state : undefined;
-}
-
 /**
- * A closed row that can go under "Closed": a closed chat, or a coding agent's CLI still running with
- * its pane closed. A closed shell running a command stays listed, as nothing tells whether it is
- * busy or done.
+ * History lives in Search and Resume a chat. Keep pins and agents with work or a notification
+ * in sight. A background shell only has a row while it runs a command.
  */
-function foldable(row: SidebarRow): boolean {
-  return row.kind === "closed" || (row.kind === "terminal" && isLiveTerminalAgent(row.terminal));
-}
-
-/** A closed row that should stay in sight: it asks for attention, or its agent is still at work. */
-export function surfacesRow(row: SidebarRow): boolean {
-  if (!foldable(row)) return false;
-  if (rowDot(row)) return true;
-  return row.kind === "terminal"
-    ? terminalAgentStatus(row.terminal).running
-    : rowState(row) === "working";
-}
-
-/**
- * Splits a workspace's rows into those listed and the closed ones kept apart under "Closed" (see
- * `foldable`), so finished work neither crowds nor passes for open tabs. Listed: open tabs, closed
- * shells still running a command, pins, which someone asked to keep in sight, and `surfaced`, the
- * closed rows that ask for attention or are still at work (see `surfacesRow`). While the pointer
- * holds the list still, one that gets a dot stays where it is, so nothing moves under the pointer,
- * and the closed group carries its dot.
- */
-export function foldRows(rows: readonly SidebarRow[], surfaced: ReadonlySet<string>) {
-  const listed: SidebarRow[] = [];
-  const folded: SidebarRow[] = [];
-  for (const row of rows)
-    (!foldable(row) || rowPinned(row) || surfaced.has(row.key) ? listed : folded).push(row);
-  return { listed, folded };
+export function showInSidebar(row: SidebarRow): boolean {
+  if (row.kind === "tab") return true;
+  if (row.kind === "closed") return rowPinned(row) || rowState(row) !== undefined;
+  if (!isLiveTerminalAgent(row.terminal)) return true;
+  const status = terminalAgentStatus(row.terminal);
+  return status.running || !!status.dot;
 }
 
 /**

@@ -6,7 +6,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { closeTab, tab, tabs } from "./support/tabs.ts";
-import { showClosedChats } from "./support/closed-chats.ts";
+import { pinChat } from "./support/closed-chats.ts";
 
 test("chats are pinned to the top of their workspace, and deleted after a confirmation", async ({
   page,
@@ -36,28 +36,24 @@ test("chats are pinned to the top of their workspace, and deleted after a confir
     await page.getByRole("menuitem", { name: "Rename pane" }).click();
     await pane.getByRole("textbox", { name: "Pane name", exact: true }).fill("Release notes");
     await page.keyboard.press("Enter");
-    await closeTab(page, 2).click();
-    await showClosedChats(page, "Pinned chats");
     const closed = rows.filter({ hasText: "Release notes" });
-    await expect(closed.locator("button[data-agent-closed]")).toBeVisible();
     await expect(rows.first()).not.toContainText("Release notes");
-
-    // Pinned, the closed chat leads its workspace with a pin; unpinned, it goes back. Rows keep
-    // their places while the pointer is over the list, so it moves away to let them settle.
-    const away = () => page.mouse.move(900, 500);
-    await closed.hover();
-    await closed.getByRole("button", { name: "Actions for Release notes" }).click();
-    await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
-    await expect(closed.getByRole("img", { name: "Pinned" })).toBeVisible();
-    await away();
+    // The row moves to the top once the pointer leaves the list.
+    await pinChat(page, closed);
+    await page.mouse.move(900, 500);
     await expect(rows.first()).toContainText("Release notes");
-    await expect(rows.first().getByRole("img", { name: "Pinned" })).toBeVisible();
     await closed.hover();
     await closed.getByRole("button", { name: "Actions for Release notes" }).click();
     await page.getByRole("menuitem", { name: "Unpin", exact: true }).click();
     await expect(closed.getByRole("img", { name: "Pinned" })).toHaveCount(0);
-    await away();
+    await page.mouse.move(900, 500);
     await expect(rows.first()).not.toContainText("Release notes");
+
+    // A pinned chat keeps its place after its tab closes.
+    await pinChat(page, closed);
+    await closeTab(page, 2).click();
+    await expect(rows.first().locator("button[data-agent-closed]")).toBeVisible();
+    await expect(rows.first().getByRole("img", { name: "Pinned" })).toBeVisible();
 
     // Deleting asks first; cancelling keeps the chat.
     await closed.hover();
@@ -247,8 +243,11 @@ test("deleting a chat the machine already deleted finishes quietly", async ({ pa
   });
   try {
     const rows = await startChats(page, "Deleting twice", directory, ["first", "second"]);
+    await pinChat(
+      page,
+      rows.filter({ has: page.locator('button[data-agent-id][aria-current="true"]') }),
+    );
     await closeTab(page, 2).click();
-    await showClosedChats(page, "Deleting twice");
     const closed = rows.filter({ has: page.locator("button[data-agent-closed]") });
     await expect(closed).toHaveCount(1);
     const dialog = await askToDelete(page, closed);
@@ -291,8 +290,11 @@ test("a delete that cannot reach the machine says so in one line, and works once
   });
   try {
     const rows = await startChats(page, "Deleting unreachable", directory, ["first", "second"]);
+    await pinChat(
+      page,
+      rows.filter({ has: page.locator('button[data-agent-id][aria-current="true"]') }),
+    );
     await closeTab(page, 2).click();
-    await showClosedChats(page, "Deleting unreachable");
     const closed = rows.filter({ has: page.locator("button[data-agent-closed]") });
     await expect(closed).toHaveCount(1);
     const dialog = await askToDelete(page, closed);
@@ -404,12 +406,18 @@ test("only the chat whose dialog was confirmed is deleted, whatever changed mean
   });
   try {
     const rows = await startChats(page, "Right chat", directory, ["alpha", "beta", "gamma"]);
-    // Alpha and beta closed, so they are listed by recency and move when either is used.
+    // Keep both closed chats visible, ordered by recency.
+    for (const index of [1, 2]) {
+      const id = await tabs(page).nth(index).getAttribute("data-tab-id");
+      await pinChat(
+        page,
+        rows.filter({ has: page.locator(`button[data-sidebar-tab-id="${id}"]`) }),
+      );
+    }
     await closeTab(page, 1).click();
     await expect(tabs(page)).toHaveCount(3);
     await closeTab(page, 1).click();
     await expect(tabs(page)).toHaveCount(2);
-    await showClosedChats(page, "Right chat");
     const closed = rows.filter({ has: page.locator("button[data-agent-closed]") });
     await expect(closed).toHaveCount(2);
     const ids = await page
