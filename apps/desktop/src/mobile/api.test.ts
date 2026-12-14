@@ -34,6 +34,18 @@ it("forwards only explicitly allowlisted and validated calls", async () => {
   expect(hostAction).toHaveBeenCalledTimes(1);
 });
 
+it("provisions the signed-in user's personal space without accepting a user or team ID", async () => {
+  await api.ensurePersonalSpace();
+  expect(hostAction).toHaveBeenCalledExactlyOnceWith({
+    kind: "api",
+    call: { method: "ensurePersonalSpace", args: [] },
+  });
+  expect(
+    MobileApiCallSchema.safeParse({ method: "ensurePersonalSpace", args: ["another-user"] })
+      .success,
+  ).toBe(false);
+});
+
 it("rejects newly added desktop methods locally without crashing shared settings", async () => {
   for (const method of ["listMachineSubscriptions", "createBillingSetup", "fetch", "constructor"]) {
     const call = Reflect.get(api, method) as () => Promise<unknown>;

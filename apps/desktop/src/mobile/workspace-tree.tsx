@@ -2,9 +2,8 @@ import { WorkspaceTree, type WorkspaceTreeProps } from "@/workspace/workspace-tr
 import { useChatMenu } from "./chat-menu-context";
 
 /**
- * Desktop's workspace tree in the phone's sidebar: every tab under its workspace, closed chats
- * muted below them. A workspace row only folds, since the phone opens tabs from their rows, and
- * its chat menus share the phone's one undo with the Tabs sheet.
+ * Desktop's workspace tree in the phone's sidebar. A workspace row only folds, since the phone
+ * opens tabs from their rows. Its chat menus share the phone's one undo with the Tabs sheet.
  */
 export function MobileWorkspaceTree(
   props: Omit<WorkspaceTreeProps, "workspaceTap" | "rowActions">,

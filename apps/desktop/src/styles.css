@@ -513,14 +513,25 @@
 .agent-shimmer {
   animation: agent-working-fade 2s ease-in-out infinite;
 }
-/* `BrailleSpinner`: its frames, one above the other, step up through the one-line window. */
-@keyframes braille-frames {
-  to {
-    transform: translateY(-100%);
-  }
+.braille-spinner {
+  grid-template-columns: repeat(2, 3px);
 }
-.braille-frames {
-  animation: braille-frames 0.9s steps(10) infinite;
+.braille-spinner > span {
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: braille-pulse linear infinite;
+}
+@keyframes braille-pulse {
+  0%,
+  8%,
+  100% {
+    opacity: 1;
+  }
+  55%,
+  80% {
+    opacity: 0.2;
+  }
 }
 .pane-resize-handle {
   position: relative;
@@ -892,7 +903,7 @@ html[data-pane-resizing="row"] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-shimmer,
-  .braille-frames {
+  .braille-spinner > span {
     animation: none;
   }
 }

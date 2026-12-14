@@ -1,4 +1,13 @@
-import { useContext, useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { TextSearch } from "lucide-react";
 import { Popover } from "radix-ui";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -12,6 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ControlTooltip } from "./control-tooltip";
+import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
 export function MessageNavigation({
@@ -48,13 +58,23 @@ export function MessageNavigation({
   const candidate = useRef<number | null>(null);
   const engaged = useRef(false);
   const attention = hovered ?? focused;
-  const clearHover = () => {
+  const clearHover = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     engaged.current = false;
     candidate.current = null;
     setHovered(null);
-  };
+  }, []);
+  const hover = useCallback((index: number) => {
+    candidate.current = index;
+    if (engaged.current) setHovered(index);
+    else if (!timer.current)
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        engaged.current = true;
+        setHovered(candidate.current);
+      }, 150);
+  }, []);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -78,12 +98,8 @@ export function MessageNavigation({
       const inset = Math.max(36, Number.parseFloat(getComputedStyle(el).scrollPaddingTop) || 0);
       const top = el.getBoundingClientRect().top + inset;
       const messages = el.querySelectorAll<HTMLElement>("[data-user-message]");
-      let current = messages[0]?.dataset.userMessage ?? null;
-      for (const message of messages) {
-        if (message.getBoundingClientRect().top > top) break;
-        current = message.dataset.userMessage ?? current;
-      }
-      setActive(current);
+      const index = Math.max(0, firstBelow(messages, top, "top") - 1);
+      setActive(messages[index]?.dataset.userMessage ?? null);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -99,23 +115,26 @@ export function MessageNavigation({
       cancelAnimationFrame(frame);
     };
   }, [viewport, entries, hasEarlier, hasNewer]);
-  const jump = async (entry: MessageEntry) => {
-    if (jumping) return;
-    setJumping(true);
-    setJumpError(null);
-    try {
-      await onJump(entry);
-      setOpen(false);
-      clearHover();
-    } catch (cause) {
-      setJumpError(cause instanceof Error ? cause.message : "Could not find this message.");
-    } finally {
-      setJumping(false);
-    }
-  };
+  const jump = useCallback(
+    async (entry: MessageEntry) => {
+      if (jumping) return;
+      setJumping(true);
+      setJumpError(null);
+      try {
+        await onJump(entry);
+        setOpen(false);
+        clearHover();
+      } catch (cause) {
+        setJumpError(cause instanceof Error ? cause.message : "Could not find this message.");
+      } finally {
+        setJumping(false);
+      }
+    },
+    [jumping, onJump, clearHover],
+  );
   if (!entries.length && !loading && !error && !hasEarlier) return null;
   const problem = jumpError ?? error;
-  const list = (
+  const list = open && (
     <>
       {hasEarlier && (
         <p className="px-2 py-2 text-xs text-muted-foreground">
@@ -168,75 +187,23 @@ export function MessageNavigation({
         className="message-rail"
         onPointerLeave={clearHover}
       >
-        {entries.map((entry, index) => {
-          const distance = attention === null ? Infinity : Math.abs(index - attention);
-          const weight = distance < 3 ? (1 - distance / 3) ** 2 : 0;
-          return (
-            <div
-              key={entry.id}
-              className="message-rail-slot"
-              onPointerEnter={(event) => {
-                if (event.pointerType === "touch") return;
-                candidate.current = index;
-                if (engaged.current) setHovered(index);
-                else if (!timer.current)
-                  timer.current = setTimeout(() => {
-                    timer.current = null;
-                    engaged.current = true;
-                    setHovered(candidate.current);
-                  }, 150);
-              }}
-            >
-              <button
-                type="button"
-                className="message-rail-target"
-                aria-label={`Message ${index + 1} of ${entries.length}: ${entry.preview}`}
-                aria-current={entry.id === active ? "location" : undefined}
-                tabIndex={entry.id === (active ?? entries[0]?.id) ? 0 : -1}
-                aria-disabled={jumping}
-                onClick={() => void jump(entry)}
-                onFocus={() => setFocused(index)}
-                onBlur={() => setFocused(null)}
-                onKeyDown={(event) => {
-                  const next =
-                    event.key === "ArrowDown"
-                      ? Math.min(entries.length - 1, index + 1)
-                      : event.key === "ArrowUp"
-                        ? Math.max(0, index - 1)
-                        : event.key === "Home"
-                          ? 0
-                          : event.key === "End"
-                            ? entries.length - 1
-                            : null;
-                  if (event.key === "Escape") {
-                    clearHover();
-                    setFocused(null);
-                  }
-                  if (next === null) return;
-                  event.preventDefault();
-                  rail.current
-                    ?.querySelectorAll<HTMLButtonElement>(".message-rail-target")
-                    [next]?.focus();
-                }}
-              >
-                <span
-                  className="message-rail-tick"
-                  data-active={entry.id === active}
-                  data-attention={index === attention}
-                  style={{
-                    width: (entry.id === active ? 10 : 6) + weight * 14,
-                    height: 2 + weight * 2,
-                  }}
-                />
-              </button>
-              {index === attention && (
-                <div className="message-rail-preview" aria-hidden="true">
-                  <span className="line-clamp-2">{entry.preview}</span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {entries.map((entry, index) => (
+          <RailMark
+            key={entry.id}
+            entry={entry}
+            index={index}
+            count={entries.length}
+            active={entry.id === active}
+            tabStop={entry.id === (active ?? entries[0]?.id)}
+            jumping={jumping}
+            distance={attention === null ? 3 : Math.min(3, Math.abs(index - attention))}
+            onJump={jump}
+            onHover={hover}
+            onFocus={setFocused}
+            clearHover={clearHover}
+            rail={rail}
+          />
+        ))}
       </nav>
       {compact ? (
         // On a phone it is the drawer every other sheet is: a popover there is small to reach and
@@ -309,3 +276,85 @@ export function MessageNavigation({
     </>
   );
 }
+
+// Scrolling across a prompt changes only two marks, even for a long transcript.
+const RailMark = memo(function RailMark({
+  entry,
+  index,
+  count,
+  active,
+  tabStop,
+  jumping,
+  distance,
+  onJump,
+  onHover,
+  onFocus,
+  clearHover,
+  rail,
+}: {
+  entry: MessageEntry;
+  index: number;
+  count: number;
+  active: boolean;
+  tabStop: boolean;
+  jumping: boolean;
+  distance: number;
+  onJump: (entry: MessageEntry) => Promise<void>;
+  onHover: (index: number) => void;
+  onFocus: (index: number | null) => void;
+  clearHover: () => void;
+  rail: RefObject<HTMLElement | null>;
+}) {
+  const weight = (1 - distance / 3) ** 2;
+  return (
+    <div
+      className="message-rail-slot"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") onHover(index);
+      }}
+    >
+      <button
+        type="button"
+        className="message-rail-target"
+        aria-label={`Message ${index + 1} of ${count}: ${entry.preview}`}
+        aria-current={active ? "location" : undefined}
+        tabIndex={tabStop ? 0 : -1}
+        aria-disabled={jumping}
+        onClick={() => void onJump(entry)}
+        onFocus={() => onFocus(index)}
+        onBlur={() => onFocus(null)}
+        onKeyDown={(event) => {
+          const next =
+            event.key === "ArrowDown"
+              ? Math.min(count - 1, index + 1)
+              : event.key === "ArrowUp"
+                ? Math.max(0, index - 1)
+                : event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? count - 1
+                    : null;
+          if (event.key === "Escape") {
+            clearHover();
+            onFocus(null);
+          }
+          if (next === null) return;
+          event.preventDefault();
+          rail.current?.querySelectorAll<HTMLButtonElement>(".message-rail-target")[next]?.focus();
+        }}
+      >
+        <span
+          className="message-rail-tick"
+          data-active={active}
+          data-attention={distance === 0}
+          style={{ width: (active ? 10 : 6) + weight * 14, height: 2 + weight * 2 }}
+        />
+      </button>
+      {distance === 0 && (
+        <div className="message-rail-preview" aria-hidden="true">
+          <span className="line-clamp-2">{entry.preview}</span>
+        </div>
+      )}
+    </div>
+  );
+});

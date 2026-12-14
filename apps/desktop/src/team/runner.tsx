@@ -16,16 +16,19 @@ export function TeamActionRunner({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { data, user, team, soloData } = useTeam();
+  const { data, user, team, solo, soloData } = useTeam();
   const connection = useContext(TerminalConnectionContext);
-  const id = team?.id;
+  const teamId = team?.id;
+  const personalId = solo?.id;
   useEffect(() => {
     if (user) return resumeActions(user);
   }, [user]);
   useEffect(() => {
-    if (user && id && connection)
-      return connection.useTeamBoard(user, id, (input) => api.teamKanban(id, input));
-  }, [user, id, connection]);
+    if (user && connection && (teamId || personalId))
+      return connection.useTaskBoards(user, { teamId, personalId }, (id, input) =>
+        api.teamKanban(id, input),
+      );
+  }, [user, teamId, personalId, connection]);
   usePendingActions(data, machine, workspace);
   usePendingActions(soloData, machine, workspace);
   return null;

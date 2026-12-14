@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedProject } from "./support/projects.ts";
 import { closeTab, tabs } from "./support/tabs.ts";
-import { showClosedChats } from "./support/closed-chats.ts";
+import { backgroundTerminals } from "./support/closed-chats.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
 test("a closed terminal running a command stays in the sidebar, reopens with its screen and stops", async ({
@@ -115,17 +115,13 @@ test("a closed coding agent tab keeps running under its name and comes back wher
     const notice = page.getByRole("status").filter({ hasText: "is still running" });
     // Named, never by the command line it was started with.
     await expect(notice).toHaveText(/^Codex is still running/);
-    // Idle, it waits in the workspace's folded "Closed" group.
-    await showClosedChats(page, "Agent background");
-    const row = page
-      .getByRole("list", { name: "Agent background tabs", exact: true })
-      .locator("[data-background-terminal]");
-    await expect(row.locator(".truncate")).toHaveText("Codex");
-    // Dismissing the notice leaves the agent running, still in the sidebar.
+    // The workspace menu still reaches the idle agent once the notice is gone.
     await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(notice).toHaveCount(0);
-    await row.click();
-    await expect(row).toHaveCount(0);
+    const dialog = await backgroundTerminals(page, "Agent background");
+    await expect(dialog.locator("[data-background-terminal]")).toContainText("Codex");
+    await dialog.getByRole("button", { name: "Reopen" }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(page.getByLabel("Terminal output").filter({ visible: true })).toContainText(
       "CODEX_TERMINAL_READY",
     );
@@ -134,7 +130,7 @@ test("a closed coding agent tab keeps running under its name and comes back wher
   }
 });
 
-test("a closed Claude Code CLI waits in the folded Closed group while idle, stays listed while it asks, and reopens from the group", async ({
+test("only the Claude Code CLI waiting for input stays in the sidebar when its tab closes", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -144,8 +140,6 @@ test("a closed Claude Code CLI waits in the folded Closed group while idle, stay
     await page.goto("/");
     await seedProject(page, "Closed CLIs", directory);
     const list = page.getByRole("list", { name: "Closed CLIs tabs", exact: true });
-    const group = list.getByRole("button", { name: /^Closed$/ });
-    const groupList = list.getByRole("list", { name: "Closed CLIs closed", exact: true });
     const openClaude = async (count: number) => {
       await page.getByRole("button", { name: "New tab options", exact: true }).click();
       await page.getByRole("menuitem", { name: "Claude Code", exact: true }).click();
@@ -165,25 +159,10 @@ test("a closed Claude Code CLI waits in the folded Closed group while idle, stay
     await page.keyboard.press("Enter");
     await expect(list.locator('[data-row-state="attention"]')).toHaveCount(1);
 
-    // Idle, the closed CLI goes into the folded group, which has no dot to carry for it.
     await closeTab(page, 1).click();
     await expect(tabs(page)).toHaveCount(2);
-    await page.mouse.move(700, 400);
-    await expect(group).toHaveAttribute("aria-expanded", "false");
-    await expect(group.locator("[data-show-more-dot] span")).toHaveCount(0);
+    await expect(list.locator("> li")).toHaveCount(2);
     await expect(list.locator("[data-background-terminal]")).toHaveCount(0);
-    await group.click();
-    const idle = groupList.locator("[data-background-terminal]");
-    await expect(idle).toHaveCount(1);
-    await expect(idle.locator(".truncate")).toHaveText("Claude Code");
-    // Still running with its pane closed: the grey dot, and a tooltip that says so.
-    await expect(
-      idle.locator('[data-row-state="running"] > span.bg-muted-foreground'),
-    ).toBeVisible();
-    await idle.locator(".truncate span").first().hover();
-    await expect(page.getByRole("tooltip")).toContainText("Closed and still running");
-    await group.click();
-    await expect(idle).toHaveCount(0);
 
     // Waiting for an answer, it stays among the open rows with its red dot.
     await closeTab(page, 1).click();
@@ -192,20 +171,17 @@ test("a closed Claude Code CLI waits in the folded Closed group while idle, stay
     const waiting = list.locator("[data-background-terminal]");
     await expect(waiting).toHaveCount(1);
     await expect(waiting.locator('[data-row-state="attention"]')).toBeVisible();
-    await expect(group).toHaveAttribute("aria-expanded", "false");
 
-    // Reopen from the group's row menu brings it back into a tab.
-    await group.click();
-    const row = groupList.locator("li[data-sidebar-row]", {
+    const row = list.locator("li[data-sidebar-row]", {
       has: page.locator("[data-background-terminal]"),
     });
     await row.hover();
     await row.getByRole("button", { name: "Actions for Claude Code" }).click();
     await page.getByRole("menuitem", { name: "Reopen", exact: true }).click();
     await expect(tabs(page)).toHaveCount(2);
-    await expect(groupList.locator("[data-background-terminal]")).toHaveCount(0);
+    await expect(waiting).toHaveCount(0);
     await expect(page.getByLabel("Terminal output").filter({ visible: true })).toContainText(
-      "auto mode on",
+      "Do you want to proceed?",
     );
   } finally {
     await rm(directory, { recursive: true, force: true });

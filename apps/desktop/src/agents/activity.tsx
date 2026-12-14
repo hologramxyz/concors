@@ -106,27 +106,26 @@ export function AgentStatusIcon({
   );
 }
 
-// A quiet braille indicator accompanies the animated activity label.
-const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-/**
- * All ten frames stacked in a one-character window, slid up a frame at a time by a CSS animation.
- * No timer and no re-render: WebKit (the Mac and iPhone webviews) moves the column without laying
- * out or repainting the chat around it, which changing the character ten times a second did, a
- * cost that grew with the length of the chat on screen.
- */
+// Clockwise order in a two-column cell. Drawing the dots keeps their size and alignment
+// independent of the system's Braille fallback font. Only opacity changes while the agent works.
+const brailleOrder = [0, 1, 5, 2, 4, 3];
+const brailleStepMs = 150;
+
 export function BrailleSpinner() {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-5 w-4 shrink-0 overflow-hidden font-mono text-[16px] leading-5 text-muted-foreground [contain:strict]"
+      className="braille-spinner inline-grid h-[1lh] w-4 shrink-0 place-content-center gap-[2px] text-muted-foreground [contain:strict]"
     >
-      <span className="braille-frames block">
-        {frames.map((frame) => (
-          <span key={frame} className="block h-5">
-            {frame}
-          </span>
-        ))}
-      </span>
+      {brailleOrder.map((step) => (
+        <span
+          key={step}
+          style={{
+            animationDuration: `${brailleOrder.length * brailleStepMs}ms`,
+            animationDelay: `${(step - brailleOrder.length) * brailleStepMs}ms`,
+          }}
+        />
+      ))}
     </span>
   );
 }

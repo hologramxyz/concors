@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  teamAutomationCommandSchema,
   teamCommandSchema,
   MachineSchema,
   MachineIconSchema,
@@ -24,11 +25,17 @@ const page = z.number().int().positive().max(10000);
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
   z.object({ method: z.literal("teamHome"), args: empty }),
+  z.object({ method: z.literal("ensurePersonalSpace"), args: empty }),
   z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
   z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
   z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
   z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("changeTeamAutomation"),
+    args: z.tuple([z.uuid(), z.uuid(), teamAutomationCommandSchema]),
+  }),
   z.object({
     method: z.literal("teamRoom"),
     args: z.tuple([z.uuid(), z.uuid(), z.uuid().nullish()]),
@@ -166,6 +173,7 @@ export const MobileStateSchema = z.object({
   preferences: MobilePreferencesSchema,
   pushEnabled: z.boolean(),
   aiSharing: z.enum(["ask", "allowed", "blocked"]).optional(),
+  teamSharing: z.boolean().optional(),
   target: MobileTargetSchema,
   /** The tab last opened on this phone on the current machine, reopened at launch. */
   lastTarget: MobileTargetSchema.nullable().optional(),
@@ -190,6 +198,7 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("retry") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("ai-sharing"), action: z.enum(["withdraw", "review"]) }),
+  z.object({ kind: z.literal("team-sharing"), action: z.enum(["withdraw", "review"]) }),
   z.object({ kind: z.literal("report-content") }),
   z.object({ kind: z.literal("sign-out") }),
   z.object({ kind: z.literal("open-profile") }),

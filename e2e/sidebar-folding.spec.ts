@@ -144,7 +144,7 @@ test("seven open tabs never fold, and the seventh's dot moves from folder to row
   }
 });
 
-test("closed chats fold apart, one that needs attention surfaces, and the group carries its dot while held", async ({
+test("idle chats leave the sidebar and a new question brings just its chat back", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -158,8 +158,7 @@ test("closed chats fold apart, one that needs attention surfaces, and the group 
       .getByRole("navigation", { name: "Primary" })
       .getByRole("list", { name: "Closed tabs tabs" });
     const opened = await openChats(page, control, directory, 6);
-    // Each gets a turn, in order, so the closed list has a known order and can be closed. They are
-    // in front when they finish, so they close with nothing unread.
+    // Finish each turn in view so the chats close with nothing unread.
     for (const [index, id] of opened.entries()) {
       await tab(page, index + 1).click();
       await send(control, id, "hello");
@@ -171,44 +170,18 @@ test("closed chats fold apart, one that needs attention surfaces, and the group 
     await page.mouse.move(700, 400);
 
     const closed = list.locator("button[data-agent-closed]");
-    const group = list.getByRole("button", { name: /^Closed$/ });
-    // Closed chats are kept apart, folded: the open tabs are all the list shows.
+    await expect(list.locator("> li")).toHaveCount(2);
     await expect(closed).toHaveCount(0);
-    await expect(group).toHaveAttribute("aria-expanded", "false");
-    // Just its name: how many chats were closed is not worth a number.
-    await expect(group).toHaveText("Closed");
-    await expect(list.locator("> li").first().locator("button[data-sidebar-tab-id]")).toHaveCount(
-      1,
-    );
-    await expect(group.locator("[data-show-more-dot] span")).toHaveCount(0);
+    await expect(list.getByRole("button", { name: "Closed", exact: true })).toHaveCount(0);
 
-    // A question to the oldest. Hovering holds the list still: the row stays folded and the group
-    // speaks for it, then it surfaces among the open rows when the pointer leaves.
+    // Even while hovering, an incoming question is visible below the existing rows.
     const oldest = opened[0];
     assert(oldest);
-    await group.hover();
+    await list.hover();
     await send(control, oldest, "question");
-    await expect(
-      group.locator('[data-show-more-dot="attention"] span.bg-destructive'),
-    ).toBeVisible();
-    await expect(closed).toHaveCount(0);
-    await page.mouse.move(700, 400);
     const surfaced = list.locator(`button[data-agent-id="${oldest}"]`);
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await expect(closed).toHaveCount(1);
-    await expect(group.locator("[data-show-more-dot] span")).toHaveCount(0);
-
-    // The group opens to the rest, set apart under it, and folds again; it clears nothing.
-    await group.click();
-    await expect(group).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      list.getByRole("list", { name: "Closed tabs closed" }).locator("button[data-agent-closed]"),
-    ).toHaveCount(4);
-    await expect(closed).toHaveCount(5);
-    await page.screenshot({ path: test.info().outputPath("closed-chats-open.png") });
-    await group.click();
-    await expect(closed).toHaveCount(1);
-    await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
 
     // Opening it and closing it again leaves the question unanswered, so the dot stays.
     await surfaced.click();

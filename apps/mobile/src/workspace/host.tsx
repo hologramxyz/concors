@@ -47,6 +47,7 @@ import { AISharingDrawer } from "./ai-sharing-drawer";
 import { useAISharingPrompt } from "./use-ai-sharing-prompt";
 import type { WorkspaceRendererHandle } from "./renderer-types";
 import { dispatchMobileApi } from "./api";
+import { createTeamSharingPermission, teamSharingDisclosure } from "./team-sharing";
 import { assertWorkspaceActionAllowed } from "./access";
 import { deviceStorage } from "../platform/storage";
 import {
@@ -97,6 +98,20 @@ async function openExternalLink(value: string, hideFragment = false) {
   if (approved) await Linking.openURL(url.href);
 }
 
+function askTeamSharing() {
+  return new Promise<boolean>((resolve) =>
+    Alert.alert(
+      "Share with team bots?",
+      teamSharingDisclosure,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Allow sharing", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
 function SignedInWorkspace() {
   const insets = useSafeAreaInsets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -134,6 +149,12 @@ function SignedInWorkspace() {
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
   const alive = useRef(true);
+  const [teamSharing, setTeamSharing] = useState(false);
+  const [teamPermission] = useState(() =>
+    createTeamSharingPermission(askTeamSharing, setTeamSharing),
+  );
+  useEffect(() => teamPermission.invalidate, [teamPermission]);
+  const nativeTeams = Platform.OS !== "web" && !config.demo && !auth.direct;
   const pending = useRef(new Set<string>());
   const fileGuard = useRef(false);
   useEffect(() => {
@@ -278,6 +299,7 @@ function SignedInWorkspace() {
           preferences,
           pushEnabled: push,
           aiSharing,
+          ...(nativeTeams && auth.me?.user.teamPilot ? { teamSharing } : {}),
           target: target.success ? target.data : {},
           ...(machineId && lastTargets
             ? {
@@ -337,6 +359,7 @@ function SignedInWorkspace() {
         }
         const machineKey = ["machines", auth.me?.user.id, auth.me?.session.activeOrganizationId];
         if (editsMachine) await query.cancelQueries({ queryKey: machineKey, exact: true });
+        if (nativeTeams) await teamPermission.authorize(call, api);
         const result = await dispatchMobileApi(api, call);
         if (editsMachine && alive.current) {
           const updated = MachineSchema.parse(result);
@@ -391,6 +414,11 @@ function SignedInWorkspace() {
         if (capabilities.data?.accountDeletionFlow !== "reauth-plan-v1")
           throw new Error("Account deletion is not available on this server");
         router.push("/account/delete");
+        return;
+      case "team-sharing":
+        if (!nativeTeams || !auth.me?.user.teamPilot) return;
+        if (action.action === "withdraw") teamPermission.withdraw();
+        else await teamPermission.review();
         return;
       case "ai-sharing":
         if (!requiresAISharing) return;

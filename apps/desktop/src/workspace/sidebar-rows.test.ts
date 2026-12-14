@@ -3,13 +3,11 @@ import type { AgentInfo, TerminalInfo, WorkspaceSnapshot } from "@concors/protoc
 import { shortAge } from "@/lib/format-date";
 import {
   chatState,
-  foldRows,
-  rowDot,
   rowState,
   rowStatusLabel,
   sidebarRows,
   stableOrder,
-  surfacesRow,
+  showInSidebar,
 } from "./sidebar-rows";
 
 const workspace: Pick<WorkspaceSnapshot, "projects"> = {
@@ -263,7 +261,7 @@ it("marks a split tab's row with the most urgent dot among its panes", () => {
   expect(row).toMatchObject({ kind: "tab", chat: { id: "main" }, chats: 2 });
 });
 
-it("keeps open tabs, pins and closed chats that need attention listed, and folds the other closed ones", () => {
+it("lists open tabs, pins and active or unread chats without idle history", () => {
   const tabs = Array.from({ length: 7 }, (_, n) => ({
     id: `tab-${n}`,
     name: `Tab ${n}`,
@@ -291,32 +289,12 @@ it("keeps open tabs, pins and closed chats that need attention listed, and folds
     ],
     [],
   ).rows.get("p")!;
-  const keys = (list: readonly { key: string }[]) => list.map((row) => row.key);
-
-  // Everything open is listed in tab order, then the closed rows, newest first.
-  const surfacedNow = new Set(rows.filter(surfacesRow).map((r) => r.key));
-  expect([...surfacedNow].sort()).toEqual(["closed:c4", "closed:c6"]);
-  const { listed, folded } = foldRows(rows, surfacedNow);
-  expect(keys(listed)).toEqual([
+  expect(rows.filter(showInSidebar).map((row) => row.key)).toEqual([
     "closed:c5",
     ...tabs.map((tab) => `tab:${tab.id}`),
     "closed:c4",
     "closed:c6",
   ]);
-  expect(keys(folded)).toEqual(["closed:c0", "closed:c1", "closed:c2", "closed:c3"]);
-  expect(folded.map(rowDot)).toEqual([undefined, undefined, undefined, undefined]);
-
-  // While the list is held still, a row that just got its dot stays folded and speaks through it.
-  const held = foldRows(rows, new Set());
-  expect(keys(held.folded)).toEqual([
-    "closed:c0",
-    "closed:c1",
-    "closed:c2",
-    "closed:c3",
-    "closed:c4",
-    "closed:c6",
-  ]);
-  expect(held.folded.map(rowDot)[4]).toBe("done");
 });
 
 it("labels a row's tooltip only while something is happening", () => {
@@ -385,7 +363,7 @@ it("keeps a closed terminal's tab name and its agent's state", () => {
   expect(rowStatusLabel(background({ agentActivity: "idle" }))).toBe("Closed and still running");
 });
 
-it("folds a closed CLI with the closed chats while it is idle, and keeps it listed while it works or asks", () => {
+it("hides idle CLIs but keeps working and waiting agents and running commands visible", () => {
   const rows = sidebarRows(
     workspace,
     [],
@@ -397,26 +375,10 @@ it("folds a closed CLI with the closed chats while it is idle, and keeps it list
     ],
   ).rows.get("p")!;
   const closed = rows.filter((row) => row.kind === "terminal");
-  expect(closed.filter(surfacesRow).map((row) => row.key)).toEqual([
-    "terminal:working",
-    "terminal:asking",
-  ]);
-  const { listed, folded } = foldRows(
-    closed,
-    new Set(closed.filter(surfacesRow).map((r) => r.key)),
-  );
-  // A shell running a command has no idle to tell, so it stays listed.
-  expect(listed.map((row) => row.key)).toEqual([
+  expect(closed.filter(showInSidebar).map((row) => row.key)).toEqual([
     "terminal:working",
     "terminal:asking",
     "terminal:dev",
-  ]);
-  expect(folded.map((row) => row.key)).toEqual(["terminal:idle"]);
-  // Held still while the pointer is over the list, the folded group carries the waiting one's dot.
-  expect(foldRows(closed, new Set()).folded.map(rowDot)).toEqual([
-    undefined,
-    undefined,
-    "attention",
   ]);
 });
 
