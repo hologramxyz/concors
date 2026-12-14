@@ -14,6 +14,7 @@ import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
+import { TaskScope } from "@/team/task-scope";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
@@ -65,7 +66,7 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 }
 
 export function PersonalTasks(props: PersonalWorkspace) {
-  const { team, go, home, user, openSettings } = useTeam();
+  const { team, goSolo, soloData, home, user, openSettings } = useTeam();
   const [selected, setSelected] = useState<string | null>(null);
   const compact = useContext(CompactLayoutContext);
   const [list, setList] = useState(compact);
@@ -76,23 +77,19 @@ export function PersonalTasks(props: PersonalWorkspace) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<SquareKanban className="size-4 text-muted-foreground" />}
-        title="Tasks"
-        detail="Personal"
-      >
-        {user && !team && home.data && (
+      <TeamHeader icon={<SquareKanban className="size-4 text-muted-foreground" />} title="Tasks">
+        {user && !team && home.data && !props.workspace && (
           <Button size="sm" variant="ghost" onClick={openSettings}>
             <Users />
             {home.data.invitations.length ? "See invitation" : "Create a team"}
           </Button>
         )}
-        {team && (
-          <Button size="sm" variant="ghost" onClick={() => go("tasks")}>
-            <Users />
-            Team board
+        {!!soloData.data?.tasks.length && (
+          <Button size="sm" variant="ghost" onClick={() => goSolo("tasks")}>
+            Bot tasks
           </Button>
         )}
+        <TaskScope />
         <div
           role="group"
           aria-label="Personal task view"
@@ -191,7 +188,7 @@ export function PersonalTasks(props: PersonalWorkspace) {
                           </span>
                         )}
                         {action && (
-                          <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                          <span className="self-start rounded-md bg-muted px-2 py-1 text-xs font-medium">
                             {action}
                           </span>
                         )}

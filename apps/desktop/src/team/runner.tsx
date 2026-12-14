@@ -16,7 +16,7 @@ export function TeamActionRunner({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { data, user, team } = useTeam();
+  const { data, user, team, soloData } = useTeam();
   const connection = useContext(TerminalConnectionContext);
   const id = team?.id;
   useEffect(() => {
@@ -26,11 +26,21 @@ export function TeamActionRunner({
     if (user && id && connection)
       return connection.useTeamBoard(user, id, (input) => api.teamKanban(id, input));
   }, [user, id, connection]);
+  usePendingActions(data, machine, workspace);
+  usePendingActions(soloData, machine, workspace);
+  return null;
+}
+
+function usePendingActions(
+  data: ReturnType<typeof useTeam>["data"],
+  machine: string,
+  workspace: WorkspaceSnapshot | null,
+) {
+  const connection = useContext(TerminalConnectionContext);
   const actions = data.data?.actions;
   useEffect(() => {
     for (const action of actions ?? [])
       if (!needsConfirmation(action) && runsHere(action, machine, workspace, connection))
         runOnce(action, machine, connection, () => data.refresh());
   }, [actions, machine, workspace, connection, data]);
-  return null;
 }

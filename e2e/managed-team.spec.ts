@@ -115,6 +115,28 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     const [owner, caller] = fixture.users;
     await connect(page, fixture, owner);
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+    // Start alone and keep the same private bot and room after joining a team.
+    await button(page, "Artifacts").click();
+    await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+    await expect(page.getByText("From the team")).toHaveCount(0);
+    await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
+    await button(page, "New bot").click();
+    await expect(page.getByRole("heading", { name: "New personal bot" })).toBeVisible();
+    await page.getByLabel("Bot name").fill("editor");
+    await page.getByLabel("Responsibilities", { exact: true }).fill("Draft release notes");
+    await button(page, "Create bot").click();
+    await expect(page.getByRole("heading", { name: "editor", exact: true })).toBeVisible();
+    await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Channel with my bots" }).click();
+    await expect(page.getByText("Visibility", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Channel name").fill("drafts");
+    await page.getByLabel("@editor", { exact: true }).check();
+    await button(page, "Create channel").click();
+    await expect(button(page, "drafts")).toHaveAttribute("aria-current", "page");
+    await button(page, "Tasks").click();
+    await expect(button(page, "Team board")).toHaveCount(0);
+    await button(page, "Artifacts").click();
+    await expect(page.getByText("From the team")).toHaveCount(0);
     // The team lives in Settings; the account menu leads there.
     await page.getByRole("button", { name: "Account: " + owner.name }).click();
     await page.getByRole("menuitem", { name: "Create a team" }).click();
@@ -157,7 +179,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await settings.getByRole("button", { name: "Join Hologram", exact: true }).click();
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
+    await button(page, "Back to app").click();
+    await expect(button(other, "editor")).toHaveCount(0);
+    await expect(button(other, "drafts")).toHaveCount(0);
+    await expect(button(page, "editor")).toBeVisible();
+    await expect(button(page, "drafts")).toBeVisible();
     await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
     await page.getByRole("textbox", { name: "Role", exact: true }).fill("QA lead");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Coordinate QA");
@@ -213,11 +241,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("maya");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Help with design");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
@@ -413,10 +443,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       "Verify first login",
       { timeout: 15000 },
     );
-    await button(page, "My tasks").click();
+    await button(page, "Assigned to me").click();
     await expect(handoff).toBeVisible();
     await expect(page.getByText("Release checklist", { exact: true })).toHaveCount(0);
-    await button(page, "My tasks").click();
+    await button(page, "Assigned to me").click();
     await other.getByLabel("Search tasks").fill("QA");
     await expect(other.getByText("Verify first login", { exact: true })).toBeVisible();
     await other.getByLabel("Search tasks").fill("");
@@ -429,9 +459,11 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitem", { name: "Status", exact: true }).click();
     await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
+    await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Exercise human messaging and drafts in a private channel without adding a bot.
     await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
     await page.getByLabel("Channel name").fill("testing");
     await button(page, "Private").click();
     await page.getByLabel(caller.name, { exact: true }).check();

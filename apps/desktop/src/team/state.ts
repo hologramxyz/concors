@@ -16,6 +16,7 @@ import type { TeamView } from "@concors/api-client";
 export type TeamSection =
   "personal" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel" | "bot";
 interface Place {
+  solo?: boolean;
   section: TeamSection;
   room?: string;
   /** The task open beside the board, or the note open among the artifacts. */
@@ -109,6 +110,12 @@ export function useTeamState({
     : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
+  // Keep the private conversation cache separate even while a team is selected.
+  const personalId = user ? (home.data?.personalSpaceId ?? "") : "";
+  const solo = personalId && user ? { id: personalId, name: "Personal", owner: user } : undefined;
+  const soloData = useApiResource("personal-space:" + personalId, () => api.teamView(personalId), {
+    enabled: !!personalId,
+  });
   const [place, setPlace] = useState<Place>({ section: "personal" });
   // What this person has read, kept per person; another sign-in brings its own.
   const [read, setRead] = useState(() => ({ user, seen: readSeen(user) }));
@@ -149,6 +156,12 @@ export function useTeamState({
     setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
+  const goSolo = (section: TeamSection, room?: string, item?: string) => {
+    if (section === "personal" || section === "personal-channel" || section === "artifacts")
+      return go(section, room, item);
+    setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
+    open();
+  };
   const switchTeam = (id: string) => {
     setSelected(id);
     setPlace({ section: "tasks" });
@@ -159,13 +172,17 @@ export function useTeamState({
       if (document.visibilityState === "visible") {
         void home.resource.load(15000);
         if (id) void data.resource.load(4000);
+        if (personalId) void soloData.resource.load(4000);
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [id, user, data.resource, home.resource]);
+  }, [id, user, personalId, data.resource, home.resource, soloData.resource]);
   return {
     user,
     personal,
+    solo,
+    soloData,
+    goSolo,
     home,
     data,
     team,
@@ -246,7 +263,7 @@ export function shortModelName(model: string) {
 /** The name of where Teams is, for a header that has room for one line. */
 export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
   if (place.section === "artifacts") return "Artifacts";
-  if (place.section === "tasks") return "Team board";
+  if (place.section === "tasks") return place.solo ? "Bot tasks" : "Team board";
   if (place.section === "room" && place.room && view) {
     const room = view.rooms.find((r) => r.id === place.room);
     if (room) return (room.kind === "channel" ? "#" : "") + roomName(room, view, user);
