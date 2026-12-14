@@ -80,7 +80,7 @@ export function NewTabMenu({
                 setOpen(true);
               }}
             >
-              <Plus className="size-5" />
+              <Plus className="size-ds-icon-md" />
               {empty && "Create a tab"}
             </button>
           )}
@@ -166,7 +166,7 @@ export function NewTabMenu({
                   : "rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               }
             >
-              <Plus className="size-4" />
+              <Plus className="size-ds-icon-sm" />
               {empty && "Create a tab"}
             </button>
           </SidebarTooltip>
@@ -182,7 +182,7 @@ export function NewTabMenu({
                     : "self-stretch rounded-r px-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 data-[state=open]:bg-muted"
                 }
               >
-                <ChevronDown className="size-3.5" aria-hidden="true" />
+                <ChevronDown className="size-ds-icon-xs" aria-hidden="true" />
               </DropdownMenuTrigger>
             </SidebarTooltip>
             <DropdownMenuContent
@@ -224,7 +224,7 @@ export function NewTabMenu({
                       onResume();
                     }}
                   >
-                    <History className="size-4 shrink-0" aria-hidden="true" />
+                    <History className="size-ds-icon-sm shrink-0" aria-hidden="true" />
                     <span className="truncate">Resume a chat</span>
                     <MenuKeyChips id="resume-chat" />
                   </DropdownMenuItem>

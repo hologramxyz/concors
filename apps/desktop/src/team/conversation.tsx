@@ -770,7 +770,7 @@ export function TeamConversation({
               <span className="text-fg-secondary">
                 Last reply {shortTime(replies.at(-1)?.createdAt ?? m.createdAt)}
               </span>
-              <ChevronRight className="size-3.5 text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
+              <ChevronRight className="size-ds-icon-xs text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
             </button>
           )}
         </div>
@@ -783,9 +783,9 @@ export function TeamConversation({
       icon={
         room.kind === "channel" ? (
           room.visibility === "private" ? (
-            <Lock className="size-4 shrink-0 text-fg-secondary" />
+            <Lock className="size-ds-icon-sm shrink-0 text-fg-secondary" />
           ) : (
-            <Hash className="size-4 shrink-0 text-fg-secondary" />
+            <Hash className="size-ds-icon-sm shrink-0 text-fg-secondary" />
           )
         ) : bot ? undefined : (
           <PersonAvatar id={peer?.id ?? id} name={name} image={peer?.image} size={20} />
@@ -796,7 +796,10 @@ export function TeamConversation({
       titleHidden={!!bot}
     >
       {room.kind === "channel" && notif === "muted" && (
-        <BellOff className="size-3.5 shrink-0 text-fg-secondary" aria-label="Notifications muted" />
+        <BellOff
+          className="size-ds-icon-xs shrink-0 text-fg-secondary"
+          aria-label="Notifications muted"
+        />
       )}
       <Button
         size="icon-sm"
@@ -823,7 +826,7 @@ export function TeamConversation({
           });
         }}
       >
-        <Search className="size-4" />
+        <Search className="size-ds-icon-sm" />
       </Button>
       {bot ? (
         <BotSettings
@@ -863,7 +866,7 @@ export function TeamConversation({
                 title="Add people or bots"
                 onClick={() => setAdding(true)}
               >
-                <UserPlus className="size-4" />
+                <UserPlus className="size-ds-icon-sm" />
               </Button>
               <Button
                 variant="ghost"
@@ -872,7 +875,7 @@ export function TeamConversation({
                 title="Channel settings"
                 onClick={() => setChannelSettings("about")}
               >
-                <Settings className="size-4" />
+                <Settings className="size-ds-icon-sm" />
               </Button>
             </>
           ) : (
@@ -912,7 +915,7 @@ export function TeamConversation({
           <div className="px-ds-gutter py-ds-2" data-team-search="">
             <div className="w-full">
               <div className="flex items-center gap-2">
-                <Search className="size-3.5 shrink-0 text-fg-secondary" />
+                <Search className="size-ds-icon-xs shrink-0 text-fg-secondary" />
                 <Input
                   ref={searchInput}
                   type="search"
@@ -945,7 +948,7 @@ export function TeamConversation({
                     setSearchQuery("");
                   }}
                 >
-                  <X className="size-3.5" />
+                  <X className="size-ds-icon-xs" />
                 </Button>
               </div>
               {normalizedQuery && (

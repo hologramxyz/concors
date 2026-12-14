@@ -61,7 +61,7 @@ export function AgentModelPicker({
         value={selection.value}
         icon={
           (agent.status === "starting" && !isNewChatStarting(agent)) || switching ? (
-            <LoaderCircle className="size-4 animate-spin" />
+            <LoaderCircle className="size-ds-icon-sm animate-spin" />
           ) : (
             <ProviderIcon provider={agent.provider} />
           )
@@ -136,7 +136,7 @@ export function AgentModelPicker({
                     label: `${p.installed === false ? "Install" : "Use"} ${p.label ?? agentProviderName(p.id)}`,
                     icon:
                       p.installed === false ? (
-                        <Download className="size-4" />
+                        <Download className="size-ds-icon-sm" />
                       ) : (
                         <ProviderIcon provider={p.id} />
                       ),

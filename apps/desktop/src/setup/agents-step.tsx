@@ -136,12 +136,12 @@ function AgentRow({
       </span>
       {readiness === "ready" ? (
         <span className="flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-          <Check className="size-3" aria-hidden="true" />
+          <Check className="size-ds-icon-xs" aria-hidden="true" />
           Ready
         </span>
       ) : readiness === "installing" || readiness === "checking" ? (
         <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+          <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
           {readiness === "installing" ? "Installing…" : "Checking…"}
         </span>
       ) : readiness === "sign-in" ? (

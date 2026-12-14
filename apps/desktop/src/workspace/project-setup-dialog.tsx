@@ -150,11 +150,11 @@ export function ProjectSetupDialog({
                 className={`flex items-center gap-2 ${choosing ? "text-foreground" : "text-muted-foreground"}`}
               >
                 <span className="flex size-5 items-center justify-center rounded-full bg-foreground text-background">
-                  {choosing ? "1" : <Check className="size-3" />}
+                  {choosing ? "1" : <Check className="size-ds-icon-xs" />}
                 </span>
                 Repository
               </li>
-              <ArrowRight className="size-3 text-muted-foreground" aria-hidden="true" />
+              <ArrowRight className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
               <li
                 aria-current={!choosing ? "step" : undefined}
                 className={`flex items-center gap-2 ${!choosing ? "text-foreground" : "text-muted-foreground"}`}
@@ -246,7 +246,7 @@ export function ProjectSetupDialog({
                       aria-pressed={source === "url"}
                       onClick={() => setSource("url")}
                     >
-                      <Link className="size-4" aria-hidden="true" />
+                      <Link className="size-ds-icon-sm" aria-hidden="true" />
                       Paste a URL
                     </Button>
                   </div>
@@ -262,7 +262,7 @@ export function ProjectSetupDialog({
                 )}
                 {source === "url" && (
                   <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 rounded-xl border bg-muted/50 p-6">
-                    <GitBranch className="size-7 text-muted-foreground" aria-hidden="true" />
+                    <GitBranch className="size-ds-icon-lg text-fg-secondary" aria-hidden="true" />
                     <label className="block space-y-2 text-sm">
                       <span>Repository URL or local path</span>
                       <Input
@@ -290,14 +290,14 @@ export function ProjectSetupDialog({
                     </p>
                   </div>
                   <div className="flex items-center gap-3 rounded-xl border bg-muted/50 p-4">
-                    <GitBranch className="size-5 shrink-0 text-muted-foreground" />
+                    <GitBranch className="size-ds-icon-md shrink-0 text-fg-secondary" />
                     <span className="truncate text-sm font-medium">
                       {repository.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "")}
                     </span>
                   </div>
                   <label className="block space-y-2 text-sm">
                     <span className="inline-flex items-center gap-2">
-                      <Folder className="size-4" />
+                      <Folder className="size-ds-icon-sm" />
                       Destination folder
                     </span>
                     <Input
@@ -348,7 +348,7 @@ export function ProjectSetupDialog({
                       setError(null);
                     }}
                   >
-                    <ArrowLeft className="size-4" />
+                    <ArrowLeft className="size-ds-icon-sm" />
                     Back
                   </Button>
                 )}
@@ -367,7 +367,7 @@ export function ProjectSetupDialog({
                       : !connection || !connected || !(customDirectory ?? defaultDirectory))
                   }
                 >
-                  {busy && <LoaderCircle className="size-4 animate-spin" />}
+                  {busy && <LoaderCircle className="size-ds-icon-sm animate-spin" />}
                   {busy ? (
                     mode === "clone" ? (
                       "Cloning…"
@@ -381,7 +381,7 @@ export function ProjectSetupDialog({
                   ) : (
                     "Clone repository"
                   )}
-                  {choosing && <ArrowRight className="size-4" />}
+                  {choosing && <ArrowRight className="size-ds-icon-sm" />}
                 </Button>
               </div>
             </div>

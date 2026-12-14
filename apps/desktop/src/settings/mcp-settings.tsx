@@ -204,7 +204,7 @@ export function McpSettings() {
                   </div>
                   {added ? (
                     <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                      <Check className="size-3.5" aria-hidden="true" /> Added
+                      <Check className="size-ds-icon-xs" aria-hidden="true" /> Added
                     </span>
                   ) : (
                     <Button

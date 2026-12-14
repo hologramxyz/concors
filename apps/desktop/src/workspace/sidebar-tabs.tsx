@@ -81,7 +81,7 @@ export function RowDot({
 export function RowWorking() {
   return (
     <span data-row-working className="flex size-4 shrink-0 items-center justify-center">
-      <AgentLoadingIcon className="size-3.5" />
+      <AgentLoadingIcon className="size-ds-icon-xs" />
     </span>
   );
 }
@@ -197,9 +197,12 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
-      {pinned && <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" />}
+      {pinned && <Pin className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Pinned" />}
       {scheduled && (
-        <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
+        <Clock
+          className="size-ds-icon-xs shrink-0 text-fg-secondary"
+          aria-label="Scheduled agent"
+        />
       )}
       {/* The time (or the working mark) gives its place to the "…" button whenever that shows:
           hovered, focused, with its menu open, or on a touch screen. */}
@@ -274,7 +277,7 @@ export function SidebarTabRow({
             "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground",
             renaming !== null && "invisible",
           )}
-          icon={<Ellipsis className="size-4" />}
+          icon={<Ellipsis className="size-ds-icon-sm" />}
         >
           {onPin && (
             <RowMenuItem icon={pinned ? <PinOff /> : <Pin />} onSelect={onPin}>
@@ -336,7 +339,7 @@ export function SidebarTabRow({
                 renaming !== null && "invisible",
               )}
             >
-              <Ellipsis className="size-4" />
+              <Ellipsis className="size-ds-icon-sm" />
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent

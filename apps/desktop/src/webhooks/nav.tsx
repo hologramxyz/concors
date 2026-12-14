@@ -35,7 +35,7 @@ export function WebhooksNav({
         selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-row-hover",
       )}
     >
-      <Webhook className="size-4 shrink-0" aria-hidden="true" />
+      <Webhook className="size-ds-icon-sm shrink-0" aria-hidden="true" />
       <span>Webhooks</span>
     </button>
   );

@@ -165,7 +165,7 @@ export function PullRequestsPage({
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
         <div className="flex h-full min-h-0 flex-col">
           <TeamHeader
-            icon={<GitPullRequest className="size-4 text-fg-secondary" />}
+            icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
             title="Pull requests"
           />
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
@@ -204,12 +204,12 @@ export function PullRequestsPage({
     <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
       <div className="flex h-full min-h-0 flex-col">
         <TeamHeader
-          icon={<GitPullRequest className="size-4 text-fg-secondary" />}
+          icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
           title="Pull requests"
         >
           {listed && !noRepositories && (
             <Button variant="outline" size="md" onClick={state.refresh} disabled={paginationBusy}>
-              <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
+              <RefreshCw className={cn("size-ds-icon-xs", state.refreshing && "animate-spin")} />
               Refresh
             </Button>
           )}
@@ -323,7 +323,7 @@ export function PullRequestsPage({
                         item.listing.repositories.map((entry) => entry.name),
                       ),
                     )}
-                    <X className="size-3.5 text-fg-secondary" aria-hidden="true" />
+                    <X className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
                   </button>
                 )}
                 {showMine && (
@@ -869,7 +869,7 @@ function Empty({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
       <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
-        <GitPullRequest className="size-6 text-fg-secondary" />
+        <GitPullRequest className="size-ds-icon-lg text-fg-secondary" />
       </div>
       <div className="flex max-w-sm flex-col items-center">
         <h3 className="text-xl font-medium">{title}</h3>

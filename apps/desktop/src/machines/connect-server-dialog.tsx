@@ -296,11 +296,11 @@ function ProgressRow({
     <li className="flex items-start gap-3" data-state={state}>
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         {state === "done" ? (
-          <CircleCheck className="size-4 text-emerald-500" />
+          <CircleCheck className="size-ds-icon-sm text-status-success" />
         ) : state === "active" ? (
-          <LoaderCircle className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+          <LoaderCircle className="size-ds-icon-sm animate-spin text-fg-secondary motion-reduce:animate-none" />
         ) : state === "problem" ? (
-          <CircleAlert className="size-4 text-amber-500" />
+          <CircleAlert className="size-ds-icon-sm text-status-warning" />
         ) : (
           <span className="size-2.5 rounded-full border border-muted-foreground/40" />
         )}
@@ -370,7 +370,7 @@ function Disclosure({
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
         {summary}
         <ChevronDown
-          className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
           aria-hidden="true"
         />
       </summary>

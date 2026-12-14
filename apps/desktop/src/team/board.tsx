@@ -369,7 +369,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
     <div className="relative flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <TeamHeader
-          icon={<SquareKanban className="size-4 text-fg-secondary" />}
+          icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
           title={archived ? "Archived tasks" : "Tasks"}
           detail={filtered.length.toString()}
         >
@@ -464,7 +464,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           )}
           {/* A search field: the field rule (radius 8, the 1px outline), no pill. */}
           <label className="ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-sm border border-border-field bg-fill-control px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) focus-within:border-border-field-focus hover:bg-fill-active has-[[data-keyboard-focus]]:border-focus sm:max-w-48">
-            <Search className="size-3.5 shrink-0" />
+            <Search className="size-ds-icon-xs shrink-0" />
             <input
               ref={search}
               aria-label="Search tasks"
@@ -627,7 +627,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                       className="flex h-[32px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-xs text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                       onClick={() => setCreating(group.patch)}
                     >
-                      <Plus size={13} />
+                      <Plus size={14} />
                       Add task
                     </button>
                   )}

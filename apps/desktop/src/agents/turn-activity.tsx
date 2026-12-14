@@ -93,7 +93,7 @@ function TurnActivityGroup({
             {(label || interrupted) && failure && " "}
             {failure && <span className="text-xs text-destructive">{failure}</span>}
             <ChevronRight
-              className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+              className={`size-ds-icon-xs shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             />
           </button>
         )}
@@ -156,7 +156,7 @@ function StepRun({
       >
         <span className="min-w-0 truncate">{stepSummary(rows)}</span>
         <ChevronRight
-          className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
       </button>
       <Collapse open={open}>{list}</Collapse>

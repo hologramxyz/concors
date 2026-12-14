@@ -109,9 +109,9 @@ export function ChannelSettingsDialog({
         <DialogHeader className="border-b px-6 pt-5 pr-12">
           <DialogTitle className="flex items-center gap-1.5 text-base">
             {visibility === "private" ? (
-              <Lock className="size-4 text-muted-foreground" />
+              <Lock className="size-ds-icon-sm text-fg-secondary" />
             ) : (
-              <Hash className="size-4 text-muted-foreground" />
+              <Hash className="size-ds-icon-sm text-fg-secondary" />
             )}
             <span className="truncate">{room.name}</span>
           </DialogTitle>
@@ -257,9 +257,9 @@ export function ChannelSettingsDialog({
                     )}
                   >
                     {opt.id === "muted" ? (
-                      <BellOff className="size-4 shrink-0 text-muted-foreground" />
+                      <BellOff className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                     ) : (
-                      <Bell className="size-4 shrink-0 text-muted-foreground" />
+                      <Bell className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="text-ui font-medium">{opt.label}</div>
@@ -318,7 +318,7 @@ export function ChannelSettingsDialog({
                   onAddMembers();
                 }}
               >
-                <UserPlus className="size-3.5" />
+                <UserPlus className="size-ds-icon-xs" />
                 Add people or bots
               </Button>
             </div>

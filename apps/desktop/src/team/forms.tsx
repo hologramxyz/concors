@@ -508,7 +508,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
       className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
       onSubmit={join.onSubmit}
     >
-      <Users className="size-4 text-fg-secondary" />
+      <Users className="size-ds-icon-sm text-fg-secondary" />
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
       </span>
@@ -599,13 +599,13 @@ export function TeamSettings() {
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="md">
                       {team.name}
-                      <ChevronDown className="size-3" />
+                      <ChevronDown className="size-ds-icon-xs" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {info.teams.map((t) => (
                       <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
-                        <Check className={cn("size-4", t.id !== team.id && "invisible")} />
+                        <Check className={cn("size-ds-icon-sm", t.id !== team.id && "invisible")} />
                         {t.name}
                       </DropdownMenuItem>
                     ))}
@@ -646,7 +646,7 @@ export function TeamSettings() {
                   data-team-invite
                   className="flex min-h-(--ds-size-row) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-1"
                 >
-                  <Mail className="size-4 shrink-0 text-fg-secondary" />
+                  <Mail className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                   <span className="min-w-0 flex-1 truncate text-ui text-fg-secondary">
                     {i.email}
                   </span>

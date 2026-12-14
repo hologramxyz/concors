@@ -335,7 +335,7 @@ function AccountPrompt({
                 aria-label="Dismiss installation"
                 onClick={() => dismissAccountPromptForNow(dismissalKey)}
               >
-                <X className="size-4" />
+                <X className="size-ds-icon-sm" />
               </Button>
             </SidebarTooltip>
           </div>
@@ -376,7 +376,7 @@ function AccountPrompt({
               }}
             >
               Installation guide
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-ds-icon-xs" />
             </Button>
           )}
         </div>
@@ -414,7 +414,7 @@ function AccountPrompt({
               aria-label="Dismiss account connection"
               onClick={hide}
             >
-              <X className="size-4" />
+              <X className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>
@@ -452,7 +452,11 @@ function AccountPrompt({
                     );
                 }}
               >
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? (
+                  <Check className="size-ds-icon-xs" />
+                ) : (
+                  <Copy className="size-ds-icon-xs" />
+                )}
               </Button>
             </div>
           )}
@@ -473,7 +477,7 @@ function AccountPrompt({
               }}
             >
               Open sign-in page
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-ds-icon-xs" />
             </Button>
           )}
           {challenge.input && (
@@ -508,7 +512,7 @@ function AccountPrompt({
           )}
           <div className="flex items-center justify-between gap-2">
             <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <LoaderCircle className="size-3 animate-spin" />
+              <LoaderCircle className="size-ds-icon-xs animate-spin" />
               Waiting for sign-in…
             </span>
             <Button

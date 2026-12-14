@@ -894,7 +894,7 @@ export function AgentComposer({
             disabled={!connected || busy || configuring}
             onClick={() => void configure({ ...settings, planMode: !settings.planMode })}
           >
-            <ListTodo className="size-4" />
+            <ListTodo className="size-ds-icon-sm" />
           </button>
         </ControlTooltip>
       )}
@@ -903,13 +903,17 @@ export function AgentComposer({
           label="Speed"
           showValue={!!compact}
           value={settings.serviceTier ?? ""}
-          icon={<Zap className={`size-4 ${settings.serviceTier ? "text-amber-500" : ""}`} />}
+          icon={
+            <Zap
+              className={`size-ds-icon-sm ${settings.serviceTier ? "text-status-warning" : ""}`}
+            />
+          }
           disabled={!connected || busy || configuring}
           options={[
-            { id: "", label: "Default speed", icon: <Zap className="size-4" /> },
+            { id: "", label: "Default speed", icon: <Zap className="size-ds-icon-sm" /> },
             ...effortModel.serviceTiers.map((tier) => ({
               ...tier,
-              icon: <Zap className="size-4" />,
+              icon: <Zap className="size-ds-icon-sm" />,
             })),
           ]}
           onSelect={(serviceTier) =>
@@ -926,18 +930,18 @@ export function AgentComposer({
           label="Thinking effort"
           showValue
           value={settings.effort ?? ""}
-          icon={<Brain className="size-4" />}
+          icon={<Brain className="size-ds-icon-sm" />}
           disabled={!advanced || !connected || busy || configuring}
           options={[
             {
               id: "",
               label: `Default (${effortModel?.defaultEffort ?? "automatic"})`,
-              icon: <Brain className="size-4" />,
+              icon: <Brain className="size-ds-icon-sm" />,
             },
             ...(effortModel?.efforts ?? []).map((effort) => ({
               id: effort,
               label: effortName(effort),
-              icon: <Brain className="size-4" />,
+              icon: <Brain className="size-ds-icon-sm" />,
             })),
           ]}
           onSelect={(effort) => void configure({ ...settings, effort: effort || null })}
@@ -950,9 +954,9 @@ export function AgentComposer({
           value={settings.nativeMode ?? agent.controls.currentMode ?? ""}
           icon={
             (settings.nativeMode ?? agent.controls.currentMode) === "bypassPermissions" ? (
-              <ShieldOff className="size-4 text-amber-500" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning" />
             ) : (
-              <Shield className="size-4" />
+              <Shield className="size-ds-icon-sm" />
             )
           }
           disabled={controlsDisabled}
@@ -983,7 +987,7 @@ export function AgentComposer({
             label={feature.label}
             showValue
             value={String(settings.features?.[feature.id] ?? feature.value)}
-            icon={<SlidersHorizontal className="size-4" />}
+            icon={<SlidersHorizontal className="size-ds-icon-sm" />}
             searchable={!!feature.options}
             disabled={controlsDisabled}
             options={
@@ -1012,11 +1016,11 @@ export function AgentComposer({
           value={settings.mode}
           icon={
             settings.mode === "auto-review" ? (
-              <ShieldCheck className="size-4" />
+              <ShieldCheck className="size-ds-icon-sm" />
             ) : settings.mode === "full-access" ? (
-              <ShieldOff className="size-4 text-amber-500" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning" />
             ) : (
-              <Shield className="size-4" />
+              <Shield className="size-ds-icon-sm" />
             )
           }
           disabled={!advanced || !connected || busy || configuring}
@@ -1025,11 +1029,11 @@ export function AgentComposer({
               ...mode,
               icon:
                 mode.id === "auto-review" ? (
-                  <ShieldCheck className="size-4" />
+                  <ShieldCheck className="size-ds-icon-sm" />
                 ) : mode.id === "full-access" ? (
-                  <ShieldOff className="size-4 text-amber-500" />
+                  <ShieldOff className="size-ds-icon-sm text-status-warning" />
                 ) : (
-                  <Shield className="size-4" />
+                  <Shield className="size-ds-icon-sm" />
                 ),
             })),
           ]}
@@ -1072,7 +1076,7 @@ export function AgentComposer({
             : "agent-control text-muted-foreground hover:bg-muted"
         }
       >
-        <Mic className="size-4" />
+        <Mic className="size-ds-icon-sm" />
       </button>
     </ControlTooltip>
   );
@@ -1124,7 +1128,7 @@ export function AgentComposer({
           void queueAction({ kind: "queue-remove", sessionId: agent.id, id: entry.id })
         }
       >
-        <X className="size-3" />
+        <X className="size-ds-icon-xs" />
       </button>
     </div>
   ));
@@ -1208,7 +1212,7 @@ export function AgentComposer({
                   disabled={busy || uncertain}
                   onClick={() => setQueue((q) => q.filter((_, index) => index !== i))}
                 >
-                  <X className="size-3" />
+                  <X className="size-ds-icon-xs" />
                 </button>
               </div>
             ))}
@@ -1354,7 +1358,7 @@ export function AgentComposer({
                   data-composer-attachment-reading
                   className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
                 >
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                  <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
                 </div>
               ))}
             </div>
@@ -1530,7 +1534,7 @@ export function AgentComposer({
                       }
                       onClick={() => picker.current?.click()}
                     >
-                      <Plus className="size-4" />
+                      <Plus className="size-ds-icon-sm" />
                     </button>
                   </ControlTooltip>
                   {compact && clipboardImage && (
@@ -1543,7 +1547,7 @@ export function AgentComposer({
                       }
                       onClick={() => void pasteNativeImage()}
                     >
-                      <ClipboardPaste className="size-4" />
+                      <ClipboardPaste className="size-ds-icon-sm" />
                     </button>
                   )}
                   <div
@@ -1575,7 +1579,7 @@ export function AgentComposer({
                             className="agent-control"
                             aria-label="More composer options"
                           >
-                            <SlidersHorizontal className="size-4" />
+                            <SlidersHorizontal className="size-ds-icon-sm" />
                           </Popover.Trigger>
                         </ControlTooltip>
                         <Popover.Portal>
@@ -1615,7 +1619,7 @@ export function AgentComposer({
                         onClick={onInterrupt}
                         className="rounded-lg border p-2"
                       >
-                        <Square className="size-4" />
+                        <Square className="size-ds-icon-sm" />
                       </button>
                     </ControlTooltip>
                   )}
@@ -1648,9 +1652,9 @@ export function AgentComposer({
                         className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
                       >
                         {busy || deferred ? (
-                          <LoaderCircle className="size-4 animate-spin" />
+                          <LoaderCircle className="size-ds-icon-sm animate-spin" />
                         ) : (
-                          <ArrowUp className="size-4" />
+                          <ArrowUp className="size-ds-icon-sm" />
                         )}
                       </button>
                     </ControlTooltip>
@@ -1770,7 +1774,7 @@ function AttachmentChip({
         ) : (
           <SidebarTooltip place="above" content={label}>
             <div className="flex size-full flex-col items-center justify-center gap-0.5 px-1 text-muted-foreground">
-              <FileIcon className="size-4 shrink-0" aria-hidden="true" />
+              <FileIcon className="size-ds-icon-sm shrink-0" aria-hidden="true" />
               <span className="w-full truncate text-center text-[9px]">{file.name}</span>
             </div>
           </SidebarTooltip>
@@ -1803,12 +1807,15 @@ function AttachmentChip({
                   className="flex size-full items-center justify-center hover:bg-muted/60"
                   onClick={onRetry}
                 >
-                  <RotateCw className="size-4" />
+                  <RotateCw className="size-ds-icon-sm" />
                 </button>
               </SidebarTooltip>
             ) : (
               <SidebarTooltip place="above" content={label}>
-                <CircleAlert className="size-4" aria-label={`${file.name} did not upload`} />
+                <CircleAlert
+                  className="size-ds-icon-sm"
+                  aria-label={`${file.name} did not upload`}
+                />
               </SidebarTooltip>
             )}
           </div>
@@ -1822,7 +1829,7 @@ function AttachmentChip({
           onClick={onRemove}
           className={`mobile-attachment-remove absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full border bg-background text-foreground shadow-sm hover:bg-raised-opaque focus-visible:opacity-100 disabled:opacity-50 ${compact ? "" : "opacity-0 group-hover:opacity-100"}`}
         >
-          <X className="size-3" />
+          <X className="size-ds-icon-xs" />
         </button>
       </SidebarTooltip>
     </div>

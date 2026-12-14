@@ -88,7 +88,7 @@ export function RunningPreviews() {
                 key={preview.id}
                 className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-ds-sm px-ds-3 py-ds-2"
               >
-                <Globe className="size-4 shrink-0 text-fg-secondary" aria-hidden="true" />
+                <Globe className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
                 {renaming?.id === preview.id ? (
                   <input
                     aria-label="Preview name"
@@ -151,7 +151,7 @@ export function RunningPreviews() {
                       data-preview-warning
                       className="flex shrink-0 rounded-ds-sm p-ds-1 text-status-warning outline-none focus-visible:ring-1 focus-visible:ring-focus"
                     >
-                      <TriangleAlert className="size-3.5" aria-hidden="true" />
+                      <TriangleAlert className="size-ds-icon-xs" aria-hidden="true" />
                     </span>
                   </SidebarTooltip>
                 )}

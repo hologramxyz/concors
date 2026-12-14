@@ -120,7 +120,7 @@ function TimelineItemRow({
                   className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => onFork(item.turnId)}
                 >
-                  <GitFork className="size-3.5" />
+                  <GitFork className="size-ds-icon-xs" />
                 </button>
               </SidebarTooltip>
             )}
@@ -200,7 +200,7 @@ function TimelineItemRow({
         {animated ? (
           <BrailleSpinner />
         ) : item.status === "failed" ? (
-          <XCircle className="size-4 shrink-0 text-destructive" />
+          <XCircle className="size-ds-icon-sm shrink-0 text-status-danger" />
         ) : (
           <Icon className="size-4 shrink-0 text-muted-foreground" />
         )}
@@ -220,7 +220,7 @@ function TimelineItemRow({
         ) : null}
         {hasDetails && (
           <ChevronRight
-            className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>
@@ -521,7 +521,7 @@ function StepRow({
   const lead = (
     <>
       {failed ? (
-        <XCircle className="size-3.5 shrink-0 text-destructive" />
+        <XCircle className="size-ds-icon-xs shrink-0 text-status-danger" />
       ) : (
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
@@ -557,7 +557,7 @@ function StepRow({
   // pixels of empty space before its stroke, so a gap would set it apart from the row it belongs to.
   const chevron = hasDetails && (
     <ChevronRight
-      className={`size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+      className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
     />
   );
   return (
@@ -689,7 +689,7 @@ function ToolGroup({
         </span>
         {failed > 0 && <span className="text-xs text-muted-foreground">{failed} failed</span>}
         <ChevronRight
-          className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
         />
       </button>
       {open && (
@@ -733,7 +733,7 @@ function Thinking({
         {/* The chevron right after the words, as on a step row (see StepRow); the button's end
             padding keeps the gap it gave up clickable. */}
         <span className="flex min-w-0 items-center gap-2">
-          <Brain className="size-3.5 shrink-0" />
+          <Brain className="size-ds-icon-xs shrink-0" />
           <span className={`shrink-0 ${running && animate ? "agent-shimmer" : ""}`}>
             {running ? "Thinking" : "Thought"}
           </span>
@@ -741,7 +741,7 @@ function Thinking({
         </span>
         {expandable && (
           <ChevronRight
-            className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>

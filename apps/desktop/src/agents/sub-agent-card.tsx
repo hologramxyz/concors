@@ -63,7 +63,7 @@ export function SubAgentCard({
               failed ? "bg-destructive text-white" : "bg-primary text-primary-foreground"
             } ${running ? "animate-pulse" : ""}`}
           >
-            <Bot className="size-3.5" />
+            <Bot className="size-ds-icon-xs" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex min-w-0 items-center gap-2 text-sm">
@@ -86,7 +86,7 @@ export function SubAgentCard({
                 <span className="shrink-0 text-xs text-muted-foreground">{item.status}</span>
               )}
               <ChevronRight
-                className={`size-3 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`}
+                className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform ${open ? "rotate-90" : ""}`}
               />
             </span>
             {current && (
@@ -113,7 +113,7 @@ export function SubAgentCard({
             childId={children[0].id}
             className="m-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <PanelRightOpen className="size-4" />
+            <PanelRightOpen className="size-ds-icon-sm" />
           </OpenConversation>
         )}
       </div>
@@ -123,7 +123,11 @@ export function SubAgentCard({
             children.map((child, index) => (
               <section key={child.id} aria-label={`Sub-agent ${index + 1}`} className="space-y-1.5">
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {LIVE.includes(child.status) ? <BrailleSpinner /> : <Bot className="size-3.5" />}
+                  {LIVE.includes(child.status) ? (
+                    <BrailleSpinner />
+                  ) : (
+                    <Bot className="size-ds-icon-xs" />
+                  )}
                   Agent {index + 1}
                   <span className="ml-auto">{child.status}</span>
                 </p>
@@ -173,9 +177,9 @@ export function Steps({ steps }: { steps: readonly AgentActivityStep[] }) {
             {step.status === "running" ? (
               <BrailleSpinner />
             ) : step.status === "failed" ? (
-              <X className="size-3 text-destructive" aria-label="Failed" />
+              <X className="size-ds-icon-xs text-status-danger" aria-label="Failed" />
             ) : (
-              <Check className="size-3 text-muted-foreground" aria-label="Done" />
+              <Check className="size-ds-icon-xs text-fg-secondary" aria-label="Done" />
             )}
           </span>
           <span className="w-28 shrink-0 truncate font-medium">{toolDisplayName(step.title)}</span>

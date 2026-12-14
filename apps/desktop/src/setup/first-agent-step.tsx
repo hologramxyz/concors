@@ -159,7 +159,7 @@ export function FirstAgentStep({
             <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
           ) : (
             <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+              <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
               Getting the agent ready…
             </span>
           )}

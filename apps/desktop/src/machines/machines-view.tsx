@@ -424,7 +424,7 @@ export function MachinesEmptyState({
 }) {
   return (
     <div className="flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl border border-dashed bg-card/40 p-8 text-center">
-      <Cloud className="size-10 text-muted-foreground/50" aria-hidden="true" />
+      <Cloud className="size-10 text-fg-tertiary" aria-hidden="true" />
       <h3 className="text-xl font-medium">{title}</h3>
       {children}
     </div>
@@ -524,7 +524,7 @@ function MachineCard({
               {external ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <Server className="size-3.5 shrink-0" aria-hidden="true" />
+                    <Server className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {location}
                   </span>
                   {isRelayed(machine) && (
@@ -534,7 +534,7 @@ function MachineCard({
                           tabIndex={0}
                           className="inline-flex cursor-help items-center gap-1.5 underline decoration-dotted underline-offset-4"
                         >
-                          <Waypoints className="size-3.5 shrink-0" aria-hidden="true" />
+                          <Waypoints className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                           Through the Concors relay
                         </span>
                       </TooltipTrigger>
@@ -549,11 +549,11 @@ function MachineCard({
               ) : (
                 <>
                   <span className="inline-flex items-center gap-1.5" title={machine.region}>
-                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                    <MapPin className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {location}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Server className="size-3.5 shrink-0" aria-hidden="true" />
+                    <Server className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {sizeName(machine.size)}
                   </span>
                   {!undeployed && purchases && <span>{formatMonthly(machine.monthlyPrice)}</span>}
@@ -621,7 +621,10 @@ function MachineCard({
       {undeployed ? (
         <div className="border-t p-5 sm:p-6">
           <div role="status" className="flex items-start gap-3 rounded-lg bg-destructive/5 p-4">
-            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+            <CircleAlert
+              className="mt-0.5 size-ds-icon-sm shrink-0 text-status-danger"
+              aria-hidden="true"
+            />
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">This machine couldn't be deployed</p>
               <p className="text-sm text-muted-foreground">
@@ -681,7 +684,7 @@ function MachineCard({
         <div className="border-t p-5 sm:p-6">
           <div role="status" className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
             <LoaderCircle
-              className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+              className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
               aria-hidden="true"
             />
             <div className="min-w-0 space-y-1">
@@ -790,7 +793,7 @@ function DaemonUpdateNotice({
         className="mx-5 mb-5 flex items-start gap-3 rounded-lg bg-muted/50 p-4 sm:mx-6 sm:mb-6"
       >
         <LoaderCircle
-          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+          className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
           aria-hidden="true"
         />
         <div className="min-w-0 space-y-1">
@@ -809,7 +812,7 @@ function DaemonUpdateNotice({
     >
       <div className="flex min-w-0 items-start gap-3">
         <CircleArrowUp
-          className="mt-0.5 size-4 shrink-0 text-sky-700 dark:text-sky-400"
+          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-info dark:text-status-info"
           aria-hidden="true"
         />
         <div className="min-w-0 space-y-1">
@@ -877,11 +880,11 @@ function AdvancedDetails({ children }: { readonly children: ReactNode }) {
     <details className="group border-t">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
-          <Settings2 className="size-3.5" aria-hidden="true" />
+          <Settings2 className="size-ds-icon-xs" aria-hidden="true" />
           Advanced
         </span>
         <ChevronDown
-          className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
           aria-hidden="true"
         />
       </summary>
@@ -912,10 +915,13 @@ function SetupPanel({
       )}
     >
       {problem ? (
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+        <CircleAlert
+          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-warning"
+          aria-hidden="true"
+        />
       ) : (
         <LoaderCircle
-          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+          className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
           aria-hidden="true"
         />
       )}

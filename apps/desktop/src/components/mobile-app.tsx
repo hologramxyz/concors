@@ -35,7 +35,7 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
         className="mx-2 mb-1 shrink-0 rounded-xl border border-primary/20 bg-primary/5 p-3 text-ui"
       >
         <div className="flex items-center gap-2">
-          <Smartphone className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <Smartphone className="size-ds-icon-sm shrink-0 text-fg-primary" aria-hidden="true" />
           <p className="flex-1 font-medium text-foreground">Concors for iOS</p>
           <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
             New
@@ -54,7 +54,7 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
               onDismissed();
             }}
           >
-            <X className="size-3.5" aria-hidden="true" />
+            <X className="size-ds-icon-xs" aria-hidden="true" />
           </button>
         </div>
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
@@ -67,7 +67,7 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
           className="mt-2 inline-flex items-center gap-1.5 rounded font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => setOpen(true)}
         >
-          Get the iOS app <ArrowRight className="size-3.5" aria-hidden="true" />
+          Get the iOS app <ArrowRight className="size-ds-icon-xs" aria-hidden="true" />
         </button>
       </section>
       <MobileAppDialog open={open} onOpenChange={setOpen} returnFocus={trigger} />
@@ -96,7 +96,7 @@ export function MobileAppDialog({
       >
         <DialogHeader>
           <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Smartphone className="size-5" aria-hidden="true" />
+            <Smartphone className="size-ds-icon-md" aria-hidden="true" />
           </div>
           <DialogTitle>Your agents, on your phone.</DialogTitle>
           <DialogDescription>

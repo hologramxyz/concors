@@ -257,7 +257,7 @@ export function ProjectWorkspace({
   if (!project)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-        <FolderOpen className="size-10 text-muted-foreground/50" />
+        <FolderOpen className="size-10 text-fg-tertiary" />
         <h2 className="text-xl font-medium">Start working on this machine</h2>
         <Button onClick={onAddProject} disabled={!canEdit}>
           <Plus />
@@ -502,7 +502,7 @@ export function ProjectWorkspace({
                         onClick={() => closeTab(tab.id)}
                         className="rounded p-1 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-100"
                       >
-                        <X className="size-3" />
+                        <X className="size-ds-icon-xs" />
                       </CloseTabButton>
                     </div>
                   </ContextMenu.Trigger>
@@ -524,14 +524,14 @@ export function ProjectWorkspace({
                         }}
                         className="flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40"
                       >
-                        <Pencil className="size-4" /> Rename tab
+                        <Pencil className="size-ds-icon-sm" /> Rename tab
                       </ContextMenu.Item>
                       <ContextMenu.Item
                         disabled={!canEdit}
                         onSelect={() => closeTab(tab.id)}
                         className="flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40"
                       >
-                        <X className="size-4" /> Close tab
+                        <X className="size-ds-icon-sm" /> Close tab
                         <MenuKeyChips id="close-tab" />
                       </ContextMenu.Item>
                     </ContextMenu.Content>

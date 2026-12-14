@@ -25,7 +25,11 @@ export function TurnStatusDock({
         <PlanProgress key={plan.turnId} item={plan} compact={compact} docked animate={!waiting} />
       )}
       <div data-live-line className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
-        {waiting ? <Clock3 aria-hidden="true" className="size-4 shrink-0" /> : <BrailleSpinner />}
+        {waiting ? (
+          <Clock3 aria-hidden="true" className="size-ds-icon-sm shrink-0" />
+        ) : (
+          <BrailleSpinner />
+        )}
         <span
           role="status"
           className={`min-w-0 truncate ${waiting ? "" : "agent-shimmer"}`}

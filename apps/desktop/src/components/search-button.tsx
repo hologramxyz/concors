@@ -14,7 +14,7 @@ export function SearchButton({ onOpenSearch }: { onOpenSearch: () => void }) {
         onClick={onOpenSearch}
         className="flex shrink-0 items-center justify-center rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
       >
-        <Search className="size-5" aria-hidden="true" />
+        <Search className="size-ds-icon-md" aria-hidden="true" />
       </button>
     </SidebarTooltip>
   );

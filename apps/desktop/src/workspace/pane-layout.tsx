@@ -739,7 +739,7 @@ function Pane({
               aria-label="Pane actions"
               className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Ellipsis className="size-4" />
+              <Ellipsis className="size-ds-icon-sm" />
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent
@@ -919,7 +919,7 @@ function Pane({
             onClick={() => onCommand({ kind: "pane.close", ...target })}
             className="rounded p-1 hover:bg-muted disabled:opacity-40"
           >
-            <X className="size-4" />
+            <X className="size-ds-icon-sm" />
           </button>
         </SidebarTooltip>
       </header>

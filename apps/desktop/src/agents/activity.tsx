@@ -12,16 +12,31 @@ import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-stat
  * again. Spinning a group inside the SVG instead made WebKit lay out the entire window on every
  * frame, a whole core with long chats on screen.
  */
-export function AgentLoadingIcon({ className = "size-4" }: { className?: string }) {
+// On the icon system's 24 grid with its 1.5px stroke at every size (drawn without scaling).
+export function AgentLoadingIcon({ className = "size-ds-icon-sm" }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="none"
-      className={`${className} animate-spin text-primary [animation-duration:1.4s] motion-reduce:animate-none`}
+      className={`${className} animate-spin text-fg-primary [animation-duration:1.4s] motion-reduce:animate-none`}
     >
-      <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" opacity="0.2" />
-      <path d="M10 3a7 7 0 0 1 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+        opacity="0.2"
+      />
+      <path
+        d="M12 3a9 9 0 0 1 9 9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -36,7 +51,7 @@ export function StartingChatIcon() {
   return provider ? (
     <ProviderIcon provider={provider} />
   ) : (
-    <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
+    <MessageSquare className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
   );
 }
 
@@ -94,7 +109,7 @@ export function AgentStatusIcon({
           className={`absolute -right-1 -bottom-1 flex size-[10px] items-center justify-center rounded-full ring-1 ${surface}`}
         >
           {agent.running ? (
-            <AgentLoadingIcon className="size-3" />
+            <AgentLoadingIcon className="size-ds-icon-xs" />
           ) : (
             <span
               className={`size-[6px] rounded-full ${agent.dot && AGENT_DOT_COLOR[agent.dot]}`}

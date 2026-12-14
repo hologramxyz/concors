@@ -44,7 +44,7 @@ export function ResourceProcessRow({
             className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
           />
           <ChevronRight
-            className="size-3 shrink-0 text-muted-foreground group-open/process:rotate-90"
+            className="size-ds-icon-xs shrink-0 text-fg-secondary group-open/process:rotate-90"
             aria-hidden="true"
           />
         </summary>
@@ -71,7 +71,7 @@ export function ResourceProcessRow({
               disabled={!!item.stopBlocked || !canStop}
               onClick={onStop}
             >
-              <Square className="size-3.5" />
+              <Square className="size-ds-icon-xs" />
               Stop
             </Button>
           </div>

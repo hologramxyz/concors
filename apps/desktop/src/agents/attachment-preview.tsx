@@ -56,11 +56,11 @@ function useSave(file: FileToSave | null) {
           onClick={() => void save()}
         >
           {state === "saving" ? (
-            <LoaderCircle className="size-4.5 animate-spin" />
+            <LoaderCircle className="size-ds-icon-sm animate-spin" />
           ) : state === "saved" ? (
-            <Check className="size-4.5" />
+            <Check className="size-ds-icon-sm" />
           ) : (
-            <Download className="size-4.5" />
+            <Download className="size-ds-icon-sm" />
           )}
         </Button>
       </SidebarTooltip>
@@ -242,7 +242,7 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
         title={error ?? name}
         className={`my-2 flex h-40 w-full max-w-md items-center justify-center rounded-lg border bg-muted/60 text-muted-foreground ${error ? "" : "animate-pulse"}`}
       >
-        {error && <ImageOff className="size-5" aria-hidden="true" />}
+        {error && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
       </span>
     );
   return (
@@ -289,7 +289,7 @@ function ImageThumbnail({
         title={error ?? attachment.name}
         className={`${tile} ${error ? "text-muted-foreground" : "animate-pulse"}`}
       >
-        {error && <ImageOff className="size-5" aria-hidden="true" />}
+        {error && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
       </div>
     );
   return (
@@ -363,7 +363,7 @@ export function AttachmentPreview({
           onClick={() => void show()}
           className="flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
         >
-          <File className="size-4 shrink-0" />
+          <File className="size-ds-icon-sm shrink-0" />
           <span className="truncate">{attachment.name}</span>
         </button>
       </DialogTrigger>
@@ -398,7 +398,7 @@ export function AttachmentPreview({
                   disabled={zoom <= MIN_ZOOM}
                   onClick={() => setZoom(stepZoom(zoom, -1))}
                 >
-                  <ZoomOut className="size-4" />
+                  <ZoomOut className="size-ds-icon-sm" />
                 </Button>
                 <Button
                   variant="ghost"
@@ -414,7 +414,7 @@ export function AttachmentPreview({
                   disabled={zoom >= MAX_ZOOM}
                   onClick={() => setZoom(stepZoom(zoom, 1))}
                 >
-                  <ZoomIn className="size-4" />
+                  <ZoomIn className="size-ds-icon-sm" />
                 </Button>
               </div>
               <div className="h-[min(60dvh,40rem)] min-h-48">

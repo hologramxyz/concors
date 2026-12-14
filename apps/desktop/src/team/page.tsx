@@ -65,7 +65,7 @@ function TeamPageBody({
       <div className="flex h-full min-h-0 flex-col">
         <TeamHeader title="Teams" />
         <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Users className="size-6 text-fg-secondary" />
+          <Users className="size-ds-icon-lg text-fg-secondary" />
           <h2 className="text-xl font-medium">
             {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           </h2>
@@ -122,7 +122,7 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-4 text-fg-secondary" />} title="Artifacts" />
+      <TeamHeader icon={<Box className="size-ds-icon-sm text-fg-secondary" />} title="Artifacts" />
       <div className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
         {/* A row list: the reading width, centred inside the page gutters. */}
         <div className="mx-auto max-w-ds-reading py-ds-gutter">
@@ -147,9 +147,9 @@ function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | u
                   <article key={a.id} className="rounded-ds-sm px-ds-3 py-ds-2">
                     <div className="flex min-h-[36px] items-center gap-ds-3">
                       {a.url ? (
-                        <Box className="size-4 shrink-0 text-fg-secondary" />
+                        <Box className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                       ) : (
-                        <FileText className="size-4 shrink-0 text-fg-secondary" />
+                        <FileText className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                       )}
                       <div className="min-w-0 flex-1">
                         <h3 className="font-medium">{a.title}</h3>

@@ -27,7 +27,7 @@ export function PlanProgress({
       className={`group/plan rounded-xl border bg-muted/50 ${docked ? "" : compact ? "mb-2" : "my-4"}`}
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
-        <ListTodo className="size-4 shrink-0" />
+        <ListTodo className="size-ds-icon-sm shrink-0" />
         <span className={docked ? "shrink-0" : "flex-1"}>
           {steps.length ? `${completed} of ${steps.length} tasks` : "Plan"}
         </span>
@@ -39,7 +39,7 @@ export function PlanProgress({
         {["failed", "interrupted"].includes(item.status) && (
           <span className="text-xs text-muted-foreground">{item.status}</span>
         )}
-        <ChevronDown className="size-3.5 shrink-0 transition-transform group-open/plan:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown className="size-ds-icon-xs shrink-0 transition-transform group-open/plan:rotate-180 motion-reduce:transition-none" />
       </summary>
       <div
         className={`chat-scroll space-y-3 overflow-auto border-t px-4 py-3 ${docked ? "max-h-[min(10rem,20cqh)]" : "max-h-80"}`}
@@ -56,19 +56,19 @@ export function PlanProgress({
                 {step.status === "completed" ? (
                   <Check
                     aria-label="Completed"
-                    className="mt-0.5 size-4 shrink-0 text-emerald-500"
+                    className="mt-0.5 size-ds-icon-sm shrink-0 text-status-success"
                   />
                 ) : step.status === "inProgress" && animate ? (
                   <BrailleSpinner />
                 ) : step.status === "inProgress" && docked ? (
                   <CircleDot
                     aria-label="In progress"
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    className="mt-0.5 size-ds-icon-sm shrink-0 text-fg-secondary"
                   />
                 ) : (
                   <Circle
                     aria-label={step.status === "inProgress" ? "In progress" : "Pending"}
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    className="mt-0.5 size-ds-icon-sm shrink-0 text-fg-secondary"
                   />
                 )}
                 <span

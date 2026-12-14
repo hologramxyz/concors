@@ -1025,7 +1025,7 @@ function MobileWorkspaceContent({
                               ) : host.capabilities.remoteAccess && host.machineId && !workspace ? (
                                 // Loading, not empty: no folder, no call to action, until the projects arrive.
                                 <div className="mobile-empty" role="status">
-                                  <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
+                                  <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
                                   <p>
                                     Connecting to{" "}
                                     {host.machines.find((machine) => machine.id === host.machineId)
@@ -1035,7 +1035,7 @@ function MobileWorkspaceContent({
                                 </div>
                               ) : (
                                 <div className="mobile-empty">
-                                  <FolderOpen className="size-8 text-muted-foreground" />
+                                  <FolderOpen className="size-8 text-fg-secondary" />
                                   <h1>
                                     {local.target.sessionId && workspace
                                       ? "Session unavailable"

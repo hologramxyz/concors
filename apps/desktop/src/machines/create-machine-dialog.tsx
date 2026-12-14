@@ -213,14 +213,11 @@ export function CreateMachineDialog({
                           disabled={pending}
                           className="w-full min-w-0 justify-start font-normal"
                         >
-                          <MapPin className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <MapPin className="shrink-0 text-fg-secondary" aria-hidden="true" />
                           <span className="min-w-0 flex-1 truncate text-left">
                             {chosenRegion?.location ?? "Choose a region"}
                           </span>
-                          <ChevronDown
-                            className="shrink-0 text-muted-foreground"
-                            aria-hidden="true"
-                          />
+                          <ChevronDown className="shrink-0 text-fg-secondary" aria-hidden="true" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
@@ -305,7 +302,10 @@ export function CreateMachineDialog({
                             </span>
                           </div>
                           <span className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-                            <Server className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            <Server
+                              className="mt-0.5 size-ds-icon-xs shrink-0"
+                              aria-hidden="true"
+                            />
                             <span>
                               {candidate.vcpus} vCPU, {candidate.ramGb} GB RAM, {candidate.diskGb}{" "}
                               GB disk
@@ -402,7 +402,7 @@ export function CreateMachineDialog({
                   <div className="flex min-w-0 items-center justify-between gap-4">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50">
-                        <Server className="size-4 text-muted-foreground" aria-hidden="true" />
+                        <Server className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 space-y-1">
                         <p className="font-medium">
@@ -442,7 +442,7 @@ export function CreateMachineDialog({
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2.5">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <CreditCard
-                            className="size-4 shrink-0 text-muted-foreground"
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
                             aria-hidden="true"
                           />
                           {billing.status?.card ? (

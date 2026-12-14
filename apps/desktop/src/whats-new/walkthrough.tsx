@@ -54,7 +54,7 @@ export function Walkthrough({
         }}
       >
         <DialogTitle className="flex items-center gap-2 pr-8 text-[17px] font-semibold text-foreground">
-          <Sparkles className="size-[18px] shrink-0 text-[color:var(--link)]" aria-hidden="true" />
+          <Sparkles className="size-ds-icon-lg shrink-0 text-fg-primary" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
         <HighlightPreview key={index} demo={card.demo} title={card.title} />
@@ -125,7 +125,7 @@ export function UpdatedToast({
       aria-label="Concors update"
       className="fixed right-4 bottom-4 z-40 flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-xl border border-input bg-popover py-2 pr-2 pl-3 text-ui text-popover-foreground shadow-lg sm:right-6 sm:bottom-6"
     >
-      <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+      <Check className="size-ds-icon-sm shrink-0 text-status-success" aria-hidden="true" />
       <span role="status" className="font-medium">
         Updated to v{version}
       </span>

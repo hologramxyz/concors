@@ -131,7 +131,7 @@ export function BotSettings({
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (
                   <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
-                    <ModelLogo model={bot.model} size={15} />
+                    <ModelLogo model={bot.model} size={16} />
                     <span className="truncate">
                       {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
                         shortModelName(bot.model)}

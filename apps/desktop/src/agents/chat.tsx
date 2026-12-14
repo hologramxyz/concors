@@ -291,7 +291,7 @@ export function ChatPane({
                       ? (providers?.find((p) => p.id === provider)?.label ?? provider)
                       : "Select a provider"
                   }
-                  icon={<Bot className="size-4" />}
+                  icon={<Bot className="size-ds-icon-sm" />}
                   disabled={!canEdit || !available}
                   options={(providers ?? []).map((p) => ({
                     id: p.id,
@@ -360,7 +360,7 @@ function StartToolbar({ provider, directory }: { provider: string | null; direct
     <div inert className="agent-composer-toolbar flex items-center gap-1 px-1">
       <div className="agent-composer-controls">
         <button type="button" aria-label="Attach files" className="agent-control">
-          <Plus className="size-4" />
+          <Plus className="size-ds-icon-sm" />
         </button>
         {like && <StartModelControls agent={like} />}
       </div>
@@ -373,7 +373,7 @@ function StartToolbar({ provider, directory }: { provider: string | null; direct
             aria-label="Start dictation"
             className="agent-control text-muted-foreground"
           >
-            <Mic className="size-4" />
+            <Mic className="size-ds-icon-sm" />
           </button>
         </div>
         <button
@@ -382,7 +382,7 @@ function StartToolbar({ provider, directory }: { provider: string | null; direct
           aria-label="Send"
           className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
         >
-          <ArrowUp className="size-4" />
+          <ArrowUp className="size-ds-icon-sm" />
         </button>
       </div>
     </div>
@@ -411,7 +411,7 @@ function StartModelControls({ agent }: { agent: AgentInfo }) {
               ? effort.charAt(0).toUpperCase() + effort.slice(1)
               : `Default (${effortModel.defaultEffort ?? "automatic"})`
           }
-          icon={<Brain className="size-4" />}
+          icon={<Brain className="size-ds-icon-sm" />}
           options={[]}
           onSelect={ignoreSelection}
         />
@@ -919,7 +919,7 @@ export function Chat({
                   className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
                   onClick={latest}
                 >
-                  <ArrowDown className="size-3" />
+                  <ArrowDown className="size-ds-icon-xs" />
                   Latest
                 </Button>
               </div>

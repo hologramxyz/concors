@@ -38,7 +38,7 @@ export function WorkspacePullRequestCount({
       }}
       className="mobile-tap-target flex h-6 shrink-0 items-center justify-center gap-1 rounded px-1.5 text-xs text-muted-foreground tabular-nums hover:text-sidebar-foreground data-[state=open]:text-sidebar-foreground"
     >
-      <GitPullRequest className="size-3.5 text-status-info" aria-hidden="true" />
+      <GitPullRequest className="size-ds-icon-xs text-status-info" aria-hidden="true" />
       {count}
     </button>
   );
@@ -71,7 +71,7 @@ export function WorkspacePullRequestCount({
                     {repositoryLabel(repository.name, names)}
                   </span>
                   <ArrowRight
-                    className="size-3.5 text-muted-foreground opacity-0 group-hover/repository:opacity-100 group-focus-visible/repository:opacity-100"
+                    className="size-ds-icon-xs text-fg-secondary opacity-0 group-hover/repository:opacity-100 group-focus-visible/repository:opacity-100"
                     aria-hidden="true"
                   />
                   <span className="w-5 text-right text-xs text-muted-foreground tabular-nums">
@@ -92,7 +92,7 @@ export function WorkspacePullRequestCount({
           className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-ui hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
         >
           <span className="flex-1">View all</span>
-          <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <ArrowRight className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
         </button>
       </HoverCardContent>
     </HoverCard>

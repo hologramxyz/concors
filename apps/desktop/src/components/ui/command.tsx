@@ -70,7 +70,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-5 shrink-0 opacity-60" />
+          <SearchIcon className="size-ds-icon-md shrink-0 opacity-60" />
         </InputGroupAddon>
       </InputGroup>
     </div>
@@ -141,7 +141,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "group/command-item relative flex min-h-(--ds-size-menu-item) cursor-pointer flex-wrap items-center gap-3 rounded-ds-sm px-ds-2 py-[6px] text-sm leading-[20px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-muted data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-selected:*:[svg]:text-foreground",
+        "group/command-item relative flex min-h-(--ds-size-menu-item) cursor-pointer flex-wrap items-center gap-3 rounded-ds-sm px-ds-2 py-[6px] text-sm leading-[20px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-muted data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-ds-icon-sm data-selected:*:[svg]:text-foreground",
         className,
       )}
       {...props}

@@ -82,7 +82,7 @@ function ResourceContent() {
       {uninspected && (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
           <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-            <Cpu className="size-6 text-muted-foreground" />
+            <Cpu className="size-ds-icon-lg text-fg-secondary" />
           </div>
           <div className="flex max-w-xl flex-col items-center">
             <h3 className="text-xl font-medium">
@@ -178,7 +178,7 @@ function ResourceContent() {
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             About resource usage
             <ChevronDown
-              className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+              className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
               aria-hidden="true"
             />
           </summary>

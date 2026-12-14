@@ -106,7 +106,7 @@ function PaneMark({ pane }: { pane: Pane | undefined }) {
   // Antigravity opens in a terminal pane (see ANTIGRAVITY_TERMINAL_PROFILE_ID); its command says.
   const cli = pane?.terminalProfile && terminalProfileCli(pane.terminalProfile.command);
   if (cli) return <ProviderIcon provider={cli} />;
-  return <Terminal className="size-4 text-muted-foreground" />;
+  return <Terminal className="size-ds-icon-sm text-fg-secondary" />;
 }
 
 /**

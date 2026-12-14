@@ -54,7 +54,7 @@ export function RenameMachineDialog({
             className="text-muted-foreground hover:text-foreground"
             aria-label={`Rename ${machine.name}`}
           >
-            <Pencil className="size-3.5" aria-hidden="true" />
+            <Pencil className="size-ds-icon-xs" aria-hidden="true" />
           </Button>
         </DialogTrigger>
       </SidebarTooltip>

@@ -80,7 +80,9 @@ export function ColorThemeSettings() {
                 </span>
                 <span className="mt-2 flex items-center gap-2 px-1 pb-1 text-sm font-medium">
                   <span className="truncate">{theme.name}</span>
-                  {active && <Check className="ml-auto size-4 shrink-0" aria-hidden="true" />}
+                  {active && (
+                    <Check className="ml-auto size-ds-icon-sm shrink-0" aria-hidden="true" />
+                  )}
                 </span>
               </label>
             );

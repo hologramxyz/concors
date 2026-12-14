@@ -280,7 +280,7 @@ export function TeamComposer({
         disabled={!canRecord || (!mobile && !!unavailable)}
         onClick={start}
       >
-        <Mic className="size-4" />
+        <Mic className="size-ds-icon-sm" />
       </Button>
     </ControlTooltip>
   );
@@ -366,7 +366,7 @@ export function TeamComposer({
             aria-label="Bold"
             onClick={() => wrapSelection(input.current, draft, onDraft, "**", "**", "bold")}
           >
-            <Bold className="size-3.5" />
+            <Bold className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -375,7 +375,7 @@ export function TeamComposer({
             aria-label="Italic"
             onClick={() => wrapSelection(input.current, draft, onDraft, "*", "*", "italic")}
           >
-            <Italic className="size-3.5" />
+            <Italic className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -384,7 +384,7 @@ export function TeamComposer({
             aria-label="Strikethrough"
             onClick={() => wrapSelection(input.current, draft, onDraft, "~~", "~~", "strike")}
           >
-            <Strikethrough className="size-3.5" />
+            <Strikethrough className="size-ds-icon-xs" />
           </button>
           <span className="mx-ds-1 h-4 w-px" aria-hidden="true" />
           <button
@@ -394,7 +394,7 @@ export function TeamComposer({
             aria-label="Link"
             onClick={() => wrapSelection(input.current, draft, onDraft, "[", "](https://)", "link")}
           >
-            <Link2 className="size-3.5" />
+            <Link2 className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -403,7 +403,7 @@ export function TeamComposer({
             aria-label="Numbered list"
             onClick={() => prefixLine(input.current, draft, onDraft, "1. ")}
           >
-            <ListOrdered className="size-3.5" />
+            <ListOrdered className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -412,7 +412,7 @@ export function TeamComposer({
             aria-label="Bulleted list"
             onClick={() => prefixLine(input.current, draft, onDraft, "- ")}
           >
-            <List className="size-3.5" />
+            <List className="size-ds-icon-xs" />
           </button>
           <span className="mx-ds-1 h-4 w-px" aria-hidden="true" />
           <button
@@ -422,7 +422,7 @@ export function TeamComposer({
             aria-label="Blockquote"
             onClick={() => prefixLine(input.current, draft, onDraft, "> ")}
           >
-            <Quote className="size-3.5" />
+            <Quote className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -431,7 +431,7 @@ export function TeamComposer({
             aria-label="Inline code"
             onClick={() => wrapSelection(input.current, draft, onDraft, "`", "`", "code")}
           >
-            <Code className="size-3.5" />
+            <Code className="size-ds-icon-xs" />
           </button>
           <button
             type="button"
@@ -440,7 +440,7 @@ export function TeamComposer({
             aria-label="Code block"
             onClick={() => wrapSelection(input.current, draft, onDraft, "```\n", "\n```", "code")}
           >
-            <SquareCode className="size-3.5" />
+            <SquareCode className="size-ds-icon-xs" />
           </button>
         </div>
       )}
@@ -553,7 +553,7 @@ export function TeamComposer({
             title="Emoji"
             onClick={() => setPicking(true)}
           >
-            <Smile className="size-4" />
+            <Smile className="size-ds-icon-sm" />
           </button>
           {picking && <EmojiPicker select={insertText} close={() => setPicking(false)} />}
           <button
@@ -567,7 +567,7 @@ export function TeamComposer({
               setDismissed(null);
             }}
           >
-            <AtSign className="size-4" />
+            <AtSign className="size-ds-icon-sm" />
           </button>
           <span className="flex-1" />
           {microphone}
@@ -582,7 +582,7 @@ export function TeamComposer({
                 : "bg-surface-disabled text-fg-disabled",
             )}
           >
-            <SendHorizontal className="size-3.5" />
+            <SendHorizontal className="size-ds-icon-xs" />
           </button>
         </div>
       )}

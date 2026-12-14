@@ -32,7 +32,7 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
             onClick={onBack}
             className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
-            <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+            <ArrowLeft className="size-ds-icon-sm shrink-0" aria-hidden="true" />
             <span className="truncate">Back to app</span>
           </button>
         </div>

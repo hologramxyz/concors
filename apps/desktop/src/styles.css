@@ -115,6 +115,11 @@
   --spacing-ds-empty: var(--ds-layout-space-empty);
   --spacing-ds-board-column: var(--ds-layout-board-column);
   --spacing-ds-board-gap: var(--ds-layout-board-gap);
+  /* Icon sizes: 12, 14, 16 and 20 (design-system/tokens.ts: size.icon-*), as size-ds-icon-sm… */
+  --spacing-ds-icon-xs: var(--ds-size-icon-xs);
+  --spacing-ds-icon-sm: var(--ds-size-icon-sm);
+  --spacing-ds-icon-md: var(--ds-size-icon-md);
+  --spacing-ds-icon-lg: var(--ds-size-icon-lg);
   --radius-ds-sm: var(--ds-radius-sm);
   --radius-ds-md: var(--ds-radius-md);
   --radius-ds-lg: var(--ds-radius-lg);
@@ -670,6 +675,11 @@
   50% {
     opacity: 0.45;
   }
+}
+/* Icons: one 1.5px stroke at every size (components/icon-provider.tsx). The stroke is drawn without
+   scaling, so a 12px icon and a 20px icon have the same line. */
+svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
+  vector-effect: non-scaling-stroke;
 }
 .agent-shimmer {
   animation: agent-working-fade 2s ease-in-out infinite;

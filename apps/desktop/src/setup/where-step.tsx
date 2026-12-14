@@ -228,7 +228,7 @@ function Choices({
         value="local"
         where={where}
         onChoose={onChoose}
-        icon={<Laptop className="size-5" />}
+        icon={<Laptop className="size-ds-icon-md" />}
         title="This computer"
         badge="Free"
         description="Agents work while Concors is open and this computer is awake. Nothing to set up."
@@ -237,7 +237,7 @@ function Choices({
         value="cloud"
         where={where}
         onChoose={onChoose}
-        icon={<Cloud className="size-5" />}
+        icon={<Cloud className="size-ds-icon-md" />}
         title="A Concors cloud machine"
         badge="Recommended"
         description="A server we set up and look after. Agents keep working around the clock, and you reach them from any device."
@@ -248,7 +248,7 @@ function Choices({
         value="server"
         where={where}
         onChoose={onChoose}
-        icon={<Server className="size-5" />}
+        icon={<Server className="size-ds-icon-md" />}
         title="Your own server"
         badge="Free"
         description="Run one command on a server you already have, and Concors sets up the rest."

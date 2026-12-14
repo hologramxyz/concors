@@ -79,7 +79,7 @@ function PinnedRow({
           aria-hidden="true"
           className="mt-px flex size-4 shrink-0 animate-pulse items-center justify-center rounded bg-primary text-primary-foreground motion-reduce:animate-none"
         >
-          <Bot className="size-3" />
+          <Bot className="size-ds-icon-xs" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2 text-xs">
@@ -106,7 +106,7 @@ function PinnedRow({
         </span>
         <PanelRightOpen
           aria-hidden="true"
-          className="mt-px size-3.5 shrink-0 text-muted-foreground"
+          className="mt-px size-ds-icon-xs shrink-0 text-fg-secondary"
         />
       </button>
     </SidebarTooltip>

@@ -11,6 +11,9 @@ import { usageView } from "./context-window";
 import { usePlanUsage } from "./use-plan-usage";
 import { ControlTooltip } from "./control-tooltip";
 
+/** The ring's 1.5px stroke on the 24 grid at 14px. */
+const METER_STROKE = (24 * 1.5) / 14;
+
 /**
  * The composer's context ring, and behind it what is left of the provider's plan.
  *
@@ -48,34 +51,35 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
           onPointerEnter={() => setQuiet(false)}
           onBlur={() => setQuiet(false)}
         >
+          {/* On the icon system's 24 grid, 14px: the ring's 1.5px stroke is 24 × 1.5 / 14 units. */}
           <svg
             aria-hidden="true"
-            viewBox="0 0 16 16"
+            viewBox="0 0 24 24"
             className={cn(
-              "size-4 -rotate-90",
-              context.tone === "danger" && "text-destructive",
-              context.tone === "warning" && "text-amber-500",
+              "size-ds-icon-sm -rotate-90",
+              context.tone === "danger" && "text-status-danger",
+              context.tone === "warning" && "text-status-warning",
             )}
           >
             <circle
-              cx="8"
-              cy="8"
-              r="6"
+              cx="12"
+              cy="12"
+              r="9"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth={METER_STROKE}
               opacity="0.2"
             />
             {percent !== null && (
               <circle
-                cx="8"
-                cy="8"
-                r="6"
+                cx="12"
+                cy="12"
+                r="9"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
-                strokeDasharray={Math.PI * 12}
-                strokeDashoffset={Math.PI * 12 * (1 - percent / 100)}
+                strokeWidth={METER_STROKE}
+                strokeDasharray={Math.PI * 18}
+                strokeDashoffset={Math.PI * 18 * (1 - percent / 100)}
               />
             )}
           </svg>
@@ -118,7 +122,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
                     onClick={() => refresh(true)}
                     className="rounded p-1 text-muted-foreground hover:text-foreground"
                   >
-                    <RefreshCw className={cn("size-3.5", plan.loading && "animate-spin")} />
+                    <RefreshCw className={cn("size-ds-icon-xs", plan.loading && "animate-spin")} />
                   </button>
                 </ControlTooltip>
               </div>

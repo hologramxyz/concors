@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { IconProvider } from "@/components/icon-provider";
 import { MobileApp } from "./shell";
 import { hostAction, sendHost } from "./bridge";
 import { markPointerFocus } from "@/lib/pointer-focus";
@@ -28,5 +29,9 @@ document.addEventListener("click", (event) => {
 });
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing mobile UI root");
-createRoot(root).render(<MobileApp />);
+createRoot(root).render(
+  <IconProvider>
+    <MobileApp />
+  </IconProvider>,
+);
 sendHost({ type: "ready" });

@@ -146,7 +146,7 @@ export function WebhooksPage({
         </p>
       ) : !triggers?.length ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16">
-          <Webhook className="size-8 text-muted-foreground" />
+          <Webhook className="size-8 text-fg-secondary" />
           <h3 className="text-xl font-medium">No webhooks yet</h3>
           <p className="max-w-md text-center text-ui text-muted-foreground">
             Connect CI, alerts, or bots to a chat. Busy chats queue events, so no work interrupts

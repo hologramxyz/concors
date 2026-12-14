@@ -56,9 +56,15 @@ export function ScheduleFiles({
                 className="flex min-h-9 items-center gap-2 rounded-md border px-2.5 py-1.5"
               >
                 {file.error ? (
-                  <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                  <CircleAlert
+                    className="size-ds-icon-sm shrink-0 text-status-danger"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <FileIcon
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 <span

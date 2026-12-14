@@ -172,7 +172,7 @@ function LimitPrompt({
             aria-label="Dismiss usage limit"
             onClick={() => setHidden(true)}
           >
-            <X className="size-4" />
+            <X className="size-ds-icon-sm" />
           </Button>
         </div>
       </div>

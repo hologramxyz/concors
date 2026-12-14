@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { IconProvider } from "./components/icon-provider";
 import { WindowChromeProvider } from "./window/provider";
 import { suppressNativeContextMenu } from "./window/context-menu";
 import { guardFileDrops } from "./window/file-drops";
@@ -23,7 +24,9 @@ markPointerFocus();
 createRoot(container).render(
   <StrictMode>
     <WindowChromeProvider>
-      <App />
+      <IconProvider>
+        <App />
+      </IconProvider>
     </WindowChromeProvider>
   </StrictMode>,
 );

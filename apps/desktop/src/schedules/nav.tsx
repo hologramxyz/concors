@@ -28,7 +28,7 @@ export function SchedulesNav({
         compact && "sidebar-rail-control justify-center px-0",
       )}
     >
-      <Clock className="size-4 shrink-0" aria-hidden="true" />
+      <Clock className="size-ds-icon-sm shrink-0" aria-hidden="true" />
       {!compact && <span className="flex-1 text-left">Schedules</span>}
     </button>
   );

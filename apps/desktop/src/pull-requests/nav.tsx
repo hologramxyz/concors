@@ -33,7 +33,7 @@ export function PullRequestsNav({
         !selected && "text-fg-secondary",
         compact && "sidebar-rail-control justify-center px-0 [&>span:empty]:hidden",
       )}
-      icon={<GitPullRequest className="size-4 shrink-0" aria-hidden="true" />}
+      icon={<GitPullRequest className="size-ds-icon-sm shrink-0" aria-hidden="true" />}
       label={compact ? undefined : "Pull requests"}
       trailing={
         !compact && count > 0 ? <span className="text-xs tabular-nums">{count}</span> : undefined

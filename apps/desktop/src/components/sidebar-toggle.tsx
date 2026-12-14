@@ -30,9 +30,9 @@ export function SidebarToggle({
         )}
       >
         {collapsed ? (
-          <PanelLeftOpen className="size-5" aria-hidden="true" />
+          <PanelLeftOpen className="size-ds-icon-md" aria-hidden="true" />
         ) : (
-          <PanelLeftClose className="size-5" aria-hidden="true" />
+          <PanelLeftClose className="size-ds-icon-md" aria-hidden="true" />
         )}
       </button>
     </SidebarTooltip>

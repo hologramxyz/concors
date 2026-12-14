@@ -17,7 +17,7 @@ function MiniWindow({
 }) {
   return (
     <div className="flex min-h-[76%] w-[89%] flex-col overflow-hidden rounded-xl border border-input bg-background text-[11px] shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-card px-3 font-medium [&_svg]:size-3.5">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-card px-3 font-medium [&_svg]:size-ds-icon-xs">
         {icon}
         {title}
       </div>
@@ -35,7 +35,7 @@ function SplitPanes() {
     <MiniWindow title="concors / Update walkthrough" icon={<Folder />}>
       <div className="grid min-h-36 flex-1 grid-cols-2 divide-x">
         <div className="min-w-0">
-          <div className="flex h-7 items-center gap-2 border-b px-2 text-muted-foreground [&_svg]:size-3">
+          <div className="flex h-7 items-center gap-2 border-b px-2 text-muted-foreground [&_svg]:size-ds-icon-xs">
             <PaneProfileIcon profile="chat" /> Agent chat
           </div>
           <div className="p-2 text-muted-foreground">
@@ -44,7 +44,7 @@ function SplitPanes() {
           </div>
         </div>
         <div className="min-w-0 ring-1 ring-[color:var(--link)]/25 ring-inset">
-          <div className="flex h-7 items-center gap-2 border-b px-2 text-muted-foreground [&_svg]:size-3">
+          <div className="flex h-7 items-center gap-2 border-b px-2 text-muted-foreground [&_svg]:size-ds-icon-xs">
             <PaneProfileIcon profile="shell" /> Terminal
             <PanelsTopLeft className="ml-auto" aria-hidden="true" />
           </div>
@@ -103,8 +103,8 @@ function QuietSteps() {
           />
         </div>
         <p className="flex items-center gap-1">
-          <Check className="size-3 text-success" aria-hidden="true" /> Open it once the workspace is
-          ready.
+          <Check className="size-ds-icon-xs text-status-success" aria-hidden="true" /> Open it once
+          the workspace is ready.
         </p>
       </div>
     </MiniWindow>
@@ -122,7 +122,7 @@ export function HighlightPreview({ demo, title }: { demo?: string | undefined; t
     <div className="grid aspect-video min-h-[170px] place-items-center overflow-auto rounded-xl border bg-background bg-[radial-gradient(ellipse_at_bottom,color-mix(in_srgb,var(--link)_11%,transparent),transparent_68%)] py-2">
       {preview ?? (
         <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-ui font-medium">
-          <Sparkles className="size-5 shrink-0 text-[color:var(--link)]" aria-hidden="true" />
+          <Sparkles className="size-ds-icon-md shrink-0 text-fg-primary" aria-hidden="true" />
           {title}
         </div>
       )}

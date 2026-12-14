@@ -45,7 +45,7 @@ export function LinkMenu({
     return () => clearTimeout(timer);
   }, [status]);
   const item =
-    "flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40 [&>svg]:size-4";
+    "flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40 [&>svg]:size-ds-icon-sm";
   return (
     <>
       <ContextMenu.Root

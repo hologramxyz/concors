@@ -1417,7 +1417,7 @@ function SubscriptionPicker({
         >
           <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background">
             {unavailable ? (
-              <CircleOff className="size-3.5 text-muted-foreground" />
+              <CircleOff className="size-ds-icon-xs text-fg-secondary" />
             ) : (
               <ProviderIcon provider={engine} />
             )}
@@ -1435,7 +1435,7 @@ function SubscriptionPicker({
             </span>
           </span>
           {selectedUsage && <SelectedUsageSummary usage={selectedUsage} />}
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/picker:rotate-180 motion-reduce:transition-none" />
+          <ChevronDown className="size-ds-icon-sm shrink-0 text-fg-secondary transition-transform group-data-[state=open]/picker:rotate-180 motion-reduce:transition-none" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -1449,14 +1449,14 @@ function SubscriptionPicker({
         >
           <DropdownMenuRadioItem value="not-assigned" className="gap-3 px-2 py-2.5 pr-8">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-background">
-              <CircleOff className="size-3.5 text-muted-foreground" />
+              <CircleOff className="size-ds-icon-xs text-fg-secondary" />
             </span>
             <span className="font-medium">Not assigned</span>
           </DropdownMenuRadioItem>
           {unavailable && (
             <DropdownMenuRadioItem value={selectedId} disabled className="gap-3 px-2 py-2.5 pr-8">
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-background">
-                <CircleOff className="size-3.5 text-muted-foreground" />
+                <CircleOff className="size-ds-icon-xs text-fg-secondary" />
               </span>
               <span>
                 <span className="block font-medium">Unavailable subscription</span>

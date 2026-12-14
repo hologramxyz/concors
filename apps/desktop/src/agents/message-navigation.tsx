@@ -216,7 +216,7 @@ export function MessageNavigation({
               className="message-list-trigger"
             >
               {/* The phone header's round buttons' icon size (.mobile-icon svg). */}
-              <TextSearch className="size-[20px]" />
+              <TextSearch className="size-ds-icon-lg" />
             </button>
           </DialogTrigger>
           <DialogContent closeLabel="Close messages" className="overflow-hidden">
@@ -239,7 +239,7 @@ export function MessageNavigation({
               className="message-list-trigger"
             >
               {/* Large enough that the magnifier reads; the box stays 36px. */}
-              <TextSearch className="size-[16px]" />
+              <TextSearch className="size-ds-icon-md" />
             </Popover.Trigger>
           </ControlTooltip>
           {/*

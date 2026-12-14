@@ -105,11 +105,11 @@ export function FileTree({
             windowChrome.inset ? "mx-2 box-content h-11 pt-2" : "m-2 h-9",
           )}
         >
-          <FolderOpen className="size-4" />
+          <FolderOpen className="size-ds-icon-sm" />
           <h2 className="min-w-0 flex-1 truncate text-ui font-medium">Files</h2>
           <SidebarTooltip place="title-bar" content="Close files">
             <Button size="icon-sm" variant="ghost" aria-label="Close files" onClick={onClose}>
-              <X className="size-4" />
+              <X className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
           <WindowControls />
@@ -132,7 +132,7 @@ export function FileTree({
             disabled={!canCreate}
             onClick={() => setCreating("file")}
           >
-            <FilePlus2 className="size-4" />
+            <FilePlus2 className="size-ds-icon-sm" />
           </Button>
         </SidebarTooltip>
         <SidebarTooltip
@@ -147,7 +147,7 @@ export function FileTree({
             disabled={!canCreate}
             onClick={() => setCreating("directory")}
           >
-            <FolderPlus className="size-4" />
+            <FolderPlus className="size-ds-icon-sm" />
           </Button>
         </SidebarTooltip>
         <SidebarTooltip
@@ -162,12 +162,16 @@ export function FileTree({
             className={showHidden ? "bg-muted text-foreground" : undefined}
             onClick={() => setShowHidden((value) => !value)}
           >
-            {showHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+            {showHidden ? (
+              <Eye className="size-ds-icon-sm" />
+            ) : (
+              <EyeOff className="size-ds-icon-sm" />
+            )}
           </Button>
         </SidebarTooltip>
         <SidebarTooltip place="title-bar" content="Refresh file tree">
           <Button size="icon-sm" variant="ghost" aria-label="Refresh file tree" onClick={refresh}>
-            <RefreshCw className="size-4" />
+            <RefreshCw className="size-ds-icon-sm" />
           </Button>
         </SidebarTooltip>
       </div>
@@ -312,7 +316,7 @@ function Directory({
                 >
                   {directory ? (
                     <ChevronRight
-                      className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+                      className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
                     />
                   ) : (
                     <span className="w-3 shrink-0" />

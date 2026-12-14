@@ -83,7 +83,7 @@ export function ScheduleSelect<Value extends string>({
               <span className="flex min-w-0 flex-1 gap-2 truncate text-left">
                 {chosen ? chosen.label : placeholder}
               </span>
-              <ChevronDown className="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronDown className="shrink-0 text-fg-secondary" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
         </SidebarTooltip>

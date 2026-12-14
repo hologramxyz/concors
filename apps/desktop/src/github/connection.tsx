@@ -102,7 +102,7 @@ export function GitHubConnection({ github }: { readonly github: ReturnType<typeo
               aria-label="Refresh GitHub"
               onClick={github.refresh}
             >
-              <RefreshCw className="size-4" />
+              <RefreshCw className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>

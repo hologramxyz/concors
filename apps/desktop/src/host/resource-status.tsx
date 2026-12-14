@@ -116,7 +116,7 @@ export function ResourceStatus({
       </span>
       {high && (
         <span className="flex items-center gap-1 text-destructive">
-          <TriangleAlert className="size-3" aria-hidden="true" />
+          <TriangleAlert className="size-ds-icon-xs" aria-hidden="true" />
           High usage
         </span>
       )}

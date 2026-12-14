@@ -76,7 +76,10 @@ export function ProjectStep({
             <ul aria-label="Projects" className="divide-y rounded-xl border">
               {projects.map((project) => (
                 <li key={project.id} className="flex items-center gap-3 px-4 py-3">
-                  <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <Folder
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{project.name}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
@@ -84,7 +87,7 @@ export function ProjectStep({
                     </span>
                   </span>
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
+                    <Check className="size-ds-icon-xs text-status-success" aria-hidden="true" />
                     Added
                   </span>
                 </li>
@@ -107,7 +110,7 @@ export function ProjectStep({
                         }}
                       />
                       <Folder
-                        className="size-4 shrink-0 text-muted-foreground"
+                        className="size-ds-icon-sm shrink-0 text-fg-secondary"
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1">

@@ -32,7 +32,7 @@ export function UsageSettings() {
             disabled={home.pending}
             onClick={() => void home.refresh()}
           >
-            <RefreshCw className="size-3.5" />
+            <RefreshCw className="size-ds-icon-xs" />
             Refresh
           </Button>
         }
@@ -82,7 +82,7 @@ export function UsageSettings() {
                     key={i}
                     className="flex min-h-(--ds-size-row-avatar) items-center justify-between gap-ds-3 px-ds-4 py-ds-2 text-ui"
                   >
-                    <ModelLogo model={row.model} size={18} />
+                    <ModelLogo model={row.model} size={20} />
                     <div className="min-w-0 flex-1 wrap-anywhere">
                       <div className="font-medium">@{row.bot}</div>
                       <div className="mt-0.5 flex flex-wrap gap-x-ds-2 text-xs text-fg-secondary">

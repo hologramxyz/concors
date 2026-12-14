@@ -122,7 +122,7 @@ export function SchedulesPage({
         </div>
         {!!schedules?.length && (
           <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-4" />
+            <Plus className="size-ds-icon-sm" />
             New schedule
           </Button>
         )}
@@ -146,11 +146,11 @@ export function SchedulesPage({
       ) : !schedules.length ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
           <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
-            <Clock className="size-6 text-muted-foreground" />
+            <Clock className="size-ds-icon-lg text-fg-secondary" />
           </div>
           <h3 className="text-xl font-medium">No schedules yet</h3>
           <Button size="xl" disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-4" />
+            <Plus className="size-ds-icon-sm" />
             New schedule
           </Button>
           {!canCreate && (
@@ -231,7 +231,7 @@ export function SchedulesPage({
                         disabled={!available || !!pending || active}
                         onClick={() => void act({ kind: "run", id: schedule.id }, schedule.id)}
                       >
-                        <Zap className="size-4" />
+                        <Zap className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                     <SidebarTooltip
@@ -257,9 +257,9 @@ export function SchedulesPage({
                         }
                       >
                         {schedule.enabled ? (
-                          <Pause className="size-4" />
+                          <Pause className="size-ds-icon-sm" />
                         ) : (
-                          <Play className="size-4" />
+                          <Play className="size-ds-icon-sm" />
                         )}
                       </Button>
                     </SidebarTooltip>
@@ -272,7 +272,7 @@ export function SchedulesPage({
                         disabled={!available || !!pending}
                         onClick={() => setEditing(schedule)}
                       >
-                        <Pencil className="size-4" />
+                        <Pencil className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                     <SidebarTooltip place="title-bar" content="Delete">
@@ -284,7 +284,7 @@ export function SchedulesPage({
                         disabled={!available || !!pending || active}
                         onClick={() => setDeleting(schedule)}
                       >
-                        <Trash2 className="size-4" />
+                        <Trash2 className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                   </div>
@@ -294,7 +294,7 @@ export function SchedulesPage({
                   <div className="flex w-full flex-wrap items-center justify-between gap-x-ds-4 gap-y-ds-2 text-fg-secondary">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="inline-flex items-center gap-2">
-                        <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                        <Clock className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                         {cadenceLabel(schedule.cadence)}
                       </span>
                       {schedule.cadence.kind !== "interval" && (
@@ -318,7 +318,7 @@ export function SchedulesPage({
                         <span>{schedule.runs.length}</span>
                       </span>
                       <ChevronDown
-                        className="size-4 shrink-0 transition-transform duration-(--ds-motion-duration-hover) group-open:rotate-180"
+                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-hover) group-open:rotate-180"
                         aria-hidden="true"
                       />
                     </summary>
@@ -361,7 +361,7 @@ export function SchedulesPage({
                               }}
                             >
                               Open agent
-                              <ArrowUpRight className="size-3.5" />
+                              <ArrowUpRight className="size-ds-icon-xs" />
                             </Button>
                           )}
                         </li>

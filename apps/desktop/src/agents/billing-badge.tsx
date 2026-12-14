@@ -21,7 +21,7 @@ export function BillingBadge({ agent }: { agent: AgentInfo }) {
           aria-label={`Billing: ${view.label}`}
           className="agent-control agent-control-value agent-control-warning"
         >
-          <KeyRound aria-hidden="true" className="size-4 shrink-0" />
+          <KeyRound aria-hidden="true" className="size-ds-icon-sm shrink-0" />
           <span className="truncate">{view.label}</span>
         </Popover.Trigger>
       </ControlTooltip>

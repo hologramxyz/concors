@@ -245,7 +245,7 @@ export function ProvidersSettings() {
                         className="inline-flex size-8 items-center justify-center rounded hover:bg-muted"
                         aria-label={`${p.label} installation and sign-in guide`}
                       >
-                        <ExternalLink className="size-4" />
+                        <ExternalLink className="size-ds-icon-sm" />
                       </a>
                     )}
                     <Button

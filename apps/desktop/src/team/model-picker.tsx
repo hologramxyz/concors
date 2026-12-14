@@ -76,14 +76,14 @@ export function ModelPicker({
           )}
         >
           {retired ? (
-            <TriangleAlert aria-hidden="true" className="size-4 text-status-warning" />
+            <TriangleAlert aria-hidden="true" className="size-ds-icon-sm text-status-warning" />
           ) : (
-            <ModelLogo model={model} size={15} />
+            <ModelLogo model={model} size={16} />
           )}
           <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
             {retired ? "Replace model" : name}
           </span>
-          <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+          <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
       <DialogContent size="wide" className="h-[min(46rem,90dvh)] gap-0 overflow-hidden p-0">
@@ -134,11 +134,11 @@ function ModelChoices({
     }
   };
   const filters = [
-    { name: "", count: home.models.length, icon: <LayoutGrid className="size-4" /> },
+    { name: "", count: home.models.length, icon: <LayoutGrid className="size-ds-icon-sm" /> },
     ...groups.map(([name, models]) => ({
       name,
       count: models.length,
-      icon: <ModelLogo model={models[0]?.id ?? name} size={18} />,
+      icon: <ModelLogo model={models[0]?.id ?? name} size={20} />,
     })),
   ];
   return (
@@ -152,7 +152,7 @@ function ModelChoices({
           </p>
         )}
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-ds-icon-sm -translate-y-1/2 text-fg-secondary" />
           <Input
             type="search"
             aria-label="Search models or providers"
@@ -231,7 +231,7 @@ function ModelChoices({
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
                       <span className="min-w-0 wrap-anywhere">{name}</span>
-                      {id === current && <Check className="size-4 shrink-0" />}
+                      {id === current && <Check className="size-ds-icon-sm shrink-0" />}
                     </span>
                     <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
                       {details ? context.format(details.contextWindow) : "—"}

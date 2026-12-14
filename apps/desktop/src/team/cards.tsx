@@ -82,9 +82,9 @@ export function MessageCards({
           }
         >
           {pr.mergedAt ? (
-            <GitMerge className="size-3.5 shrink-0 text-status-success" />
+            <GitMerge className="size-ds-icon-xs shrink-0 text-status-success" />
           ) : (
-            <GitPullRequest className="size-3.5 shrink-0 text-status-info" />
+            <GitPullRequest className="size-ds-icon-xs shrink-0 text-status-info" />
           )}
           <span className="shrink-0 text-fg-secondary">
             {pr.repository.split("/")[1]} #{pr.number}
@@ -107,9 +107,9 @@ export function MessageCards({
           onClick={() => (url ? void openExternal(url) : go("artifacts", undefined, artifact.id))}
         >
           {url ? (
-            <Globe className="size-3.5 shrink-0 text-fg-secondary" />
+            <Globe className="size-ds-icon-xs shrink-0 text-fg-secondary" />
           ) : (
-            <FileText className="size-3.5 shrink-0 text-fg-secondary" />
+            <FileText className="size-ds-icon-xs shrink-0 text-fg-secondary" />
           )}
           <span className="truncate font-medium">{artifact.title}</span>
         </button>
@@ -198,13 +198,13 @@ function ActionLine({
     <div className="text-xs text-fg-secondary" data-team-action={action.operation.kind}>
       <div className="flex flex-wrap items-center gap-x-ds-2 gap-y-0.5">
         {state === "running" ? (
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
+          <LoaderCircle className="size-ds-icon-xs shrink-0 animate-spin" />
         ) : state === "done" ? (
-          <Check className="size-3.5 shrink-0 text-status-success" />
+          <Check className="size-ds-icon-xs shrink-0 text-status-success" />
         ) : state === "failed" ? (
-          <X className="size-3.5 shrink-0 text-status-danger" />
+          <X className="size-ds-icon-xs shrink-0 text-status-danger" />
         ) : (
-          <TerminalSquare className="size-3.5 shrink-0" />
+          <TerminalSquare className="size-ds-icon-xs shrink-0" />
         )}
         <span className="text-fg-primary">{describeOperation(action.operation)}</span>
         {project && <span>{project.name}</span>}

@@ -37,7 +37,7 @@ export function FastModeToggle({
           onToggle();
         }}
       >
-        <Zap className="size-4" />
+        <Zap className="size-ds-icon-sm" />
         {showLabel && <span className="agent-control-switch-label">Fast</span>}
         <span
           aria-hidden="true"

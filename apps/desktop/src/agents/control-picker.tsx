@@ -151,7 +151,7 @@ export function ControlPicker({
           onClick={() => navigate(undefined)}
           className="mobile-tap-target flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className="size-ds-icon-sm" />
         </button>
       )}
       {group?.icon}
@@ -184,7 +184,7 @@ export function ControlPicker({
       )}
       {searching && (
         <div className="flex shrink-0 items-center gap-2 border-b px-2 pt-1 pb-2 text-muted-foreground">
-          <Search className="size-4" />
+          <Search className="size-ds-icon-sm" />
           <input
             ref={search}
             role="combobox"
@@ -243,12 +243,12 @@ export function ControlPicker({
               </span>
               {choosingProvider ? (
                 <>
-                  {selectedGroupId === option.id && <Check className="size-4 shrink-0" />}
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  {selectedGroupId === option.id && <Check className="size-ds-icon-sm shrink-0" />}
+                  <ChevronRight className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                 </>
               ) : (
                 (!groups || selectedGroupId === groupId) &&
-                value === option.id && <Check className="size-4 shrink-0" />
+                value === option.id && <Check className="size-ds-icon-sm shrink-0" />
               )}
             </button>
           </Fragment>

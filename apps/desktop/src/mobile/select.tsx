@@ -210,7 +210,7 @@ export function MobileSelect({
             </span>
           )}
           {value === option.value ? (
-            <Check className="size-4 shrink-0" />
+            <Check className="size-ds-icon-sm shrink-0" />
           ) : (
             // Keeps what trails each row in one column, whichever row has the check mark.
             option.trailing && <span className="size-4 shrink-0" />

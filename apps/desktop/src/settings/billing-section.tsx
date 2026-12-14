@@ -91,7 +91,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
               <span className="flex flex-wrap items-center justify-end gap-2">
                 {status.card ? (
                   <>
-                    <CreditCard className="size-4" aria-hidden="true" />
+                    <CreditCard className="size-ds-icon-sm" aria-hidden="true" />
                     <span className="capitalize">{status.card.brand}</span> ···· {status.card.last4}
                     <span className="text-xs">
                       {String(status.card.expMonth).padStart(2, "0")}/{status.card.expYear}

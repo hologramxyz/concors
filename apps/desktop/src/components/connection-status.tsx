@@ -50,7 +50,7 @@ export function ConnectionStatus({ state, endpoint, onReconnect }: ConnectionSta
               {endpoint.kind}
             </Badge>
           )}
-          <ChevronDown className="size-3 opacity-60" aria-hidden="true" />
+          <ChevronDown className="size-ds-icon-xs opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
 

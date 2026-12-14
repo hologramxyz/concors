@@ -181,7 +181,7 @@ export function RowMenuRadioItem({
     >
       <span className="mobile-select-icon">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {checked && <Check className="size-4 shrink-0" />}
+      {checked && <Check className="size-ds-icon-sm shrink-0" />}
     </button>
   );
 }

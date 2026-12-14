@@ -64,7 +64,7 @@ function ToolCard({
           aria-hidden="true"
           className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
         >
-          {checked && <Check className="size-3" strokeWidth={3} />}
+          {checked && <Check className="size-ds-icon-xs" />}
         </span>
       </label>
       {children}
@@ -111,7 +111,7 @@ export function DevelopmentToolPicker({
           </select>
           <ChevronDown
             aria-hidden="true"
-            className="pointer-events-none absolute top-3 right-3 size-3 text-muted-foreground"
+            className="pointer-events-none absolute top-3 right-3 size-ds-icon-xs text-fg-secondary"
           />
         </div>
       </ToolCard>

@@ -349,7 +349,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
             {list.data?.items.length === 0 && (
               <div className="grid justify-items-center gap-2 rounded-ds-lg bg-surface-raised p-7 text-center">
                 <span className="mb-1 rounded-xl bg-muted p-3">
-                  <CalendarClock className="size-6" />
+                  <CalendarClock className="size-ds-icon-lg" />
                 </span>
                 <h3 className="text-sm font-medium">No automations yet</h3>
                 <p className="mb-2 max-w-72 leading-relaxed text-muted-foreground">

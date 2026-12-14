@@ -306,7 +306,7 @@ export function SidebarNotice() {
               aria-label="Dismiss"
               onClick={dismiss}
             >
-              <X className="size-4" />
+              <X className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>

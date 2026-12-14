@@ -375,7 +375,7 @@ export function PendingInput({
                             >
                               {selected &&
                                 (q.multiSelect ? (
-                                  <Check className="size-[10px]" strokeWidth={3.5} />
+                                  <Check className="size-ds-icon-xs" />
                                 ) : (
                                   <span className="size-[6px] rounded-full bg-background" />
                                 ))}
@@ -479,7 +479,7 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
       >
         <ChevronRight
           aria-hidden
-          className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
         Review request details
       </button>

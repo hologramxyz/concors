@@ -118,7 +118,7 @@ export function SubAgentPanel({
           aria-hidden="true"
           className={`flex size-5 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm ${running ? "animate-pulse" : ""}`}
         >
-          <Bot className="size-3.5" />
+          <Bot className="size-ds-icon-xs" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium">{label}</h2>
@@ -142,7 +142,7 @@ export function SubAgentPanel({
             aria-label="Close sub-agent details"
             onClick={onClose}
           >
-            <X className="size-4" />
+            <X className="size-ds-icon-sm" />
           </Button>
         </SidebarTooltip>
       </header>

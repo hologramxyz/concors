@@ -44,7 +44,7 @@ export function PhoneStep({
             {FEATURES.map((feature) => (
               <li key={feature} className="flex items-start gap-2.5">
                 <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">
-                  <Check className="size-3" aria-hidden="true" />
+                  <Check className="size-ds-icon-xs" aria-hidden="true" />
                 </span>
                 {feature}
               </li>

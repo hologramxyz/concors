@@ -1028,7 +1028,7 @@ function AppContent() {
                         >
                           <LoaderCircle
                             aria-hidden="true"
-                            className="size-4 animate-spin motion-reduce:animate-none"
+                            className="size-ds-icon-sm animate-spin motion-reduce:animate-none"
                           />
                           <span>Setting up your project…</span>
                         </div>

@@ -130,7 +130,7 @@ export function NewWorkspaceMenu({
             disabled={disabled}
             className={`rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground disabled:opacity-40 ${rail ? "sidebar-rail-control" : "p-1"}`}
           >
-            <Plus className="size-4" />
+            <Plus className="size-ds-icon-sm" />
           </DropdownMenuTrigger>
         </SidebarTooltip>
         <DropdownMenuContent

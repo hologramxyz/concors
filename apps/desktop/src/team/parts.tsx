@@ -7,10 +7,14 @@ import { WindowControls } from "@/window/controls";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { TeamHeaderLeadingContext } from "./state";
 
+/** The icon system's 1.5px stroke on the 24 grid, at 14px. */
+const STROKE_14 = (24 * 1.5) / 14;
+
 /**
- * A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. Its colours
- * are the design system's: secondary text before work starts, ink while working, the info colour in
- * review and the success colour when done.
+ * A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. On the
+ * icon system's 24 grid at 14px, with its 1.5px line. Its colours are the design system's:
+ * secondary text before work starts, ink while working, the info colour in review and the success
+ * colour when done.
  */
 export function StageIcon({ stage, className }: { stage: TaskStage; className?: string }) {
   const color = {
@@ -21,14 +25,19 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
     done: "var(--ds-status-success)",
   }[stage];
   return (
-    <svg aria-hidden="true" viewBox="0 0 14 14" className={cn("size-3.5 shrink-0", className)}>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      data-stage-icon={stage}
+      className={cn("size-ds-icon-sm shrink-0", className)}
+    >
       {stage === "done" ? (
         <>
-          <circle cx="7" cy="7" r="6.25" fill={color} />
+          <circle cx="12" cy="12" r="10" fill={color} />
           <path
-            d="m4.4 7.2 1.8 1.8 3.4-3.6"
+            d="M7.5 12 10.6 15.1 16.4 8.9"
             stroke="var(--ds-text-on-action)"
-            strokeWidth="1.5"
+            strokeWidth={STROKE_14}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -37,16 +46,19 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
       ) : (
         <>
           <circle
-            cx="7"
-            cy="7"
-            r="5.5"
+            cx="12"
+            cy="12"
+            r="9"
             fill="none"
             stroke={color}
-            strokeWidth="1.5"
-            strokeDasharray={stage === "backlog" ? "2.2 2" : undefined}
+            strokeWidth={STROKE_14}
+            // Twelve even dashes round the ring.
+            strokeDasharray={
+              stage === "backlog" ? `${(Math.PI * 18) / 20} ${(Math.PI * 18) / 30}` : undefined
+            }
           />
-          {stage === "working" && <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill={color} />}
-          {stage === "review" && <path d="M7 3.5a3.5 3.5 0 1 1-3.5 3.5H7z" fill={color} />}
+          {stage === "working" && <path d="M12 7a5 5 0 0 1 0 10z" fill={color} />}
+          {stage === "review" && <path d="M12 7a5 5 0 1 1-5 5h5z" fill={color} />}
         </>
       )}
     </svg>

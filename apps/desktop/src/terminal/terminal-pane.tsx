@@ -149,7 +149,7 @@ export function TerminalPane({
         </div>
       ) : (
         <span role="status" className="text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
           <span className="sr-only">
             {canEdit ? "Starting terminal…" : "Waiting for terminal…"}
           </span>

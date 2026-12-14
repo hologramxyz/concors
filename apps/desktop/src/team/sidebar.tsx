@@ -50,7 +50,7 @@ function Row({
               <Pencil size={12} />
             </span>
           )}
-          {roomId && starred.includes(roomId) && <Star className="size-3 fill-current" />}
+          {roomId && starred.includes(roomId) && <Star className="size-ds-icon-xs fill-current" />}
           {unread ? (
             <span
               aria-hidden="true"
@@ -86,7 +86,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
     return user ? (
       <Row
         label="Tasks"
-        icon={<SquareKanban className="size-4" />}
+        icon={<SquareKanban className="size-ds-icon-sm" />}
         current={current}
         count={view?.tasks.filter((t) => !t.archivedAt && t.stage !== "done").length ?? 0}
         onClick={() => go("tasks")}
@@ -95,7 +95,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   return (
     <Row
       label="Artifacts"
-      icon={<Box className="size-4" />}
+      icon={<Box className="size-ds-icon-sm" />}
       current={current}
       count={previews + (view?.artifacts.length ?? 0)}
       onClick={() => go("artifacts")}
@@ -122,7 +122,7 @@ export function TeamConversations({ active }: { active: boolean }) {
       aria-label={name}
       onClick={() => go(section)}
     >
-      <Plus className="size-3.5" />
+      <Plus className="size-ds-icon-xs" />
     </Button>
   );
   const hint = (text: string, section: TeamSection) => (
@@ -182,7 +182,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           type="button"
           onClick={openSettings}
           className="text-fg-secondary"
-          icon={<Users className="size-4 shrink-0" />}
+          icon={<Users className="size-ds-icon-sm shrink-0" />}
           // A pending invitation needs you: a small attention mark (the yellow, amber on light).
           trailing={<StatusMark status="needs-you" />}
           label={
@@ -233,9 +233,9 @@ export function TeamConversations({ active }: { active: boolean }) {
                 label={room.name}
                 icon={
                   room.visibility === "private" ? (
-                    <Lock className="size-3.5" />
+                    <Lock className="size-ds-icon-xs" />
                   ) : (
-                    <Hash className="size-4" />
+                    <Hash className="size-ds-icon-sm" />
                   )
                 }
                 current={on(room.id)}

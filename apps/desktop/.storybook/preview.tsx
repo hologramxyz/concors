@@ -1,6 +1,7 @@
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 
+import { IconProvider } from "../src/components/icon-provider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { markPointerFocus } from "../src/lib/pointer-focus";
 import "../src/styles.css";
@@ -23,9 +24,11 @@ const withTheme: Decorator = (Story, context) => {
 };
 
 const withProviders: Decorator = (Story) => (
-  <TooltipProvider>
-    <Story />
-  </TooltipProvider>
+  <IconProvider>
+    <TooltipProvider>
+      <Story />
+    </TooltipProvider>
+  </IconProvider>
 );
 
 const preview: Preview = {

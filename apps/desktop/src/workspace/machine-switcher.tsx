@@ -119,7 +119,7 @@ export function MachineSwitcher({
             <span className="truncate text-ui font-medium">{selected.label}</span>
             <ChevronDown
               aria-hidden="true"
-              className="size-3 shrink-0 text-muted-foreground transition-transform group-aria-expanded/machine:rotate-180 motion-reduce:transition-none"
+              className="size-ds-icon-xs shrink-0 text-fg-secondary transition-transform group-aria-expanded/machine:rotate-180 motion-reduce:transition-none"
             />
           </span>
         )}
@@ -137,7 +137,9 @@ export function MachineSwitcher({
           <MachineIcon local />
           <span className="min-w-0 flex-1 truncate">This computer</span>
           <span className="flex w-9 shrink-0 items-center justify-end gap-2" aria-hidden="true">
-            {selected.machineId === "local" && <Check className="size-4 text-primary" />}
+            {selected.machineId === "local" && (
+              <Check className="size-ds-icon-sm text-fg-primary" />
+            )}
           </span>
         </DropdownMenuItem>
         {cloudMachines?.map((machine) => {
@@ -179,7 +181,7 @@ export function MachineSwitcher({
               </span>
               <span className="flex w-9 shrink-0 items-center justify-end gap-2" aria-hidden="true">
                 {checking === machine.id ? (
-                  <LoaderCircle className="size-3 shrink-0 animate-spin text-muted-foreground" />
+                  <LoaderCircle className="size-ds-icon-xs shrink-0 animate-spin text-fg-secondary" />
                 ) : (
                   !isSelected && (
                     <span
@@ -188,7 +190,7 @@ export function MachineSwitcher({
                   )
                 )}
                 {isSelected ? (
-                  <Check className="size-4 text-primary" />
+                  <Check className="size-ds-icon-sm text-fg-primary" />
                 ) : (
                   <span className="size-4" />
                 )}

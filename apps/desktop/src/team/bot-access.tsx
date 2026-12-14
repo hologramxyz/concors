@@ -76,12 +76,15 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
                 className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {channel.visibility === "private" ? (
-                  <Lock aria-label="Private" className="size-4 shrink-0 text-fg-secondary" />
+                  <Lock
+                    aria-label="Private"
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                  />
                 ) : (
-                  <Hash className="size-4 shrink-0 text-fg-secondary" />
+                  <Hash className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                <ChevronRight className="size-4 text-fg-secondary" />
+                <ChevronRight className="size-ds-icon-sm text-fg-secondary" />
               </button>
             ))}
           </div>

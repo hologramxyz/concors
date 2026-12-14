@@ -171,13 +171,13 @@ export function AccountConnectDialog({
         )}
         {!account && !error && (
           <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <LoaderCircle className="size-3.5 animate-spin" /> Checking sign-in…
+            <LoaderCircle className="size-ds-icon-xs animate-spin" /> Checking sign-in…
           </p>
         )}
         {account?.status === "connected" && (
           <div className="space-y-3 text-sm">
             <p className="flex items-center gap-1.5">
-              <Check className="size-4 text-green-600" />
+              <Check className="size-ds-icon-sm text-status-success" />
               Connected{account.label ? ` as ${account.label}` : ""}.
             </p>
             <div className="flex justify-end gap-2">
@@ -225,7 +225,11 @@ export function AccountConnectDialog({
                       );
                   }}
                 >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copied ? (
+                    <Check className="size-ds-icon-xs" />
+                  ) : (
+                    <Copy className="size-ds-icon-xs" />
+                  )}
                 </Button>
               </div>
             )}
@@ -246,7 +250,7 @@ export function AccountConnectDialog({
                 }}
               >
                 Open sign-in page
-                <ExternalLink className="size-3" />
+                <ExternalLink className="size-ds-icon-xs" />
               </Button>
             )}
             {challenge.input && (
@@ -290,7 +294,7 @@ export function AccountConnectDialog({
                 role="status"
                 className="flex items-center gap-1.5 text-xs text-muted-foreground"
               >
-                <LoaderCircle className="size-3 animate-spin" />
+                <LoaderCircle className="size-ds-icon-xs animate-spin" />
                 Waiting for sign-in…
               </span>
               <Button

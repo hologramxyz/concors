@@ -281,7 +281,7 @@ export function FolderPicker({
                 {index > 0 && (
                   <ChevronRight
                     aria-hidden="true"
-                    className="size-3.5 shrink-0 text-muted-foreground"
+                    className="size-ds-icon-xs shrink-0 text-fg-secondary"
                   />
                 )}
                 <button
@@ -296,7 +296,7 @@ export function FolderPicker({
                     <>
                       <Home
                         aria-hidden="true"
-                        className="size-3.5 shrink-0 text-muted-foreground"
+                        className="size-ds-icon-xs shrink-0 text-fg-secondary"
                       />
                       Home
                     </>
@@ -329,7 +329,11 @@ export function FolderPicker({
             unpick();
           }}
         >
-          {showHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+          {showHidden ? (
+            <Eye className="size-ds-icon-sm" />
+          ) : (
+            <EyeOff className="size-ds-icon-sm" />
+          )}
         </Button>
       </div>
       <div className={`flex min-h-0 flex-1 gap-3 ${compact ? "flex-col" : ""}`}>
@@ -362,7 +366,7 @@ export function FolderPicker({
         </nav>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div className="relative">
-            <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+            <Search className="absolute top-2.5 left-3 size-ds-icon-sm text-fg-secondary" />
             <Input
               aria-label="Filter folders"
               placeholder="Filter folders"
@@ -446,7 +450,7 @@ export function FolderPicker({
                       }}
                       className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
                     >
-                      <Folder className="size-4 shrink-0 text-muted-foreground" />
+                      <Folder className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                       <span className="truncate">{entry.name}</span>
                     </div>
                   );

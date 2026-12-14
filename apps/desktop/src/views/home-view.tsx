@@ -14,7 +14,7 @@ export function HomeView({ state }: HomeViewProps) {
     <div className="flex h-full items-center justify-center p-8">
       <div className="flex max-w-sm flex-col items-center text-center">
         <div className="mb-4 flex size-10 items-center justify-center rounded-lg border bg-card text-muted-foreground shadow-xs">
-          <Bot className="size-5" aria-hidden="true" />
+          <Bot className="size-ds-icon-md" aria-hidden="true" />
         </div>
         <h1 className="text-[15px] font-semibold">No agent sessions yet</h1>
         <p className="mt-1.5 text-muted-foreground">

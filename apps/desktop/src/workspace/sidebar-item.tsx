@@ -193,7 +193,7 @@ export function WorkspaceSidebarItem({
         >
           <ChevronRight
             className={cn(
-              "size-[16px] transition-transform duration-200 motion-reduce:transition-none",
+              "size-ds-icon-md transition-transform duration-200 motion-reduce:transition-none",
               expanded && "rotate-90",
             )}
           />
@@ -235,7 +235,7 @@ export function WorkspaceSidebarItem({
             <span className="flex size-[20px] items-center justify-center">
               <ChevronRight
                 className={cn(
-                  "size-[16px] transition-transform duration-200 motion-reduce:transition-none",
+                  "size-ds-icon-md transition-transform duration-200 motion-reduce:transition-none",
                   expanded && "rotate-90",
                 )}
               />
@@ -327,7 +327,7 @@ export function AttentionBadge({
       className="workspace-badge-surface pointer-events-none absolute -right-1 -bottom-1 z-20 flex size-[10px] items-center justify-center rounded-full"
     >
       {attention.kind === "working" ? (
-        <AgentLoadingIcon className="size-3" />
+        <AgentLoadingIcon className="size-ds-icon-xs" />
       ) : (
         <span
           className={cn(

@@ -85,7 +85,7 @@ export function MessageActions({
         className={cn(
           agentChat
             ? cn(
-                "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_svg]:size-[15px]",
+                "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_svg]:size-ds-icon-md",
                 mine &&
                   !compact &&
                   "transition-opacity group-hover/msg:!opacity-100 focus-within:!opacity-100 has-[[data-state=open]]:!opacity-100 [@media(hover:hover)]:opacity-0",

@@ -97,7 +97,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
               disabled={props.disabled}
               onClick={() => void github.manage()}
             >
-              <Plus className="size-4" /> Add account
+              <Plus className="size-ds-icon-sm" /> Add account
             </Button>
           )}
           <SidebarTooltip place="above" content="Refresh GitHub">
@@ -109,7 +109,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
               disabled={props.disabled}
               onClick={github.refresh}
             >
-              <RefreshCw className="size-4" />
+              <RefreshCw className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>
@@ -301,7 +301,7 @@ function Repositories({
                       login={account.login}
                       personal={isPersonal(account.login)}
                     />
-                    <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                    <ChevronDown aria-hidden="true" className="text-fg-secondary" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-max max-w-[min(18rem,calc(100vw-1rem))] min-w-48">
@@ -326,7 +326,7 @@ function Repositories({
               </DropdownMenu>
               <div className="relative min-w-0 flex-1">
                 <Search
-                  className="absolute top-2.5 left-3 size-4 text-muted-foreground"
+                  className="absolute top-2.5 left-3 size-ds-icon-sm text-fg-secondary"
                   aria-hidden="true"
                 />
                 <Input
@@ -354,7 +354,7 @@ function Repositories({
                   className={`group flex min-h-16 w-full items-center gap-3 rounded-lg px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 ${selected === repo.url ? "bg-muted" : "hover:bg-muted/70"}`}
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background/50 text-muted-foreground">
-                    <BookMarked aria-hidden="true" className="size-4" />
+                    <BookMarked aria-hidden="true" className="size-ds-icon-sm" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm" title={repo.fullName}>
@@ -371,13 +371,13 @@ function Repositories({
                   </span>
                   <span className="flex size-5 shrink-0 items-center justify-center">
                     {selected === repo.url && (
-                      <Check className="size-4 text-primary" aria-label="Selected" />
+                      <Check className="size-ds-icon-sm text-fg-primary" aria-label="Selected" />
                     )}
                   </span>
                   {repo.private && (
                     <Lock
                       aria-label="Private repository"
-                      className="mt-0.5 size-3 shrink-0 text-muted-foreground"
+                      className="mt-0.5 size-ds-icon-xs shrink-0 text-fg-secondary"
                     />
                   )}
                 </button>
@@ -413,7 +413,7 @@ function Repositories({
                   </span>
                 ) : loading ? (
                   <span className="inline-flex items-center gap-2">
-                    <LoaderCircle className="size-3 animate-spin" />
+                    <LoaderCircle className="size-ds-icon-xs animate-spin" />
                     {repos.length ? "Refreshing repositories…" : "Loading repositories…"}
                   </span>
                 ) : query ? (

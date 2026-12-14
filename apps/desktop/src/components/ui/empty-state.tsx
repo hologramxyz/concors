@@ -24,7 +24,9 @@ function EmptyState({
       )}
       {...props}
     >
-      {icon && <div className="text-fg-tertiary [&_svg:not([class*='size-'])]:size-5">{icon}</div>}
+      {icon && (
+        <div className="text-fg-tertiary [&_svg:not([class*='size-'])]:size-ds-icon-md">{icon}</div>
+      )}
       <p className="text-xl font-medium text-fg-primary">{title}</p>
       {description && <p className="max-w-80 text-[length:var(--text-ui)]">{description}</p>}
       {action && <div className="mt-ds-2">{action}</div>}

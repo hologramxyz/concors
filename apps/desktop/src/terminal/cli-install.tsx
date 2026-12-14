@@ -112,7 +112,7 @@ export function TerminalCliInstall({
             }}
           >
             Installation guide
-            <ExternalLink className="size-3" />
+            <ExternalLink className="size-ds-icon-xs" />
           </Button>
         )}
       </div>

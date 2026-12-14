@@ -47,7 +47,7 @@ export function SidebarSection({
                 <span aria-hidden="true">{icon}</span>
               ) : (
                 <ChevronRight
-                  className={`${label ? "size-3.5" : "size-4"} transition-transform ${expanded ? "rotate-90" : ""}`}
+                  className={`${label ? "size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform ${expanded ? "rotate-90" : ""}`}
                 />
               )}
               <span className={compact ? "sr-only" : undefined}>{title}</span>

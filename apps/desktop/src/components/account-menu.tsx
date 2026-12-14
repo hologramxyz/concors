@@ -86,7 +86,7 @@ export function AccountMenu({
           {auth ? (
             <AccountAvatar user={auth.user} githubEnabled />
           ) : (
-            <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <UserRound className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
           )}
           {!collapsed && (
             <>
@@ -97,7 +97,7 @@ export function AccountMenu({
                 )}
               </span>
               <ChevronsUpDown
-                className="size-3.5 shrink-0 text-muted-foreground"
+                className="size-ds-icon-xs shrink-0 text-fg-secondary"
                 aria-hidden="true"
               />
             </>
@@ -261,7 +261,7 @@ export function MobileAccountMenu({
       >
         <AccountAvatar user={person} githubEnabled={!!auth} className="mobile-account-avatar" />
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+        <ChevronsUpDown className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
       </DialogTrigger>
       <DialogContent className="mobile-account-drawer">
         <DialogHeader>

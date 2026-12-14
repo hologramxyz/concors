@@ -55,7 +55,7 @@ export function FileTabLabel({ file }: { file: OpenFile }) {
           onClick={() => files.close(file)}
           className="flex items-center justify-center px-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
         >
-          <X className="size-3.5" />
+          <X className="size-ds-icon-xs" />
         </button>
       </SidebarTooltip>
     </div>

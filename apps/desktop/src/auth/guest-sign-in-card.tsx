@@ -47,7 +47,7 @@ export function GuestSignInCard({
                 onDismissed();
               }}
             >
-              <X className="size-4" />
+              <X className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>
