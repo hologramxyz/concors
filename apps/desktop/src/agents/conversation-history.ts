@@ -3,9 +3,17 @@ import { mergeItem, mergeItems } from "@concors/client-core";
 import { mergeTurnStatus } from "./turn-status";
 
 export const HISTORY_WINDOW = 240;
+// Only evicted rows, never rendered. A reversal should not need another round trip
+// to the machine. The daemon sends at most 80 items per page, often fewer.
+const KEPT_PAGES = 3;
+type Edge = "earlier" | "newer";
+interface EvictedPage {
+  items: AgentItem[];
+  more: boolean;
+}
 /** Sub-agent rows remembered outside the window, so one that just finished still reads as done. */
 const KEPT_SUB_AGENTS = 32;
-export type HistoryDirection = "latest" | "earlier" | "newer";
+export type HistoryDirection = "latest" | Edge;
 export interface HistoryCursor {
   before?: number;
   after?: number;
@@ -45,6 +53,7 @@ export class ConversationHistory {
   private bidirectional = false;
   private following = true;
   private newest = -1;
+  private cache: Record<Edge, EvictedPage[]> = { earlier: [], newer: [] };
   /**
    * The history changed under the window (a replay, a rewind): what shows is stale until the
    * latest page replaces it. It stays on screen meanwhile; emptying the chat dropped the reader
@@ -69,7 +78,25 @@ export class ConversationHistory {
   setFollowing = (following: boolean) => {
     this.following = following;
   };
+  private window(items: AgentItem[], hasEarlier: boolean, hasNewer: boolean, trim: Edge) {
+    if (this.bidirectional && items.length > HISTORY_WINDOW) {
+      const pages = this.cache[trim];
+      if (trim === "newer") {
+        pages.push({ items: items.slice(HISTORY_WINDOW), more: hasNewer });
+        items = items.slice(0, HISTORY_WINDOW);
+        hasNewer = true;
+      } else {
+        pages.push({ items: items.slice(0, -HISTORY_WINDOW), more: hasEarlier });
+        items = items.slice(-HISTORY_WINDOW);
+        hasEarlier = true;
+      }
+      if (pages.length > KEPT_PAGES) pages.shift();
+    }
+    return { items, hasEarlier, hasNewer };
+  }
   cancel = () => {
+    // After a disconnect, discarded events could have revised any cached item.
+    this.cache = { earlier: [], newer: [] };
     this.generation++;
     this.update({ loading: null });
   };
@@ -97,13 +124,26 @@ export class ConversationHistory {
       this.stale ||
       (!existing && (current.hasNewer || item.position < (current.items[0]?.position ?? 0)))
     ) {
+      // A streamed tool result can finish while its page is off screen.
+      if (!existing) {
+        const edge = item.position < (current.items[0]?.position ?? 0) ? "earlier" : "newer";
+        for (const page of this.cache[edge]) {
+          const prior = page.items.find((row) => row.id === item.id);
+          if (prior) {
+            page.items = mergeItem(page.items, item);
+            break;
+          }
+        }
+      }
       if (turnStatus !== current.turnStatus) this.update({ turnStatus });
       return;
     }
     if (this.bidirectional && items.length > HISTORY_WINDOW) {
-      if (this.following)
+      if (this.following) {
+        // Sliding by one live row breaks adjacency to the last full history page.
+        this.cache.earlier = [];
         this.update({ items: items.slice(-HISTORY_WINDOW), hasEarlier: true, turnStatus });
-      else this.update({ items: items.slice(0, HISTORY_WINDOW), hasNewer: true, turnStatus });
+      } else this.update({ items: items.slice(0, HISTORY_WINDOW), hasNewer: true, turnStatus });
     } else this.update({ items, turnStatus });
   };
   private trackSubAgent(item: AgentItem) {
@@ -180,6 +220,26 @@ export class ConversationHistory {
       (!this.bidirectional || !current.hasNewer || !current.items.length)
     )
       return;
+    if (direction !== "latest") {
+      const page = this.cache[direction].pop();
+      if (page) {
+        // Restore just the transcript. Replaying a previous page's plan or sub-agents
+        // would turn back the clock on live activity.
+        const earlier = direction === "earlier";
+        const items = mergeItems(current.items, page.items);
+        const more = page.more || (!earlier && (items.at(-1)?.position ?? -1) < this.newest);
+        this.update({
+          ...this.window(
+            items,
+            earlier ? more : current.hasEarlier,
+            earlier ? current.hasNewer : more,
+            earlier ? "newer" : "earlier",
+          ),
+          error: null,
+        });
+        return;
+      }
+    }
     return this.fetch(direction, false, stillWanted);
   };
   /**
@@ -238,7 +298,8 @@ export class ConversationHistory {
       // A backward-only daemon returns a whole tail. Keep the old pages only if the tail overlaps.
       const overlaps = (page.items[0]?.position ?? Infinity) <= (live.items.at(-1)?.position ?? -1);
       const replace = direction === "latest" && !(preserveReading && overlaps);
-      let items = mergeItems(
+      if (replace) this.cache = { earlier: [], newer: [] };
+      const items = mergeItems(
         replace
           ? reset
             ? []
@@ -246,22 +307,18 @@ export class ConversationHistory {
           : live.items,
         page.items,
       );
-      let hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
-      let hasNewer =
+      const hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
+      const hasNewer =
         direction === "earlier"
           ? live.hasNewer
           : !!page.hasNewer || (items.at(-1)?.position ?? -1) < this.newest;
-      if (this.bidirectional && items.length > HISTORY_WINDOW) {
-        if (direction === "earlier" || preserveReading) {
-          items = items.slice(0, HISTORY_WINDOW);
-          hasNewer = true;
-        } else {
-          items = items.slice(-HISTORY_WINDOW);
-          hasEarlier = true;
-        }
-      }
       this.update({
-        items,
+        ...this.window(
+          items,
+          hasEarlier,
+          hasNewer,
+          direction === "earlier" || preserveReading ? "newer" : "earlier",
+        ),
         turnStatus: mergeTurnStatus(
           reset ? [] : live.turnStatus,
           page.activePlan ? [...page.items, page.activePlan] : page.items,
@@ -273,8 +330,6 @@ export class ConversationHistory {
               page.liveSubAgents,
             ).slice(-KEPT_SUB_AGENTS)
           : live.subAgents,
-        hasEarlier,
-        hasNewer,
         ready: true,
         loading: null,
         error: null,

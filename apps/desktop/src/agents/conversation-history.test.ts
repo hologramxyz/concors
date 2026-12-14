@@ -152,10 +152,67 @@ it("refreshes from a changed history revision found in a page response", async (
   await history.load("earlier");
   await vi.waitFor(() => expect(history.getSnapshot().items).toEqual([item(900)]));
 });
-it("keeps history on failure and retries the same forward cursor", async () => {
+it("reuses adjacent pages in both directions, including streamed revisions and a new tail", async () => {
+  const { history, read, all } = fixture();
+  await history.load("latest");
+  history.setFollowing(false);
+  for (let i = 0; i < 5; i++) await history.load("earlier");
+  const calls = read.mock.calls.length;
+  const revised = { ...item(750), revision: 2, text: "Finished" };
+  history.receive(revised);
+  history.receive(item(750));
+  all.push(item(800));
+  history.receive(item(800));
+  for (let i = 0; i < 3; i++) await history.load("newer");
+  expect(read).toHaveBeenCalledTimes(calls);
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(799);
+  expect(history.getSnapshot().items).toContainEqual(revised);
+  expect(history.getSnapshot().hasNewer).toBe(true);
+  await history.load("earlier");
+  await history.load("newer");
+  expect(read).toHaveBeenCalledTimes(calls);
+  await history.load("newer");
+  expect(read).toHaveBeenLastCalledWith({ after: 799 });
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(800);
+  expect(history.getSnapshot().hasNewer).toBe(false);
+});
+it("drops cached pages on disconnect and reloads any changes made while offline", async () => {
+  const { history, read, all } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  history.cancel();
+  all[799] = { ...item(799), text: "Changed offline", revision: 1 };
+  await history.resume();
+  await history.load("newer");
+  expect(read).toHaveBeenLastCalledWith({ after: 719 });
+  expect(history.getSnapshot().items.at(-1)?.text).toBe("Changed offline");
+});
+it("does not join a cached page across a gap left by a live append", async () => {
   const { history, read } = fixture();
   await history.load("latest");
-  for (let i = 0; i < 4; i++) await history.load("earlier");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  await history.load("newer");
+  history.receive(item(800));
+  await history.load("earlier");
+  expect(read).toHaveBeenLastCalledWith({ before: 561 });
+  expect(history.getSnapshot().items).toContainEqual(item(560));
+});
+it("ignores a late page or error when the reader has left that edge", async () => {
+  const { history, read } = fixture();
+  await history.load("latest");
+  const items = history.getSnapshot().items;
+  await history.load("earlier", () => false);
+  expect(history.getSnapshot().items).toBe(items);
+  read.mockRejectedValueOnce(new Error("Offline"));
+  await history.load("earlier", () => false);
+  expect(history.getSnapshot()).toMatchObject({ loading: null, error: null });
+  expect(history.getSnapshot().items).toBe(items);
+});
+it("keeps history on failure and retries the same forward cursor beyond the cache", async () => {
+  const { history, read } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 6; i++) await history.load("earlier");
+  for (let i = 0; i < 3; i++) await history.load("newer");
   const before = history.getSnapshot().items;
   read.mockRejectedValueOnce(new Error("Connection interrupted"));
   await history.load("newer");
