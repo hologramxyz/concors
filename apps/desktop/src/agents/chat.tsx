@@ -7,6 +7,7 @@ import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
+import { AgentDraftScopeContext, usePendingPrompt } from "./draft";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
 import { activeTurnPlan, currentToolLabel } from "./turn-status";
@@ -489,6 +490,14 @@ export function Chat({
   const connection = useContext(TerminalConnectionContext);
   const agent = useAgents().find((a) => a.id === sessionId);
   const conversation = useConversation(sessionId);
+  const pending = usePendingPrompt(useContext(AgentDraftScopeContext) ?? connection, sessionId);
+  // The timeline event can beat the receipt. Match the daemon's ID even for identical prompts.
+  const pendingId =
+    pending && `${pending.operation.kind === "steer" ? "steer" : "prompt"}:${pending.id}`;
+  const outgoing =
+    pending && !conversation.hasNewer && !conversation.items.some((item) => item.id === pendingId)
+      ? pending.draft
+      : null;
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -554,13 +563,14 @@ export function Chat({
     connection.state.daemon.capabilities?.includes("agent-plan-implementation");
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
-  const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
+  const fresh = !!agent && !pending && !hasConversation(agent) && !conversation.items.length;
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
   const reachable = connection?.state.status === "ready";
   const canResume =
     agent &&
+    !pending &&
     conversation.ready &&
     !conversation.error &&
     !conversation.loading &&
@@ -825,6 +835,23 @@ export function Chat({
                   ) : (
                     renderRow(item)
                   ),
+                )}
+                {outgoing && (
+                  <article
+                    data-pending-prompt={pendingId}
+                    aria-label="Sending message"
+                    aria-busy="true"
+                    className="mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70"
+                  >
+                    {!!outgoing.attachments.length && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {outgoing.attachments.map((file) => file.name).join(", ")}
+                      </p>
+                    )}
+                    <div className="chat-markdown break-words">
+                      <p className="whitespace-pre-wrap">{outgoing.message}</p>
+                    </div>
+                  </article>
                 )}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
