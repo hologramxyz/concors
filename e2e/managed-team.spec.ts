@@ -134,7 +134,7 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await button(page, "Create channel").click();
     await expect(button(page, "drafts")).toHaveAttribute("aria-current", "page");
     await button(page, "Tasks").click();
-    await expect(button(page, "Team board")).toHaveCount(0);
+    await expect(button(page, "Task board: Personal")).toHaveCount(0);
     await button(page, "Artifacts").click();
     await expect(page.getByText("From the team")).toHaveCount(0);
     // The team lives in Settings; the account menu leads there.
@@ -392,7 +392,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     expect((await sent).postDataJSON()).toMatchObject({ binding: null });
     await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
-    await button(other, "Team board").click();
+    await button(other, "Task board: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByRole("region", { name: "In review" })).toContainText(
       "Release checklist",
     );
@@ -431,7 +432,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.screenshot({ path: testInfo.outputPath("task-detail.png") });
     await button(other, "Close task").click();
     await button(page, "Tasks").click();
-    await button(page, "Team board").click();
+    await button(page, "Task board: Personal").click();
+    await page.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(page.getByText("Verify first login", { exact: true })).toBeVisible({
       timeout: 15000,
     });
@@ -459,6 +461,9 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitem", { name: "Status", exact: true }).click();
     await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
+    await expect(other.getByText("QA notes", { exact: true })).toHaveCount(0);
+    await button(other, "Artifacts: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Exercise human messaging and drafts in a private channel without adding a bot.
