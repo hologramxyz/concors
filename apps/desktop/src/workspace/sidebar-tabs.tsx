@@ -201,13 +201,17 @@ export function SidebarTabRow({
       {scheduled && (
         <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
       )}
-      {working ? (
-        <RowWorking />
-      ) : (
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {shortAge(row.time, now)}
-        </span>
-      )}
+      {/* The time (or the working mark) gives its place to the "…" button whenever that shows:
+          hovered, focused, with its menu open, or on a touch screen. */}
+      <span className="flex shrink-0 items-center group-focus-within/row:hidden group-hover/row:hidden group-has-[[aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
+        {working ? (
+          <RowWorking />
+        ) : (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {shortAge(row.time, now)}
+          </span>
+        )}
+      </span>
     </button>
   );
   return (
@@ -326,6 +330,7 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
+                // Shows when the time hides (the same states), so the two never share the row's end.
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
