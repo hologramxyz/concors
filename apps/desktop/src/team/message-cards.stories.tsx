@@ -96,6 +96,10 @@ export const WorkLines: Story = {
     const lines = canvasElement.querySelectorAll<HTMLElement>("[data-team-action]");
     await expect(lines.length).toBe(2);
     await expect(lines[0]?.querySelector(".text-status-success")).not.toBeNull();
+    // Waiting for approval needs you: a yellow pill with ink text; nothing else on the line is yellow.
+    const waiting = lines[1]?.querySelector<HTMLElement>(".bg-attention");
+    await expect(waiting?.textContent).toBe("Waiting for approval");
+    await expect(lines[1]?.querySelectorAll(".bg-attention").length).toBe(1);
     await expect(canvasElement.textContent).not.toContain("·");
   },
 };

@@ -5,6 +5,7 @@ import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
 import { Button } from "@/components/ui/button";
 import { SidebarItem } from "@/components/ui/sidebar-item";
+import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar, PersonAvatar } from "./avatars";
@@ -180,8 +181,10 @@ export function TeamConversations({ active }: { active: boolean }) {
         <SidebarItem
           type="button"
           onClick={openSettings}
-          className="bg-fill-control hover:bg-fill-active"
-          icon={<Users className="size-4 shrink-0 text-fg-secondary" />}
+          className="text-fg-secondary"
+          icon={<Users className="size-4 shrink-0" />}
+          // A pending invitation needs you: a small attention mark (the yellow, amber on light).
+          trailing={<StatusMark status="needs-you" />}
           label={
             <>
               Join {invitations[0]?.name}

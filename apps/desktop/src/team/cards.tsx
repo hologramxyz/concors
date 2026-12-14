@@ -208,7 +208,16 @@ function ActionLine({
         )}
         <span className="text-fg-primary">{describeOperation(action.operation)}</span>
         {project && <span>{project.name}</span>}
-        <span>{status}</span>
+        {/* Waiting for someone's approval needs you: the yellow pill. The button beside it stays
+            monochrome. */}
+        <span
+          className={cn(
+            state === "stale" &&
+              "inline-flex h-[18px] items-center rounded-ds-pill bg-attention px-ds-2 font-medium text-on-attention",
+          )}
+        >
+          {status}
+        </span>
         {delivery === "waiting" && <span>Waiting to sync</span>}
         {delivery === "rejected" && <span>Couldn’t sync with the team</span>}
         {(stale || retry) && here && connection && (

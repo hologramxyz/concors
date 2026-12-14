@@ -34,9 +34,13 @@ import { useSchedules } from "./use-schedules";
 import { ScheduleForm } from "./schedule-form";
 import { cadenceLabel, dateLabel, runLabel } from "./schedule-labels";
 
+/** A run that needs input needs you: the yellow pill with its label, in place of a dot. */
+const NEEDS_INPUT_PILL =
+  "inline-flex h-[18px] items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention";
+
 const runStatusColor = {
   running: "bg-foreground",
-  needs_input: "bg-status-warning",
+  needs_input: "bg-attention",
   done: "bg-status-success",
   failed: "bg-status-danger",
   skipped: "bg-muted-foreground/60",
@@ -187,11 +191,17 @@ export function SchedulesPage({
                           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                           role="status"
                         >
-                          <span
-                            className={`size-[5px] rounded-full ${runStatusColor[last.status]}`}
-                            aria-hidden="true"
-                          />
-                          {runLabel[last.status]}
+                          {last.status === "needs_input" ? (
+                            <span className={NEEDS_INPUT_PILL}>{runLabel[last.status]}</span>
+                          ) : (
+                            <>
+                              <span
+                                className={`size-[5px] rounded-full ${runStatusColor[last.status]}`}
+                                aria-hidden="true"
+                              />
+                              {runLabel[last.status]}
+                            </>
+                          )}
                         </span>
                       )}
                     </div>
@@ -319,11 +329,17 @@ export function SchedulesPage({
                         >
                           <div className="min-w-0">
                             <span className="inline-flex items-center gap-2">
-                              <span
-                                className={`size-[5px] shrink-0 rounded-full ${runStatusColor[run.status]}`}
-                                aria-hidden="true"
-                              />
-                              <span>{runLabel[run.status]}</span>
+                              {run.status === "needs_input" ? (
+                                <span className={NEEDS_INPUT_PILL}>{runLabel[run.status]}</span>
+                              ) : (
+                                <>
+                                  <span
+                                    className={`size-[5px] shrink-0 rounded-full ${runStatusColor[run.status]}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{runLabel[run.status]}</span>
+                                </>
+                              )}
                               <span className="text-muted-foreground">
                                 {dateLabel(run.startedAt)}
                               </span>
