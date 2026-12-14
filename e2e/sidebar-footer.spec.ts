@@ -74,12 +74,11 @@ async function team(page: Page) {
 async function insideWindow(page: Page, element: Locator) {
   const box = await element.boundingBox();
   const size = page.viewportSize();
-  expect(box).not.toBeNull();
-  expect(size).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(size!.height);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(size!.width);
+  if (!box || !size) throw new Error("The element or the window has no size");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width);
 }
 
 for (const size of sizes) {
