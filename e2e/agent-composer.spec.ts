@@ -136,9 +136,29 @@ test("agent controls, uploads, tool details, plans, sub-agents, dictation and qu
       page
         .getByRole("log")
         .locator('article[aria-label="Tool call"], article[aria-label="Tool calls"]')
-        .locator(".braille-frames"),
+        .locator(".braille-spinner"),
     ).toHaveCount(0);
-    await expect(liveLine.locator(".braille-frames")).toHaveCount(1);
+    const spinner = liveLine.locator(".braille-spinner");
+    await expect(spinner).toHaveAttribute("aria-hidden", "true");
+    const dots = spinner.locator("span");
+    await expect(dots).toHaveCount(6);
+    // A single row can still animate. Check the Braille layout too.
+    const grid = await dots.evaluateAll((nodes) => {
+      const boxes = nodes.map((node) => node.getBoundingClientRect());
+      return {
+        columns: new Set(boxes.map((box) => box.left)).size,
+        rows: new Set(boxes.map((box) => box.top)).size,
+      };
+    });
+    expect(grid).toEqual({ columns: 2, rows: 3 });
+    const dot = dots.first();
+    await expect(dot).toBeVisible();
+    const brightness = () => dot.evaluate((el) => getComputedStyle(el).opacity);
+    const initial = await brightness();
+    await expect.poll(brightness).not.toBe(initial);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(dot).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     const elapsed = liveLine.getByLabel("Elapsed time", { exact: true });
     await expect(elapsed).toBeVisible();
     const initialElapsed = await elapsed.innerText();
