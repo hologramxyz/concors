@@ -203,7 +203,8 @@ export const Primary: Story = {
         <p className="max-w-xl text-[length:var(--text-ui)] text-fg-secondary">
           One selection for every selected row, in the app sidebar and the Settings sidebar: an ink
           fill with white text in light, at the row radius (8, never a pill); in dark a quiet grey
-          fill one clear step above the hover fill, with text and icon at full white. Hover never
+          fill (#2c2c2c) a step above the 4% hover fill (at least 1.2:1), with text and icon at full
+          white against the grey text of other rows; quieter text on it is 70% white. Hover never
           changes the selected row, and a hovered row stays fainter than the selected one.
         </p>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">

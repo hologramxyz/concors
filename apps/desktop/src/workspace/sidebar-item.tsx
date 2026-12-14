@@ -216,7 +216,7 @@ export function WorkspaceSidebarItem({
         "group relative flex items-center rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected has-[:focus-visible:not([data-pointer-focus])]:ring-1 has-[:focus-visible:not([data-pointer-focus])]:ring-focus"
-          : "hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent/70 has-[[data-state=open]]:bg-sidebar-accent/70",
+          : "hover:bg-sidebar-row-hover has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-row-hover has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-row-hover has-[[data-state=open]]:bg-sidebar-row-hover",
         mobile && "mobile-project",
       )}
     >

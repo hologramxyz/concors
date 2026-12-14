@@ -227,7 +227,7 @@ export function SidebarTabRow({
         "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected"
-          : "hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
+          : "hover:bg-sidebar-row-hover has-[[aria-expanded=true]]:bg-sidebar-row-hover",
         phone && "mobile-sidebar-tab",
       )}
     >

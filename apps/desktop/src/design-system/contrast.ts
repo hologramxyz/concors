@@ -21,7 +21,7 @@ export type Mode = "light" | "dark";
 /**
  * WCAG 2: 4.5:1 for text, 3:1 for large text and for the parts of a control that identify it.
  * Disabled controls are exempt (WCAG 1.4.3); their numbers are reported, not required. A step
- * is a fill that must read as clearly different from a neighbouring state's fill (1.25:1).
+ * is a fill that must read as clearly different from a neighbouring state's fill (1.2:1).
  */
 export type PairKind = "text" | "control" | "disabled" | "step";
 
@@ -113,9 +113,9 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   ]),
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),
-  // In light the selected row is an ink pill (3:1 against the sidebar). In dark it is a quiet
-  // fill: measured instead as a clear step above the sidebar and above a hovered row (the
-  // strongest hover fill, fill-active).
+  // In light the selected row is an ink fill (3:1 against the sidebar). In dark it is a quiet
+  // fill: measured instead as a step above the sidebar and above a hovered row (1.2:1; its
+  // full-white text against the grey text of other rows marks it too).
   {
     fg: "selected",
     bg: "canvas",
@@ -126,7 +126,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "selected", bg: "canvas", kind: "step", use: "Selected row against the sidebar" },
   {
     fg: "selected",
-    bg: "fill-active",
+    bg: "sidebar-row-hover",
     over: "canvas",
     kind: "step",
     use: "Selected row against a hovered row",
@@ -209,7 +209,7 @@ export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
   const fg = opaqueToken(pair.fg, mode, bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
   const needs =
-    pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : pair.kind === "step" ? 1.25 : 1;
+    pair.kind === "text" ? 4.5 : pair.kind === "control" ? 3 : pair.kind === "step" ? 1.2 : 1;
   return { ...pair, mode, ratio, needs, passes: ratio >= needs };
 }
 

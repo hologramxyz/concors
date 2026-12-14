@@ -68,7 +68,7 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
                           "w-full text-left",
                           active
                             ? "ds-row-selected font-medium"
-                            : "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                            : "hover:bg-sidebar-row-hover hover:text-sidebar-accent-foreground",
                         )}
                       >
                         <Icon className="size-4 shrink-0" aria-hidden="true" />

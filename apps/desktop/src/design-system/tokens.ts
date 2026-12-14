@@ -237,10 +237,11 @@ export const semantic = {
   "text-on-attention": both("{color.ink}"),
   "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
   // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink fill
-  // with white text in light; in dark a quiet grey fill one clear step above the hover fill, with
-  // text and icon at full white. A row's quieter text (counts, times, a parent name) is 70% of
-  // the same white. Never yellow.
-  selected: { light: "{color.ink}", dark: "{color.dark.600}" },
+  // with white text in light; in dark a quiet grey fill (#2c2c2c) a step above the row's hover
+  // fill (1.2:1; the full-white text against the grey text of other rows marks it too), with text
+  // and icon at full white. A row's quieter text (counts, times, a parent name) is 70% of the
+  // same white. Never yellow.
+  selected: { light: "{color.ink}", dark: "{color.dark.700}" },
   "on-selected": { light: "{color.white}", dark: "{color.white}" },
   "on-selected-muted": both(mix("on-selected", "70%")),
   "needs-you": both("{color.yellow.500}"),
@@ -297,6 +298,9 @@ export const component = {
   "sidebar-row-height": both("{size.row}"),
   "sidebar-row-radius": both("{radius.sm}"),
   "sidebar-row-text": both("color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas))"),
+  // A hovered row: the faint hover fill in light, a fainter 4% in dark, so the quiet dark
+  // selection stays a step above it.
+  "sidebar-row-hover": { light: mix("text-ink", "6%"), dark: mix("text-ink", "4%") },
   // The selected row: the selection fill and its white text (see `selected`).
   "sidebar-row-selected": both("var(--ds-selected)"),
   "sidebar-row-selected-text": both("var(--ds-on-selected)"),

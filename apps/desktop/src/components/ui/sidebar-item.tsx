@@ -35,7 +35,7 @@ function SidebarItem({
       className={cn(
         NAV_ROW,
         "w-full text-left text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch)",
-        selected ? "ds-row-selected" : "hover:bg-fill-hover",
+        selected ? "ds-row-selected" : "hover:bg-sidebar-row-hover",
         className,
       )}
       {...props}

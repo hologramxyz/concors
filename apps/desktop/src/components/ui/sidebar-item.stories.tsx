@@ -73,7 +73,7 @@ export const SelectedAndHovered: Story = {
     await expect(getComputedStyle(selected).color).toBe(paint("--ds-sidebar-row-selected-text"));
     // Hover fills only rows that are not selected (contrast.ts measures the step between them).
     await expect(selected.className).not.toMatch(/hover:bg-/);
-    await expect(plain.className).toMatch(/hover:bg-fill-hover/);
+    await expect(plain.className).toMatch(/hover:bg-sidebar-row-hover/);
     await expect(getComputedStyle(plain).backgroundColor).not.toBe(fill);
   },
 };

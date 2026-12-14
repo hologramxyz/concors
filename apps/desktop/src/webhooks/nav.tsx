@@ -32,7 +32,7 @@ export function WebhooksNav({
       className={cn(
         NAV_ROW,
         "w-full",
-        selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-accent/70",
+        selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-row-hover",
       )}
     >
       <Webhook className="size-4 shrink-0" aria-hidden="true" />

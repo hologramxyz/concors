@@ -24,7 +24,7 @@ export function SchedulesNav({
       className={cn(
         NAV_ROW,
         "w-full",
-        selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-accent/70",
+        selected ? "ds-row-selected" : "text-muted-foreground hover:bg-sidebar-row-hover",
         compact && "sidebar-rail-control justify-center px-0",
       )}
     >

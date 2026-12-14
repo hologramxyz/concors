@@ -77,6 +77,7 @@
   --color-border-control: var(--ds-border-control);
   --color-border-field: var(--ds-border-field);
   --color-border-field-focus: var(--ds-border-field-focus);
+  --color-sidebar-row-hover: var(--ds-sidebar-row-hover);
   --color-scrim: var(--ds-scrim);
   --color-status-success: var(--ds-status-success);
   --color-status-warning: var(--ds-status-warning);
@@ -1340,7 +1341,7 @@ html[data-pane-resizing="row"] * {
   :has([aria-haspopup="menu"][aria-expanded="true"]),
   :has([data-state="open"])
 ) {
-  --badge-overlay: color-mix(in oklab, var(--sidebar-accent) 70%, transparent);
+  --badge-overlay: var(--ds-sidebar-row-hover);
 }
 [data-workspace-row][data-selected] {
   --badge-overlay: var(--ds-sidebar-row-selected);
