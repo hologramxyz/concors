@@ -684,7 +684,7 @@ test("paid invoices use a readable green status badge", async ({ page }) => {
 
   const paid = page.getByText("Paid", { exact: true });
   await expect(paid).toBeVisible();
-  await expect(paid).toHaveClass(/text-emerald-700/);
+  await expect(paid).toHaveClass(/text-status-success/);
   await expect(page.getByText("paid", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "test-results/billing-paid-invoice.png" });
 });

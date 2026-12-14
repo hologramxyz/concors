@@ -19,6 +19,15 @@ const scrollTo = (page: Page, left: number) =>
 const maxScroll = (page: Page) =>
   strip(page).evaluate((element) => element.scrollWidth - element.clientWidth);
 
+/**
+ * Scrolled to the end. The tabs' widths fall on fractions of a pixel (their text), the scroll
+ * width rounds up and the scroll position down, so the end can read up to a pixel short.
+ */
+async function expectAtEnd(page: Page) {
+  const max = await maxScroll(page);
+  await expect.poll(() => scrollLeft(page)).toBeGreaterThanOrEqual(max - 1);
+}
+
 async function expectFades(page: Page, start: boolean, end: boolean) {
   await expect(fade(page, "start")).toHaveAttribute("data-visible", String(start));
   await expect(fade(page, "end")).toHaveAttribute("data-visible", String(end));
@@ -165,7 +174,7 @@ test("the tab strip scrolls without a scrollbar, fades its edges and keeps the a
     await row.click();
     await expect(tab(page, TAB_COUNT - 1)).toHaveAttribute("aria-pressed", "true");
     await expectActiveInView(page);
-    await expect.poll(() => scrollLeft(page)).toBe(await maxScroll(page));
+    await expectAtEnd(page);
 
     // Scrolling away from the active tab, then closing a tab there, leaves the strip alone.
     await scrollTo(page, 0);
@@ -271,7 +280,7 @@ test("closing a tab leaves the strip alone unless the next active tab is cut off
     await openTerminals(page, TAB_COUNT);
     await tab(page, TAB_COUNT - 2).click();
     await expect(tab(page, TAB_COUNT - 2)).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => scrollLeft(page)).toBe(await maxScroll(page));
+    await expectAtEnd(page);
     const cut = await strip(page).evaluate((element) => {
       const active = element.querySelector<HTMLElement>("[data-active-tab]");
       if (!active) throw new Error("No active tab");
