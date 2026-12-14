@@ -90,7 +90,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           );
         })}
       <form
-        className="border-field flex items-end gap-ds-1 rounded-ds-md border bg-fill-control p-ds-1 focus-within:border-focus"
+        className="border-border-field flex items-end gap-ds-1 rounded-ds-md border bg-fill-control p-ds-1 focus-within:border-focus"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim() || busy) return;

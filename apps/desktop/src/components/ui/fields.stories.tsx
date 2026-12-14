@@ -71,6 +71,25 @@ export const OnEverySurface: Story = {
       ))}
     </div>
   ),
+  play: async ({ canvas }) => {
+    const probe = document.createElement("span");
+    probe.style.borderTop = "1px solid var(--ds-border-field)";
+    document.body.append(probe);
+    const outline = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    const fields = [
+      ...canvas.getAllByRole("textbox", { name: /^(Name|Prompt) on / }),
+      ...canvas
+        .getAllByRole("textbox", { name: /^Search on / })
+        .map((input) => input.closest("[data-slot=input-group]") as HTMLElement),
+    ];
+    await expect(fields).toHaveLength(9);
+    for (const field of fields) {
+      const style = getComputedStyle(field);
+      await expect(style.borderTopWidth).toBe("1px");
+      await expect(style.borderTopColor).toBe(outline);
+    }
+  },
 };
 
 /** Invalid and reached with Tab: the edge stays the 1px danger edge, with no ring. */

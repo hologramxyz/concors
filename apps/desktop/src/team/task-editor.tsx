@@ -25,7 +25,7 @@ import {
 } from "./tasks";
 // A select drawn as a field (components/ui/input.tsx): a faint fill inside a 3:1 outline.
 const selectClass =
-  "border-field focus:border-field-focus h-8 min-w-0 rounded-ds-md border bg-fill-control px-ds-2 text-sm text-fg-primary outline-none hover:bg-fill-active focus-visible:border-focus";
+  "border-border-field focus:border-border-field-focus h-8 min-w-0 rounded-ds-md border bg-fill-control px-ds-2 text-sm text-fg-primary outline-none hover:bg-fill-active focus-visible:border-focus";
 export function TaskEditor({
   task,
   initial,
