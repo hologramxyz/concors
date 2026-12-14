@@ -1329,7 +1329,7 @@ body {
 }
 @media (max-height: 480px) {
   [data-mobile-drawer][data-team-model-picker] {
-    padding-block: 14px max(6px, var(--mobile-safe-bottom)) !important;
+    padding-block: 24px max(6px, var(--mobile-safe-bottom)) !important;
   }
   [data-team-model-picker] [data-model-search] {
     padding: 0 56px 4px 0;
