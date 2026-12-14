@@ -1,3 +1,4 @@
+import { usePersonalChannels } from "@/personal/channels";
 import {
   createContext,
   useMemo,
@@ -12,7 +13,8 @@ import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamView } from "@concors/api-client";
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
-export type TeamSection = "personal" | "tasks" | "artifacts" | "room" | "channel" | "bot";
+export type TeamSection =
+  "personal" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel" | "bot";
 interface Place {
   section: TeamSection;
   room?: string;
@@ -88,14 +90,17 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
 }
 export function useTeamState({
   user,
+  personalKey,
   open,
   openSettings,
 }: {
   user: string | null;
+  personalKey: string | null;
   open: () => void;
   /** Settings → Team: the team, its people and bots. */
   openSettings: () => void;
 }) {
+  const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
   const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
@@ -160,6 +165,7 @@ export function useTeamState({
   }, [id, user, data.resource, home.resource]);
   return {
     user,
+    personal,
     home,
     data,
     team,

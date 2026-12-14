@@ -1,3 +1,4 @@
+import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
 import { TeamActionRunner } from "@/team/runner";
@@ -604,6 +605,7 @@ function MobileWorkspaceContent({
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
+      personalKey={workspace ? channelKey(host.me?.user.id ?? null, workspace.machineId) : null}
       user={!host.direct && host.me?.user.teamPilot ? host.me.user.id : null}
       onOpen={() => {
         setPage({ kind: "teams" });

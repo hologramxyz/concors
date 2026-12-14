@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, UserRound, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { SidebarSection } from "@/components/sidebar-section";
@@ -101,11 +101,10 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
 
 /** Keep conversations with bots available while person-to-person messaging is hidden. */
 export function TeamConversations({ active }: { active: boolean }) {
-  const { user, team, data, go, home, place, seen, openSettings, starred } = useTeam();
+  const { user, personal, team, data, go, home, place, seen, openSettings, starred } = useTeam();
   const [opening, setOpening] = useState<string | null>(null);
   const view = data.data;
-  if (!user || !home.data) return null;
-  const invitations = home.data.invitations;
+  const invitations = user ? (home.data?.invitations ?? []) : [];
   const on = (room: string) => active && place.section === "room" && place.room === room;
   const add = (section: TeamSection, name: string) => (
     <button
@@ -128,7 +127,7 @@ export function TeamConversations({ active }: { active: boolean }) {
   );
   // A bot's direct message is made the first time someone opens it.
   const openBot = async (bot: string) => {
-    if (!team || !view || opening) return;
+    if (!user || !team || !view || opening) return;
     const room = view.rooms.find(
       (r) => r.kind === "dm" && r.bots.includes(bot) && r.people.includes(user),
     );
@@ -177,7 +176,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           </span>
         </button>
       )}
-      {team && (
+      {user && team && (
         <SidebarSection title="Bots" action={add("bot", "New bot")}>
           <div className="space-y-0.5">
             {bots.map((bot) => {
@@ -207,27 +206,49 @@ export function TeamConversations({ active }: { active: boolean }) {
           </div>
         </SidebarSection>
       )}
-      {team && (
-        <SidebarSection title="Channels" action={add("channel", "New channel")}>
+      {(team || personal.available) && (
+        <SidebarSection
+          title="Channels"
+          action={
+            team ? add("channel", "New channel") : add("personal-channel", "New personal channel")
+          }
+        >
           <div className="space-y-0.5">
-            {channels.map((room) => (
+            {personal.channels.map((channel) => (
               <Row
-                key={room.id}
-                roomId={room.id}
-                label={room.name}
-                icon={
-                  room.visibility === "private" ? (
-                    <Lock className="size-3.5" />
-                  ) : (
-                    <Hash className="size-4" />
-                  )
+                key={channel.id}
+                label={channel.name}
+                icon={<UserRound aria-label="Personal" className="size-3.5" />}
+                current={
+                  active && place.section === "personal-channel" && place.room === channel.id
                 }
-                current={on(room.id)}
-                unread={!on(room.id) && isUnread(room, seen, user)}
-                onClick={() => go("room", room.id)}
+                onClick={() => go("personal-channel", channel.id)}
               />
             ))}
-            {!channels.length && hint("Start a channel", "channel")}
+            {team && personal.available && hint("New personal channel", "personal-channel")}
+            {user &&
+              team &&
+              channels.map((room) => (
+                <Row
+                  key={room.id}
+                  roomId={room.id}
+                  label={room.name}
+                  icon={
+                    room.visibility === "private" ? (
+                      <Lock className="size-3.5" />
+                    ) : (
+                      <Hash className="size-4" />
+                    )
+                  }
+                  current={on(room.id)}
+                  unread={!on(room.id) && isUnread(room, seen, user)}
+                  onClick={() => go("room", room.id)}
+                />
+              ))}
+            {team && !channels.length && hint("Start a team channel", "channel")}
+            {!team &&
+              !personal.channels.length &&
+              hint("Start a personal channel", "personal-channel")}
           </div>
         </SidebarSection>
       )}
@@ -237,6 +258,8 @@ export function TeamConversations({ active }: { active: boolean }) {
 
 /** Where Teams is, for the phone's one-line header. */
 export function TeamTitle() {
-  const { place, data, user } = useTeam();
+  const { place, data, user, personal } = useTeam();
+  if (place.section === "personal-channel")
+    return personal.channels.find((c) => c.id === place.room)?.name ?? "Personal channels";
   return placeTitle(place, data.data, user);
 }

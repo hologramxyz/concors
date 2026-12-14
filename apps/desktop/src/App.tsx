@@ -1,3 +1,4 @@
+import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
 import { teamPage } from "@/startup/desktop-chunks";
@@ -731,6 +732,7 @@ function AppContent() {
     >
       <TerminalConnectionContext value={connection.transport}>
         <TeamProvider
+          personalKey={workspace ? channelKey(account?.user.id ?? null, workspace.machineId) : null}
           user={pilotUser}
           onOpen={() => setView("teams")}
           onOpenSettings={() => openSettings("team")}

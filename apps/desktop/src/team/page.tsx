@@ -1,3 +1,4 @@
+import { PersonalChannelPage } from "@/personal/channel-page";
 import { useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
@@ -24,6 +25,8 @@ export function TeamPage({
       <div data-team-page className="h-full">
         {place.section === "personal" ? (
           <PersonalTasks key={props.machine} {...props} />
+        ) : place.section === "personal-channel" ? (
+          <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
         ) : (
           <TeamPageBody {...props} />
         )}
