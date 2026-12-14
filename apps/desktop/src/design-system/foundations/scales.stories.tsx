@@ -97,7 +97,7 @@ export const Radii: Story = {
   render: () => (
     <Page
       title="Radii"
-      lead="8px for every row, selected or hovered (sidebar and Settings rows, workspace and chat rows, list rows, menu and command items) and small parts (kbd, checkboxes, small marks, tooltips), 12px for fields, the composer and the segmented track, 16px for cards, menus, popovers, toasts and hover cards, 24px for dialogs, sheets and the phone drawer, a pill only for buttons, toggles (the segmented thumb, switches) and labels (chips, counts, status pills). Rows are never pills. Square corners set them all to 0; rounded moves each one step up."
+      lead="8px for every row, selected or hovered (sidebar and Settings rows, workspace and chat rows, list rows, menu and command items), every field (input, textarea, input group, search and filter fields) and small parts (kbd, checkboxes, small marks, tooltips), 12px for the segmented track, 16px for cards, menus, popovers, toasts and hover cards, 24px for dialogs, sheets, the phone drawer and the composer, a pill only for buttons, toggles (the segmented thumb, switches) and labels (chips, counts, status pills). Rows are never pills. Square corners set them all to 0; rounded moves each one step up."
     >
       <div className="flex gap-ds-6">
         {Object.entries(primitive.radius).map(([name, radius]) => (

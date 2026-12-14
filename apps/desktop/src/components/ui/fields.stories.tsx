@@ -88,6 +88,7 @@ export const OnEverySurface: Story = {
       const style = getComputedStyle(field);
       await expect(style.borderTopWidth).toBe("1px");
       await expect(style.borderTopColor).toBe(outline);
+      await expect(style.borderTopLeftRadius).toBe("8px");
     }
   },
 };

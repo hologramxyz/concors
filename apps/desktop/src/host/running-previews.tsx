@@ -108,7 +108,7 @@ export function RunningPreviews() {
                         setRenaming(null);
                       }
                     }}
-                    className="min-w-0 flex-1 rounded-ds-md bg-fill-control px-ds-2 py-ds-1 text-sm ring-1 ring-focus outline-none"
+                    className="min-w-0 flex-1 rounded-ds-sm bg-fill-control px-ds-2 py-ds-1 text-sm ring-1 ring-focus outline-none"
                   />
                 ) : (
                   <SidebarTooltip

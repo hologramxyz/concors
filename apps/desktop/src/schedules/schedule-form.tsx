@@ -284,7 +284,7 @@ export function ScheduleForm({
       <label className="block space-y-1.5">
         <span>Prompt</span>
         <textarea
-          className="min-h-24 w-full resize-y rounded-ds-md border border-input bg-background px-3 py-2 outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          className="min-h-24 w-full resize-y rounded-ds-sm border border-input bg-background px-3 py-2 outline-none focus-visible:ring-1 focus-visible:ring-focus"
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}

@@ -95,9 +95,9 @@ export const primitive = {
     12: "48px",
   },
   // sm: rows (sidebar and Settings rows, workspace and chat rows, list rows, menu and command
-  // items, selected or hovered) and small parts (kbd, checkboxes, small marks, tooltips). md:
-  // fields, the composer, the segmented track. lg: cards, menus, popovers, toasts, hover cards. xl:
-  // dialogs, sheets, the phone drawer. pill: buttons, toggles (the segmented thumb, switches) and
+  // items, selected or hovered), fields (input, textarea, input group, search and filter fields)
+  // and small parts (kbd, checkboxes, small marks, tooltips). md: the segmented track. lg: cards,
+  // menus, popovers, toasts, hover cards. xl: dialogs, sheets, the phone drawer, the composer. pill: buttons, toggles (the segmented thumb, switches) and
   // labels (chips, counts, status pills). Rows are never pills. No other values.
   radius: { sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
   font: {
