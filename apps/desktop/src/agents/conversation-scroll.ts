@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
-import { HISTORY_WINDOW, type ConversationHistory } from "./conversation-history";
+import {
+  HISTORY_PAGE_LIMIT,
+  HISTORY_WINDOW,
+  type ConversationHistory,
+} from "./conversation-history";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
@@ -89,7 +93,7 @@ export function useConversationScroll(
   }, [history]);
   const [fits, setFits] = useState(false);
   const travel = useRef<"earlier" | "newer" | null>(null);
-  const full = items.length >= HISTORY_WINDOW;
+  const roomForPage = items.length + HISTORY_PAGE_LIMIT <= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || !ready || error || jumping.current) return;
@@ -97,7 +101,7 @@ export function useConversationScroll(
       const range = viewport.scrollHeight - viewport.clientHeight;
       // A long run of folded tools can fit on one screen. Fill an initial short page,
       // but never automatically evict the tail or bounce between two short windows.
-      if (range <= 1) return hasEarlier && !full && !hasNewer ? "earlier" : null;
+      if (range <= 1) return hasEarlier && roomForPage && !hasNewer ? "earlier" : null;
       // Give the daemon a screen of runway, without overlapping the two trigger zones.
       const buffer = Math.min(range / 3, Math.max(320, viewport.clientHeight * 1.5));
       if (
@@ -117,7 +121,7 @@ export function useConversationScroll(
         direction,
         () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
       );
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, full, load]);
+  }, [visible, ready, loading, error, hasEarlier, hasNewer, roomForPage, load]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
@@ -313,6 +317,6 @@ export function useConversationScroll(
     atBottom,
     latest,
     jumpToMessage,
-    manualPaging: fits && (full || hasNewer) && !loading && !error,
+    manualPaging: fits && (!roomForPage || hasNewer) && !loading && !error,
   };
 }

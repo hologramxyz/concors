@@ -2,9 +2,11 @@ import type { AgentConversation, AgentInfo, AgentItem } from "@concors/protocol"
 import { mergeItem, mergeItems } from "@concors/client-core";
 import { mergeTurnStatus } from "./turn-status";
 
-export const HISTORY_WINDOW = 240;
+// A daemon page can be shorter when it reaches the byte limit.
+export const HISTORY_PAGE_LIMIT = 80;
+export const HISTORY_WINDOW = 3 * HISTORY_PAGE_LIMIT;
 // Only evicted rows, never rendered. A reversal should not need another round trip
-// to the machine. The daemon sends at most 80 items per page, often fewer.
+// to the machine.
 const KEPT_PAGES = 3;
 type Edge = "earlier" | "newer";
 interface EvictedPage {
