@@ -179,13 +179,13 @@ export const Primary: Story = {
   render: () => (
     <Page
       title="Primary action"
-      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb and the focus ring follow the same rule. Never yellow."
+      lead="Ink with white text in light, white with ink text in dark; hover and pressed one shade off; neutral grey when disabled. The send button, the List/Board thumb and the focus ring follow the same rule. Never yellow. Every button is a pill (999px) at every size and in every variant, unless someone picks Square in Settings → Appearance → Corner style: then buttons are square with everything else."
     >
       <Section title="Controls">
         <div className="flex flex-wrap items-center gap-ds-4">
           <Button>Primary action</Button>
           <Button disabled>Disabled</Button>
-          <Button size="icon" aria-label="Send message" className="rounded-ds-pill!">
+          <Button size="icon" aria-label="Send message">
             <ArrowUp />
           </Button>
           <SegmentedControl
