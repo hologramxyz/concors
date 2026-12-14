@@ -360,6 +360,16 @@ test("design system latest capture: Tasks board", async ({ page }) => {
     const board = process.env["DS_BOARD"];
     await take(page, board ? `09-tasks-board-${board}-${theme}` : `02-tasks-board-${theme}`);
   }
+  if (process.env["DS_BOARD"]) return;
+  // Five columns share a 1280 window too, without scrolling.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const theme of themes) {
+    await inTheme(page, theme);
+    await openTasks(page);
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    await take(page, `02-tasks-board-1280x800-${theme}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 });
 
 test("design system latest capture: team screens", async ({ page }) => {
