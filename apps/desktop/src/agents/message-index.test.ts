@@ -31,6 +31,12 @@ it("merges live prompts into the full index by stable identity, preserving chron
     { id: "new", position: 9, preview: "Newest" },
   ]);
 });
+it("keeps unchanged prompts stable as replies stream", () => {
+  const prompt = item("prompt", 2, "Hello");
+  const index = [messageEntry(prompt)];
+  const reply = { ...item("reply", 3, "Hi"), kind: "assistant" as const };
+  expect(mergeMessageIndex(index, [prompt, reply])[0]).toBe(index[0]);
+});
 it("previews attachment-only prompts and bounds multiline text without markup interpretation", () => {
   expect(
     messageEntry({

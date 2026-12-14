@@ -7,6 +7,47 @@ import {
   parseMobileRendererMessage,
 } from "./mobile-bridge.ts";
 describe("mobile host boundary", () => {
+  it("limits bot automations to named per-room operations and bounded schedules", () => {
+    const room = [crypto.randomUUID(), crypto.randomUUID()];
+    const id = crypto.randomUUID();
+    const list = { method: "teamAutomations", args: room };
+    expect(MobileApiCallSchema.parse(list)).toEqual(list);
+    expect(MobileApiCallSchema.safeParse({ ...list, args: [room[0], "bad"] }).success).toBe(false);
+    const call = (command: unknown) => ({
+      method: "changeTeamAutomation",
+      args: [...room, command],
+    });
+    const save = {
+      kind: "save",
+      name: "Briefing",
+      prompt: "Summarize",
+      trigger: { kind: "webhook" },
+    };
+    for (const command of [
+      save,
+      {
+        ...save,
+        id,
+        trigger: { kind: "weekly", days: [1, 5], time: "09:30", timezone: "Europe/Berlin" },
+      },
+      { ...save, trigger: { kind: "interval", minutes: 30 } },
+      { kind: "enable", id, enabled: false },
+      { kind: "rotate", id },
+      { kind: "delete", id },
+    ])
+      expect(MobileApiCallSchema.parse(call(command))).toEqual(call(command));
+    expect(MobileApiCallSchema.parse(call({ ...save, token: "private" }))).toEqual(call(save));
+    for (const command of [
+      { ...save, prompt: "x".repeat(3501) },
+      { ...save, name: " " },
+      { ...save, trigger: { kind: "interval", minutes: 1 } },
+      { ...save, trigger: { kind: "weekly", days: [0], time: "25:00", timezone: "UTC" } },
+      { kind: "enable", id },
+      { kind: "rotate", id: "bad" },
+      { kind: "run", id },
+    ])
+      expect(MobileApiCallSchema.safeParse(call(command)).success).toBe(false);
+  });
   it("forwards a team bot's originating daemon without sending workspace details", () => {
     const binding = { machine: "local", daemonId: crypto.randomUUID() };
     const message = { id: crypto.randomUUID(), text: "@agent review this", binding };

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,6 +6,16 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { mockChatHistory } from "./support/chat-history.ts";
 import { chooseProvider } from "./support/agents.ts";
+
+async function openChat(page: Page, directory: string) {
+  await signedIn(page);
+  await page.goto("/");
+  await seedProject(page, "Infinite history", directory);
+  await page.getByRole("button", { name: "New tab options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+  await chooseProvider(page);
+  return page.getByRole("log", { name: "Chat timeline" });
+}
 
 for (const width of [1360, 390]) {
   test(`chat automatically pages both ways with stable anchors at ${width}px`, async ({ page }) => {
@@ -14,13 +25,7 @@ for (const width of [1360, 390]) {
     page.on("pageerror", (error) => errors.push(error.message));
     const history = await mockChatHistory(page);
     try {
-      await signedIn(page);
-      await page.goto("/");
-      await seedProject(page, "Infinite history", directory);
-      await page.getByRole("button", { name: "New tab options", exact: true }).click();
-      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
-      await chooseProvider(page);
-      const timeline = page.getByRole("log", { name: "Chat timeline" });
+      const timeline = await openChat(page, directory);
       await expect(timeline.getByText("History 0 message 639", { exact: true })).toBeVisible();
       if (width === 390) {
         await page.setViewportSize({ width, height: 844 });
@@ -60,6 +65,27 @@ for (const width of [1360, 390]) {
           .toBeLessThan(2);
       };
       for (let step = 0; step < 4; step++) {
+        if (step === 2) {
+          // With a full window, a late prepend used to drop the last 80 messages,
+          // even if we had already scrolled all the way back to the bottom.
+          const reads = history.requests.length;
+          const resume = history.pauseNext("earlier");
+          await timeline.evaluate((el) => {
+            el.dispatchEvent(new WheelEvent("wheel", { deltaY: -1000 }));
+            el.scrollTop = el.clientHeight * 0.8;
+          });
+          const pending = timeline.getByText("Loading earlier messages…");
+          await expect(pending).toBeVisible();
+          await expect.poll(() => history.requests.length).toBe(reads + 1);
+          await scrollToEdge("bottom");
+          await expect(page.getByRole("button", { name: "Latest", exact: true })).toHaveCount(0);
+          resume();
+          await expect(pending).toHaveCount(0);
+          await expect(
+            timeline.getByText("History 0 message 639", { exact: true }),
+          ).toBeInViewport();
+          expect(history.requests).toHaveLength(reads + 1);
+        }
         const release = history.pauseNext("earlier");
         const before = history.requests.length;
         const anchor = await scrollToEdge("top");
@@ -78,17 +104,20 @@ for (const width of [1360, 390]) {
       await expect(timeline.getByText("History 0 message 640", { exact: true })).toHaveCount(0);
       const navigation = page.locator('nav[aria-label="Your messages"]');
       await expect(navigation.locator("button")).toHaveCount(641);
-      const anchor = await scrollToEdge("bottom");
-      await expect
-        .poll(() => history.requests.some((request) => request.after !== undefined))
-        .toBe(true);
-      await expect(timeline.locator("[data-message-position]").last()).toHaveAttribute(
-        "data-message-position",
-        "559",
-      );
-      await assertAnchor(anchor);
+      // Retrace the two trimmed pages immediately. Only the new live row needs a read.
+      const reads = history.requests.length;
+      for (const last of [559, 639]) {
+        const anchor = await scrollToEdge("bottom");
+        await expect(timeline.locator("[data-message-position]").last()).toHaveAttribute(
+          "data-message-position",
+          String(last),
+        );
+        await assertAnchor(anchor);
+        expect(history.requests).toHaveLength(reads);
+      }
       history.failNext("newer");
       await scrollToEdge("bottom");
+      await expect.poll(() => history.requests.at(-1)?.after).toBe(639);
       await expect(timeline.getByRole("alert")).toContainText("History temporarily unavailable");
       const failedCount = history.requests.length;
       await timeline.evaluate((viewport) => viewport.dispatchEvent(new Event("scroll")));
@@ -141,3 +170,37 @@ for (const width of [1360, 390]) {
     }
   });
 }
+
+test("folded activity that fits on one screen keeps the tail until the reader pages", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-folded-history-"));
+  try {
+    const history = await mockChatHistory(page, undefined, (item) =>
+      item.position === 639
+        ? item
+        : {
+            ...item,
+            turnId: "activity-turn",
+            kind: "tool",
+            title: "Run command",
+            text: `echo step ${item.position}`,
+            presentation: { type: "shell", command: `echo step ${item.position}` },
+          },
+    );
+    const timeline = await openChat(page, directory);
+    const tail = timeline.getByText("History 0 message 639", { exact: true });
+    const earlier = timeline.getByRole("button", { name: "Load earlier messages" });
+    await expect(earlier).toBeVisible();
+    await expect(tail).toBeInViewport();
+    expect(history.requests).toHaveLength(3);
+    await earlier.click();
+    await expect(tail).toHaveCount(0);
+    expect(history.requests).toHaveLength(4);
+    await timeline.getByRole("button", { name: "Load newer messages" }).click();
+    await expect(tail).toBeInViewport();
+    expect(history.requests).toHaveLength(4);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

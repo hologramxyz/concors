@@ -15,10 +15,17 @@ with 21px line spacing; code uses its 12px size. These values follow
 
 Desktop and mobile use the same conversation controller and scroll behavior:
 
-- Scrolling near the top loads earlier messages automatically.
-- Scrolling near the bottom loads newer messages that were trimmed from the window.
-- Up to 240 messages stay in the current window on a bidirectional-capable daemon.
-  Loading one edge can evict the opposite edge; persisted history is not deleted.
+- As you approach either end, the pane requests the next page in the direction
+  you are scrolling. If you turn back, a late response cannot displace the messages
+  you returned to.
+- On a daemon that supports paging both ways, up to 240 messages stay in the
+  rendered window. The client keeps up to three recently evicted pages per end
+  in memory for immediate backtracking. Disconnecting or reloading the history
+  clears those pages. The machine retains the complete history.
+- A long run of folded tools can fit on one screen. The pane fills the available
+  space automatically while it has room for another page. When moving the window
+  would hide other messages and there is no scrollbar, use **Load earlier messages**
+  or **Load newer messages**.
 - A visible-message anchor preserves the reading position when pages are inserted
   or evicted. Streaming follows the bottom only when the user is already there.
 - New replies do not insert a disconnected tail while the user is reading old history.

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
-import { showClosedChats } from "./support/closed-chats.ts";
 
 test("shared chat streams, handles approvals and removes detached sidebar entries", async ({
   page,
@@ -122,7 +121,7 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await expect(approval).toBeVisible();
     const waiting = second.locator("[data-chat-footer] [data-live-line]");
     await expect(waiting).toHaveText("Waiting for your approval");
-    await expect(waiting.locator(".agent-shimmer, .braille-frames")).toHaveCount(0);
+    await expect(waiting.locator(".agent-shimmer, .braille-spinner")).toHaveCount(0);
     // What an agent asks can be selected and copied, like the messages above it.
     const asked = approval.getByRole("heading", { name: "Allow command execution?" });
     await asked.click({ clickCount: 3 });
@@ -133,12 +132,8 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     // A finished turn reads how long it worked; an activity under a second, what it did.
     const finished = page
-      .getByText(/^Worked for /)
-      .or(
-        page
-          .getByRole("article", { name: "Turn activity" })
-          .getByRole("button", { name: /^(?:Ran|Read|Created|Edited|Searched|Used) / }),
-      );
+      .getByRole("article", { name: "Turn activity" })
+      .getByRole("button", { name: /^(?:Worked for|Ran|Read|Created|Edited|Searched|Used) / });
     await expect(finished).toBeVisible();
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await expect(row.getByRole("img", { name: "Agent status: Ready" })).toBeVisible();
@@ -156,10 +151,11 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
-    // Once the next turn has replied, the question turn has surely ended: it was under a second,
-    // with no reply or steps, so it shows no time at all, not even "Worked for 0s".
+    // The second client can take over a second to answer. That gives the question its
+    // own duration, but only the approval has activity, and zero seconds stays hidden.
     await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(2);
     await expect(finished).toHaveCount(1);
+    await expect(page.getByText("Worked for 0s", { exact: true })).toHaveCount(0);
     const replyFooter = page.getByRole("article").filter({ hasText: "Hello from Codex" }).last();
     const copy = replyFooter.getByRole("button", { name: "Copy message", exact: true });
     await expect(copy).toBeVisible();
@@ -172,27 +168,25 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitemradio", { name: "Terminal", exact: true }).click();
     await expect(page.locator(".xterm").filter({ visible: true })).toBeVisible();
-    // The chat leaves its tab but stays under its workspace, in "Closed chats", to come back.
+    // Switching profiles hides the idle chat on both clients.
     const open = "button[data-agent-id]:not([data-agent-closed])";
     const closed = "button[data-agent-closed]";
     await expect(agentList.locator(open)).toHaveCount(0);
-    await showClosedChats(page, "Chat acceptance");
-    await expect(agentList.locator(closed)).toHaveCount(1);
+    await expect(agentList.locator(closed)).toHaveCount(0);
     const remoteAgents = second.getByRole("list", { name: "Chat acceptance tabs", exact: true });
     await expect(remoteAgents.locator(open)).toHaveCount(0);
     await second.reload();
     await expect(remoteAgents.locator(open)).toHaveCount(0);
-    await showClosedChats(second, "Chat acceptance");
-    await expect(remoteAgents.locator(closed)).toHaveCount(1);
+    await expect(remoteAgents.locator(closed)).toHaveCount(0);
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitemradio", { name: "New chat", exact: true }).click();
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
     await expect(agentList.locator(open)).toHaveCount(1);
     await page.getByRole("button", { name: "Close pane", exact: true }).click();
-    // The new chat never sent a message, so only the first one is kept.
+    // Neither chat needs attention after the pane closes.
     await expect(agentList.locator(open)).toHaveCount(0);
-    await expect(agentList.locator(closed)).toHaveCount(1);
+    await expect(agentList.locator(closed)).toHaveCount(0);
     await expect(remoteAgents.locator(open)).toHaveCount(0);
     await second.reload();
     await expect(remoteAgents.locator(open)).toHaveCount(0);
