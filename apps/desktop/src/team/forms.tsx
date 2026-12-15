@@ -281,7 +281,7 @@ export function ConversationDialog({
       home.resource.set({ ...current, personalSpaceId: id });
       space = id;
     }
-    if (!space) throw new Error("Select a workspace and try again.");
+    if (!space) throw new Error("Reconnect your account and try again.");
     let op: TeamCommand;
     const people = values(f, "people"),
       bots = values(f, "bots");
@@ -333,13 +333,13 @@ export function ConversationDialog({
   }[mode];
   const description = {
     channel: solo
-      ? "Mention a managed bot with @ to get a reply. Use Group agent chats for bots running on your machine."
+      ? "Mention a managed bot with @ to get a reply. Bots using your own agent stay in private chats."
       : "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: solo
       ? "Only you can use this bot. Choose where it runs and how you pay."
       : "Concors Managed runs team bots. Each person uses their own bot credits.",
     add: solo
-      ? "Choose which of your bots to add."
+      ? "Choose which of your managed bots to add."
       : "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
@@ -431,7 +431,7 @@ export function ConversationDialog({
               {!solo && <Picker title="People" people={peers} />}
               {solo && !usable.length ? (
                 <p className="text-ui text-muted-foreground">
-                  You can add bots here after creating your first personal bot.
+                  Create a personal bot with Concors Managed to add it here.
                 </p>
               ) : (
                 <Picker title="Bots" people={[]} bots={usable} />
