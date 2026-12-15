@@ -83,16 +83,25 @@ function inventory(
   const hosts = (sources ?? [undefined]).map((source) => {
     const transport = source ? source.connection.transport : local;
     const snapshot = source ? source.connection.workspace : workspace;
+    const pulls = filter === "open" ? source?.index?.pulls : undefined;
+    const indexed: PullRequestState = snapshot && pulls ? {
+      ...unavailablePullRequests,
+      status:"listed",
+      viewer:pulls.viewer,
+      fetchedAt:pulls.fetchedAt,
+      workspaces:new Map(pulls.workspaces.map(row=>[pullRequestKey(snapshot.epoch,{id:row.projectId,directory:row.directory}),row]))
+    } : unavailablePullRequests;
     return {
       source,
       transport,
       snapshot,
+      indexed,
       requests: transport ? pullRequestStore(transport, filter) : null,
     };
   });
   let cached: PullRequestState[] = [];
   function read() {
-    const next = hosts.map((h) => h.requests?.getSnapshot() ?? unavailablePullRequests);
+    const next = hosts.map((h) => h.requests?.getSnapshot() ?? h.indexed);
     if (cached.length !== next.length || next.some((s, i) => cached[i] !== s)) cached = next;
     return cached;
   }

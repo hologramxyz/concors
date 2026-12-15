@@ -197,7 +197,7 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
 }
 
 function PersonalArtifacts({ open }: { open: string | undefined }) {
-  const { solo, soloData, team, switchTeam } = useTeam();
+  const { solo, soloData, team, switchTeam,goSolo } = useTeam();
   const fleet = useFleet();
   const mine = solo && soloData.data?.artifacts;
   const [sharing, setSharing] = useState<ShareSource | null>(null);
@@ -230,6 +230,18 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
           <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
         </MachineScope>
       ))}
+      {fleet?.sources.map(({host,index})=>index?.previews?.length ? (
+        <section key={host.machineId} className="mt-5">
+          <h3 className="mb-2 text-ui text-muted-foreground">Previews · {host.label}</h3>
+          <button type="button" className="w-full rounded-lg border p-3 text-left text-ui hover:bg-muted"
+            onClick={()=>fleet.visit(host,{kind:"teams",then:()=>goSolo("artifacts")})}>
+            {index.previews.map(preview=>(
+              <span className="block truncate" key={preview.port}>{preview.name} · {preview.port}</span>
+            ))}
+            <span className="text-xs text-muted-foreground">Manage on {host.label}</span>
+          </button>
+        </section>
+      ):null)}
       {mine && mine.length > 0 && (
         <>
           <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>

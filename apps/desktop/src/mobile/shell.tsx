@@ -236,11 +236,11 @@ function MobileWorkspaceContent({
     };
   }, [reconnecting]);
   const draftScope = useMemo(() => ({ machineId: host.machineId }), [host.machineId]);
-  const openPullRequests = (projectId?: string, repository?: string) => {
+  const openPullRequests = (projectId?: string, repository?: string,number?:number) => {
     setPage({
       kind: "pull-requests",
       view: projectId
-        ? { projectId, repository: repository ?? null, state: "open", pullRequest: null }
+        ? { projectId, repository: repository ?? null, state: "open", pullRequest: repository && number ? {projectId,repository,number,machine:host.machineId??undefined}:null }
         : allPullRequests,
     });
     setSidebarOpen(false);
@@ -622,7 +622,7 @@ function MobileWorkspaceContent({
       case "new":
         return newWorkspace.start();
       case "pull-requests":
-        return openPullRequests(target.projectId, target.repository);
+        return openPullRequests(target.projectId, target.repository,target.number);
       case "resources":
         return setResourcesOpen(true);
     }
