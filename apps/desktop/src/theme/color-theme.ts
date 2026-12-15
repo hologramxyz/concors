@@ -73,7 +73,7 @@ export function applyColorTheme(theme: ColorTheme, mode: "light" | "dark", compa
   if (!compact) {
     // Before the stylesheet loads, the startup screen paints these; for Concors they are the
     // tokens' own surface and text (design-system/tokens.ts).
-    const background = tokens["ds-surface"] ?? (mode === "dark" ? "#1a1a1a" : "#eaebed");
+    const background = tokens["ds-surface"] ?? (mode === "dark" ? "#161616" : "#eaebed");
     const foreground = tokens["ds-text-primary"] ?? (mode === "dark" ? "#ededed" : "#121212");
     root.style.setProperty("--startup-background", background);
     root.style.setProperty("--startup-foreground", foreground);

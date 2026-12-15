@@ -136,6 +136,19 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     min: 1.08,
     use: "Card or block against the page",
   },
+  // The content panel against the window around it. In dark a close step (dark.900 on dark.950): its
+  // faint edge marks it too.
+  { fg: "surface", bg: "canvas", kind: "step", min: 1.03, use: "Content panel against the window" },
+  // A menu or popover without its glass, over the page.
+  { fg: "glass-solid", bg: "surface", kind: "step", min: 1.1, use: "Menu against the page" },
+  // A bot's result or a command to copy, set into the page: the window's own tone in dark.
+  {
+    fg: "surface-sunken",
+    bg: "surface",
+    kind: "step",
+    min: 1.03,
+    use: "Sunken block against the page",
+  },
   {
     fg: "selected",
     bg: "sidebar-row-hover",

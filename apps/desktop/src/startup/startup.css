@@ -6,7 +6,7 @@
   --startup-foreground: #121212;
 }
 :root.dark {
-  --startup-background: #1a1a1a;
+  --startup-background: #161616;
   --startup-foreground: #ededed;
 }
 body {

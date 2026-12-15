@@ -268,9 +268,9 @@ export const STATUS_SCALE = {
 export const semantic = {
   // Surfaces, from the window's canvas up.
   canvas: { light: "{color.light.150}", dark: "{color.dark.950}" },
-  surface: { light: "{color.light.50}", dark: "{color.dark.850}" },
+  surface: { light: "{color.light.50}", dark: "{color.dark.900}" },
   "surface-raised": { light: "{color.light.0}", dark: "{color.dark.800}" },
-  "surface-sunken": { light: "{color.light.100}", dark: "{color.dark.900}" },
+  "surface-sunken": { light: "{color.light.100}", dark: "{color.dark.950}" },
   // A control that cannot be used: neutral grey with text-disabled on it, never a faded brand.
   "surface-disabled": { light: "{color.light.100}", dark: "{color.dark.700}" },
   // Translucent enough to read as glass, opaque enough that tertiary text keeps 4.5:1 over busy

@@ -245,9 +245,9 @@
 /* … and dark. */
 .dark {
   --ds-canvas: var(--ds-color-dark-950);
-  --ds-surface: var(--ds-color-dark-850);
+  --ds-surface: var(--ds-color-dark-900);
   --ds-surface-raised: var(--ds-color-dark-800);
-  --ds-surface-sunken: var(--ds-color-dark-900);
+  --ds-surface-sunken: var(--ds-color-dark-950);
   --ds-surface-disabled: var(--ds-color-dark-700);
   --ds-glass: rgb(18 18 18 / 0.64);
   --ds-glass-solid: var(--ds-color-dark-750);
