@@ -1,3 +1,4 @@
+import { usePersonalChannels } from "@/personal/channels";
 import {
   createContext,
   useMemo,
@@ -10,10 +11,12 @@ import {
 } from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
-import type { TeamView } from "@concors/api-client";
+import type { TeamBinding, TeamView } from "@concors/api-client";
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
-export type TeamSection = "tasks" | "artifacts" | "room" | "dm" | "channel" | "bot";
+export type TeamSection =
+  "personal" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel" | "bot";
 interface Place {
+  solo?: boolean;
   section: TeamSection;
   room?: string;
   /** The task open beside the board, or the note open among the artifacts. */
@@ -88,14 +91,17 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
 }
 export function useTeamState({
   user,
+  personalKey,
   open,
   openSettings,
 }: {
   user: string | null;
+  personalKey: string | null;
   open: () => void;
   /** Settings → Team: the team, its people and bots. */
-  openSettings: () => void;
+  openSettings: (page: "team" | "usage") => void;
 }) {
+  const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
   const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
   const [selected, setSelected] = useState<string | null>(null);
@@ -104,7 +110,13 @@ export function useTeamState({
     : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
-  const [place, setPlace] = useState<Place>({ section: "tasks" });
+  // Keep the private conversation cache separate even while a team is selected.
+  const personalId = user ? (home.data?.personalSpaceId ?? "") : "";
+  const solo = personalId && user ? { id: personalId, name: "Personal", owner: user } : undefined;
+  const soloData = useApiResource("personal-space:" + personalId, () => api.teamView(personalId), {
+    enabled: !!personalId,
+  });
+  const [place, setPlace] = useState<Place>({ section: "personal" });
   // What this person has read, kept per person; another sign-in brings its own.
   const [read, setRead] = useState(() => ({ user, seen: readSeen(user) }));
   if (read.user !== user) setRead({ user, seen: readSeen(user) });
@@ -144,9 +156,14 @@ export function useTeamState({
     setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
-  const switchTeam = (id: string) => {
+  const goSolo = (section: TeamSection, room?: string, item?: string) => {
+    if (section === "personal" || section === "personal-channel") return go(section, room, item);
+    setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
+    open();
+  };
+  const switchTeam = (id: string, section: "tasks" | "artifacts" = "tasks") => {
     setSelected(id);
-    setPlace({ section: "tasks" });
+    setPlace({ section });
   };
   useEffect(() => {
     if (!user) return;
@@ -154,12 +171,17 @@ export function useTeamState({
       if (document.visibilityState === "visible") {
         void home.resource.load(15000);
         if (id) void data.resource.load(4000);
+        if (personalId) void soloData.resource.load(4000);
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [id, user, data.resource, home.resource]);
+  }, [id, user, personalId, data.resource, home.resource, soloData.resource]);
   return {
     user,
+    personal,
+    solo,
+    soloData,
+    goSolo,
     home,
     data,
     team,
@@ -171,9 +193,12 @@ export function useTeamState({
     toggleStar,
     markSeen,
     drafts,
-    openSettings,
+    openSettings: () => openSettings("team"),
+    openUsage: () => openSettings("usage"),
   };
 }
+/** Both conversations and task requests target the machine selected on this page. */
+export const TeamBindingContext = createContext<TeamBinding | null>(null);
 export const TeamContext = createContext<ReturnType<typeof useTeamState> | null>(null);
 export function useTeam() {
   const state = useContext(TeamContext);
@@ -240,6 +265,7 @@ export function shortModelName(model: string) {
 /** The name of where Teams is, for a header that has room for one line. */
 export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
   if (place.section === "artifacts") return "Artifacts";
+  if (place.section === "tasks") return place.solo ? "Bot tasks" : "Team board";
   if (place.section === "room" && place.room && view) {
     const room = view.rooms.find((r) => r.id === place.room);
     if (room) return (room.kind === "channel" ? "#" : "") + roomName(room, view, user);

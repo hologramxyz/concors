@@ -104,17 +104,18 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 7
   },
   {
     "name": "AtSign",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Bell",
@@ -186,12 +187,13 @@
       "12",
       "14",
       "16",
+      "inherits",
       "prop"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "Box",
@@ -269,7 +271,17 @@
       "text-fg-secondary",
       "text-status-success-mark"
     ],
-    "uses": 43
+    "uses": 45
+  },
+  {
+    "name": "CheckCircle2",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-status-success-mark"
+    ],
+    "uses": 1
   },
   {
     "name": "ChevronDown",
@@ -282,7 +294,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 22
+    "uses": 23
   },
   {
     "name": "ChevronRight",
@@ -296,7 +308,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 19
+    "uses": 20
   },
   {
     "name": "ChevronsUpDown",
@@ -366,6 +378,16 @@
     "uses": 3
   },
   {
+    "name": "CircleDashed",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
+  },
+  {
     "name": "CircleDot",
     "sizes": [
       "14",
@@ -376,6 +398,16 @@
       "text-fg-secondary"
     ],
     "uses": 3
+  },
+  {
+    "name": "CircleHelp",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-status-warning-mark"
+    ],
+    "uses": 1
   },
   {
     "name": "CircleOff",
@@ -574,7 +606,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "ExternalLink",
@@ -713,6 +745,16 @@
     "uses": 2
   },
   {
+    "name": "Folders",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "FolderX",
     "sizes": [
       "inherits"
@@ -816,7 +858,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "History",
@@ -946,7 +988,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "ListFilter",
@@ -1000,7 +1042,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 31
+    "uses": 32
   },
   {
     "name": "Lock",
@@ -1103,6 +1145,16 @@
       "text-fg-secondary"
     ],
     "uses": 9
+  },
+  {
+    "name": "MessageSquarePlus",
+    "sizes": [
+      "20"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "Mic",
@@ -1237,7 +1289,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 21
+    "uses": 22
   },
   {
     "name": "Pin",
@@ -1436,7 +1488,17 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
+  },
+  {
+    "name": "Share2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
   },
   {
     "name": "Shield",
@@ -1567,7 +1629,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 5
   },
   {
     "name": "SquareTerminal",
@@ -1664,7 +1726,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 17
+    "uses": 18
   },
   {
     "name": "TriangleAlert",
@@ -1706,6 +1768,7 @@
   {
     "name": "UserRound",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
@@ -1713,11 +1776,12 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 11
   },
   {
     "name": "Users",
     "sizes": [
+      "12",
       "14",
       "20",
       "inherits"
@@ -1726,7 +1790,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 11
   },
   {
     "name": "UsersRound",

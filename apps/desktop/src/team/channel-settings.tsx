@@ -45,8 +45,8 @@ export function ChannelSettingsDialog({
   onAddMembers: () => void;
   onClose: () => void;
 }) {
-  const { user, data, team } = useTeam();
-  const canChangeVisibility = !!user && team?.owner === user;
+  const { user, data, team, place } = useTeam();
+  const canChangeVisibility = !place.solo && !!user && team?.owner === user;
   const [initial, setInitial] = useState(room);
   const [tab, setTab] = useState<"about" | "members">(initialTab);
   const [name, setName] = useState(room.name);
@@ -191,54 +191,56 @@ export function ChannelSettingsDialog({
               />
             </label>
 
-            <fieldset disabled={!canChangeVisibility} className="grid min-w-0 gap-1.5">
-              <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
-              {!canChangeVisibility && (
-                <p className="text-xs text-muted-foreground">
-                  Only the team owner can change visibility.
-                </p>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    {
-                      id: "public",
-                      label: "Public",
-                      hint: "Anyone on the team can view",
-                      Icon: Globe,
-                    },
-                    {
-                      id: "private",
-                      label: "Private",
-                      hint: "Only invited members",
-                      Icon: Lock,
-                    },
-                  ] as const
-                ).map(({ id, label, hint, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={visibility === id}
-                    onClick={() => {
-                      setVisibility(id);
-                      setSaved(false);
-                    }}
-                    className={cn(
-                      "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
-                      visibility === id
-                        ? "border-foreground/50 bg-muted/60"
-                        : "border-border hover:bg-muted/30",
-                    )}
-                  >
-                    <span className="flex items-center gap-1.5 text-ui font-medium">
-                      <Icon className="size-3.5" />
-                      {label}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{hint}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            {!place.solo && (
+              <fieldset disabled={!canChangeVisibility} className="grid min-w-0 gap-1.5">
+                <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
+                {!canChangeVisibility && (
+                  <p className="text-xs text-muted-foreground">
+                    Only the team owner can change visibility.
+                  </p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {
+                        id: "public",
+                        label: "Public",
+                        hint: "Anyone on the team can view",
+                        Icon: Globe,
+                      },
+                      {
+                        id: "private",
+                        label: "Private",
+                        hint: "Only invited members",
+                        Icon: Lock,
+                      },
+                    ] as const
+                  ).map(({ id, label, hint, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={visibility === id}
+                      onClick={() => {
+                        setVisibility(id);
+                        setSaved(false);
+                      }}
+                      className={cn(
+                        "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors",
+                        visibility === id
+                          ? "border-foreground/50 bg-muted/60"
+                          : "border-border hover:bg-muted/30",
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 text-ui font-medium">
+                        <Icon className="size-3.5" />
+                        {label}
+                      </span>
+                      <span className="text-xs text-muted-foreground">{hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
 
             <fieldset className="grid min-w-0 gap-1.5">
               <legend className="text-xs font-medium text-muted-foreground">
@@ -319,7 +321,7 @@ export function ChannelSettingsDialog({
                 }}
               >
                 <UserPlus className="size-ds-icon-xs" />
-                Add people or bots
+                {place.solo ? "Add bots" : "Add people or bots"}
               </Button>
             </div>
             <div className="space-y-px">

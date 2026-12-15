@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { PersonalChannelPage } from "@/personal/channel-page";
+import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
 import { Box, Check, Copy, ExternalLink, FileText, Users } from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
@@ -10,44 +11,64 @@ import { TeamConversation } from "./conversation";
 import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
-import { TeamHeaderLeadingContext, useTeam } from "./state";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
 
+import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
+import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
+import { WorkScope } from "./work-scope";
 
-/** The team's part of the app: its board, artifacts and conversations. */
 export function TeamPage({
-  machine,
-  workspace,
   sidebarToggle,
-}: {
-  machine: string;
-  workspace: WorkspaceSnapshot | null;
-  sidebarToggle?: ReactNode;
-}) {
+  ...props
+}: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
+  const { place } = useTeam();
+  const connection = useContext(TerminalConnectionContext);
+  const binding =
+    props.machine &&
+    props.workspace &&
+    connection?.state.status === "ready" &&
+    connection.workspace?.machineId === props.workspace.machineId
+      ? { machine: props.machine, daemonId: props.workspace.machineId }
+      : null;
   return (
-    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
-      <div data-team-page className="h-full">
-        <TeamPageBody machine={machine} workspace={workspace} />
-      </div>
-    </TeamHeaderLeadingContext.Provider>
+    <TeamBindingContext value={binding}>
+      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+        <div data-team-page className="h-full">
+          {place.section === "personal" ? (
+            <PersonalTasks key={props.machine} {...props} />
+          ) : place.section === "personal-channel" ? (
+            <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
+          ) : place.section === "artifacts" ? (
+            <ArtifactsPage key={place.item} open={place.item} />
+          ) : place.solo ? (
+            <PersonalSpace>
+              <TeamPageBody {...props} />
+            </PersonalSpace>
+          ) : (
+            <TeamPageBody {...props} />
+          )}
+        </div>
+      </TeamHeaderLeadingContext.Provider>
+    </TeamBindingContext>
   );
 }
 
-function TeamPageBody({
-  machine,
-  workspace,
-}: {
-  machine: string;
-  workspace: WorkspaceSnapshot | null;
-}) {
+function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
+  const { machine, workspace } = props;
   const { user, home, team, data, place, go, openSettings } = useTeam();
-  // Without an account there is no team, but this machine's previews still have a place.
-  if (!user || (place.section === "artifacts" && !team))
-    return <ArtifactsPage view={null} open={undefined} />;
+  if (!user) return null;
+  const header =
+    place.section === "tasks" ? (
+      <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
+    ) : (
+      <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
+    );
   if (home.error || data.error)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title="Teams" />
+        {header}
         <p role="alert" className="p-6">
           {describeAuthError(home.error ?? data.error)}
         </p>
@@ -56,14 +77,20 @@ function TeamPageBody({
   if (!home.data)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title="Teams" />
-        <p className="p-6 text-muted-foreground">Loading your team…</p>
+        {header}
+        <p className="p-6 text-muted-foreground">Loading…</p>
       </div>
+    );
+  if (!team && place.solo)
+    return (
+      <p role="alert" className="p-6">
+        Personal conversations are unavailable.
+      </p>
     );
   if (!team)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title="Teams" />
+        {header}
         <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <Users className="size-ds-icon-lg text-fg-secondary" />
           <h2 className="text-xl font-medium">
@@ -84,7 +111,7 @@ function TeamPageBody({
   if (!view)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader title={team.name} />
+        {header}
         <p className="p-6 text-muted-foreground">Loading {team.name}…</p>
       </div>
     );
@@ -99,114 +126,183 @@ function TeamPageBody({
         workspace={workspace}
       />
     );
-  // A new conversation or bot opens over the board, and the board stays behind it.
-  const dialog =
-    section === "dm" || section === "channel" || section === "bot" ? (
-      <ConversationDialog key={section} mode={section} onClose={() => go("tasks")} />
-    ) : null;
+  if (section === "channel" || section === "bot") {
+    return (
+      <>
+        <PersonalTasks key={machine} {...props} />
+        <ConversationDialog key={section} mode={section} onClose={() => go("personal")} />
+      </>
+    );
+  }
+  return <TasksPage key={team.id} view={view} teamId={team.id} />;
+}
+
+function ArtifactsPage({ open }: { open: string | undefined }) {
+  const { team, data, place } = useTeam();
+  const shared = team && !place.solo;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TeamHeader
+        icon={<Box className="size-ds-icon-sm text-fg-secondary" />}
+        title="Artifacts"
+        selector={team && <WorkScope page="artifacts" />}
+      />
+      <div
+        key={shared ? team.id : "personal"}
+        className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
+      >
+        <div className="mx-auto max-w-ds-reading py-ds-gutter">
+          {shared ? (
+            <section aria-label="From the team">
+              <h2 className="mb-ds-related px-ds-2 text-ui font-medium">From the team</h2>
+              {data.data ? (
+                <ArtifactList key={team.id} artifacts={data.data.artifacts} open={open} />
+              ) : (
+                !data.error && (
+                  <p role="status" className="text-ui text-fg-secondary">
+                    Loading shared artifacts…
+                  </p>
+                )
+              )}
+              {data.error != null && <ArtifactError retry={data.refresh} />}
+            </section>
+          ) : (
+            <PersonalArtifacts open={open} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PersonalArtifacts({ open }: { open: string | undefined }) {
+  const { solo, soloData, team, switchTeam } = useTeam();
+  const mine = solo && soloData.data?.artifacts;
+  const [sharing, setSharing] = useState<ShareSource | null>(null);
+  const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
+  const share = (source: ShareSource) => {
+    setShared(null);
+    setSharing(source);
+  };
   return (
     <>
-      {section === "artifacts" ? (
-        <ArtifactsPage view={view} open={place.item} />
-      ) : (
-        <TasksPage key={team.id} view={view} teamId={team.id} />
+      {shared && (
+        <div
+          role="status"
+          className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+        >
+          <Check className="size-ds-icon-sm shrink-0" />
+          <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
+          <Button size="md" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+            View
+          </Button>
+        </div>
       )}
-      {dialog}
+      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
+      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      {mine && mine.length > 0 && (
+        <>
+          <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
+          <ArtifactList personal artifacts={mine} open={open} onShare={team ? share : undefined} />
+        </>
+      )}
+      {solo && soloData.error != null && <ArtifactError retry={soloData.refresh} personal />}
+      {sharing && (
+        <ShareArtifactDialog source={sharing} close={() => setSharing(null)} onShared={setShared} />
+      )}
     </>
   );
 }
 
-function ArtifactsPage({ view, open }: { view: TeamView | null; open: string | undefined }) {
+function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => Promise<void> }) {
+  return (
+    <p role="alert" className="mt-3 text-ui text-muted-foreground">
+      {personal ? "Couldn’t load your bot artifacts." : "Couldn’t load shared artifacts."}
+      <Button size="md" variant="ghost" onClick={() => void retry()}>
+        Try again
+      </Button>
+    </p>
+  );
+}
+
+function ArtifactList({
+  personal = false,
+  onShare,
+  artifacts,
+  open,
+}: {
+  personal?: boolean;
+  onShare?: ((source: ShareSource) => void) | undefined;
+  artifacts: TeamView["artifacts"];
+  open: string | undefined;
+}) {
   // A note opened from a conversation is already open here.
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-ds-icon-sm text-fg-secondary" />} title="Artifacts" />
-      <div className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
-        {/* A row list: the reading width, centred inside the page gutters. */}
-        <div className="mx-auto max-w-ds-reading py-ds-gutter">
-          <p className="mb-ds-6 text-ui text-fg-secondary">
-            {view
-              ? "Previews running on this machine and links and notes shared by your team’s bots."
-              : "Previews running on this machine."}
-          </p>
-          {/* Section labels: row size, medium weight; sections set apart by the section spacing. */}
-          <h2 className="mb-ds-related px-ds-2 text-ui font-medium">Yours</h2>
-          <RunningPreviews />
-          {view && (
-            <h2 className="mt-ds-section mb-ds-related px-ds-2 text-ui font-medium">
-              From the team
-            </h2>
-          )}
-          {view && (
-            <div className="space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
-              {view.artifacts.map((a) => {
-                const url = a.url;
-                return (
-                  <article key={a.id} className="rounded-ds-sm px-ds-3 py-ds-2">
-                    <div className="flex min-h-[36px] items-center gap-ds-3">
-                      {a.url ? (
-                        <Box className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                      ) : (
-                        <FileText className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-medium">{a.title}</h3>
-                        <p
-                          className={cn("truncate text-xs text-fg-secondary", a.url && "font-mono")}
-                        >
-                          {a.url ?? a.body?.split("\n")[0]}
-                        </p>
-                      </div>
-                      {url ? (
-                        <>
-                          <Button
-                            size="md"
-                            variant="ghost"
-                            onClick={async () => {
-                              await navigator.clipboard.writeText(url);
-                              setCopied(a.id);
-                              setTimeout(() => setCopied(null), 1500);
-                            }}
-                          >
-                            {copied === a.id ? <Check /> : <Copy />}
-                            {copied === a.id ? "Copied" : "Copy link"}
-                          </Button>
-                          <Button
-                            size="md"
-                            variant="outline"
-                            onClick={() => void openExternal(url)}
-                          >
-                            <ExternalLink />
-                            Open
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          size="md"
-                          variant="outline"
-                          onClick={() => setReading(reading === a.id ? null : a.id)}
-                        >
-                          {reading === a.id ? "Close" : "Read"}
-                        </Button>
-                      )}
-                    </div>
-                    {reading === a.id && a.body && (
-                      <p className="mt-ds-2 pl-7 text-ui whitespace-pre-wrap">{a.body}</p>
-                    )}
-                  </article>
-                );
-              })}
-              {!view.artifacts.length && (
-                <p className="px-ds-3 py-ds-2 text-ui text-fg-secondary">
-                  Nothing shared yet. Ask a bot to share a preview link or publish a note.
-                </p>
+    <div className="@container divide-y overflow-hidden rounded-xl border">
+      {artifacts.map((a) => {
+        const url = a.url;
+        return (
+          <article key={a.id} className="px-2 py-3 @min-[240px]:px-4">
+            <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
+              {a.url ? (
+                <Box className="hidden size-ds-icon-sm shrink-0 text-fg-secondary @min-[240px]:block" />
+              ) : (
+                <FileText className="hidden size-ds-icon-sm shrink-0 text-fg-secondary @min-[240px]:block" />
               )}
+              <div className="min-w-0 basis-full @min-[240px]:flex-1">
+                <h3 className="font-medium wrap-anywhere">{a.title}</h3>
+                <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
+                  {a.url ?? a.body?.split("\n")[0]}
+                </p>
+              </div>
+              {url ? (
+                <>
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(url);
+                      setCopied(a.id);
+                      setTimeout(() => setCopied(null), 1500);
+                    }}
+                  >
+                    {copied === a.id ? <Check /> : <Copy />}
+                    <span className="sr-only @min-[420px]:not-sr-only">
+                      {copied === a.id ? "Copied" : "Copy link"}
+                    </span>
+                  </Button>
+                  <Button size="md" variant="outline" onClick={() => void openExternal(url)}>
+                    <ExternalLink />
+                    <span className="sr-only @min-[420px]:not-sr-only">Open</span>
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="md"
+                  variant="outline"
+                  onClick={() => setReading(reading === a.id ? null : a.id)}
+                >
+                  {reading === a.id ? "Close" : "Read"}
+                </Button>
+              )}
+              <ArtifactActions artifact={a} personal={personal} onShare={onShare} />
             </div>
-          )}
-        </div>
-      </div>
+            {reading === a.id && a.body && (
+              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
+                {a.body}
+              </p>
+            )}
+          </article>
+        );
+      })}
+      {!artifacts.length && (
+        <p className="px-4 py-3 text-ui text-muted-foreground">
+          Nothing shared yet. Ask a bot to share a preview link or publish a note.
+        </p>
+      )}
     </div>
   );
 }

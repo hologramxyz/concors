@@ -2,6 +2,8 @@ import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
+  // Older servers omit this field. Null means the first personal bot can create a space.
+  personalSpaceId: id.nullish(),
   teams: z.array(entry.extend({ owner: id.nullable() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
@@ -36,11 +38,11 @@ export const teamHome = z.object({
 const botTrigger = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("weekly"),
-    days: z.array(z.number()),
-    time: z.string(),
-    timezone: z.string(),
+    days: z.array(z.int().min(1).max(7)).min(1).max(7),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    timezone: z.string().min(1).max(80),
   }),
-  z.object({ kind: z.literal("interval"), minutes: z.number() }),
+  z.object({ kind: z.literal("interval"), minutes: z.int().min(15).max(1440) }),
   z.object({ kind: z.literal("webhook") }),
 ]);
 
@@ -62,10 +64,21 @@ export const teamAutomations = z.object({
 });
 
 export type TeamAutomation = z.infer<typeof teamAutomations>["items"][number];
-export type TeamAutomationCommand =
-  | ({ kind: "save"; id?: string } & Pick<TeamAutomation, "name" | "prompt" | "trigger">)
-  | { kind: "enable"; id: string; enabled: boolean }
-  | { kind: "delete" | "rotate"; id: string };
+// Mobile accepts the same bounded commands as the team API. The server validates the
+// time zone against its calendar and decides whether the caller owns this bot.
+export const teamAutomationCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("save"),
+    id: z.uuid().optional(),
+    name: z.string().trim().min(1).max(80),
+    prompt: z.string().trim().min(1).max(3500),
+    trigger: botTrigger,
+  }),
+  z.object({ kind: z.literal("enable"), id: z.uuid(), enabled: z.boolean() }),
+  z.object({ kind: z.literal("delete"), id: z.uuid() }),
+  z.object({ kind: z.literal("rotate"), id: z.uuid() }),
+]);
+export type TeamAutomationCommand = z.infer<typeof teamAutomationCommandSchema>;
 
 const taskFields = {
   priority: z.enum(["none", "urgent", "high", "medium", "low"]).optional(),
@@ -265,6 +278,26 @@ const botRole = z
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("share_artifact"),
+    source: z.union([
+      z.strictObject({ id: z.uuid() }),
+      z.strictObject({
+        title: z.string().trim().min(1).max(120),
+        url: z.url({ protocol: /^https$/ }).max(2048),
+      }),
+    ]),
+  }),
+  z.object({
+    kind: z.literal("update_artifact"),
+    id: z.uuid(),
+    title: z.string().trim().min(1).max(120),
+    content: z.union([
+      z.strictObject({ body: z.string().trim().min(1).max(4000) }),
+      z.strictObject({ url: z.url({ protocol: /^https$/ }).max(2048) }),
+    ]),
+  }),
+  z.object({ kind: z.literal("delete_artifact"), id: z.uuid() }),
   z.object({
     kind: z.literal("typing"),
     roomId: z.uuid(),

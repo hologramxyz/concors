@@ -14,7 +14,8 @@ import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { useApiResource } from "@/data/api-resource";
 import { AuthorAvatar, MentionText, StageIcon } from "./parts";
-import { useTeam, authorOf, STAGES } from "./state";
+import { useTeam, useTeamDraft, authorOf, STAGES } from "./state";
+import { AskTaskBot } from "./ask-task-bot";
 import { TaskEditor } from "./task-editor";
 import { taskKey, priorities, priorityName, type Task } from "./tasks";
 import { LabelChip, PriorityIcon } from "./task-meta";
@@ -33,7 +34,9 @@ const notes = z.object({
 });
 function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId: string }) {
   const { data } = useTeam();
-  const [text, setText] = useState("");
+  // Opening the bot chat unmounts the board. Keep unsent comments scoped to this task.
+  const [draft, setText, clearDraft] = useTeamDraft(teamId, "task:" + task.id, null);
+  const text = draft?.text ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
@@ -93,12 +96,12 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
         className="flex items-end gap-ds-1 rounded-ds-sm border border-border-field bg-fill-control p-ds-1 focus-within:border-focus"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!text.trim() || busy) return;
+          if (!draft || !text.trim() || busy) return;
           setBusy(true);
           setError("");
           try {
             await api.teamKanban(teamId, { action: "comment", id: task.id, comment: text.trim() });
-            setText("");
+            clearDraft(draft);
             setOffset(0);
             await data.refresh();
           } catch (err) {
@@ -169,6 +172,12 @@ export function TaskPanel({
           {taskKey(task)}
           {task.archivedAt && <span>Archived</span>}
         </span>
+        {!task.archivedAt && (
+          <AskTaskBot
+            target={{ kind: "board", id: task.id, key: taskKey(task) }}
+            title={task.title}
+          />
+        )}
         <Button variant="ghost" size="md" onClick={() => setModal("edit")}>
           Edit task
         </Button>

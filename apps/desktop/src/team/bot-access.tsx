@@ -15,7 +15,7 @@ import { ShareBotDialog } from "./forms";
 import { useTeam } from "./state";
 
 export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: TeamView }) {
-  const { user, team, data, go } = useTeam();
+  const { user, team, data, go, place } = useTeam();
   const [sharing, setSharing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -64,7 +64,11 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           )}
         </div>
         <p className="leading-relaxed text-fg-secondary">
-          Anyone in these channels can mention @{bot.name}. Replies use the sender’s credits.
+          {place.solo ? (
+            "Only you can mention this bot in your personal channels."
+          ) : (
+            <>Anyone in these channels can mention @{bot.name}. Replies use the sender’s credits.</>
+          )}
         </p>
         {joined.length > 0 ? (
           <div className="space-y-px">
@@ -99,29 +103,31 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           </p>
         )}
       </section>
-      <section className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium">Private chat access</h3>
-          {owner && (
-            <Button size="md" variant="outline" onClick={() => setSharing(true)}>
-              <Users /> Manage access
-            </Button>
-          )}
-        </div>
-        <ul className="space-y-px">
-          {[...people].map((id) => {
-            const member = view.members.find((person) => person.id === id);
-            const name = member?.name ?? "Teammate";
-            return (
-              <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
-                <PersonAvatar id={id} name={name} image={member?.image} size={22} />
-                <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
-                {id === bot.owner && <span className="text-xs text-fg-secondary">Owner</span>}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {!place.solo && (
+        <section className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-medium">Private chat access</h3>
+            {owner && (
+              <Button size="md" variant="outline" onClick={() => setSharing(true)}>
+                <Users /> Manage access
+              </Button>
+            )}
+          </div>
+          <ul className="space-y-px">
+            {[...people].map((id) => {
+              const member = view.members.find((person) => person.id === id);
+              const name = member?.name ?? "Teammate";
+              return (
+                <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
+                  <PersonAvatar id={id} name={name} image={member?.image} size={22} />
+                  <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
+                  {id === bot.owner && <span className="text-xs text-fg-secondary">Owner</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {sharing && <ShareBotDialog bot={bot} onClose={() => setSharing(false)} />}
     </div>
   );

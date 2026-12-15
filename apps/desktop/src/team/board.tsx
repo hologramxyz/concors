@@ -35,6 +35,7 @@ import {
 import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
+import { WorkScope } from "./work-scope";
 import { TaskEditor } from "./task-editor";
 import { TaskCardButton } from "./task-card";
 import { taskCardClass } from "./task-card-class";
@@ -371,6 +372,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
         <TeamHeader
           icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
           title={archived ? "Archived tasks" : "Tasks"}
+          selector={<WorkScope page="tasks" />}
           detail={filtered.length.toString()}
         >
           <div
@@ -411,10 +413,11 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               setArchived(false);
               setCreating({});
             }}
+            aria-label="New task"
             title="New task (C)"
           >
             <Plus />
-            New task
+            <span className="hidden sm:inline">New task</span>
           </Button>
         </TeamHeader>
         <div className="flex flex-wrap items-center gap-1 border-b px-ds-gutter py-1.5">
@@ -459,7 +462,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               onClick={() => toggle("assigneeId", user)}
             >
               <UserRound />
-              My tasks
+              {place.solo ? "My tasks" : "Assigned to me"}
             </Button>
           )}
           {/* A search field: the field rule (radius 8, the 1px outline), no pill. */}

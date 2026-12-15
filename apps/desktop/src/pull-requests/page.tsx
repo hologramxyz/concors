@@ -1,6 +1,5 @@
 import {
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,6 +12,7 @@ import {
   CircleDot,
   CircleX,
   FolderOpen,
+  Folders,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -42,7 +42,7 @@ import { TeamHeader } from "@/team/parts";
 import { TeamHeaderLeadingContext } from "@/team/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { ProjectImage } from "@/workspace/project-image";
-import { tabStripFades } from "@/workspace/tab-strip-scroll";
+import { PageMenu, type PageOption } from "@/components/page-menu";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
 import { PullRequestView } from "./detail";
@@ -196,8 +196,31 @@ export function PullRequestsPage({
     ![...open.workspaces.values()].some((listing) => listing.repositories.length);
   const showStates =
     connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) && !noRepositories;
-  const showChips = listed && (listings.length > 0 || !!filtered);
-  const showMine = showChips && !!state.viewer;
+  const showMine = listed && (listings.length > 0 || !!filtered) && !!state.viewer;
+  const workspaces: PageOption[] = [
+    { value: "all", label: "All workspaces", icon: <Folders />, count: total },
+  ];
+  for (const project of workspace?.projects ?? []) {
+    const key = pullRequestKey(workspace?.epoch ?? "", project);
+    const listing = state.workspaces.get(key);
+    // A workspace opened from the sidebar can have no listings in the selected state.
+    if (project !== filtered && !listing?.repositories.length) continue;
+    const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
+    workspaces.push({
+      value: project.id,
+      label: project.name,
+      count: workspaceOpenCount(listing),
+      icon: (
+        <ProjectImage
+          key={icon?.source ?? "fallback"}
+          source={icon?.source ?? null}
+          isGit={icon?.isGit ?? false}
+          name={project.name}
+          size={16}
+        />
+      ),
+    });
+  }
   const loadingMore = state.pagination !== null && state.pagination.error === null;
   const paginationBusy = state.refreshing || loadingMore;
   return (
@@ -206,6 +229,19 @@ export function PullRequestsPage({
         <TeamHeader
           icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
           title="Pull requests"
+          selector={
+            listed && (
+              <PageMenu
+                label="Workspace"
+                value={filtered?.id ?? "all"}
+                options={workspaces}
+                onChange={(id) => {
+                  bodyScroll.current?.scrollTo({ top: 0 });
+                  filter(id === "all" ? null : id);
+                }}
+              />
+            )
+          }
         >
           {listed && !noRepositories && (
             <Button variant="outline" size="md" onClick={state.refresh} disabled={paginationBusy}>
@@ -270,71 +306,41 @@ export function PullRequestsPage({
                     );
                   })}
                 </div>
-                {/* On a phone the workspace chips scroll sideways, where this filter would sit past the
-              edge unseen; next to the state switch it is always in view. "Yours" keeps the two on
-              one line even with a count on Merged or Closed. */}
                 {showMine && (
-                  <MineFilter mine={mine} onChange={setMine} className="ml-auto sm:hidden">
-                    Yours
-                  </MineFilter>
+                  <button
+                    type="button"
+                    aria-pressed={mine}
+                    onClick={() => setMine(!mine)}
+                    className={cn(
+                      "mobile-hit-area ml-auto flex h-7 shrink-0 items-center rounded-md border px-2.5 text-ui max-sm:h-8.5 max-sm:rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))]",
+                      mine
+                        ? "border-foreground/20 bg-muted"
+                        : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                    )}
+                  >
+                    <span className="sm:hidden">Yours</span>
+                    <span className="hidden sm:inline">Opened by you</span>
+                  </button>
                 )}
               </div>
             )}
-            {showChips && (
-              <FilterStrip>
-                <FilterChip pressed={!filtered} onClick={() => filter(null)} count={total}>
-                  All workspaces
-                </FilterChip>
-                {listings.map(({ project, listing }) => {
-                  const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
-                  return (
-                    <FilterChip
-                      key={project.id}
-                      pressed={filtered === project && !repository}
-                      onClick={() => filter(project.id)}
-                      count={workspaceOpenCount(listing)}
-                      icon={
-                        <ProjectImage
-                          key={icon?.source ?? "fallback"}
-                          source={icon?.source ?? null}
-                          isGit={icon?.isGit ?? false}
-                          name={project.name}
-                          size={16}
-                        />
-                      }
-                    >
-                      {project.name}
-                    </FilterChip>
-                  );
-                })}
-                {filtered && repository && (
-                  <button
-                    type="button"
-                    aria-label={`Show every repository in ${filtered.name}`}
-                    onClick={() => filter(filtered.id)}
-                    className={cn(
-                      "mobile-hit-area flex shrink-0 items-center gap-ds-2 bg-fill-active px-ds-3 text-ui text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus",
-                      CHIP_SIZE,
-                    )}
-                  >
-                    {repositoryLabel(
-                      repository,
-                      listings.flatMap((item) =>
-                        item.listing.repositories.map((entry) => entry.name),
-                      ),
-                    )}
-                    <X className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
-                  </button>
-                )}
-                {showMine && (
-                  <span className={showStates ? "hidden sm:contents" : "contents"}>
-                    <span className="mx-ds-1 h-4 w-px shrink-0" aria-hidden="true" />
-                    <MineFilter mine={mine} onChange={setMine}>
-                      Opened by you
-                    </MineFilter>
-                  </span>
-                )}
-              </FilterStrip>
+            {listed && filtered && repository && (
+              <button
+                type="button"
+                aria-label={`Show every repository in ${filtered.name}`}
+                onClick={() => filter(filtered.id)}
+                className="mobile-hit-area mt-ds-3 flex h-(--ds-size-control) max-w-full items-center gap-ds-2 self-start rounded-ds-pill bg-fill-active px-ds-3 text-ui text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              >
+                <span className="truncate">
+                  {repositoryLabel(
+                    repository,
+                    listings.flatMap((item) =>
+                      item.listing.repositories.map((entry) => entry.name),
+                    ),
+                  )}
+                </span>
+                <X className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-hidden="true" />
+              </button>
             )}
             {notice && (
               <p role="status" className="mt-4 text-ui text-muted-foreground">
@@ -742,118 +748,6 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
         )}
       />
     </span>
-  );
-}
-
-/**
- * A chip's size: on a phone, the state switch's full height and rounding, so the two rows of
- * controls read as one set and "Opened by you" sits flush beside the switch; on wider screens, the
- * height of a tab inside the switch.
- */
-const CHIP_SIZE = "h-[28px] rounded-ds-pill max-sm:h-[32px]";
-
-function MineFilter({
-  mine,
-  onChange,
-  className,
-  children,
-}: {
-  mine: boolean;
-  onChange: (mine: boolean) => void;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <FilterChip pressed={mine} onClick={() => onChange(!mine)} className={className}>
-      {children}
-    </FilterChip>
-  );
-}
-
-/**
- * The workspace chips. A phone keeps them on one line that scrolls sideways, without a scrollbar,
- * and fades an edge with more chips past it so the row reads as scrollable rather than cut off.
- * Wider screens wrap them instead, so nothing overflows and no fade shows.
- */
-function FilterStrip({ children }: { children: ReactNode }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [fades, setFades] = useState({ start: false, end: false });
-  useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const sync = () => {
-      const next = tabStripFades(list);
-      setFades((shown) => (shown.start === next.start && shown.end === next.end ? shown : next));
-    };
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(list);
-    if (list.firstElementChild) observer.observe(list.firstElementChild);
-    list.addEventListener("scroll", sync, { passive: true });
-    return () => {
-      observer.disconnect();
-      list.removeEventListener("scroll", sync);
-    };
-  }, []);
-  return (
-    <div className="mobile-hit-gap-above relative -mx-4 mt-3 sm:mx-0">
-      <div ref={listRef} className="tab-strip mobile-hit-strip overflow-x-auto px-4 sm:px-0">
-        <div
-          role="toolbar"
-          aria-label="Filter pull requests"
-          className="flex w-max items-center gap-1.5 sm:w-auto sm:flex-wrap"
-        >
-          {children}
-        </div>
-      </div>
-      <div
-        aria-hidden="true"
-        data-visible={fades.start}
-        className="tab-strip-fade left-0 bg-linear-to-r from-background to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        data-visible={fades.end}
-        className="tab-strip-fade right-0 bg-linear-to-l from-background to-transparent"
-      />
-    </div>
-  );
-}
-
-function FilterChip({
-  pressed,
-  onClick,
-  count,
-  icon,
-  className,
-  children,
-}: {
-  pressed: boolean;
-  onClick: () => void;
-  count?: number;
-  icon?: ReactNode;
-  className?: string | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={cn(
-        "mobile-hit-area flex max-w-56 shrink-0 items-center gap-ds-2 text-ui transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
-        CHIP_SIZE,
-        icon ? "pr-ds-3 pl-ds-2" : "px-ds-3",
-        pressed
-          ? "bg-fill-active text-fg-primary"
-          : "text-fg-secondary hover:bg-fill-hover hover:text-fg-primary",
-        className,
-      )}
-    >
-      {icon}
-      <span className="truncate">{children}</span>
-      {count !== undefined && <span className="text-xs tabular-nums opacity-70">{count}</span>}
-    </button>
   );
 }
 

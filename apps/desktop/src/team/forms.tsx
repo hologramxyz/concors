@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
@@ -24,44 +24,22 @@ import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
+import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
 const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
 
-/** A form that shows its own errors and stays put while it works. */
-function useSubmit(run: (form: FormData) => Promise<void>) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = e.currentTarget;
-    setBusy(true);
-    setError("");
-    try {
-      await run(new FormData(form, (e.nativeEvent as SubmitEvent).submitter));
-      form.reset();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, onSubmit: (e: FormEvent<HTMLFormElement>) => void onSubmit(e) };
-}
 function Choice({
   name,
   value: id,
-  type = "checkbox",
   checked,
   aside,
   children,
 }: {
   name: string;
   value: string;
-  type?: "checkbox" | "radio";
   checked?: boolean;
   /** Shown beside the choice, outside its label, so it is not part of the choice's name. */
   aside?: ReactNode;
@@ -71,7 +49,7 @@ function Choice({
     <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
         <input
-          type={type}
+          type="checkbox"
           name={name}
           value={id}
           defaultChecked={checked}
@@ -257,17 +235,18 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
   );
 }
 
-/** Start a DM or a channel, make a bot, or add people and bots to a channel. */
+/** Start a channel, make a bot, or add people and bots to a channel. */
 export function ConversationDialog({
   mode,
   roomId,
   onClose,
 }: {
-  mode: "dm" | "channel" | "bot" | "add";
+  mode: "channel" | "bot" | "add";
   roomId?: string;
   onClose: () => void;
 }) {
-  const { user, team, data, home, go } = useTeam();
+  const { user, team, data, home, go, place } = useTeam();
+  const solo = !!place.solo;
   const view = data.data;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
@@ -287,17 +266,7 @@ export function ConversationDialog({
         ...botProfile(f),
         people,
       };
-    else if (mode === "dm") {
-      const id = value(f, "recipient");
-      if (!peers.some((p) => p.id === id)) throw new Error("Choose a teammate");
-      op = {
-        kind: "room",
-        type: "dm",
-        name: "Direct message",
-        people: [id],
-        bots: [],
-      };
-    } else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
+    else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
     else {
       const topic = value(f, "topic");
       const description = value(f, "description");
@@ -307,7 +276,7 @@ export function ConversationDialog({
         name: value(f, "name"),
         ...(topic ? { topic } : {}),
         ...(description ? { description } : {}),
-        visibility,
+        visibility: solo ? "private" : visibility,
         people,
         bots,
       };
@@ -329,22 +298,25 @@ export function ConversationDialog({
   if (!team || !view) return null;
   const usable = view.bots.filter((b) => b.canDm);
   const title = {
-    dm: "New direct message",
-    channel: "New channel",
-    bot: "New bot",
+    channel: solo ? "Channel with my bots" : "New channel",
+    bot: solo ? "New personal bot" : "New bot",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
-    dm: peers.length ? "Choose a teammate to message." : "Invite a teammate to start messaging.",
-    channel: "People and bots together. Anyone here can ask the channel’s bots for help.",
-    bot: "Describe what your bot should do. Replies use the credits of whoever asks.",
-    add: "Everyone in the channel can mention the bots you add.",
+    channel: solo
+      ? "Only you and the bots you choose can see this conversation. Mention a bot with @ to get a reply."
+      : "People and bots together. Anyone here can ask the channel’s bots for help.",
+    bot: solo
+      ? "Only you can use this bot. Replies use your bot credits."
+      : "Describe what your bot should do. Replies use the credits of whoever asks.",
+    add: solo
+      ? "Choose which of your bots to add."
+      : "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
-    dm: "Open direct message",
     channel: "Create channel",
     bot: "Create bot",
-    add: "Add participants",
+    add: solo ? "Add bots" : "Add participants",
   }[mode];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -354,17 +326,6 @@ export function ConversationDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          {mode === "dm" && peers.length > 0 && (
-            <fieldset className="grid max-h-72 min-w-0 grid-cols-1 gap-0.5 overflow-y-auto">
-              <legend className="sr-only">Recipient</legend>
-              {peers.map((p) => (
-                <Choice key={p.id} type="radio" name="recipient" value={p.id}>
-                  <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
-                  {p.name}
-                </Choice>
-              ))}
-            </fieldset>
-          )}
           {mode === "channel" && (
             <label className={field}>
               Channel name
@@ -384,7 +345,7 @@ export function ConversationDialog({
                   </p>
                 )}
               </div>
-              <Picker title="Who else can message it" people={peers} />
+              {!solo && <Picker title="Who else can message it" people={peers} />}
             </>
           )}
           {mode === "channel" && (
@@ -397,40 +358,50 @@ export function ConversationDialog({
                   placeholder="What is this channel working on?"
                 />
               </label>
-              <fieldset className="grid min-w-0 gap-1.5">
-                <legend className="text-ui">Visibility</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: "public", label: "Public", Icon: Globe },
-                      { id: "private", label: "Private", Icon: Lock },
-                    ] as const
-                  ).map(({ id, label, Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={visibility === id}
-                      onClick={() => setVisibility(id)}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
-                        visibility === id
-                          ? "border-foreground/50 bg-muted/60 font-medium"
-                          : "border-border text-muted-foreground hover:bg-muted/30",
-                      )}
-                    >
-                      <Icon className="size-3.5" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <Picker title="People" people={peers} />
-              <Picker title="Bots" people={[]} bots={usable} />
+              {!solo && (
+                <fieldset className="grid min-w-0 gap-1.5">
+                  <legend className="text-ui">Visibility</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: "public", label: "Public", Icon: Globe },
+                        { id: "private", label: "Private", Icon: Lock },
+                      ] as const
+                    ).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={visibility === id}
+                        onClick={() => setVisibility(id)}
+                        className={cn(
+                          "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-ui transition-colors",
+                          visibility === id
+                            ? "border-foreground/50 bg-muted/60 font-medium"
+                            : "border-border text-muted-foreground hover:bg-muted/30",
+                        )}
+                      >
+                        <Icon className="size-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {!solo && <Picker title="People" people={peers} />}
+              {solo && !usable.length ? (
+                <p className="text-ui text-muted-foreground">
+                  You can add bots here after creating your first personal bot.
+                </p>
+              ) : (
+                <Picker title="Bots" people={[]} bots={usable} />
+              )}
             </div>
           )}
           {mode === "add" && room && (
             <div className="grid gap-3">
-              <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              {!solo && (
+                <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
+              )}
               <Picker
                 title="Bots"
                 people={[]}
@@ -447,12 +418,7 @@ export function ConversationDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                busy || (mode === "bot" && !models.length) || (mode === "dm" && !peers.length)
-              }
-            >
+            <Button type="submit" disabled={busy || (mode === "bot" && !models.length)}>
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>

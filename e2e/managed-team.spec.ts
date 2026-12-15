@@ -115,6 +115,47 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     const [owner, caller] = fixture.users;
     await connect(page, fixture, owner);
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+    // Start alone and keep the same private bot and room after joining a team.
+    await button(page, "Artifacts").click();
+    await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+    await expect(page.getByText("From the team")).toHaveCount(0);
+    await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
+    await button(page, "New bot").click();
+    await expect(page.getByRole("heading", { name: "New personal bot" })).toBeVisible();
+    await page.getByLabel("Bot name").fill("editor");
+    await page.getByLabel("Responsibilities", { exact: true }).fill("Draft release notes");
+    await button(page, "Create bot").click();
+    await expect(page.getByRole("heading", { name: "editor", exact: true })).toBeVisible();
+    await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Channel with my bots" }).click();
+    await expect(page.getByText("Visibility", { exact: true })).toHaveCount(0);
+    await page.getByLabel("Channel name").fill("drafts");
+    await page.getByLabel("@editor", { exact: true }).check();
+    await button(page, "Create channel").click();
+    await expect(button(page, "drafts")).toHaveAttribute("aria-current", "page");
+    await button(page, "Tasks").click();
+    await expect(button(page, "Task board: Personal")).toHaveCount(0);
+    await button(page, "Artifacts").click();
+    await expect(page.getByText("From the team")).toHaveCount(0);
+    // The managed bot creates the checklist itself. Its coding agent must also be
+    // able to update that same private board, before a team has ever been selected.
+    await mkdir(join(dir, "private"));
+    await seedProject(page, "Private workspace", join(dir, "private"));
+    await button(page, "editor").click();
+    await page
+      .getByPlaceholder("Message @editor")
+      .fill("Start a QA session and create the release checklist");
+    await button(page, "Send message").click();
+    await expect(page.locator('[data-team-action="start_session"]')).toContainText("Done", {
+      timeout: 20000,
+    });
+    await button(page, "Tasks").click();
+    await button(page, "Task board: Personal").click();
+    await page.getByRole("menuitemradio", { name: /^Bot tasks/ }).click();
+    await expect(page.getByText("Release checklist", { exact: true })).toBeVisible();
+    await expect(page.getByText("Check onboarding", { exact: true })).toBeVisible({
+      timeout: 15000,
+    });
     // The team lives in Settings; the account menu leads there.
     await page.getByRole("button", { name: "Account: " + owner.name }).click();
     await page.getByRole("menuitem", { name: "Create a team" }).click();
@@ -157,7 +198,13 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await settings.getByRole("button", { name: "Join Hologram", exact: true }).click();
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
+    await button(page, "Back to app").click();
+    await expect(button(other, "editor")).toHaveCount(0);
+    await expect(button(other, "drafts")).toHaveCount(0);
+    await expect(button(page, "editor")).toBeVisible();
+    await expect(button(page, "drafts")).toBeVisible();
     await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
     await page.getByRole("textbox", { name: "Role", exact: true }).fill("QA lead");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Coordinate QA");
@@ -213,23 +260,24 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     // A paid bot and a human may have the same handle.
     await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("maya");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Help with design");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
     await page.getByLabel("@maya", { exact: true }).check();
     await button(page, "Create channel").click();
-    // The agreed layout: the team's Tasks, Pull requests and Artifacts, then Bots, Channels,
-    // Direct messages, and this person's workspaces.
     const primary = other.getByRole("navigation", { name: "Primary" });
     for (const gone of ["Supervisor", "Schedules", "Webhooks", "Previews"])
       await expect(primary.getByRole("button", { name: gone, exact: true })).toHaveCount(0);
     await expect(primary).toContainText("Bots");
-    await expect(primary).toContainText("Direct messages");
+    await expect(primary).not.toContainText("Direct messages");
+    await expect(button(page, "New direct message")).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
     await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
@@ -363,6 +411,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     expect((await sent).postDataJSON()).toMatchObject({ binding: null });
     await expect(page.getByRole("log")).toContainText("can you check?");
     await button(other, "Tasks").click();
+    await button(other, "Task board: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByRole("region", { name: "In review" })).toContainText(
       "Release checklist",
     );
@@ -401,6 +451,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.screenshot({ path: testInfo.outputPath("task-detail.png") });
     await button(other, "Close task").click();
     await button(page, "Tasks").click();
+    await button(page, "Task board: Personal").click();
+    await page.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(page.getByText("Verify first login", { exact: true })).toBeVisible({
       timeout: 15000,
     });
@@ -412,10 +464,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       "Verify first login",
       { timeout: 15000 },
     );
-    await button(page, "My tasks").click();
+    await button(page, "Assigned to me").click();
     await expect(handoff).toBeVisible();
     await expect(page.getByText("Release checklist", { exact: true })).toHaveCount(0);
-    await button(page, "My tasks").click();
+    await button(page, "Assigned to me").click();
     await other.getByLabel("Search tasks").fill("QA");
     await expect(other.getByText("Verify first login", { exact: true })).toBeVisible();
     await other.getByLabel("Search tasks").fill("");
@@ -428,13 +480,46 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByRole("menuitem", { name: "Status", exact: true }).click();
     await other.screenshot({ path: testInfo.outputPath("team-assigned.png") });
     await button(other, "Artifacts").click();
+    await expect(other.getByText("QA notes", { exact: true })).toHaveCount(0);
+    await button(other, "Artifacts: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
+    await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
-    await button(page, "New direct message").click();
-    const recipients = page.getByRole("dialog", { name: "New direct message" });
-    await expect(recipients.getByRole("radio")).toHaveCount(1);
-    await expect(recipients.getByRole("button", { name: "New bot" })).toHaveCount(0);
-    await recipients.getByRole("radio", { name: caller.name }).check();
-    await button(page, "Open direct message").click();
+    // Publish the personal bot's note from before the owner joined the team.
+    await button(page, "Artifacts").click();
+    await button(page, "Actions for QA notes").click();
+    await page.getByRole("menuitem", { name: "Edit…" }).click();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("Onboarding draft");
+    await button(page, "Save changes").click();
+    await button(page, "Actions for Onboarding draft").click();
+    await page.getByRole("menuitem", { name: "Share with team…" }).click();
+    await expect(page.getByRole("dialog").getByRole("combobox")).toContainText("Hologram");
+    await page.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click();
+    await expect(page.getByText("Shared with Hologram", { exact: true })).toBeVisible();
+    await button(other, "Actions for Onboarding draft").click();
+    await other.getByRole("menuitem", { name: "Edit…" }).click();
+    await other
+      .getByRole("dialog")
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill("Check mobile onboarding.");
+    await button(other, "Save changes").click();
+    await expect(other.getByText("Check mobile onboarding.", { exact: true })).toBeVisible();
+    await button(other, "Actions for Onboarding draft").click();
+    await other.getByRole("menuitem", { name: "Delete…" }).click();
+    await button(other, "Delete").click();
+    await expect(other.getByText("Onboarding draft", { exact: true })).toHaveCount(0);
+    await button(page, "Read").click();
+    await expect(
+      page.getByText("Check the onboarding flow.", { exact: true }).last(),
+    ).toBeVisible();
+    await expect(page.getByText("Check mobile onboarding.", { exact: true })).toHaveCount(0);
+    // Exercise human messaging and drafts in a private channel without adding a bot.
+    await button(page, "New channel").click();
+    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
+    await page.getByLabel("Channel name").fill("testing");
+    await button(page, "Private").click();
+    await page.getByLabel(caller.name, { exact: true }).check();
+    await button(page, "Create channel").click();
     const compose = page.getByLabel("Message", { exact: true });
     await expect(page.getByLabel("Bot workspace")).toHaveCount(0);
     await compose.fill("Have you tried the latest build?");
@@ -453,13 +538,10 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(compose).toHaveValue("Second message draft");
     await button(page, "shipping").click();
     await expect(compose).toHaveValue("");
-    await button(page, caller.name).click();
+    await button(page, "testing").click();
     await expect(compose).toHaveValue("Second message draft");
-    await primary.getByRole("button", { name: owner.name, exact: true }).click();
+    await button(other, "testing").click();
     await expect(other.getByRole("log")).toContainText("Have you tried");
-    await expect(
-      primary.getByRole("button", { name: owner.name, exact: true }).locator("img"),
-    ).toHaveAttribute("src", "https://profiles.example.test/Maya.svg");
     await expect(other.getByRole("log").locator("[data-team-avatar] img").first()).toHaveAttribute(
       "src",
       "https://profiles.example.test/Maya.svg",
@@ -468,20 +550,20 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await expect(typing).toContainText("Leo is typing", { timeout: 7500 });
     await button(other, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Yes, it works here.");
-    const dm = other.getByRole("log").locator("[data-team-message]").last();
-    await dm.hover();
-    await dm.getByRole("button", { name: "More actions" }).click();
+    const privateReply = other.getByRole("log").locator("[data-team-message]").last();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Edit message" }).click();
     await other.getByLabel("Edit message text").fill("Yes, it works here. Ready to ship!");
     await button(other, "Save edit").click();
     await expect(page.getByRole("log")).toContainText("Ready to ship!", { timeout: 10000 });
-    await dm.hover();
-    await dm.getByRole("button", { name: "Add reaction" }).click();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "Add reaction" }).click();
     await other.getByLabel("Search emoji").fill("rocket");
     await button(other, "🚀").click();
     await expect(page.locator("[data-team-reactions]")).toContainText("🚀", { timeout: 10000 });
-    await dm.hover();
-    await dm.getByRole("button", { name: "More actions" }).click();
+    await privateReply.hover();
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Create task" }).click();
     await expect(other.getByRole("dialog")).toContainText("Visible to everyone");
     await other.getByLabel("Task title").fill("Publish release notes");
@@ -516,11 +598,14 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       path: testInfo.outputPath("launch-board.png"),
       animations: "disabled",
     });
-    await button(other, owner.name).click();
-    await expect(dm).toContainText("Ready to ship!");
-    await dm.hover();
-    await other.screenshot({ path: testInfo.outputPath("team-dm.png"), animations: "disabled" });
-    await dm.getByRole("button", { name: "More actions" }).click();
+    await button(other, "testing").click();
+    await expect(privateReply).toContainText("Ready to ship!");
+    await privateReply.hover();
+    await other.screenshot({
+      path: testInfo.outputPath("team-private-channel.png"),
+      animations: "disabled",
+    });
+    await privateReply.getByRole("button", { name: "More actions" }).click();
     await other.getByRole("menuitem", { name: "Delete message" }).click();
     await other.getByRole("dialog").getByRole("button", { name: "Delete message" }).click();
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
@@ -550,6 +635,28 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       other.getByRole("region", { name: "Recent activity" }).getByRole("listitem"),
     ).toHaveCount(3);
     await other.screenshot({ path: testInfo.outputPath("usage.png") });
+
+    // A board request reaches the same private bot and uses the sender's machine. The
+    // fixture bot starts a real agent via the action runner, as it did from the channel.
+    await button(other, "Back to app").click();
+    await button(other, "Tasks").click();
+    await button(other, "Task board: Personal").click();
+    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
+    await other.getByText("Publish release notes", { exact: true }).click();
+    await button(other, "Ask a bot").click();
+    await other.getByLabel("Bot request").fill("@chief Start a QA session for this task");
+    const request = other.waitForRequest(
+      (req) => req.method() === "POST" && req.url().includes("/rooms/"),
+    );
+    await button(other, "Send to @chief").click();
+    expect((await request).postDataJSON()).toMatchObject({
+      text: expect.stringContaining("board task ID"),
+      binding: { daemonId: expect.any(String) },
+    });
+    await button(other, "Open bot chat").click();
+    await expect(other.getByRole("log")).toContainText("Start a QA session for this task");
+    await expect(action).toContainText("Done", { timeout: 20000 });
+    await expect(page.getByRole("log")).not.toContainText("Start a QA session for this task");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });

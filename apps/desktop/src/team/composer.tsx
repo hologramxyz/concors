@@ -1,7 +1,8 @@
-import { useContext, useRef, useLayoutEffect, useState, type RefObject } from "react";
+import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
 import type { TeamView } from "@concors/api-client";
 import {
   ArrowUp,
+  ChevronRight,
   AtSign,
   Bold,
   Code,
@@ -29,6 +30,8 @@ import { Button } from "@/components/ui/button";
 import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
+import { useTeam } from "./state";
+import { addressedBots, money } from "./credits";
 import { ModelPicker } from "./model-picker";
 
 interface Candidate {
@@ -123,6 +126,12 @@ export function TeamComposer({
   onEditLast?: () => void;
   placeholder: string;
 }) {
+  const { home, openUsage } = useTeam();
+  const balanceId = useId();
+  const count = addressedBots(draft, room, view);
+  const balance = home.data?.micros;
+  const hold = count * (home.data?.turnReserve ?? 0);
+  const short = balance !== undefined && balance < hold;
   const typing = useTyping(teamId, room.id, threadId, mode === "slack");
   useLayoutEffect(() => {
     if (pending || !draft) typing?.stop();
@@ -208,7 +217,7 @@ export function TeamComposer({
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact);
+  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact && !mobile);
 
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
@@ -265,7 +274,7 @@ export function TeamComposer({
   };
 
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
-  const canSend = !!draft.trim() && draft.length <= 4000 && !pending;
+  const canSend = !short && !!draft.trim() && draft.length <= 4000 && !pending;
   const microphone = (
     <ControlTooltip
       text={unavailable ?? "Dictate a message"}
@@ -291,7 +300,7 @@ export function TeamComposer({
           state={dictation}
           onStop={dictation.stop}
           onCancel={dictation.cancel}
-          canSend={connected && !pending}
+          canSend={connected && !pending && !short}
           queued={false}
           levels={!mobile}
         />
@@ -309,6 +318,7 @@ export function TeamComposer({
 
   return (
     <form
+      data-team-composer=""
       onSubmit={(e) => {
         e.preventDefault();
         onSend();
@@ -317,6 +327,26 @@ export function TeamComposer({
       // with no shadow and no focus edge (the caret shows focus).
       className="relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)"
     >
+      {hold > 0 && balance !== undefined && (
+        <button
+          type="button"
+          aria-label="View bot usage"
+          aria-describedby={balanceId}
+          onClick={openUsage}
+          className="mobile-tap-target flex w-full items-center justify-between gap-2 rounded-t-[inherit] border-b border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
+        >
+          <span
+            id={balanceId}
+            role="status"
+            className={short ? "font-medium text-destructive" : undefined}
+          >
+            {money(balance)} available · {money(hold)} {short ? "required" : "hold"}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
+            Usage <ChevronRight aria-hidden="true" className="size-ds-icon-xs" />
+          </span>
+        </button>
+      )}
       {notice && (
         <p role="alert" className="px-ds-3 pt-ds-2 text-xs text-fg-secondary">
           {notice}
@@ -326,7 +356,7 @@ export function TeamComposer({
         <div
           role="listbox"
           aria-label="Mention"
-          className="absolute bottom-full left-0 z-30 mb-ds-2 w-80 rounded-ds-lg ds-glass p-ds-1"
+          className="absolute bottom-full left-0 z-30 mb-ds-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-ds-lg ds-glass p-ds-1"
         >
           {options.map((c, i) => (
             <button

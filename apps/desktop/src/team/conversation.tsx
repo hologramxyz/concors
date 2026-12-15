@@ -48,6 +48,7 @@ import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TypingIndicator } from "./typing-indicator";
+import { addressedBots } from "./credits";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -56,6 +57,7 @@ import { needsConfirmation, runOnce, runsHere } from "./actions";
 import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
 import {
   authorOf,
+  TeamBindingContext,
   useTeamDraft,
   readChannelNotif,
   roomName,
@@ -149,13 +151,14 @@ export function TeamConversation({
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, markSeen, seen, starred, toggleStar } = useTeam();
+  const { user, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   // Your messages to a bot sit in its colour (the colour of its avatar).
   const botColor = useBotColor(bot?.name, bot?.appearance);
   const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
   const conn = useContext(TerminalConnectionContext);
+  const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
     [pending, setPending] = useState<Sending | null>(null),
     [threadPending, setThreadPending] = useState<Sending | null>(null),
@@ -411,42 +414,15 @@ export function TeamConversation({
       setError("Shorten your message to 4,000 characters before sending.");
       return;
     }
-    const handles = new Set(
-      [
-        ...text
-          .replace(/^[ \t]*>.*$/gm, "")
-          .matchAll(/(?:^|\s)@((?:bot:)?[\p{L}\p{M}\p{N}_'-]+)/giu),
-      ].map((m) => m[1]?.toLowerCase()),
-    );
-    const botCount = bot
-      ? 1
-      : view.bots.filter(
-          (b) =>
-            room.bots.includes(b.id) &&
-            (handles.has("bot:" + b.name) ||
-              (handles.has(b.name) &&
-                !view.members.some(
-                  (m) =>
-                    (room.visibility === "public" || room.people.includes(m.id)) &&
-                    m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name,
-                ))),
-        ).length;
+    const botCount = addressedBots(text, room, view);
     const info = home.data;
     if (botCount && info && info.micros < info.turnReserve * botCount) {
-      setError(
-        "You need $0.25 available per bot. Check Settings → Usage or ask the pilot operator for credits.",
-      );
+      // The composer already shows the shortfall. Keyboard and dictation submits
+      // recheck the latest text here, even before the next paint.
       void home.refresh();
       return;
     }
-    const binding =
-      botCount &&
-      machine &&
-      workspace &&
-      conn?.state.status === "ready" &&
-      conn.workspace?.machineId === workspace.machineId
-        ? { machine, daemonId: workspace.machineId }
-        : null;
+    const binding = botCount ? target : null;
     const ref = threadId ? threadRetry : retry;
     const key = JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
@@ -939,7 +915,7 @@ export function TeamConversation({
   );
 
   return (
-    <section className="relative isolate flex h-full min-h-0">
+    <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (
@@ -1124,7 +1100,9 @@ export function TeamConversation({
                     >
                       {[
                         "What’s in review?",
-                        "Summarize the latest team notes",
+                        place.solo
+                          ? "Summarize my latest notes"
+                          : "Summarize the latest team notes",
                         "Help me plan my next task",
                       ].map((prompt) => (
                         <Button
@@ -1145,7 +1123,11 @@ export function TeamConversation({
                 <div className="py-10 text-center">
                   <p className="text-ui text-fg-secondary">
                     {room.kind === "channel"
-                      ? "This is the start of #" + name + ". Type @ to mention teammates or bots."
+                      ? "This is the start of #" +
+                        name +
+                        (place.solo
+                          ? ". Type @ to mention your bots."
+                          : ". Type @ to mention teammates or bots.")
                       : "This is the start of your conversation with " + name + "."}
                   </p>
                   {room.kind === "channel" && room.description && (

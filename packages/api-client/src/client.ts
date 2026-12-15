@@ -717,6 +717,10 @@ export class ApiClient {
   async teamHome() {
     return (await this.#request("GET", "/api/v1/team/", { schema: teamHome })).data;
   }
+  async ensurePersonalSpace() {
+    return (await this.#request("POST", "/api/v1/team/personal", { body: {}, schema: teamReceipt }))
+      .data;
+  }
   async createTeam(name: string) {
     return (await this.#request("POST", "/api/v1/team/", { body: { name }, schema: teamReceipt }))
       .data;

@@ -70,6 +70,7 @@ export function TeamHeader({
   icon,
   title,
   detail,
+  selector,
   phone = "shown",
   titleHidden = false,
   children,
@@ -80,6 +81,7 @@ export function TeamHeader({
    *  the heading for assistive tech and shows only its controls. */
   titleHidden?: boolean;
   detail?: ReactNode;
+  selector?: ReactNode;
   /** A conversation on the phone gives its header's room to the messages. */
   phone?: "shown" | "hidden";
   children?: ReactNode;
@@ -88,7 +90,8 @@ export function TeamHeader({
   const compact = useContext(CompactLayoutContext);
   const leading = useContext(TeamHeaderLeadingContext);
   const windowChrome = useWindowChrome();
-  if (compact && (!children || phone === "hidden")) return <h2 className="sr-only">{title}</h2>;
+  if (compact && ((!children && !selector) || phone === "hidden"))
+    return <h2 className="sr-only">{title}</h2>;
   return (
     <header
       data-tauri-drag-region={
@@ -104,6 +107,7 @@ export function TeamHeader({
       >
         {title}
       </h2>
+      {selector}
       <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
         {!compact && detail}
       </span>
