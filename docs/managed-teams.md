@@ -4,9 +4,9 @@
 
 Open **Tasks** to see your coding sessions across workspaces on the selected machine. Each conversation gets one card automatically. Switch machines to see that machine’s sessions. Choose **Board** or **List**. The phone starts in List view.
 
-Cards move between **Needs you**, **Working** and **Done** as the agent’s status changes. A running turn shows elapsed time. You can also see queued messages, background agents and the latest reply or pending question. Reading the board uses no bot credits.
+Filter by workspace or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
-Open a card to answer a question, approve an action or send instructions in the original chat. Choose **Open in workspace** to go to that chat’s pane.
+Answer a short question or allow a simple command once directly on a card. Open **Needs you** requests to see the full details and step through them with the arrows. Choose **Ask a bot** to send a private request, **Open chat** to continue the session or **Open in workspace** to go to the original pane.
 
 Use **+** beside **Channels** to group your own agent chats. If a menu appears, choose **Group agent chats**. Select the conversations you want to follow together. Open an update or choose a conversation to reply to that agent. The channel stores its name and chat references on this device for the current account and machine. Agents keep separate histories. Removing a channel leaves the chats in place.
 

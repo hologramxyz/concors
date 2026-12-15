@@ -1,6 +1,8 @@
 import { useContext, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  Eye,
   CircleDashed,
   CircleHelp,
   List,
@@ -8,20 +10,21 @@ import {
   Monitor,
   SquareKanban,
 } from "lucide-react";
-import { agentProviderName, type WorkspaceSnapshot } from "@concors/protocol";
+import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
-import { shortAge } from "@/lib/format-date";
+import { AskTaskBot } from "@/team/ask-task-bot";
 import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
 import { manualBoardsEnabled } from "@/team/state";
-import { formatDuration } from "@/agents/duration";
-import { useElapsed } from "@/agents/use-elapsed";
+import { TaskCard } from "./task-card";
+import { usePref } from "./task-prefs";
+import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { personalTasks, stages, taskProgress, taskSummary, type PersonalTask } from "./work";
-import { TaskDialog } from "./task-dialog";
+import { earlierCount, personalTasks, stages, type Stage } from "./work";
+import { TaskDialog, type Selection } from "./task-dialog";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
@@ -34,26 +37,9 @@ export interface PersonalWorkspace {
 const icons = {
   "Needs you": <CircleHelp className="size-4 text-amber-600 dark:text-amber-400" />,
   Working: <CircleDashed className="size-4 text-muted-foreground" />,
+  "Ready for review": <Eye className="size-4 text-blue-600 dark:text-blue-400" />,
   Done: <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />,
 };
-
-function TurnTime({ since }: { since: string }) {
-  const seconds = useElapsed(since, true);
-  return (
-    <time dateTime={since} className="shrink-0 tabular-nums">
-      Working for {formatDuration(seconds)}
-    </time>
-  );
-}
-
-function nextStep({ agent, stage }: PersonalTask) {
-  if (stage !== "Needs you") return null;
-  if (agent.pending[0]?.kind === "approval") return "Review request";
-  if (agent.status === "failed") return "Check error";
-  if (agent.queuePaused && agent.queue?.length) return "Review queue";
-  if (agent.status === "interrupted") return "Continue chat";
-  return "Answer";
-}
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   return (
@@ -77,14 +63,42 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   );
 }
 
-export function PersonalTasks(props: PersonalWorkspace) {
-  const [selected, setSelected] = useState<string | null>(null);
+const empty = {
+  "Needs you": "You’re all caught up.",
+  Working: "No active chats.",
+  "Ready for review": "Nothing to review.",
+  Done: "No finished chats.",
+};
+
+export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
+  const [selected, select] = useState<Selection | null>(null);
+  const [asking, ask] = useState<string | null>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
-  const [list, setList] = useState(compact);
   const now = useMinuteClock();
-  const rows = personalTasks(useAgents(), props.workspace);
+  const all = personalTasks(useAgents(), props.workspace);
+  const workspaces = [
+    ...new Map(
+      all.map(({ agent, project }) => [agent.projectId, { id: agent.projectId, name: project }]),
+    ).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  const [filter, setFilter] = usePref(
+    "concors.tasks.workspace." + props.machine,
+    [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
+    ALL_WORKSPACES,
+  );
+  const [view, setView] = usePref(
+    "concors.tasks.view",
+    ["board", "list"] as const,
+    compact ? "list" : "board",
+  );
+  const list = view === "list";
+  const rows =
+    filter === ALL_WORKSPACES ? all : all.filter((row) => row.agent.projectId === filter);
   const briefs = useBriefs(rows);
-  const active = rows.find((row) => row.agent.id === selected);
+  const active = rows.find((row) => row.agent.id === selected?.sessionId);
+  const botTask = rows.find((row) => row.agent.id === asking);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -95,138 +109,177 @@ export function PersonalTasks(props: PersonalWorkspace) {
           manualBoardsEnabled ? (
             <WorkScope page="tasks" />
           ) : (
-            props.machineName && (
-              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
-                <Monitor className="size-3.5 shrink-0" />
-                <span className="truncate">{props.machineName}</span>
-              </span>
-            )
+            <>
+              {props.machineName && (!compact || workspaces.length < 2) && (
+                <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
+                  <Monitor className="size-3.5 shrink-0" />
+                  <span className="max-w-48 truncate">{props.machineName}</span>
+                </span>
+              )}
+              {workspaces.length > 1 && (
+                <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+              )}
+            </>
           )
         }
       >
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex rounded-lg bg-muted p-0.5"
+          className="flex rounded-lg border bg-muted/50 p-0.5"
         >
-          {[false, true].map((isList) => (
-            <Button
-              key={String(isList)}
-              size="sm"
-              variant="ghost"
-              aria-pressed={list === isList}
-              onClick={() => setList(isList)}
+          {(["board", "list"] as const).map((mode) => (
+            <button
+              type="button"
+              key={mode}
+              aria-pressed={view === mode}
+              onClick={() => setView(mode)}
               className={cn(
-                "h-7 px-2",
-                list === isList ? "bg-card shadow-xs" : "text-muted-foreground",
+                "mobile-hit-area inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors",
+                view === mode ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {isList ? (
+              {mode === "list" ? (
                 <>
-                  <List />
+                  <List className="size-3.5" />
                   List
                 </>
               ) : (
                 <>
-                  <SquareKanban />
+                  <SquareKanban className="size-3.5" />
                   Board
                 </>
               )}
-            </Button>
+            </button>
           ))}
         </div>
       </TeamHeader>
       {!rows.length ? (
         <StartChat {...props} />
       ) : (
-        <div className={cn("min-h-0 flex-1 overflow-auto p-4", list ? "space-y-5" : "flex gap-4")}>
+        <div
+          className={cn(
+            "@container min-h-0 flex-1 overflow-auto p-4",
+            list ? "space-y-4" : "flex gap-3",
+          )}
+        >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
-            if (list && !tasks.length) return null;
+            const earlier = earlierCount(tasks, now);
+            const visible = earlier && !showEarlier ? tasks.slice(0, -earlier) : tasks;
+            const folded = list && !!collapsed[stage];
+            const heading = (
+              <>
+                {icons[stage]}
+                {stage}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-xs tabular-nums",
+                    stage === "Needs you" && tasks.length
+                      ? "bg-amber-400/25 text-amber-900 dark:text-amber-200"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {tasks.length}
+                </span>
+              </>
+            );
             return (
               <section
                 key={stage}
                 aria-label={stage}
-                className={cn(!list && "flex min-w-64 flex-1 flex-col")}
+                className={cn(!list && "flex min-w-[18rem] flex-1 flex-col")}
               >
-                <h3 className="mb-3 flex items-center gap-2 px-1 text-ui font-medium">
-                  {icons[stage]}
-                  {stage}
-                  <span className="text-xs text-muted-foreground tabular-nums">{tasks.length}</span>
-                </h3>
-                <div
-                  className={
-                    list ? "divide-y rounded-xl border" : "min-h-0 space-y-2 overflow-y-auto p-0.5"
-                  }
-                >
-                  {!tasks.length && (
-                    <p className="rounded-xl border border-dashed p-4 text-center text-ui text-muted-foreground">
-                      {stage === "Needs you"
-                        ? "You’re all caught up."
-                        : stage === "Working"
-                          ? "No active chats."
-                          : "Finished chats will appear here."}
-                    </p>
-                  )}
-                  {tasks.map((task) => {
-                    const { agent, project, title } = task;
-                    const summary = taskSummary(agent, briefs?.get(agent.id));
-                    const action = nextStep(task);
-                    const progress = taskProgress(task);
-                    return (
-                      <button
-                        type="button"
-                        key={agent.id}
-                        onClick={() => setSelected(agent.id)}
+                <h3 className="text-ui font-medium">
+                  {list ? (
+                    <button
+                      type="button"
+                      aria-expanded={!folded}
+                      onClick={() => collapse({ ...collapsed, [stage]: !folded })}
+                      className="flex min-h-10 w-full items-center gap-2 rounded-md bg-muted/60 px-3 hover:bg-muted max-sm:min-h-11"
+                    >
+                      {heading}
+                      <ChevronDown
                         className={cn(
-                          "flex w-full flex-col gap-2 p-3 text-left text-ui hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                          list
-                            ? "first:rounded-t-xl last:rounded-b-xl"
-                            : "rounded-xl border bg-card shadow-xs",
+                          "size-3.5 text-muted-foreground transition-transform",
+                          folded && "-rotate-90",
+                        )}
+                      />
+                    </button>
+                  ) : (
+                    <span className="mb-2 flex min-h-7 items-center gap-2 px-1">{heading}</span>
+                  )}
+                </h3>
+                {!folded && (
+                  <div
+                    className={
+                      list ? "divide-y divide-border/60" : "min-h-0 space-y-2 overflow-y-auto p-0.5"
+                    }
+                  >
+                    {!tasks.length && (
+                      <p
+                        className={cn(
+                          "p-3 text-ui text-muted-foreground",
+                          !list && "rounded-lg border border-dashed text-center",
                         )}
                       >
-                        <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
-                          <span className="min-w-0 flex-1 truncate">
-                            {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
-                          </span>
-                          {stage === "Working" &&
-                          agent.status === "working" &&
-                          agent.turnStartedAt ? (
-                            <TurnTime since={agent.turnStartedAt} />
-                          ) : (
-                            <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
-                          )}
-                        </span>
-                        <span className="line-clamp-2 font-medium wrap-anywhere">{title}</span>
-                        {summary && summary !== title && (
-                          <span
-                            className={cn(
-                              "wrap-anywhere text-muted-foreground",
-                              list ? "line-clamp-1" : "line-clamp-3",
-                            )}
-                          >
-                            {summary}
-                          </span>
-                        )}
-                        {progress && (
-                          <span className="text-xs text-muted-foreground">{progress}</span>
-                        )}
-                        {action && (
-                          <span className="self-start rounded-md bg-muted px-2 py-1 text-xs font-medium">
-                            {action}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                        {empty[stage]}
+                      </p>
+                    )}
+                    {visible.map((task) => (
+                      <TaskCard
+                        key={task.agent.id}
+                        task={task}
+                        brief={briefs?.get(task.agent.id)}
+                        list={list}
+                        now={now}
+                        canEdit={props.canEdit}
+                        ask={() => ask(task.agent.id)}
+                        open={() => {
+                          const pending = task.agent.pending[0];
+                          select({
+                            sessionId: task.agent.id,
+                            ...(pending && { pendingId: pending.id }),
+                          });
+                        }}
+                      />
+                    ))}
+                    {earlier > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-expanded={showEarlier}
+                        className="w-full text-muted-foreground"
+                        onClick={() => setShowEarlier(!showEarlier)}
+                      >
+                        {showEarlier ? "Show fewer" : `Earlier (${earlier})`}
+                        <ChevronDown className={cn("size-3.5", showEarlier && "rotate-180")} />
+                      </Button>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })}
         </div>
       )}
-      {active && (
-        <TaskDialog task={active} canEdit={props.canEdit} onClose={() => setSelected(null)} />
+      {active && selected && (
+        <TaskDialog
+          task={active}
+          rows={rows}
+          selection={selected}
+          select={select}
+          canEdit={props.canEdit}
+          onClose={() => select(null)}
+        />
+      )}
+      {botTask && (
+        <AskTaskBot
+          key={botTask.agent.id}
+          target={{ kind: "chat", projectId: botTask.agent.projectId, sessionId: botTask.agent.id }}
+          title={botTask.title}
+          card={{ dismiss: () => ask(null) }}
+        />
       )}
     </div>
   );

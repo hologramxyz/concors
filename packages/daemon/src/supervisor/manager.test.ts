@@ -597,7 +597,7 @@ it("runs again a send that stopped before anything left the daemon", async () =>
 it("briefs each session's latest reply for Overview without reaching a model", async () => {
   const f = await setup(),
     target = await f.target();
-  await f.request({ kind: "send", sessionId: target.id, text: "Summarize the release" });
+  await f.request({ kind: "send", sessionId: target.id, text: "Show rich output" });
   await expect.poll(() => f.store.agent(target.id).status).toBe("done");
   const calls = f.providers.flatMap((p) => p.requests).length;
   const result = f.manager.request({
@@ -611,7 +611,8 @@ it("briefs each session's latest reply for Overview without reaching a model", a
     {
       sessionId: target.id,
       turnId: f.store.agent(target.id).turnId,
-      prompt: "Summarize the release",
+      prompt: "Show rich output",
+      files: 1,
       reply: expect.stringMatching(/\S/),
     },
   ]);
