@@ -14,15 +14,22 @@ const TONE = {
 /**
  * An inline notice inside a page or a card: the status tint with its status text (4.5:1 on its
  * tint), or the yellow with ink when something needs the person. A 14px icon, 8 to the text, the
- * 12px radius, padding 8 by 12, and an optional action at the end.
+ * 12px radius, padding 8 by 12, and an optional action at the end. `icon` replaces the tone's icon
+ * (a spinner while something is under way); `null` leaves it out.
  */
 function Notice({
   tone = "neutral",
+  icon,
   action,
   className,
   children,
   ...props
-}: ComponentProps<"div"> & { tone?: keyof typeof TONE; action?: ReactNode }) {
+}: ComponentProps<"div"> & {
+  tone?: keyof typeof TONE;
+  icon?: ReactNode;
+  action?: ReactNode;
+}) {
+  const mark = icon === undefined ? TONE[tone].icon : icon;
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
@@ -35,9 +42,9 @@ function Notice({
       )}
       {...props}
     >
-      <span className="flex h-ds-5 shrink-0 items-center [&_svg]:size-ds-icon-sm">
-        {TONE[tone].icon}
-      </span>
+      {mark !== null && (
+        <span className="flex h-ds-5 shrink-0 items-center [&_svg]:size-ds-icon-sm">{mark}</span>
+      )}
       <div className="min-w-0 flex-1">{children}</div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

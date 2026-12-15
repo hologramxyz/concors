@@ -71,6 +71,7 @@ import {
 import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
 import { SettingsSectionHeader } from "@/views/settings-primitives";
+import { Notice } from "@/components/ui/notice";
 
 export interface MachinesViewProps {
   readonly auth: SignedInAuth;
@@ -194,15 +195,17 @@ export function MachinesView({
         }
       />
       {(state.error ?? actionError) && (
-        <div
-          role="alert"
-          className="mb-4 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        <Notice
+          tone="danger"
+          className="mb-4 items-center"
+          action={
+            <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
+              Dismiss
+            </Button>
+          }
         >
-          <span>{actionError ?? state.error}</span>
-          <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
-            Dismiss
-          </Button>
-        </div>
+          {actionError ?? state.error}
+        </Notice>
       )}
 
       {purchases && (
@@ -620,11 +623,7 @@ function MachineCard({
 
       {undeployed ? (
         <div className="border-t p-5 sm:p-6">
-          <div role="status" className="flex items-start gap-3 rounded-lg bg-destructive/5 p-4">
-            <CircleAlert
-              className="mt-0.5 size-ds-icon-sm shrink-0 text-status-danger-mark"
-              aria-hidden="true"
-            />
+          <Notice role="status" tone="danger">
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">This machine couldn't be deployed</p>
               <p className="text-sm text-muted-foreground">
@@ -639,7 +638,7 @@ function MachineCard({
                 )}
               </p>
             </div>
-          </div>
+          </Notice>
         </div>
       ) : external && machine.status === "provisioning" ? (
         <div className="border-t p-5 sm:p-6">
@@ -682,11 +681,15 @@ function MachineCard({
         </div>
       ) : machine.status === "provisioning" ? (
         <div className="border-t p-5 sm:p-6">
-          <div role="status" className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
-            <LoaderCircle
-              className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
-              aria-hidden="true"
-            />
+          <Notice
+            role="status"
+            icon={
+              <LoaderCircle
+                className="animate-spin text-fg-secondary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            }
+          >
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">
                 {machine.ovhState === "order:documentsRequested"
@@ -699,7 +702,7 @@ function MachineCard({
                   : "Your server is being prepared. Connection details and usage will appear here as they become available."}
               </p>
             </div>
-          </div>
+          </Notice>
           {(machine.ipv4 || machine.paidUntil) && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
               {machine.ipv4 && (
@@ -788,89 +791,90 @@ function DaemonUpdateNotice({
   const [error, setError] = useState<string | null>(null);
   if (update.installing)
     return (
-      <div
+      <Notice
         role="status"
-        className="mx-5 mb-5 flex items-start gap-3 rounded-lg bg-muted/50 p-4 sm:mx-6 sm:mb-6"
+        className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+        icon={
+          <LoaderCircle
+            className="animate-spin text-fg-secondary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        }
       >
-        <LoaderCircle
-          className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
-          aria-hidden="true"
-        />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium">Updating to version {update.version}</p>
           <p className="text-sm text-muted-foreground">
             This machine's agents restart when the update is installed. Your conversations are kept.
           </p>
         </div>
-      </div>
+      </Notice>
     );
+  const dialog = (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (pending) return;
+        if (next) setError(null);
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="md" className="shrink-0">
+          Update now
+        </Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={!pending}>
+        <DialogHeader>
+          <DialogTitle>Update {machine.name} now?</DialogTitle>
+          <DialogDescription>
+            Updating restarts this machine's agents. Anything they're doing right now will stop;
+            your conversations are kept.
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+            Not now
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setPending(true);
+              setError(null);
+              onUpdate()
+                .then(() => setOpen(false))
+                .catch((cause: unknown) => {
+                  setError(cause instanceof Error ? cause.message : "Could not start the update");
+                })
+                .finally(() => setPending(false));
+            }}
+          >
+            {pending ? "Starting update…" : "Update now"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
   return (
-    <div
+    <Notice
       role="group"
       aria-label="Update available"
-      className="mx-5 mb-5 flex flex-col items-start gap-3 rounded-lg bg-status-info-bg p-4 sm:mx-6 sm:mb-6 sm:flex-row sm:items-center sm:justify-between"
+      tone="info"
+      className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+      icon={<CircleArrowUp className="text-status-info-mark" aria-hidden="true" />}
+      action={dialog}
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <CircleArrowUp
-          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-info-mark dark:text-status-info-mark"
-          aria-hidden="true"
-        />
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium">Update available: version {update.version}</p>
-          <p className="text-sm text-muted-foreground">
-            It installs by itself when no agent on this machine is working or waiting for you.
-          </p>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-medium">Update available: version {update.version}</p>
+        <p className="text-sm text-muted-foreground">
+          It installs by itself when no agent on this machine is working or waiting for you.
+        </p>
       </div>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (pending) return;
-          if (next) setError(null);
-          setOpen(next);
-        }}
-      >
-        <DialogTrigger asChild>
-          <Button variant="outline" size="md" className="shrink-0">
-            Update now
-          </Button>
-        </DialogTrigger>
-        <DialogContent showCloseButton={!pending}>
-          <DialogHeader>
-            <DialogTitle>Update {machine.name} now?</DialogTitle>
-            <DialogDescription>
-              Updating restarts this machine's agents. Anything they're doing right now will stop;
-              your conversations are kept.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p role="alert" className="text-sm break-words text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-              Not now
-            </Button>
-            <Button
-              disabled={pending}
-              onClick={() => {
-                setPending(true);
-                setError(null);
-                onUpdate()
-                  .then(() => setOpen(false))
-                  .catch((cause: unknown) => {
-                    setError(cause instanceof Error ? cause.message : "Could not start the update");
-                  })
-                  .finally(() => setPending(false));
-              }}
-            >
-              {pending ? "Starting update…" : "Update now"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </Notice>
   );
 }
 
@@ -907,24 +911,20 @@ function SetupPanel({
   readonly children?: ReactNode;
 }) {
   return (
-    <div
+    <Notice
       role="status"
-      className={cn(
-        "flex items-start gap-3 rounded-lg p-4",
-        problem ? "bg-status-warning-bg" : "bg-muted/50",
-      )}
+      tone={problem ? "warning" : "neutral"}
+      icon={
+        problem ? (
+          <CircleAlert className="text-status-warning-mark" aria-hidden="true" />
+        ) : (
+          <LoaderCircle
+            className="animate-spin text-fg-secondary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )
+      }
     >
-      {problem ? (
-        <CircleAlert
-          className="mt-0.5 size-ds-icon-sm shrink-0 text-status-warning-mark"
-          aria-hidden="true"
-        />
-      ) : (
-        <LoaderCircle
-          className="mt-0.5 size-ds-icon-sm shrink-0 animate-spin text-fg-secondary motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-      )}
       <div className="min-w-0 space-y-3">
         <div className="space-y-1">
           <p className="text-sm font-medium">{title}</p>
@@ -935,7 +935,7 @@ function SetupPanel({
         </div>
         {children}
       </div>
-    </div>
+    </Notice>
   );
 }
 

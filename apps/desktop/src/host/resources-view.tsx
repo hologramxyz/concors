@@ -11,6 +11,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { ResourceProcessRow } from "./process-row";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { Select, SelectOption } from "@/components/ui/select";
+import { Notice } from "@/components/ui/notice";
 
 export function ResourcesView() {
   const connection = useContext(TerminalConnectionContext);
@@ -131,9 +132,9 @@ function ResourceContent() {
         </p>
       )}
       {message && (
-        <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+        <Notice role="status" icon={null}>
           {message}
-        </p>
+        </Notice>
       )}
       {snapshot?.warnings
         .filter((warning) => !isInspectionWarning(warning))
