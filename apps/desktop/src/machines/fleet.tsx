@@ -27,6 +27,7 @@ export type Destination =
 
 export interface Source {
   host:Host;
+  icon?:string|null|undefined;
   connection:DaemonConnectionHandle;
   agents:AgentInfo[];
   channels:PersonalChannel[];
@@ -96,11 +97,11 @@ export function FleetProvider({current,scope,local,account,machines,fetchedAt,co
     return next;
   }),[]);
   const focused=current.machineId;
-  const sources=list.flatMap(host=>{
+  const sources=list.flatMap<Source>(host=>{
     if (host.machineId===focused) return [{host,connection,agents,channels:personal.channels,canEdit}];
     const other=others.get(host.machineId);
-    return other && other.host.connections[0]?.id===host.connections[0]?.id && other.host.label===host.label ? [other] : [];
-  });
+    return other && JSON.stringify(other.host.connections)===JSON.stringify(host.connections) ? [{...other,host}] : [];
+  }).map(s=>({...s,icon:machines?.find(m=>m.id===s.host.machineId)?.icon}));
   return <FleetContext value={{sources,focused,visit,report}}>
     {list.map(host=>host.machineId!==focused && <BackgroundMachine key={host.machineId} host={host} scope={scope} local={local} account={account} publish={publish}/>)}
     {children}

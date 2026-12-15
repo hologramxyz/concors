@@ -1,3 +1,5 @@
+import {MachineScope, useFleet} from "@/machines/fleet";
+import {MachineIcon} from "@/machines/machine-icon";
 import { TeamConversations, TeamNav } from "@/team/sidebar";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
@@ -21,15 +23,12 @@ import { GuestSignInCard } from "@/auth/guest-sign-in-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { WorkspaceSwitcher } from "@/team/workspace-switcher";
-import type { Host } from "@/workspace/machines";
+
 import { settings, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
   collapsed: boolean;
   onCollapse: () => void;
-  onSelectAgent: (id: string) => void;
-  /** Switches to one tab of a workspace, as clicking it in that workspace's tab bar does. */
-  onSelectTab: (projectId: string, tabId: string) => void;
   view: View;
   onOpenSettings: () => void;
   /** Opens the Pull requests page, for one workspace or one of its repositories when given. */
@@ -37,14 +36,9 @@ interface AppSidebarProps {
   onOpenSearch: () => void;
   onOpenResources: () => void;
   workspace: WorkspaceSnapshot | null;
-  canEdit: boolean;
-  onSelectProject: (id: string) => void;
-  onAddProject: () => void;
+  onAddProject:()=>void;
+  canEdit:boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
-  hostScope: string;
-  selectedHost: Host;
-  machineConnected: boolean;
-  onSelectMachine: (host: Host) => void;
   onViewCloud: (machineId?: string) => void;
   auth: SignedInAuth | null;
   /** Using this computer without an account; a session that could not be checked is not one. */
@@ -60,6 +54,8 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar(props: AppSidebarProps) {
+  const fleet=useFleet();
+  const multiple=(fleet?.sources.length??0)>1;
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
   const switcher = <WorkspaceSwitcher machines={() => props.onViewCloud()} resources={props.onOpenResources} />;
@@ -118,34 +114,42 @@ export function AppSidebar(props: AppSidebarProps) {
               <SidebarSection
                 title="Projects"
                 compact={false}
-                action={
-                  <NewWorkspaceMenu
-                    rail={false}
-                    disabled={!props.canEdit}
-                    onNew={props.onAddProject}
-                    onOpen={props.onOpenFolder}
-                    closed={recentlyClosed(props.workspace)}
-                    onReopen={(projectId) => props.onCommand({ kind: "project.reopen", projectId })}
-                  />
-                }
+                action={!multiple && <NewWorkspaceMenu rail={false} disabled={!props.canEdit} onNew={props.onAddProject} onOpen={props.onOpenFolder} closed={recentlyClosed(props.workspace)} onReopen={projectId=>props.onCommand({kind:"project.reopen",projectId})}/>}
               >
-                <WorkspaceTree
-                  workspace={props.workspace}
-                  canEdit={props.canEdit}
-                  collapsed={false}
-                  selection={
-                    props.view === "projects" ? (props.workspace?.selection ?? null) : null
-                  }
-                  onSelectAgent={props.onSelectAgent}
-                  onSelectTab={props.onSelectTab}
-                  onSelectProject={props.onSelectProject}
-                  onOpenPullRequests={props.onOpenPullRequests}
-                  execute={props.execute}
-                  onCommand={props.onCommand}
-                />
-                {props.workspace?.projects.length === 0 && (
-                  <SidebarEmpty>No projects yet.</SidebarEmpty>
-                )}
+              {fleet?.sources.map(source=>{
+                const {host,connection,canEdit}=source;
+                const here=host.machineId===fleet.focused;
+                const workspace=here?props.workspace:connection.workspace;
+                const execute=here?props.execute:connection.execute;
+                const command=here?props.onCommand:(operation:WorkspaceOperation)=>void execute(operation).catch(fleet.report);
+                return <MachineScope source={source} key={host.machineId}>
+                  <section aria-label={host.label} className="mb-1">
+                  {multiple && <div className="flex items-center justify-end gap-1 px-1 pt-1">
+<button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent" onClick={()=>fleet.visit(host,{kind:"resources"})} title={host.label+" resources"}>
+                      <MachineIcon local={host.machineId==="local"} icon={source.icon} className="size-3.5"/>
+                      <span className="truncate">{host.label}</span>
+                      {connection.link!=="connected" && <span className="text-[10px]">{connection.failed?"Offline":"Connecting…"}</span>}
+                    </button>
+                    <NewWorkspaceMenu rail={false} disabled={!canEdit}
+                    onNew={()=>fleet.visit(host,{kind:"new"})}
+                    onOpen={(mode,trigger)=>here?props.onOpenFolder(mode,trigger):fleet.visit(host,{kind:mode})}
+                    closed={recentlyClosed(workspace)}
+                    onReopen={projectId=>command({kind:"project.reopen",projectId})}/>
+                  </div>}
+                  <WorkspaceTree
+                    workspace={workspace}
+                    canEdit={canEdit}
+                    collapsed={false}
+                    selection={here && props.view==="projects" ? workspace?.selection??null : null}
+                    onSelectAgent={id=>fleet.visit(host,{kind:"agent",id})}
+                    onSelectTab={(id,tab)=>fleet.visit(host,{kind:"project",id,tab})}
+                    onSelectProject={id=>fleet.visit(host,{kind:"project",id})}
+                    onOpenPullRequests={(projectId,repository)=>fleet.visit(host,{kind:"pull-requests",projectId,repository})}
+                    execute={execute} onCommand={command}/>
+                    {workspace?.projects.length===0 && <SidebarEmpty>No projects yet.</SidebarEmpty>}
+                  </section>
+                </MachineScope>;
+              })}
               </SidebarSection>
             </div>
           </>

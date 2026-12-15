@@ -812,13 +812,11 @@ function AppContent() {
                             hidden={hiddenSettings}
                           />
                         ) : (
-                          <AppSidebar
+                          <AppSidebar canEdit={canEdit && !newWorkspace.busy} onAddProject={startWorkspace}
                             collapsed={sidebarCollapsed}
                             onCollapse={() => toggleSidebar(!sidebarCollapsed)}
                             execute={execute}
                             onCommand={command}
-                            onSelectAgent={openAgent}
-                            onSelectTab={selectTab}
                             view={view}
                             onOpenSettings={() => openSettings("account")}
                             onOpenPullRequests={(projectId, repository) => {
@@ -833,14 +831,7 @@ function AppContent() {
                             onOpenSearch={openSearch}
                             onOpenResources={() => setView("resources")}
                             workspace={workspace}
-                            canEdit={canEdit && !newWorkspace.busy}
-                            onSelectProject={selectProject}
-                            onAddProject={startWorkspace}
                             onOpenFolder={openProjectDialog}
-                            hostScope={hostScope}
-                            selectedHost={selectedHost}
-                            machineConnected={connection.link === "connected"}
-                            onSelectMachine={selectMachine}
                             onViewCloud={manageMachines}
                             auth={account}
                             guest={guest}
