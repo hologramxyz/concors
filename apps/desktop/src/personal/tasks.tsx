@@ -19,9 +19,8 @@ import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { AskTaskBot } from "@/team/ask-task-bot";
-import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
-import { manualBoardsEnabled, useTeam } from "@/team/state";
+import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
@@ -174,24 +173,20 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         icon={<SquareKanban className="size-4 text-muted-foreground" />}
         title="Tasks"
         selector={
-          manualBoardsEnabled ? (
-            <WorkScope page="tasks" />
-          ) : (
-            <>
-              {activeTeam && (
-                <span className="text-xs whitespace-nowrap text-muted-foreground">Only you</span>
-              )}
-              {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
-                <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
-                  <Monitor className="size-3.5 shrink-0" />
-                  <span className="max-w-48 truncate">{props.machineName}</span>
-                </span>
-              )}
-              {workspaces.length > 1 && (
-                <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
-              )}
-            </>
-          )
+          <>
+            {activeTeam && (
+              <span className="text-xs whitespace-nowrap text-muted-foreground">Only you</span>
+            )}
+            {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
+              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
+                <Monitor className="size-3.5 shrink-0" />
+                <span className="max-w-48 truncate">{props.machineName}</span>
+              </span>
+            )}
+            {workspaces.length > 1 && (
+              <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+            )}
+          </>
         }
       >
         <div
