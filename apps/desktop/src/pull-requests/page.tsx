@@ -196,6 +196,7 @@ export function PullRequestsPage({
       ? repository.pullRequests.filter((pullRequest) => pullRequest.mine)
       : repository.pullRequests;
   const listed = state.status === "listed";
+  const online = connected || fleet?.sources.some((entry) => entry.canEdit);
   // Asked of the open list, which the filters below do not change: nothing to filter or refresh
   // yet, and the merged and closed lists would only say the same thing.
   const noRepositories =
@@ -349,7 +350,7 @@ export function PullRequestsPage({
                 Showing the last loaded pull requests. {state.message}
               </p>
             )}
-            {!connected && !listed ? (
+            {!online ? (
               // Still connecting says nothing: the machine is usually here a moment later.
               connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
             ) : !supported ? (

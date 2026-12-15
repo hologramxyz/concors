@@ -150,7 +150,7 @@ export function AppSidebar(props: AppSidebarProps) {
                               type="button"
                               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent"
                               onClick={() => fleet.visit(host, { kind: "resources" })}
-                              title={host.label + " resources"}
+                              aria-label={host.label + " resources"}
                             >
                               <MachineIcon
                                 local={host.machineId === "local"}
