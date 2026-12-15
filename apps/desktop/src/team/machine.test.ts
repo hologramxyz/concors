@@ -36,10 +36,14 @@ it("does not let a managed bot read or send work to a personal agent bot", async
     { kind: "read_session", sessionId: "s" },
     { kind: "follow_up", sessionId: "s", instruction: "draft" },
   ] as const) {
-    const { action, connection, requestAgent } = setup(operation);
-    Object.assign(connection.agents[0]!, { personalBot: { id: "bot" } });
-    await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow("does not belong");
-    expect(requestAgent).not.toHaveBeenCalled();
+    for (const data of [{ personalBot: { id: "bot" } }, { privateBotHistory: true }]) {
+      const { action, connection, requestAgent } = setup(operation);
+      Object.assign(connection.agents[0]!, data);
+      await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow(
+        "does not belong",
+      );
+      expect(requestAgent).not.toHaveBeenCalled();
+    }
   }
 });
 it("checks the machine binding before claiming anything", async () => {

@@ -2545,6 +2545,7 @@ it("creates one private bot on the chosen harness and keeps its profile across t
   await expect.poll(() => current()?.status).toBe("idle");
   expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
   expect(current().personalBot?.id).toBe(botId);
+  expect(agent().privateBotHistory).toBe(true);
   const fork = await action(b, {
     kind: "fork-session",
     sessionId: next,
@@ -2552,6 +2553,7 @@ it("creates one private bot on the chosen harness and keeps its profile across t
   });
   if (fork.outcome.status !== "ok") throw new Error(fork.outcome.message);
   expect(fork.outcome.conversation.agent.personalBot).toBeUndefined();
+  expect(fork.outcome.conversation.agent.privateBotHistory).toBe(true);
   expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
   const edit = {
     kind: "edit-personal-bot",
@@ -2567,6 +2569,38 @@ it("creates one private bot on the chosen harness and keeps its profile across t
       .status,
   ).toBe("ok");
   expect(current().personalBot).toBeUndefined();
+  expect(current().privateBotHistory).toBe(true);
+});
+
+it("keeps only the new chat addressable as the bot after /clear", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a } = await setup();
+  const project = a.workspace!.projects[0]!;
+  const botId = randomUUID();
+  const started = await action(
+    a,
+    {
+      kind: "create-personal-bot",
+      epoch: a.workspace!.epoch,
+      projectId: project.id,
+      expectedVersion: project.version,
+      provider: "codex",
+      profile: { name: "writer", role: "", instructions: "Write clearly." },
+    },
+    botId,
+  );
+  if (started.outcome.status !== "ok") throw new Error(started.outcome.message);
+  const sessionId = started.outcome.conversation.agent.id;
+  const original = () => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => original()?.status).toBe("idle");
+  const reset = await action(a, { kind: "send", sessionId, text: "/clear" });
+  if (reset.outcome.status !== "ok") throw new Error(reset.outcome.message);
+  const fresh = reset.outcome.conversation.agent;
+  expect(fresh.id).not.toBe(sessionId);
+  expect(fresh.personalBot?.id).toBe(botId);
+  expect(original().personalBot).toBeUndefined();
+  expect(original().privateBotHistory).toBe(true);
+  expect(a.agents.filter((agent) => agent.personalBot)).toHaveLength(1);
 });
 
 it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
