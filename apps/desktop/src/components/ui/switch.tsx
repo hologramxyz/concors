@@ -29,22 +29,41 @@ function Switch({
         if (!event.defaultPrevented) onCheckedChange?.(!checked);
       }}
       className={cn(
-        "inline-flex h-ds-4 w-(--ds-size-control) shrink-0 cursor-pointer items-center rounded-(--ds-button-radius) p-[2px] transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)",
-        checked ? "bg-action" : "bg-fg-tertiary",
+        "inline-flex shrink-0 cursor-pointer rounded-(--ds-button-radius) outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)",
         className,
       )}
       {...props}
     >
+      <SwitchTrack checked={checked} />
+    </button>
+  );
+}
+
+/**
+ * The switch's track and knob alone, for a control that is a switch as a whole (Fast mode: its
+ * icon, name and switch are one button).
+ */
+function SwitchTrack({ checked, className }: { checked: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-switch-track=""
+      className={cn(
+        "flex h-ds-4 w-(--ds-size-control) shrink-0 items-center rounded-(--ds-button-radius) p-[2px] transition-colors duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
+        checked ? "bg-action" : "bg-fg-tertiary",
+        className,
+      )}
+    >
       <span
-        aria-hidden="true"
         data-slot="switch-knob"
+        data-switch-knob=""
         className={cn(
           "size-ds-3 rounded-(--ds-button-radius) transition-transform duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
           checked ? "translate-x-ds-3 bg-on-action" : "bg-surface-raised",
         )}
       />
-    </button>
+    </span>
   );
 }
 
-export { Switch };
+export { Switch, SwitchTrack };

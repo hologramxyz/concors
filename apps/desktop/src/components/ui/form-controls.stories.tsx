@@ -44,7 +44,8 @@ export const Switches: Story = {
   play: async ({ canvas, userEvent }) => {
     const off = canvas.getByRole("switch", { name: "Notifications off" });
     const on = canvas.getByRole("switch", { name: "Notifications on" });
-    const look = (track: HTMLElement) => {
+    const look = (control: HTMLElement) => {
+      const track = control.querySelector("[data-switch-track]") as HTMLElement;
       const knob = track.querySelector("[data-slot=switch-knob]") as HTMLElement;
       const box = track.getBoundingClientRect();
       const dot = knob.getBoundingClientRect();

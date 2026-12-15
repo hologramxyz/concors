@@ -8,6 +8,7 @@ import {
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { Puzzle } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 /** Where each CLI installs plugins, since Concors leaves installing them to the CLI. */
 const INSTALL_HINTS: Record<string, string> = {
@@ -168,14 +169,12 @@ function ProviderPlugins({ provider }: { provider: ProviderStatus }) {
                 </span>
               )}
             </span>
-            <input
-              type="checkbox"
-              role="switch"
+            <Switch
               aria-label={plugin.name}
               checked={plugin.enabled}
               disabled={!plugin.canToggle || busy !== null}
-              onChange={(event) => toggle(plugin, event.target.checked)}
-              className="mobile-setting-toggle mt-1 size-4 shrink-0 accent-primary"
+              onCheckedChange={(enabled) => toggle(plugin, enabled)}
+              className="mt-1"
             />
           </label>
         ))}
