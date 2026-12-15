@@ -451,7 +451,7 @@ async function splitTab(page: Page, layout: "three" | "grid") {
     await panes.nth(index).getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name }).click();
     await expect(panes).toHaveCount(count);
-    // The closing menu gives focus back to its button; typing before that would lose it.
+    // The new pane takes the focus as it arrives; typing before that would lose it.
     await expect(page.getByRole("menu")).toHaveCount(0);
   };
   await splitPane(0, "Split horizontally", 2);
@@ -680,7 +680,7 @@ test("a resize after the drop puts the divider where the outline showed", async 
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
-    // The closing menu gives focus back to its button; typing before that would lose it.
+    // The new pane takes the focus as it arrives; typing before that would lose it.
     await expect(page.getByRole("menu")).toHaveCount(0);
     const ids = await panes.evaluateAll((all) =>
       all.map((pane) => pane.getAttribute("data-pane-id")),

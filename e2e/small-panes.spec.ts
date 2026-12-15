@@ -216,10 +216,11 @@ test("the agent chips show with their words, then as their marks alone, then not
     expect(names.length).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
-    // The closed menu gives focus back to its button, which the split keeps; then the divider
-    // takes it.
+    // The new pane takes the focus; then the divider does.
     await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(pane.getByRole("button", { name: "Pane actions", exact: true })).toBeFocused();
+    await expect(
+      page.locator("[data-pane-id]").last().getByRole("textbox", { name: "Message Codex" }),
+    ).toBeFocused();
     const handle = page.getByRole("separator", { name: "Resize split" });
     await handle.focus();
     const ways: string[] = [];

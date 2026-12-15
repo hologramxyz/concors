@@ -1084,7 +1084,6 @@ async function expectEvenGaps(form: Locator, height: number) {
       return even && gaps.between === 8 && gaps.height === height ? "even" : gaps;
     })
     .toBe("even");
-  return form.evaluate(composerGaps);
 }
 
 /** Draws a composer's measured gaps over it, each with its size, for the evidence only. */
@@ -1152,7 +1151,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(input).toBeEnabled();
       // The start screen, under the ChatGPT notice: one width, one inner padding.
       await expect(notice).toBeVisible();
-      console.log(`agent ${theme}`, await expectEvenGaps(agent, 77));
+      await expectEvenGaps(agent, 77);
       const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
       expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
       expect(
@@ -1177,7 +1176,7 @@ test("design system latest capture: composers", async ({ page }) => {
       const team = page.locator("[data-team-composer]");
       const usage = team.getByRole("button", { name: "View bot usage" });
       await expect(usage).toContainText("$18.40 available $0.25 hold");
-      console.log(`bot ${theme}`, await expectEvenGaps(team, 77));
+      await expectEvenGaps(team, 77);
       const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
       const group = await usage.boundingBox();
       expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
@@ -1187,7 +1186,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(team.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
       await shot(`47-composer-channel-formatting-${theme}`, [team]);
       await team.getByRole("button", { name: "Toggle formatting" }).click();
-      console.log(`channel ${theme}`, await expectEvenGaps(team, 77));
+      await expectEvenGaps(team, 77);
       await shot(`47-composer-channel-${theme}`, [team]);
       await team.getByRole("button", { name: "Toggle formatting" }).click();
     }

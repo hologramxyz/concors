@@ -572,6 +572,7 @@ export function PaneLayout(props: Props) {
             node={node}
             dragged={draggedPaneId === node.id}
             scheduled={scheduledChats.has(node.sessionId ?? "")}
+            onSplit={(axis) => split(axis, false, node.id)}
             onHeaderPress={(event) => startDrag(event, node.id)}
           />,
           hostOf(node.id),
@@ -606,12 +607,15 @@ function Pane({
   onCommand,
   dragged,
   scheduled,
+  onSplit,
   onHeaderPress,
 }: Props & {
   node: Extract<LayoutNode, { kind: "pane" }>;
   dragged: boolean;
   /** A schedule runs prompts in this pane's chat, which keeps it in its workspace. */
   scheduled: boolean;
+  /** Splits this pane and moves the focus to the new one. */
+  onSplit: (axis: "horizontal" | "vertical") => void;
   onHeaderPress: (event: ReactPointerEvent<HTMLElement>) => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
@@ -623,6 +627,11 @@ function Pane({
     canEdit &&
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
+  const splitting = useRef(false);
+  const splitPane = (axis: "horizontal" | "vertical") => {
+    splitting.current = true;
+    onSplit(axis);
+  };
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
   const otherTabs = project.tabs.filter((item) => item.id !== tab.id);
@@ -779,6 +788,12 @@ function Pane({
             align="end"
             className="w-max max-w-[calc(100vw-16px)] min-w-[280px]"
             onCloseAutoFocus={(event) => {
+              // A split's new pane takes the focus when it arrives, as after the shortcut.
+              if (splitting.current) {
+                splitting.current = false;
+                event.preventDefault();
+                return;
+              }
               // The menu's focus trap outlives the input's autoFocus, so hand focus over here
               // instead of returning it to the trigger.
               if (renameRef.current === null) return;
@@ -888,16 +903,7 @@ function Pane({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               disabled={!canEdit || tab.nodes.length >= 63}
-              onSelect={() =>
-                onCommand({
-                  kind: "pane.split",
-                  ...target,
-                  splitId: crypto.randomUUID(),
-                  newPaneId: crypto.randomUUID(),
-                  axis: "horizontal",
-                  profile: node.profile,
-                })
-              }
+              onSelect={() => splitPane("horizontal")}
             >
               <Columns2 className="size-ds-icon-md" />
               <span className="whitespace-nowrap">Split horizontally</span>
@@ -905,16 +911,7 @@ function Pane({
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!canEdit || tab.nodes.length >= 63}
-              onSelect={() =>
-                onCommand({
-                  kind: "pane.split",
-                  ...target,
-                  splitId: crypto.randomUUID(),
-                  newPaneId: crypto.randomUUID(),
-                  axis: "vertical",
-                  profile: node.profile,
-                })
-              }
+              onSelect={() => splitPane("vertical")}
             >
               <Rows2 className="size-ds-icon-md" />
               <span className="whitespace-nowrap">Split vertically</span>
