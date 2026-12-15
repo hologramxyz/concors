@@ -12,9 +12,13 @@ import type { MessageEntry } from "./message-index";
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
-interface ReadingPosition {
+interface RowOffset {
   id: string;
   top: number;
+}
+
+interface ReadingPosition extends RowOffset {
+  fallback: RowOffset | undefined;
   reset: number;
 }
 
@@ -82,11 +86,18 @@ export function useConversationScroll(
     }
     const top = viewport.getBoundingClientRect().top;
     const rows = viewport.querySelectorAll<HTMLElement>(ROW);
-    const item = rows[firstBelow(rows, top, "bottom")];
+    const index = firstBelow(rows, top, "bottom");
+    const item = rows[index];
     if (!item?.dataset.messageId || !restored.current) return;
+    // A page can start mid-turn. When earlier calls join its first folded group,
+    // the header takes a new ID. The next row still identifies the same place.
+    const next = index === 0 ? rows[1] : undefined;
     anchor.current = {
       id: item.dataset.messageId,
       top: item.getBoundingClientRect().top - top,
+      fallback: next?.dataset.messageId
+        ? { id: next.dataset.messageId, top: next.getBoundingClientRect().top - top }
+        : undefined,
       reset: restored.current.reset,
     };
     readingPositions.set(history, anchor.current);
@@ -160,11 +171,14 @@ export function useConversationScroll(
     }
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
-      const saved = anchor.current;
-      const item = findMessage(viewport, saved.id);
-      if (item)
-        viewport.scrollTop +=
-          item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;
+      for (const saved of [anchor.current, anchor.current.fallback]) {
+        if (!saved) continue;
+        const item = findMessage(viewport, saved.id);
+        if (!item) continue;
+        const offset = item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        if (offset !== saved.top) viewport.scrollTop += offset - saved.top;
+        break;
+      }
     }
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
