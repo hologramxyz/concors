@@ -1271,10 +1271,23 @@ it("clears the approval notice when the user answers and the worker resumes", as
 });
 
 it("uses Supervisor discovery for team bots without disclosing directories or the Supervisor chat", async () => {
-  const { manager, target, directory, projectId } = await setup();
+  const { manager, target, directory, projectId, request, store } = await setup();
   const session = await target();
+  const bot = await request({
+    kind: "create-personal-bot",
+    epoch: store.snapshot().epoch,
+    projectId,
+    expectedVersion: store.snapshot().projects[0]!.version,
+    provider: "codex",
+    profile: { name: "scribe", role: "", instructions: "Edit my notes" },
+  });
+  if (bot.outcome.status !== "ok") throw new Error(bot.outcome.message);
+  const botId = bot.outcome.conversation.agent.id;
   const discover = async (
-    operation: { kind: "sessions"; offset: number } | { kind: "workspaces" },
+    operation:
+      | { kind: "sessions"; offset: number }
+      | { kind: "workspaces" }
+      | { kind: "layout"; projectId: string },
   ) => {
     const { outcome } = await manager.teamDiscovery({
       type: "supervisor.request",
@@ -1283,8 +1296,11 @@ it("uses Supervisor discovery for team bots without disclosing directories or th
     });
     if (outcome.status !== "ok" || !outcome.discovery) throw new Error("Missing directory");
     expect(outcome.discovery).not.toContain(directory);
+    expect(outcome.discovery).not.toContain("scribe");
+    expect(outcome.discovery).not.toContain(botId);
     return JSON.parse(outcome.discovery);
   };
+  await discover({ kind: "layout", projectId });
   expect(await discover({ kind: "workspaces" })).toEqual({
     workspaces: [{ id: projectId, name: "App" }],
   });

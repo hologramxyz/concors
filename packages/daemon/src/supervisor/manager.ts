@@ -391,7 +391,7 @@ export class SupervisorManager {
     return work;
   }
 
-  private async discover(op: SupervisorDiscovery) {
+  private async discover(op: SupervisorDiscovery, managed = false) {
     const snapshot = this.store.snapshot();
     if (op.kind === "workspaces")
       return {
@@ -403,13 +403,39 @@ export class SupervisorManager {
     if (op.kind === "layout") {
       const project = snapshot.projects.find((p) => p.id === op.projectId);
       if (!project) throw new Error("Open this workspace before inspecting its layout.");
+      if (managed) {
+        // The tab title can itself be the handle of a private bot.
+        const privateIds = new Set(
+          this.store
+            .agents()
+            .filter((a) => a.personalBot)
+            .map((a) => a.id),
+        );
+        return {
+          epoch: snapshot.epoch,
+          project: {
+            ...project,
+            tabs: project.tabs.filter(
+              (tab) =>
+                !tab.nodes.some(
+                  (n) => n.kind === "pane" && n.sessionId && privateIds.has(n.sessionId),
+                ),
+            ),
+          },
+        };
+      }
       return { epoch: snapshot.epoch, project };
     }
     const query = op.query?.trim().toLowerCase() ?? "";
     const matches = query ? await this.store.searchAgentText(query) : null;
     const rows = this.store
       .agents()
-      .filter((a) => !a.supervisor && (!op.projectId || a.projectId === op.projectId))
+      .filter(
+        (a) =>
+          !a.supervisor &&
+          (!managed || !a.personalBot) &&
+          (!op.projectId || a.projectId === op.projectId),
+      )
       .filter(
         (a) =>
           !query ||
@@ -444,7 +470,7 @@ export class SupervisorManager {
     try {
       if (request.operation.kind !== "team-discovery")
         throw new Error("Expected a discovery request");
-      const result = await this.discover(request.operation.operation);
+      const result = await this.discover(request.operation.operation, true);
       const data = result.workspaces
         ? { workspaces: result.workspaces.map(({ id, name }) => ({ id, name })) }
         : result.sessions
