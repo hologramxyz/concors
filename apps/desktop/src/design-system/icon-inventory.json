@@ -269,9 +269,10 @@
       "inherits",
       "text-fg-primary",
       "text-fg-secondary",
+      "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 45
+    "uses": 47
   },
   {
     "name": "CheckCircle2",
@@ -294,7 +295,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 23
+    "uses": 24
   },
   {
     "name": "ChevronRight",
@@ -481,8 +482,8 @@
     "name": "Cloud",
     "sizes": [
       "16",
-      "inherits",
-      "other"
+      "32",
+      "inherits"
     ],
     "colors": [
       "inherits",
@@ -723,8 +724,8 @@
     "name": "FolderOpen",
     "sizes": [
       "14",
-      "inherits",
-      "other"
+      "32",
+      "inherits"
     ],
     "colors": [
       "inherits",
@@ -1136,9 +1137,8 @@
     "sizes": [
       "12",
       "14",
-      "40",
-      "inherits",
-      "other"
+      "32",
+      "inherits"
     ],
     "colors": [
       "inherits",
@@ -1816,8 +1816,8 @@
     "name": "Webhook",
     "sizes": [
       "14",
-      "inherits",
-      "other"
+      "32",
+      "inherits"
     ],
     "colors": [
       "inherits",

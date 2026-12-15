@@ -119,11 +119,13 @@
   --spacing-ds-empty: var(--ds-layout-space-empty);
   --spacing-ds-board-column: var(--ds-layout-board-column);
   --spacing-ds-board-gap: var(--ds-layout-board-gap);
-  /* Icon sizes: 12, 14, 16 and 20 (design-system/tokens.ts: size.icon-*), as size-ds-icon-sm… */
+  /* Icon sizes: 12, 14, 16 and 20, and 32 for empty states (design-system/tokens.ts: size.icon-*),
+     as size-ds-icon-sm… */
   --spacing-ds-icon-xs: var(--ds-size-icon-xs);
   --spacing-ds-icon-sm: var(--ds-size-icon-sm);
   --spacing-ds-icon-md: var(--ds-size-icon-md);
   --spacing-ds-icon-lg: var(--ds-size-icon-lg);
+  --spacing-ds-icon-empty: var(--ds-size-icon-empty);
   --radius-ds-xs: var(--ds-radius-xs);
   --radius-ds-sm: var(--ds-radius-sm);
   --radius-ds-md: var(--ds-radius-md);

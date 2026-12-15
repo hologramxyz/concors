@@ -257,7 +257,7 @@ export function ProjectWorkspace({
   if (!project)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-        <FolderOpen className="size-10 text-fg-tertiary" />
+        <FolderOpen className="size-ds-icon-empty text-fg-tertiary" />
         <h2 className="text-xl font-medium">Start working on this machine</h2>
         <Button onClick={onAddProject} disabled={!canEdit}>
           <Plus />

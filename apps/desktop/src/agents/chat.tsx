@@ -322,11 +322,11 @@ function StartHeading({ provider, listing }: { provider: string | null; listing?
     <div className="start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground">
       <span className="start-heading-icon flex">
         {provider ? (
-          <ProviderIcon provider={provider} size={40} />
+          <ProviderIcon provider={provider} size={32} />
         ) : listing ? (
-          <MessageSquare size={40} className="invisible" aria-hidden="true" />
+          <MessageSquare className="invisible size-ds-icon-empty" aria-hidden="true" />
         ) : (
-          <MessageSquare className="size-10" aria-hidden="true" />
+          <MessageSquare className="size-ds-icon-empty" aria-hidden="true" />
         )}
       </span>
       <h2 className="text-xl font-medium text-foreground">What should we build?</h2>

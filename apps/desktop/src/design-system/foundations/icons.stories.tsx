@@ -6,7 +6,7 @@ import { expect } from "storybook/test";
 import { StageIcon } from "@/team/parts";
 import { PriorityIcon } from "@/team/task-meta";
 import inventory from "../icon-inventory.json";
-import { HERO_ICONS, ICON_COLORS, ICON_GROUPS, ICON_SIZES } from "../icons";
+import { EMPTY_STATE_ICONS, ICON_COLORS, ICON_GROUPS, ICON_SIZES } from "../icons";
 import { Page, Section } from "./page";
 import { scrollsToEnd } from "./scroll";
 
@@ -22,7 +22,7 @@ export const Icons: Story = {
   render: () => (
     <Page
       title="Icons"
-      lead="lucide-react is the one line icon set: one 1.5px stroke at every size, four sizes, and colour from the text tokens or a status token. @react-symbols draws file types only. Bot avatars, provider and tool logos and the Concors mark are artwork, not icons."
+      lead="lucide-react is the one line icon set: one 1.5px stroke at every size, four sizes and a fifth for empty states, and colour from the text tokens or a status token. @react-symbols draws file types only. Bot avatars, provider and tool logos and the Concors mark are artwork, not icons."
     >
       <Section title="Sizes">
         {ICON_SIZES.map((size) => (
@@ -116,10 +116,10 @@ export const Icons: Story = {
           </div>
         </Section>
       ))}
-      <Section title="Hero icons (larger than the scale, for a decision)">
+      <Section title="Empty states: 32, and only here">
         <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
-          {HERO_ICONS.map((hero) => (
-            <li key={hero}>{hero}</li>
+          {EMPTY_STATE_ICONS.map((icon) => (
+            <li key={icon}>{icon}</li>
           ))}
         </ul>
       </Section>
@@ -131,7 +131,7 @@ export const Icons: Story = {
       await expect(`${name} ${!!canvasElement.querySelector(`[data-icon="${name}"] svg`)}`).toBe(
         `${name} true`,
       );
-    // The four sizes, and one 1.5px stroke drawn without scaling at each.
+    // The four sizes and the empty-state size, and one 1.5px stroke drawn without scaling at each.
     for (const size of ICON_SIZES) {
       const svg = canvasElement.querySelector(`[data-icon-size="${size.px}"] svg`);
       await expect(`${size.token} ${svg?.getBoundingClientRect().width}`).toBe(

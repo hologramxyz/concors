@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import inventory from "./icon-inventory.json";
 import { iconInventory, scanIcons } from "./icon-scan";
-import { HERO_ICONS, ICON_GROUPS } from "./icons";
+import { EMPTY_STATE_ICONS, ICON_GROUPS } from "./icons";
 
 const src = fileURLToPath(new URL("..", import.meta.url));
 const uses = scanIcons(src);
@@ -35,15 +35,16 @@ describe("icon system", () => {
     );
   });
 
-  it("no icon is sized outside the scale (12, 14, 16, 20), but for the listed hero icons", () => {
+  it("no icon is sized outside the scale (12, 14, 16, 20)", () => {
     const off = uses
-      .filter(
-        (use) =>
-          use.size === "other" || !["12", "14", "16", "20", "inherits", "prop"].includes(use.size),
-      )
-      .map((use) => `${use.file} ${use.name}`)
-      .filter((use) => !(HERO_ICONS as readonly string[]).includes(use));
+      .filter((use) => !["12", "14", "16", "20", "32", "inherits", "prop"].includes(use.size))
+      .map((use) => `${use.file} ${use.name} ${use.sizeSource}`);
     expect(off).toEqual([]);
+  });
+
+  it("32 is for the listed empty states only, and each of them uses it", () => {
+    const empty = uses.filter((use) => use.size === "32").map((use) => `${use.file} ${use.name}`);
+    expect([...new Set(empty)].sort()).toEqual([...EMPTY_STATE_ICONS].sort());
   });
 
   it("icons take their colour from a text or status token, never a raw colour", () => {

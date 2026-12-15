@@ -164,7 +164,7 @@ export const primitive = {
   // Buttons and fields: control-sm 24 (12 text, inline and toolbar), control 28 (14 text, the
   // default), control-lg 32 (14 text, page actions), control-xl 40 (16 text, empty states and
   // onboarding). Icon-only buttons are squares of the same heights, their icon 14 in sm, 16 in md
-  // and lg, 20 in xl. Icons come in four sizes: 12, 14, 16 and 20.
+  // and lg, 20 in xl. Icons come in four sizes: 12, 14, 16 and 20, and 32 for empty states only.
   size: {
     touch: "44px",
     "control-sm": "24px",
@@ -175,6 +175,8 @@ export const primitive = {
     "icon-sm": "14px",
     "icon-md": "16px",
     "icon-lg": "20px",
+    // Empty states only: the one large icon above an empty page's heading.
+    "icon-empty": "32px",
     "menu-item": "32px",
     "tab-strip": "28px",
     tab: "24px",

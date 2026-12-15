@@ -33,7 +33,7 @@ const ALIASES: Record<string, string> = {
   MapIcon: "Map",
 };
 
-const SCALE: Record<string, string> = { xs: "12", sm: "14", md: "16", lg: "20" };
+const SCALE: Record<string, string> = { xs: "12", sm: "14", md: "16", lg: "20", empty: "32" };
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -82,7 +82,7 @@ export function scanIcons(src: string): IconUse[] {
       if (!name) continue;
       drawn.add(m[1] ?? "");
       const tag = openingTag(source, m.index);
-      const token = tag.match(/(?<![\w-])size-ds-icon-(xs|sm|md|lg)(?![\w-])/);
+      const token = tag.match(/(?<![\w-])size-ds-icon-(xs|sm|md|lg|empty)(?![\w-])/);
       const prop = tag.match(/\bsize=\{([^}]+)\}/);
       const other = tag.match(/(?<![\w-])(size-[\w.[\]()-]+|[hw]-[\d.]+)(?=[\s"`'}])/);
       const sizeSource = token?.[0] ?? (prop ? `size={${prop[1]}}` : (other?.[1] ?? "inherits"));

@@ -1044,7 +1044,7 @@ function MobileWorkspaceContent({
                                 </div>
                               ) : (
                                 <div className="mobile-empty">
-                                  <FolderOpen className="size-8 text-fg-secondary" />
+                                  <FolderOpen className="size-ds-icon-empty text-fg-secondary" />
                                   <h1>
                                     {local.target.sessionId && workspace
                                       ? "Session unavailable"

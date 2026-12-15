@@ -1,17 +1,21 @@
 /**
  * The icon system. lucide-react is the one line icon set: one 1.5px stroke at every size
- * (components/icon-provider.tsx), four sizes, colours from the text tokens (primary, secondary,
+ * (components/icon-provider.tsx), four sizes and one for empty states, colours from the text tokens (primary, secondary,
  * tertiary) or a status mark token, never a raw colour. @react-symbols draws file types only
  * (files/file-type-icon.tsx). Bot avatars, provider and tool logos and the Concors mark are
  * artwork, not icons.
  */
 
-/** The four sizes, as size-ds-icon-* classes (design-system/tokens.ts: size.icon-*). */
+/**
+ * The four sizes, as size-ds-icon-* classes (design-system/tokens.ts: size.icon-*), and a fifth,
+ * 32, for empty states only (EMPTY_STATE_ICONS).
+ */
 export const ICON_SIZES = [
   { token: "size-ds-icon-xs", px: 12, use: "Inside 12px text: meta, counts, small chips" },
   { token: "size-ds-icon-sm", px: 14, use: "Beside 14px text: rows, menus, cards, sm buttons" },
   { token: "size-ds-icon-md", px: 16, use: "md and lg buttons, and the default" },
-  { token: "size-ds-icon-lg", px: 20, use: "xl buttons and empty states" },
+  { token: "size-ds-icon-lg", px: 20, use: "xl buttons" },
+  { token: "size-ds-icon-empty", px: 32, use: "Empty states only: the icon above the heading" },
 ] as const;
 
 /** Colour tokens an icon may take; anything else inherits the text around it. */
@@ -22,11 +26,8 @@ export const ICON_COLORS = [
   { token: "text-status-*-mark", use: "State: success, warning, danger, info (the vivid marks)" },
 ] as const;
 
-/**
- * Hero icons in empty states, drawn larger than the scale's 20px. Listed for a decision: the scale
- * stops at 20.
- */
-export const HERO_ICONS = [
+/** The icons drawn at the empty-state size, 32: the only ones it may be used for. */
+export const EMPTY_STATE_ICONS = [
   "agents/chat.tsx MessageSquare",
   "machines/machines-view.tsx Cloud",
   "mobile/shell.tsx FolderOpen",
