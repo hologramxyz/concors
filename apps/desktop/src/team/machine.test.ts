@@ -31,6 +31,17 @@ function setup(operation: TeamOperation) {
   } as unknown as DaemonConnection;
   return { action, connection, requestPullRequests, requestAgent };
 }
+it("does not let a managed bot read or send work to a personal agent bot", async () => {
+  for (const operation of [
+    { kind: "read_session", sessionId: "s" },
+    { kind: "follow_up", sessionId: "s", instruction: "draft" },
+  ] as const) {
+    const { action, connection, requestAgent } = setup(operation);
+    Object.assign(connection.agents[0]!, { personalBot: { id: "bot" } });
+    await expect(runPersonalAction(action, "mine", connection)).rejects.toThrow("does not belong");
+    expect(requestAgent).not.toHaveBeenCalled();
+  }
+});
 it("checks the machine binding before claiming anything", async () => {
   const { action, connection } = setup({ kind: "create_tab", name: "QA" });
   await expect(runPersonalAction(action, "another", connection)).rejects.toThrow(
