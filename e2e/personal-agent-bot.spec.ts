@@ -1,0 +1,147 @@
+import { tmpdir } from "node:os";
+import { chooseProvider } from "./support/agents";
+import { seedProject } from "./support/projects";
+import { expect, signedIn, test } from "./signed-in";
+
+test("a personal bot runs independently of coding projects while team bots stay managed", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(90000);
+  page.setDefaultTimeout(15000);
+  await signedIn(page, "Morgan", undefined, { teamPilot: true });
+  const writes: string[] = [];
+  await page.route("**/api/v1/team/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fallback();
+    if (req.method() !== "GET") {
+      writes.push(new URL(req.url()).pathname);
+      return route.fulfill({ status: 400, json: { message: "No managed turns in this test" } });
+    }
+    return route.fulfill({
+      json: new URL(req.url()).pathname.endsWith("/team/")
+        ? {
+            personalSpaceId: null,
+            teams: [{ id: "studio", name: "Studio", owner: "e2e-user" }],
+            invitations: [],
+            models: ["fixture"],
+            held: 0,
+            spent: 0,
+            micros: 0,
+            turnReserve: 250000,
+            ledger: [],
+          }
+        : { members: [], bots: [], rooms: [], tasks: [], artifacts: [], pulls: [] },
+    });
+  });
+  await page.goto("/");
+  await seedProject(page, "Website", tmpdir());
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await button("New bot").click();
+  await expect(item("Personal bot")).toHaveText("Personal");
+  await expect(item("Team bot")).toHaveText("Team");
+  for (const choice of ["Personal bot", "Team bot"]) {
+    expect(
+      await item(choice).evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === "nowrap",
+      ),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath("menu.png"), animations: "disabled" });
+  await item("Personal bot").click();
+  const own = page.getByRole("radio", { name: "Your agent" });
+  await expect(own).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toContainText(
+    /Codex|Claude|OpenCode/,
+  );
+  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
+  await page.getByLabel("Bot name").fill("scribe");
+  await page.getByRole("textbox", { name: "Role", exact: true }).fill("Editor");
+  await page
+    .getByRole("textbox", { name: "Responsibilities", exact: true })
+    .fill("Turn release notes into clear announcements.");
+  await page.screenshot({ path: testInfo.outputPath("personal-bot.png") });
+  await page.getByText("Concors Managed", { exact: true }).click();
+  await expect(page.getByText(/Each reply reserves/)).toBeVisible();
+  await expect(page.getByLabel("Bot name")).toHaveValue("scribe");
+  await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
+  await page.getByText("Your agent", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await button("Create bot").click();
+  await expect(page.getByText("Your agent · Codex")).toBeVisible();
+  await expect(button("Open in workspace")).toHaveCount(0);
+  const prompt = page.getByPlaceholder("Message @scribe");
+  await expect(prompt).toBeInViewport();
+  await expect(page.getByText(/Uses your Codex account/)).toBeInViewport();
+  await page.screenshot({ animations: "disabled", path: testInfo.outputPath("workspace-bot.png") });
+  await prompt.fill("Draft the announcement.");
+  await prompt.press("Enter");
+  await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible({ timeout: 15000 });
+  await page.reload();
+  await button("scribe").click();
+  await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
+  await button("Bot settings").click();
+  await expect(page.getByRole("textbox", { name: "Responsibilities", exact: true })).toHaveValue(
+    "Turn release notes into clear announcements.",
+  );
+  await button("Cancel").click();
+  // A task is a separate coding chat. The bot never opens a project tab of its own.
+  await button("Website").click();
+  await button("New tab options").click();
+  await item("New chat").click();
+  await chooseProvider(page);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
+  await button("Send message").click();
+  await expect(page.getByRole("log")).toContainText("Hello from Codex");
+  await button("Tasks").click();
+  const done = page.getByRole("region", { name: "Done", exact: true });
+  await done.getByRole("button").filter({ hasText: "Website" }).click();
+  await button("Ask a bot").click();
+  await page.getByLabel("Bot request").fill("@scribe Shorten this draft");
+  await expect(page.getByText(/Your agent can read this chat/)).toBeVisible();
+  await button("Send to @scribe").click();
+  await button("Open bot chat").click();
+  await expect(page.getByRole("log")).toContainText("Shorten this draft");
+  await button("New bot").click();
+  await item("Team bot").click();
+  await expect(page.getByText(/Concors Managed runs team bots/)).toBeVisible();
+  await expect(own).toHaveCount(0);
+  await button("Cancel").click();
+  await button("scribe").click();
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("scribe")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("a user outside Teams can create a bot on a machine with no projects", async ({ page }) => {
+  test.setTimeout(60000);
+  await signedIn(page);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/team/")) requests.push(request.method());
+  });
+  await page.goto("/");
+
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await expect(page.getByRole("radio", { name: "Your agent" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Concors Managed" })).toBeDisabled();
+  await page.getByLabel("Bot name").fill("solo");
+  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep a changelog");
+  await button("Create bot").click();
+  await expect(page.getByPlaceholder("Message @solo")).toBeInViewport();
+  await button("Bot settings").click();
+  await page
+    .getByRole("textbox", { name: "Responsibilities" })
+    .fill("Update the release checklist.");
+  await button("Save changes").click();
+  await expect(page.getByText("Update the release checklist.", { exact: true })).toBeInViewport();
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("solo")).toHaveCount(0);
+  expect(requests).toEqual([]);
+});

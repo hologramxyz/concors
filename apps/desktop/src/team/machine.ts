@@ -7,6 +7,7 @@ import {
 } from "@concors/api-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
+  isPersonalBotChat,
   type AgentOperation,
   type MergeMethod,
   type WorkspaceOperation,
@@ -220,7 +221,11 @@ export async function runPersonalAction(
       }
     } else {
       const session = c.agents.find(
-        (a) => a.id === op.sessionId && a.projectId === project.id && !a.supervisor,
+        (a) =>
+          a.id === op.sessionId &&
+          a.projectId === project.id &&
+          !a.supervisor &&
+          !isPersonalBotChat(a),
       );
       if (!session) throw new Error("This chat does not belong to the selected workspace.");
       if (op.kind === "follow_up")

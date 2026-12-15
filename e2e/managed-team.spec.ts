@@ -148,6 +148,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await button(page, "New bot").click();
     await expect(page.getByRole("heading", { name: "New personal bot" })).toBeVisible();
+    await page.getByText("Concors Managed", { exact: true }).click();
     await page.getByLabel("Bot name").fill("editor");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Draft release notes");
     await button(page, "Create bot").click();

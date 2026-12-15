@@ -38,7 +38,7 @@ export class AttentionEngine {
     if (this.#disposed || agent.supervisor) return;
     const previous = this.#known.get(agent.id);
     this.#known.set(agent.id, agent);
-    const attention = agent.attention;
+    const attention = agent.privateBotHistory ? null : agent.attention;
     if (!attention || attention.seen || previous?.attention?.id !== attention.id) {
       clearTimeout(this.#timers.get(agent.id));
       this.#timers.delete(agent.id);
@@ -65,7 +65,11 @@ export class AttentionEngine {
       sessionId: agent.id,
       kind: attention.kind,
       title: place.workspace ? `${title} in ${place.workspace}` : title,
-      body: place.tab && place.tab !== agent.name ? `${agent.name} in ${place.tab}` : agent.name,
+      body: agent.personalBot
+        ? "@" + agent.personalBot.name
+        : place.tab && place.tab !== agent.name
+          ? `${agent.name} in ${place.tab}`
+          : agent.name,
     };
     if (focused) {
       if (attention.kind === "needs_input")
@@ -96,7 +100,13 @@ export class AttentionEngine {
     if (this.#disposed || current?.attention?.id !== notice.id || current.attention.seen) return;
     if (!(await this.#sink.claim(notice.id))) return;
     const latest = this.#known.get(id);
-    if (this.#disposed || latest?.attention?.id !== notice.id || latest.attention.seen) return;
+    if (
+      this.#disposed ||
+      latest?.privateBotHistory ||
+      latest?.attention?.id !== notice.id ||
+      latest.attention.seen
+    )
+      return;
     const focused = focusedAtArrival || this.#sink.focused(id);
     const prefs = this.#sink.preferences();
     if (prefs.sound && (!focused || notice.kind === "needs_input")) this.#sink.sound(notice.kind);

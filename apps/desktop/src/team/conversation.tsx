@@ -769,6 +769,7 @@ export function TeamConversation({
         )
       }
       title={name}
+      detail={bot ? "Concors Managed" : undefined}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff

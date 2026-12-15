@@ -22,15 +22,20 @@ To share a running workspace preview, choose **Share with team** beside the prev
 
 ## Personal bots
 
-With a pilot account, use **+** beside **Bots** to create a personal bot. If you have a team, choose **Personal bot** in the menu. No team membership is needed. Replies spend your own bot credits. To give several bots one conversation, use **Channels → + → Channel with my bots**. Select your bots, then type `@` to ask one or more of them to reply. **Group agent chats** keeps each local agent’s history separate.
+Choose **+** beside **Bots**. If you belong to a team, choose **Personal** or **Team**. A personal bot stays private when you join a team. Pick how it runs before giving it a name, a role and instructions.
 
-Joining a team keeps personal bots, conversations and notes private. Use **Team bot** or **Team channel** when creating a bot or channel for collaboration. Earlier server versions only support managed bots inside teams.
+- **Your agent** is the default on a connected, updated machine. Pick an installed agent such as Codex or Claude Code and a model. The bot has its own private chat and folder on that machine. You can start without any projects. It can find and read coding chats, start agents and send work across projects. You handle approvals. Keep the machine online. Sign in through the chat if prompted. Provider limits and charges apply. You can edit the role and responsibilities in **Bot settings**. Removing the bot takes it out of the sidebar and stops its access to coding chats.
+- **Concors Managed** uses bot credits and can reply while your machine is offline. Select an available model. The form shows your credit balance and the amount reserved for a reply. Coding work still needs a connected machine. Managed bots require access to the Teams pilot.
+
+The sidebar shows the agent name or **Managed** beside each bot. Use **Channels → + → Channel with my bots** to mention managed bots together. Use **Group agent chats** to follow several workspace chats with separate histories.
+
+For shared work, choose **Team**. Team bots always use Concors Managed. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
 
 ## Ask a bot from a task
 
-Open a session in **Tasks** and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Check this session and suggest the next step`. Select **Send to @editor**, then **Open bot chat** to follow the work. You can also stay in the original chat while the bot works.
+Choose **Ask** on a session card in **Tasks**, or open the session and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Check this session and suggest the next step`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work. You can also stay in the original chat while the bot works.
 
-You can privately message a personal bot or an available bot from your selected team. If two bots share a name, choose the one you want. The request uses your bot credits and includes the project and session IDs. The bot can read the chat and work on your connected machine. Ordinary chat replies go directly to the coding agent.
+The private request includes the project and session IDs. The bot can read the coding chat and send follow-ups on your connected machine. **Your agent** uses your provider account. **Concors Managed** uses your bot credits, including when you ask a bot from your selected team. Ordinary chat replies go directly to the coding agent.
 
 ## Teams pilot
 
