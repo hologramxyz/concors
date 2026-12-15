@@ -21,7 +21,8 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * the bot DM and a private channel at one size. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
- * test (tasks, schedule, rows, footer, picker, new, bubbles, fields); DS_SHOTS (an absolute path, or
+ * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
+ * panes); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -961,5 +962,67 @@ test("design system latest capture: New personal bot", async ({ page }) => {
     await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+  }
+});
+
+test("design system latest capture: the pane menu and split panes", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "panes");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-panes-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    const menu = page.getByRole("menu");
+    const actions = page.getByRole("button", { name: "Pane actions", exact: true });
+    const handle = page.getByRole("separator", { name: "Resize split" });
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await actions.first().click();
+      await expect(menu).toBeVisible();
+      // One line above each group, none doubled or at an end.
+      await expect(menu.getByRole("separator")).toHaveCount(3);
+      await page.waitForTimeout(400);
+      await take(page, `44-pane-menu-${theme}`);
+      await page.keyboard.press("Escape");
+      for (const [item, state] of [
+        ["Split horizontally", "side-by-side"],
+        ["Split vertically", "stacked"],
+      ] as const) {
+        await actions.first().click();
+        await page.getByRole("menuitem", { name: item }).click();
+        await expect(handle).toHaveCount(1);
+        const workspace = page.getByTestId("pane-workspace");
+        const [line, area] = [await handle.boundingBox(), await workspace.boundingBox()];
+        if (!line || !area) throw new Error("No split to measure");
+        const side = state === "side-by-side";
+        // The line runs the whole split area.
+        expect(side ? line.height : line.width).toBe(side ? area.height : area.width);
+        if (side) {
+          const tops = await page.locator("[data-pane-id] > header").evaluateAll((headers) =>
+            headers.map((header) => {
+              const box = header.getBoundingClientRect();
+              return [box.top, box.height];
+            }),
+          );
+          expect(tops).toHaveLength(2);
+          expect(tops[0]).toEqual(tops[1]);
+        }
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await take(page, `45-split-panes-${state}-${theme}`);
+        // Four pixels beside the line is still the handle.
+        const at = { x: line.x + line.width / 2, y: line.y + line.height / 2 };
+        await page.mouse.move(at.x + (side ? 4 : 0), at.y + (side ? 0 : 4));
+        await expect
+          .poll(() => handle.evaluate((element) => getComputedStyle(element, "::after").opacity))
+          .toBe("1");
+        await page.screenshot({ path: join(shots, `45-split-panes-${state}-hover-${theme}.png`) });
+        await page.getByRole("button", { name: "Close pane", exact: true }).last().click();
+        await expect(handle).toHaveCount(0);
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
