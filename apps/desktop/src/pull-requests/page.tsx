@@ -1,3 +1,4 @@
+import {MachineScope,useFleet} from "@/machines/fleet";
 import {
   useContext,
   useLayoutEffect,
@@ -57,12 +58,12 @@ import {
 } from "./labels";
 import {
   invalidatePullRequests,
-  pullRequestKey,
+
   totalOpenCount,
   workspaceOpenCount,
 } from "./store";
 import { QuickAction } from "./quick-action";
-import { usePullRequests } from "./use-pull-requests";
+import { useInventory } from "./inventory";
 import type { PullRequestTarget, PullRequestsView } from "./view";
 
 const states = [
@@ -109,8 +110,8 @@ export function PullRequestsPage({
   sidebarToggle?: ReactNode;
 }) {
   const connection = useContext(TerminalConnectionContext);
-  const open = usePullRequests(workspace);
-  const state = usePullRequests(workspace, view.state);
+  const open = useInventory(workspace);
+  const state = useInventory(workspace, view.state);
   const icons = useProjectIcons(workspace);
   const [mine, setMine] = useState(false);
   const [quick, setQuick] = useState<{
@@ -130,30 +131,27 @@ export function PullRequestsPage({
       container.scrollTo({ top: target ? 0 : listScrollTop.current, behavior: "instant" });
     restoreListScroll.current = false;
   }, [scrollContainer, target]);
-  const capabilities =
-    connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
-  /** A daemon that only lists pull requests cannot merge or close them. */
-  const actions = !!capabilities?.includes(PULL_REQUEST_ACTIONS_CAPABILITY);
-  const supported =
-    !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) &&
-    (view.state === "open" || capabilities.includes(PULL_REQUEST_STATES_CAPABILITY));
+  const fleet=useFleet();
+  const origin=(item:PullRequestTarget)=>fleet?.sources.find(s=>s.host.machineId===item.machine);
+  const source=target?origin(target):undefined;
+  const quickSource=quick?origin(quick.target):undefined;
+  const capabilities = connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
+  const supported = state.status==="listed" || (!!capabilities?.includes(PULL_REQUESTS_CAPABILITY) &&
+    (view.state === "open" || capabilities.includes(PULL_REQUEST_STATES_CAPABILITY)));
   const changed = () => {
-    if (connection) invalidatePullRequests(connection);
+    for(const entry of fleet?.sources??[]) if(entry.connection.transport) invalidatePullRequests(entry.connection.transport);
+    if (!fleet && connection) invalidatePullRequests(connection);
     open.refresh();
     if (view.state !== "open") state.refresh();
   };
-  const listings = (workspace?.projects ?? []).flatMap((project) => {
-    const listing = state.workspaces.get(pullRequestKey(workspace?.epoch ?? "", project));
-    return listing?.repositories.length ? [{ project, listing }] : [];
-  });
-  // A filter for a workspace that has since closed falls back to every workspace.
-  const filtered = workspace?.projects.find((project) => project.id === view.projectId);
+  const listings=state.projects.flatMap(row=>row.listing?.repositories.length?[{...row,listing:row.listing}]:[]);
+  const filterRow=state.projects.find(row=>row.key===view.projectId || (row.source?.host.machineId===fleet?.focused && row.project.id===view.projectId));
+  const filtered=filterRow?.project;
   const repository = filtered ? view.repository : null;
   const shown = (filtered ? listings.filter((item) => item.project === filtered) : listings).map(
-    ({ project, listing }) => ({
-      project,
-      listing,
-      repositories: byOpenCount(listing.repositories).filter(
+    row => ({
+      ...row,
+      repositories: byOpenCount(row.listing.repositories).filter(
         (item) => !repository || item.name.toLowerCase() === repository.toLowerCase(),
       ),
     }),
@@ -169,16 +167,16 @@ export function PullRequestsPage({
             title="Pull requests"
           />
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
-            <PullRequestView
+            <MachineScope source={source}><PullRequestView
               key={JSON.stringify(target)}
-              workspace={workspace}
+              workspace={target.machine?source?.connection.workspace??null:workspace}
               target={target}
               onBack={() => {
                 restoreListScroll.current = true;
                 onNavigate({ ...view, pullRequest: null });
               }}
               onChanged={changed}
-            />
+            /></MachineScope>
           </div>
         </div>
       </TeamHeaderLeadingContext.Provider>
@@ -188,27 +186,25 @@ export function PullRequestsPage({
     mine
       ? repository.pullRequests.filter((pullRequest) => pullRequest.mine)
       : repository.pullRequests;
-  const listed = connected && supported && state.status === "listed";
+  const listed = state.status === "listed";
   // Asked of the open list, which the filters below do not change: nothing to filter or refresh
   // yet, and the merged and closed lists would only say the same thing.
   const noRepositories =
     open.status === "listed" &&
     ![...open.workspaces.values()].some((listing) => listing.repositories.length);
   const showStates =
-    connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) && !noRepositories;
+    (listed || (connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY))) && !noRepositories;
   const showMine = listed && (listings.length > 0 || !!filtered) && !!state.viewer;
   const workspaces: PageOption[] = [
     { value: "all", label: "All projects", icon: <Folders />, count: total },
   ];
-  for (const project of workspace?.projects ?? []) {
-    const key = pullRequestKey(workspace?.epoch ?? "", project);
-    const listing = state.workspaces.get(key);
+  for (const {project,key,label,listing,snapshot} of state.projects) {
     // A workspace opened from the sidebar can have no listings in the selected state.
     if (project !== filtered && !listing?.repositories.length) continue;
-    const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
+    const icon = icons.get(projectIconKey(snapshot.epoch, project));
     workspaces.push({
-      value: project.id,
-      label: project.name,
+      value: key,
+      label,
       count: workspaceOpenCount(listing),
       icon: (
         <ProjectImage
@@ -233,7 +229,7 @@ export function PullRequestsPage({
             listed && (
               <PageMenu
                 label="Project"
-                value={filtered?.id ?? "all"}
+                value={filterRow?.key ?? "all"}
                 options={workspaces}
                 onChange={(id) => {
                   bodyScroll.current?.scrollTo({ top: 0 });
@@ -319,7 +315,7 @@ export function PullRequestsPage({
               <button
                 type="button"
                 aria-label={`Show every repository in ${filtered.name}`}
-                onClick={() => filter(filtered.id)}
+                onClick={() => filter(filterRow?.key??null)}
                 className="mobile-hit-area mt-3 flex h-7 max-w-full items-center gap-1.5 self-start rounded-md border border-foreground/20 bg-muted px-2.5 text-ui"
               >
                 <span className="truncate">
@@ -343,7 +339,7 @@ export function PullRequestsPage({
                 Showing the last loaded pull requests. {state.message}
               </p>
             )}
-            {!connected ? (
+            {!connected && !listed ? (
               // Still connecting says nothing: the machine is usually here a moment later.
               connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
             ) : !supported ? (
@@ -398,10 +394,10 @@ export function PullRequestsPage({
               </Empty>
             ) : (
               <div className="mt-6 space-y-8">
-                {shown.map(({ project, listing, repositories }) => {
-                  const icon = icons.get(projectIconKey(workspace?.epoch ?? "", project));
+                {shown.map(({ project, listing, repositories, snapshot, source, transport, requests,key,label,state:hostState }) => {
+                  const icon = icons.get(projectIconKey(snapshot.epoch, project));
                   return (
-                    <section key={project.id} aria-label={project.name}>
+                    <section key={key} aria-label={label}>
                       {
                         <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
                           <ProjectImage
@@ -410,7 +406,7 @@ export function PullRequestsPage({
                             isGit={icon?.isGit ?? false}
                             name={project.name}
                           />
-                          <span className="min-w-0 truncate">{project.name}</span>
+                          <span className="min-w-0 truncate">{label}</span>
                           <span className="text-xs font-normal text-muted-foreground tabular-nums">
                             {workspaceOpenCount(listing)}
                           </span>
@@ -422,13 +418,13 @@ export function PullRequestsPage({
                             key={item.name}
                             repository={item}
                             state={view.state}
-                            actions={actions}
+                            actions={transport?.state.status==="ready" && !!transport.state.daemon.capabilities?.includes(PULL_REQUEST_ACTIONS_CAPABILITY)}
                             pullRequests={visible(item)}
                             mine={mine}
-                            onLoadMore={() => state.loadMore(project, item.name)}
+                            onLoadMore={() => void requests?.loadMore(snapshot,project,item.name)}
                             pagination={
-                              state.pagination?.repository === item.name.toLowerCase()
-                                ? state.pagination
+                              hostState.pagination?.repository === item.name.toLowerCase()
+                                ? hostState.pagination
                                 : null
                             }
                             paginationBusy={paginationBusy}
@@ -439,7 +435,7 @@ export function PullRequestsPage({
                                 0;
                               onNavigate({
                                 ...view,
-                                pullRequest: {
+                                pullRequest: {machine:source?.host.machineId,
                                   projectId: project.id,
                                   repository: item.name,
                                   number,
@@ -449,7 +445,7 @@ export function PullRequestsPage({
                             onAction={(number, action) => {
                               setNotice(null);
                               setQuick({
-                                target: { projectId: project.id, repository: item.name, number },
+                                target: {machine:source?.host.machineId, projectId: project.id, repository: item.name, number },
                                 action,
                               });
                             }}
@@ -461,10 +457,10 @@ export function PullRequestsPage({
                 })}
               </div>
             )}
-            {quick && (
-              <QuickAction
+            {quick && (!quick.target.machine || quickSource) && (
+              <MachineScope source={quickSource}><QuickAction
                 key={JSON.stringify(quick)}
-                workspace={workspace}
+                workspace={quickSource?quickSource.connection.workspace:workspace}
                 target={quick.target}
                 action={quick.action}
                 onFinish={(result) => {
@@ -473,7 +469,7 @@ export function PullRequestsPage({
                   setNotice(result);
                   changed();
                 }}
-              />
+              /></MachineScope>
             )}
           </div>
         </div>
