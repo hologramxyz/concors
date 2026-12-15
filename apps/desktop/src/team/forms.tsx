@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
-import { useBotRuntime, type BotWorkspace } from "./use-bot-runtime";
+import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
 import { money } from "./credits";
 import { ModelPicker } from "./model-picker";
@@ -241,7 +241,7 @@ export function ConversationDialog({
   onClose,
 }: {
   mode: "channel" | "bot" | "add";
-  personalBot?: BotWorkspace;
+  personalBot?: BotMachine;
   roomId?: string;
   onClose: () => void;
 }) {

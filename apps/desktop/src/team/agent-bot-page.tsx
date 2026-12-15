@@ -1,5 +1,5 @@
-import { useContext, useState } from "react";
-import { ArrowUpRight, Settings } from "lucide-react";
+import { useState } from "react";
+import { Settings } from "lucide-react";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -50,7 +50,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
             </DialogTitle>
             <DialogDescription>
               {remove
-                ? "The workspace chat and its history will stay. Future messages won’t include these responsibilities."
+                ? "This bot will disappear from Bots. Its private history stays on this machine."
                 : "This bot uses your agent on this machine. Changes apply to future messages in this chat."}
             </DialogDescription>
           </DialogHeader>
@@ -84,12 +84,10 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
   );
 }
 
-/** Render the real workspace chat so sign-in, approvals, provider limits and history all
- * follow the same rules whether the user opens the bot here or in its workspace. */
+/** A provider switch rebinds this bot in place. Never open a workspace tab for it. */
 export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
   const { place, go } = useTeam();
   const { bots, available } = useAgentBots();
-  const open = useContext(AgentStartedContext);
   const [editing, setEditing] = useState(false);
   const agent = bots.find((a) => a.personalBot.id === place.room);
   if (!agent || !workspace || !available)
@@ -105,7 +103,6 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
       </div>
     );
   const bot = agent.personalBot;
-  const project = workspace.projects.find((p) => p.id === agent.projectId);
   const provider = agent.providerLabel ?? agent.provider;
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -118,19 +115,7 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
             <span className="truncate">Your agent · {provider}</span>
           </span>
         }
-        detail={project?.name}
       >
-        {open && (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Open in workspace"
-            title="Open in workspace"
-            onClick={() => open(agent.id)}
-          >
-            <ArrowUpRight />
-          </Button>
-        )}
         <Button
           size="icon-sm"
           variant="ghost"
@@ -143,24 +128,26 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
         </Button>
       </TeamHeader>
       <div className="flex min-h-0 flex-1">
-        <Chat
-          key={agent.id}
-          sessionId={agent.id}
-          canEdit={canEdit}
-          welcome={
-            <div className="mx-auto flex max-h-[45%] max-w-md shrink-0 flex-col items-center gap-2 overflow-auto px-5 pb-6 text-center">
-              <BotAvatar name={bot.name} size={64} />
-              <p className="text-lg font-semibold">@{bot.name}</p>
-              {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
-              <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
-                {bot.instructions}
-              </p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {project?.name ?? "Workspace"} · Uses your {provider} account · No Concors credits
-              </p>
-            </div>
-          }
-        />
+        <AgentStartedContext value={undefined}>
+          <Chat
+            key={agent.id}
+            sessionId={agent.id}
+            canEdit={canEdit}
+            welcome={
+              <div className="mx-auto flex max-h-[45%] max-w-md shrink-0 flex-col items-center gap-2 overflow-auto px-5 pb-6 text-center">
+                <BotAvatar name={bot.name} size={64} />
+                <p className="text-lg font-semibold">@{bot.name}</p>
+                {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
+                <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
+                  {bot.instructions}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Uses your {provider} account · No Concors credits
+                </p>
+              </div>
+            }
+          />
+        </AgentStartedContext>
       </div>
       {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
     </div>

@@ -59,7 +59,7 @@ export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
 }
 
 export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
-  const { models, loading } = useProviderModels(r.status ? "" : r.provider, r.projectId);
+  const { models, loading } = useProviderModels(r.status ? "" : r.provider, null);
   if (r.status)
     return (
       <p role="status" className="text-ui text-muted-foreground">
@@ -98,21 +98,12 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         ]}
         onChange={(model) => r.setModel(model === "__default" ? "" : model)}
       />
-      <div className="col-span-2 min-w-0">
-        <ScheduleSelect
-          label="Workspace"
-          value={r.projectId}
-          placeholder="Choose workspace"
-          options={r.projects.map((p) => ({ value: p.id, label: p.name, tooltip: p.directory }))}
-          onChange={r.setProject}
-        />
-      </div>
       <p className="col-span-2 text-xs leading-relaxed text-muted-foreground">
-        Uses{" "}
+        Can read and direct your coding chats across projects on this machine. Uses{" "}
         {account?.subscription?.nickname
           ? "the active account (" + account.subscription.nickname + ")"
-          : "the same account as your agent chats"}{" "}
-        on this machine. Keep it online. Provider limits and charges apply. No Concors credits.
+          : "your active agent account"}
+        . Keep the machine online. Provider limits and charges apply. No Concors credits.
       </p>
     </div>
   );
