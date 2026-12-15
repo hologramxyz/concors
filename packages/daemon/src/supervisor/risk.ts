@@ -623,7 +623,7 @@ export function requestPhrase(
   }
   if (pending.kind === "elicitation") return "needs information for a tool.";
   if (pending.approvalKind === "plan" || pending.plan !== undefined)
-    return "wants you to review its plan.";
+    return "wants you to review its plan in its chat.";
   if (pending.approvalKind === "mode") return "wants to change its mode.";
   const shape = requestShape(pending, engine, files);
   if (shape.kind === "command") return `wants to run ${short(shape.command)}.`;
