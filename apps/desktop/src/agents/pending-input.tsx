@@ -549,7 +549,7 @@ export function PendingInput({
                                       data-recommended=""
                                       className="ml-1.5 text-xs text-muted-foreground"
                                     >
-                                      Recommended
+                                      {" Recommended"}
                                     </span>
                                   )}
                                 </span>
@@ -757,7 +757,7 @@ function PlainChoices({
                     data-recommended=""
                     className="ml-1.5 text-xs font-normal text-muted-foreground"
                   >
-                    Recommended
+                    {" Recommended"}
                   </span>
                 )}
               </span>
