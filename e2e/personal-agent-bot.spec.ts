@@ -108,6 +108,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByText(/Concors Managed runs team bots/)).toBeVisible();
   await expect(own).toHaveCount(0);
   await button("Cancel").click();
+  await button("Workspace: Studio").click();
+  await item("Personal").click();
   await button("scribe").click();
   await button("Bot settings").click();
   await button("Remove bot").click();

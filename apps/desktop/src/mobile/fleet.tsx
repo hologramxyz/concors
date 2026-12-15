@@ -6,7 +6,8 @@ import {MachineScope} from "@/machines/fleet";
 import {FleetContext,useFleet,type Source,type Fleet} from "@/machines/fleet-context";
 import {useTeam} from "@/team/state";
 import {TerminalConnectionContext} from "@/terminal/connection-context";
-import {WorkspaceTree} from "@/workspace/workspace-tree";
+import {workspaceEntries} from "@/search/index";
+import {Folder,MessageSquare,Terminal} from "lucide-react";
 import {NewWorkspaceMenu} from "@/workspace/new-workspace-menu";
 import {MachineIcon} from "@/machines/machine-icon";
 import {channelKey,readChannels} from "@/personal/channels";
@@ -51,12 +52,12 @@ export function IndexedProjects(){
           <MachineIcon icon={source.icon}/><span className="min-w-0 flex-1 truncate">{host.label}</span>
           <NewWorkspaceMenu disabled={false} onNew={()=>fleet.visit(host,{kind:"new"})} onOpen={kind=>fleet.visit(host,{kind})}/>
         </div>
-        <WorkspaceTree workspace={connection.workspace} canEdit={false} collapsed={false} selection={null}
-          onSelectAgent={id=>fleet.visit(host,{kind:"agent",id})}
-          onSelectTab={(id,tab)=>fleet.visit(host,{kind:"project",id,tab})}
-          onSelectProject={id=>fleet.visit(host,{kind:"project",id})}
-          onOpenPullRequests={(projectId,repository)=>fleet.visit(host,{kind:"pull-requests",projectId,repository})}
-          execute={connection.execute} onCommand={()=>fleet.report(new Error("Open this project first."))}/>
+        {workspaceEntries(connection.workspace?.projects??[],source.agents).map(entry=>{
+          const Icon=entry.kind==="workspace"?Folder:entry.agent?MessageSquare:Terminal;
+          return <button type="button" key={entry.id} className={`flex h-10 w-full items-center gap-2 text-left text-ui hover:bg-sidebar-accent ${entry.kind==="workspace"?"px-2":"pl-6 text-muted-foreground"}`}
+           onClick={()=>fleet.visit(host,entry.target?{kind:"pane",pane:entry.target}:entry.agent?{kind:"agent",id:entry.agent.id}:{kind:"project",id:entry.projectId})}>
+           <Icon className="size-4 shrink-0"/><span className="truncate">{entry.title}</span></button>;
+        })}
       </section>
     </MachineScope>;
  })}</>;
