@@ -163,8 +163,13 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.screenshot({ path: testInfo.outputPath("working.png") });
   done = true;
   const reply = log.locator('[data-team-message="answer"]');
+  // In bubble chat a reply's actions show when it is hovered or focused.
+  await reply.hover();
   await expect(reply.getByRole("button", { name: "Copy message" })).toBeVisible();
-  await expect(log.locator("[data-bot-avatar], [data-team-working]")).toHaveCount(0);
+  // Bubble chat: the working status is gone and the bot's 24px avatar sits beside its reply.
+  await expect(log.locator("[data-team-working]")).toHaveCount(0);
+  await expect(log.locator("[data-bot-avatar]")).toHaveCount(1);
+  await expect(log.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
   await expect(log).not.toContainText("@chief");
   await page.screenshot({ path: testInfo.outputPath("answer.png") });
   await reply.getByRole("button", { name: "Copy message" }).click();
@@ -186,9 +191,11 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(input).toHaveValue(prompt);
   await expect(input).toBeFocused();
   expect(sends).toBe(1);
+  await reply.hover();
   await reply.getByRole("button", { name: "Reply in thread" }).click();
   await expect(page.getByLabel("Thread reply", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(0);
+  // The thread shows the reply as a bubble too, its avatar beside it.
+  await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(1);
   const thread = page.getByLabel("Thread reply", { exact: true });
   await thread.press("Control+d");
   await expect(recording).toBeFocused();

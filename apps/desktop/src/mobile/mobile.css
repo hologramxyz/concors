@@ -2190,3 +2190,14 @@ body {
   inset: auto 16px calc(var(--mobile-safe-bottom) + 16px);
   z-index: 1;
 }
+
+/* Bubble chat in a bot conversation: every control around a bubble (its actions, the replies
+   summary) takes a 44pt target on a phone, as the shared hit area does. */
+[data-bubble-row] button {
+  position: relative;
+}
+[data-bubble-row] button::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - 22px));
+}

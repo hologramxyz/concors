@@ -68,7 +68,24 @@ import {
 } from "./state";
 import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
 import { OwnMessage } from "@/components/ui/own-message";
+import { BotBubble, BubbleRow } from "./bot-bubbles";
+import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
+
+/** Two messages in a row from the same author, the same day, within five minutes: one group. */
+function sameGroup(previous: TeamMessage | undefined, m: TeamMessage | undefined) {
+  return (
+    !!previous &&
+    !!m &&
+    !m.pinnedAt &&
+    !previous.deletedAt &&
+    !m.deletedAt &&
+    day(previous.createdAt) === day(m.createdAt) &&
+    previous.botId === m.botId &&
+    previous.userId === m.userId &&
+    Date.parse(m.createdAt) - Date.parse(previous.createdAt) < 5 * 60_000
+  );
+}
 
 function day(at: string) {
   const date = new Date(at);
@@ -521,20 +538,28 @@ export function TeamConversation({
     const outgoing = inThread ? sendingReply : sending;
     return (
       <>
-        {outgoing && (
-          <div className="mb-5 flex flex-col items-end">
-            {bot ? (
-              <OwnMessage tint={botColor}>
-                <MentionText text={outgoing.draft.text} view={view} />
-              </OwnMessage>
-            ) : (
+        {outgoing &&
+          (bot ? (
+            // Sending: your bubble, with the room its actions will take once it is sent.
+            <BubbleRow
+              side="own"
+              first
+              last
+              bubble={
+                <OwnMessage tint={botColor} className={ownBubbleClass}>
+                  <MentionText text={outgoing.draft.text} view={view} />
+                </OwnMessage>
+              }
+              below={<div aria-hidden="true" className="mt-ds-1 h-ds-6" />}
+            />
+          ) : (
+            <div className="mb-5 flex flex-col items-end">
               <div className={sendingClass}>
                 <MentionText text={outgoing.draft.text} view={view} />
               </div>
-            )}
-            <div aria-hidden="true" className="mt-1 h-[28px]" />
-          </div>
-        )}
+              <div aria-hidden="true" className="mt-1 h-[28px]" />
+            </div>
+          ))}
         {turns.map((turn) => (
           <StreamingReply
             key={turn.id}
@@ -548,7 +573,7 @@ export function TeamConversation({
             end={inThread ? threadEnd : end}
           />
         ))}
-        {outgoing && <WorkingRow bot={bot} />}
+        {outgoing && <WorkingRow bot={bot} direct={!!bot} />}
       </>
     );
   };
@@ -556,18 +581,10 @@ export function TeamConversation({
   const renderMessage = (
     m: TeamMessage,
     previous: TeamMessage | undefined,
-    options: { allowReply: boolean },
+    options: { allowReply: boolean; next?: TeamMessage | undefined },
   ) => {
     const author = authorOf(view, m);
-    const grouped =
-      !!previous &&
-      !m.pinnedAt &&
-      !previous.deletedAt &&
-      !m.deletedAt &&
-      day(previous.createdAt) === day(m.createdAt) &&
-      previous.botId === m.botId &&
-      previous.userId === m.userId &&
-      Date.parse(m.createdAt) - Date.parse(previous.createdAt) < 5 * 60_000;
+    const grouped = sameGroup(previous, m);
     const saved = history.savedIds.has(m.id);
     const reactions = [...(reactionsByMessage.get(m.id)?.entries() ?? [])];
     const replies = options.allowReply ? (repliesByThread.get(m.id) ?? []) : [];
@@ -628,16 +645,128 @@ export function TeamConversation({
         }}
       />
     );
+    const edited = m.editedAt && (
+      <span
+        title={new Date(m.editedAt).toLocaleString()}
+        className="ml-ds-1 text-xs text-fg-secondary"
+      >
+        (edited)
+      </span>
+    );
+    const repliesButton = replies.length > 0 && (
+      <button
+        type="button"
+        data-team-thread-summary={m.id}
+        onClick={() => setActiveThreadId(m.id)}
+        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+      >
+        {!bot && (
+          <AvatarStack>
+            {uniqueRepliers.slice(0, 4).map((r) => (
+              <AuthorAvatar key={r.key} author={r.author} size={18} />
+            ))}
+          </AvatarStack>
+        )}
+        <span className="font-medium text-fg-primary group-hover/thread:underline">
+          {replies.length} {replies.length === 1 ? "reply" : "replies"}
+        </span>
+        <span className="text-fg-secondary">
+          Last reply {shortTime(replies.at(-1)?.createdAt ?? m.createdAt)}
+        </span>
+        <ChevronRight className="size-ds-icon-xs text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
+      </button>
+    );
+    // A bot conversation is bubble chat (team/bot-bubbles.tsx); people and channels keep rows.
+    if (bot) {
+      const bubble = m.deletedAt ? (
+        <p className="text-fg-secondary italic">Message deleted</p>
+      ) : editing === m.id ? (
+        <div className="w-full">
+          <EditMessage
+            message={m}
+            save={(text) =>
+              updateMessage({ kind: "edit_message", messageId: m.id, roomId: id, text })
+            }
+            close={() => setEditing(null)}
+          />
+        </div>
+      ) : !m.text ? null : mine ? (
+        <OwnMessage data-team-text="" tint={botColor} className={ownBubbleClass}>
+          <MentionText text={m.text} view={view} />
+          {edited}
+        </OwnMessage>
+      ) : (
+        <BotBubble data-team-text="">
+          {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
+          {edited}
+        </BotBubble>
+      );
+      return (
+        <article
+          key={m.id}
+          data-team-message={m.id}
+          className={cn(
+            "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
+            m.pinnedAt && "bg-fill-control",
+            highlightedId === m.id && "bg-fill-active",
+          )}
+        >
+          <BubbleRow
+            side={mine ? "own" : "bot"}
+            first={!grouped}
+            last={!sameGroup(m, options.next)}
+            at={m.createdAt}
+            avatar={<AuthorAvatar author={author} size={24} />}
+            above={
+              (m.pinnedAt || saved) && (
+                <div className="mb-ds-1 flex items-center gap-ds-1 text-xs text-fg-secondary">
+                  {m.pinnedAt && (
+                    <>
+                      <Pin size={12} />
+                      Pinned
+                    </>
+                  )}
+                  {saved && (
+                    <>
+                      <Bookmark className="fill-current" size={12} />
+                      Saved
+                    </>
+                  )}
+                </div>
+              )
+            }
+            bubble={bubble}
+            below={
+              <>
+                <MessageCards cards={cardsOf(m)} {...cardProps} />
+                {m.followUpNeedsCredits && (
+                  <p className="mt-ds-1 text-xs text-fg-secondary">
+                    Only you can see this. The bot couldn’t follow up because you have insufficient
+                    credits. Check Settings → Usage.
+                  </p>
+                )}
+                <ReactionBar
+                  entries={reactions}
+                  user={user}
+                  view={view}
+                  onToggle={(emoji) => toggleReaction(m.id, emoji)}
+                />
+                {actions}
+                {repliesButton}
+              </>
+            }
+          />
+        </article>
+      );
+    }
     return (
       <article
         key={m.id}
         data-team-message={m.id}
         className={cn(
           "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
-          bot
-            ? "mb-5"
-            : "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
-          !bot && (grouped ? "py-px" : "mt-ds-3 py-ds-1"),
+          "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
+          grouped ? "py-px" : "mt-ds-3 py-ds-1",
           m.pinnedAt && "bg-fill-control",
           highlightedId === m.id && "bg-fill-active",
         )}
@@ -658,26 +787,22 @@ export function TeamConversation({
             )}
           </div>
         )}
-        {!bot && actions}
-        {!bot && (
-          <div className="col-start-1 flex justify-center pt-0.5">
-            {!grouped ? (
-              <AuthorAvatar author={author} size={36} />
-            ) : (
-              <time className="block text-center text-xs text-fg-secondary opacity-0 group-hover/msg:opacity-100">
-                {new Date(m.createdAt).toLocaleTimeString(undefined, {
-                  hour: "numeric",
-                  minute: "2-digit",
-                  hour12: false,
-                })}
-              </time>
-            )}
-          </div>
-        )}
-        <div
-          className={cn("min-w-0 flex-1", bot && mine && "flex flex-col items-end [&_form]:w-full")}
-        >
-          {!bot && !grouped && (
+        {actions}
+        <div className="col-start-1 flex justify-center pt-0.5">
+          {!grouped ? (
+            <AuthorAvatar author={author} size={36} />
+          ) : (
+            <time className="block text-center text-xs text-fg-secondary opacity-0 group-hover/msg:opacity-100">
+              {new Date(m.createdAt).toLocaleTimeString(undefined, {
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </time>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          {!grouped && (
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
               <span className="truncate font-bold">
                 {author
@@ -706,42 +831,16 @@ export function TeamConversation({
               }
               close={() => setEditing(null)}
             />
-          ) : bot && m.botId ? (
-            m.text && (
-              <div data-team-text="">
-                <BotAnswer>{m.text}</BotAnswer>
-              </div>
-            )
           ) : (
-            m.text &&
-            (bot && mine ? (
-              <OwnMessage data-team-text="" tint={botColor}>
-                <MentionText text={m.text} view={view} />
-                {m.editedAt && (
-                  <span
-                    title={new Date(m.editedAt).toLocaleString()}
-                    className="ml-ds-1 text-xs text-fg-secondary"
-                  >
-                    (edited)
-                  </span>
-                )}
-              </OwnMessage>
-            ) : (
+            m.text && (
               <div
                 data-team-text=""
                 className="text-ui leading-[24px] break-words [&_pre]:mt-ds-1 [&_pre]:rounded-ds-sm [&_pre]:px-ds-2 [&_pre]:py-ds-2 [&_pre]:text-xs"
               >
                 <MentionText text={m.text} view={view} />
-                {m.editedAt && (
-                  <span
-                    title={new Date(m.editedAt).toLocaleString()}
-                    className="ml-ds-1 text-xs text-fg-secondary"
-                  >
-                    (edited)
-                  </span>
-                )}
+                {edited}
               </div>
-            ))
+            )
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
           {m.followUpNeedsCredits && (
@@ -756,30 +855,7 @@ export function TeamConversation({
             view={view}
             onToggle={(emoji) => toggleReaction(m.id, emoji)}
           />
-          {bot && actions}
-          {replies.length > 0 && (
-            <button
-              type="button"
-              data-team-thread-summary={m.id}
-              onClick={() => setActiveThreadId(m.id)}
-              className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-            >
-              {!bot && (
-                <AvatarStack>
-                  {uniqueRepliers.slice(0, 4).map((r) => (
-                    <AuthorAvatar key={r.key} author={r.author} size={18} />
-                  ))}
-                </AvatarStack>
-              )}
-              <span className="font-medium text-fg-primary group-hover/thread:underline">
-                {replies.length} {replies.length === 1 ? "reply" : "replies"}
-              </span>
-              <span className="text-fg-secondary">
-                Last reply {shortTime(replies.at(-1)?.createdAt ?? m.createdAt)}
-              </span>
-              <ChevronRight className="size-ds-icon-xs text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
-            </button>
-          )}
+          {repliesButton}
         </div>
       </article>
     );
@@ -1160,6 +1236,7 @@ export function TeamConversation({
                     )}
                     {renderMessage(m, firstNew === m.id ? undefined : previous, {
                       allowReply: true,
+                      next: firstNew === topMessages[i + 1]?.id ? undefined : topMessages[i + 1],
                     })}
                   </Fragment>
                 );
@@ -1260,7 +1337,10 @@ export function TeamConversation({
               <span className="h-px flex-1 bg-border/70" />
             </div>
             {activeReplies.map((r, i) =>
-              renderMessage(r, activeReplies[i - 1], { allowReply: false }),
+              renderMessage(r, activeReplies[i - 1], {
+                allowReply: false,
+                next: activeReplies[i + 1],
+              }),
             )}
             {renderWorking(true)}
             <div ref={threadEnd} />
