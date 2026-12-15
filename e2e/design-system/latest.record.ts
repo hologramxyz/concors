@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "../signed-in.ts";
 import { chooseProvider } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
@@ -22,7 +22,7 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -981,8 +981,8 @@ test("design system latest capture: the pane menu and split panes", async ({ pag
       await inTheme(page, theme);
       await actions.first().click();
       await expect(menu).toBeVisible();
-      // One line above each group, none doubled or at an end.
-      await expect(menu.getByRole("separator")).toHaveCount(3);
+      // One line above each group, none doubled, at an end or inside Pane profile.
+      await expect(menu.getByRole("separator")).toHaveCount(2);
       await page.waitForTimeout(400);
       await take(page, `44-pane-menu-${theme}`);
       await page.keyboard.press("Escape");
@@ -997,7 +997,12 @@ test("design system latest capture: the pane menu and split panes", async ({ pag
         const [line, area] = [await handle.boundingBox(), await workspace.boundingBox()];
         if (!line || !area) throw new Error("No split to measure");
         const side = state === "side-by-side";
-        // The line runs the whole split area.
+        // The line runs the whole panel, edge to edge (its 1px border aside).
+        const panel = await page.locator(".workspace-surface").boundingBox();
+        if (side) {
+          expect(line.y).toBe((panel?.y ?? 0) + 1);
+          expect(line.y + line.height).toBe((panel?.y ?? 0) + (panel?.height ?? 0) - 1);
+        }
         expect(side ? line.height : line.width).toBe(side ? area.height : area.width);
         if (side) {
           const tops = await page.locator("[data-pane-id] > header").evaluateAll((headers) =>
@@ -1022,6 +1027,149 @@ test("design system latest capture: the pane menu and split panes", async ({ pag
         await expect(handle).toHaveCount(0);
       }
     }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: tabs in the window band", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "tabs");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-tabs-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    const tabs = page.locator("[data-window-band] [data-tab-id]");
+    for (const count of [2, 3]) {
+      await page.getByRole("button", { name: "New tab", exact: true }).click();
+      await expect(tabs).toHaveCount(count);
+      await chooseProvider(page);
+    }
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await expect(tabs).toHaveCount(3);
+      const [band, panel, first, pane] = await Promise.all([
+        page.locator("[data-window-band]").boundingBox(),
+        page.locator(".workspace-surface").boundingBox(),
+        tabs.first().boundingBox(),
+        page.locator("[data-pane-id] > header").last().boundingBox(),
+      ]);
+      if (!band || !panel || !first || !pane) throw new Error("The band has no box");
+      // The tabs start at the panel's left edge, 28 tall; the panel, and its pane headers, start
+      // where the band ends.
+      expect([first.x, first.height]).toEqual([panel.x, 28]);
+      expect(panel.y).toBe(band.y + band.height);
+      expect(pane.y).toBe(panel.y + 1);
+      await take(page, `46-tabs-in-band-${theme}`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+/** A composer's own measure, to its outer edge: 12, the text (20 empty), 8, the 28px tools, 12. */
+async function composerBox(form: Locator) {
+  return form.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const text = element.querySelector("textarea[data-agent-composer]")?.getBoundingClientRect();
+    const buttons = [...element.querySelectorAll("button")].filter(
+      (button) => text && button.getBoundingClientRect().top >= text.bottom,
+    );
+    const first = buttons[0];
+    const glyph = first?.querySelector("svg, img") ?? null;
+    let left = glyph?.getBoundingClientRect().left;
+    if (first && left === undefined) {
+      const range = document.createRange();
+      range.selectNodeContents(first);
+      left = range.getBoundingClientRect().left;
+    }
+    const send = buttons.at(-1)?.getBoundingClientRect();
+    const round = (value: number | undefined) => Math.round(value ?? Number.NaN);
+    return {
+      height: round(box.height),
+      text: round(text && text.left - box.left),
+      icon: round(left !== undefined ? left - box.left : undefined),
+      gap: round(text && send && send.top - text.bottom),
+      tool: round(send?.height),
+      right: round(send && box.right - send.right),
+      bottom: round(send && box.bottom - send.bottom),
+    };
+  });
+}
+
+test("design system latest capture: composers", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "composer");
+  test.setTimeout(4 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const measure = { height: 80, text: 12, icon: 12, gap: 8, tool: 28, right: 12, bottom: 12 };
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-composer-"));
+  const shot = async (name: string, boxes: Locator[]) => {
+    await page.mouse.move(1430, 890);
+    await page.waitForTimeout(400);
+    await takeArea(page, name, await Promise.all(boxes.map((box) => box.boundingBox())), 24);
+  };
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root, { initialPane: "default" });
+    await chooseProvider(page);
+    const agent = page.locator("form.agent-composer-form");
+    const notice = page.locator(".account-prompt");
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    for (const theme of themes) {
+      await page.goto("/?view=workspaces");
+      // A dismissed notice stays away; each theme starts with it again.
+      await page.evaluate(() => {
+        for (const store of [localStorage, sessionStorage])
+          for (const key of Object.keys(store)) if (/account/i.test(key)) store.removeItem(key);
+      });
+      await inTheme(page, theme);
+      const input = page.getByRole("textbox", { name: "Message Codex" });
+      await expect(input).toBeEnabled();
+      // The start screen, under the ChatGPT notice: one width, one inner padding.
+      await expect(notice).toBeVisible();
+      await expect.poll(() => composerBox(agent)).toEqual(measure);
+      const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
+      expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
+      expect(
+        await notice.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+        }),
+      ).toBe(12);
+      await shot(`47-composer-chatgpt-notice-${theme}`, [notice, agent]);
+      await notice.getByRole("button", { name: "Dismiss account connection" }).click();
+      await expect(notice).toHaveCount(0);
+      await shot(`47-composer-empty-${theme}`, [agent]);
+      await input.fill("Tidy the release notes, then draft the changelog from the merged work.");
+      await shot(`47-composer-with-text-${theme}`, [agent]);
+      await input.fill("");
+      // A bot's direct message: what its replies can draw on sits before the microphone.
+      await page.goto("/?view=teams");
+      await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+      const team = page.locator("[data-team-composer]");
+      const usage = team.getByRole("button", { name: "View bot usage" });
+      await expect(usage).toContainText("$18.40 available $0.25 hold");
+      await expect.poll(() => composerBox(team)).toEqual(measure);
+      const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
+      const group = await usage.boundingBox();
+      expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
+      await shot(`47-composer-usage-${theme}`, [team]);
+      // A channel: the same box once its formatting row is put away.
+      await sidebar.getByRole("button", { name: "design", exact: true }).click();
+      await expect(team.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+      await shot(`47-composer-channel-formatting-${theme}`, [team]);
+      await team.getByRole("button", { name: "Toggle formatting" }).click();
+      await expect.poll(() => composerBox(team)).toEqual(measure);
+      await shot(`47-composer-channel-${theme}`, [team]);
+      await team.getByRole("button", { name: "Toggle formatting" }).click();
+    }
+    // The usage group still opens Usage.
+    await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+    await page.getByRole("button", { name: "View bot usage" }).click();
+    await expect(page.getByRole("button", { name: "Back to app" })).toBeVisible();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
