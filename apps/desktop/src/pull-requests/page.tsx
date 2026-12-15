@@ -64,6 +64,7 @@ import {
 import { QuickAction } from "./quick-action";
 import { usePullRequests } from "./use-pull-requests";
 import type { PullRequestTarget, PullRequestsView } from "./view";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "@/components/ui/split-button";
 
 const states = [
   {
@@ -688,35 +689,28 @@ function RowActions({
     );
   return (
     // Both halves share one height, including the taller touch targets on phones.
-    <div className="mt-ds-2 flex shrink-0 items-stretch">
+    <SplitButton className="mt-ds-2">
       <SidebarTooltip
         place="above"
         disabled={offered.merge === "draft"}
         hidden={offered.merge !== "draft"}
         content="Drafts can't be merged"
       >
-        <Button
-          variant="outline"
-          className="rounded-r-none"
+        <SplitButtonAction
           disabled={offered.merge === "draft"}
           aria-label={`Merge #${pullRequest.number}`}
           onClick={() => onAction("merge")}
         >
           <GitMerge />
           <span className="max-sm:sr-only">Merge</span>
-        </Button>
+        </SplitButtonAction>
       </SidebarTooltip>
       <DropdownMenu>
         <SidebarTooltip place="above" content="More actions">
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="-ml-px h-auto w-7 rounded-l-none"
-              aria-label={`More actions for #${pullRequest.number}`}
-            >
+            <SplitButtonMenu aria-label={`More actions for #${pullRequest.number}`}>
               <ChevronDown />
-            </Button>
+            </SplitButtonMenu>
           </DropdownMenuTrigger>
         </SidebarTooltip>
         <DropdownMenuContent align="end" className="w-52">
@@ -730,7 +724,7 @@ function RowActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </SplitButton>
   );
 }
 

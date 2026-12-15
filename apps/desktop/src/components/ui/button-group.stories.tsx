@@ -3,6 +3,7 @@ import { ChevronDown, GitMerge, Pencil, Trash2 } from "lucide-react";
 import { expect } from "storybook/test";
 
 import { Button } from "./button";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "./split-button";
 
 const meta: Meta = { title: "UI/Button group", parameters: { layout: "padded" } };
 export default meta;
@@ -48,21 +49,18 @@ export const Split: Story = {
   render: () => (
     <div className="flex flex-col gap-ds-4 bg-surface p-ds-4">
       {[false, true].map((disabled) => (
-        <div key={String(disabled)} className="flex shrink-0 items-stretch" data-split="">
-          <Button variant="outline" className="rounded-r-none" disabled={disabled}>
+        <SplitButton key={String(disabled)} data-split="">
+          <SplitButtonAction disabled={disabled}>
             <GitMerge />
             Merge
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="-ml-px h-auto w-7 rounded-l-none"
+          </SplitButtonAction>
+          <SplitButtonMenu
             aria-label={disabled ? "More actions (disabled)" : "More actions"}
             disabled={disabled}
           >
             <ChevronDown />
-          </Button>
-        </div>
+          </SplitButtonMenu>
+        </SplitButton>
       ))}
     </div>
   ),
