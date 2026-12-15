@@ -47,6 +47,8 @@ export function MobileFleet({
         },
         icon: machine.icon,
         indexed: !current,
+        index: current ? undefined : index,
+        previewCount: current ? 0 : index?.previews?.length ?? 0,
         agents: current ? agents : (index?.agents ?? []),
         channels: current
           ? personal.channels

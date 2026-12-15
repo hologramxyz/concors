@@ -1,3 +1,4 @@
+import type { MobileState } from "@concors/client-core";
 import { createContext, useContext } from "react";
 import type { Host } from "@/workspace/machines";
 import type { SessionPane } from "@/workspace/session-pane";
@@ -9,7 +10,7 @@ export type Destination =
   | { kind: "pane"; pane: SessionPane }
   | { kind: "project"; id: string; tab?: string }
   | { kind: "new" | "clone" | "open" }
-  | { kind: "pull-requests"; projectId?: string | undefined; repository?: string | undefined }
+  | { kind: "pull-requests"; number?: number; projectId?: string | undefined; repository?: string | undefined }
   | { kind: "teams"; then: () => void }
   | { kind: "resources" };
 
@@ -17,6 +18,8 @@ export interface Source {
   host: Host;
   icon?: string | null | undefined;
   indexed?: boolean;
+  index?: NonNullable<MobileState["inventory"]>[number] | undefined;
+  previewCount?: number;
   connection: Pick<
     DaemonConnectionHandle,
     "state" | "workspace" | "transport" | "execute" | "link" | "failed"

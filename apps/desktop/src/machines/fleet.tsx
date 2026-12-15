@@ -1,3 +1,4 @@
+import { useRunningPreviewCount } from "@/host/use-running-previews";
 import { FleetContext, useFleet, type Source, type Fleet } from "./fleet-context";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Machine } from "@concors/api-client";
@@ -44,6 +45,7 @@ function Observe({
   publish: Publish;
 }) {
   const agents = useAgents();
+  const previewCount = useRunningPreviewCount();
   const { workspace, state, workspaceReady } = connection;
   const { channels } = usePersonalChannels(
     workspace ? channelKey(account, workspace.machineId) : null,
@@ -53,11 +55,12 @@ function Observe({
       host,
       connection,
       channels,
+      previewCount,
       agents,
       canEdit: state.status === "ready" && workspaceReady,
     });
     return () => publish(host, null);
-  }, [host, connection, agents, channels, publish, state.status, workspaceReady]);
+  }, [host, connection, agents, channels, previewCount, publish, state.status, workspaceReady]);
   return <TeamActionRunner machine={host.machineId} workspace={workspace} />;
 }
 
