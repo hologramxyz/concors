@@ -2,6 +2,7 @@ import { Fragment, useContext, useId, useState, useRef, useEffect, type ReactNod
 import { ControlTooltip } from "./control-tooltip";
 import { ComposerSurfaceContext } from "./composer-expansion";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { IconBadge } from "@/components/ui/icon-badge";
 import {
   Dialog,
   DialogContent,
@@ -64,7 +65,8 @@ export function ControlPicker({
   onOpen?: () => void;
   onGroupChange?: (id: string) => void;
   status?: string | undefined;
-  /** Marks the trigger with a dot and adds this to its tooltip, e.g. an update for the agent. */
+  /** Something new, e.g. an update for the agent: the system badge on the icon, and these words in
+   *  the tooltip. */
   notice?: string | undefined;
   /** A menu of a few options has nothing worth searching. */
   searchable?: boolean;
@@ -137,9 +139,15 @@ export function ControlPicker({
       onPointerEnter={() => setQuiet(false)}
       onBlur={() => setQuiet(false)}
     >
-      {icon}
+      {notice ? (
+        <span className="agent-control-mark">
+          {icon}
+          <IconBadge color="bg-primary" surface="agent-control-badge-surface" />
+        </span>
+      ) : (
+        icon
+      )}
       {showValue && <span className="truncate">{currentLabel}</span>}
-      {notice && <span aria-hidden="true" className="agent-control-dot" />}
     </Trigger>
   );
   const heading = groups && (

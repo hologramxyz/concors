@@ -106,10 +106,10 @@ it("clears a finish or failure once opened, and a question only once answered", 
 
   // A failure has no attention record, so this client remembers it, per failure.
   const failed = { ...chat(21, "failed"), updatedAt: new Date(5).toISOString() };
-  expect(chatDot(failed)).toBe("attention");
+  expect(chatDot(failed)).toBe("failed");
   markFailureSeen(failed);
   expect(chatDot(failed)).toBeUndefined();
-  expect(chatDot({ ...failed, updatedAt: new Date(6).toISOString() })).toBe("attention");
+  expect(chatDot({ ...failed, updatedAt: new Date(6).toISOString() })).toBe("failed");
 });
 
 it("clears a CLI's finished turn once viewed until its next turn, and keeps its questions", () => {

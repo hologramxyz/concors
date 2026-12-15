@@ -71,7 +71,9 @@ export function RowDot({
       {state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "done") && <SidebarDot dot={state} />
+        (state === "attention" || state === "failed" || state === "done") && (
+          <SidebarDot dot={state} />
+        )
       )}
     </span>
   );

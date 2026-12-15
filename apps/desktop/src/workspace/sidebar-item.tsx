@@ -332,7 +332,7 @@ export function AttentionBadge({
         <span
           className={cn(
             "size-[6px] rounded-full",
-            AGENT_DOT_COLOR[attention.kind === "done" ? "done" : "attention"],
+            AGENT_DOT_COLOR[attention.kind === "needs_input" ? "attention" : attention.kind],
           )}
         />
       )}

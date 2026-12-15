@@ -847,17 +847,17 @@ html[data-pane-resizing="row"] * {
 .agent-control > svg {
   flex-shrink: 0;
 }
-/* Sits on the icon's top corner, which is in the same place whether or not the label shows. */
-.agent-control-dot {
-  position: absolute;
-  top: 3px;
-  left: 17px;
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-  background: var(--link);
-  box-shadow: 0 0 0 2px var(--background);
-  pointer-events: none;
+/* An icon with the system badge on its corner (IconBadge), cut out of the composer's surface. */
+.agent-control-mark {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.agent-control-badge-surface {
+  background: var(--ds-composer-bg);
+}
+.mobile-composer .agent-control-badge-surface {
+  background: var(--background);
 }
 /*
  * The desktop composer keeps its controls and the send button on one row at any pane width, and the
@@ -880,7 +880,9 @@ html[data-pane-resizing="row"] * {
 }
 /* Every tool's icon is 16 in its 28px button, as the provider marks beside them are (a phone keeps
    its own sizes). The context ring is drawn on the 24 grid, so its 1.5px line is 24 × 1.5 / 16. */
-.agent-composer-toolbar :is(.agent-control, .mobile-composer-primary > button) > svg {
+.agent-composer-toolbar
+  :is(.agent-control, .agent-control-mark, .mobile-composer-primary > button)
+  > svg {
   width: var(--ds-size-icon-md);
   height: var(--ds-size-icon-md);
 }
@@ -907,7 +909,7 @@ html[data-pane-resizing="row"] * {
 .agent-composer-toolbar .agent-control-value {
   flex-shrink: 1;
 }
-.agent-composer-toolbar .agent-control-value > span:not(.agent-control-dot) {
+.agent-composer-toolbar .agent-control-value > span:not(.agent-control-mark) {
   min-width: 0;
 }
 @container agent-composer (max-width: 585px) {
@@ -919,7 +921,7 @@ html[data-pane-resizing="row"] * {
   }
   .agent-composer-toolbar
     .agent-control-value:not(.agent-control-primary)
-    > span:not(.agent-control-dot) {
+    > span:not(.agent-control-mark) {
     display: none;
   }
 }
@@ -935,7 +937,7 @@ html[data-pane-resizing="row"] * {
     padding-inline: 0;
     flex-shrink: 0;
   }
-  .agent-composer-toolbar .agent-control-primary > span:not(.agent-control-dot) {
+  .agent-composer-toolbar .agent-control-primary > span:not(.agent-control-mark) {
     display: none;
   }
 }

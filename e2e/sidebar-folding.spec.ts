@@ -219,8 +219,8 @@ test("a question keeps its red dot after its chat is opened, until it is answere
     await send(control, id, "question");
 
     const row = list.locator(`button[data-agent-id="${id}"]`);
-    const rowDot = row.locator('[data-row-state="attention"] span.bg-destructive');
-    const tabDot = tab(page, 1).locator("[data-agent-status-badge] span.bg-destructive");
+    const rowDot = row.locator('[data-row-state="attention"] span.bg-attention-mark');
+    const tabDot = tab(page, 1).locator("[data-agent-status-badge] span.bg-attention-mark");
     const folder = page.locator(`[data-workspace-id="${project.id}"]`);
     const folderDot = folder.locator('[data-workspace-attention="needs_input"]');
     await expect(rowDot).toBeVisible();
@@ -238,9 +238,9 @@ test("a question keeps its red dot after its chat is opened, until it is answere
 
     await answer(control, id);
     await expect(row.locator('[data-row-state="attention"]')).toHaveCount(0);
-    await expect(tab(page, 1).locator("[data-agent-status-badge] span.bg-destructive")).toHaveCount(
-      0,
-    );
+    await expect(
+      tab(page, 1).locator("[data-agent-status-badge] span.bg-attention-mark"),
+    ).toHaveCount(0);
   } finally {
     control.disconnect();
     await rm(directory, { recursive: true, force: true });
@@ -312,11 +312,11 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
 
     // A question stays red while it is viewed.
     await type("test-approval");
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-attention-mark")).toBeVisible();
     await tab(page, 0).click();
     await expect(shell).toBeVisible();
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
-    await expect(tabDot("bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-attention-mark")).toBeVisible();
+    await expect(tabDot("bg-attention-mark")).toBeVisible();
     await type("test-working");
     await expect(row.locator('[data-row-state="attention"]')).toHaveCount(0);
   } finally {

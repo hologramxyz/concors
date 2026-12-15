@@ -204,9 +204,7 @@ export function rowAgentStatus(row: SidebarRow): AgentStatus | undefined {
  * any terminal still running with its tab closed, is "running". A CLI agent in the background keeps
  * its dot too.
  */
-export function rowState(
-  row: SidebarRow,
-): "working" | "running" | "attention" | "done" | undefined {
+export function rowState(row: SidebarRow): "working" | "running" | AgentDot | undefined {
   // Grey while it runs with its pane closed, idle or not, unless its agent has a dot of its own.
   if (row.kind === "terminal")
     return (
@@ -214,8 +212,9 @@ export function rowState(
     );
   const chat = row.kind === "closed" ? row.chat.agent : row.chat;
   const dot = row.kind === "tab" ? row.dot : chat && chatDot(chat);
-  // A question waits on the user, so it outranks work going on; a finish not yet seen does not.
-  if (dot === "attention") return dot;
+  // A question waits on the user and a failure has stopped, so both outrank work going on; a finish
+  // not yet seen does not.
+  if (dot === "attention" || dot === "failed") return dot;
   if (row.kind === "tab" && row.working) return "working";
   if (dot) return dot;
   if (chat) {
@@ -297,8 +296,8 @@ export function showInSidebar(row: SidebarRow): boolean {
 export function rowStatusLabel(row: SidebarRow): string | undefined {
   const state = rowState(row);
   if (row.kind === "closed") {
-    if (state === "attention")
-      return row.chat.agent.status === "failed" ? "Failed" : "Needs your reply";
+    if (state === "failed") return "Failed";
+    if (state === "attention") return "Needs your reply";
     return state === "working" ? "Working" : "Closed";
   }
   // Its pane is closed but it still runs, which a grey dot alone does not say.
@@ -308,8 +307,8 @@ export function rowStatusLabel(row: SidebarRow): string | undefined {
       ? "Closed, working"
       : "Closed and still running";
   }
-  if (state === "attention")
-    return row.chat && agentDisplayStatus(row.chat) === "failed" ? "Failed" : "Needs your reply";
+  if (state === "failed") return "Failed";
+  if (state === "attention") return "Needs your reply";
   return state === "working" || state === "running" ? "Working" : undefined;
 }
 

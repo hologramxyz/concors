@@ -1649,7 +1649,7 @@ test("the tab strip draws each tab as desktop's tab bar does", async ({ page }) 
   await expect(currentTab(ui)).toHaveText("Mobile launch 1");
   const chat = stripTab(ui, activeChat);
   // Desktop's status icon while the chat waits on an answer: the logo with its attention badge.
-  await expect(chat.locator("[data-agent-status-badge] .bg-destructive")).toBeVisible();
+  await expect(chat.locator("[data-agent-status-badge] .bg-attention-mark")).toBeVisible();
   await expect(chat).toHaveAttribute("aria-description", /^Codex: /);
   // A terminal at a prompt has nothing to show, so it carries the terminal mark.
   const terminal = stripTab(ui, activeTerminal);
@@ -1706,7 +1706,7 @@ test("the tab strip marks replies in progress, finishes and failures as desktop 
   );
   await expect(tab("Fix sign-in").locator("[data-agent-status-badge] .bg-primary")).toBeVisible();
   await expect(
-    tab("Flaky upload test").locator("[data-agent-status-badge] .bg-destructive"),
+    tab("Flaky upload test").locator("[data-agent-status-badge] .bg-status-danger-mark"),
   ).toBeVisible();
   await expect(tab("Roadmap").locator("[data-agent-status-badge]")).toHaveCount(0);
 });
@@ -1998,7 +1998,7 @@ test("the sidebar lists each workspace's tabs under it, as desktop does", async 
   // the accent once finished, grey for a terminal running with its tab closed.
   await expect(state(treeIds.workingTab)).toHaveAttribute("data-row-state", "working");
   await expect(state(ids.tab)).toHaveAttribute("data-row-state", "attention");
-  await expect(state(treeIds.failedTab)).toHaveAttribute("data-row-state", "attention");
+  await expect(state(treeIds.failedTab)).toHaveAttribute("data-row-state", "failed");
   await expect(state(treeIds.doneTab)).toHaveAttribute("data-row-state", "done");
   await expect(state(treeIds.background)).toHaveAttribute("data-row-state", "running");
   // Rows and their menus are 44pt targets.

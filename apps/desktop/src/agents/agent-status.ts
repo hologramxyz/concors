@@ -14,26 +14,27 @@ import { AGENT_STATUS, agentDisplayStatus } from "./context";
 import { isFailureSeen, isTerminalTurnSeen } from "./seen-updates";
 
 /**
- * The dot that says an agent wants a look: red when it failed or waits for an answer, white (the
- * accent) when it finished. Tabs, sidebar rows and workspaces all read it from here, so they show
+ * The dot that says an agent wants a look: yellow when it waits for an answer, red when it failed,
+ * ink (white in dark) when it finished. Tabs, sidebar rows and workspaces all read it from here, so they show
  * the same states in the same colours and clear together.
  */
-export type AgentDot = "attention" | "done";
+export type AgentDot = "attention" | "failed" | "done";
 export const AGENT_DOT_COLOR: Record<AgentDot, string> = {
-  attention: "bg-destructive",
+  attention: "bg-attention-mark",
+  failed: "bg-status-danger-mark",
   done: "bg-primary",
 };
 
 /** A question's dot lasts until it is answered; a finish's or failure's until the chat is opened. */
 export function chatDot(agent: AgentInfo): AgentDot | undefined {
-  if (agent.status === "failed") return isFailureSeen(agent) ? undefined : "attention";
+  if (agent.status === "failed") return isFailureSeen(agent) ? undefined : "failed";
   if (agent.status === "needs_input") return "attention";
   return agent.status === "done" && agent.attention && !agent.attention.seen ? "done" : undefined;
 }
 
 /** The most urgent of several dots. */
 export function strongestDot(dots: readonly (AgentDot | undefined)[]): AgentDot | undefined {
-  return dots.includes("attention") ? "attention" : dots.includes("done") ? "done" : undefined;
+  return (["attention", "failed", "done"] as const).find((dot) => dots.includes(dot));
 }
 
 /**
@@ -209,12 +210,8 @@ export function workspaceAttention(
     ...closedChats(scope, chats).map(({ agent }) => chatAgentStatus(agent)),
     ...backgroundTerminals(scope, terminals).filter(isLiveTerminalAgent).map(terminalAgentStatus),
   ];
-  const needsInput = statuses.filter(
-    (s) => s.dot === "attention" && s.status === AGENT_STATUS.needs_input,
-  ).length;
-  const failed = statuses.filter(
-    (s) => s.dot === "attention" && s.status === AGENT_STATUS.failed,
-  ).length;
+  const needsInput = statuses.filter((s) => s.dot === "attention").length;
+  const failed = statuses.filter((s) => s.dot === "failed").length;
   const done = statuses.filter((s) => s.dot === "done").length;
   const working = statuses.filter((s) => s.running).length;
   return {

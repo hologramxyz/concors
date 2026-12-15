@@ -4,6 +4,7 @@ import { MessageSquare } from "lucide-react";
 import { useStartingProvider } from "./default-provider";
 import { ProviderIcon } from "./provider-icon";
 import { useAgents } from "./context";
+import { IconBadge } from "@/components/ui/icon-badge";
 import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-status";
 
 /**
@@ -71,14 +72,17 @@ export function AgentPaneIcon({ sessionId }: { sessionId: string | null }) {
     >
       <AgentStatusIcon
         agent={status}
-        surface="bg-card ring-card"
+        surface="bg-background ring-background"
         runningTestId="pane-agent-loading"
       />
     </span>
   );
 }
 
-/** Provider logo with a status corner badge, as in the Agents sidebar. */
+/**
+ * Provider logo with its agent's state: the system badge (IconBadge) on its top-right corner, or a
+ * spinner at its foot while the agent works.
+ */
 export function AgentStatusIcon({
   agent,
   label = `Agent status: ${agent.status}`,
@@ -98,23 +102,25 @@ export function AgentStatusIcon({
       aria-label={label}
       className="relative flex size-5 shrink-0 items-center justify-center"
     >
-      <span aria-hidden="true" data-provider={agent.provider}>
-        <ProviderIcon provider={agent.provider} />
-      </span>
       {/* No badge while it sits idle, so a mark always means something. */}
-      {(agent.running || agent.dot) && (
+      <span
+        aria-hidden="true"
+        data-provider={agent.provider}
+        data-agent-status-badge={!agent.running && agent.dot ? "" : undefined}
+        className="relative flex"
+      >
+        <ProviderIcon provider={agent.provider} />
+        {!agent.running && agent.dot && (
+          <IconBadge color={AGENT_DOT_COLOR[agent.dot]} surface={surface} />
+        )}
+      </span>
+      {agent.running && (
         <span
           data-agent-status-badge
-          data-testid={agent.running ? runningTestId : undefined}
+          data-testid={runningTestId}
           className={`absolute -right-1 -bottom-1 flex size-[10px] items-center justify-center rounded-full ring-1 ${surface}`}
         >
-          {agent.running ? (
-            <AgentLoadingIcon className="size-ds-icon-xs" />
-          ) : (
-            <span
-              className={`size-[6px] rounded-full ${agent.dot && AGENT_DOT_COLOR[agent.dot]}`}
-            />
-          )}
+          <AgentLoadingIcon className="size-ds-icon-xs" />
         </span>
       )}
     </span>

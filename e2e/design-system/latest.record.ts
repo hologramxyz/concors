@@ -23,7 +23,7 @@ import { composerGaps } from "../../apps/desktop/src/components/ui/composer-gaps
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer, marks, split, activity, headers); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity, headers, badge); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -1438,6 +1438,72 @@ test("design system latest capture: page headers in the window band", async ({ p
         await take(page, `49-header-in-band-${name.toLowerCase()}-${theme}`);
       }
       await settings.getByRole("button", { name: "Back to app", exact: true }).click();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: the provider badge", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "badge");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-badge-"));
+  // A newer Codex CLI is out: the fixture daemon's providers never say so themselves.
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      const message: unknown = JSON.parse(String(raw), (key, value: unknown) =>
+        key === "providers" && Array.isArray(value)
+          ? value.map((row: { id?: string; models?: unknown }) =>
+              row.id === "codex" && row.models
+                ? {
+                    ...row,
+                    version: { installed: "0.154.0", latest: "0.156.0", updateAvailable: true },
+                  }
+                : row,
+            )
+          : value,
+      );
+      socket.send(JSON.stringify(message));
+    });
+  });
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    const newChat = async () => {
+      await page.getByRole("button", { name: "New tab", exact: true }).click();
+      await chooseProvider(page);
+      return page.getByRole("textbox", { name: "Message Codex" }).filter({ visible: true });
+    };
+    // One chat waits for an answer, in a tab behind the new one.
+    await (await newChat()).fill("question");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    const waiting = page.locator("[data-window-band] [data-tab-id]").nth(1);
+    await expect(waiting.locator("[data-icon-badge] > .bg-attention-mark")).toBeVisible();
+    await newChat();
+    const picker = page
+      .getByRole("button", { name: "Agent and model", exact: true })
+      .filter({ visible: true });
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await expect(picker).toHaveAttribute("aria-description", "Codex 0.156.0 available");
+      await expect(picker.locator("[data-icon-badge] > .bg-primary")).toBeVisible();
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(400);
+      await takeArea(
+        page,
+        `53-provider-badge-${theme}`,
+        [await page.locator("form.agent-composer-form").filter({ visible: true }).boundingBox()],
+        24,
+      );
+      await takeArea(
+        page,
+        `53-provider-badge-tabs-${theme}`,
+        [await page.locator("[data-workspace-tab-row] .tab-strip").boundingBox()],
+        12,
+      );
     }
   } finally {
     await rm(root, { recursive: true, force: true });
