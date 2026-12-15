@@ -1,4 +1,4 @@
-import {resourceKey,useFleet} from "@/machines/fleet";
+import {resourceKey,useFleet,type Source} from "@/machines/fleet";
 import { Folder } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
@@ -134,7 +134,7 @@ function SearchContent({
   const entries = useMemo(() => fleet && fleet.sources.length>1 ?
     fleet.sources.flatMap(source=>workspaceEntries(source.connection.workspace?.projects??[],source.agents).map(entry=>({
       ...entry,source,id:resourceKey(source.host.machineId,entry.id),keywords:entry.keywords+" "+source.host.label,
-    }))) : workspaceEntries(props.projects, agents).map(entry=>({...entry,source:undefined})), [props.projects, agents,fleet]);
+    }))) : workspaceEntries(props.projects, agents).map(entry=>({...entry,source:undefined as Source | undefined})), [props.projects, agents,fleet]);
   const results = useMemo(
     () => searchEntries(entries, query, category, props.activeProjectId),
     [entries, query, category, props.activeProjectId],
