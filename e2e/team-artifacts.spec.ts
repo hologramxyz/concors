@@ -118,8 +118,8 @@ test("personal artifacts can be edited, copied to one team and deleted independe
   await action("Release plan", "Delete…");
   await button("Delete").click();
   await expect(page.getByText(/Nothing shared yet/)).toBeVisible();
-  await button("Artifacts: Studio").click();
-  await page.getByRole("menuitemradio", { name: /^Personal/ }).click();
+  await button("Workspace: Studio").click();
+  await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
   await expect(button("Actions for Release plan")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 700 });
   await action("Demo", "Edit…");
