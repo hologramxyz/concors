@@ -325,8 +325,8 @@ export const semantic = {
   "fill-hover": both(mix("text-ink", "6%")),
   "fill-active": both(mix("text-ink", "10%")),
   // Lines: none by default. Where a line stays it is 1px and faint: border-default (8% of the
-  // ink) for the kept lines (the split-pane seam, the files sidebar's edge, table cells, the
-  // composer's edge) and a field's edge at rest, border-subtle (4%) for quieter splits.
+  // ink) for the kept lines (the files sidebar's edge, menu dividers, table cells, the
+  // composer's edge) and a field's edge at rest, border-subtle (4%) for the line between split panes.
   divider: both("transparent"),
   "border-default": both(mix("text-ink", "8%")),
   "border-subtle": both(mix("text-ink", "4%")),

@@ -719,8 +719,8 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   outline: none;
 }
 /*
- * The divider between panes is a single pixel, so a press just beside it landed in a pane and
- * started selecting text. The grab area reaches 4px into each pane without moving the layout.
+ * The line between panes is a single pixel, so a press just beside it landed in a pane and started
+ * selecting text. The grab area is 10px, centred on the line, without moving the layout.
  */
 .pane-resize-handle[aria-disabled="false"]::before {
   content: "";
@@ -729,44 +729,45 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
 }
 .pane-resize-handle[aria-orientation="vertical"]::before {
   inset-block: 0;
-  inset-inline: -4px;
+  inset-inline: -4.5px;
 }
 .pane-resize-handle[aria-orientation="horizontal"]::before {
   inset-inline: 0;
-  inset-block: -4px;
+  inset-block: -4.5px;
 }
-/* Keep the full grab area while highlighting only a fine line at its center. */
+/*
+ * Under the pointer and while dragged, the line brightens one step with its ends faded: the same
+ * 4% again over the 4% line, the 8% of --ds-border-default.
+ */
 .pane-resize-handle::after {
   content: "";
   position: absolute;
-  border-radius: 999px;
-  background: var(--muted-foreground);
+  inset: 0;
+  background: var(--ds-border-subtle);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--ds-motion-duration-hover) ease;
 }
 .pane-resize-handle[aria-orientation="vertical"]::after {
-  inset-block: 0;
-  left: calc(50% - 0.5px);
-  width: 1px;
+  mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
 }
 .pane-resize-handle[aria-orientation="horizontal"]::after {
-  inset-inline: 0;
-  top: calc(50% - 0.5px);
-  height: 1px;
+  mask-image: linear-gradient(to right, transparent, black 20%, black 80%, transparent);
 }
 .pane-resize-handle:is(
     [aria-disabled="false"],
     :root[data-quick-save] [data-steady-while-saving]
-  ):hover::after {
-  opacity: 0.35;
+  ):is(:hover, [data-resizing="true"])::after {
+  opacity: 1;
 }
+/* Reached with the keyboard, for the arrow keys: the app's full-ink focus edge, end to end. */
 .pane-resize-handle:is(
     [aria-disabled="false"],
     :root[data-quick-save] [data-steady-while-saving]
-  ):is(:focus-visible, [data-resizing="true"])::after {
-  background: var(--primary);
-  opacity: 0.7;
+  ):focus-visible:not([data-pointer-focus])::after {
+  background: var(--ds-focus-ring);
+  mask-image: none;
+  opacity: 1;
 }
 .pane-resize-handle[aria-disabled="true"]:not(:root[data-quick-save] [data-steady-while-saving]) {
   cursor: default;
@@ -1563,12 +1564,12 @@ html[data-pane-resizing="row"] * {
 }
 
 /*
- * The four lines the design system keeps (the shared --border is clear): the split-pane seam and
- * the files sidebar's edge, where two scrolling areas meet, on --ds-border-default; table cells in
+ * The four lines the design system keeps (the shared --border is clear): the split-pane seam, the
+ * quietest (--ds-border-subtle); the files sidebar's edge on --ds-border-default; table cells in
  * chat (above, with .chat-markdown); and the composer's faint edge (below).
  */
 .pane-resize-handle {
-  background-color: var(--ds-border-default);
+  background-color: var(--ds-border-subtle);
 }
 .files-sidebar-content {
   border-color: var(--ds-border-default);
