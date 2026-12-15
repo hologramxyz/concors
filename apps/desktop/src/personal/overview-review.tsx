@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
+import { quickChoices } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -13,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
+import { quickCommand } from "./quick-responses";
 import { reviewTitle } from "./review-title";
 import type { PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
@@ -95,6 +97,17 @@ export function OverviewReview({
   const change = review?.kind === "write" || review?.kind === "edit";
   const detailsLabel = command ? "Show command" : change ? "Show changes" : "Show details";
   const hasDetails = !!(review || fallback || waiting || error);
+  // The popup has room to review a longer request than a card. Without a safe explanation,
+  // show the full request before offering its one-time choices.
+  const choices = approval && hasDetails ? quickChoices(approval) : null;
+  const needsDetails =
+    choices &&
+    (!explained ||
+      explanation.status !== "ready" ||
+      explanation.risk !== "safe" ||
+      grants.length > 0);
+  const inline = needsDetails && approval ? quickCommand(approval) : null;
+  const alwaysShow = needsDetails && !inline;
   const itemKey = step.key;
   const [shownFor, setShownFor] = useState<string | null>(null);
   const shown = shownFor === itemKey;
@@ -127,7 +140,7 @@ export function OverviewReview({
           <ChevronDown />
         </Button>
         {/* Only the raw request: the chat's name under the title already opens the chat. */}
-        {hasDetails && (
+        {hasDetails && !alwaysShow && (
           <DropdownMenu key={itemKey}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="More actions">
@@ -219,7 +232,12 @@ export function OverviewReview({
             </>
           )}
         </div>
-        {shown && hasDetails && (
+        {inline && !shown && (
+          <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
+            {inline}
+          </code>
+        )}
+        {(shown || alwaysShow) && hasDetails && (
           <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
             {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
             {(review || fallback || waiting) && (
@@ -253,10 +271,7 @@ export function OverviewReview({
             onOpen={onOpen}
             recommended={recommended}
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
-            showCommand={
-              !explained || explanation.status !== "ready" || explanation.risk !== "safe"
-            }
-            expanded={shown}
+            choices={choices}
           />
         ) : (
           <div

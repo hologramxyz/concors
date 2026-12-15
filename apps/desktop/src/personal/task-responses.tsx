@@ -1,15 +1,10 @@
 import { useContext, useRef, useState } from "react";
-import type { AgentPending, AgentInfo } from "@concors/protocol";
+import type { AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
 import { useConversation } from "@/agents/conversation";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import {
-  quickCommand,
-  quickResponses,
-  type QuickResponse,
-  type ResponseValue,
-} from "./quick-responses";
+import type { QuickResponse, ResponseValue } from "./quick-responses";
 
 interface RequestProps {
   sessionId: string;
@@ -76,25 +71,22 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
 }
 
 /** DK's answer controls use the same receipt and read-only checks as the card.
- * Complex approvals stay in the original chat with their full scope and diffs. */
+ * Plans and changes of permissions stay in the original chat. */
 export function ReviewRequest(
   props: RequestProps & {
     recommended: string | undefined;
     suggested: string | undefined;
     onOpen: () => void;
-    showCommand: boolean;
-    expanded: boolean;
+    choices: ReturnType<typeof quickChoices>;
   },
 ) {
-  const { pending, recommended, suggested, onOpen, showCommand, expanded } = props;
+  const { pending, recommended, suggested, onOpen, choices } = props;
   const { disabled, respond, error } = useResponse(props);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
-  const choices = pending.kind === "approval" ? quickResponses(pending) : [];
   const question =
     pending.kind === "questions" &&
     !pending.elicitation &&
     !pending.questions.some((q) => q.isSecret);
-  const command = choices.length && showCommand && !expanded ? quickCommand(pending) : null;
   return (
     <>
       {question && (
@@ -109,11 +101,6 @@ export function ReviewRequest(
           onRespond={respond}
         />
       )}
-      {command && (
-        <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
-          {command}
-        </code>
-      )}
       {error}
       <div
         data-overview-review-actions=""
@@ -121,14 +108,14 @@ export function ReviewRequest(
       >
         {question ? (
           <div ref={setActions} className="flex flex-wrap items-center gap-1.5" />
-        ) : choices.length ? (
-          choices.reverse().map(({ label, value }) => (
+        ) : choices ? (
+          [choices.decline, choices.allow].map(({ label, decision, actionId }) => (
             <Button
-              key={label}
+              key={decision}
               size="xs"
-              variant={value.decision === "accept" ? "default" : "outline"}
+              variant={decision === "accept" ? "default" : "outline"}
               disabled={disabled}
-              onClick={() => void respond(value)}
+              onClick={() => void respond({ decision, ...(actionId ? { actionId } : {}) })}
             >
               {label}
             </Button>
