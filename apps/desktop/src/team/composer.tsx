@@ -317,7 +317,12 @@ export function TeamComposer({
   );
   if (dictation.active)
     return (
-      <div className="rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg) px-ds-3 py-ds-2">
+      <div
+        className={cn(
+          "rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
+          mobile ? "px-ds-3 py-ds-2" : "p-[calc(var(--ds-composer-padding)-1px)]",
+        )}
+      >
         <DictationRecording
           state={dictation}
           onStop={dictation.stop}
@@ -347,14 +352,17 @@ export function TeamComposer({
       }}
       // The design system's composer shell: the raised surface, 24px corners and one faint edge,
       // with no shadow and no focus edge (the caret shows focus).
-      // 12px to its outer edge on every side, 8 between the text and the tools.
+      // Inside, 16 to what is seen on every side, 8 between the text and the tools' icons.
       className={cn(
         "relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
-        !mobile && "flex flex-col gap-ds-2 p-[calc(var(--ds-composer-padding)-1px)]",
+        !mobile && "flex flex-col ds-composer-pad",
       )}
     >
       {notice && (
-        <p role="alert" className={cn("text-xs text-fg-secondary", mobile && "px-ds-3 pt-ds-2")}>
+        <p
+          role="alert"
+          className={cn("text-xs text-fg-secondary", mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2")}
+        >
           {notice}
         </p>
       )}
@@ -398,7 +406,7 @@ export function TeamComposer({
           className={cn(
             "flex flex-wrap items-center gap-0.5",
             // The first icon lines up with the text under it.
-            mobile ? "px-ds-2 py-ds-1" : "-ml-ds-2",
+            mobile ? "px-ds-2 py-ds-1" : "mb-[2px] -ml-ds-2",
           )}
         >
           <button
@@ -561,7 +569,12 @@ export function TeamComposer({
       />
 
       {mode === "agent" ? (
-        <div className={cn("flex items-center gap-ds-1", mobile ? "px-ds-2 pb-ds-2" : "-ml-[9px]")}>
+        <div
+          className={cn(
+            "flex items-center gap-ds-1",
+            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools",
+          )}
+        >
           {model && onModel && (
             <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
@@ -578,7 +591,12 @@ export function TeamComposer({
           </Button>
         </div>
       ) : (
-        <div className={cn("flex items-center gap-0.5", mobile ? "px-ds-2 pb-ds-2" : "-ml-ds-2")}>
+        <div
+          className={cn(
+            "flex items-center gap-0.5",
+            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools -ml-[7px]!",
+          )}
+        >
           <button
             type="button"
             aria-label="Toggle formatting"
@@ -588,7 +606,12 @@ export function TeamComposer({
             className={cn(
               fmtBtn,
               "w-auto px-ds-2 text-xs font-medium",
-              showFormat && "bg-fill-active text-fg-primary hover:bg-fill-active",
+              // No fill of its own while on, so its letters keep the composer's even edge; the row
+              // it opens shows the state too.
+              showFormat &&
+                (mobile
+                  ? "bg-fill-active text-fg-primary hover:bg-fill-active"
+                  : "text-fg-primary"),
             )}
           >
             Aa

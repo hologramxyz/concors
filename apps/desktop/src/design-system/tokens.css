@@ -222,7 +222,7 @@
   --ds-composer-bg: var(--ds-surface-raised);
   --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
   --ds-composer-radius: var(--ds-radius-xl);
-  --ds-composer-padding: var(--ds-space-3);
+  --ds-composer-padding: var(--ds-space-4);
   --ds-button-radius: var(--ds-radius-pill);
   --ds-sidebar-row-height: var(--ds-size-row);
   --ds-sidebar-row-radius: var(--ds-radius-sm);
@@ -305,7 +305,7 @@
   --ds-composer-bg: var(--ds-surface-raised);
   --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
   --ds-composer-radius: var(--ds-radius-xl);
-  --ds-composer-padding: var(--ds-space-3);
+  --ds-composer-padding: var(--ds-space-4);
   --ds-button-radius: var(--ds-radius-pill);
   --ds-sidebar-row-height: var(--ds-size-row);
   --ds-sidebar-row-radius: var(--ds-radius-sm);

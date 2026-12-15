@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Paperclip } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 
 import { Button } from "./button";
+import { composerGaps } from "./composer-gaps";
 import { ComposerShell } from "./composer-shell";
 
 const meta: Meta<{ onSend: () => void }> = {
@@ -22,7 +23,7 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
         onSend={onSend}
         controls={
           <Button variant="ghost" size="icon" aria-label="Attach">
-            <Paperclip aria-hidden="true" />
+            <Plus aria-hidden="true" />
           </Button>
         }
       >
@@ -45,16 +46,30 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     const send = canvas.getByRole("button", { name: "Send message" });
     await expect(send).toBeDisabled();
-    // 12, one line (20), 8, the tools (28), 12; the text starts at the first tool's icon.
-    const form = send.closest("form") as HTMLElement;
-    await expect(form.getBoundingClientRect().height).toBe(80);
-    const text = canvas.getByRole("textbox", { name: "Message" }).getBoundingClientRect();
-    const icon = canvas.getByRole("button", { name: "Attach" }).querySelector("svg");
-    await expect([icon?.getBoundingClientRect().left, icon?.getBoundingClientRect().width]).toEqual(
-      [text.left, 16],
-    );
-    await expect(text.left).toBe(form.getBoundingClientRect().left + 12);
     await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(251, 255, 83)");
+  },
+};
+
+/**
+ * The four inner gaps, to what is seen: the capitals' top, the first letter and the first glyph, and
+ * the send button's circle. Each is 16, and none differs from another by more than 1.
+ */
+export const EvenGaps: Story = {
+  render: ({ onSend }) => (
+    <>
+      <Example onSend={onSend} />
+      <Example onSend={onSend} initial="Run the tests again" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    for (const form of canvasElement.querySelectorAll("form")) {
+      const { top, text, glyph, right, bottom, between, height } = composerGaps(form);
+      const gaps = [top, text, glyph, right, bottom];
+      for (const gap of gaps) await expect(Math.abs(gap - 16)).toBeLessThanOrEqual(1);
+      await expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+      await expect([between, height]).toEqual([8, 77]);
+    }
   },
 };
 

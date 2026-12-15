@@ -372,7 +372,9 @@ export const component = {
   "composer-bg": both("var(--ds-surface-raised)"),
   "composer-edge": both("0 0 0 1px var(--ds-border-default)"),
   "composer-radius": both("{radius.xl}"),
-  "composer-padding": both("{space.3}"),
+  // Measured to what is seen: the text's capitals and first letter, the first tool's glyph and the
+  // send button's circle (styles.css: ds-composer-pad takes off what is around them).
+  "composer-padding": both("{space.4}"),
   // Every button is a pill. The square corner preference still squares them (styles.css).
   "button-radius": both("{radius.pill}"),
   "sidebar-row-height": both("{size.row}"),

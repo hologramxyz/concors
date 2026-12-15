@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { fieldEdge } from "@/components/ui/field";
-import { PaneVisibilityContext } from "@/components/compact-layout";
+import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { copyText } from "@/lib/clipboard";
 import { useTabVisible } from "@/workspace/tab-visibility";
 import type { DaemonConnection } from "@concors/daemon-client";
@@ -72,6 +72,7 @@ function AccountPrompt({
   connection: DaemonConnection;
   onInstallPrompt?: ((shown: boolean) => void) | undefined;
 }) {
+  const compact = useContext(CompactLayoutContext);
   const dismissalKey = accountPromptKey(
     connection.workspace?.machineId ?? connection.endpoint.url,
     agent.provider,
@@ -394,7 +395,7 @@ function AccountPrompt({
   return (
     <section
       aria-label={`${label} account connection`}
-      className="account-prompt rounded-xl border bg-muted/50 p-[calc(var(--ds-composer-padding)-1px)] text-sm"
+      className={`account-prompt rounded-xl border bg-muted/50 text-sm ${compact ? "p-[11px]" : "ds-composer-pad"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>

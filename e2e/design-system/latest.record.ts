@@ -9,6 +9,7 @@ import { chooseProvider, openStepRuns } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
 import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
+import { composerGaps } from "../../apps/desktop/src/components/ui/composer-gaps.ts";
 
 /**
  * The design system on main's team screens: the signed-in sidebar, Tasks (the board, the list and
@@ -1071,41 +1072,60 @@ test("design system latest capture: tabs in the window band", async ({ page }) =
   }
 });
 
-/** A composer's own measure, to its outer edge: 12, the text (20 empty), 8, the 28px tools, 12. */
-async function composerBox(form: Locator) {
-  return form.evaluate((element) => {
+/** A composer's inner gaps are even: 16 to what is seen on every side, 8 above the tools' icons. */
+async function expectEvenGaps(form: Locator, height: number) {
+  await expect
+    .poll(async () => {
+      const gaps = await form.evaluate(composerGaps);
+      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.right, gaps.bottom];
+      const even =
+        Math.max(...sides) - Math.min(...sides) <= 1 &&
+        sides.every((side) => Math.abs(side - 16) <= 1);
+      return even && gaps.between === 8 && gaps.height === height ? "even" : gaps;
+    })
+    .toBe("even");
+  return form.evaluate(composerGaps);
+}
+
+/** Draws a composer's measured gaps over it, each with its size, for the evidence only. */
+async function drawGaps(form: Locator) {
+  const gaps = await form.evaluate(composerGaps);
+  await form.evaluate((element, gaps) => {
     const box = element.getBoundingClientRect();
-    const text = element.querySelector("textarea[data-agent-composer]")?.getBoundingClientRect();
-    const buttons = [...element.querySelectorAll("button")].filter(
-      (button) => text && button.getBoundingClientRect().top >= text.bottom,
-    );
-    const first = buttons[0];
-    const glyph = first?.querySelector("svg, img") ?? null;
-    let left = glyph?.getBoundingClientRect().left;
-    if (first && left === undefined) {
-      const range = document.createRange();
-      range.selectNodeContents(first);
-      left = range.getBoundingClientRect().left;
-    }
-    const send = buttons.at(-1)?.getBoundingClientRect();
-    const round = (value: number | undefined) => Math.round(value ?? Number.NaN);
-    return {
-      height: round(box.height),
-      text: round(text && text.left - box.left),
-      icon: round(left !== undefined ? left - box.left : undefined),
-      gap: round(text && send && send.top - text.bottom),
-      tool: round(send?.height),
-      right: round(send && box.right - send.right),
-      bottom: round(send && box.bottom - send.bottom),
+    const drawing = document.createElement("div");
+    drawing.dataset["drawnGaps"] = "";
+    drawing.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9999";
+    const ink = "#f0357b";
+    const bar = (left: number, top: number, width: number, height: number) => {
+      const el = document.createElement("i");
+      el.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;background:${ink};opacity:.45`;
+      drawing.append(el);
     };
-  });
+    const label = (text: string, left: number, top: number) => {
+      const el = document.createElement("b");
+      el.textContent = text;
+      el.style.cssText = `position:absolute;left:${left}px;top:${top}px;font:600 10px/12px ui-monospace,monospace;color:${ink};white-space:nowrap`;
+      drawing.append(el);
+    };
+    const middle = box.left + box.width / 2;
+    bar(middle - 60, box.top, 120, gaps.top);
+    label(`top ${gaps.top}`, middle - 22, box.top + gaps.top + 2);
+    bar(box.left, box.top + gaps.top, gaps.text, 10);
+    label(`text ${gaps.text}`, box.left - 4, box.top - 14);
+    bar(box.left, box.bottom - 38, gaps.glyph, 16);
+    label(`glyph ${gaps.glyph}`, box.left - 4, box.bottom + 2);
+    bar(box.right - gaps.right, box.bottom - 44, gaps.right, 28);
+    label(`right ${gaps.right}`, box.right - 46, box.top - 14);
+    bar(box.right - gaps.right - 28, box.bottom - gaps.bottom, 28, gaps.bottom);
+    label(`bottom ${gaps.bottom}`, box.right - 60, box.bottom + 2);
+    document.body.append(drawing);
+  }, gaps);
 }
 
 test("design system latest capture: composers", async ({ page }) => {
   test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "composer");
   test.setTimeout(4 * 60_000);
   mkdirSync(shots, { recursive: true });
-  const measure = { height: 80, text: 12, icon: 12, gap: 8, tool: 28, right: 12, bottom: 12 };
   const root = await mkdtemp(join(tmpdir(), "concors-design-system-composer-"));
   const shot = async (name: string, boxes: Locator[]) => {
     await page.mouse.move(1430, 890);
@@ -1132,7 +1152,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(input).toBeEnabled();
       // The start screen, under the ChatGPT notice: one width, one inner padding.
       await expect(notice).toBeVisible();
-      await expect.poll(() => composerBox(agent)).toEqual(measure);
+      console.log(`agent ${theme}`, await expectEvenGaps(agent, 77));
       const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
       expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
       expect(
@@ -1140,11 +1160,14 @@ test("design system latest capture: composers", async ({ page }) => {
           const style = getComputedStyle(element);
           return parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
         }),
-      ).toBe(12);
+      ).toBe(15);
       await shot(`47-composer-chatgpt-notice-${theme}`, [notice, agent]);
       await notice.getByRole("button", { name: "Dismiss account connection" }).click();
       await expect(notice).toHaveCount(0);
       await shot(`47-composer-empty-${theme}`, [agent]);
+      await drawGaps(agent);
+      await shot(`54-composer-gaps-${theme}`, [agent]);
+      await page.locator("[data-drawn-gaps]").evaluate((drawing) => drawing.remove());
       await input.fill("Tidy the release notes, then draft the changelog from the merged work.");
       await shot(`47-composer-with-text-${theme}`, [agent]);
       await input.fill("");
@@ -1154,7 +1177,7 @@ test("design system latest capture: composers", async ({ page }) => {
       const team = page.locator("[data-team-composer]");
       const usage = team.getByRole("button", { name: "View bot usage" });
       await expect(usage).toContainText("$18.40 available $0.25 hold");
-      await expect.poll(() => composerBox(team)).toEqual(measure);
+      console.log(`bot ${theme}`, await expectEvenGaps(team, 77));
       const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
       const group = await usage.boundingBox();
       expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
@@ -1164,7 +1187,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(team.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
       await shot(`47-composer-channel-formatting-${theme}`, [team]);
       await team.getByRole("button", { name: "Toggle formatting" }).click();
-      await expect.poll(() => composerBox(team)).toEqual(measure);
+      console.log(`channel ${theme}`, await expectEvenGaps(team, 77));
       await shot(`47-composer-channel-${theme}`, [team]);
       await team.getByRole("button", { name: "Toggle formatting" }).click();
     }

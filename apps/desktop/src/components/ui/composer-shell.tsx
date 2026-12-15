@@ -4,10 +4,10 @@ import { cn } from "cn";
 import { Button } from "./button";
 
 /**
- * The box people type into, a soft hero: the raised surface, 24px corners, 12px padding and one
- * faint 1px edge, with no shadow. It shows no focus treatment at all, on a click or from the
- * keyboard: the caret shows focus. Empty it is 80 tall: 12, one 20px line, 8, the 28px tools, 12; the
- * text starts where the first tool's icon does. Tool buttons are 28px, round and unfilled in the secondary text
+ * The box people type into, a soft hero: the raised surface, 24px corners and one faint 1px edge,
+ * with no shadow. It shows no focus treatment at all, on a click or from the keyboard: the caret
+ * shows focus. Its inner gaps are 16 to what is seen (composer-gaps.ts): the capitals' top, the
+ * first letter and the first tool's glyph, and the send button's circle. Empty it is 77 tall. Tool buttons are 28px, round and unfilled in the secondary text
  * colour; the send button is 28px, round and filled in ink (white in dark), neutral grey and
  * disabled until `canSend`.
  */
@@ -33,7 +33,7 @@ function ComposerShell({
         if (canSend) onSend?.();
       }}
       className={cn(
-        "flex flex-col gap-ds-2 rounded-(--ds-composer-radius) bg-(--ds-composer-bg) p-(--ds-composer-padding) text-fg-primary [box-shadow:var(--ds-composer-edge)]",
+        "flex flex-col rounded-(--ds-composer-radius) bg-(--ds-composer-bg) ds-composer-pad text-fg-primary [box-shadow:var(--ds-composer-edge)] [--composer-edge:0px]",
         // Tool buttons: 28px, round, no fill at rest, secondary text.
         "[&_[data-slot=button][data-variant=ghost]]:rounded-ds-pill [&_[data-slot=button][data-variant=ghost]]:text-fg-secondary",
         className,
@@ -41,8 +41,7 @@ function ComposerShell({
       {...props}
     >
       {children}
-      {/* The first tool's 16px icon, not its 28px button, lines up with the text above it. */}
-      <div className="-ml-[6px] flex items-center gap-ds-1">
+      <div className="ds-composer-tools flex items-center gap-ds-1">
         <div className="flex min-w-0 flex-1 items-center gap-ds-1">{controls}</div>
         <Button
           type="submit"
