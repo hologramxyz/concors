@@ -31,6 +31,25 @@ function findMessage(viewport: HTMLElement, id: string) {
   return viewport.querySelector<HTMLElement>(`${ROW}[data-message-id="${CSS.escape(id)}"]`);
 }
 
+// A screen of text can be followed or preceded by hundreds of folded calls.
+// Near one end of the scroll range the other page may still be on screen.
+function wouldDisplace(
+  viewport: HTMLElement,
+  history: ConversationHistory,
+  direction: "earlier" | "newer",
+) {
+  const boundary = history.evictionBoundary(direction);
+  if (boundary === undefined) return false;
+  const rows = viewport.querySelectorAll<HTMLElement>(ROW);
+  const rect = viewport.getBoundingClientRect();
+  if (direction === "earlier") {
+    const last = rows[firstBelow(rows, rect.bottom, "top") - 1];
+    return Number(last?.dataset.messagePosition) >= boundary;
+  }
+  const first = rows[firstBelow(rows, rect.top, "bottom")];
+  return Number(first?.dataset.messagePosition) <= boundary;
+}
+
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
 export function useConversationScroll(
   conversation: ReturnType<typeof useConversation>,
@@ -125,14 +144,16 @@ export function useConversationScroll(
         !following.current &&
         travel.current?.direction === "earlier" &&
         travel.current.boundary === first &&
-        viewport.scrollTop < buffer
+        viewport.scrollTop < buffer &&
+        !wouldDisplace(viewport, history, "earlier")
       )
         return "earlier";
       if (
         hasNewer &&
         travel.current?.direction === "newer" &&
         travel.current.boundary === last &&
-        range - viewport.scrollTop < buffer
+        range - viewport.scrollTop < buffer &&
+        !wouldDisplace(viewport, history, "newer")
       )
         return "newer";
       return null;
@@ -150,7 +171,19 @@ export function useConversationScroll(
         direction,
         () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
       );
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, roomForPage, first, last, load]);
+  }, [
+    visible,
+    ready,
+    loading,
+    error,
+    hasEarlier,
+    hasNewer,
+    roomForPage,
+    first,
+    last,
+    history,
+    load,
+  ]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;

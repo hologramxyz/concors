@@ -258,6 +258,18 @@ for (const singleRun of [false, true]) {
       }
       await expect(timeline.locator('[data-message-position="400"]')).toBeAttached();
       expect(history.requests).toHaveLength(3);
+      if (singleRun) {
+        // Even with some scroll range, the full window's only messages are in
+        // the page a third prepend would evict. A small reversal must keep them.
+        await timeline.hover();
+        await page.mouse.wheel(0, 80);
+        await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        await page.mouse.wheel(0, -160);
+        await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBe(0);
+        await expect(timeline.getByRole("button", { name: "Load earlier messages" })).toBeVisible();
+        expect(history.requests).toHaveLength(3);
+        await expect(message).toBeInViewport();
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
