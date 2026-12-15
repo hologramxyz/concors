@@ -12,8 +12,14 @@ import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
+import {
+  manualBoardsEnabled,
+  TeamBindingContext,
+  TeamHeaderLeadingContext,
+  useTeam,
+} from "./state";
 
+import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
@@ -39,6 +45,15 @@ export function TeamPage({
         <div data-team-page className="h-full">
           {place.section === "personal" ? (
             <PersonalTasks key={props.machine} {...props} />
+          ) : place.section === "bot" && place.solo ? (
+            <>
+              <PersonalTasks key={props.machine} {...props} />
+              <PersonalSpace>
+                <PersonalCreation key={props.machine} {...props} />
+              </PersonalSpace>
+            </>
+          ) : place.section === "agent-bot" ? (
+            <AgentBotPage key={place.room} {...props} />
           ) : place.section === "personal-channel" ? (
             <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "artifacts" ? (
@@ -56,12 +71,17 @@ export function TeamPage({
   );
 }
 
+function PersonalCreation(props: PersonalWorkspace) {
+  const { go } = useTeam();
+  return <ConversationDialog mode="bot" personalBot={props} onClose={() => go("personal")} />;
+}
+
 function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   const { machine, workspace } = props;
   const { user, home, team, data, place, go, openSettings } = useTeam();
   if (!user) return null;
   const header =
-    place.section === "tasks" ? (
+    manualBoardsEnabled && place.section === "tasks" ? (
       <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
     ) : (
       <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
@@ -98,8 +118,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
             {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           </h2>
           <p className="text-ui text-fg-secondary">
-            A team shares a task board, artifacts, channels and bots. Everyone keeps their own
-            machines and chats.
+            A team shares artifacts, channels and bots. Everyone keeps their own machines and chats.
           </p>
           <Button onClick={openSettings}>
             {home.data.invitations.length ? "See invitation" : "Create a team"}
@@ -135,7 +154,9 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
       </>
     );
   }
-  return <TasksPage key={team.id} view={view} teamId={team.id} />;
+  if (manualBoardsEnabled && section === "tasks")
+    return <TasksPage key={team.id} view={view} teamId={team.id} />;
+  return <PersonalTasks key={machine} {...props} />;
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {

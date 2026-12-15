@@ -55,6 +55,8 @@ export const SupervisorBriefSchema = z.object({
   turnId: z.string().nullable(),
   prompt: z.string().max(600).default(""),
   reply: z.string().max(1200),
+  /** Distinct files changed by completed tools this turn. Older daemons omit it. */
+  files: z.number().int().min(0).optional(),
 });
 export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
 /**

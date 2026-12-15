@@ -115,7 +115,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Bell",
@@ -272,7 +272,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 47
+    "uses": 48
   },
   {
     "name": "CheckCircle2",
@@ -295,7 +295,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 23
+    "uses": 27
   },
   {
     "name": "ChevronRight",
@@ -330,7 +330,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Circle",
@@ -471,13 +471,14 @@
   {
     "name": "Clock3",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Cloud",
@@ -490,7 +491,7 @@
       "inherits",
       "text-fg-tertiary"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Code",
@@ -629,9 +630,10 @@
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-status-info-mark"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "EyeOff",
@@ -699,7 +701,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "FolderInput",
@@ -942,12 +944,13 @@
   {
     "name": "Laptop",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "LayoutGrid",
@@ -985,6 +988,7 @@
     "name": "List",
     "sizes": [
       "12",
+      "14",
       "inherits"
     ],
     "colors": [
@@ -1180,12 +1184,13 @@
   {
     "name": "Monitor",
     "sizes": [
+      "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Moon",
@@ -1478,7 +1483,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "Settings2",
@@ -1791,7 +1796,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "UsersRound",

@@ -144,7 +144,7 @@ function AutomationForm({
           maxLength={3500}
           rows={4}
           defaultValue={initial?.prompt}
-          placeholder="Summarize open tasks and flag anything blocked since yesterday."
+          placeholder="Summarize the latest notes and flag anything blocked since yesterday."
         />
       </label>
       <fieldset className="grid gap-2">

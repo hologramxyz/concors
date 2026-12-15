@@ -25,7 +25,7 @@ import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { operationParts } from "./machine";
 import { WorkLine, WorkLines } from "@/components/ui/work-line";
-import { STAGES, useTeam } from "./state";
+import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
@@ -55,6 +55,7 @@ export function MessageCards({
   const { go } = useTeam();
   const links = cards.flatMap((c) => {
     if (c.kind === "task") {
+      if (!manualBoardsEnabled) return [];
       const task = view.tasks.find((t) => t.id === c.id);
       if (!task) return [];
       return (

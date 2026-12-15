@@ -245,7 +245,22 @@ const AgentPresentationSchema = z.object({
   background: z.boolean().optional(),
 });
 export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
+/** A personal bot lives on the machine and follows its active provider conversation. */
+export const PERSONAL_BOTS_CAPABILITY = "personal-agent-bots-v2";
+export const PersonalBotProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z][a-z0-9_-]{0,30}$/),
+  role: z.string().trim().max(80),
+  instructions: z.string().trim().min(1).max(1800),
+});
+export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
 export const AgentInfoSchema = z.object({
+  personalBot: PersonalBotProfileSchema.extend({ id: Id }).optional(),
+  // Removing a profile must not make a private transcript available to managed tools.
+  privateBotHistory: z.literal(true).optional(),
   supervisor: z.literal(true).optional(),
   supervisorSharing: SupervisorSharingSchema.nullable().optional(),
   id: Id,
@@ -326,6 +341,9 @@ export const AgentInfoSchema = z.object({
     .default(null),
 });
 export type AgentInfo = z.infer<typeof AgentInfoSchema>;
+export function isPersonalBotChat(agent: AgentInfo) {
+  return !!agent.personalBot || !!agent.privateBotHistory;
+}
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
 export const AgentItemSchema = z.object({
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),
@@ -501,6 +519,19 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     provider: AgentProviderIdSchema,
     model: AgentModelIdSchema.nullable(),
     expectedRevision: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal("create-personal-bot"),
+    epoch: Id,
+    provider: AgentProviderIdSchema,
+    model: AgentModelIdSchema.optional(),
+    profile: PersonalBotProfileSchema,
+  }),
+  z.object({
+    kind: z.literal("edit-personal-bot"),
+    sessionId: Id,
+    expectedRevision: z.number().int().nonnegative(),
+    profile: PersonalBotProfileSchema.nullable(),
   }),
   z.object({
     kind: z.literal("start"),

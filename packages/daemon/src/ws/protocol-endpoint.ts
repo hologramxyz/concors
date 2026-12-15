@@ -266,7 +266,10 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) => (info.supervisor ? supervisorTools.context(info) : scheduleTools.context(info)),
+    (info) =>
+      info.supervisor || info.personalBot
+        ? supervisorTools.context(info)
+        : scheduleTools.context(info),
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(

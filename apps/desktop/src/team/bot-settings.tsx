@@ -127,6 +127,9 @@ export function BotSettings({
               </div>
               <section className="space-y-2">
                 <h3 className="font-medium">Model</h3>
+                <p className="text-xs text-muted-foreground">
+                  Concors Managed uses the sender’s bot credits.
+                </p>
                 {owner && home.data?.models.length ? (
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (
@@ -153,9 +156,7 @@ export function BotSettings({
               <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits. The bot can work across workspaces on your connected
                 machine using your accounts.{" "}
-                {place.solo
-                  ? "Your bot’s tasks and notes are private."
-                  : "Tasks and notes are shared with the team."}
+                {place.solo ? "Your bot’s notes are private." : "Notes are shared with the team."}
               </p>
             </div>
           </Tabs.Content>

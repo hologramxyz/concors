@@ -479,10 +479,12 @@ export function Chat({
   sessionId,
   canEdit,
   start,
+  welcome,
 }: {
   sessionId: string;
   canEdit: boolean;
   start?: ReactNode;
+  welcome?: ReactNode;
 }) {
   const compact = useContext(CompactLayoutContext);
   const paneVisible = useContext(PaneVisibilityContext);
@@ -713,7 +715,13 @@ export function Chat({
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
-      placeholder={(start || compact) && fresh ? START_PLACEHOLDER : undefined}
+      placeholder={
+        agent.personalBot
+          ? "Message @" + agent.personalBot.name
+          : (start || compact) && fresh
+            ? START_PLACEHOLDER
+            : undefined
+      }
       history={sent}
     />
   );
@@ -929,6 +937,7 @@ export function Chat({
             )}
           </div>
           {start && fresh && <StartHeading provider={agent.provider} />}
+          {fresh && welcome}
           {compact ? (
             <div data-chat-footer className="shrink-0 px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">

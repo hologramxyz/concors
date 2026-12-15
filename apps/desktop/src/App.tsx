@@ -956,6 +956,7 @@ function AppContent() {
                                   auth.state.status === "signed-in" ? auth.state.user.id : "guest"
                                 }
                                 machine={selectedMachineId}
+                                machineName={selectedHost.label}
                                 workspace={workspace}
                                 canEdit={canEdit && !newWorkspace.busy}
                                 onStartChat={() => {

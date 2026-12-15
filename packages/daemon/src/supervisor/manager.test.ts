@@ -597,7 +597,7 @@ it("runs again a send that stopped before anything left the daemon", async () =>
 it("briefs each session's latest reply for Overview without reaching a model", async () => {
   const f = await setup(),
     target = await f.target();
-  await f.request({ kind: "send", sessionId: target.id, text: "Summarize the release" });
+  await f.request({ kind: "send", sessionId: target.id, text: "Show rich output" });
   await expect.poll(() => f.store.agent(target.id).status).toBe("done");
   const calls = f.providers.flatMap((p) => p.requests).length;
   const result = f.manager.request({
@@ -611,7 +611,8 @@ it("briefs each session's latest reply for Overview without reaching a model", a
     {
       sessionId: target.id,
       turnId: f.store.agent(target.id).turnId,
-      prompt: "Summarize the release",
+      prompt: "Show rich output",
+      files: 1,
       reply: expect.stringMatching(/\S/),
     },
   ]);
@@ -1271,10 +1272,21 @@ it("clears the approval notice when the user answers and the worker resumes", as
 });
 
 it("uses Supervisor discovery for team bots without disclosing directories or the Supervisor chat", async () => {
-  const { manager, target, directory, projectId } = await setup();
+  const { manager, target, directory, projectId, request, store } = await setup();
   const session = await target();
+  const bot = await request({
+    kind: "create-personal-bot",
+    epoch: store.snapshot().epoch,
+    provider: "codex",
+    profile: { name: "scribe", role: "", instructions: "Edit my notes" },
+  });
+  if (bot.outcome.status !== "ok") throw new Error(bot.outcome.message);
+  const botId = bot.outcome.conversation.agent.id;
   const discover = async (
-    operation: { kind: "sessions"; offset: number } | { kind: "workspaces" },
+    operation:
+      | { kind: "sessions"; offset: number }
+      | { kind: "workspaces" }
+      | { kind: "layout"; projectId: string },
   ) => {
     const { outcome } = await manager.teamDiscovery({
       type: "supervisor.request",
@@ -1283,12 +1295,85 @@ it("uses Supervisor discovery for team bots without disclosing directories or th
     });
     if (outcome.status !== "ok" || !outcome.discovery) throw new Error("Missing directory");
     expect(outcome.discovery).not.toContain(directory);
+    expect(outcome.discovery).not.toContain("scribe");
+    expect(outcome.discovery).not.toContain(botId);
     return JSON.parse(outcome.discovery);
   };
+  await discover({ kind: "layout", projectId });
   expect(await discover({ kind: "workspaces" })).toEqual({
     workspaces: [{ id: projectId, name: "App" }],
   });
   expect(await discover({ kind: "sessions", offset: 0 })).toMatchObject({
     sessions: [{ id: session.id, projectId }],
   });
+});
+
+it("lets a personal bot coordinate coding chats without acquiring access to other bots or user settings", async () => {
+  const f = await setup();
+  const create = async (name: string) => {
+    const result = await f.request({
+      kind: "create-personal-bot",
+      epoch: f.store.snapshot().epoch,
+      provider: "codex",
+      profile: { name, role: "", instructions: "Track coding tasks." },
+    });
+    if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+    const agent = result.outcome.conversation.agent;
+    await expect.poll(() => f.store.agent(agent.id).status).toBe("idle");
+    return agent;
+  };
+  const lead = await create("lead"),
+    peer = await create("editor");
+  const target = await f.target();
+  const control = (operation: unknown) => f.manager.control(lead.id, { operation });
+  expect(lead.directory).not.toEqual(peer.directory);
+  expect(lead.directory).not.toEqual(f.directory);
+  expect(await control({ kind: "workspaces" })).toMatchObject({
+    workspaces: [{ id: f.projectId }],
+  });
+  expect(await control({ kind: "sessions", offset: 0 })).toMatchObject({
+    sessions: [{ id: target.id }],
+  });
+  await expect(control({ kind: "read", sessionId: peer.id })).rejects.toThrow("coding chat");
+  await expect(control({ kind: "send", sessionId: lead.id, text: "loop" })).rejects.toThrow(
+    "coding chat",
+  );
+  await expect(
+    control({ kind: "configure", sessionId: target.id, mode: "default" }),
+  ).rejects.toThrow("Change settings");
+  await expect(
+    control({ kind: "start", projectId: f.projectId, provider: "codex", mode: "default" }),
+  ).rejects.toThrow("Change settings");
+  await control({ kind: "send", sessionId: target.id, text: "Check the release notes." });
+  await expect.poll(() => f.store.agent(target.id).status).toBe("done");
+  const bridge = new SupervisorTools();
+  await bridge.start(f.manager);
+  cleanups.push(() => bridge.close());
+  const context = bridge.context(lead);
+  expect(context.preapproved).toBeFalsy();
+  expect(context.mcp?.name).toBe("concors-bot");
+  const post = (url: string, payload: unknown) =>
+    fetch(context.env![url]!, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + context.env!["CONCORS_CONTROL_TOKEN"] },
+      body: JSON.stringify(payload),
+    });
+  expect((await post("CONCORS_CONTROL_URL", { operation: { kind: "workspaces" } })).status).toBe(
+    200,
+  );
+  expect(context.env).not.toHaveProperty("CONCORS_KANBAN_URL");
+  f.manager.request({
+    type: "supervisor.request",
+    requestId: randomUUID(),
+    operation: { kind: "revoke-sharing" },
+  });
+  await expect(control({ kind: "sessions", offset: 0 })).rejects.toThrow("withdrawn");
+  const removed = await f.request({
+    kind: "edit-personal-bot",
+    sessionId: lead.id,
+    expectedRevision: f.store.agent(lead.id).revision,
+    profile: null,
+  });
+  expect(removed.outcome.status).toBe("ok");
+  expect((await post("CONCORS_CONTROL_URL", { operation: { kind: "workspaces" } })).ok).toBe(false);
 });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
-import { personalTasks, stageFor, taskSummary } from "./work";
+import { earlierCount, personalTasks, stageFor, taskProgress, taskSummary } from "./work";
 
 const session: AgentInfo = {
   id: "chat",
@@ -88,4 +88,84 @@ it("shows only the matching turn's summary and prioritizes the live question", (
   ];
   expect(stageFor({ ...session, status: "working", pending })).toBe("Needs you");
   expect(taskSummary({ ...session, pending }, brief)).toBe("Which branch?");
+});
+
+it("keeps background work and queued messages on one session card", () => {
+  const queue = [{ id: "q", text: "Review", queuedAt: session.startedAt, attachments: [] }];
+  const agent = { ...session, status: "done" as const, backgroundAgents: 2, queue };
+  const cards = personalTasks([agent], workspace);
+  expect(cards.map(taskProgress)).toEqual(["2 background agents · 1 queued"]);
+  expect(personalTasks([{ ...agent, queuePaused: true }], workspace).map(taskProgress)).toEqual([
+    "",
+  ]);
+  expect(
+    personalTasks([{ ...agent, backgroundAgents: 1, queue: [] }], workspace).map(taskProgress),
+  ).toEqual(["1 background agent"]);
+  expect(
+    personalTasks([{ ...agent, backgroundAgents: 0, queue: [] }], workspace).map(taskProgress),
+  ).toEqual([""]);
+});
+
+it("separates unread results from history until their own chat is seen", () => {
+  const finished = { ...session, status: "done" as const };
+  const attention = {
+    kind: "done" as const,
+    id: "turn-done",
+    createdAt: session.updatedAt,
+    seen: false,
+  };
+  expect(stageFor({ ...finished, attention })).toBe("Ready for review");
+  expect(stageFor({ ...finished, attention: { ...attention, seen: true } })).toBe("Done");
+  expect(stageFor({ ...finished, attention, backgroundAgents: 1 })).toBe("Working");
+  expect(stageFor({ ...finished, attention, status: "needs_input" })).toBe("Needs you");
+  expect(stageFor(finished)).toBe("Done");
+});
+
+it("keeps a brief to a short update and omits stale or private text", () => {
+  const brief = {
+    sessionId: session.id,
+    turnId: session.turnId,
+    prompt: "Build it",
+    reply: "Search now uses a single index. I’m testing this with a much larger workspace.",
+  };
+  expect(taskSummary(session, brief)).toBe("Search now uses a single index.");
+  expect(taskSummary(session, { ...brief, reply: "a".repeat(250) })).toHaveLength(112);
+  expect(
+    taskSummary(
+      {
+        ...session,
+        pending: [
+          {
+            id: "id",
+            turnId: "turn",
+            title: "Enter a value",
+            kind: "questions",
+            questions: [
+              {
+                id: "secret",
+                question: "Private question",
+                isSecret: true,
+                header: "Private",
+                options: null,
+              },
+            ],
+            decisions: [],
+            summary: "Sensitive",
+            detail: "",
+          },
+        ],
+      },
+      brief,
+    ),
+  ).toBe("Enter a value");
+});
+
+it("folds older history while keeping unread results and the latest finishes visible", () => {
+  const now = Date.parse("2026-12-15T10:00:00Z");
+  const done = personalTasks([{ ...session, status: "done" }], workspace)[0]!;
+  const recent = { ...done, agent: { ...done.agent, updatedAt: new Date(now).toISOString() } };
+  expect(earlierCount([recent, done], now)).toBe(1);
+  expect(earlierCount([done], now)).toBe(0);
+  expect(earlierCount(Array(8).fill(recent), now)).toBe(3);
+  expect(earlierCount(Array(8).fill({ ...done, stage: "Ready for review" }), now)).toBe(0);
 });

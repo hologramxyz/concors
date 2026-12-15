@@ -877,6 +877,7 @@ export function TeamConversation({
       title={name}
       // A bot's conversation names it under its avatar (the Agent header), not in this row.
       titleHidden={!!bot}
+      detail={bot ? "Concors Managed" : undefined}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff

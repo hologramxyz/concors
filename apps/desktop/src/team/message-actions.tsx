@@ -41,7 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
 import { TaskEditor } from "./task-editor";
 import { QUICK_EMOJIS } from "./emojis";
-import { shortTime } from "./state";
+import { manualBoardsEnabled, shortTime } from "./state";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -274,10 +274,12 @@ export function MessageActions({
               </>
             )}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDialog("task")}>
-            <ListPlus />
-            Create task
-          </DropdownMenuItem>
+          {manualBoardsEnabled && (
+            <DropdownMenuItem onSelect={() => setDialog("task")}>
+              <ListPlus />
+              Create task
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={async () => {
               try {
@@ -339,7 +341,7 @@ export function MessageActions({
         row
       )}
       {dialog === "emoji" && <EmojiPicker select={react} close={close} />}
-      {dialog === "task" && (
+      {manualBoardsEnabled && dialog === "task" && (
         <TaskEditor
           initial={{
             title: m.text.split("\n")[0]?.slice(0, 120) ?? "",

@@ -2493,3 +2493,157 @@ it("offers neither the home folder nor temporary ones as projects", () => {
   expect(isProjectFolder("/tmpfiles/app", "/Users/me", temporary)).toBe(true);
   expect(isProjectFolder("C:\\Temp\\scratch", "C:\\Users\\me", ["C:\\Temp"])).toBe(false);
 });
+
+it("creates one private bot on the chosen harness and keeps its profile across turns and harness changes", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a, b, id } = await setup();
+  const before = a.workspace!;
+  const profile = { name: "editor", role: "Copy editor", instructions: "Check every draft." };
+  const request: AgentOperation = {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    profile,
+    provider: "claude",
+  };
+  const botId = randomUUID();
+  const first = await action(a, request, botId);
+  if (first.outcome.status !== "ok") throw new Error(first.outcome.message);
+  const sessionId = first.outcome.conversation.agent.id;
+  const agent = () => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => agent()?.status).toBe("idle");
+  expect(agent()).toMatchObject({ personalBot: { ...profile, id: botId }, provider: "claude" });
+  expect(a.agents.find((item) => item.id === id)?.personalBot).toBeUndefined();
+  expect((await action(b, request, botId)).outcome).toMatchObject({
+    status: "ok",
+    conversation: { agent: { id: sessionId } },
+  });
+  expect((await action(a, request)).outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("name"),
+  });
+  expect(a.workspace).toEqual(before);
+  expect(agent().directory).not.toBe(before.projects[0]!.directory);
+  expect(agent().projectId).not.toBe(before.projects[0]!.id);
+  for (const text of ["First draft", "Second draft"]) {
+    expect((await action(a, { kind: "send", sessionId, text })).outcome.status).toBe("ok");
+    await expect.poll(() => agent().status).toBe("done");
+    const turn = providers[1]!.requests.findLast((item) => item.method === "turn/start");
+    expect(turn?.params).toMatchObject({
+      input: [{ text: expect.stringContaining("Check every draft.") }],
+    });
+    expect(turn?.params).toMatchObject({ input: [{ text: expect.stringContaining(text) }] });
+  }
+  const switched = await action(a, {
+    kind: "switch-provider",
+    sessionId,
+    provider: "codex",
+    model: null,
+    expectedRevision: agent().revision,
+  });
+  if (switched.outcome.status !== "ok") throw new Error(switched.outcome.message);
+  const next = switched.outcome.conversation.agent.id;
+  const current = () => b.agents.find((item) => item.id === next)!;
+  await expect.poll(() => current()?.status).toBe("idle");
+  expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
+  expect(current().personalBot?.id).toBe(botId);
+  expect(agent().privateBotHistory).toBe(true);
+  const fork = await action(b, {
+    kind: "fork-session",
+    sessionId: next,
+    expectedRevision: current().revision,
+  });
+  expect(fork.outcome.status).toBe("error");
+  expect(current().directory).toBe(agent().directory);
+  expect(a.workspace).toEqual(before);
+  expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
+  const edit = {
+    kind: "edit-personal-bot",
+    sessionId: next,
+    expectedRevision: current().revision,
+    profile: { ...profile, instructions: "Review release notes." },
+  } as const;
+  expect((await action(b, edit)).outcome.status).toBe("ok");
+  expect((await action(b, { ...edit, profile: null })).outcome.status).toBe("error");
+  expect(current().personalBot?.instructions).toBe("Review release notes.");
+  expect(
+    (await action(b, { ...edit, expectedRevision: current().revision, profile: null })).outcome
+      .status,
+  ).toBe("ok");
+  expect(current().personalBot).toBeUndefined();
+  expect(current().privateBotHistory).toBe(true);
+});
+
+it("keeps only the new chat addressable as the bot after /clear", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a } = await setup();
+  const botId = randomUUID();
+  const started = await action(
+    a,
+    {
+      kind: "create-personal-bot",
+      epoch: a.workspace!.epoch,
+      provider: "codex",
+      profile: { name: "writer", role: "", instructions: "Write clearly." },
+    },
+    botId,
+  );
+  if (started.outcome.status !== "ok") throw new Error(started.outcome.message);
+  const sessionId = started.outcome.conversation.agent.id;
+  const original = () => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => original()?.status).toBe("idle");
+  const reset = await action(a, { kind: "send", sessionId, text: "/clear" });
+  if (reset.outcome.status !== "ok") throw new Error(reset.outcome.message);
+  const fresh = reset.outcome.conversation.agent;
+  expect(fresh.id).not.toBe(sessionId);
+  expect(fresh.personalBot?.id).toBe(botId);
+  expect(original().personalBot).toBeUndefined();
+  expect(original().privateBotHistory).toBe(true);
+  expect(a.agents.filter((agent) => agent.personalBot)).toHaveLength(1);
+});
+
+it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
+  const { a } = await setup();
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(false);
+  const result = await action(a, {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    profile: { name: "editor", role: "", instructions: "Edit." },
+    provider: "codex",
+  });
+  expect(result.outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("installed"),
+  });
+  expect(a.workspace!.projects[0]!.tabs).toHaveLength(1);
+});
+
+it("restarts with no open or closed workspace for a standalone personal bot", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  directory = await mkdtemp(join(tmpdir(), "concors-standalone-"));
+  const client = await open(await boot());
+  const started = await action(client, {
+    kind: "create-personal-bot",
+    provider: "codex",
+    epoch: client.workspace!.epoch,
+    profile: { name: "guide", role: "", instructions: "Answer questions." },
+  });
+  if (started.outcome.status !== "ok") throw new Error(started.outcome.message);
+  const agent = started.outcome.conversation.agent;
+  await expect.poll(() => client.agents[0]?.status).toBe("idle");
+  client.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  expect(next.workspace?.projects).toEqual([]);
+  expect(next.workspace?.closedProjects ?? []).toEqual([]);
+  expect(next.workspace?.supervisor).toBeUndefined();
+  expect(next.agents[0]).toMatchObject({
+    id: agent.id,
+    projectId: agent.projectId,
+    directory: agent.directory,
+    personalBot: agent.personalBot,
+  });
+  expect(
+    (await action(next, { kind: "send", sessionId: agent.id, text: "hello" })).outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => next.agents[0]?.status).toBe("done");
+});

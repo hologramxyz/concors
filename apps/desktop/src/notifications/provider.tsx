@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import { desktopNotice, notificationAccess, openNotificationSettings } from "./p
 import { errorMessage, firstNotificationProblem, notificationProblem } from "./access";
 import { isMac } from "@/shortcuts/bindings";
 import { isTauri } from "@/tauri";
+import { useTeam } from "@/team/state";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { playAgentSound, unlockAudio } from "./sound";
@@ -49,6 +51,10 @@ export function NotificationProvider({
    */
   sidebar?: boolean;
 }) {
+  const { go } = useTeam();
+  // Keep listening across page changes. A bot notification follows its stable profile
+  // instead of asking the daemon to open the underlying session in a project pane.
+  const openBot = useEffectEvent((id: string) => go("agent-bot", id));
   const views = useRef(new Map<string, number>());
   const lists = useRef(new Map<string, number>());
   const acknowledge = useRef<() => void>(() => undefined);
@@ -114,7 +120,8 @@ export function NotificationProvider({
           if (disposed) return;
           const agent = connection.agents.find((a) => a.id === notice.sessionId);
           if (agent?.attention?.id !== notice.id) return;
-          onOpen(notice.sessionId);
+          if (agent.personalBot) openBot(agent.personalBot.id);
+          else if (!agent.privateBotHistory) onOpen(notice.sessionId);
           clear(notice.sessionId);
         };
         closes.set(notice.sessionId, { id: notice.id, close: () => undefined });

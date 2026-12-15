@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { z } from "zod";
 import {
   sessionProjects,
+  isPersonalBotChat,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -475,7 +476,7 @@ export class WorkspaceStore {
       ]);
       const folders = new Map<string, AgentInfo[]>();
       for (const agent of this.agents())
-        if (!known.has(agent.projectId))
+        if (!isPersonalBotChat(agent) && !known.has(agent.projectId))
           folders.set(agent.directory, [...(folders.get(agent.directory) ?? []), agent]);
       for (const [directory, chats] of [...folders].sort(([, a], [, b]) =>
         newest(a).localeCompare(newest(b)),
@@ -559,7 +560,12 @@ export class WorkspaceStore {
     ]);
     const moved: AgentInfo[] = [];
     for (const agent of this.agents()) {
-      if (known.has(agent.projectId) || agent.directory !== project.directory) continue;
+      if (
+        isPersonalBotChat(agent) ||
+        known.has(agent.projectId) ||
+        agent.directory !== project.directory
+      )
+        continue;
       const next = { ...agent, projectId: project.id, revision: agent.revision + 1 };
       this.saveAgent(next);
       moved.push(next);
@@ -886,6 +892,7 @@ export class WorkspaceStore {
           !kept.has(agent.id) &&
           !queued.has(agent.id) &&
           !agent.pinned &&
+          !agent.personalBot &&
           // The Supervisor keeps (keepAgents) the conversations it can still switch back to.
           !ACTIVE_AGENT.includes(agent.status) &&
           agent.pending.length === 0 &&
@@ -1103,6 +1110,7 @@ export class WorkspaceStore {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       if (
+        !isPersonalBotChat(info) &&
         this.agent(info.id).providerGroupId &&
         !sessionProjects(this.snapshot()).some((project) =>
           project.tabs.some((tab) =>
@@ -1271,19 +1279,30 @@ export class WorkspaceStore {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const state = this.snapshot();
-      const project = sessionProjects(state).find((p) => p.id === previous.projectId);
-      const pane = project?.tabs
-        .flatMap((tab) => tab.nodes)
-        .find(
-          (node) =>
-            node.kind === "pane" && node.profile === "chat" && node.sessionId === previous.id,
-        );
-      if (!project || !pane || pane.kind !== "pane")
-        throw new Error("This agent's pane has been closed or changed.");
       this.makeRoomForAgent(state);
-      // Not a layout edit; see reserveTerminal.
-      pane.sessionId = info.id;
-      state.revision++;
+      if (previous.personalBot) {
+        this.saveAgent({
+          ...previous,
+          personalBot: undefined,
+          privateBotHistory: true,
+          revision: previous.revision + 1,
+        });
+      } else {
+        const project = sessionProjects(state).find((p) => p.id === previous.projectId);
+        const pane = project?.tabs
+          .flatMap((tab) => tab.nodes)
+          .find(
+            (node) =>
+              node.kind === "pane" && node.profile === "chat" && node.sessionId === previous.id,
+          );
+        if (!pane || pane.kind !== "pane")
+          throw new Error("This agent's pane has been closed or changed.");
+        pane.sessionId = info.id;
+        state.revision++;
+        this.#db
+          .prepare("UPDATE workspace SET snapshot = ? WHERE id = 1")
+          .run(JSON.stringify(state));
+      }
       this.#db
         .prepare("INSERT INTO agents (id, info) VALUES (?, ?)")
         .run(info.id, JSON.stringify(AgentInfoSchema.parse(info)));
@@ -1294,7 +1313,6 @@ export class WorkspaceStore {
         this.#db
           .prepare("DELETE FROM agent_queue WHERE id = ? AND session_id = ?")
           .run(queued, previous.id);
-      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
       this.#db.exec("COMMIT");
       return info;
     } catch (error) {
@@ -1306,6 +1324,7 @@ export class WorkspaceStore {
     const op = request.operation;
     if (
       op.kind !== "start" &&
+      op.kind !== "create-personal-bot" &&
       op.kind !== "switch-provider" &&
       op.kind !== "import-session" &&
       op.kind !== "fork-session"
@@ -1315,24 +1334,32 @@ export class WorkspaceStore {
     try {
       let state = this.snapshot();
       let project = sessionProjects(state).find((p) => p.id === info.projectId);
-      let tabId: string, paneId: string;
+      let tabId: string | undefined, paneId: string | undefined;
       let restoring = false;
-      if (op.kind !== "start") {
+      if (op.kind === "create-personal-bot") {
+        if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
+        if (this.agents().some((agent) => agent.personalBot?.name === op.profile.name))
+          throw new Error("You already have a bot with this name on this machine.");
+        // Each CLI needs a working directory. Give it private storage without creating
+        // a project, selecting the current folder or changing another client's layout.
+        mkdirSync(info.directory, { recursive: true, mode: 0o700 });
+      } else if (op.kind !== "start") {
         const previous = this.agent(op.sessionId);
         if (
           previous.revision !== op.expectedRevision ||
           previous.projectId !== info.projectId ||
-          !project
+          (!project && !previous.personalBot)
         )
           throw new Error("Agent changed. Try again.");
         if (op.kind === "switch-provider") {
-          const bound = project.tabs
+          const bound = project?.tabs
             .flatMap((tab) => tab.nodes.map((pane) => ({ tab, pane })))
             .find(
               ({ pane }) =>
                 pane.kind === "pane" && pane.profile === "chat" && pane.sessionId === previous.id,
             );
-          if (!bound) throw new Error("This agent's pane has been closed or changed.");
+          if (!bound && !previous.personalBot)
+            throw new Error("This agent's pane has been closed or changed.");
           const idle = (agent: AgentInfo) =>
             !["starting", "working", "needs_input"].includes(agent.status) &&
             !agent.pending.length &&
@@ -1341,8 +1368,8 @@ export class WorkspaceStore {
             throw new Error(
               "Finish or stop this agent and clear queued messages before switching providers.",
             );
-          tabId = bound.tab.id;
-          paneId = bound.pane.id;
+          tabId = bound?.tab.id;
+          paneId = bound?.pane.id;
           const group = previous.providerGroupId ?? previous.id;
           const saved = this.agents().find(
             (agent) =>
@@ -1382,8 +1409,23 @@ export class WorkspaceStore {
           } else info = { ...info, providerGroupId: group };
           // Park the old conversation atomically with rebinding the pane. Late
           // commands from another client cannot start work in a hidden session.
-          this.saveAgent({ ...previous, providerGroupId: group, revision: previous.revision + 1 });
+          if (previous.personalBot)
+            info = {
+              ...info,
+              personalBot: previous.personalBot,
+              supervisorSharing: previous.supervisorSharing,
+              privateBotHistory: undefined,
+              revision: restoring ? info.revision + 1 : info.revision,
+            };
+          this.saveAgent({
+            ...previous,
+            personalBot: undefined,
+            privateBotHistory: previous.personalBot ? true : previous.privateBotHistory,
+            providerGroupId: group,
+            revision: previous.revision + 1,
+          });
         } else {
+          if (!project) throw new Error("Choose a workspace chat to fork or import.");
           tabId = randomUUID();
           paneId = randomUUID();
           state = applyWorkspaceOperation(state, {
@@ -1403,20 +1445,24 @@ export class WorkspaceStore {
         if (state.epoch !== op.epoch || project?.version !== op.expectedVersion)
           throw new Error("Workspace changed; refresh before starting");
       }
-      const pane = project?.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
-      if (
-        !project ||
-        !pane ||
-        pane.kind !== "pane" ||
-        pane.profile !== "chat" ||
-        pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
-      )
-        throw new Error("Select an empty chat pane");
       if (!restoring) this.makeRoomForAgent(state);
-      // Not a layout edit; see reserveTerminal. An imported or forked chat's new tab already
-      // counted as one.
-      pane.sessionId = info.id;
-      state.revision++;
+      // A bot has no pane. Its profile, rather than the workspace layout, identifies
+      // the active provider's session.
+      if (!info.personalBot) {
+        const pane = project?.tabs.find((t) => t.id === tabId)?.nodes.find((n) => n.id === paneId);
+        if (
+          !pane ||
+          pane.kind !== "pane" ||
+          pane.profile !== "chat" ||
+          pane.sessionId !== (op.kind === "switch-provider" ? op.sessionId : null)
+        )
+          throw new Error("Select an empty chat pane");
+        pane.sessionId = info.id;
+        state.revision++;
+        this.#db
+          .prepare("UPDATE workspace SET snapshot = ? WHERE id = 1")
+          .run(JSON.stringify(state));
+      }
       if (restoring) this.saveAgent(info);
       else
         this.#db
@@ -1425,7 +1471,6 @@ export class WorkspaceStore {
       this.#db
         .prepare("INSERT INTO agent_requests (id, request, session_id) VALUES (?, ?, ?)")
         .run(request.requestId, JSON.stringify(request), info.id);
-      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
       this.#db.exec("COMMIT");
       return info;
     } catch (error) {

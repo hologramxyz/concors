@@ -8,7 +8,7 @@ const WHOLE = 200;
  * otherwise the first line that says something (its first sentence if it is long), skipping code, tables and
  * titles such as "## Summary" (unless nothing else is said), with Markdown removed.
  */
-export function briefLine(reply: string, limit = 300): string {
+export function briefLine(reply: string, limit = 300, whole = WHOLE): string {
   const lines = reply
     .replace(/```[\s\S]*?(```|$)/g, "\n")
     .split("\n")
@@ -32,7 +32,7 @@ export function briefLine(reply: string, limit = 300): string {
   const plain = count + stripMarkdown(said);
   // A short opening says it all; only a long one is cut to its first sentence.
   const sentence =
-    plain.length <= WHOLE ? plain : (/^(.{20,}?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain);
+    plain.length <= whole ? plain : (/^(.{20,}?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain);
   const line = sentence.replace(/:$/, "").trim();
   return line.length > limit ? line.slice(0, limit - 1).trimEnd() + "…" : line;
 }

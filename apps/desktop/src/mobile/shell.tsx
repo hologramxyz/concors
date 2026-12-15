@@ -960,6 +960,9 @@ function MobileWorkspaceContent({
                                 <div className="h-full overflow-y-auto">
                                   <TeamPage
                                     machine={host.machineId ?? ""}
+                                    machineName={
+                                      host.machines.find((m) => m.id === host.machineId)?.name
+                                    }
                                     workspace={workspace}
                                     canEdit={canEdit}
                                     onStartChat={() =>

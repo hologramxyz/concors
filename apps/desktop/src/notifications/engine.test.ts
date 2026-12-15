@@ -33,6 +33,16 @@ function setup(focused = false) {
   return { sink, engine: new AttentionEngine(sink) };
 }
 afterEach(() => vi.useRealTimers());
+it("names the personal bot and clears its notice when its session is archived", async () => {
+  const { sink, engine } = setup();
+  const personalBot = { id: "bot", name: "editor", role: "", instructions: "Edit my drafts." };
+  engine.observe({ ...agent(), personalBot }, true, place(""));
+  await vi.runAllTimersAsync();
+  expect(sink.show).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: "@editor" }));
+  vi.mocked(sink.clear).mockClear();
+  engine.observe({ ...agent(), privateBotHistory: true }, true, place(""));
+  expect(sink.clear).toHaveBeenCalledExactlyOnceWith("session");
+});
 it("baselines snapshots, delivers a new attention once, and does not replay on reconnect", async () => {
   const { sink, engine } = setup();
   engine.observe(agent(), false, place("Project"));
