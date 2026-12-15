@@ -101,7 +101,7 @@ function ArtifactDialog({
         <form onSubmit={onSubmit} className="grid min-w-0 grid-cols-1 gap-4">
           {children}
           {error && (
-            <p role="alert" className="text-ui wrap-anywhere text-destructive">
+            <p role="alert" className="text-ui wrap-anywhere text-status-danger">
               {error}
             </p>
           )}
@@ -172,7 +172,7 @@ export function ShareArtifactDialog({
       </label>
       {saved ? (
         source.url && (
-          <p className="text-xs wrap-anywhere text-muted-foreground">
+          <p className="text-xs wrap-anywhere text-fg-secondary">
             Sharing the link won’t change access to the linked page.
           </p>
         )

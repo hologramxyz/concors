@@ -18,6 +18,7 @@ import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
 import { WorkScope } from "./work-scope";
+import { Notice } from "@/components/ui/notice";
 
 export function TeamPage({
   sidebarToggle,
@@ -78,7 +79,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <p className="p-6 text-muted-foreground">Loading…</p>
+        <p className="p-ds-6 text-fg-secondary">Loading…</p>
       </div>
     );
   if (!team && place.solo)
@@ -112,7 +113,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <p className="p-6 text-muted-foreground">Loading {team.name}…</p>
+        <p className="p-ds-6 text-fg-secondary">Loading {team.name}…</p>
       </div>
     );
   if (section === "room" && place.room)
@@ -188,22 +189,26 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
   return (
     <>
       {shared && (
-        <div
+        <Notice
           role="status"
-          className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+          className="mb-ds-4 items-center"
+          icon={<Check className="text-status-success-mark" aria-hidden="true" />}
+          action={
+            <Button size="md" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+              View
+            </Button>
+          }
         >
-          <Check className="size-ds-icon-sm shrink-0" />
-          <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
-          <Button size="md" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
-            View
-          </Button>
-        </div>
+          <span className="wrap-anywhere">Shared with {shared.name}</span>
+        </Notice>
       )}
-      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
+      <p className="mb-ds-6 text-ui text-fg-secondary">Previews running on this machine.</p>
       <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
       {mine && mine.length > 0 && (
         <>
-          <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
+          <h2 className="mt-ds-section mb-ds-related px-ds-2 text-ui font-medium">
+            From your bots
+          </h2>
           <ArtifactList personal artifacts={mine} open={open} onShare={team ? share : undefined} />
         </>
       )}
@@ -217,7 +222,7 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
 
 function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => Promise<void> }) {
   return (
-    <p role="alert" className="mt-3 text-ui text-muted-foreground">
+    <p role="alert" className="mt-ds-3 text-ui text-fg-secondary">
       {personal ? "Couldn’t load your bot artifacts." : "Couldn’t load shared artifacts."}
       <Button size="md" variant="ghost" onClick={() => void retry()}>
         Try again
@@ -241,12 +246,12 @@ function ArtifactList({
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="@container divide-y overflow-hidden rounded-xl border">
+    <div className="@container space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
       {artifacts.map((a) => {
         const url = a.url;
         return (
-          <article key={a.id} className="px-2 py-3 @min-[240px]:px-4">
-            <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
+          <article key={a.id} className="rounded-ds-sm px-ds-3 py-ds-2">
+            <div className="flex min-h-[36px] flex-wrap items-center gap-ds-1 @min-[420px]:gap-ds-3">
               {a.url ? (
                 <Box className="hidden size-ds-icon-sm shrink-0 text-fg-secondary @min-[240px]:block" />
               ) : (
@@ -254,7 +259,7 @@ function ArtifactList({
               )}
               <div className="min-w-0 basis-full @min-[240px]:flex-1">
                 <h3 className="font-medium wrap-anywhere">{a.title}</h3>
-                <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
+                <p className={cn("truncate text-xs text-fg-secondary", a.url && "font-mono")}>
                   {a.url ?? a.body?.split("\n")[0]}
                 </p>
               </div>
@@ -291,7 +296,7 @@ function ArtifactList({
               <ArtifactActions artifact={a} personal={personal} onShare={onShare} />
             </div>
             {reading === a.id && a.body && (
-              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
+              <p className="mt-ds-2 text-ui wrap-anywhere whitespace-pre-wrap @min-[240px]:pl-7">
                 {a.body}
               </p>
             )}
@@ -299,7 +304,7 @@ function ArtifactList({
         );
       })}
       {!artifacts.length && (
-        <p className="px-4 py-3 text-ui text-muted-foreground">
+        <p className="px-ds-3 py-ds-2 text-ui text-fg-secondary">
           Nothing shared yet. Ask a bot to share a preview link or publish a note.
         </p>
       )}
