@@ -97,3 +97,35 @@ test("a personal bot uses its chosen workspace agent with zero credits, while te
   await expect(button("scribe")).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+test("a user outside the Teams pilot can create a bot without a managed account", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await signedIn(page);
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/team/")) requests.push(request.method());
+  });
+  await page.goto("/");
+  await seedProject(page, "Private project", tmpdir());
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await expect(page.getByRole("radio", { name: "Your agent" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Concors Managed" })).toBeDisabled();
+  await page.getByLabel("Bot name").fill("solo");
+  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep a changelog");
+  await button("Create bot").click();
+  await expect(page.getByPlaceholder("Message @solo")).toBeInViewport();
+  await button("Bot settings").click();
+  await page
+    .getByRole("textbox", { name: "Responsibilities" })
+    .fill("Update the release checklist.");
+  await button("Save changes").click();
+  await expect(page.getByText("Update the release checklist.", { exact: true })).toBeInViewport();
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("solo")).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
