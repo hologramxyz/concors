@@ -25,7 +25,7 @@ function priority(preview: ProcessPreview, projectName: string | undefined) {
 export function discoveredPreviews(
   processes: readonly MachineProcess[],
   connection: PreviewConnection,
-  projects: readonly Pick<WorkspaceProject, "id" | "name">[] = [],
+  projects: readonly Pick<WorkspaceProject, "id" | "name">[],
 ): DiscoveredPreview[] {
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const items = new Map<number, DiscoveredPreview>();
