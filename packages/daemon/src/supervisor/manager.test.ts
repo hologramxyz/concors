@@ -1346,8 +1346,7 @@ it("lets a personal bot coordinate coding chats without acquiring access to othe
   ).rejects.toThrow("Change settings");
   await control({ kind: "send", sessionId: target.id, text: "Check the release notes." });
   await expect.poll(() => f.store.agent(target.id).status).toBe("done");
-  const board = vi.fn(async () => ({ text: "{}", isError: false }));
-  const bridge = new SupervisorTools(board);
+  const bridge = new SupervisorTools();
   await bridge.start(f.manager);
   cleanups.push(() => bridge.close());
   const context = bridge.context(lead);
@@ -1362,8 +1361,7 @@ it("lets a personal bot coordinate coding chats without acquiring access to othe
   expect((await post("CONCORS_CONTROL_URL", { operation: { kind: "workspaces" } })).status).toBe(
     200,
   );
-  expect((await post("CONCORS_KANBAN_URL", { action: "list" })).status).toBe(200);
-  expect(board).toHaveBeenCalledWith(lead.id, expect.objectContaining({ action: "list" }));
+  expect(context.env).not.toHaveProperty("CONCORS_KANBAN_URL");
   f.manager.request({
     type: "supervisor.request",
     requestId: randomUUID(),
@@ -1378,6 +1376,4 @@ it("lets a personal bot coordinate coding chats without acquiring access to othe
   });
   expect(removed.outcome.status).toBe("ok");
   expect((await post("CONCORS_CONTROL_URL", { operation: { kind: "workspaces" } })).ok).toBe(false);
-  expect((await post("CONCORS_KANBAN_URL", { action: "list" })).ok).toBe(false);
-  expect(board).toHaveBeenCalledTimes(1);
 });

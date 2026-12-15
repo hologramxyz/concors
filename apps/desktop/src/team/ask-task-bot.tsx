@@ -60,11 +60,9 @@ export function AskTaskBot({
         open,
       }));
   });
-  // Only an explicitly personal board can be bound to a personal bot. Even a team
-  // owner cannot use a private subscription to answer another member's requests.
-  const personalBoard = !!solo && team?.id === solo.id;
+  // Only a coding session can be sent to a local bot. Shared work stays managed.
   const local =
-    available && (target.kind === "chat" || personalBoard)
+    available && target.kind === "chat" && !privateChat
       ? localBots.map((agent) => ({
           kind: "agent" as const,
           name: agent.personalBot.name,
@@ -119,10 +117,6 @@ export function AskTaskBot({
           )
         )
           throw new Error("Reconnect the machine where you created this bot.");
-        if (target.kind === "board") {
-          if (!user || !solo || !personalBoard) throw new Error("Choose a personal board.");
-          connection.bindTeamBoard(recipient.id, solo.id, user);
-        }
         const { outcome } = await connection.requestAgent(
           { kind: "queue-add", sessionId: recipient.id, text: message },
           id,
@@ -263,11 +257,7 @@ export function AskTaskBot({
               </div>
               <p className="text-xs text-muted-foreground">
                 {own ? (
-                  target.kind === "chat" ? (
-                    "Your agent can read this chat and send it work. No Concors credits."
-                  ) : (
-                    "Your agent can read and update your personal board while connected. No Concors credits."
-                  )
+                  "Your agent can read this chat and send it work. No Concors credits."
                 ) : !recipient && local.length ? (
                   "Choose a bot to see which account it uses."
                 ) : (

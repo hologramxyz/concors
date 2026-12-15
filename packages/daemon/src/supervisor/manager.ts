@@ -338,9 +338,6 @@ export class SupervisorManager {
       );
     return source;
   }
-  isActiveBot(id: string): boolean {
-    return !!this.source(id).personalBot;
-  }
   private recipient(source: AgentInfo, provider: string): void {
     if (source.supervisorSharing && !source.supervisorSharing.providers.includes(provider))
       throw new Error(

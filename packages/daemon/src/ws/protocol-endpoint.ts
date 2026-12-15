@@ -37,7 +37,6 @@ import {
   createProtocolError,
   parseClientMessage,
   type ClientMessage,
-  type KanbanInput,
   type TerminalEvent,
   type DaemonMessage,
   type ProtocolError,
@@ -224,23 +223,24 @@ export function registerProtocolEndpoint(
     text: "Reconnect the team session before using the board. Check existing tasks before retrying.",
     isError: true,
   };
-  const board = (sessionId: string, input: KanbanInput) =>
-    new Promise<BoardResult>((resolve) => {
-      const socket = boards.get(sessionId);
-      if (!socket || !subscribers.has(socket) || pendingBoard.size >= 64)
-        return resolve(unavailable);
-      const requestId = randomUUID();
-      const finish = (result: BoardResult) => {
-        clearTimeout(timeout);
-        pendingBoard.delete(requestId);
-        resolve(result);
-      };
-      const timeout = setTimeout(() => finish(unavailable), 15000);
-      pendingBoard.set(requestId, { socket, finish });
-      send(socket, { type: "kanban.call", requestId, sessionId, input });
-    });
-  const scheduleTools = new ScheduleTools(board);
-  const supervisorTools = new SupervisorTools(board);
+  const scheduleTools = new ScheduleTools(
+    (sessionId, input) =>
+      new Promise<BoardResult>((resolve) => {
+        const socket = boards.get(sessionId);
+        if (!socket || !subscribers.has(socket) || pendingBoard.size >= 64)
+          return resolve(unavailable);
+        const requestId = randomUUID();
+        const finish = (result: BoardResult) => {
+          clearTimeout(timeout);
+          pendingBoard.delete(requestId);
+          resolve(result);
+        };
+        const timeout = setTimeout(() => finish(unavailable), 15000);
+        pendingBoard.set(requestId, { socket, finish });
+        send(socket, { type: "kanban.call", requestId, sessionId, input });
+      }),
+  );
+  const supervisorTools = new SupervisorTools();
   const agents = new AgentManager(
     options.workspace,
     (event) => {
