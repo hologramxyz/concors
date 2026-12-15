@@ -85,7 +85,8 @@ export function MessageActions({
         className={cn(
           agentChat
             ? cn(
-                "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_svg]:size-ds-icon-md",
+                // Quiet actions: the secondary icon colour, primary on hover, keyboard focus or an open menu.
+                "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_button]:text-fg-secondary [&_button:focus-visible]:text-fg-primary [&_button:hover]:text-fg-primary [&_button[aria-expanded=true]]:text-fg-primary [&_svg]:size-ds-icon-md",
                 mine &&
                   !compact &&
                   "transition-opacity group-hover/msg:!opacity-100 focus-within:!opacity-100 has-[[data-state=open]]:!opacity-100 [@media(hover:hover)]:opacity-0",
