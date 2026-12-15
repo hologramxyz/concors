@@ -1744,6 +1744,8 @@ test("design system latest capture: empty states", async ({ page, context }) => 
       await page.getByRole("menuitem", { name: /^Resume/ }).click();
       const chats = page.getByRole("dialog").last();
       await chats.getByLabel("Search chats").fill("zebra");
+      // The CLIs' own sessions are still being listed.
+      await page.waitForTimeout(1500);
       await shot("Resume a chat", "No matching chats", { within: chats });
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
