@@ -255,7 +255,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await ui.getByRole("button", { name: "Account: Your profile", exact: true }).click();
     const account = ui.getByRole("dialog", { name: "Account", exact: true });
     await expect(ui.getByRole("dialog", { name: "Settings", exact: true })).toHaveCount(0);
-    await expect(account.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+    await expect(account.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
     await expect(account.getByRole("button", { name: /Add machine|Manage machines/ })).toHaveCount(
       0,
     );
@@ -279,7 +279,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
       "https://github.com/mobile-profile-fixture.png?size=96",
     );
     await expect(account).toContainText("demo@concors.dev");
-    await expect(account.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+    await expect(account.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
     await account.getByRole("button", { name: "Your profile", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toHaveCSS(
       "font-size",

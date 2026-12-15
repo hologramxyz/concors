@@ -1202,7 +1202,7 @@ test("account opens a bottom drawer with settings, sign out and focus restoratio
   await expect(drawer.locator('[data-slot="dialog-description"]')).toHaveClass(/sr-only/);
   await expect(drawer.getByText("Alex Morgan", { exact: true })).toBeVisible();
   await expect(drawer.getByText("demo@concors.dev", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /Add machine|Manage machines/ })).toHaveCount(0);
   const bounds = await drawer.evaluate((el) => ({
     width: el.getBoundingClientRect().width,
@@ -1380,10 +1380,10 @@ test("compact account footer and machine management live in settings", async ({ 
     .locator(".mobile-sidebar-footer")
     .evaluate((footer) => footer.getBoundingClientRect().height);
   expect(height).toBeLessThanOrEqual(64);
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("option", { name: /Development/ })).toBeVisible();
-  const bounds = await ui.getByRole("option", { name: /Development/ }).boundingBox();
-  if (!bounds) throw new Error("Machine option is not visible");
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await expect(ui.getByRole("option", { name: /Personal/ })).toBeVisible();
+  const bounds = await ui.getByRole("option", { name: /Personal/ }).boundingBox();
+  if (!bounds) throw new Error("Workspace option is not visible");
   const client = await page.context().newCDPSession(page);
   const x = bounds.x + bounds.width * 0.8,
     y = bounds.y + bounds.height / 2;
@@ -1453,18 +1453,16 @@ test("focus that follows a tap shows no ring until a key is pressed", async ({ p
   await expect(picker).toHaveCSS("outline-style", "solid");
 });
 
-test("machine sheet preserves the sidebar, selected status, and focus", async ({ page }) => {
+test("workspace sheet preserves the sidebar, selected status, and focus", async ({ page }) => {
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  const picker = ui.getByRole("combobox", { name: "Machine", exact: true });
+  const picker = ui.getByRole("combobox", { name: "Workspace", exact: true });
   await picker.click();
-  const sheet = ui.getByRole("dialog", { name: "Machine", exact: true });
+  const sheet = ui.getByRole("dialog", { name: "Workspace", exact: true });
   await expect(sheet).toHaveAttribute("data-mobile-drawer", "true");
   await expect(sheet).toHaveCSS("animation-name", "mobile-drawer-in");
-  // The status is only spoken: a check mark on this row, a dot on the others.
-  const selected = sheet.getByRole("option", { name: "Development Connected", exact: true });
+  const selected = sheet.getByRole("option", { name: "Personal", exact: true });
   await expect(selected).toHaveAttribute("aria-selected", "true");
-  await expect(selected).not.toContainText("Connected");
   await selected.click();
   await expect(sheet).toHaveCount(0);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
@@ -1476,7 +1474,7 @@ test("machine sheet preserves the sidebar, selected status, and focus", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await picker.click();
   await expect(sheet).toHaveCSS("animation-name", "none");
-  await closePickerSheet(ui, "Machine");
+  await closePickerSheet(ui, "Workspace");
 });
 
 test("sidebar, chat and files share header spacing at narrow phone widths", async ({ page }) => {
@@ -1526,7 +1524,7 @@ test("sidebar, chat and files share header spacing at narrow phone widths", asyn
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     expect(await geometry(".mobile-sidebar-head")).toEqual(main);
     const head = ui.locator(".mobile-sidebar-head");
-    const machine = head.getByRole("combobox", { name: "Machine", exact: true });
+    const machine = head.getByRole("combobox", { name: "Workspace", exact: true });
     const search = head.getByRole("button", { name: "Search project", exact: true });
     await expect(machine).toBeVisible();
     await expect(search).toBeVisible();
@@ -1543,9 +1541,9 @@ test("sidebar, chat and files share header spacing at narrow phone widths", asyn
     await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   }
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("dialog", { name: "Machine", exact: true })).toBeVisible();
-  await closePickerSheet(ui, "Machine");
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await expect(ui.getByRole("dialog", { name: "Workspace", exact: true })).toBeVisible();
+  await closePickerSheet(ui, "Workspace");
   await ui.getByRole("button", { name: "Search project", exact: true }).click();
   await expect(ui.getByPlaceholder("Search projects and tabs…")).toBeVisible();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");

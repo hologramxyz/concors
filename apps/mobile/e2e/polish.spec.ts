@@ -144,9 +144,9 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
     await expect(draft).toHaveValue("Keep this draft while reviewing drawers");
   }
   await ui.locator("#mobile-sidebar-toggle").click();
-  for (const name of ["Machine", "Search project", "Account"]) {
+  for (const name of ["Workspace", "Search project", "Account"]) {
     const trigger =
-      name === "Machine"
+      name === "Workspace"
         ? ui.getByRole("combobox", { name, exact: true })
         : name === "Account"
           ? ui.getByRole("button", { name: /^Account:/ })

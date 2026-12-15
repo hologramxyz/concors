@@ -205,12 +205,7 @@ async function enter(page: Page) {
   await page.goto("http://localhost:8088");
   const ui = uiFor(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(
-    ui.getByRole("option", { name: /Provisioning machine Provisioning/ }),
-  ).toBeDisabled();
-  await expect(ui.getByRole("option", { name: /Offline machine Offline/ })).toBeDisabled();
-  await ui.getByRole("option", { name: /build-server Online/ }).click();
+  await expect(ui.locator("[data-machine-label]")).toContainText("build-server");
   await expect(ui.getByRole("button", { name: "Open project menu", exact: true })).toBeEnabled();
   return ui;
 }
@@ -247,7 +242,7 @@ test("mobile sidebar reuses account avatars and edits machine names and icons th
   await expect(ui.locator("#mobile-sidebar").getByRole("button", { name: /sidebar/i })).toHaveCount(
     0,
   );
-  await expect(ui.getByRole("combobox", { name: "Machine", exact: true })).toContainText("🚀");
+  await expect(ui.locator("[data-machine-label]")).toContainText("🚀");
   const profile = await account(ui);
   await expect(profile.locator("[data-account-avatar] img")).toHaveAttribute(
     "src",
@@ -278,10 +273,10 @@ test("mobile sidebar reuses account avatars and edits machine names and icons th
   await expect(row).toContainText("🧪");
   await close(ui, "Settings");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(ui.getByRole("combobox", { name: "Machine", exact: true })).toContainText(
+  await expect(ui.locator("[data-machine-label]")).toContainText(
     "renamed-server",
   );
-  await expect(ui.getByRole("combobox", { name: "Machine", exact: true })).toContainText("🧪");
+  await expect(ui.locator("[data-machine-label]")).toContainText("🧪");
   await page.screenshot({ path: "apps/mobile/test-results/managed/sidebar-sync.png" });
   expect(
     await ui.locator("body").evaluate(() => document.documentElement.scrollWidth > innerWidth),
@@ -305,12 +300,7 @@ test("organization drawer preserves a failed switch and isolates machine lists a
   );
   // Machine selection lives in the sidebar; account now only contains organization/settings.
   await close(ui, "Account");
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("option", { name: /build-server Connected/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await close(ui, "Machine");
+  await expect(ui.locator("[data-machine-label]")).toContainText("build-server");
   await account(ui);
   await profile.getByRole("combobox", { name: "Organization", exact: true }).click();
   await ui.getByRole("option", { name: /Hologram team Admin/ }).click();
@@ -323,10 +313,8 @@ test("organization drawer preserves a failed switch and isolates machine lists a
     "Hologram team",
   );
   await close(ui, "Account");
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("option", { name: /team-server/ })).toBeVisible();
-  await expect(ui.getByRole("option", { name: /build-server/ })).toHaveCount(0);
-  await close(ui, "Machine");
+  await expect(ui.locator("[data-machine-label]")).toContainText("team-server");
+  await expect(ui.locator("[data-machine-label]")).not.toContainText("build-server");
   await account(ui);
   await profile.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = sheet(ui, "Settings");
@@ -335,11 +323,7 @@ test("organization drawer preserves a failed switch and isolates machine lists a
   await expect(settings).toHaveCount(0);
   await expect(ui.getByRole("button", { name: "Open sidebar", exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("option", { name: /build-server Connected/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(ui.locator("[data-machine-label]")).toContainText("build-server");
 });
 
 test("mobile GitHub account settings and repository picker use the selected managed machine", async ({

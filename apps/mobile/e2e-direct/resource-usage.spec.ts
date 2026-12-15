@@ -42,10 +42,10 @@ test("live CPU and RAM are ready before the sidebar opens and retain their subsc
     await page.setViewportSize({ width, height: 700 });
     expect(await usage.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const pickerBox = await sidebar
-      .getByRole("combobox", { name: "Machine", exact: true })
+      .getByRole("combobox", { name: "Workspace", exact: true })
       .boundingBox();
     const usageBox = await usage.boundingBox();
-    if (!pickerBox || !usageBox) throw new Error("Machine picker or usage is missing");
+    if (!pickerBox || !usageBox) throw new Error("Workspace picker or usage is missing");
     expect(usageBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
     expect(usageBox.height).toBe(44);
   }
@@ -164,6 +164,6 @@ test("older mobile daemons keep working without unsupported resource subscriptio
   await expect(
     ui.getByRole("group", { name: "Machine resource usage", exact: true }),
   ).toContainText("Update daemon for usage");
-  await expect(ui.getByRole("combobox", { name: "Machine", exact: true })).toBeEnabled();
+  await expect(ui.getByRole("combobox", { name: "Workspace", exact: true })).toBeEnabled();
   expect(subscriptions).toEqual([]);
 });

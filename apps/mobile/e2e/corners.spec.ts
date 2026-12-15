@@ -146,10 +146,10 @@ for (const mode of ["light", "dark"] as const) {
       await ui.getByRole("button", { name: "Search project", exact: true }).click();
       if (square) await assertSquare(ui.locator("body"));
       await page.keyboard.press("Escape");
-      await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
+      await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
       if (square) await assertSquare(ui.locator("body"));
       await ui
-        .getByRole("dialog", { name: "Machine", exact: true })
+        .getByRole("dialog", { name: "Workspace", exact: true })
         .getByRole("button", { name: "Close", exact: true })
         .click();
 

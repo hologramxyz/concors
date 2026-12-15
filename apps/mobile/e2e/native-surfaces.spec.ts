@@ -69,11 +69,11 @@ test("native sidebar machine and account glass open the shared drawers", async (
       (surface) => surface.content.kind === "button" && surface.content.icon === icon,
     );
   await expect
-    .poll(async () => (await sidebarButton("machine"))?.content)
+    .poll(async () => (await sidebarButton("chevron"))?.content)
     .toMatchObject({
-      title: "Development",
-      label: "Machine",
-      icon: "machine",
+      title: "Personal",
+      label: "Workspace",
+      icon: "chevron",
     });
   await expect
     .poll(async () => (await sidebarButton("account"))?.content)
@@ -82,8 +82,8 @@ test("native sidebar machine and account glass open the shared drawers", async (
       label: "Account: Alex Morgan",
       mark: "A",
     });
-  await event(page, "button", "Machine", { kind: "press", control: "activate" });
-  const machines = ui.getByRole("dialog", { name: "Machine", exact: true });
+  await event(page, "button", "Workspace", { kind: "press", control: "activate" });
+  const machines = ui.getByRole("dialog", { name: "Workspace", exact: true });
   await expect(machines).toBeVisible();
   await expect.poll(async () => (await snapshot(page))?.surfaces.length).toBe(0);
   await machines.getByRole("button", { name: "Close", exact: true }).click();
@@ -310,7 +310,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
         item.content.kind === "button" ? [item.content.label, item.content.icon] : "composer",
       );
   await expect.poll(sidebarSurfaces).toEqual([
-    ["Machine", "machine"],
+    ["Workspace", "chevron"],
     ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);
@@ -339,7 +339,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   await expect.poll(async () => (await snapshot(page))?.surfaces).toEqual([]);
   await page.keyboard.press("Escape");
   await expect.poll(sidebarSurfaces).toEqual([
-    ["Machine", "machine"],
+    ["Workspace", "chevron"],
     ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);
@@ -349,7 +349,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   await expect.poll(async () => (await snapshot(page))?.surfaces).toEqual([]);
   await account.press("Escape");
   await expect.poll(sidebarSurfaces).toEqual([
-    ["Machine", "machine"],
+    ["Workspace", "chevron"],
     ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);

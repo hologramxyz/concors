@@ -73,7 +73,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await ui.getByRole("button", { name: "Search project", exact: true }).click();
     await capture("search");
     await page.keyboard.press("Escape");
-    await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
+    await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
     await capture("machines");
     await ui.getByRole("button", { name: "Resources", exact: true }).click();
     await expect(ui.getByRole("dialog", { name: "Resources", exact: true })).toContainText(

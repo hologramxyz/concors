@@ -157,7 +157,7 @@ function SignedInWorkspace() {
     if(item)next.set(id,item);else next.delete(id);
     return next;
   }),[]);
-  const background=auth.direct||!auth.me||!enabled||config.developmentDaemon?[]:
+  const background=auth.direct||!auth.me||!enabled||!machineId||config.developmentDaemon?[]:
     (machines.data??[]).filter(m=>m.id!==machineId && machineAvailability(m,machines.dataUpdatedAt)==="connectable");
   const params = useLocalSearchParams();
   const systemDark = useColorScheme() === "dark";

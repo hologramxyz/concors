@@ -26,8 +26,8 @@ test("mobile keeps previews in Artifacts and process inspection in computer Reso
   expect(confirmation).not.toContain("access_token");
   await page.screenshot({ path: "test-results/mobile-previews-artifacts.png" });
   await ui.locator("#mobile-sidebar-toggle").click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  const machine = ui.getByRole("dialog", { name: "Machine", exact: true });
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  const machine = ui.getByRole("dialog", { name: "Workspace", exact: true });
   await machine.getByRole("button", { name: "Resources", exact: true }).click();
   const drawer = ui.getByRole("dialog", { name: "Resources", exact: true });
   await expect(drawer).toContainText("Test runner");
