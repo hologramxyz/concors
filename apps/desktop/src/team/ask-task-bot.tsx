@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { BotAvatar } from "./avatars";
+import { useAgentBots } from "./agent-bots";
 import { ensureBotRoom } from "./bot-room";
 import { TeamBindingContext, useTeam } from "./state";
 import { taskMention, taskRequest, type TaskTarget } from "./task-mention";
@@ -29,20 +30,40 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
     ...(target.kind === "chat" && solo ? [{ space: solo, data: soloData, open: goSolo }] : []),
     ...(team ? [{ space: team, data, open: go }] : []),
   ];
-  const bots = spaces.flatMap(({ space, data, open }) => {
+  const { bots: localBots, connection, available } = useAgentBots();
+  // Managed agents cannot inspect a workspace bot's chat, even by session ID.
+  const privateChat = target.kind === "chat" && localBots.some((a) => a.id === target.sessionId);
+  const managed = (privateChat ? [] : spaces).flatMap(({ space, data, open }) => {
     const view = data.data;
     if (!view) return [];
     return view.bots
       .filter((b) => b.canDm)
       .map((bot) => ({
         ...bot,
+        kind: "managed" as const,
         space: space.id,
-        label: space.name,
+        label: space.name + " · Managed",
         view,
         data,
         open,
       }));
   });
+  // Only an explicitly personal board can be bound to a workspace bot. Even a team
+  // owner cannot use a private subscription to answer another member's requests.
+  const personalBoard = !!solo && team?.id === solo.id;
+  const local =
+    available && (target.kind === "chat" || personalBoard)
+      ? localBots.map((agent) => ({
+          kind: "agent" as const,
+          name: agent.personalBot.name,
+          appearance: null,
+          id: agent.id,
+          bot: agent.personalBot.id,
+          space: "agent",
+          label: "Your agent · " + (agent.providerLabel ?? agent.provider),
+        }))
+      : [];
+  const bots = [...local, ...managed];
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<{ space: string; id: string; name: string } | null>(null);
@@ -51,11 +72,15 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
   const [sent, setSent] = useState<{ name: string; open: () => void } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const retry = useRef({ key: "", id: "" });
-  if (!user || !bots.length) return null;
+  if (!bots.length) return null;
 
   const { options, instruction, recipient } = taskMention(bots, text, choice);
-  const message = taskRequest(target, instruction);
-  const offline = target.kind === "chat" && !binding;
+  const own = recipient?.kind === "agent";
+  const message =
+    own && target.kind === "chat"
+      ? "Task title " + JSON.stringify(title) + "\n\n" + instruction
+      : taskRequest(target, instruction);
+  const offline = own ? !available : target.kind === "chat" && !binding;
   const ready = recipient && instruction && message.length <= 4000 && !offline && !busy;
   const choose = (bot: (typeof bots)[number]) => {
     setChoice({ space: bot.space, id: bot.id, name: bot.name });
@@ -65,7 +90,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
   };
   const send = async () => {
     if (!ready || !recipient) return;
-    if (home.data && home.data.micros < home.data.turnReserve) {
+    if (!own && home.data && home.data.micros < home.data.turnReserve) {
       setError("Not enough bot credits. Check Settings → Usage.");
       void home.refresh();
       return;
@@ -77,6 +102,28 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
     if (retry.current.key !== key) retry.current = { key, id: crypto.randomUUID() };
     const { id } = retry.current;
     try {
+      if (recipient.kind === "agent") {
+        if (
+          !connection ||
+          !connection.agents.some(
+            (agent) => agent.id === recipient.id && agent.personalBot?.id === recipient.bot,
+          )
+        )
+          throw new Error("Reconnect the machine where you created this bot.");
+        if (target.kind === "board") {
+          if (!user || !solo || !personalBoard) throw new Error("Choose a personal board.");
+          connection.bindTeamBoard(recipient.id, solo.id, user);
+        }
+        const { outcome } = await connection.requestAgent(
+          { kind: "queue-add", sessionId: recipient.id, text: message },
+          id,
+        );
+        if (outcome.status === "error") throw new Error(outcome.message);
+        retry.current.key = "";
+        setSent({ name: recipient.name, open: () => go("agent-bot", recipient.bot) });
+        return;
+      }
+      if (!user) throw new Error("Sign in to use a managed bot.");
       const room = await ensureBotRoom(recipient.space, recipient.view, user, recipient.id);
       await api.sendTeamMessage(recipient.space, room, { id, text: message, binding });
       retry.current.key = "";
@@ -188,12 +235,24 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                {target.kind === "chat"
-                  ? "The bot can read this chat and work on your machine. Your request is private."
-                  : binding
-                    ? "Your request is private. The bot can update this board and work on your machine."
-                    : "Your request is private. Reconnect your machine for coding work. The bot can still update the board."}{" "}
-                Uses your bot credits.
+                {own ? (
+                  target.kind === "chat" ? (
+                    "Sends the task title and your request to your agent. The chat history stays separate. No Concors credits."
+                  ) : (
+                    "Your agent can read and update your personal board while connected. No Concors credits."
+                  )
+                ) : !recipient && local.length ? (
+                  "Choose a bot to see which account it uses."
+                ) : (
+                  <>
+                    {target.kind === "chat"
+                      ? "The bot can read this chat and work on your machine. Your request is private."
+                      : binding
+                        ? "Your request is private. The bot can update this board and work on your machine."
+                        : "Your request is private. Reconnect your machine for coding work. The bot can still update the board."}{" "}
+                    Uses your bot credits.
+                  </>
+                )}
               </p>
               {(error || offline || message.length > 4000) && (
                 <p className="text-ui text-destructive" role="alert">
