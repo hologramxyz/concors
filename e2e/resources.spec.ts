@@ -2,7 +2,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import type { Page } from "@playwright/test";
 import type { MachineProcess, ResourceOperation } from "@concors/protocol";
 
-/** This machine's previews, now among Artifacts; ones outside any workspace wait behind a line. */
+/** Expand the list to include unnamed listeners outside any workspace. */
 async function previewList(page: Page) {
   await page
     .getByRole("navigation", { name: "Primary" })
@@ -35,13 +35,13 @@ async function resources(page: Page, supported = true) {
       ...template,
       id: "11:100",
       pid: 11,
-      name: "Vite preview",
-      directory: "/repo/main",
+      name: "Vite",
+      directory: "/tmp/landing",
       memoryBytes: 256 * 1024 ** 2,
       cpuPercent: 2,
       state: "sleeping",
       ports: [5173],
-      previews: [{ port: 5173, protocol: "http" }],
+      previews: [{ port: 5173, protocol: "http", name: "Vite preview" }],
       startedAt: Date.now() - 2 * 3_600_000,
       swapBytes: 0,
     },
@@ -151,18 +151,38 @@ test("detected previews stay separate from the process inventory and Resources o
   await page.screenshot({ path: "test-results/resources-processes.png" });
 });
 
+test("Personal Artifacts counts a named preview outside workspaces and hides other listeners", async ({
+  page,
+}) => {
+  await resources(page);
+  const nav = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(nav).toHaveText("Artifacts1");
+  await nav.click();
+  const previews = page.getByRole("region", { name: "Previews" });
+  await expect(previews.getByRole("button", { name: "Open preview: Vite preview" })).toBeVisible();
+  await expect(previews.getByRole("listitem")).toHaveCount(1);
+  await previews.getByRole("button", { name: "Show 1 more running on this machine" }).click();
+  await expect(previews.getByRole("button", { name: "Open preview: next-server" })).toBeVisible();
+  await expect(nav).toHaveText("Artifacts1");
+  await previews.getByRole("button", { name: "Show only personal previews" }).click();
+  await expect(previews.getByRole("listitem")).toHaveCount(1);
+});
+
 test("detected previews stop from Artifacts after a confirmation", async ({ page }) => {
   const operations = await resources(page);
   const sidebar = await previewList(page);
   await sidebar.getByRole("button", { name: "Stop Vite preview", exact: true }).click();
   const stop = page.getByRole("dialog", { name: "Stop process?" });
-  await expect(stop).toContainText("Vite preview, PID 11");
+  await expect(stop).toContainText("Vite, PID 11");
   await stop.getByRole("button", { name: "Cancel" }).click();
   expect(operations.some((op) => op.kind === "stop")).toBe(false);
   await sidebar.getByRole("button", { name: "Stop Vite preview", exact: true }).click();
   await stop.getByRole("button", { name: "Stop process", exact: true }).click();
   await expect(stop).toHaveCount(0);
   expect(operations).toContainEqual({ kind: "stop", id: "11:100" });
+  await expect(page.getByRole("button", { name: "Artifacts", exact: true })).toHaveText(
+    "Artifacts",
+  );
   await expect(
     sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
   ).toHaveCount(0);
