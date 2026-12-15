@@ -160,7 +160,7 @@ export const primitive = {
     "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
     "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
   },
-  // Density: menu items 32, the tab strip 28 (tabs 24 in it), nav and sidebar rows 36, list rows with an avatar 52
+  // Density: menu items 32, tabs 28, nav and sidebar rows 36, list rows with an avatar 52
   // (the avatar 36), and 44 under a coarse pointer.
   // Buttons and fields: control-sm 24 (12 text, inline and toolbar), control 28 (14 text, the
   // default), control-lg 32 (14 text, page actions), control-xl 40 (16 text, empty states and
@@ -179,8 +179,7 @@ export const primitive = {
     // Empty states only: the one large icon above an empty page's heading.
     "icon-empty": "32px",
     "menu-item": "32px",
-    "tab-strip": "28px",
-    tab: "24px",
+    tab: "28px",
     row: "36px",
     avatar: "36px",
     "row-avatar": "52px",

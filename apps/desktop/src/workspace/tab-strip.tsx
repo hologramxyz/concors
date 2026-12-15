@@ -146,6 +146,8 @@ export function TabStrip({
       <div
         ref={listRef}
         className="tab-strip min-w-0 flex-auto overflow-x-auto"
+        data-fade-start={fades.start}
+        data-fade-end={fades.end}
         data-tauri-drag-region={region}
       >
         <div
@@ -156,18 +158,6 @@ export function TabStrip({
           {children}
         </div>
       </div>
-      <div
-        aria-hidden="true"
-        data-tab-fade="start"
-        data-visible={fades.start}
-        className="tab-strip-fade left-0 bg-linear-to-r from-background to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        data-tab-fade="end"
-        data-visible={fades.end}
-        className="tab-strip-fade right-0 bg-linear-to-l from-background to-transparent"
-      />
     </div>
   );
 }

@@ -39,7 +39,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TeamHeader } from "@/team/parts";
-import { TeamHeaderLeadingContext } from "@/team/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { ProjectImage } from "@/workspace/project-image";
 import { PageMenu, type PageOption } from "@/components/page-menu";
@@ -97,7 +96,6 @@ export function PullRequestsPage({
   view,
   scrollContainer,
   onNavigate,
-  sidebarToggle,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
@@ -107,7 +105,6 @@ export function PullRequestsPage({
   view: PullRequestsView;
   scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
-  sidebarToggle?: ReactNode;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const open = usePullRequests(workspace);
@@ -163,7 +160,7 @@ export function PullRequestsPage({
     onNavigate({ ...view, projectId, repository, pullRequest: null });
   if (target)
     return (
-      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+      <>
         <div className="flex h-full min-h-0 flex-col">
           <TeamHeader
             icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
@@ -182,7 +179,7 @@ export function PullRequestsPage({
             />
           </div>
         </div>
-      </TeamHeaderLeadingContext.Provider>
+      </>
     );
   const total = totalOpenCount(listings.map((item) => item.listing));
   const visible = (repository: PullRequestRepository) =>
@@ -225,7 +222,7 @@ export function PullRequestsPage({
   const loadingMore = state.pagination !== null && state.pagination.error === null;
   const paginationBusy = state.refreshing || loadingMore;
   return (
-    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+    <>
       <div className="flex h-full min-h-0 flex-col">
         <TeamHeader
           icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
@@ -490,7 +487,7 @@ export function PullRequestsPage({
           </div>
         </div>
       </div>
-    </TeamHeaderLeadingContext.Provider>
+    </>
   );
 }
 

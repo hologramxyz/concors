@@ -10,7 +10,8 @@ const TAB_COUNT = 16;
 
 const strip = (page: Page) =>
   page.getByLabel("Project tabs", { exact: true }).locator(".tab-strip");
-const fade = (page: Page, edge: "start" | "end") => page.locator(`[data-tab-fade="${edge}"]`);
+/** The strip fades its own tabs out at an edge with more past it. */
+const strip = (page: Page) => page.locator("[data-workspace-tab-row] .tab-strip");
 const scrollLeft = (page: Page) => strip(page).evaluate((element) => element.scrollLeft);
 const scrollTo = (page: Page, left: number) =>
   strip(page).evaluate((element, target) => {
@@ -29,8 +30,8 @@ async function expectAtEnd(page: Page) {
 }
 
 async function expectFades(page: Page, start: boolean, end: boolean) {
-  await expect(fade(page, "start")).toHaveAttribute("data-visible", String(start));
-  await expect(fade(page, "end")).toHaveAttribute("data-visible", String(end));
+  await expect(strip(page)).toHaveAttribute("data-fade-start", String(start));
+  await expect(strip(page)).toHaveAttribute("data-fade-end", String(end));
 }
 
 /** The active tab is wholly inside the strip and its close button clears both visible fades. */
@@ -144,17 +145,14 @@ test("the tab strip scrolls without a scrollbar, fades its edges and keeps the a
 
     // A fade takes no clicks: the tab under it can be chosen.
     await scrollTo(page, 0);
-    const end = await fade(page, "end").boundingBox();
-    expect(end?.width).toBe(28);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ([x, y]) =>
-            document.elementFromPoint(x as number, y as number)?.hasAttribute("data-tab-fade"),
-          [(end?.x ?? 0) + 14, (end?.y ?? 0) + (end?.height ?? 0) / 2],
-        ),
-      )
-      .toBe(false);
+    const box = await strip(page).boundingBox();
+    await expect(strip(page)).toHaveCSS("mask-image", /28px/);
+    expect(
+      await page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x as number, y as number)?.closest(".tab-strip"),
+        [(box?.x ?? 0) + (box?.width ?? 0) - 14, (box?.y ?? 0) + (box?.height ?? 0) / 2],
+      ),
+    ).toBe(true);
 
     // Keyboard: wrapping forward from the last tab lands on the first, far away.
     await scrollTo(page, await maxScroll(page));
@@ -355,8 +353,6 @@ test.describe("screenshots", () => {
           await expectActiveInView(page);
           await expect.poll(() => scrollLeft(page)).toBe(left);
           await expectFades(page, start, end);
-          await expect(fade(page, "end")).toHaveCSS("opacity", end ? "1" : "0");
-          await expect(fade(page, "start")).toHaveCSS("opacity", start ? "1" : "0");
           await page.mouse.move(700, 500);
           await page.screenshot({
             path: test.info().outputPath(`tabs-${colorScheme}-${place}.png`),

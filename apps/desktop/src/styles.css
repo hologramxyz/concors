@@ -631,7 +631,7 @@
   transition-delay: 240ms;
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
-.sidebar-shell[data-collapsed="true"] ~ .workspace-surface {
+.sidebar-shell[data-collapsed="true"] ~ .content-column {
   margin-left: 0.5rem;
 }
 /* Where the open sidebar's top row starts its controls: after the traffic lights, or at its own
@@ -642,16 +642,13 @@
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* The content's top row leaves room for the toggle and search (2rem each, 0.125rem apart), less
-   its own 0.5rem margin and 1px border, which together keep a 0.5rem gap before the tabs. */
-:root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .workspace-surface .title-bar-row {
-  padding-left: calc(0.5rem + 4.125rem - 1px);
+/* The band leaves room for the toggle and search (2rem each, 0.125rem apart), less the column's own
+   0.5rem margin, which together keep a 0.5rem gap before the tabs. */
+:root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  padding-left: calc(0.5rem + 4.125rem);
 }
-:root[data-traffic-lights]
-  .sidebar-shell[data-collapsed="true"]
-  ~ .workspace-surface
-  .title-bar-row {
-  padding-left: calc(var(--traffic-lights-width) + 4.125rem - 1px);
+:root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  padding-left: calc(var(--traffic-lights-width) + 4.125rem);
 }
 .sidebar-rail-control {
   width: 32px;
@@ -661,7 +658,7 @@
   justify-content: center;
   flex-shrink: 0;
 }
-.workspace-surface {
+.content-column {
   transition: margin-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 /* In a rounded macOS window the content's corners sit concentric with the window's: its radius
@@ -672,7 +669,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell,
   .sidebar-shell > nav,
-  .workspace-surface {
+  .content-column {
     transition: none;
   }
 }
@@ -1179,8 +1176,8 @@ html[data-pane-resizing="row"] * {
 @media (max-width: 1023px) {
   .files-toggle {
     position: fixed;
-    top: 12px;
-    right: 12px;
+    top: 16px;
+    right: 8px;
     z-index: 40;
   }
 }
@@ -1438,9 +1435,8 @@ html[data-pane-resizing="row"] * {
 
 /* The tab strip scrolls without a scrollbar, whose height would shift the bar when tabs overflow.
    The pull request filter chips reuse it on a phone, where they scroll on one line.
-   Its fades paint over every tab and take no clicks, so a tab under one still works. The surface
-   behind the bar is opaque on every platform, the Mac's frosted window included, so fading to
-   --background is a true match. */
+   Past an edge with more tabs the tabs themselves fade out (a mask, 28px: TAB_FADE_PX), since the
+   band behind them is the window's own colour, translucent on the Mac. */
 .tab-strip {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -1451,17 +1447,20 @@ html[data-pane-resizing="row"] * {
   width: 0;
   height: 0;
 }
-.tab-strip-fade {
-  position: absolute;
-  inset-block: 0;
-  z-index: 1;
-  width: 28px; /* TAB_FADE_PX */
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 120ms ease-out;
+.tab-strip[data-fade-start="true"] {
+  --tab-fade-start: 28px;
 }
-.tab-strip-fade[data-visible="true"] {
-  opacity: 1;
+.tab-strip[data-fade-end="true"] {
+  --tab-fade-end: 28px;
+}
+.tab-strip:is([data-fade-start="true"], [data-fade-end="true"]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--tab-fade-start, 0px),
+    black calc(100% - var(--tab-fade-end, 0px)),
+    transparent
+  );
 }
 /* A workspace icon's attention badge, cut out of whatever fills its row: the opaque surface behind
    the row, with the row's own translucent fill laid over it as the selected tab's badge does. A row
@@ -1489,10 +1488,10 @@ html[data-pane-resizing="row"] * {
 }
 /* A status badge on the selected tab: opaque enough to cut into the logo, in the tab's exact color. */
 .tab-badge-surface {
-  background: linear-gradient(var(--raised-fill), var(--raised-fill)), var(--background);
+  background: linear-gradient(var(--ds-fill-active), var(--ds-fill-active)), var(--ds-canvas);
   box-shadow:
-    0 0 0 1px var(--raised-fill),
-    0 0 0 1px var(--background);
+    0 0 0 1px var(--ds-fill-active),
+    0 0 0 1px var(--ds-canvas);
 }
 
 /* Tabs grow in when they open and shrink away before they close (`TAB_CLOSE_MS`). */

@@ -1,5 +1,5 @@
 import { PersonalChannelPage } from "@/personal/channel-page";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
 import { Box, Check, Copy, ExternalLink, FileText, Users } from "lucide-react";
@@ -12,12 +12,7 @@ import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import {
-  manualBoardsEnabled,
-  TeamBindingContext,
-  TeamHeaderLeadingContext,
-  useTeam,
-} from "./state";
+import { manualBoardsEnabled, TeamBindingContext, useTeam } from "./state";
 
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
@@ -26,10 +21,7 @@ import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifa
 import { WorkScope } from "./work-scope";
 import { Notice } from "@/components/ui/notice";
 
-export function TeamPage({
-  sidebarToggle,
-  ...props
-}: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
+export function TeamPage(props: PersonalWorkspace & { machine: string }) {
   const { place } = useTeam();
   const connection = useContext(TerminalConnectionContext);
   const binding =
@@ -41,32 +33,30 @@ export function TeamPage({
       : null;
   return (
     <TeamBindingContext value={binding}>
-      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
-        <div data-team-page className="h-full">
-          {place.section === "personal" ? (
+      <div data-team-page className="h-full">
+        {place.section === "personal" ? (
+          <PersonalTasks key={props.machine} {...props} />
+        ) : place.section === "bot" && place.solo ? (
+          <>
             <PersonalTasks key={props.machine} {...props} />
-          ) : place.section === "bot" && place.solo ? (
-            <>
-              <PersonalTasks key={props.machine} {...props} />
-              <PersonalSpace>
-                <PersonalCreation key={props.machine} {...props} />
-              </PersonalSpace>
-            </>
-          ) : place.section === "agent-bot" ? (
-            <AgentBotPage key={place.room} {...props} />
-          ) : place.section === "personal-channel" ? (
-            <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
-          ) : place.section === "artifacts" ? (
-            <ArtifactsPage key={place.item} open={place.item} />
-          ) : place.solo ? (
             <PersonalSpace>
-              <TeamPageBody {...props} />
+              <PersonalCreation key={props.machine} {...props} />
             </PersonalSpace>
-          ) : (
+          </>
+        ) : place.section === "agent-bot" ? (
+          <AgentBotPage key={place.room} {...props} />
+        ) : place.section === "personal-channel" ? (
+          <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
+        ) : place.section === "artifacts" ? (
+          <ArtifactsPage key={place.item} open={place.item} />
+        ) : place.solo ? (
+          <PersonalSpace>
             <TeamPageBody {...props} />
-          )}
-        </div>
-      </TeamHeaderLeadingContext.Provider>
+          </PersonalSpace>
+        ) : (
+          <TeamPageBody {...props} />
+        )}
+      </div>
     </TeamBindingContext>
   );
 }

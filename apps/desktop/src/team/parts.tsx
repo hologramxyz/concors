@@ -3,9 +3,7 @@ import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useWindowChrome } from "@/window/context";
-import { WindowControls } from "@/window/controls";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { TeamHeaderLeadingContext } from "./state";
 
 /** The icon system's 1.5px stroke on the 24 grid, at 14px. */
 const STROKE_14 = (24 * 1.5) / 14;
@@ -92,7 +90,6 @@ export function TeamHeader({
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
-  const leading = useContext(TeamHeaderLeadingContext);
   const windowChrome = useWindowChrome();
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
@@ -106,7 +103,6 @@ export function TeamHeader({
         overlay ? "absolute inset-x-0 top-0 z-30" : "border-b",
       )}
     >
-      {!compact && leading}
       {!compact && icon}
       <h2
         data-page-title=""
@@ -121,7 +117,6 @@ export function TeamHeader({
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
         {children}
       </div>
-      {!compact && <WindowControls />}
     </header>
   );
 }
