@@ -193,9 +193,7 @@ test("mobile header, terminal and host share one background across palettes and 
   const ui = await enter(page);
   const header = ui.locator(".mobile-header");
   await expect(header.getByRole("button", { name: "Project files", exact: true })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Project actions", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(header.getByRole("button", { name: "Project actions", exact: true })).toHaveCount(0);
   await choose(ui, "Tabs", activeTerminal);
   const terminal = ui.getByLabel("Terminal output", { exact: true });
   await expect(terminal).toBeVisible();
@@ -639,9 +637,7 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
     await ui.locator("body").evaluate(() => document.documentElement.scrollWidth > innerWidth),
   ).toBe(false);
 });
-test("folder projects and shared settings remain available from the sidebar", async ({
-  page,
-}) => {
+test("folder projects and shared settings remain available from the sidebar", async ({ page }) => {
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: "Open project menu", exact: true }).click();

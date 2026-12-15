@@ -145,35 +145,49 @@ export function useDaemonConnection(
   const [failedKey, setFailedKey] = useState<string | null>(null);
   if (failing && failedKey !== key) setFailedKey(key);
   else if (current.status === "ready" && failedKey === key) setFailedKey(null);
-  return useMemo<DaemonConnectionHandle>(()=>({
-    state: current,
-    transport: transport?.endpoint.url === endpoint?.url ? transport : null,
-    workspace: snapshot.workspace,
-    workspaceReady: snapshot.workspaceReady,
-    execute: async (operation) => {
-      const connection = pool.peek(key)?.transport;
-      if (!connection?.workspace || connection.endpoint.url !== endpoint?.url)
-        throw new Error("Reconnect to edit this project");
-      const result = await connection.executeWorkspace({
-        type: "workspace.command",
-        commandId: crypto.randomUUID(),
-        epoch: connection.workspace.epoch,
-        operation: WorkspaceOperationSchema.parse(operation),
-      });
-      if (result.outcome.status === "rejected") throw new Error(result.outcome.message);
-    },
-    link:
-      current.status === "ready"
-        ? "connected"
-        : restoring === null
-          ? "offline"
-          : noticed === restoring
-            ? "reconnecting"
-            : "connected",
-    error,
-    failed: failing || failedKey === key,
-    reconnectNow: () => pool.reconnect(key),
-  }), [key, current, transport, endpoint?.url, snapshot, restoring, noticed, error, failing, failedKey]);
+  return useMemo<DaemonConnectionHandle>(
+    () => ({
+      state: current,
+      transport: transport?.endpoint.url === endpoint?.url ? transport : null,
+      workspace: snapshot.workspace,
+      workspaceReady: snapshot.workspaceReady,
+      execute: async (operation) => {
+        const connection = pool.peek(key)?.transport;
+        if (!connection?.workspace || connection.endpoint.url !== endpoint?.url)
+          throw new Error("Reconnect to edit this project");
+        const result = await connection.executeWorkspace({
+          type: "workspace.command",
+          commandId: crypto.randomUUID(),
+          epoch: connection.workspace.epoch,
+          operation: WorkspaceOperationSchema.parse(operation),
+        });
+        if (result.outcome.status === "rejected") throw new Error(result.outcome.message);
+      },
+      link:
+        current.status === "ready"
+          ? "connected"
+          : restoring === null
+            ? "offline"
+            : noticed === restoring
+              ? "reconnecting"
+              : "connected",
+      error,
+      failed: failing || failedKey === key,
+      reconnectNow: () => pool.reconnect(key),
+    }),
+    [
+      key,
+      current,
+      transport,
+      endpoint?.url,
+      snapshot,
+      restoring,
+      noticed,
+      error,
+      failing,
+      failedKey,
+    ],
+  );
 }
 
 /** Machines this device currently holds a live connection to, whether shown or idle. */

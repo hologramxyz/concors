@@ -230,14 +230,14 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await button(page, "Back to app").click();
     await expect(button(other, "editor")).toHaveCount(0);
     await expect(button(other, "drafts")).toHaveCount(0);
-    await expect(button(other,"Workspace: Hologram")).toBeVisible();
-    await expect(button(page,"editor")).toHaveCount(0);
-    await button(page,"Workspace: Hologram").click();
-    await page.getByRole("menuitem",{name:"Personal",exact:true}).click();
+    await expect(button(other, "Workspace: Hologram")).toBeVisible();
+    await expect(button(page, "editor")).toHaveCount(0);
+    await button(page, "Workspace: Hologram").click();
+    await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await expect(button(page, "editor")).toBeVisible();
     await expect(button(page, "drafts")).toBeVisible();
-    await button(page,"Workspace: Personal").click();
-    await page.getByRole("menuitem",{name:"Hologram",exact:true}).click();
+    await button(page, "Workspace: Personal").click();
+    await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
     await button(page, "New bot").click();
     await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
@@ -461,8 +461,8 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Publish the personal bot's note from before the owner joined the team.
     await button(page, "Artifacts").click();
-    await button(page,"Workspace: Hologram").click();
-    await page.getByRole("menuitem",{name:"Personal",exact:true}).click();
+    await button(page, "Workspace: Hologram").click();
+    await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await button(page, "Actions for QA notes").click();
     await page.getByRole("menuitem", { name: "Edit…" }).click();
     await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("Onboarding draft");

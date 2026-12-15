@@ -154,8 +154,8 @@ export function BotSettings({
                 </p>
               </section>
               <p className="border-t pt-4 text-xs leading-relaxed text-muted-foreground">
-                Replies use your credits. The bot can work across projects on your connected
-                machine using your accounts.{" "}
+                Replies use your credits. The bot can work across projects on your connected machine
+                using your accounts.{" "}
                 {place.solo ? "Your bot’s notes are private." : "Notes are shared with the team."}
               </p>
             </div>

@@ -7,9 +7,7 @@ import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client
 import type { WorkspaceOperation } from "@concors/protocol";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 
-test("a launch reopens the last tab, and each project keeps its own last tab", async ({
-  page,
-}) => {
+test("a launch reopens the last tab, and each project keeps its own last tab", async ({ page }) => {
   test.setTimeout(180_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-last-tab-"));
   const desktop = new DaemonConnection({

@@ -91,7 +91,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toContainText("Needs you");
     await button("Close task").click();
     await expect(button("Switch machine")).toHaveCount(0);
-    await expect(page.getByRole("region",{name:"Second machine",exact:true})).toBeVisible();
+    await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
     await expect(done).toContainText("Personal studio");
     expect(requests).toEqual([]);
   } finally {

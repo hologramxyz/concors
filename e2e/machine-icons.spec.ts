@@ -75,12 +75,12 @@ async function manage(page: Page) {
 
 test("machine icons persist, update project groups, and reset", async ({ page }) => {
   const state = await fixture(page);
-  const localRow=page.getByRole("region",{name:"This computer",exact:true});
-  const server=page.getByRole("region",{name:LONG_NAME,exact:true});
+  const localRow = page.getByRole("region", { name: "This computer", exact: true });
+  const server = page.getByRole("region", { name: LONG_NAME, exact: true });
   await expect(localRow.locator('[data-machine-icon="local"]')).toBeVisible();
   await expect(server.locator('[data-machine-icon="server"]')).toBeVisible();
   await expect(server).toContainText(LONG_NAME);
-  await server.getByRole("button",{name:LONG_NAME,exact:true}).click();
+  await server.getByRole("button", { name: LONG_NAME, exact: true }).click();
   await manage(page);
   const local = page.getByLabel("Local machine", { exact: true });
   await expect(local.getByRole("heading", { name: "This computer" })).toBeVisible();

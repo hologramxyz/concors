@@ -104,7 +104,9 @@ export function useTeamDraft(team: string, room: string, parent: string | null) 
 function savedWorkspace(user: string | null) {
   try {
     return user ? localStorage.getItem("concors:workspace:" + user) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export function useTeamState({
@@ -122,10 +124,10 @@ export function useTeamState({
   const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
   const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
-  const [choice, setChoice] = useState(() => ({user, id: savedWorkspace(user)}));
-  if (choice.user !== user) setChoice({user, id: savedWorkspace(user)});
+  const [choice, setChoice] = useState(() => ({ user, id: savedWorkspace(user) }));
+  if (choice.user !== user) setChoice({ user, id: savedWorkspace(user) });
   const selected = user && choice.user === user ? choice.id : null;
-  const activeTeam = home.data?.teams.find(t => t.id === selected);
+  const activeTeam = home.data?.teams.find((t) => t.id === selected);
   function choose(next: string | null) {
     setChoice({ user, id: next });
     if (!user) return;
@@ -133,12 +135,12 @@ export function useTeamState({
       const key = "concors:workspace:" + user;
       if (next) localStorage.setItem(key, next);
       else localStorage.removeItem(key);
-    } catch { /* The selection still works in memory. */ }
+    } catch {
+      /* The selection still works in memory. */
+    }
   }
   // Settings can manage a team while the sidebar stays personal.
-  const team = user
-    ? (activeTeam ?? home.data?.teams[0])
-    : undefined;
+  const team = user ? (activeTeam ?? home.data?.teams[0]) : undefined;
   const id = team?.id ?? "";
   const data = useApiResource("team:" + id, () => api.teamView(id), { enabled: !!user && !!id });
   // Keep the private conversation cache separate even while a team is selected.
@@ -149,7 +151,7 @@ export function useTeamState({
   });
   const [place, setPlace] = useState<Place>({ section: "personal" });
   if (choice.user !== user || (selected && home.data && !activeTeam)) {
-    if (choice.user === user) setChoice({user, id: null});
+    if (choice.user === user) setChoice({ user, id: null });
     setPlace({ section: "personal" });
   }
   // What this person has read, kept per person; another sign-in brings its own.
@@ -230,7 +232,7 @@ export function useTeamState({
     switchWorkspace: (next: string | null) => {
       const artifacts = place.section === "artifacts";
       choose(next);
-      setPlace(artifacts ? {section:"artifacts", solo: !next} : {section:"personal"});
+      setPlace(artifacts ? { section: "artifacts", solo: !next } : { section: "personal" });
       open();
     },
     switchTeam,

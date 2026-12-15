@@ -146,7 +146,10 @@ test("someone already on a cloud machine carries on with it rather than buying a
   await page.goto("/");
   await step(page, "Where should your agents run?");
   await setup(page).getByRole("button", { name: "Skip setup" }).click();
-  await page.getByRole("region",{name:"Second machine",exact:true}).getByRole("button",{name:"Second machine",exact:true}).click();
+  await page
+    .getByRole("region", { name: "Second machine", exact: true })
+    .getByRole("button", { name: "Second machine", exact: true })
+    .click();
 
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("menuitem", { name: "Set up Concors" }).click();

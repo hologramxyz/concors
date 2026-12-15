@@ -102,8 +102,8 @@ test("a bot DM shows just the animated character while working and actions on th
     await route.continue();
   });
   await page.goto("/?view=teams");
-  await page.getByRole("button",{name:"Workspace: Personal",exact:true}).click();
-  await page.getByRole("menuitem",{name:"Engineering",exact:true}).click();
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Engineering", exact: true }).click();
   const entry = page.getByRole("button", { name: bot, exact: true });
   const avatar = entry.locator("[data-bot-avatar]");
   await expect(avatar).toHaveCSS("width", "24px");

@@ -439,9 +439,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toBeVisible();
   // The local daemon may or may not have finished connecting when the menu opens.
-  await expect(
-    page.getByRole("menuitem", { name:"Personal",exact:true }),
-  ).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Personal", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const reads = () =>
     state.requests.filter((request) => request.path.endsWith("/machines") && !request.body).length;

@@ -1,4 +1,4 @@
-import {MachineScope,useFleet} from "@/machines/fleet";
+import { MachineScope, useFleet } from "@/machines/fleet";
 import {
   useContext,
   useLayoutEffect,
@@ -56,12 +56,7 @@ import {
   reviewLabel,
   rowActions,
 } from "./labels";
-import {
-  invalidatePullRequests,
-
-  totalOpenCount,
-  workspaceOpenCount,
-} from "./store";
+import { invalidatePullRequests, totalOpenCount, workspaceOpenCount } from "./store";
 import { QuickAction } from "./quick-action";
 import { useInventory } from "./inventory";
 import type { PullRequestTarget, PullRequestsView } from "./view";
@@ -131,25 +126,36 @@ export function PullRequestsPage({
       container.scrollTo({ top: target ? 0 : listScrollTop.current, behavior: "instant" });
     restoreListScroll.current = false;
   }, [scrollContainer, target]);
-  const fleet=useFleet();
-  const origin=(item:PullRequestTarget)=>fleet?.sources.find(s=>s.host.machineId===item.machine);
-  const source=target?origin(target):undefined;
-  const quickSource=quick?origin(quick.target):undefined;
-  const capabilities = connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
-  const supported = state.status==="listed" || (!!capabilities?.includes(PULL_REQUESTS_CAPABILITY) &&
-    (view.state === "open" || capabilities.includes(PULL_REQUEST_STATES_CAPABILITY)));
+  const fleet = useFleet();
+  const origin = (item: PullRequestTarget) =>
+    fleet?.sources.find((s) => s.host.machineId === item.machine);
+  const source = target ? origin(target) : undefined;
+  const quickSource = quick ? origin(quick.target) : undefined;
+  const capabilities =
+    connection?.state.status === "ready" ? connection.state.daemon.capabilities : undefined;
+  const supported =
+    state.status === "listed" ||
+    (!!capabilities?.includes(PULL_REQUESTS_CAPABILITY) &&
+      (view.state === "open" || capabilities.includes(PULL_REQUEST_STATES_CAPABILITY)));
   const changed = () => {
-    for(const entry of fleet?.sources??[]) if(entry.connection.transport) invalidatePullRequests(entry.connection.transport);
+    for (const entry of fleet?.sources ?? [])
+      if (entry.connection.transport) invalidatePullRequests(entry.connection.transport);
     if (!fleet && connection) invalidatePullRequests(connection);
     open.refresh();
     if (view.state !== "open") state.refresh();
   };
-  const listings=state.projects.flatMap(row=>row.listing?.repositories.length?[{...row,listing:row.listing}]:[]);
-  const filterRow=state.projects.find(row=>row.key===view.projectId || (row.source?.host.machineId===fleet?.focused && row.project.id===view.projectId));
-  const filtered=filterRow?.project;
+  const listings = state.projects.flatMap((row) =>
+    row.listing?.repositories.length ? [{ ...row, listing: row.listing }] : [],
+  );
+  const filterRow = state.projects.find(
+    (row) =>
+      row.key === view.projectId ||
+      (row.source?.host.machineId === fleet?.focused && row.project.id === view.projectId),
+  );
+  const filtered = filterRow?.project;
   const repository = filtered ? view.repository : null;
   const shown = (filtered ? listings.filter((item) => item.project === filtered) : listings).map(
-    row => ({
+    (row) => ({
       ...row,
       repositories: byOpenCount(row.listing.repositories).filter(
         (item) => !repository || item.name.toLowerCase() === repository.toLowerCase(),
@@ -167,16 +173,18 @@ export function PullRequestsPage({
             title="Pull requests"
           />
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
-            <MachineScope source={source}><PullRequestView
-              key={JSON.stringify(target)}
-              workspace={target.machine?source?.connection.workspace??null:workspace}
-              target={target}
-              onBack={() => {
-                restoreListScroll.current = true;
-                onNavigate({ ...view, pullRequest: null });
-              }}
-              onChanged={changed}
-            /></MachineScope>
+            <MachineScope source={source}>
+              <PullRequestView
+                key={JSON.stringify(target)}
+                workspace={target.machine ? (source?.connection.workspace ?? null) : workspace}
+                target={target}
+                onBack={() => {
+                  restoreListScroll.current = true;
+                  onNavigate({ ...view, pullRequest: null });
+                }}
+                onChanged={changed}
+              />
+            </MachineScope>
           </div>
         </div>
       </TeamHeaderLeadingContext.Provider>
@@ -193,12 +201,13 @@ export function PullRequestsPage({
     open.status === "listed" &&
     ![...open.workspaces.values()].some((listing) => listing.repositories.length);
   const showStates =
-    (listed || (connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY))) && !noRepositories;
+    (listed || (connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY))) &&
+    !noRepositories;
   const showMine = listed && (listings.length > 0 || !!filtered) && !!state.viewer;
   const workspaces: PageOption[] = [
     { value: "all", label: "All projects", icon: <Folders />, count: total },
   ];
-  for (const {project,key,label,listing,snapshot} of state.projects) {
+  for (const { project, key, label, listing, snapshot } of state.projects) {
     // A workspace opened from the sidebar can have no listings in the selected state.
     if (project !== filtered && !listing?.repositories.length) continue;
     const icon = icons.get(projectIconKey(snapshot.epoch, project));
@@ -315,7 +324,7 @@ export function PullRequestsPage({
               <button
                 type="button"
                 aria-label={`Show every repository in ${filtered.name}`}
-                onClick={() => filter(filterRow?.key??null)}
+                onClick={() => filter(filterRow?.key ?? null)}
                 className="mobile-hit-area mt-3 flex h-7 max-w-full items-center gap-1.5 self-start rounded-md border border-foreground/20 bg-muted px-2.5 text-ui"
               >
                 <span className="truncate">
@@ -394,82 +403,110 @@ export function PullRequestsPage({
               </Empty>
             ) : (
               <div className="mt-6 space-y-8">
-                {shown.map(({ project, listing, repositories, snapshot, source, transport, requests,key,label,state:hostState }) => {
-                  const icon = icons.get(projectIconKey(snapshot.epoch, project));
-                  return (
-                    <section key={key} aria-label={label}>
-                      {
-                        <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
-                          <ProjectImage
-                            key={icon?.source ?? "fallback"}
-                            source={icon?.source ?? null}
-                            isGit={icon?.isGit ?? false}
-                            name={project.name}
-                          />
-                          <span className="min-w-0 truncate">{label}</span>
-                          <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                            {workspaceOpenCount(listing)}
-                          </span>
-                        </h3>
-                      }
-                      <div className="space-y-3">
-                        {repositories.map((item) => (
-                          <Repository
-                            key={item.name}
-                            repository={item}
-                            state={view.state}
-                            actions={transport?.state.status==="ready" && !!transport.state.daemon.capabilities?.includes(PULL_REQUEST_ACTIONS_CAPABILITY)}
-                            pullRequests={visible(item)}
-                            mine={mine}
-                            onLoadMore={() => void requests?.loadMore(snapshot,project,item.name)}
-                            pagination={
-                              hostState.pagination?.repository === item.name.toLowerCase()
-                                ? hostState.pagination
-                                : null
-                            }
-                            paginationBusy={paginationBusy}
-                            onOpen={(number) => {
-                              listScrollTop.current =
-                                bodyScroll.current?.scrollTop ??
-                                scrollContainer.current?.scrollTop ??
-                                0;
-                              onNavigate({
-                                ...view,
-                                pullRequest: {machine:source?.host.machineId,
-                                  projectId: project.id,
-                                  repository: item.name,
-                                  number,
-                                },
-                              });
-                            }}
-                            onAction={(number, action) => {
-                              setNotice(null);
-                              setQuick({
-                                target: {machine:source?.host.machineId, projectId: project.id, repository: item.name, number },
-                                action,
-                              });
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })}
+                {shown.map(
+                  ({
+                    project,
+                    listing,
+                    repositories,
+                    snapshot,
+                    source,
+                    transport,
+                    requests,
+                    key,
+                    label,
+                    state: hostState,
+                  }) => {
+                    const icon = icons.get(projectIconKey(snapshot.epoch, project));
+                    return (
+                      <section key={key} aria-label={label}>
+                        {
+                          <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
+                            <ProjectImage
+                              key={icon?.source ?? "fallback"}
+                              source={icon?.source ?? null}
+                              isGit={icon?.isGit ?? false}
+                              name={project.name}
+                            />
+                            <span className="min-w-0 truncate">{label}</span>
+                            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                              {workspaceOpenCount(listing)}
+                            </span>
+                          </h3>
+                        }
+                        <div className="space-y-3">
+                          {repositories.map((item) => (
+                            <Repository
+                              key={item.name}
+                              repository={item}
+                              state={view.state}
+                              actions={
+                                transport?.state.status === "ready" &&
+                                !!transport.state.daemon.capabilities?.includes(
+                                  PULL_REQUEST_ACTIONS_CAPABILITY,
+                                )
+                              }
+                              pullRequests={visible(item)}
+                              mine={mine}
+                              onLoadMore={() =>
+                                void requests?.loadMore(snapshot, project, item.name)
+                              }
+                              pagination={
+                                hostState.pagination?.repository === item.name.toLowerCase()
+                                  ? hostState.pagination
+                                  : null
+                              }
+                              paginationBusy={paginationBusy}
+                              onOpen={(number) => {
+                                listScrollTop.current =
+                                  bodyScroll.current?.scrollTop ??
+                                  scrollContainer.current?.scrollTop ??
+                                  0;
+                                onNavigate({
+                                  ...view,
+                                  pullRequest: {
+                                    machine: source?.host.machineId,
+                                    projectId: project.id,
+                                    repository: item.name,
+                                    number,
+                                  },
+                                });
+                              }}
+                              onAction={(number, action) => {
+                                setNotice(null);
+                                setQuick({
+                                  target: {
+                                    machine: source?.host.machineId,
+                                    projectId: project.id,
+                                    repository: item.name,
+                                    number,
+                                  },
+                                  action,
+                                });
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  },
+                )}
               </div>
             )}
             {quick && (!quick.target.machine || quickSource) && (
-              <MachineScope source={quickSource}><QuickAction
-                key={JSON.stringify(quick)}
-                workspace={quickSource?quickSource.connection.workspace:workspace}
-                target={quick.target}
-                action={quick.action}
-                onFinish={(result) => {
-                  setQuick(null);
-                  if (!result) return;
-                  setNotice(result);
-                  changed();
-                }}
-              /></MachineScope>
+              <MachineScope source={quickSource}>
+                <QuickAction
+                  key={JSON.stringify(quick)}
+                  workspace={quickSource ? quickSource.connection.workspace : workspace}
+                  target={quick.target}
+                  action={quick.action}
+                  onFinish={(result) => {
+                    setQuick(null);
+                    if (!result) return;
+                    setNotice(result);
+                    changed();
+                  }}
+                />
+              </MachineScope>
             )}
           </div>
         </div>

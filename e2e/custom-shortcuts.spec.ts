@@ -11,9 +11,7 @@ const searchButton = (page: Page) =>
 async function openSettings(page: Page) {
   await signedIn(page);
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Open project menu", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Open project menu", exact: true })).toBeEnabled();
   await page.keyboard.press("Control+Shift+Slash");
   await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
 }

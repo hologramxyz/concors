@@ -1,5 +1,5 @@
-import {MachineScope,useFleet,resourceKey,type Source} from "@/machines/fleet";
-import type {PersonalTask} from "./work";
+import { MachineScope, useFleet, resourceKey, type Source } from "@/machines/fleet";
+import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect } from "react";
 import {
   CheckCircle2,
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { AskTaskBot } from "@/team/ask-task-bot";
 import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
-import { manualBoardsEnabled,useTeam } from "@/team/state";
+import { manualBoardsEnabled, useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
@@ -75,37 +75,61 @@ const empty = {
 type BriefMap = ReturnType<typeof useBriefs>;
 
 // One batched subscription per daemon, even when cards from many machines interleave.
-function Briefs({rows,machine,record}:{rows:PersonalTask[];machine:string;record:React.Dispatch<React.SetStateAction<Map<string,BriefMap>>>}){
-  const briefs=useBriefs(rows);
-  useEffect(()=>{
-    record(old=>new Map(old).set(machine,briefs));
-    return ()=>record(old=>{const next=new Map(old); next.delete(machine);return next;});
-  },[machine,briefs,record]);
+function Briefs({
+  rows,
+  machine,
+  record,
+}: {
+  rows: PersonalTask[];
+  machine: string;
+  record: React.Dispatch<React.SetStateAction<Map<string, BriefMap>>>;
+}) {
+  const briefs = useBriefs(rows);
+  useEffect(() => {
+    record((old) => new Map(old).set(machine, briefs));
+    return () =>
+      record((old) => {
+        const next = new Map(old);
+        next.delete(machine);
+        return next;
+      });
+  }, [machine, briefs, record]);
   return null;
 }
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
-  const [selected, select] = useState<(Selection & {machine:string}) | null>(null);
+  const [selected, select] = useState<(Selection & { machine: string }) | null>(null);
   const [asking, ask] = useState<string | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
-  const fleet=useFleet();
-  const {activeTeam,user}=useTeam();
-  const agents=useAgents();
-  const sources: (Source|undefined)[]=fleet?.sources??[undefined];
-  const multiple=sources.length>1;
-  const all=sources.flatMap(source=>{
-    const machine=source?.host.machineId??props.machine;
-    return personalTasks(source?.agents??agents,source?source.connection.workspace:props.workspace).map(task=>({
-      ...task, source, machine, key:resourceKey(machine,task.agent.id),projectKey:resourceKey(machine,task.agent.projectId),
-      project:multiple && source ? task.project+" · "+source.host.label : task.project,
-    }));
-  }).sort((a,b)=>b.agent.updatedAt.localeCompare(a.agent.updatedAt));
-  const workspaces = [...new Map(all.map(t=>[t.projectKey,{id:t.projectKey,name:t.project}])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const fleet = useFleet();
+  const { activeTeam, user } = useTeam();
+  const agents = useAgents();
+  const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
+  const multiple = sources.length > 1;
+  const all = sources
+    .flatMap((source) => {
+      const machine = source?.host.machineId ?? props.machine;
+      return personalTasks(
+        source?.agents ?? agents,
+        source ? source.connection.workspace : props.workspace,
+      ).map((task) => ({
+        ...task,
+        source,
+        machine,
+        key: resourceKey(machine, task.agent.id),
+        projectKey: resourceKey(machine, task.agent.projectId),
+        project: multiple && source ? task.project + " · " + source.host.label : task.project,
+      }));
+    })
+    .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
+  const workspaces = [
+    ...new Map(all.map((t) => [t.projectKey, { id: t.projectKey, name: t.project }])).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
   const [filter, setFilter] = usePref(
-    "concors.tasks.project." + (user??"offline"),
+    "concors.tasks.project." + (user ?? "offline"),
     [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
     ALL_WORKSPACES,
   );
@@ -115,17 +139,26 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
     compact ? "list" : "board",
   );
   const list = view === "list";
-  const rows =
-    filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
-  const [briefs,record]=useState(new Map<string,BriefMap>());
-  const active = rows.find((row) => row.machine===selected?.machine && row.agent.id === selected.sessionId);
+  const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const [briefs, record] = useState(new Map<string, BriefMap>());
+  const active = rows.find(
+    (row) => row.machine === selected?.machine && row.agent.id === selected.sessionId,
+  );
   const botTask = rows.find((row) => row.key === asking);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {sources.map(source=>{
-        const machine=source?.host.machineId??props.machine;
-        return <MachineScope source={source} key={machine}><Briefs rows={rows.filter(row=>row.machine===machine)} machine={machine} record={record}/></MachineScope>;
+      {sources.map((source) => {
+        const machine = source?.host.machineId ?? props.machine;
+        return (
+          <MachineScope source={source} key={machine}>
+            <Briefs
+              rows={rows.filter((row) => row.machine === machine)}
+              machine={machine}
+              record={record}
+            />
+          </MachineScope>
+        );
       })}
       <TeamHeader
         icon={<SquareKanban className="size-4 text-muted-foreground" />}
@@ -135,7 +168,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
             <WorkScope page="tasks" />
           ) : (
             <>
-              {activeTeam && <span className="whitespace-nowrap text-xs text-muted-foreground">Only you</span>}
+              {activeTeam && (
+                <span className="text-xs whitespace-nowrap text-muted-foreground">Only you</span>
+              )}
               {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
                 <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
                   <Monitor className="size-3.5 shrink-0" />
@@ -253,21 +288,24 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       </p>
                     )}
                     {visible.map((task) => (
-                      <MachineScope source={task.source} key={task.key}><TaskCard
-                        task={task}
-                        brief={briefs.get(task.machine)?.get(task.agent.id)}
-                        list={list}
-                        now={now}
-                        canEdit={task.source?.canEdit??props.canEdit}
-                        ask={() => ask(task.key)}
-                        open={() => {
-                          const pending = task.agent.pending[0];
-                          select({machine:task.machine,
-                            sessionId: task.agent.id,
-                            ...(pending && { pendingId: pending.id }),
-                          });
-                        }}
-                      /></MachineScope>
+                      <MachineScope source={task.source} key={task.key}>
+                        <TaskCard
+                          task={task}
+                          brief={briefs.get(task.machine)?.get(task.agent.id)}
+                          list={list}
+                          now={now}
+                          canEdit={task.source?.canEdit ?? props.canEdit}
+                          ask={() => ask(task.key)}
+                          open={() => {
+                            const pending = task.agent.pending[0];
+                            select({
+                              machine: task.machine,
+                              sessionId: task.agent.id,
+                              ...(pending && { pendingId: pending.id }),
+                            });
+                          }}
+                        />
+                      </MachineScope>
                     ))}
                     {earlier > 0 && (
                       <Button
@@ -289,21 +327,29 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         </div>
       )}
       {active && selected && (
-        <MachineScope source={active.source} key={active.machine}><TaskDialog
-          task={active}
-          rows={rows.filter(row=>row.machine===active.machine)}
-          selection={selected}
-          select={value=>select({...value,machine:active.machine})}
-          canEdit={active.source?.canEdit??props.canEdit}
-          onClose={() => select(null)}
-        /></MachineScope>
+        <MachineScope source={active.source} key={active.machine}>
+          <TaskDialog
+            task={active}
+            rows={rows.filter((row) => row.machine === active.machine)}
+            selection={selected}
+            select={(value) => select({ ...value, machine: active.machine })}
+            canEdit={active.source?.canEdit ?? props.canEdit}
+            onClose={() => select(null)}
+          />
+        </MachineScope>
       )}
       {botTask && (
-        <MachineScope source={botTask.source} key={botTask.key}><AskTaskBot
-          target={{ kind: "chat", projectId: botTask.agent.projectId, sessionId: botTask.agent.id }}
-          title={botTask.title}
-          card={{ dismiss: () => ask(null) }}
-        /></MachineScope>
+        <MachineScope source={botTask.source} key={botTask.key}>
+          <AskTaskBot
+            target={{
+              kind: "chat",
+              projectId: botTask.agent.projectId,
+              sessionId: botTask.agent.id,
+            }}
+            title={botTask.title}
+            card={{ dismiss: () => ask(null) }}
+          />
+        </MachineScope>
       )}
     </div>
   );

@@ -189,8 +189,8 @@ export function AuthScreen({
         {onBack && (
           <>
             <p className="mt-4 rounded-lg border bg-muted/50 p-3 text-left text-xs">
-              Your projects move to your account if it&rsquo;s new to this computer, which
-              restarts running terminals and agents.
+              Your projects move to your account if it&rsquo;s new to this computer, which restarts
+              running terminals and agents.
             </p>
             <Button variant="ghost" className="mt-2 min-h-9 w-full" onClick={onBack}>
               Not now

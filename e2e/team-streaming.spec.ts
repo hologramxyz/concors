@@ -86,8 +86,8 @@ test("bot replies reconnect, resume after navigation and reload, then settle onc
     return route.fallback();
   });
   await page.goto("/?view=teams");
-  await page.getByRole("button",{name:"Workspace: Personal",exact:true}).click();
-  await page.getByRole("menuitem",{name:"Studio",exact:true}).click();
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
   const open = () => page.getByRole("button", { name: "chief", exact: true }).click();
   await open();
   const partial = page.locator("[data-team-stream]");
