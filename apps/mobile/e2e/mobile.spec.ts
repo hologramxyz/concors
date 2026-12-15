@@ -1329,7 +1329,7 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
   // Phone messaging preferences come first; external-keyboard commands remain available.
   await expect(settings).toContainText("For an external keyboard connected to your phone.");
   await expect(settings).not.toContainText("Escape cancels a sequence");
-  await expect(settings).toContainText("Switch between tabs and organize your workspace.");
+  await expect(settings).toContainText("Switch between tabs and organize your project.");
   await expect(settings.getByRole("textbox", { name: "Filter shortcuts" })).toHaveAttribute(
     "placeholder",
     "Search shortcuts",
@@ -1888,7 +1888,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
       .click();
   };
   for (const [name, summary] of [
-    ["Pull requests", /^Pull requests in your workspaces/],
+    ["Pull requests", /^Pull requests in your projects/],
     ["Schedules", /^Run your agents on a cadence/],
   ] as const) {
     // Schedules is listed in Settings; Pull requests in the sidebar.
