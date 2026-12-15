@@ -145,7 +145,7 @@ export function useDaemonConnection(
   const [failedKey, setFailedKey] = useState<string | null>(null);
   if (failing && failedKey !== key) setFailedKey(key);
   else if (current.status === "ready" && failedKey === key) setFailedKey(null);
-  return {
+  return useMemo<DaemonConnectionHandle>(()=>({
     state: current,
     transport: transport?.endpoint.url === endpoint?.url ? transport : null,
     workspace: snapshot.workspace,
@@ -173,7 +173,7 @@ export function useDaemonConnection(
     error,
     failed: failing || failedKey === key,
     reconnectNow: () => pool.reconnect(key),
-  };
+  }), [key, current, transport, endpoint?.url, snapshot, restoring, noticed, error, failing, failedKey]);
 }
 
 /** Machines this device currently holds a live connection to, whether shown or idle. */

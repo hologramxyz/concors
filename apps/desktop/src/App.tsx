@@ -1,3 +1,4 @@
+import {FleetProvider, type Destination} from "@/machines/fleet";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
@@ -35,6 +36,7 @@ import {
   Suspense,
   useCallback,
   useDeferredValue,
+  useEffectEvent,
   useEffect,
   useRef,
   useState,
@@ -258,6 +260,13 @@ function AppContent() {
   const selectedMachineId = selectedHost.machineId;
   // The same list the machine switcher reads, from its cache: whether there is more than one machine.
   const machineList = useMachineList(organizationId, !!organizationId);
+  useEffect(()=>{
+    if (!organizationId) return;
+    const refresh=()=>{ if (document.visibilityState==="visible") void machineList.resource.load(SETTLING_POLL_MS); };
+    const timer=setInterval(refresh,SETTLING_POLL_MS);
+    window.addEventListener("focus", refresh);
+    return ()=>{clearInterval(timer); window.removeEventListener("focus", refresh);};
+  },[organizationId,machineList.resource]);
   const otherMachines = !!machineList.data?.some((machine) => machine.status !== "deleted");
   const endpoint = useMemo(
     () => resolveHostEndpoint(selectedHost, localEndpoint),
@@ -609,6 +618,14 @@ function AppContent() {
 
   // The same splash remains mounted through auth, machine restoration, and the first snapshot.
   // All hooks run above this line, so the connection can finish while the shell stays hidden.
+  const [destination,queue]=useState<{scope:string; machine:string; target:Destination}|null>(null);
+  const arrive=useEffectEvent((target:Destination)=>visitHere(target));
+  useEffect(()=>{
+    if(!destination || starting || !usable || signingIn) return;
+    queue(null);
+    if(destination.scope===hostScope && destination.machine===selectedMachineId) arrive(destination.target);
+  },[destination,hostScope,selectedMachineId,usable,signingIn,starting]);
+
   if (starting || !usable || signingIn) {
     return (
       <ColorThemeProvider
@@ -709,6 +726,30 @@ function AppContent() {
     setError(null);
     setAddingProject(null);
   };
+  function visitHere(target:Destination) {
+    switch(target.kind) {
+      case "agent": return openAgent(target.id);
+      case "pane": return openPane(target.pane);
+      case "project": return target.tab ? selectTab(target.id,target.tab) : selectProject(target.id);
+      case "new": return startWorkspace();
+      case "open": case "clone": return openProjectDialog(target.kind);
+      case "teams": return target.then();
+      case "resources": return setView("resources");
+      case "pull-requests":
+        setPullRequestsView({projectId:target.projectId??null,repository:target.repository??null,state:"open",pullRequest:null});
+        return setView("pull-requests");
+    }
+  }
+  const visit=async (host:Host,target:Destination)=>{
+    if(host.machineId===selectedMachineId) return visitHere(target);
+    if ((await beforeLeaveFiles.current?.())===false) return;
+    saveHost(hostScope,host);
+    saveSelectedMachineId(hostScope,host.machineId);
+    setSelectionHost({scope:hostScope,host});
+    setAddingProject(null);
+    setError(null);
+    queue({scope:hostScope,machine:host.machineId,target});
+  };
   const activeProject = workspace?.projects.find(
     (project) => project.id === workspace.selection?.projectId,
   );
@@ -756,6 +797,7 @@ function AppContent() {
               >
                 <NotificationProvider connection={connection.transport} onOpen={openAgent}>
                   <AgentsProvider connection={connection.transport} onStarted={openAgent}>
+  <FleetProvider key={hostScope} scope={hostScope} account={account?.user.id??null} current={selectedHost} local={localEndpoint} machines={machineList.data} fetchedAt={machineList.fetchedAt} connection={connection} canEdit={canEdit && !newWorkspace.busy} visit={visit} report={reason=>setError(reason instanceof Error?reason.message:"Could not update project")}>
                     <TooltipProvider>
                       <div
                         // The gaps around the content card are part of the macOS title bar too.
@@ -1176,7 +1218,7 @@ function AppContent() {
                         onSignOut={signOut}
                       />
                     </TooltipProvider>
-                  </AgentsProvider>
+                  </FleetProvider></AgentsProvider>
                 </NotificationProvider>
               </FilesProvider>
             </TerminalProfilesContext>
