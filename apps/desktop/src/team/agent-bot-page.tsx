@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Settings } from "lucide-react";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
@@ -17,6 +17,7 @@ import {
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
 import { BotAvatar } from "./avatars";
+import { useBotColor } from "./bot-color";
 import { BotProfileFields } from "./forms";
 import { botProfile } from "./bot-profile";
 import { HeaderLabel, TeamHeader } from "./parts";
@@ -93,6 +94,15 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
   const compact = useContext(CompactLayoutContext);
   const [editing, setEditing] = useState(false);
   const agent = bots.find((a) => a.personalBot.id === place.room);
+  const name = agent?.personalBot.name;
+  const tint = useBotColor(name, null);
+  const chatBot = useMemo(
+    () => ({
+      avatar: (working: boolean) => <BotAvatar name={name ?? "bot"} size={24} working={working} />,
+      tint,
+    }),
+    [name, tint],
+  );
   if (!agent || !workspace || !available)
     return (
       <div className="flex h-full flex-col">
@@ -137,6 +147,7 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
             key={agent.id}
             sessionId={agent.id}
             canEdit={canEdit}
+            bot={chatBot}
             // The bot's identity floats over its conversation, as a team bot's does. The phone
             // keeps it in its header and its welcome.
             agentHeader={

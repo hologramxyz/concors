@@ -9,6 +9,12 @@ import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
 import { AgentDraftScopeContext, usePendingPrompt } from "./draft";
 import { TimelineItem } from "./timeline-item";
+import { bubbleSpots, foldKey } from "./bubble-groups";
+import { SendingBubble } from "./bubble-message";
+import { ChatBotContext, type ChatBot } from "./chat-bot";
+import { BubbleWorking, TimeDivider } from "@/team/bot-bubbles";
+import { AVATAR_COLUMN } from "@/team/bubble-classes";
+import { cn } from "cn";
 import { TurnActivity } from "./turn-activity";
 import { activeTurnPlan, currentToolLabel } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
@@ -17,6 +23,7 @@ import { activitySteps, groupTurnActivity } from "./step-groups";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useContext,
@@ -490,6 +497,7 @@ export function Chat({
   start,
   welcome,
   agentHeader,
+  bot,
 }: {
   sessionId: string;
   canEdit: boolean;
@@ -497,6 +505,8 @@ export function Chat({
   welcome?: ReactNode;
   /** The agent's avatar and name, floating over the timeline's top; messages scroll under it. */
   agentHeader?: ReactNode;
+  /** The bot this conversation is with: its messages and yours are bubbles. */
+  bot?: ChatBot;
 }) {
   const compact = useContext(CompactLayoutContext);
   const paneVisible = useContext(PaneVisibilityContext);
@@ -557,6 +567,12 @@ export function Chat({
           sameSet(a.interrupted, b.interrupted),
       ),
     [conversation.history, conversation.items, activityByTurn],
+  );
+  // A bot's conversation is bubble chat: where each row sits among the bubbles.
+  const bubbles = !!bot;
+  const spots = useMemo(
+    () => (bubbles ? bubbleSpots(view, footers.hidden) : null),
+    [bubbles, view, footers.hidden],
   );
   const subAgentRows = useMemo(
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
@@ -737,6 +753,10 @@ export function Chat({
       history={sent}
     />
   );
+  // The turn has said something, so the avatar is beside that bubble.
+  const answering = conversation.items.some(
+    (item) => item.kind === "assistant" && item.turnId === agent?.turnId,
+  );
   const waitingFor = !active
     ? undefined
     : agent.status !== "needs_input"
@@ -761,17 +781,24 @@ export function Chat({
   const renderRow = useCallback(
     (item: TimelineEntry) => {
       if (footers.hidden.has(item.id)) return null;
-      return (
+      const spot = spots?.get(item.id);
+      const message = item.kind === "user" || item.kind === "assistant";
+      const row = (
         <div
           key={item.id}
           data-message-id={item.id}
           data-message-position={item.position}
           data-user-message={item.kind === "user" ? item.id : undefined}
           tabIndex={item.kind === "user" ? -1 : undefined}
-          className="outline-none"
+          className={cn(
+            "outline-none",
+            // What is not a bubble (a plan, a card, a notice) lines up with the bubbles' left edge.
+            spot && !message && [AVATAR_COLUMN, spot.first ? "mt-ds-4" : "mt-ds-1"],
+          )}
         >
           <TimelineItem
             item={item}
+            spot={message ? spot : undefined}
             workedFor={footers.durations.get(item.id)}
             live={!!active && item.turnId === agent.turnId}
             animate={false}
@@ -789,8 +816,77 @@ export function Chat({
           />
         </div>
       );
+      return spot?.divider ? (
+        <Fragment key={item.id}>
+          <TimeDivider at={spot.divider} first={!!spot.opens} />
+          {row}
+        </Fragment>
+      ) : (
+        row
+      );
     },
-    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
+    [footers, spots, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
+  );
+  const timeline = (
+    <>
+      {view.map((item) => {
+        if (!item.activity) return renderRow(item);
+        const spot = spots?.get(foldKey(item.id));
+        const activity = (
+          <TurnActivity
+            key={item.id}
+            item={item}
+            history={conversation.history}
+            rows={item.activity}
+            duration={footers.durations.get(item.id)}
+            interrupted={footers.interrupted.has(item.id)}
+            spot={spot}
+            renderRow={renderRow}
+          />
+        );
+        return spot?.divider ? (
+          <Fragment key={item.id}>
+            <TimeDivider at={spot.divider} first={!!spot.opens} />
+            {activity}
+          </Fragment>
+        ) : (
+          activity
+        );
+      })}
+      {outgoing && (
+        <article
+          data-pending-prompt={pendingId}
+          aria-label="Sending message"
+          aria-busy="true"
+          className={cn(
+            !bot &&
+              "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70",
+          )}
+        >
+          {bot ? (
+            <SendingBubble
+              text={outgoing.message}
+              files={outgoing.attachments.map((file) => file.name)}
+            />
+          ) : (
+            <>
+              {!!outgoing.attachments.length && (
+                <p className="truncate text-xs text-muted-foreground">
+                  {outgoing.attachments.map((file) => file.name).join(", ")}
+                </p>
+              )}
+              <div className="chat-markdown break-words">
+                <p className="whitespace-pre-wrap">{outgoing.message}</p>
+              </div>
+            </>
+          )}
+        </article>
+      )}
+      {bot && (outgoing || (agent?.status === "working" && !answering)) && (
+        // Decorative: the status above the composer says what the turn is doing.
+        <BubbleWorking aria-hidden="true" avatar={bot.avatar(true)} />
+      )}
+    </>
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -818,101 +914,72 @@ export function Chat({
               style={agentHeader ? UNDER_AGENT_HEADER : undefined}
               onScroll={onScroll}
             >
-              <div className="mx-auto max-w-chat space-y-5">
-                {canResume && agent && (
-                  <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
-                )}
-                {agent?.nativeImport &&
-                  agent.status === "starting" &&
-                  !conversation.items.length &&
-                  !conversation.loading && (
-                    // A resumed session's history arrives once its CLI has loaded it, as one page.
-                    <p className="py-6 text-center text-xs text-muted-foreground" role="status">
-                      Loading conversation…
-                    </p>
+              <ChatBotContext value={bot ?? null}>
+                <div className="mx-auto max-w-chat space-y-5">
+                  {canResume && agent && (
+                    <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                   )}
-                {(conversation.hasEarlier || slowLoad) && (
-                  <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {manualPaging && conversation.hasEarlier ? (
-                      <button
-                        className="hover:underline"
-                        onClick={() => void conversation.load("earlier")}
-                      >
-                        Load earlier messages
-                      </button>
-                    ) : conversation.loading === "earlier" ? (
-                      "Loading earlier messages…"
-                    ) : slowLoad ? (
-                      "Loading messages…"
-                    ) : (
-                      ""
-                    )}
-                  </div>
-                )}
-                {conversation.error && conversation.error.direction !== "newer" && (
-                  <HistoryError
-                    message={conversation.error.message}
-                    onRetry={() =>
-                      void conversation.load(conversation.error?.direction ?? "latest")
-                    }
-                  />
-                )}
-                {view.map((item) =>
-                  item.activity ? (
-                    <TurnActivity
-                      key={item.id}
-                      item={item}
-                      history={conversation.history}
-                      rows={item.activity}
-                      duration={footers.durations.get(item.id)}
-                      interrupted={footers.interrupted.has(item.id)}
-                      renderRow={renderRow}
-                    />
-                  ) : (
-                    renderRow(item)
-                  ),
-                )}
-                {outgoing && (
-                  <article
-                    data-pending-prompt={pendingId}
-                    aria-label="Sending message"
-                    aria-busy="true"
-                    className="mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70"
-                  >
-                    {!!outgoing.attachments.length && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {outgoing.attachments.map((file) => file.name).join(", ")}
+                  {agent?.nativeImport &&
+                    agent.status === "starting" &&
+                    !conversation.items.length &&
+                    !conversation.loading && (
+                      // A resumed session's history arrives once its CLI has loaded it, as one page.
+                      <p className="py-6 text-center text-xs text-muted-foreground" role="status">
+                        Loading conversation…
                       </p>
                     )}
-                    <div className="chat-markdown break-words">
-                      <p className="whitespace-pre-wrap">{outgoing.message}</p>
+                  {(conversation.hasEarlier || slowLoad) && (
+                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                      {manualPaging && conversation.hasEarlier ? (
+                        <button
+                          className="hover:underline"
+                          onClick={() => void conversation.load("earlier")}
+                        >
+                          Load earlier messages
+                        </button>
+                      ) : conversation.loading === "earlier" ? (
+                        "Loading earlier messages…"
+                      ) : slowLoad ? (
+                        "Loading messages…"
+                      ) : (
+                        ""
+                      )}
                     </div>
-                  </article>
-                )}
-                {conversation.hasNewer && (
-                  <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {manualPaging ? (
-                      <button
-                        className="hover:underline"
-                        onClick={() => void conversation.load("newer")}
-                      >
-                        Load newer messages
-                      </button>
-                    ) : conversation.loading === "newer" ? (
-                      "Loading newer messages…"
-                    ) : (
-                      ""
-                    )}
-                  </div>
-                )}
-                {conversation.error?.direction === "newer" && (
-                  <HistoryError
-                    message={conversation.error.message}
-                    onRetry={() => void conversation.load("newer")}
-                  />
-                )}
-                {compact && feedback}
-              </div>
+                  )}
+                  {conversation.error && conversation.error.direction !== "newer" && (
+                    <HistoryError
+                      message={conversation.error.message}
+                      onRetry={() =>
+                        void conversation.load(conversation.error?.direction ?? "latest")
+                      }
+                    />
+                  )}
+                  {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
+                  {conversation.hasNewer && (
+                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                      {manualPaging ? (
+                        <button
+                          className="hover:underline"
+                          onClick={() => void conversation.load("newer")}
+                        >
+                          Load newer messages
+                        </button>
+                      ) : conversation.loading === "newer" ? (
+                        "Loading newer messages…"
+                      ) : (
+                        ""
+                      )}
+                    </div>
+                  )}
+                  {conversation.error?.direction === "newer" && (
+                    <HistoryError
+                      message={conversation.error.message}
+                      onRetry={() => void conversation.load("newer")}
+                    />
+                  )}
+                  {compact && feedback}
+                </div>
+              </ChatBotContext>
             </div>
             {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
             <OverlayScrollbar target={scroll} />

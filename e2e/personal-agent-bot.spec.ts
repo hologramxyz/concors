@@ -149,3 +149,66 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   await expect(button("solo")).toHaveCount(0);
   expect(requests).toEqual([]);
 });
+
+test("a personal bot's conversation is bubble chat, as a team bot's is", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signedIn(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await page.getByLabel("Bot name").fill("chief");
+  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await button("Create bot").click();
+  const prompt = page.getByPlaceholder("Message @chief");
+  await prompt.fill("What is left?");
+  await prompt.press("Enter");
+  const log = page.getByRole("log", { name: "Chat timeline" });
+  const replies = log.locator("[data-bot-bubble]");
+  const own = log.locator("[data-own-bubble]");
+  await expect(replies).toHaveCount(1);
+  await prompt.fill("primitive-tool-run");
+  await prompt.press("Enter");
+  const fold = log.getByRole("button", { name: "Used 4 tools" });
+  await expect(fold).toBeVisible();
+  await expect(own).toHaveCount(2);
+  // One stretch, so one divider; a message's time is in its toolbar.
+  await expect(log.locator("[data-time-divider]")).toHaveCount(1);
+
+  // The raised surface, 16 with the bot's corner at 8, 12 by 16; yours in the bot's colour.
+  const first = replies.first();
+  await expect(first).toHaveCSS("border-top-left-radius", "16px");
+  await expect(first).toHaveCSS("border-bottom-left-radius", "8px");
+  await expect(first).toHaveCSS("padding", "12px 16px");
+  await expect(own.first()).toHaveAttribute("data-tinted", "");
+  await expect(own.first()).toHaveCSS("border-bottom-right-radius", "8px");
+  const box = async (target: typeof first) => {
+    const rect = await target.boundingBox();
+    if (!rect) throw new Error("Not on screen");
+    return rect;
+  };
+  const column = await box(log.locator("[data-bubble-chat]"));
+  const [asked, answered] = [await box(own.first()), await box(first)];
+  expect(Math.round(asked.x + asked.width)).toBe(Math.round(column.x + column.width));
+  expect(Math.round(answered.y - asked.y - asked.height)).toBe(16);
+  expect(answered.width).toBeLessThanOrEqual(column.width * 0.7 + 1);
+  const avatar = await box(
+    log.locator('[data-bubble-row="bot"]').first().locator("[data-bot-avatar]"),
+  );
+  expect(Math.round(avatar.width)).toBe(24);
+  expect(Math.round(avatar.y + avatar.height)).toBe(Math.round(answered.y + answered.height));
+  // Work is a quiet 12px row on the bubbles' left edge.
+  await expect(fold).toHaveCSS("font-size", "12px");
+  expect(Math.round((await box(fold)).x)).toBe(Math.round(answered.x));
+
+  // The toolbar: the time and the actions, on hover, moving nothing.
+  const article = first.locator("xpath=ancestor::article[1]");
+  const toolbar = article.getByRole("toolbar", { name: "Message actions" });
+  await expect(toolbar).toHaveCSS("opacity", "0");
+  await first.hover();
+  await expect(toolbar).toHaveCSS("opacity", "1");
+  await expect(toolbar.locator("time")).toHaveText(/\d:\d\d/);
+  await expect(toolbar.getByRole("button", { name: "Copy message" })).toBeVisible();
+  expect(await box(first)).toEqual(answered);
+});

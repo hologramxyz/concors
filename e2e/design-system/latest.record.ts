@@ -1352,6 +1352,22 @@ test("design system latest capture: the activity row", async ({ page }) => {
   }
 });
 
+/** A personal bot's work as quiet folds, and a reply's toolbar under the pointer. */
+async function personalBotWork(page: Page, theme: string) {
+  const prompt = page.getByPlaceholder("Message @chief");
+  const folds = page.getByRole("button", { name: "Used 4 tools" });
+  const before = await folds.count();
+  await prompt.fill("primitive-tool-run");
+  await prompt.press("Enter");
+  await expect(folds).toHaveCount(before + 1);
+  await expect(page.getByLabel("Agent status: Working")).toHaveCount(0);
+  await folds.last().click();
+  await page.locator("[data-bot-bubble]").last().hover();
+  await page.waitForTimeout(400);
+  await take(page, `57-personal-bot-work-${theme}`);
+  await page.mouse.move(5, 5);
+}
+
 test("design system latest capture: page headers in the window band", async ({ page }) => {
   test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "headers");
   test.setTimeout(5 * 60_000);
@@ -1415,6 +1431,7 @@ test("design system latest capture: page headers in the window band", async ({ p
       expect(Math.round(top - ((await panel.boundingBox())?.y ?? 0) - 1)).toBe(12);
       await characters(page);
       await take(page, `49-header-in-band-personal-bot-${theme}`);
+      await personalBotWork(page, theme);
       await sidebar.getByRole("button", { name: "scout", exact: true }).click();
       expect(await level("scout")).toBe(0);
       await characters(page);

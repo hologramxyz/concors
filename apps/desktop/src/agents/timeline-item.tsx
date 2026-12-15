@@ -27,6 +27,8 @@ import { commandSummary, toolDisplayName, toolSummary } from "./tool-label";
 import { useShortPath } from "./short-path";
 import { ShellCommand } from "./shell-command";
 import { sameRow } from "./stable-rows";
+import { sameSpot, type BubbleSpot } from "./bubble-groups";
+import { BubbleMessage } from "./bubble-message";
 import {
   DECLINED,
   diffStat,
@@ -48,6 +50,7 @@ export const TimelineItem = memo(
     before.live === next.live &&
     before.animate === next.animate &&
     before.final === next.final &&
+    sameSpot(before.spot, next.spot) &&
     before.onFork === next.onFork &&
     before.forkDisabled === next.forkDisabled,
 );
@@ -57,6 +60,7 @@ function TimelineItemRow({
   live,
   animate = true,
   final = true,
+  spot,
   onFork,
   forkDisabled = false,
 }: {
@@ -71,6 +75,8 @@ function TimelineItemRow({
    * crowded the chat.
    */
   final?: boolean;
+  /** Set in a bot's conversation, whose messages are bubbles: where this one sits among them. */
+  spot?: BubbleSpot | undefined;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
   /** The fork button stays in place but can't be used, as during a quick workspace save. */
@@ -89,6 +95,19 @@ function TimelineItemRow({
   if (item.kind === "user" || item.kind === "assistant") {
     // A turn under a second has no time worth showing; the activity row drops "0s" the same way.
     const worked = workedFor === "0s" ? undefined : workedFor;
+    if (spot)
+      return (
+        <BubbleMessage
+          item={item}
+          spot={spot}
+          working={live}
+          worked={worked}
+          running={running}
+          final={final}
+          onFork={onFork}
+          forkDisabled={forkDisabled}
+        />
+      );
     return (
       <article
         className={

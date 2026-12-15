@@ -43,6 +43,7 @@ import { TaskEditor } from "./task-editor";
 import { QUICK_EMOJIS } from "./emojis";
 import { manualBoardsEnabled } from "./state";
 import { BubbleToolbar } from "./bot-bubbles";
+import { bubbleActions } from "./bubble-classes";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -84,9 +85,7 @@ export function MessageActions({
     <div
       className={cn(
         agentChat
-          ? // Quiet actions: the secondary icon colour, primary on hover, keyboard focus or an open
-            // menu. 24px icon buttons, also on a phone (mobile.css widens their hit area).
-            "contents [&_.mobile-copy-button]:size-(--ds-size-control-sm) [&_.mobile-copy-button_svg]:size-ds-icon-sm [&_button]:text-fg-secondary [&_button:focus-visible]:text-fg-primary [&_button:hover]:text-fg-primary [&_button[aria-expanded=true]]:text-fg-primary"
+          ? bubbleActions
           : compact
             ? "order-last -mr-2"
             : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "cn";
 
-import { bubbleText } from "./bubble-classes";
+import { AVATAR_COLUMN, bubbleText } from "./bubble-classes";
 import { bubbleTime, dividerLabel } from "./bubble-time";
 
 /**
@@ -14,9 +14,6 @@ import { bubbleTime, dividerLabel } from "./bubble-time";
  * its toolbar (BubbleToolbar), which floats over the bubble and moves nothing. What a reply made
  * (cards, work lines) sits just under its bubble, aligned with the bubble's left edge.
  */
-
-/** The bubble column's offset from the row's edge: the 24px avatar and the 8 beside it. */
-const AVATAR_COLUMN = "pl-ds-8";
 
 /** A bot's bubble: the raised surface, the corner next to the bot (bottom left) at 8. */
 export function BotBubble({ className, ...props }: ComponentProps<"div">) {
@@ -65,7 +62,7 @@ export function BubbleToolbar({
 }: {
   side: "bot" | "own";
   at: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div
@@ -153,6 +150,7 @@ export function BubbleRow({
   toolbar,
   above,
   below,
+  still = false,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
@@ -164,6 +162,8 @@ export function BubbleRow({
   toolbar?: ReactNode;
   above?: ReactNode;
   below?: ReactNode;
+  /** It does not slide in when it mounts. */
+  still?: boolean;
 }) {
   const own = side === "own";
   return (
@@ -172,7 +172,9 @@ export function BubbleRow({
       data-first={first || undefined}
       data-last={last || undefined}
       className={cn(
-        "flex min-w-0 flex-col motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-enter) motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
+        "flex min-w-0 flex-col",
+        !still &&
+          "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-enter) motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
         own ? "items-end" : "items-stretch",
         first ? "mt-ds-4" : "mt-ds-1",
         className,
