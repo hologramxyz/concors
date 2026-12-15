@@ -250,11 +250,16 @@ function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="start" className="w-max">
         {choices.map(({ label, icon: Icon, select }) => (
-          <DropdownMenuItem key={label} onSelect={select}>
+          <DropdownMenuItem
+            key={label}
+            onSelect={select}
+            aria-label={label}
+            className="whitespace-nowrap"
+          >
             <Icon />
-            {label}
+            {label === "Personal bot" ? "Personal" : label === "Team bot" ? "Team" : label}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
