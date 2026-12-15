@@ -162,7 +162,7 @@ export class SupervisorManager {
         const briefs = request.operation.sessionIds.flatMap<SupervisorBrief>((sessionId) => {
           try {
             const agent = this.store.agent(sessionId);
-            if (agent.supervisor) return [];
+            if (agent.supervisor || isPersonalBotChat(agent)) return [];
             const items = agent.turnId ? this.store.agentTurnItems(sessionId, agent.turnId) : [];
             const prompt = items.find((item) => item.kind === "user")?.text ?? "";
             const reply = latestReply(this.store, agent, items)?.text ?? "";
@@ -188,7 +188,7 @@ export class SupervisorManager {
         this.store.ensureSupervisor();
         this.changed();
       } else if (request.operation.kind === "revoke-sharing") {
-        for (const info of this.store.agents().filter((a) => a.supervisor))
+        for (const info of this.store.agents().filter((a) => a.supervisor || a.personalBot))
           this.store.saveAgent({ ...info, supervisorSharing: null });
       }
       return {
@@ -302,9 +302,13 @@ export class SupervisorManager {
   }
   private source(id: string): AgentInfo {
     const source = this.store.agent(id);
-    if (!source.supervisor || source.projectId !== this.store.snapshot().supervisor?.id)
+    if (
+      !source.personalBot &&
+      (!source.supervisor || source.projectId !== this.store.snapshot().supervisor?.id)
+    )
       throw new Error("These tools belong to the Supervisor conversation.");
     if (
+      !source.personalBot &&
       !this.store
         .snapshot()
         .supervisor?.tabs.some((t) => t.nodes.some((n) => n.kind === "pane" && n.sessionId === id))
@@ -320,6 +324,9 @@ export class SupervisorManager {
       );
     return source;
   }
+  isActiveBot(id: string): boolean {
+    return !!this.source(id).personalBot;
+  }
   private recipient(source: AgentInfo, provider: string): void {
     if (source.supervisorSharing && !source.supervisorSharing.providers.includes(provider))
       throw new Error(
@@ -328,8 +335,10 @@ export class SupervisorManager {
   }
   private target(id: string): AgentInfo {
     const target = this.store.agent(id);
-    if (target.supervisor)
-      throw new Error("Supervisor cannot delegate to itself or another Supervisor conversation.");
+    if (target.supervisor || isPersonalBotChat(target))
+      throw new Error(
+        "Choose a coding chat. Private bots and Supervisor cannot receive delegated work.",
+      );
     const snapshot = this.store.snapshot();
     if (
       ![...snapshot.projects, ...(snapshot.closedProjects ?? [])].some(
@@ -344,6 +353,30 @@ export class SupervisorManager {
     if (this.closed) throw new Error("Supervisor is shutting down");
     const request = SupervisorControlSchema.parse(raw);
     const source = this.source(sessionId);
+    // A personal bot may coordinate the owner's coding chats. Workspace administration,
+    // approval settings and disruptive operations stay with the person using Concors.
+    if (source.personalBot) {
+      const op = request.operation;
+      if (
+        ![
+          "workspaces",
+          "layout",
+          "sessions",
+          "read",
+          "status",
+          "capabilities",
+          "start",
+          "send",
+          "watch",
+          "wait",
+        ].includes(op.kind) ||
+        (op.kind === "start" && op.mode !== undefined) ||
+        (op.kind === "send" && op.whenBusy === "steer")
+      )
+        throw new Error(
+          "Personal bots can inspect coding chats, start agents and queue work. Change settings in Concors.",
+        );
+    }
     // Models invent request IDs and reuse them, across turns and across conversations. Reads
     // therefore always answer from current state, and a change's receipt belongs to the calling
     // conversation alone; nothing the daemon creates is named after a request ID.
@@ -392,7 +425,7 @@ export class SupervisorManager {
     return work;
   }
 
-  private async discover(op: SupervisorDiscovery, managed = false) {
+  private async discover(op: SupervisorDiscovery) {
     const snapshot = this.store.snapshot();
     if (op.kind === "workspaces")
       return {
@@ -404,27 +437,6 @@ export class SupervisorManager {
     if (op.kind === "layout") {
       const project = snapshot.projects.find((p) => p.id === op.projectId);
       if (!project) throw new Error("Open this workspace before inspecting its layout.");
-      if (managed) {
-        // The tab title can itself be the handle of a private bot.
-        const privateIds = new Set(
-          this.store
-            .agents()
-            .filter(isPersonalBotChat)
-            .map((a) => a.id),
-        );
-        return {
-          epoch: snapshot.epoch,
-          project: {
-            ...project,
-            tabs: project.tabs.filter(
-              (tab) =>
-                !tab.nodes.some(
-                  (n) => n.kind === "pane" && n.sessionId && privateIds.has(n.sessionId),
-                ),
-            ),
-          },
-        };
-      }
       return { epoch: snapshot.epoch, project };
     }
     const query = op.query?.trim().toLowerCase() ?? "";
@@ -433,9 +445,7 @@ export class SupervisorManager {
       .agents()
       .filter(
         (a) =>
-          !a.supervisor &&
-          (!managed || !isPersonalBotChat(a)) &&
-          (!op.projectId || a.projectId === op.projectId),
+          !a.supervisor && !isPersonalBotChat(a) && (!op.projectId || a.projectId === op.projectId),
       )
       .filter(
         (a) =>
@@ -471,7 +481,7 @@ export class SupervisorManager {
     try {
       if (request.operation.kind !== "team-discovery")
         throw new Error("Expected a discovery request");
-      const result = await this.discover(request.operation.operation, true);
+      const result = await this.discover(request.operation.operation);
       const data = result.workspaces
         ? { workspaces: result.workspaces.map(({ id, name }) => ({ id, name })) }
         : result.sessions
@@ -564,6 +574,14 @@ export class SupervisorManager {
           .filter((d) => d.supervisorId === source.id)
           .map((d) => ({ ...d, text: d.text.slice(0, 500) })),
         watching: this.watches.status(source.id),
+      };
+    if (op.kind === "capabilities" && source.personalBot)
+      return {
+        providers: this.providers
+          .statuses()
+          .filter((p) => p.enabled && p.installed && !p.subscription)
+          .map(({ id, label }) => ({ id, label })),
+        note: "Start coding agents with normal permissions. Only the user can answer approvals.",
       };
     if (op.kind === "capabilities")
       return {
@@ -771,7 +789,7 @@ export class SupervisorManager {
   private explainWaiting(agent: AgentInfo): void {
     const was = this.statuses.get(agent.id);
     this.statuses.set(agent.id, agent.status);
-    if (agent.supervisor) return;
+    if (agent.supervisor || isPersonalBotChat(agent)) return;
     const key =
       supervisorExplainKey(agent, "request") ??
       // A chat that was already failed when the daemon started is not news.
@@ -836,7 +854,8 @@ export class SupervisorManager {
       const current = (["request", "failed", "paused"] as const).some(
         (item) => supervisorExplainKey(agent, item) === op.key,
       );
-      if (current && !agent.supervisor) this.startExplanation(agent, op.key);
+      if (current && !agent.supervisor && !isPersonalBotChat(agent))
+        this.startExplanation(agent, op.key);
     } catch {
       // A session since retired has nothing more to explain.
     }

@@ -430,7 +430,9 @@ export class AgentManager {
     this.#emit({ type: "agent.state", agent: next });
   }
   recordSupervisorUpdate(id: string, item: AgentItem): void {
-    if (!this.#store.agent(id).supervisor) throw new Error("Expected a Supervisor session");
+    const source = this.#store.agent(id);
+    if (!source.supervisor && !source.personalBot)
+      throw new Error("Expected an active coordinating session");
     this.item(id, item.turnId, item);
   }
   private item(
@@ -1638,11 +1640,7 @@ export class AgentManager {
         // Agent records need a stable scope across provider switches. The daemon owns
         // this ID and folder. Neither comes from a client path or a selected project.
         const projectId =
-          op.kind === "create-personal-bot"
-            ? randomUUID()
-            : op.kind === "switch-provider"
-              ? previous!.projectId
-              : op.projectId;
+          op.kind === "start" ? op.projectId : (previous?.projectId ?? randomUUID());
         const project = sessionProjects(snapshot).find((p) => p.id === projectId);
         const pane =
           op.kind === "start"
@@ -1738,7 +1736,7 @@ export class AgentManager {
       if ((op.kind === "send" || op.kind === "steer" || op.kind === "queue-add") && op.origin) {
         const source = this.#store.agent(op.origin.supervisorId);
         if (
-          !source.supervisor ||
+          (!source.supervisor && !source.personalBot) ||
           source.supervisorSharing === null ||
           (source.supervisorSharing &&
             (source.supervisorSharing.revision !== this.registry.revision ||
@@ -1750,7 +1748,7 @@ export class AgentManager {
       }
       if (
         owner !== "webhook" &&
-        info.supervisor &&
+        (info.supervisor || info.personalBot) &&
         ["send", "queue-add", "steer"].includes(op.kind)
       ) {
         info = { ...info, supervisorSharing: request.sharing ?? undefined };
@@ -2417,7 +2415,9 @@ export class AgentManager {
       : [];
     const command = parseAgentCommand(text);
     const tools =
-      info.supervisor || ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
+      info.supervisor ||
+      info.personalBot ||
+      ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
         ? this.tools?.(info).instructions
         : undefined;
     // The role is the owner's own standing instruction, scoped to this chat. No extra
