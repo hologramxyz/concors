@@ -7,6 +7,7 @@ import {
   agentProviderName,
   hasChosenChatName,
   type AgentInfo,
+  type AgentItem,
   type AgentRequest,
   type AgentSettings,
   type AgentEvent,
@@ -39,6 +40,18 @@ import {
   type ExplainContext,
   type ExplainModel,
 } from "./explain.ts";
+
+/** Count each path once, excluding reads, failed tools and edits still waiting for approval. */
+function changedFiles(items: readonly AgentItem[]) {
+  const paths = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== "tool" || item.status !== "completed") continue;
+    const view = item.presentation;
+    if (view?.type !== "files" || view.fileOperation === "read") continue;
+    for (const file of view.files ?? []) paths.add(file.path);
+  }
+  return paths.size;
+}
 
 const active = busy;
 /** Finished deliveries kept across restarts; status reports the newest 128 of all deliveries. */
@@ -171,6 +184,7 @@ export class SupervisorManager {
                 turnId: agent.turnId,
                 prompt: prompt.slice(0, 600),
                 reply: reply.slice(0, 1200),
+                files: changedFiles(items),
               },
             ];
           } catch {

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in";
+import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
 
@@ -17,6 +18,7 @@ test("answer a personal task and follow up in the same session without a team", 
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   try {
     await signedIn(page);
+    await managedHost(page);
     await page.goto("/");
     await seedProject(page, "Personal studio", directory);
     await button("New tab options").click();
@@ -25,10 +27,27 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
     await button("Send message").click();
     await expect(page.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    // A second agent is busy on the same machine. It has its own card even while
+    // the first one needs an answer, and opening it returns to the original pane.
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("hold this stream");
+    await button("Send message").click();
+    await expect(page.getByRole("log")).toContainText("Hello from");
     await button("Tasks").click();
+    const working = page.getByRole("region", { name: "Working", exact: true });
+    const busy = working.getByRole("button").filter({ hasText: "hold this stream" });
+    await expect(busy).toHaveCount(1);
+    await expect(working).toContainText("Working for");
+    await expect(page.locator("[data-team-page] header")).toContainText("This computer");
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
+    await busy.click();
+    await button("Open in workspace").click();
+    await expect(page.getByRole("log")).toContainText("hold this stream");
+    await button("Tasks").click();
     await button("List").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     const dialog = page.getByRole("dialog");
@@ -43,10 +62,10 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Close task").click();
     const done = page.getByRole("region", { name: "Done", exact: true });
     await expect(done).toContainText("Hello from Codex");
-    await expect(waiting).toHaveCount(0);
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await button("New personal channel").click();
     await page.getByLabel("Channel name").fill("launch");
-    await dialog.getByRole("checkbox", { name: /Personal studio/ }).check();
+    await dialog.getByRole("checkbox", { name: /question Personal studio/ }).check();
     await button("Create channel").click();
     await expect(page.getByText("Only you", { exact: true })).toBeVisible();
     await page.reload();
@@ -67,8 +86,93 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Remove").click();
     await expect(button("launch")).toHaveCount(0);
     await expect(done).toContainText("Personal studio");
+    await busy.click();
+    await button("Interrupt agent").click();
+    await expect(dialog).toContainText("Needs you");
+    await button("Close task").click();
+    await button("Switch machine").click();
+    await page.getByRole("menuitem", { name: /Second machine Online/i }).click();
+    await button("Tasks").click();
+    const tasks = page.locator("[data-team-page]");
+    await expect(tasks.locator("header")).toContainText("Second machine");
+    await expect(tasks.getByRole("heading", { name: "Start with a chat" })).toBeVisible();
+    await expect(tasks).not.toContainText("Personal studio");
+    await button("Switch machine").click();
+    await page.getByRole("menuitem", { name: "This computer", exact: true }).click();
+    await button("Tasks").click();
+    await expect(done).toContainText("Personal studio");
     expect(requests).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("filter sessions, step through requests and review an unread result once", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const first = await mkdtemp(join(tmpdir(), "concors-session-"));
+  const second = await mkdtemp(join(tmpdir(), "concors-session-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const tasks = page.locator("[data-team-page]");
+  const waiting = tasks.getByRole("region", { name: "Needs you", exact: true });
+  const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
+  const done = tasks.getByRole("region", { name: "Done", exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    for (const [name, dir, text] of [
+      ["Website", first, "question"],
+      ["Desktop", second, "Please approve the test command"],
+    ] as const) {
+      await seedProject(page, name, dir, { initialPane: "default" });
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await button("Send message").click();
+      await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    }
+    await button("Tasks").click();
+    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
+    await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("1 of 2");
+    await expect(dialog).toContainText("pnpm test");
+    await button("Next request").click();
+    await expect(dialog).toContainText("Which color?");
+    await button("Previous request").click();
+    await expect(dialog).toContainText("pnpm test");
+    await button("Close task").click();
+    await button("Workspaces shown: All workspaces").click();
+    await page.getByRole("menuitemradio", { name: "Website" }).click();
+    await expect(waiting).not.toContainText("Desktop");
+    await button("List").click();
+    await page.reload();
+    await button("Tasks").click();
+    await expect(button("List")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Workspaces shown: Website")).toBeVisible();
+    await waiting.getByRole("button", { name: "Blue", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(review).toContainText("Website");
+    await button("Workspaces shown: Website").click();
+    await page.getByRole("menuitemradio", { name: "All workspaces" }).click();
+    await button("Board").click();
+    await expect(review).toContainText("Website");
+    await waiting.getByRole("button", { name: "Allow once" }).click();
+    await expect(review.locator("[data-session-card]")).toHaveCount(2);
+    await expect(dialog).toHaveCount(0);
+    await review
+      .locator("[data-session-card]")
+      .filter({ hasText: "Desktop" })
+      .getByRole("button", { name: "Open chat" })
+      .click();
+    await expect(dialog.getByRole("log")).toContainText("All checks passed.");
+    await expect(dialog).toContainText("Done");
+    await button("Close task").click();
+    await expect(done).toContainText("Desktop");
+    await expect(review).toContainText("Website");
+    await expect(review).not.toContainText("Desktop");
+  } finally {
+    await rm(first, { recursive: true, force: true });
+    await rm(second, { recursive: true, force: true });
   }
 });

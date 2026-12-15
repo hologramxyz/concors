@@ -59,7 +59,16 @@ async function setup(page: Page, rejectFirst = false) {
                   stage: "todo",
                 },
               ]
-            : [],
+            : [
+                {
+                  id: "shared-task",
+                  number: 1,
+                  title: "Team backlog",
+                  stage: "todo",
+                  description: null,
+                  botId: null,
+                },
+              ],
           pulls: [],
           artifacts: [],
         },
@@ -117,6 +126,12 @@ test("a personal chat can ask a private bot without publishing the transcript or
     await button("Send message").click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
     await button("Tasks").click();
+    const shortcut = page.getByRole("button", { name: /^Ask a bot about Private/ });
+    await shortcut.click();
+    const direct = page.getByRole("dialog", { name: "Ask a bot", exact: true });
+    await expect(direct).toBeVisible();
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await direct.getByRole("button", { name: "Close", exact: true }).click();
     await page
       .getByRole("region", { name: "Done", exact: true })
       .getByRole("button")
@@ -153,32 +168,54 @@ test("a personal chat can ask a private bot without publishing the transcript or
   }
 });
 
-test("a bot board request goes only to that space and leaves the comment alone", async ({
+test("a pilot with existing private and shared work sees only coding sessions in Tasks", async ({
   page,
 }) => {
   const sends = await setup(page);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/?view=teams");
-  await button("Task board: Personal").click();
-  await page.getByRole("menuitemradio", { name: /^Bot tasks/ }).click();
-  await page.getByText("Plan launch", { exact: true }).click();
-  const comment = page.getByLabel("Add a comment");
-  await comment.fill("@editor This is still a comment");
-  await button("Ask a bot").click();
-  const ask = page.getByRole("dialog", { name: "Ask a bot", exact: true });
-  await expect(ask.getByRole("group", { name: "Available bots" }).getByRole("button")).toHaveCount(
-    1,
+  await expect(page.getByRole("button", { name: "editor", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Task board:|New task|Bot tasks)/ })).toHaveCount(
+    0,
   );
-  await ask.getByLabel("Bot request").fill("@editor Prepare a plan");
-  await button("Send to @editor").click();
-  await expect(button("Open bot chat")).toBeVisible();
-  expect(sends).toHaveLength(1);
-  expect(sends[0]?.text).toBe("Prepare a plan\n\nCON-17 (board task ID task-id)");
-  await button("Open bot chat").click();
-  await expect(page.getByRole("log", { name: "Conversation" })).toContainText("Prepare a plan");
-  await button("Tasks").click();
-  await button("Task board: Personal").click();
-  await page.getByRole("menuitemradio", { name: /^Bot tasks/ }).click();
-  await page.getByText("Plan launch", { exact: true }).click();
-  await expect(comment).toHaveValue("@editor This is still a comment");
+  await expect(page.getByText("Plan launch", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Team backlog", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("c");
+  await expect(page.getByLabel("Task title")).toHaveCount(0);
+  expect(sends).toHaveLength(0);
+});
+
+test("a private request keeps its draft when the session moves columns on another device", async ({
+  page,
+  browser,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-task-move-"));
+  const peer = await browser.newPage();
+  try {
+    await setup(page);
+    await page.goto("/");
+    await seedProject(page, "Drafts", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    await page.getByRole("button", { name: /^Ask a bot about/ }).click();
+    const input = page.getByLabel("Bot request");
+    await input.fill("@editor Check the colour contrast");
+
+    await setup(peer);
+    await peer.goto("/?view=teams");
+    await peer
+      .getByRole("region", { name: "Needs you", exact: true })
+      .getByRole("button", { name: "Blue", exact: true })
+      .click();
+    await expect(
+      page.locator("[data-team-page] section[aria-label='Needs you'] [data-session-card]"),
+    ).toHaveCount(0);
+    await expect(input).toHaveValue("@editor Check the colour contrast");
+  } finally {
+    await peer.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
