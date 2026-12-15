@@ -98,14 +98,14 @@ function ChannelEditor({
               <fieldset className="min-h-0 overflow-y-auto">
                 <legend className="mb-2 text-ui font-medium">Agent chats</legend>
                 {!rows.length && (
-                  <p className="text-ui text-muted-foreground">
+                  <p className="text-ui text-fg-secondary">
                     Start a chat in a workspace, then add it here.
                   </p>
                 )}
                 {rows.map(({ agent, title, project }) => (
                   <label
                     key={agent.id}
-                    className="flex items-center gap-3 rounded-lg p-2 text-ui hover:bg-muted"
+                    className="flex items-center gap-3 rounded-ds-sm p-ds-2 text-ui hover:bg-fill-hover"
                   >
                     <Checkbox
                       name="session"
@@ -114,7 +114,7 @@ function ChannelEditor({
                     />
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="truncate">{title}</span>
-                      <span className="truncate text-xs text-muted-foreground">
+                      <span className="truncate text-xs text-fg-secondary">
                         <span className="mr-ds-3">{project}</span>
                         {agent.providerLabel ?? agentProviderName(agent.provider)}
                       </span>
@@ -125,14 +125,14 @@ function ChannelEditor({
             </>
           )}
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
           <DialogFooter>
             {channel && !removing && (
               <Button
-                className="mr-auto text-destructive"
+                className="mr-auto text-status-danger"
                 type="button"
                 variant="ghost"
                 onClick={() => setRemoving(true)}
@@ -201,7 +201,7 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
       </TeamHeader>
       <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2 text-ui">
         <UserRound className="size-ds-icon-sm text-fg-secondary" />
-        <span className="text-muted-foreground">Only you</span>
+        <span className="text-fg-secondary">Only you</span>
         {!!members.length && (
           <Select
             aria-label="Channel conversation"
@@ -234,11 +234,11 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
             {members.map(({ agent, project, title, stage }) => (
               <button
                 type="button"
-                className="flex w-full flex-col gap-1 rounded-lg px-3 py-4 text-left text-ui hover:bg-muted/60"
+                className="flex w-full flex-col gap-1 rounded-ds-sm px-ds-3 py-ds-4 text-left text-ui hover:bg-fill-hover"
                 key={agent.id}
                 onClick={() => setSelected(agent.id)}
               >
-                <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
+                <span className="flex w-full items-center gap-2 text-xs text-fg-secondary">
                   <span className="min-w-0 flex-1 truncate">
                     <span className="mr-ds-3">{project}</span>
                     {agent.providerLabel ?? agentProviderName(agent.provider)}
@@ -252,7 +252,7 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
                 <span className="line-clamp-3 wrap-anywhere">
                   {taskSummary(agent, briefs?.get(agent.id))}
                 </span>
-                <span className="mt-1 text-xs text-muted-foreground">Open chat to reply →</span>
+                <span className="mt-1 text-xs text-fg-secondary">Open chat to reply →</span>
               </button>
             ))}
           </div>

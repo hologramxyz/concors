@@ -33,7 +33,7 @@ export function TaskDialog({
     >
       <DialogContent
         size="fullscreen"
-        className="h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-background p-0 max-sm:h-dvh max-sm:w-screen"
+        className="h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-surface p-0 max-sm:h-dvh max-sm:w-screen"
         closeLabel="Close task"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

@@ -21,6 +21,7 @@ import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { personalTasks, stages, taskSummary, type PersonalTask } from "./work";
 import { TaskDialog } from "./task-dialog";
 import { useBriefs } from "./use-briefs";
+import { taskCardClass } from "@/team/task-card-class";
 
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
@@ -45,19 +46,17 @@ function nextStep({ agent, stage }: PersonalTask) {
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   return (
-    <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <div className="rounded-xl bg-muted p-3">
-        <MessageSquarePlus className="size-ds-icon-lg" />
-      </div>
-      <h3 className="text-lg font-semibold">
+    <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-ds-2 p-ds-6 text-center">
+      <MessageSquarePlus className="size-ds-icon-lg text-fg-tertiary" aria-hidden="true" />
+      <h3 className="text-xl font-medium">
         {workspace ? "Start with a chat" : "Connect a machine to see your work"}
       </h3>
-      <p className="text-ui leading-relaxed text-muted-foreground">
+      <p className="max-w-80 text-ui text-fg-secondary">
         Your agent chats appear here automatically. When an agent needs a decision, open its task to
         reply. Only you can see this list.
       </p>
       {workspace && (
-        <Button disabled={!canEdit} onClick={onStartChat}>
+        <Button size="xl" className="mt-ds-2" disabled={!canEdit} onClick={onStartChat}>
           {workspace.projects.length ? "Start a chat" : "Open a workspace"}
         </Button>
       )}
@@ -91,18 +90,19 @@ export function PersonalTasks(props: PersonalWorkspace) {
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex rounded-lg bg-muted p-0.5"
+          className="flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
         >
           {[false, true].map((isList) => (
             <Button
               key={String(isList)}
-              size="md"
+              size="sm"
               variant="ghost"
               aria-pressed={list === isList}
               onClick={() => setList(isList)}
               className={cn(
-                "h-7 px-2",
-                list === isList ? "bg-card shadow-xs" : "text-muted-foreground",
+                list === isList
+                  ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
+                  : "text-fg-secondary hover:text-fg-primary",
               )}
             >
               {isList ? (
@@ -123,7 +123,13 @@ export function PersonalTasks(props: PersonalWorkspace) {
       {!rows.length ? (
         <StartChat {...props} />
       ) : (
-        <div className={cn("min-h-0 flex-1 overflow-auto p-4", list ? "space-y-5" : "flex gap-4")}>
+        // Full width inside the page gutters, as the team board; columns sit the board gap apart.
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group",
+            list ? "space-y-ds-group" : "flex gap-ds-board-gap",
+          )}
+        >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
             if (list && !tasks.length) return null;
@@ -131,20 +137,20 @@ export function PersonalTasks(props: PersonalWorkspace) {
               <section
                 key={stage}
                 aria-label={stage}
-                className={cn(!list && "flex min-w-64 flex-1 flex-col")}
+                className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
-                <h3 className="mb-3 flex items-center gap-2 px-1 text-ui font-medium">
+                <h3 className="mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2 text-ui font-medium">
                   {icons[stage]}
-                  {stage}
-                  <span className="text-xs text-muted-foreground tabular-nums">{tasks.length}</span>
+                  <span className="truncate">{stage}</span>
+                  <span className="font-normal text-fg-secondary tabular-nums">{tasks.length}</span>
                 </h3>
                 <div
                   className={
-                    list ? "divide-y rounded-xl border" : "min-h-0 space-y-2 overflow-y-auto p-0.5"
+                    list ? "space-y-px" : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                   }
                 >
                   {!tasks.length && (
-                    <p className="rounded-xl border border-dashed p-4 text-center text-ui text-muted-foreground">
+                    <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">
                       {stage === "Needs you"
                         ? "You’re all caught up."
                         : stage === "Working"
@@ -162,13 +168,11 @@ export function PersonalTasks(props: PersonalWorkspace) {
                         key={agent.id}
                         onClick={() => setSelected(agent.id)}
                         className={cn(
-                          "flex w-full flex-col gap-2 p-3 text-left text-ui hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                          list
-                            ? "first:rounded-t-xl last:rounded-b-xl"
-                            : "rounded-xl border bg-card shadow-xs",
+                          taskCardClass({ list }),
+                          "flex w-full flex-col gap-ds-2 p-ds-3 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-focus",
                         )}
                       >
-                        <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
+                        <span className="flex w-full items-center gap-ds-2 text-xs text-fg-secondary">
                           <span className="min-w-0 flex-1 truncate">
                             <span className="mr-ds-3">{project}</span>
                             {agent.providerLabel ?? agentProviderName(agent.provider)}
@@ -179,7 +183,7 @@ export function PersonalTasks(props: PersonalWorkspace) {
                         {summary && summary !== title && (
                           <span
                             className={cn(
-                              "wrap-anywhere text-muted-foreground",
+                              "wrap-anywhere text-fg-secondary",
                               list ? "line-clamp-1" : "line-clamp-3",
                             )}
                           >
@@ -187,7 +191,7 @@ export function PersonalTasks(props: PersonalWorkspace) {
                           </span>
                         )}
                         {action && (
-                          <span className="self-start rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                          <span className="self-start rounded-ds-pill bg-attention px-ds-2 py-ds-1 text-xs font-medium text-on-attention">
                             {action}
                           </span>
                         )}
