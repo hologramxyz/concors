@@ -78,14 +78,14 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 5. The first task goes to the new workspace's chat, and setup closes on it.
-    await step(page, "Give your first agent a task");
+    await step(page, "Ask your first agent");
     await expect(setup(page).getByRole("button", { name: "Agent and model" })).toBeVisible({
       timeout: 15_000,
     });
     await setup(page)
       .getByRole("button", { name: "Explain how this project is organised" })
       .click();
-    await expect(setup(page).getByRole("textbox", { name: "First task" })).toHaveValue(
+    await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
       "Explain how this project is organised",
     );
     await page.screenshot({ path: testInfo.outputPath("5-first-agent.png") });

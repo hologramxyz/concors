@@ -118,7 +118,7 @@ export function FirstAgentStep({
     return (
       <StepFrame
         step={4}
-        title="Give your first agent a task"
+        title="Ask your first agent"
         description="Your first agent works inside a workspace. Go back to add one, or finish and add it later. Tasks in the sidebar will show your agents at work and what needs you."
         banner={banner}
         primary={{ label: "Finish", onClick: onFinish }}
@@ -130,7 +130,7 @@ export function FirstAgentStep({
   return (
     <StepFrame
       step={4}
-      title="Give your first agent a task"
+      title="Ask your first agent"
       description={
         <>
           It works in <span className="font-semibold text-foreground">{target.project.name}</span>.
@@ -148,7 +148,7 @@ export function FirstAgentStep({
     >
       <div className="rounded-2xl border px-4 pt-3.5 pb-3 shadow-xs">
         <textarea
-          aria-label="First task"
+          aria-label="First request"
           value={text}
           rows={3}
           onChange={(event) => setText(event.target.value)}

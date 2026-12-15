@@ -24,9 +24,9 @@ nothing in setup works differently from Settings or the menus.
    (the daemon's `recent-folders`, read from the CLIs' own history), the newest ticked, plus Open a
    folder, Clone a repository and New empty workspace.
 4. **Take your agents with you.** The App Store QR code for the iPhone app.
-5. **Give your first agent a task.** A task already written, ideas to swap in, and the chat's own
+5. **Ask your first agent.** A request already written, ideas to swap in, and the chat's own
    Agent and model picker. The new workspace's first chat starts its agent behind setup; **Start
-   agent** sends the task there, ends setup and shows the chat. The step points to **Tasks**,
+   agent** sends the request there, ends setup and shows the chat. The step points to **Tasks**,
    where every agent at work, what needs an answer and what is ready for review are shown.
 
 Setup can be skipped from every step but the last, never by Escape or a click outside, since those
