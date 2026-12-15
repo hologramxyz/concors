@@ -429,7 +429,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(log).toContainText("Moved the checklist to review");
     await expect(log.locator('[data-team-card="task"]')).toHaveCount(0);
     await expect(log.locator('[data-team-card="pr"]')).toContainText(
-      "Show pull requests in projects",
+      "Show pull requests in workspaces",
     );
     const input = other.getByLabel("Message", { exact: true });
     await expect(input).toHaveValue("");

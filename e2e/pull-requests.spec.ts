@@ -99,7 +99,7 @@ test("a folder of repositories shows a child favicon, its pull request count and
       page.getByRole("heading", { name: /^hologram/, level: 3 }).locator("[data-project-icon]"),
     ).toBeVisible();
     const app = page.getByRole("article", { name: "hologram/app" });
-    await expect(app).toContainText("Show pull requests in projects");
+    await expect(app).toContainText("Show pull requests in workspaces");
     await expect(app).toContainText(/#42\s*e2e-user\s*change-42\s*2h/);
     await expect(app).toContainText("Approved");
     await expect(app.getByRole("img", { name: "Checks passing" })).toBeVisible();
