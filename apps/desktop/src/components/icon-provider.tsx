@@ -9,5 +9,9 @@ import { LucideProvider } from "lucide-react";
  * for the size prop.
  */
 export function IconProvider({ children }: { children: ReactNode }) {
-  return <LucideProvider size={16}>{children}</LucideProvider>;
+  return (
+    <LucideProvider size={16} strokeWidth={1.5}>
+      {children}
+    </LucideProvider>
+  );
 }
