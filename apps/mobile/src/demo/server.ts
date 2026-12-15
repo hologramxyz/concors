@@ -184,6 +184,8 @@ export function createDemoServer({
     snapshot();
   };
   const requestAgent = (operation: AgentOperation): Conversation => {
+    if (operation.kind === "create-personal-bot" || operation.kind === "edit-personal-bot")
+      throw new Error("Connect a machine to use your own agent for a bot.");
     if (operation.kind === "start") {
       const { project, tab, pane } = findPane(
         operation.projectId,
