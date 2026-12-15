@@ -49,7 +49,7 @@ test("mobile shows project pull request counts and opens a project's pull reques
     await count.click();
     await expect(ui.getByRole("heading", { name: "Pull requests", level: 1 })).toBeVisible();
     await expect(ui.getByRole("article", { name: "hologram/app" })).toContainText(
-      "Show pull requests in projects",
+      "Show pull requests in workspaces",
     );
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
