@@ -114,7 +114,8 @@ function ChannelEditor({
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="truncate">{title}</span>
                       <span className="truncate text-xs text-muted-foreground">
-                        {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
+                        <span className="mr-ds-3">{project}</span>
+                        {agent.providerLabel ?? agentProviderName(agent.provider)}
                       </span>
                     </span>
                   </label>
@@ -237,9 +238,13 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
               >
                 <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
                   <span className="min-w-0 flex-1 truncate">
-                    {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
+                    <span className="mr-ds-3">{project}</span>
+                    {agent.providerLabel ?? agentProviderName(agent.provider)}
                   </span>
-                  {stage} · {shortAge(agent.updatedAt, now)}
+                  <span className="flex shrink-0 gap-ds-3">
+                    <span>{stage}</span>
+                    {shortAge(agent.updatedAt, now)}
+                  </span>
                 </span>
                 <span className="font-medium wrap-anywhere">{title}</span>
                 <span className="line-clamp-3 wrap-anywhere">

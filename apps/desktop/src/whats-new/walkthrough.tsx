@@ -130,14 +130,9 @@ export function UpdatedToast({
         Updated to v{version}
       </span>
       {onOpen && (
-        <>
-          <span className="text-muted-foreground" aria-hidden="true">
-            ·
-          </span>
-          <Button variant="ghost" onClick={onOpen}>
-            What’s new
-          </Button>
-        </>
+        <Button variant="ghost" className="ml-ds-1" onClick={onOpen}>
+          What’s new
+        </Button>
       )}
       <Button
         variant="ghost"

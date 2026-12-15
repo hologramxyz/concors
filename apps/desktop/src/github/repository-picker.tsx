@@ -417,7 +417,10 @@ function Repositories({
                     {repos.length ? "Refreshing repositories…" : "Loading repositories…"}
                   </span>
                 ) : query ? (
-                  `${visible.length} ${visible.length === 1 ? "match" : "matches"} · ${repos.length} loaded`
+                  <span className="inline-flex gap-ds-3">
+                    <span>{`${visible.length} ${visible.length === 1 ? "match" : "matches"}`}</span>
+                    <span>{`${repos.length} loaded`}</span>
+                  </span>
                 ) : (
                   `${repos.length} ${repos.length === 1 ? "repository" : "repositories"} loaded`
                 )}

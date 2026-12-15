@@ -338,9 +338,12 @@ export function TeamComposer({
           <span
             id={balanceId}
             role="status"
-            className={short ? "font-medium text-destructive" : undefined}
+            className={cn("flex gap-ds-3", short && "font-medium text-destructive")}
           >
-            {money(balance)} available · {money(hold)} {short ? "required" : "hold"}
+            <span>{money(balance)} available</span>
+            <span>
+              {money(hold)} {short ? "required" : "hold"}
+            </span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
             Usage <ChevronRight aria-hidden="true" className="size-ds-icon-xs" />

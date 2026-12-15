@@ -98,7 +98,11 @@ function TimelineItemRow({
         }
       >
         {promptSourceLabel(item) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item)}</p>
+          <p className="mb-1 flex flex-wrap gap-x-ds-2 text-xs text-fg-secondary">
+            {promptSourceLabel(item)?.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">

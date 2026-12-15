@@ -170,7 +170,8 @@ export function PersonalTasks(props: PersonalWorkspace) {
                       >
                         <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
                           <span className="min-w-0 flex-1 truncate">
-                            {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
+                            <span className="mr-ds-3">{project}</span>
+                            {agent.providerLabel ?? agentProviderName(agent.provider)}
                           </span>
                           <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
                         </span>

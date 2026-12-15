@@ -119,7 +119,7 @@ function ReactionBar({
             key={emoji}
             type="button"
             aria-pressed={mine}
-            aria-label={emoji + " " + users.length + " · " + users.map(nameOf).join(", ")}
+            aria-label={emoji + " " + users.length + ", " + users.map(nameOf).join(", ")}
             title={users.map(nameOf).join(", ")}
             onClick={() => onToggle(emoji)}
             className={cn(

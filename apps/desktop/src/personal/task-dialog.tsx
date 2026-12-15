@@ -60,8 +60,9 @@ export function TaskDialog({
               </Button>
             )}
           </div>
-          <DialogDescription className="truncate">
-            {task.project} · {task.stage}
+          <DialogDescription className="flex gap-ds-3">
+            <span className="min-w-0 truncate">{task.project}</span>
+            <span className="shrink-0">{task.stage}</span>
           </DialogDescription>
         </DialogHeader>
         <Chat key={task.agent.id} sessionId={task.agent.id} canEdit={canEdit} />
