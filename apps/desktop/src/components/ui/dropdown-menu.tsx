@@ -160,6 +160,11 @@ function DropdownMenuLabel({
   );
 }
 
+/**
+ * Between groups in a menu: a 1px line at the faint border token, inset by the menu's padding, 4px
+ * above and below. A group with a label has it above the label. A stray one (first, last or after
+ * another, when the group it would set apart is empty) draws nothing.
+ */
 function DropdownMenuSeparator({
   className,
   ...props
@@ -167,7 +172,10 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-[var(--ds-divider)]", className)}
+      className={cn(
+        "my-ds-1 h-px bg-border-default first:hidden last:hidden [[role=separator]+&]:hidden",
+        className,
+      )}
       {...props}
     />
   );

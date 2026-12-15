@@ -15,8 +15,8 @@ const meta: Meta = { title: "UI/Command" };
 export default meta;
 type Story = StoryObj;
 
-// Groups are set apart by space; CommandSeparator inside the list fails axe's
-// aria-required-children (a separator is not allowed in a listbox): see the polish list.
+// Groups are set apart by the menus' divider, drawn by the group itself: CommandSeparator inside the
+// list fails axe's aria-required-children (a separator is not allowed in a listbox).
 const Example = () => (
   <Command className="w-96 rounded-ds-lg ds-floating p-2">
     <CommandInput placeholder="Search chats and commands" />

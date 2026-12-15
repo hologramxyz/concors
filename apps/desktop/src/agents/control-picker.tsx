@@ -217,7 +217,11 @@ export function ControlPicker({
         {visible.map((option, index) => (
           <Fragment key={option.id}>
             {option.older && !visible[index - 1]?.older && index > 0 && (
-              <div role="none" data-older-models className="mx-2 my-1 border-t" />
+              <div
+                role="none"
+                data-older-models
+                className="my-ds-1 border-t border-border-default"
+              />
             )}
             <button
               type="button"

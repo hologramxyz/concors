@@ -103,6 +103,11 @@ function CommandEmpty({
   );
 }
 
+/**
+ * A group of results, set apart from the one above by the menus' divider (a 1px line at the faint
+ * border token, 4px above and below, above the group's label). Drawn by the group itself: a
+ * separator is not allowed inside a listbox.
+ */
 function CommandGroup({
   className,
   ...props
@@ -111,7 +116,7 @@ function CommandGroup({
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        "overflow-hidden p-ds-1 text-foreground **:[[cmdk-group-heading]]:px-ds-2 **:[[cmdk-group-heading]]:py-[6px] **:[[cmdk-group-heading]]:text-sm **:[[cmdk-group-heading]]:leading-[20px] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
+        "overflow-hidden p-ds-1 text-foreground **:[[cmdk-group-heading]]:px-ds-2 **:[[cmdk-group-heading]]:py-[6px] **:[[cmdk-group-heading]]:text-sm **:[[cmdk-group-heading]]:leading-[20px] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground [[data-slot=command-group]:not([hidden])~&]:pt-0 [[data-slot=command-group]:not([hidden])~&]:before:mb-ds-1 [[data-slot=command-group]:not([hidden])~&]:before:block [[data-slot=command-group]:not([hidden])~&]:before:h-px [[data-slot=command-group]:not([hidden])~&]:before:bg-border-default",
         className,
       )}
       {...props}
@@ -126,7 +131,7 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
-      className={cn("-mx-1 h-px bg-[var(--ds-divider)]", className)}
+      className={cn("my-ds-1 h-px bg-border-default", className)}
       {...props}
     />
   );

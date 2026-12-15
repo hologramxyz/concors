@@ -1046,8 +1046,8 @@ body {
   color: var(--destructive);
 }
 .mobile-row-sheet-separator {
-  margin: 6px 0;
-  border-top: 1px solid var(--border);
+  margin: var(--ds-space-1) 0;
+  border-top: 1px solid var(--ds-border-default);
 }
 [data-mobile-drawer].mobile-workspace-sheet {
   min-height: min(38dvh, 280px);

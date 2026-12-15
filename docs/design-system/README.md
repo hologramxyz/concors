@@ -21,7 +21,8 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
    layers. The only shadow is the floating elevation (`--ds-shadow-floating`: two faint layers in
    light, nearly none in dark) under menus, popovers, toasts and dialogs.
 3. **Spacing over lines.** Groups are set apart by space (8px between related items, 16 between groups, 32 between sections;
-   see [layout.md](layout.md)) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
+   see [layout.md](layout.md)) and by a section label. Menus and popovers are the exception: a 1px divider (`--ds-border-default`), inset by the menu's padding
+   with 4px above and below, sits between their groups, above a group's label. Elsewhere only four lines stay: the split-pane seam, the files sidebar's
    edge, table cells, and the composer's faint edge (the composer has no focus edge: its raised surface sets it apart). Fields (inputs, textareas, input groups, selects
    and search fields) are marked by their fill (`--ds-fill-control`, a step above any surface)
    inside a faint 1px edge (`--ds-border-default`, `--ds-border-hover` under the pointer); the edge

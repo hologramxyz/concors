@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import { Button } from "./button";
 import {
@@ -96,6 +96,10 @@ const ActionsMenu = ({ onRename, modal = true }: { onRename: () => void; modal?:
       </DropdownMenuItem>
       <DropdownMenuItem disabled>Archive</DropdownMenuItem>
       <DropdownMenuSeparator />
+      <DropdownMenuLabel>Pane profile</DropdownMenuLabel>
+      <DropdownMenuItem>Agent</DropdownMenuItem>
+      <DropdownMenuItem>Terminal</DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
@@ -130,6 +134,20 @@ export const MenuOpen: Story = {
       await expect(getComputedStyle(item).borderTopLeftRadius).toBe("8px");
     }
     await expect(getComputedStyle(menu).paddingTop).toBe("4px");
+    // Groups: a 1px line inset by the menu's padding, 4px above and below.
+    const dividers = within(menu).getAllByRole("separator");
+    await expect(dividers).toHaveLength(2);
+    const items = screen.getAllByRole("menuitem");
+    for (const divider of dividers) {
+      const style = getComputedStyle(divider);
+      await expect([style.height, style.marginTop, style.marginBottom]).toEqual([
+        "1px",
+        "4px",
+        "4px",
+      ]);
+      await expect(divider.offsetLeft).toBe((items[0] as HTMLElement).offsetLeft);
+      await expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    }
     const rename = getComputedStyle(screen.getByRole("menuitem", { name: /Rename/ }));
     await expect([rename.paddingTop, rename.paddingLeft, rename.lineHeight]).toEqual([
       "6px",

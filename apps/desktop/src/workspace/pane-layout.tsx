@@ -820,27 +820,29 @@ function Pane({
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {otherWorkspaces.map((workspace, index) => (
                     // One level, grouped by workspace: a submenu inside a submenu is hard to hit.
-                    <DropdownMenuGroup key={workspace.id} aria-label={workspace.name}>
+                    <Fragment key={workspace.id}>
                       {index > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuLabel className="truncate">{workspace.name}</DropdownMenuLabel>
-                      {[
-                        { id: undefined, label: "New tab" },
-                        ...workspace.tabs.map((item) => ({
-                          id: item.id,
-                          label: tabTitle(item, agents, terminals),
-                        })),
-                      ].map((item) => (
-                        <DropdownMenuItem
-                          key={item.id ?? "new"}
-                          onSelect={() => {
-                            const move = transfer({ projectId: workspace.id, tabId: item.id });
-                            if (move) onCommand(move);
-                          }}
-                        >
-                          <span className="truncate">{item.label}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
+                      <DropdownMenuGroup aria-label={workspace.name}>
+                        <DropdownMenuLabel className="truncate">{workspace.name}</DropdownMenuLabel>
+                        {[
+                          { id: undefined, label: "New tab" },
+                          ...workspace.tabs.map((item) => ({
+                            id: item.id,
+                            label: tabTitle(item, agents, terminals),
+                          })),
+                        ].map((item) => (
+                          <DropdownMenuItem
+                            key={item.id ?? "new"}
+                            onSelect={() => {
+                              const move = transfer({ projectId: workspace.id, tabId: item.id });
+                              if (move) onCommand(move);
+                            }}
+                          >
+                            <span className="truncate">{item.label}</span>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </Fragment>
                   ))}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
