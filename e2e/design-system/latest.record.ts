@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "../signed-in.ts";
-import { chooseProvider } from "../support/agents.ts";
+import { chooseProvider, openStepRuns } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
 import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
@@ -22,7 +22,7 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -1170,6 +1170,159 @@ test("design system latest capture: composers", async ({ page }) => {
     await sidebar.getByRole("button", { name: "scout", exact: true }).click();
     await page.getByRole("button", { name: "View bot usage" }).click();
     await expect(page.getByRole("button", { name: "Back to app" })).toBeVisible();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+/** The size each of `icons` is drawn at, apart from the zoom a menu opens with. */
+const glyphSizes = (icons: Locator) =>
+  icons.evaluateAll((all) =>
+    all.map((icon) => {
+      const style = getComputedStyle(icon);
+      return [style.width, style.height];
+    }),
+  );
+
+test("design system latest capture: provider marks", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "marks");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-marks-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await chooseProvider(page);
+    const menu = page.getByRole("menu");
+    const panes = page.locator("[data-pane-id]").filter({ visible: true });
+    const chips = panes.first().locator('[aria-label="Start with"]');
+    const words = chips.locator("[data-start-label]");
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await page.getByRole("button", { name: "New tab options", exact: true }).click();
+      await expect(menu).toBeVisible();
+      for (const size of await glyphSizes(menu.getByRole("menuitem").locator("> svg")))
+        expect(size).toEqual(["16px", "16px"]);
+      await page.waitForTimeout(400);
+      await take(page, `50-provider-marks-new-tab-menu-${theme}`);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+
+      await expect(chips).toBeVisible();
+      expect(
+        await chips
+          .getByRole("button")
+          .first()
+          .evaluate((chip) => (chip as HTMLElement).offsetHeight),
+      ).toBe(28);
+      for (const size of await glyphSizes(chips.locator("svg")))
+        expect(size).toEqual(["16px", "16px"]);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await take(page, `50-provider-marks-quick-start-wide-${theme}`);
+
+      await panes.first().getByRole("button", { name: "Pane actions", exact: true }).click();
+      await expect(menu).toBeVisible();
+      for (const size of await glyphSizes(
+        menu.getByRole("menuitemradio").locator("> svg:not(.lucide-check)"),
+      ))
+        expect(size).toEqual(["16px", "16px"]);
+      await page.waitForTimeout(400);
+      await take(page, `50-provider-marks-pane-menu-${theme}`);
+      await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
+
+      const handle = page.getByRole("separator", { name: "Resize split" });
+      await expect(panes).toHaveCount(2);
+      await expect(handle).toHaveAttribute("aria-disabled", "false");
+      const asMarks = () => words.first().evaluate((word) => word.clientWidth <= 1);
+      for (let step = 0; step < 6 && !(await asMarks()); step++) {
+        await handle.press("ArrowLeft");
+        await page.waitForTimeout(250);
+      }
+      expect(await asMarks()).toBe(true);
+      await expect(chips).toBeVisible();
+      for (const size of await glyphSizes(chips.locator("svg")))
+        expect(size).toEqual(["16px", "16px"]);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await take(page, `50-provider-marks-quick-start-narrow-${theme}`);
+      await panes.last().getByRole("button", { name: "Close pane", exact: true }).click();
+      await expect(panes).toHaveCount(1);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: a steady split", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "split");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-steady-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Write a haiku");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("log", { name: "Chat timeline" })).toContainText("haiku");
+    const panes = page.locator("[data-pane-id]").filter({ visible: true });
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await take(page, `51-split-steady-before-${theme}`);
+      const first = await panes.first().elementHandle();
+      await panes.first().getByRole("button", { name: "Pane actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
+      await expect(panes).toHaveCount(2);
+      // The pane that was there is still the same element, not drawn again.
+      expect(await first?.evaluate((pane) => pane.isConnected)).toBe(true);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await take(page, `51-split-steady-after-${theme}`);
+      await panes.last().getByRole("button", { name: "Close pane", exact: true }).click();
+      await expect(panes).toHaveCount(1);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: the activity row", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "activity");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-activity-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await chooseProvider(page);
+    const input = page.getByRole("textbox", { name: "Message Codex" });
+    const send = page.getByRole("button", { name: "Send message", exact: true });
+    await input.fill("primitive-tool-run");
+    await send.click();
+    await expect(page.getByRole("button", { name: "Used 4 tools" })).toBeVisible();
+    await input.fill("primitive-activity-recovery");
+    await send.click();
+    await page.getByRole("button", { name: "Allow once", exact: true }).click();
+    await expect(page.getByText("The retry passed.")).toBeVisible();
+    const activity = page.getByRole("article", { name: "Turn activity", exact: true });
+    const rows = activity.locator("> div:first-child > button");
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await expect(rows).toHaveCount(2);
+      for (const row of await rows.all()) await expect(row).toHaveCSS("font-size", "12px");
+      await take(page, `52-activity-row-closed-${theme}`);
+      for (const row of await rows.all()) await row.click();
+      await openStepRuns(activity.last());
+      await page.waitForTimeout(400);
+      for (const call of await activity.getByRole("article", { name: "Tool call" }).all())
+        await expect(call).toHaveCSS("font-size", "12px");
+      await take(page, `52-activity-row-open-${theme}`);
+      for (const row of await rows.all()) await row.click();
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

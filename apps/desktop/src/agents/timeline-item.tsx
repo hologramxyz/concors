@@ -525,9 +525,9 @@ function StepRow({
   const lead = (
     <>
       {failed ? (
-        <XCircle className="size-ds-icon-xs shrink-0 text-status-danger-mark" />
+        <XCircle className="size-ds-icon-sm shrink-0 text-status-danger-mark" />
       ) : (
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <Icon className="size-ds-icon-sm shrink-0 text-fg-secondary" />
       )}
       <span className={`shrink-0 text-muted-foreground ${animated ? "agent-shimmer" : ""}`}>
         {declined ? DECLINED : (running ? LIVE_VERBS : STEP_VERBS)[kind]}
@@ -565,7 +565,11 @@ function StepRow({
     />
   );
   return (
-    <article aria-label="Tool call" data-tool-status={item.status} className="text-sm">
+    <article
+      aria-label="Tool call"
+      data-tool-status={item.status}
+      className="text-xs leading-[16px]"
+    >
       {file && opens ? (
         // A button cannot hold another, so the row's toggle lies under the whole line and the
         // path sits above it: a click on the path opens the file, anywhere else opens the step.
@@ -732,12 +736,12 @@ function Thinking({
         disabled={!expandable}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={expandable ? open : undefined}
-        className="flex max-w-full items-center py-0.5 pr-2 text-left transition-colors enabled:hover:text-foreground"
+        className="flex max-w-full items-center py-0.5 pr-ds-2 text-left text-xs leading-[16px] transition-colors enabled:hover:text-fg-primary"
       >
         {/* The chevron right after the words, as on a step row (see StepRow); the button's end
             padding keeps the gap it gave up clickable. */}
         <span className="flex min-w-0 items-center gap-2">
-          <Brain className="size-ds-icon-xs shrink-0" />
+          <Brain className="size-ds-icon-sm shrink-0" />
           <span className={`shrink-0 ${running && animate ? "agent-shimmer" : ""}`}>
             {running ? "Thinking" : "Thought"}
           </span>

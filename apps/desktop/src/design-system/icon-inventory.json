@@ -77,6 +77,7 @@
   {
     "name": "ArrowRightLeft",
     "sizes": [
+      "16",
       "inherits"
     ],
     "colors": [
@@ -209,7 +210,6 @@
   {
     "name": "Brain",
     "sizes": [
-      "12",
       "14"
     ],
     "colors": [
@@ -424,7 +424,6 @@
   {
     "name": "CircleX",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
@@ -506,6 +505,7 @@
   {
     "name": "Columns2",
     "sizes": [
+      "16",
       "inherits"
     ],
     "colors": [
@@ -706,7 +706,7 @@
   {
     "name": "FolderInput",
     "sizes": [
-      "inherits"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -785,6 +785,7 @@
     "name": "GitFork",
     "sizes": [
       "12",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -867,7 +868,7 @@
   {
     "name": "History",
     "sizes": [
-      "14",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -1289,6 +1290,7 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -1332,6 +1334,7 @@
   {
     "name": "Plug",
     "sizes": [
+      "16",
       "inherits"
     ],
     "colors": [
@@ -1418,7 +1421,7 @@
   {
     "name": "Rows2",
     "sizes": [
-      "inherits"
+      "16"
     ],
     "colors": [
       "inherits"

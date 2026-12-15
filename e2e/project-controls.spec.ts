@@ -15,7 +15,8 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.goto("/");
     await seedProject(page, "Profile controls", directory, { initialPane: "default" });
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("banner")).toHaveCount(0);
+    // The window's band is the page's one banner, and holds the tabs.
+    await expect(page.getByRole("banner").getByLabel("Project tabs")).toBeVisible();
     await expect(page.getByRole("region", { name: "Agent pane", exact: true })).toBeVisible();
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();

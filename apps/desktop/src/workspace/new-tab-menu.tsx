@@ -206,7 +206,7 @@ export function NewTabMenu({
                         create(profile, terminalProfileId);
                       }}
                     >
-                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
                       <span className="truncate">{label}</span>
                       {profile === "chat" && <MenuKeyChips id="new-tab" />}
                     </DropdownMenuItem>
@@ -224,7 +224,7 @@ export function NewTabMenu({
                       onResume();
                     }}
                   >
-                    <History className="size-ds-icon-sm shrink-0" aria-hidden="true" />
+                    <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
                     <span className="truncate">Resume a chat</span>
                     <MenuKeyChips id="resume-chat" />
                   </DropdownMenuItem>

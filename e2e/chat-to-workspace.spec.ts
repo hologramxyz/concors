@@ -153,6 +153,8 @@ async function splitChat(page: Page) {
   await chat.getByRole("button", { name: "Pane actions" }).click();
   await page.getByRole("menuitem", { name: "Split horizontally" }).click();
   await expect(visiblePanes(page)).toHaveCount(2);
+  // The split can land while the menu still closes, when only the menu has roles to find.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   return page.locator(`[data-pane-id="${id}"]`);
 }
 /** Holds a pane by its header over `target`, leaving the button down. */

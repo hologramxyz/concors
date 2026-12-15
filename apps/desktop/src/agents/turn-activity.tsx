@@ -84,14 +84,14 @@ function TurnActivityGroup({
             type="button"
             aria-expanded={open}
             onClick={toggle}
-            className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
+            className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
           >
             {label && <span>{label}</span>}
             {/* The spaces keep the words apart in the button's name; the gap does it on screen. */}
             {label && interrupted && " "}
-            {interrupted && <span className="text-xs">Interrupted</span>}
+            {interrupted && <span>Interrupted</span>}
             {(label || interrupted) && failure && " "}
-            {failure && <span className="text-xs text-destructive">{failure}</span>}
+            {failure && <span className="text-status-danger">{failure}</span>}
             <ChevronRight
               className={`size-ds-icon-xs shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             />
@@ -152,7 +152,7 @@ function StepRun({
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
+        className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
       >
         <span className="min-w-0 truncate">{stepSummary(rows)}</span>
         <ChevronRight

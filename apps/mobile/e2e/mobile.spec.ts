@@ -64,7 +64,7 @@ async function workspaceActions(ui: FrameLocator) {
 }
 /**
  * The New tab sheet as desktop's "+" menu lists it: the chat, then everything that runs in a
- * terminal, all with the terminal mark, then resuming a chat; no descriptions under the rows.
+ * terminal, an agent with its own mark and the rest with the terminal's, then resuming a chat; no descriptions under the rows.
  */
 async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
   await expect(sheet.getByRole("group", { name: "Chat" }).getByRole("button")).toHaveText([
@@ -73,7 +73,10 @@ async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
   const terminal = sheet.getByRole("group", { name: "In a terminal" });
   await expect(terminal.getByRole("button")).toHaveText(terminals);
   await expect(terminal.locator("button svg")).toHaveCount(terminals.length);
-  await expect(terminal.locator("button svg:not(.lucide-terminal)")).toHaveCount(0);
+  const agents = ["Claude Code", "Codex", "OpenCode", "Antigravity"];
+  await expect(terminal.locator("button:has(svg.lucide-terminal)")).toHaveText(
+    terminals.filter((name) => !agents.includes(name)),
+  );
   await expect(sheet.getByRole("separator")).toHaveCount(1);
   await expect(sheet.getByRole("button", { name: "Resume a chat", exact: true })).toBeVisible();
   await expect(sheet).not.toContainText(/synced with your desktop|interactive terminal|Reopen a/);

@@ -26,6 +26,7 @@ test("dragging moves panes across the workspace without replacing sessions", asy
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(page.locator(".xterm").filter({ visible: true })).toHaveCount(2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const panes = page.locator("[data-pane-id]").filter({ visible: true });
     const sourceId = await panes.first().getAttribute("data-pane-id");
     const targetId = await panes.last().getAttribute("data-pane-id");
@@ -154,6 +155,7 @@ test("dragging a pane onto another tab moves it there and keeps its session", as
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const paneId = await panes.last().getAttribute("data-pane-id");
     if (!paneId) throw new Error("Pane ID missing");
     const moved = page.locator(`[data-pane-id="${paneId}"]`);
@@ -270,6 +272,7 @@ test("a lone pane finds no place in its own tab, and a split one still renames b
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const name = panes.first().locator("header span.truncate");
     await name.dblclick();
     const input = panes.first().getByRole("textbox", { name: "Pane name" });
@@ -316,6 +319,7 @@ test("a late terminal claim leaves the pane name editor focused", async ({ page 
     holding = true;
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     // The split's new pane claims its terminal late; the pane beside it stays mounted and keeps
     // the terminal it already has, so it claims nothing.
     const pane = panes.last();
@@ -355,9 +359,11 @@ test("with three panes the outline shows the half of the workspace the pane land
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await panes.last().getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split vertically" }).click();
     await expect(panes).toHaveCount(3);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const workspace = page.getByTestId("pane-workspace").filter({ visible: true });
     const source = panes.first();
     const sourceId = await source.getAttribute("data-pane-id");
@@ -445,6 +451,8 @@ async function splitTab(page: Page, layout: "three" | "grid") {
     await panes.nth(index).getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name }).click();
     await expect(panes).toHaveCount(count);
+    // The closing menu gives focus back to its button; typing before that would lose it.
+    await expect(page.getByRole("menu")).toHaveCount(0);
   };
   await splitPane(0, "Split horizontally", 2);
   // A | B over C, or A over C | B over D. Later panes first, as splitting renumbers those after.
@@ -672,6 +680,8 @@ test("a resize after the drop puts the divider where the outline showed", async 
     await page.getByRole("button", { name: "Pane actions" }).click();
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(panes).toHaveCount(2);
+    // The closing menu gives focus back to its button; typing before that would lose it.
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const ids = await panes.evaluateAll((all) =>
       all.map((pane) => pane.getAttribute("data-pane-id")),
     );

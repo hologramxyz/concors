@@ -204,6 +204,8 @@ test("the agent chips show with their words, then as their marks alone, then not
   page,
 }) => {
   test.setTimeout(60_000);
+  // Wide enough that half of it still holds the row with its words.
+  await page.setViewportSize({ width: 1800, height: 850 });
   const { directory, pane } = await chatOverAnotherPane(page, "Chip row");
   try {
     // By label, not role: once hidden the row has no role to find it by.

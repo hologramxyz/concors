@@ -10,9 +10,9 @@ type Option = ReturnType<typeof paneProfiles>[number];
 /** How the row shows: with its words, as its marks alone, or not at all. */
 type Fit = "labels" | "icons" | "none";
 
-// 4px between chips and inside them keeps the desktop row narrow enough that a half-width split pane
-// still shows its words.
-const LOOK = "gap-[4px] text-muted-foreground";
+// 4px between chips and inside them keeps the desktop row narrow, so a split pane shows its words for
+// longer before it falls back to the marks.
+const LOOK = "gap-[4px] text-fg-secondary";
 
 /**
  * The start screen's other ways to begin, beside the prompt box: everything the new-tab menu lists
@@ -99,13 +99,13 @@ export function StartOptions({
             <Button
               variant="outline"
               size={iconsOnly ? "icon" : "md"}
-              className={compact ? "text-muted-foreground" : LOOK}
+              className={compact ? "text-fg-secondary" : LOOK}
               data-steady-while-creating
               {...steadyInSave}
               disabled={disabled}
               onClick={() => onOpen(option)}
             >
-              <option.icon className="size-4 shrink-0" aria-hidden="true" />
+              <option.icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
               {/* Its name, said by the button even when only its icon shows. */}
               <span data-start-label="" className={iconsOnly ? "sr-only" : "truncate"}>
                 {option.label}

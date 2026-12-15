@@ -787,11 +787,13 @@ function Pane({
             }}
           >
             <DropdownMenuItem disabled={!canRename} onSelect={startRename}>
-              <Pencil /> <span className="whitespace-nowrap">Rename pane</span>
+              <Pencil className="size-ds-icon-md" />
+              <span className="whitespace-nowrap">Rename pane</span>
             </DropdownMenuItem>
             {agent?.controls?.mcpStatus && (
               <DropdownMenuItem onSelect={() => setMcpOpen(true)}>
-                <Plug /> <span className="whitespace-nowrap">MCP servers</span>
+                <Plug className="size-ds-icon-md" />
+                <span className="whitespace-nowrap">MCP servers</span>
               </DropdownMenuItem>
             )}
             {forkOffered && (
@@ -806,14 +808,16 @@ function Pane({
                     );
                 }}
               >
-                <GitFork /> <span className="whitespace-nowrap">Fork chat</span>
+                <GitFork className="size-ds-icon-md" />
+                <span className="whitespace-nowrap">Fork chat</span>
               </DropdownMenuItem>
             )}
             {(canTransfer || ownTab) && (
               // Dragging has no keyboard or touch equivalent; this is the same move.
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <ArrowRightLeft /> <span className="whitespace-nowrap">Move to tab</span>
+                  <ArrowRightLeft className="size-ds-icon-md" />
+                  <span className="whitespace-nowrap">Move to tab</span>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {ownTab && (
@@ -848,7 +852,8 @@ function Pane({
             {otherWorkspaces.length > 0 && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <FolderInput /> <span className="whitespace-nowrap">Move to workspace</span>
+                  <FolderInput className="size-ds-icon-md" />
+                  <span className="whitespace-nowrap">Move to workspace</span>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {otherWorkspaces.map((workspace, index) => (
@@ -894,7 +899,8 @@ function Pane({
                 })
               }
             >
-              <Columns2 /> <span className="whitespace-nowrap">Split horizontally</span>
+              <Columns2 className="size-ds-icon-md" />
+              <span className="whitespace-nowrap">Split horizontally</span>
               <MenuKeyChips id="split-horizontal" />
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -910,7 +916,8 @@ function Pane({
                 })
               }
             >
-              <Rows2 /> <span className="whitespace-nowrap">Split vertically</span>
+              <Rows2 className="size-ds-icon-md" />
+              <span className="whitespace-nowrap">Split vertically</span>
               <MenuKeyChips id="split-vertical" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -932,7 +939,7 @@ function Pane({
             >
               {options.map(({ id, label: optionLabel, icon: Icon }) => (
                 <DropdownMenuRadioItem key={id} value={id} disabled={!canEdit}>
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
                   <span className="truncate">{optionLabel}</span>
                 </DropdownMenuRadioItem>
               ))}
