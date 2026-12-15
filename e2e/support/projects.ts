@@ -76,7 +76,7 @@ export async function seedProject(
         profile: "shell",
       });
       // Seeding through the daemon does not navigate away from the team's pages.
-      if (await page.locator("[data-team-page]").isVisible())
+      if (options.url || await page.locator("[data-team-page]").isVisible())
         await page.locator(`button[data-workspace-id="${projectId}"]`).click();
       // The heading appears with the empty project; the spec's own edits need the page to have
       // the tab as well, or they are rejected as based on an outdated project.
@@ -93,8 +93,9 @@ export async function seedProject(
     connection.disconnect();
   }
 }
-export async function openFolder(page: Page, directory: string) {
-  await page.getByRole("button", { name: "Open project menu", exact: true }).click();
+export async function openFolder(page: Page, directory: string, machine?:string) {
+  const origin=machine?page.getByRole("region",{name:machine,exact:true}):page;
+  await origin.getByRole("button", { name: "Open project menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   // The breadcrumb's empty end turns into the path field.
   await page.getByRole("button", { name: "Type a path", exact: true }).click();

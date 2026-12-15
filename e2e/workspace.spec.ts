@@ -121,19 +121,8 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await first.getByRole("menuitem", { name: "Close tab", exact: true }).click();
     await expect(second.getByLabel("Project tabs").locator("[data-tab-id]")).toHaveCount(1);
 
-    await first.getByRole("button", { name: "Switch machine", exact: true }).click();
-    await first.getByRole("menuitem", { name: /Second machine Online/i }).click();
-    await expect(
-      first.getByRole("heading", { name: "Start working on this machine", exact: true }),
-    ).toBeVisible();
-    await expect(
-      second.getByRole("heading", { name: "Concors acceptance", exact: true }),
-    ).toBeVisible();
-    await first.getByRole("button", { name: "Switch machine", exact: true }).click();
-    await expect(
-      first.getByRole("menuitem", { name: "Second machine Connected Selected" }),
-    ).toBeVisible();
-    await first.keyboard.press("Escape");
+    await expect(first.getByRole("region",{name:"Second machine",exact:true}).getByRole("button",{name:"Open project menu"})).toBeEnabled();
+    await expect(second.getByRole("heading",{name:"Concors acceptance",exact:true})).toBeVisible();
     expect(managed.tokenCount()).toBe(1);
     await seedProject(first, "Managed acceptance", "/tmp", {
       url: "ws://127.0.0.1:7430/ws",
@@ -151,8 +140,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await expect(
       first.getByRole("button", { name: "Start new session", exact: true }),
     ).toBeVisible();
-    await first.getByRole("button", { name: "Switch machine", exact: true }).click();
-    await first.getByRole("menuitem", { name: "This computer", exact: true }).click();
+    await first.getByRole("button",{name:"Concors acceptance",exact:true}).click();
     await expect(
       first.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
@@ -179,7 +167,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       second.getByRole("heading", { name: "Start working on this machine" }),
     ).toBeVisible();
     // A closed workspace comes back from the "+" menu with its tabs.
-    await first.getByRole("button", { name: "Open project menu" }).click();
+    await first.getByRole("region",{name:"This computer",exact:true}).getByRole("button", { name: "Open project menu" }).click();
     await first.getByRole("menuitem", { name: "Concors acceptance" }).click();
     await expect(
       second.getByRole("button", { name: "Build and review", exact: true }),

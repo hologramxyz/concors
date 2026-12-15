@@ -1,3 +1,4 @@
+import {useFleet} from "@/machines/fleet";
 import { Check, ChevronsUpDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
@@ -6,10 +7,11 @@ import {
 import { useTeam } from "./state";
 
 export function WorkspaceSwitcher({ machines, resources }: {
-  machines: () => void;
+  machines: (id?:string) => void;
   resources: () => void;
 }) {
   const { user, home, activeTeam, switchWorkspace, openSettings } = useTeam();
+  const fleet=useFleet();
   const name = activeTeam?.name ?? "Personal";
   const Icon = activeTeam ? Users : UserRound;
   return <DropdownMenu>
@@ -27,8 +29,9 @@ export function WorkspaceSwitcher({ machines, resources }: {
       </DropdownMenuItem>)}
       <DropdownMenuSeparator/>
       {user && <DropdownMenuItem onSelect={openSettings}><Users/>Manage teams</DropdownMenuItem>}
-      <DropdownMenuItem onSelect={machines}><Monitor/>Manage machines</DropdownMenuItem>
-      <DropdownMenuItem onSelect={resources}><Settings2/>Machine resources</DropdownMenuItem>
+      {fleet?.unavailable.map(m=><DropdownMenuItem key={m.id} onSelect={()=>machines(m.id)}><Monitor/><span className="truncate">{m.label}</span></DropdownMenuItem>)}
+      <DropdownMenuItem onSelect={()=>machines()}><Monitor/>Manage machines</DropdownMenuItem>
+      <DropdownMenuItem onSelect={resources}><Settings2/>Resources</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 }

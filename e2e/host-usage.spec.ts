@@ -135,8 +135,7 @@ test("usage follows the selected machine and real daemon samples resume after a 
   await page.goto("/");
   const status = page.getByRole("group", { name: "Machine resource usage" });
   await expect(status).toContainText("CPU 94%");
-  await page.getByRole("button", { name: "Switch machine", exact: true }).click();
-  await page.getByRole("menuitem", { name: /Second machine Online/i }).click();
+  await page.getByRole("region",{name:"Second machine",exact:true}).getByRole("button",{name:"Second machine",exact:true}).click();
   await expect(status).toContainText("Second machine");
   await expect(status).not.toContainText("7.5 GiB / 8.0 GiB");
   await expect(status).toHaveAttribute("data-usage-status", "live");

@@ -125,7 +125,7 @@ test("detected previews stay separate from the process inventory and Resources o
   await expect(sidebar.getByRole("button", { name: "Processes", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("button", { name: "View all processes" })).toHaveCount(0);
   expect(operations.some((operation) => operation.kind === "processes")).toBe(true);
-  await sidebar.getByRole("button", { name: "Switch machine" }).click();
+  await sidebar.getByRole("button", { name: "Workspace: Personal" }).click();
   await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   const main = page.getByRole("main");
   const rows = main.getByRole("list", { name: "Running processes" });

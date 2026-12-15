@@ -69,26 +69,18 @@ async function fixture(page: Page) {
   };
 }
 async function manage(page: Page) {
-  await page.getByRole("button", { name: "Switch machine" }).click();
+  await page.getByRole("button", { name: "Workspace: Personal" }).click();
   await page.getByRole("menuitem", { name: "Manage machines", exact: true }).click();
 }
 
-test("machine icons persist, update the selected switcher, and reset", async ({ page }) => {
+test("machine icons persist, update project groups, and reset", async ({ page }) => {
   const state = await fixture(page);
-  const trigger = page.getByRole("button", { name: "Switch machine" });
-  await expect(trigger.locator('[data-machine-icon="local"]')).toBeVisible();
-  await trigger.click();
-  const menu = page.getByRole("menu");
-  await expect.poll(async () => (await menu.boundingBox())?.width).toBe(200);
-  const width = 200;
-  const server = page.getByRole("menuitem", { name: new RegExp(LONG_NAME) });
-  await expect(server).toBeVisible();
-  expect(
-    await server.getByTitle(LONG_NAME).evaluate((node) => node.scrollWidth > node.clientWidth),
-  ).toBe(true);
-  await expect(server).not.toContainText("Online");
-  await server.click();
-  await expect(trigger).toContainText(LONG_NAME);
+  const localRow=page.getByRole("region",{name:"This computer",exact:true});
+  const server=page.getByRole("region",{name:LONG_NAME,exact:true});
+  await expect(localRow.locator('[data-machine-icon="local"]')).toBeVisible();
+  await expect(server.locator('[data-machine-icon="server"]')).toBeVisible();
+  await expect(server).toContainText(LONG_NAME);
+  await server.getByRole("button",{name:LONG_NAME,exact:true}).click();
   await manage(page);
   const local = page.getByLabel("Local machine", { exact: true });
   await expect(local.getByRole("heading", { name: "This computer" })).toBeVisible();
@@ -100,13 +92,8 @@ test("machine icons persist, update the selected switcher, and reset", async ({ 
   await expect(picker).toHaveCount(0);
   expect(state.icon()).toBe("🚀");
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
-  await expect(trigger.locator('[data-machine-icon="custom"]')).toHaveText("🚀");
-  await trigger.click();
   await expect(server.locator('[data-machine-icon="custom"]')).toHaveText("🚀");
-  await expect.poll(async () => (await menu.boundingBox())?.width).toBe(width);
-  await expect(server).not.toContainText("Connected");
-  await page.screenshot({ path: test.info().outputPath("machine-switcher.png") });
-  await page.keyboard.press("Escape");
+  await page.screenshot({ path: test.info().outputPath("project-machines.png") });
   await page.reload();
   await manage(page);
   const iconButton = page.getByRole("button", { name: `Change icon for ${LONG_NAME}` });
@@ -117,7 +104,7 @@ test("machine icons persist, update the selected switcher, and reset", async ({ 
   await expect(iconButton.locator('[data-machine-icon="server"]')).toBeVisible();
   expect(state.icon()).toBeNull();
   await local.getByRole("button", { name: "Use this computer" }).click();
-  await expect(trigger.locator('[data-machine-icon="local"]')).toBeVisible();
+  await expect(localRow.locator('[data-machine-icon="local"]')).toBeVisible();
 });
 
 test("icon picker handles custom emoji, errors, keyboard use, and narrow layouts", async ({

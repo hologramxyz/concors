@@ -13,7 +13,7 @@ import { TeamBindingContext } from "@/team/state";
 import { TeamActionRunner } from "@/team/runner";
 import { LOCAL_HOST, machineHost, machineAvailability, type Host } from "@/workspace/machines";
 import { channelKey, usePersonalChannels, type PersonalChannel } from "@/personal/channels";
-import { useTeam } from "@/team/state";
+import { TeamContext, useTeam } from "@/team/state";
 import type { SessionPane } from "@/workspace/session-pane";
 
 export type Destination =
@@ -36,6 +36,7 @@ export interface Source {
 
 interface Fleet {
   sources:Source[];
+  unavailable: {id:string;label:string}[];
   focused:string;
   visit:(host:Host, target: Destination)=>void;
   report:(error:unknown)=>void;
@@ -102,7 +103,8 @@ export function FleetProvider({current,scope,local,account,machines,fetchedAt,co
     const other=others.get(host.machineId);
     return other && JSON.stringify(other.host.connections)===JSON.stringify(host.connections) ? [{...other,host}] : [];
   }).map(s=>({...s,icon:machines?.find(m=>m.id===s.host.machineId)?.icon}));
-  return <FleetContext value={{sources,focused,visit,report}}>
+  const unavailable=(machines??[]).filter(m=>m.status!=="deleted"&&!list.some(h=>h.machineId===m.id)).map(m=>({id:m.id,label:m.name+" "+machineAvailability(m,fetchedAt??0)}));
+  return <FleetContext value={{sources,focused,visit,report,unavailable}}>
     {list.map(host=>host.machineId!==focused && <BackgroundMachine key={host.machineId} host={host} scope={scope} local={local} account={account} publish={publish}/>)}
     {children}
   </FleetContext>;
@@ -111,6 +113,7 @@ export function FleetProvider({current,scope,local,account,machines,fetchedAt,co
 // Context consumers must address the daemon that owns the row, including after a reconnect.
 export function MachineScope({source,children}:{source:Source|undefined;children:ReactNode}){
   const fleet=useFleet();
+  const team=useTeam();
   if (!source || !fleet || source.host.machineId===fleet.focused) return children;
   const {host,connection,agents,canEdit}=source;
   const {workspace,transport,state}=connection;
@@ -120,7 +123,9 @@ export function MachineScope({source,children}:{source:Source|undefined;children
       <AgentStartedContext value={id=>fleet.visit(host,{kind:"agent",id})}>
         <BackgroundTerminalsContext value={null}>
           <TerminalProfilesContext value={{profiles:workspace?.terminalProfiles??DEFAULT_TERMINAL_PROFILES,supported:state.status==="ready" && !!state.daemon.capabilities?.includes("terminal-profiles")}}>
+            <TeamContext value={{...team,go:(section,room,item)=>fleet.visit(host,{kind:"teams",then:()=>team.go(section,room,item)})}}>
             <TeamBindingContext value={binding}>{children}</TeamBindingContext>
+            </TeamContext>
           </TerminalProfilesContext>
         </BackgroundTerminalsContext>
       </AgentStartedContext>

@@ -58,7 +58,7 @@ export function AppSidebar(props: AppSidebarProps) {
   const multiple=(fleet?.sources.length??0)>1;
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
-  const switcher = <WorkspaceSwitcher machines={() => props.onViewCloud()} resources={props.onOpenResources} />;
+  const switcher = <WorkspaceSwitcher machines={props.onViewCloud} resources={props.onOpenResources} />;
   const search = <SearchButton onOpenSearch={props.onOpenSearch} />;
   const toggle = <SidebarToggle collapsed={false} onToggle={props.onCollapse} className="p-1.5" />;
   const footer = useRef<HTMLDivElement>(null);
