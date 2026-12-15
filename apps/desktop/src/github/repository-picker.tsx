@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { GitHubIcon } from "./icon";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import {
@@ -127,23 +128,35 @@ export function GitHubRepositoryPicker(props: PickerProps) {
       ) : !github.status && !github.error ? (
         <RepositorySkeleton />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border bg-muted/50 p-6 text-center">
-          <GitHubIcon className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">
-            {github.status?.configured === false
-              ? "GitHub is not available. You can paste a repository URL instead."
-              : !github.status
-                ? "Could not check your GitHub connection. Use Refresh GitHub to try again."
-                : github.status.identityConnected
-                  ? "Enable repository access to browse your private and organization repositories."
-                  : "Connect GitHub to browse your private and organization repositories."}
-          </p>
-          {github.status?.configured && (
-            <Button type="button" disabled={github.busy} onClick={() => void github.connect()}>
-              {github.status.identityConnected ? "Enable repository access" : "Connect GitHub"}
-            </Button>
-          )}
-        </div>
+        <EmptyState
+          raised
+          icon={<GitHubIcon />}
+          {...(github.status?.configured === false
+            ? { title: "GitHub is not available", description: "Paste a repository URL instead." }
+            : !github.status
+              ? {
+                  title: "Could not check GitHub",
+                  description: "Use Refresh GitHub to try again.",
+                }
+              : {
+                  title: github.status.identityConnected
+                    ? "Enable repository access"
+                    : "Connect GitHub",
+                  description: "Browse your private and organization repositories.",
+                })}
+          action={
+            github.status?.configured && (
+              <Button
+                type="button"
+                size="md"
+                disabled={github.busy}
+                onClick={() => void github.connect()}
+              >
+                {github.status.identityConnected ? "Enable repository access" : "Connect GitHub"}
+              </Button>
+            )
+          }
+        />
       )}
       <div className="h-8 shrink-0 overflow-y-auto text-xs leading-relaxed text-muted-foreground">
         {github.error ? (
@@ -383,9 +396,11 @@ function Repositories({
                 </button>
               ))}
               {!loading && !error && visible.length === 0 && (
-                <p className="p-4 text-sm text-muted-foreground">
-                  {query ? "No matches in the loaded repositories." : "No repositories available."}
-                </p>
+                <EmptyState
+                  raised
+                  icon={<Search />}
+                  title={query ? "No matching repositories" : "No repositories available"}
+                />
               )}
               {loading && repos.length === 0 && (
                 <div role="status" aria-label="Loading repositories">
@@ -441,12 +456,17 @@ function Repositories({
               )}
             </div>
           </>
-        ) : (
-          <p className="flex flex-1 items-center justify-center rounded-xl border p-6 text-center text-sm text-muted-foreground">
-            {accountsLoading
-              ? "Loading accounts…"
-              : "Choose Add account to select repositories on GitHub. Access refreshes when you return."}
+        ) : accountsLoading ? (
+          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            Loading accounts…
           </p>
+        ) : (
+          <EmptyState
+            raised
+            icon={<GitHubIcon />}
+            title="No accounts yet"
+            description="Choose Add account to select repositories on GitHub."
+          />
         )}
       </>
     </div>

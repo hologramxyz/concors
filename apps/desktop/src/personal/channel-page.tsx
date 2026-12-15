@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
-import { Hash, Settings2, UserRound } from "lucide-react";
+import { Hash, MessageSquarePlus, Settings2, UserRound } from "lucide-react";
 import { agentProviderName } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Chat } from "@/agents/chat";
 import { useAgents } from "@/agents/context";
 import { Button } from "@/components/ui/button";
@@ -224,10 +225,16 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
       ) : !rows.length ? (
         <StartChat {...props} />
       ) : !members.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-ui">
-          <p>Choose agent chats to follow here.</p>
-          <Button onClick={() => setEditing(true)}>Add chats</Button>
-        </div>
+        <EmptyState
+          icon={<MessageSquarePlus />}
+          title="No chats here yet"
+          description="Choose agent chats to follow here."
+          action={
+            <Button size="md" onClick={() => setEditing(true)}>
+              Add chats
+            </Button>
+          }
+        />
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto max-w-chat divide-y p-4">

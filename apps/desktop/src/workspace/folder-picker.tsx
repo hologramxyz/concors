@@ -2,6 +2,7 @@ import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, Clock, Eye, EyeOff, Folder, Home, Search } from "lucide-react";
 import { folderName } from "@concors/protocol";
 import type { ProjectResult } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -460,9 +461,11 @@ export function FolderPicker({
                     (showHidden || !entry.name.startsWith(".")) &&
                     entry.name.toLowerCase().includes(filter.toLowerCase()),
                 ) && (
-                  <p className="p-3 text-ui text-muted-foreground">
-                    {filter ? "No matching folders" : "No subfolders"}
-                  </p>
+                  <EmptyState
+                    raised
+                    icon={<Folder />}
+                    title={filter ? "No matching folders" : "No subfolders"}
+                  />
                 )}
                 {listing?.truncated && (
                   <p className="p-3 text-ui text-muted-foreground">

@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import { Check, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import {
@@ -97,13 +97,16 @@ export function McpSettings() {
     >
       {!supported ? (
         <EmptyState
-          icon={Plug}
+          role="status"
+          className="min-h-[50dvh]"
+          icon={<Plug />}
           title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
-        >
-          {state?.status === "ready"
-            ? "Update this machine’s Concors service to manage MCP servers here."
-            : "Connect to a machine to manage its MCP servers."}
-        </EmptyState>
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to manage MCP servers here."
+              : "Connect to a machine to manage its MCP servers."
+          }
+        />
       ) : (
         <SettingsCard className="divide-y">
           {servers?.length === 0 && (

@@ -6,7 +6,8 @@ import {
   type WorkspaceOperation,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, MessageSquare } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -488,20 +489,24 @@ function ResumeChatContent({
           </div>
         ))}
         {!results.length && !loading && (
-          <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
-            <p>{query.trim() ? "No chats match your search." : "No closed chats here"}</p>
-            {scope !== "all" && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setScope("all");
-                  setActive(null);
-                }}
-              >
-                Show all workspaces
-              </Button>
-            )}
-          </div>
+          <EmptyState
+            raised
+            icon={<MessageSquare />}
+            title={query.trim() ? "No matching chats" : "No closed chats here"}
+            action={
+              scope !== "all" && (
+                <Button
+                  size="md"
+                  onClick={() => {
+                    setScope("all");
+                    setActive(null);
+                  }}
+                >
+                  Show all workspaces
+                </Button>
+              )
+            }
+          />
         )}
         <div ref={sentinel} aria-hidden="true" className="h-px" />
       </div>

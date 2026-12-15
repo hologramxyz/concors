@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
+import { cn } from "cn";
 import { newRequestId } from "@concors/client-core";
 import {
   PREVIEW_NAME_MAX,
@@ -7,6 +8,7 @@ import {
   RESOURCES_CAPABILITY,
   type MachineProcess,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { openPreview } from "@/tauri/open-external";
@@ -18,7 +20,14 @@ import { useProcesses } from "./use-processes";
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
  * share a deployed link, give it a name, or stop it.
  */
-export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void) | undefined }) {
+export function RunningPreviews({
+  alone = false,
+  onShare,
+}: {
+  /** The page has nothing else, so with no previews it is an empty page. */
+  alone?: boolean;
+  onShare?: ((name: string) => void) | undefined;
+}) {
   const { connection, snapshot, loading, refresh } = useProcesses();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
@@ -70,8 +79,23 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         setError(cause instanceof Error ? cause.message : "Could not rename preview.");
       });
   };
+  const empty = alone && !loading && !items.length;
+  const more = all.length > mine.length && (
+    <button
+      type="button"
+      aria-expanded={showAll}
+      onClick={() => setShowAll(!showAll)}
+      className="mt-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+    >
+      {showAll
+        ? "Show only your workspaces’ previews"
+        : "Show " +
+          (all.length - mine.length) +
+          " more running on this machine outside your workspaces"}
+    </button>
+  );
   return (
-    <section aria-label="Previews">
+    <section aria-label="Previews" className={cn(empty && "flex flex-1 flex-col")}>
       <StopProcessDialog
         connection={connection}
         process={stopping}
@@ -213,25 +237,23 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
           })}
         </ul>
       ) : (
-        <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
-          {loading
-            ? "Discovering previews…"
-            : "Nothing your workspaces started is serving a page right now."}
-        </p>
+        !empty && (
+          <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
+            {loading
+              ? "Discovering previews…"
+              : "Nothing your workspaces started is serving a page right now."}
+          </p>
+        )
       )}
-      {all.length > mine.length && (
-        <button
-          type="button"
-          aria-expanded={showAll}
-          onClick={() => setShowAll(!showAll)}
-          className="mt-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
-        >
-          {showAll
-            ? "Show only your workspaces’ previews"
-            : "Show " +
-              (all.length - mine.length) +
-              " more running on this machine outside your workspaces"}
-        </button>
+      {empty ? (
+        <EmptyState
+          icon={<Globe />}
+          title="No previews running"
+          description="Pages your workspaces serve show up here."
+          secondary={more}
+        />
+      ) : (
+        more
       )}
       {error && (
         <p role="alert" className="mt-ds-2 text-ui text-status-danger">

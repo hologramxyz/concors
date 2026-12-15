@@ -5,13 +5,13 @@ import {
   useState,
   type ReactNode,
   type RefObject,
+  type ComponentProps,
 } from "react";
 import {
   ChevronDown,
   CircleCheck,
   CircleDot,
   CircleX,
-  FolderOpen,
   Folders,
   GitMerge,
   GitPullRequest,
@@ -30,6 +30,7 @@ import {
   type PullRequestState,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -256,11 +257,8 @@ export function PullRequestsPage({
           {/* A row list: the reading width, centred inside the page gutters. On a phone the
               filters keep their narrower edge, so the Yours chip still fits beside the switch. */}
           <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
-            <p className="text-ui text-fg-secondary">
-              Pull requests in your workspaces&rsquo; GitHub repositories.
-            </p>
             {showStates && (
-              <div className="mobile-hit-gap-below mt-ds-5 flex flex-wrap items-center gap-ds-2">
+              <div className="mobile-hit-gap-below flex flex-wrap items-center gap-ds-2">
                 <div
                   role="tablist"
                   aria-label="Pull request state"
@@ -354,27 +352,46 @@ export function PullRequestsPage({
             )}
             {!connected ? (
               // Still connecting says nothing: the machine is usually here a moment later.
-              connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
+              connectionFailed && (
+                <Empty
+                  title="No machine connected"
+                  description="Connect a machine to see its pull requests."
+                />
+              )
             ) : !supported ? (
-              <Status>
-                {view.state === "open"
-                  ? "Update the daemon on this machine to see pull requests."
-                  : `Update the daemon on this machine to see ${view.state} pull requests.`}
-              </Status>
+              <Empty
+                title="Update this machine"
+                description={
+                  view.state === "open"
+                    ? "Update its daemon to see pull requests."
+                    : `Update its daemon to see ${view.state} pull requests.`
+                }
+              />
             ) : state.status === "signed-out" ? (
-              <Empty title="Sign in to GitHub on this machine">
-                {state.message}
-                <code className="mt-ds-3 block rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2 font-mono text-xs text-fg-primary select-all">
-                  gh auth login
-                </code>
-              </Empty>
+              <Empty
+                title="Sign in to GitHub on this machine"
+                description={
+                  <span title={state.message ?? undefined}>
+                    Run <code className="font-mono select-all">gh auth login</code> in a terminal,
+                    then try again.
+                  </span>
+                }
+                action={
+                  <Button size="md" onClick={state.refresh}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : state.status === "error" ? (
-              <Empty title="Could not load pull requests">
-                {state.message}
-                <Button className="mt-4" variant="outline" onClick={state.refresh}>
-                  Try again
-                </Button>
-              </Empty>
+              <Empty
+                title="Could not load pull requests"
+                description={state.message ?? undefined}
+                action={
+                  <Button size="md" onClick={state.refresh}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : state.status !== "listed" ? (
               <Status>Loading pull requests…</Status>
             ) : !shown.some((item) => item.repositories.length) ? (
@@ -384,27 +401,31 @@ export function PullRequestsPage({
                     ? `No GitHub repositories in ${filtered.name}`
                     : "No GitHub repositories yet"
                 }
-              >
-                Open a GitHub repository to see its pull requests.
-                {!filtered && (
-                  <div className="mt-4 flex flex-col items-center gap-4">
+                description="Open a repository to see its pull requests."
+                action={
+                  !filtered && (
                     <Button
+                      size="md"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("open", event.currentTarget)}
                     >
-                      <FolderOpen />
                       Open folder
                     </Button>
+                  )
+                }
+                secondary={
+                  !filtered && (
                     <Button
+                      size="md"
                       variant="ghost"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("clone", event.currentTarget)}
                     >
                       Clone repository
                     </Button>
-                  </div>
-                )}
-              </Empty>
+                  )
+                }
+              />
             ) : (
               <div className="mt-6 space-y-8">
                 {shown.map(({ project, listing, repositories }) => {
@@ -752,16 +773,6 @@ function Status({ children }: { children: ReactNode }) {
   );
 }
 
-function Empty({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-      <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
-        <GitPullRequest className="size-ds-icon-lg text-fg-secondary" />
-      </div>
-      <div className="flex max-w-sm flex-col items-center">
-        <h3 className="text-xl font-medium">{title}</h3>
-        <div className="mt-ds-2 text-ui leading-relaxed text-fg-secondary">{children}</div>
-      </div>
-    </div>
-  );
+function Empty({ title, ...props }: Omit<ComponentProps<typeof EmptyState>, "icon">) {
+  return <EmptyState icon={<GitPullRequest />} title={title} {...props} />;
 }

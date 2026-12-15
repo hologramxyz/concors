@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import {
   MACHINE_PLUGINS_CAPABILITY,
@@ -60,13 +60,16 @@ export function PluginsSettings() {
     >
       {!supported ? (
         <EmptyState
-          icon={Puzzle}
+          role="status"
+          className="min-h-[50dvh]"
+          icon={<Puzzle />}
           title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
-        >
-          {state?.status === "ready"
-            ? "Update this machine’s Concors service to see its plugins here."
-            : "Connect to a machine to see its plugins."}
-        </EmptyState>
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to see its plugins here."
+              : "Connect to a machine to see its plugins."
+          }
+        />
       ) : !providers ? (
         !error && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -74,9 +77,13 @@ export function PluginsSettings() {
           </p>
         )
       ) : providers.length === 0 ? (
-        <EmptyState icon={Puzzle} title="No agent providers installed">
-          Neither Claude Code nor Codex is installed on this machine.
-        </EmptyState>
+        <EmptyState
+          role="status"
+          className="min-h-[50dvh]"
+          icon={<Puzzle />}
+          title="No agent providers installed"
+          description="Neither Claude Code nor Codex is installed on this machine."
+        />
       ) : (
         <div className="space-y-6">
           {providers.map((provider) => (

@@ -51,11 +51,13 @@ export function ExistingMachines({
           </p>
         )}
         {!host.machines.length && (
-          <MachinesEmptyState>
-            <Button variant="outline" disabled={busy} onClick={() => void run()}>
-              Refresh
-            </Button>
-          </MachinesEmptyState>
+          <MachinesEmptyState
+            action={
+              <Button size="md" disabled={busy} onClick={() => void run()}>
+                Refresh
+              </Button>
+            }
+          />
         )}
         <ul className="divide-y">
           {host.machines.map((machine) => (

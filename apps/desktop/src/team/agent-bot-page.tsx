@@ -1,5 +1,6 @@
 import { useContext, useMemo, useState } from "react";
-import { Settings } from "lucide-react";
+import { Bot, Settings } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -107,12 +108,16 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
     return (
       <div className="flex h-full flex-col">
         <TeamHeader title="Personal bot" />
-        <div className="m-auto space-y-3 p-6 text-center">
-          <p>Connect the machine where you created this bot.</p>
-          <Button variant="outline" onClick={() => go("personal")}>
-            Back to Tasks
-          </Button>
-        </div>
+        <EmptyState
+          icon={<Bot />}
+          title="This bot’s machine isn’t connected"
+          description="Connect the machine where you created this bot."
+          action={
+            <Button size="md" onClick={() => go("personal")}>
+              Back to Tasks
+            </Button>
+          }
+        />
       </div>
     );
   const bot = agent.personalBot;

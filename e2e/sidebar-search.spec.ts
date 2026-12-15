@@ -54,7 +54,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     );
     const top = (await dialog.boundingBox())?.y;
     await input.fill("no such thing anywhere");
-    await expect(dialog.getByRole("status")).toHaveText("No results.");
+    await expect(dialog.getByRole("status")).toHaveText("No results");
     expect((await dialog.boundingBox())?.y).toBe(top);
     await input.fill("Search Hologram");
     await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
@@ -75,7 +75,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
     await expect(workspaces).toHaveCount(2);
     await input.fill("no-such-search-result");
-    await expect(dialog.getByRole("status")).toHaveText("No results.");
+    await expect(dialog.getByRole("status")).toHaveText("No results");
     await input.press("Escape");
     await expect(opener).toBeFocused();
     await opener.click();
@@ -127,7 +127,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
       tabId: fixture.otherTabId,
       name: "Shipping checklist",
     });
-    await expect(dialog.getByRole("status")).toHaveText("No results.");
+    await expect(dialog.getByRole("status")).toHaveText("No results");
     await input.fill("Shipping checklist");
     await expect(dialog.getByRole("option")).toHaveCount(1);
     await fixture.execute({
@@ -136,7 +136,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
       expectedVersion: fixture.project().version,
       tabId: fixture.otherTabId,
     });
-    await expect(dialog.getByRole("status")).toHaveText("No results.");
+    await expect(dialog.getByRole("status")).toHaveText("No results");
     await input.fill("Shortcuts");
     await dialog.getByRole("option", { name: /Shortcuts/ }).click();
     await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();

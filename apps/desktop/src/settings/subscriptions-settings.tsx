@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleOff, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import {
@@ -458,9 +458,13 @@ export function SubscriptionsSettings({
         title="Subscriptions"
         description="Choose which account your machine uses for each agent."
       >
-        <EmptyState icon={Users} title="Update your machine">
-          Update this machine’s Concors service to manage subscriptions.
-        </EmptyState>
+        <EmptyState
+          role="status"
+          className="min-h-[50dvh]"
+          icon={<Users />}
+          title="Update your machine"
+          description="Update its Concors service to manage subscriptions."
+        />
       </Section>
     );
   return (

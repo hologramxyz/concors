@@ -828,7 +828,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   await expect(search.getByRole("option", { name: /New pane|Split/ })).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
   await search.getByRole("combobox").fill("no-such-project");
-  await expect(search.getByText("No results.")).toBeVisible();
+  await expect(search.getByText("No results")).toBeVisible();
   await search.getByRole("button", { name: "Close", exact: true }).click();
   await expect(search).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
@@ -1895,9 +1895,9 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
       .first()
       .click();
   };
-  for (const [name, summary] of [
-    ["Pull requests", /^Pull requests in your workspaces/],
-    ["Schedules", /^Run your agents on a cadence/],
+  for (const [name, first] of [
+    ["Pull requests", (pane: Locator) => pane.getByRole("tab", { name: /Open/ })],
+    ["Schedules", (pane: Locator) => pane.getByText(/^Run your agents on a cadence/)],
   ] as const) {
     // Schedules is listed in Settings; Pull requests in the sidebar.
     if (name === "Schedules") await openMobileSettingsPage(ui, name);
@@ -1905,7 +1905,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
     // The header names the page, so the page does not name it a second time.
     await expect(ui.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await expect(ui.getByRole("heading", { level: 2, name, exact: true })).toHaveCount(0);
-    const content = ui.locator(".mobile-pane").getByText(summary);
+    const content = first(ui.locator(".mobile-pane"));
     await expect(content).toBeVisible();
     await expect
       .poll(async () => {
@@ -1932,7 +1932,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
       .click();
   };
   await open("Pull requests");
-  await expect(ui.getByText(/Update the daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its daemon/)).toHaveCount(0);
   const row = ui.getByText("Keep the composer at the bottom of the screen");
   await expect(row).toBeVisible();
   await ui.getByRole("tab", { name: /Merged/ }).click();
@@ -1944,7 +1944,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
   await expect(ui.getByRole("button", { name: /^Merge/ })).toBeDisabled();
   await expect(ui.getByRole("button", { name: /^Close/ })).toHaveCount(0);
   await openMobileSettingsPage(ui, "Schedules");
-  await expect(ui.getByText(/Update the daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its daemon/)).toHaveCount(0);
   await expect(ui.getByText("Morning review")).toBeVisible();
   await expect(ui.getByText("Dependency check")).toBeVisible();
 });

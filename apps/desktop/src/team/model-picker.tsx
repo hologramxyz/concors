@@ -2,6 +2,7 @@ import { useContext, useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
 import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { describeAuthError } from "@/auth/auth-state";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -267,20 +268,25 @@ function ModelChoices({
               </section>
             ))}
             {!matches.length && (
-              <div className="grid h-full place-content-center gap-2 text-center text-ui text-muted-foreground">
-                <p role="status">No matching models</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="md"
-                  onClick={() => {
-                    setProvider("");
-                    setSearch("");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
+              <EmptyState
+                raised
+                role="status"
+                className="h-full"
+                icon={<Search />}
+                title="No matching models"
+                action={
+                  <Button
+                    type="button"
+                    size="md"
+                    onClick={() => {
+                      setProvider("");
+                      setSearch("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                }
+              />
             )}
           </div>
         </div>

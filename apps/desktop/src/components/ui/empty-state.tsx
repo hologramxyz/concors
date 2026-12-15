@@ -1,35 +1,69 @@
 import * as React from "react";
 import { cn } from "cn";
 
-/** What a list or page shows when it has nothing: a title, an optional line and an action. */
+/**
+ * What an empty page or panel shows, in its middle: a 32 icon in a 56 tile of the raised surface
+ * (radius 16), the title at 20 on one line, at most one sentence of 14 under it that fits one line
+ * (about 60 characters; none when the title says it all), then one primary button (`md`) and at
+ * most one quiet text action. 8 apart, and 16 above the actions. It fills a flex column, which
+ * centres it; a panel that is not one gives it a height.
+ */
 function EmptyState({
-  title,
-  description,
   icon,
+  title,
+  titleAs: Title = "h3",
+  description,
   action,
+  secondary,
+  raised = false,
   className,
   ...props
-}: Omit<React.ComponentProps<"div">, "title"> & {
-  title: React.ReactNode;
+}: Omit<React.ComponentProps<"div">, "title" | "children"> & {
+  icon: React.ReactNode;
+  title: string;
+  titleAs?: "h1" | "h2" | "h3";
+  /** One short sentence, with no more than about 60 characters. */
   description?: React.ReactNode;
-  icon?: React.ReactNode;
+  /** The page's one primary button, at `md`. */
   action?: React.ReactNode;
+  /** A quiet text action (`variant="ghost"`) under it. */
+  secondary?: React.ReactNode;
+  /** In a dialog, a menu or a card, which are the raised surface already: the tile is a fill. */
+  raised?: boolean;
 }) {
   return (
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center gap-ds-2 px-ds-6 py-ds-10 text-center text-fg-secondary",
+        "flex min-w-0 flex-1 flex-col items-center justify-center gap-ds-2 px-ds-4 py-ds-8 text-center",
         className,
       )}
       {...props}
     >
-      {icon && (
-        <div className="text-fg-tertiary [&_svg:not([class*='size-'])]:size-ds-icon-md">{icon}</div>
+      <span
+        data-empty-tile=""
+        aria-hidden="true"
+        className={cn(
+          "flex size-[56px] shrink-0 items-center justify-center rounded-ds-lg text-fg-secondary [&_svg]:size-ds-icon-empty",
+          raised ? "bg-fill-control" : "bg-surface-raised",
+        )}
+      >
+        {icon}
+      </span>
+      <Title className="max-w-full truncate text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium text-fg-primary">
+        {title}
+      </Title>
+      {description && (
+        <p className="max-w-full text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) text-balance text-fg-secondary">
+          {description}
+        </p>
       )}
-      <p className="text-xl font-medium text-fg-primary">{title}</p>
-      {description && <p className="max-w-80 text-[length:var(--text-ui)]">{description}</p>}
-      {action && <div className="mt-ds-2">{action}</div>}
+      {(action || secondary) && (
+        <div className="mt-ds-2 flex max-w-full flex-col items-center gap-ds-1">
+          {action}
+          {secondary}
+        </div>
+      )}
     </div>
   );
 }

@@ -23,7 +23,7 @@ import { composerGaps } from "../../apps/desktop/src/components/ui/composer-gaps
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer, marks, split, activity, headers, badge); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity, headers, badge, models, empty); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -1082,7 +1082,6 @@ async function expectEvenGaps(form: Locator, height: number) {
         Math.max(...sides) - Math.min(...sides) <= 1 &&
         sides.every((side) => Math.abs(side - 16) <= 1) &&
         Math.abs(gaps.sendRight - gaps.sendBottom) <= 1;
-      if (even) console.log(JSON.stringify(gaps));
       return even && gaps.between === 8 && gaps.height === height ? "even" : gaps;
     })
     .toBe("even");
@@ -1596,5 +1595,184 @@ test("design system latest capture: current and older models", async ({ page }) 
     }
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+/** An empty state as it should be: one line each, in the middle of its panel. */
+async function checkEmpty(state: Locator, title: string | RegExp, centred: boolean) {
+  await expect(state.getByRole("heading")).toHaveText(title);
+  const found = await state.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const tile = element.querySelector("[data-empty-tile]")?.getBoundingClientRect();
+    const heading = element.querySelector("h1, h2, h3");
+    const text = element.querySelector(":scope > p");
+    const last = element.lastElementChild?.getBoundingClientRect();
+    return {
+      tile: tile && [tile.width, tile.height],
+      cut: !!heading && heading.scrollWidth > heading.clientWidth,
+      lines: text
+        ? text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)
+        : 1,
+      off: tile && last ? Math.abs(tile.top - box.top - (box.bottom - last.bottom)) : null,
+    };
+  });
+  expect(found.tile).toEqual([56, 56]);
+  expect(found.cut).toBe(false);
+  expect(found.lines).toBe(1);
+  if (centred) expect(found.off).toBeLessThanOrEqual(1);
+}
+
+test("design system latest capture: empty states", async ({ page, context }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "empty");
+  test.setTimeout(8 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-empty-"));
+  const sheets = { light: [] as [string, string][], dark: [] as [string, string][] };
+  try {
+    await prepare(page);
+    await page.route("**/api/v1/{machines,ssh-keys}**", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const path = new URL(route.request().url()).pathname;
+      const headers = {
+        "access-control-allow-origin": route.request().headers()["origin"] ?? "*",
+        "access-control-allow-credentials": "true",
+      };
+      if (path.endsWith("/machines")) return route.fulfill({ headers, json: { machines: [] } });
+      if (path.endsWith("/ssh-keys")) return route.fulfill({ headers, json: { sshKeys: [] } });
+      return route.fallback();
+    });
+    await page.route("**/automations*", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: { items: [], webhookBase: "https://example.com/hook/" } })
+        : route.fallback(),
+    );
+    // A new team and a new person: nothing shared, and no bots' notes.
+    view.artifacts = [];
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const click = (name: string | RegExp) =>
+      page
+        .getByRole("button", { name, exact: typeof name === "string" })
+        .first()
+        .click();
+    let current: (typeof themes)[number] = "light";
+    const shot = async (
+      name: string,
+      title: string | RegExp,
+      options: { centred?: boolean; within?: Locator } = {},
+    ) => {
+      const within = options.within ?? page.locator(".workspace-surface");
+      const state = within.locator('[data-slot="empty-state"]').filter({ visible: true }).first();
+      await checkEmpty(state, title, options.centred ?? true);
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(300);
+      const box = await state.evaluate((element) => {
+        const [tile, last] = [element.firstElementChild, element.lastElementChild];
+        const [a, b] = [tile?.getBoundingClientRect(), last?.getBoundingClientRect()];
+        if (!a || !b) throw new Error("Nothing to show");
+        return { x: a.left + a.width / 2, y: (a.top + b.bottom) / 2 };
+      });
+      // The same area around each, however large its panel is.
+      const image = await page.screenshot({
+        clip: { x: box.x - 280, y: Math.max(0, box.y - 130), width: 560, height: 260 },
+      });
+      sheets[current].push([name, image.toString("base64")]);
+    };
+    // A machine with no workspace at all.
+    for (const theme of themes) {
+      current = theme;
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/?view=workspaces");
+      await sidebar.waitFor();
+      await shot("Workspaces", "Start working on this machine");
+    }
+    await seedProject(page, "app", root);
+    for (const theme of themes) {
+      current = theme;
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.goto("/?view=workspaces");
+      await sidebar.waitFor();
+      await openTasks(page);
+      await shot("Tasks", "Start with a chat");
+      await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+      await shot("Pull requests", "No GitHub repositories yet");
+      await sidebar.getByRole("button", { name: /^Artifacts/ }).click();
+      await shot("Artifacts, personal", "No previews running");
+      await teamScope(page, "Artifacts");
+      await shot("Artifacts, team", "Nothing shared yet");
+      await sidebar.getByRole("button", { name: /^leads/ }).click();
+      await shot("A new channel", "This is the start of #leads");
+      await click("Search conversation");
+      await page
+        .getByPlaceholder(/search/i)
+        .last()
+        .fill("zebra");
+      await expect(page.getByText("No matching messages")).toBeVisible();
+      await shot("Search in a conversation", "No matching messages", {
+        within: page.locator("[data-team-search]"),
+      });
+      await click("Close search");
+      for (const [name, title] of [
+        ["Schedules", "No schedules yet"],
+        ["Webhooks", "No webhooks yet"],
+        ["Machines", /^No (cloud )?machines yet/],
+        ["SSH keys", "No SSH keys yet"],
+      ] as const) {
+        await openSettingsPage(page, name);
+        await shot(name, title, { centred: name === "Schedules" || name === "Webhooks" });
+        await page.getByRole("button", { name: "Back to app", exact: true }).click();
+      }
+      await page.keyboard.press("ControlOrMeta+k");
+      const palette = page.getByRole("dialog").last();
+      await palette.getByRole("combobox").fill("zebra");
+      await shot("Search", "No results", { within: palette });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+      await click("Bot model");
+      const picker = page.getByRole("dialog", { name: "Choose a model" });
+      await picker.getByLabel("Search models or providers").fill("zebra");
+      await shot("Model picker", "No matching models", { within: picker });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await click("Bot settings");
+      await page.getByRole("tab", { name: "Automations" }).click();
+      const settings = page.getByRole("dialog").last();
+      await shot("Bot automations", "No automations yet", { within: settings });
+      await page.keyboard.press("Escape");
+      await sidebar.getByRole("button", { name: "app", exact: true }).click();
+      await page.getByRole("button", { name: "New tab options", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Resume/ }).click();
+      const chats = page.getByRole("dialog").last();
+      await chats.getByLabel("Search chats").fill("zebra");
+      await shot("Resume a chat", "No matching chats", { within: chats });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+      await click("Open folder");
+      const folders = page.getByRole("dialog").last();
+      await folders.getByLabel("Filter folders").fill("zebra-zebra");
+      await shot("Open folder", "No matching folders", { within: folders, centred: false });
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    view.artifacts = artifacts;
+    await rm(root, { recursive: true, force: true });
+  }
+  const sheet = await context.newPage();
+  for (const theme of themes) {
+    const [ink, paper] = theme === "light" ? ["#111", "#c9cacd"] : ["#eee", "#000"];
+    await sheet.setViewportSize({ width: 2040, height: 800 });
+    await sheet.setContent(
+      `<body style="margin:24px;background:${paper};color:${ink};font:600 18px Geist,system-ui;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;align-items:start">${sheets[
+        theme
+      ]
+        .map(
+          ([name, image]) =>
+            `<figure style="margin:0"><figcaption style="margin-bottom:8px">${name}</figcaption><img style="max-width:100%;border-radius:12px" src="data:image/png;base64,${image}"></figure>`,
+        )
+        .join("")}`,
+    );
+    await sheet.screenshot({ path: join(shots, `56-empty-states-${theme}.png`), fullPage: true });
   }
 });

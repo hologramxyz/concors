@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { ChevronRight, Hash, Lock, Plus, Users } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -93,9 +94,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             ))}
           </div>
         ) : (
-          <p className="rounded-ds-lg bg-surface-raised p-ds-5 text-center text-fg-secondary">
-            No channels to show
-          </p>
+          <EmptyState raised icon={<Hash />} title="No channels to show" />
         )}
         {error && (
           <p role="alert" className="text-status-danger">

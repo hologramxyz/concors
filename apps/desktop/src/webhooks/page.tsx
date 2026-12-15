@@ -7,6 +7,7 @@ import {
   type TriggerRequest,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,7 @@ export function WebhooksPage({
   if (compact && form) return form;
   const create = (
     <Button
-      size="lg"
+      size={triggers?.length ? "lg" : "md"}
       disabled={!available || pending || (triggers?.length ?? 0) >= 64}
       onClick={() => {
         setError(null);
@@ -128,11 +129,11 @@ export function WebhooksPage({
               Turn external events into work in your chats.
             </p>
           </div>
-          {create}
+          {!!triggers?.length && create}
         </div>
       ) : (
         <>
-          <TeamHeader title="Webhooks">{create}</TeamHeader>
+          <TeamHeader title="Webhooks">{!!triggers?.length && create}</TeamHeader>
           <p className="text-ui text-muted-foreground">
             Turn external events into work in your chats.
           </p>
@@ -150,22 +151,28 @@ export function WebhooksPage({
         </p>
       )}
       {!available ? (
-        <p className="mt-8 text-ui text-muted-foreground">
-          {!connected
-            ? "Connect to a machine to manage its webhooks."
-            : !supported
-              ? "Update the daemon on this machine to use webhooks."
-              : "Loading webhooks…"}
-        </p>
-      ) : !triggers?.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16">
-          <Webhook className="size-ds-icon-empty text-fg-secondary" />
-          <h3 className="text-xl font-medium">No webhooks yet</h3>
-          <p className="max-w-md text-center text-ui text-muted-foreground">
-            Connect CI, alerts, or bots to a chat. Busy chats queue events, so no work interrupts
-            your current turn.
+        connected && supported ? (
+          <p role="status" className="my-16 text-center text-ui text-muted-foreground">
+            Loading webhooks…
           </p>
-        </div>
+        ) : (
+          <EmptyState
+            icon={<Webhook />}
+            title={connected ? "Update this machine" : "No machine connected"}
+            description={
+              connected
+                ? "Update its daemon to use webhooks."
+                : "Connect a machine to manage its webhooks."
+            }
+          />
+        )
+      ) : !triggers?.length ? (
+        <EmptyState
+          icon={<Webhook />}
+          title="No webhooks yet"
+          description="Connect CI, alerts or bots to a chat."
+          action={create}
+        />
       ) : (
         <div className="mt-6 space-y-3">
           {triggers.map((trigger) => (

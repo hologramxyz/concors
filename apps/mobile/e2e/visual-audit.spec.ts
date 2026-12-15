@@ -111,9 +111,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
       if (section === "Subscriptions") {
         await expect(settings.getByText("Connecting…", { exact: true })).toHaveCount(0);
-        await expect(settings).toContainText(
-          "Update this machine’s Concors service to manage subscriptions.",
-        );
+        await expect(settings).toContainText("Update its Concors service to manage subscriptions.");
       }
       for (const width of [320, 390, 430]) {
         await page.setViewportSize({ width, height: 844 });

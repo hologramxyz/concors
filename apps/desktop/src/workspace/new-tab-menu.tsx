@@ -152,7 +152,12 @@ export function NewTabMenu({
       ) : (
         // A split button: "+" opens a new tab on the start screen, and the ⌄ beside it lists every
         // way to start one.
-        <div className={cn("flex shrink-0 items-center", empty && "rounded-md border")}>
+        <div
+          className={cn(
+            "flex shrink-0 items-center",
+            empty && "gap-px rounded-ds-pill text-on-action",
+          )}
+        >
           <SidebarTooltip place="title-bar" content="New tab" shortcut="new-tab">
             <button
               type="button"
@@ -162,7 +167,7 @@ export function NewTabMenu({
               onClick={() => create("chat")}
               className={
                 empty
-                  ? "flex items-center gap-2 rounded-l-md px-3 py-1.5 hover:bg-muted disabled:opacity-40"
+                  ? "flex h-(--ds-size-control) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-3 text-ui font-medium hover:bg-action-hover disabled:opacity-40"
                   : "rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               }
             >
@@ -178,7 +183,7 @@ export function NewTabMenu({
                 disabled={disabled}
                 className={
                   empty
-                    ? "self-stretch rounded-r-md border-l px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    ? "self-stretch rounded-r-ds-pill bg-action px-ds-2 hover:bg-action-hover disabled:opacity-40"
                     : "self-stretch rounded-r px-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 data-[state=open]:bg-muted"
                 }
               >

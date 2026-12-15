@@ -1,4 +1,5 @@
 import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   Hash,
   Lock,
+  MessageSquare,
   Search,
   Settings,
   UserPlus,
@@ -1068,9 +1070,12 @@ export function TeamConversation({
                       );
                     })
                   ) : (
-                    <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">
-                      No matching messages.
-                    </p>
+                    <EmptyState
+                      raised
+                      className="py-ds-4"
+                      icon={<Search />}
+                      title="No matching messages"
+                    />
                   )}
                   {before && (
                     <Button
@@ -1148,6 +1153,8 @@ export function TeamConversation({
                 "mx-auto w-full max-w-ds-reading",
                 // Under the floating Agent header, whose own 16 leads to the first message.
                 bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
+                // Nothing said yet: its empty state is in the middle.
+                !bot && !topMessages.length && "flex min-h-full flex-col",
               )}
             >
               {bot && !thread.data && !thread.error && !sending && (
@@ -1195,22 +1202,22 @@ export function TeamConversation({
                 </div>
               )}
               {!topMessages.length && !bot && (
-                <div className="py-10 text-center">
-                  <p className="text-ui text-fg-secondary">
-                    {room.kind === "channel"
-                      ? "This is the start of #" +
-                        name +
+                <EmptyState
+                  icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
+                  title={
+                    room.kind === "channel"
+                      ? "This is the start of #" + name
+                      : "Your chat with " + name + " starts here"
+                  }
+                  description={
+                    room.kind !== "channel"
+                      ? undefined
+                      : room.description ||
                         (place.solo
-                          ? ". Type @ to mention your bots."
-                          : ". Type @ to mention teammates or bots.")
-                      : "This is the start of your conversation with " + name + "."}
-                  </p>
-                  {room.kind === "channel" && room.description && (
-                    <p className="mx-auto mt-ds-2 max-w-md text-xs text-fg-secondary">
-                      {room.description}
-                    </p>
-                  )}
-                </div>
+                          ? "Type @ to mention your bots."
+                          : "Type @ to mention teammates or bots.")
+                  }
+                />
               )}
               {topMessages.map((m, i) => {
                 const previous = topMessages[i - 1];

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "./machine-icon";
 import { MachineIconPicker } from "./machine-icon-picker";
 import type { DaemonUpdate, Machine } from "@concors/api-client";
@@ -23,7 +24,7 @@ import {
   Waypoints,
   Undo2,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { useBillingStatus } from "@/billing/use-billing";
@@ -253,22 +254,26 @@ export function MachinesView({
           </p>
         )
       ) : empty && purchases ? (
-        <MachinesEmptyState title="No cloud machines yet">
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Create a machine to run agents, clone repositories, and keep your work in one place.
-          </p>
-          <NewMachineMenu
-            disabled={state.catalog === null || !organization}
-            onNewVps={newVps}
-            onConnectServer={connectServer}
-          />
-        </MachinesEmptyState>
+        <MachinesEmptyState
+          title="No cloud machines yet"
+          description="Create one to run agents and keep your work in one place."
+          action={
+            <NewMachineMenu
+              size="md"
+              disabled={state.catalog === null || !organization}
+              onNewVps={newVps}
+              onConnectServer={connectServer}
+            />
+          }
+        />
       ) : empty ? (
-        <MachinesEmptyState>
-          <Button variant="outline" disabled={state.loading} onClick={state.reload}>
-            Refresh
-          </Button>
-        </MachinesEmptyState>
+        <MachinesEmptyState
+          action={
+            <Button size="md" disabled={state.loading} onClick={state.reload}>
+              Refresh
+            </Button>
+          }
+        />
       ) : (
         <ul aria-label="Cloud machines" className="flex flex-col gap-5">
           {machines.map((machine) => (
@@ -420,18 +425,9 @@ export function MachinesRefreshButton({
 
 export function MachinesEmptyState({
   title = "No machines yet",
-  children,
-}: {
-  readonly title?: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl border border-dashed bg-card/40 p-8 text-center">
-      <Cloud className="size-ds-icon-empty text-fg-tertiary" aria-hidden="true" />
-      <h3 className="text-xl font-medium">{title}</h3>
-      {children}
-    </div>
-  );
+  ...props
+}: Omit<ComponentProps<typeof EmptyState>, "icon" | "title"> & { readonly title?: string }) {
+  return <EmptyState className="min-h-80" icon={<Cloud />} title={title} {...props} />;
 }
 
 function MachineCard({

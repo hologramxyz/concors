@@ -17,6 +17,7 @@ import {
   type ScheduleOperation,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TeamHeader } from "@/team/parts";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -143,31 +144,37 @@ export function SchedulesPage({
       )}
       {!available ? (
         // Still connecting says nothing: the machine is usually here a moment later.
-        (connected || connectionFailed) && (
+        (connected || connectionFailed) &&
+        (connected && supported ? (
           <p role="status" className="my-16 text-center text-ui text-muted-foreground">
-            {!connected
-              ? "Connect to a machine to manage its schedules."
-              : !supported
-                ? "Update the daemon on this machine to use schedules."
-                : "Loading schedules…"}
+            Loading schedules…
           </p>
-        )
+        ) : (
+          <EmptyState
+            role="status"
+            icon={<Clock />}
+            title={connected ? "Update this machine" : "No machine connected"}
+            description={
+              connected
+                ? "Update its daemon to use schedules."
+                : "Connect a machine to manage its schedules."
+            }
+          />
+        ))
       ) : !schedules.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-          <div className="flex size-14 items-center justify-center rounded-ds-lg bg-fill-control">
-            <Clock className="size-ds-icon-lg text-fg-secondary" />
-          </div>
-          <h3 className="text-xl font-medium">No schedules yet</h3>
-          <Button size="xl" disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-ds-icon-sm" />
-            New schedule
-          </Button>
-          {!canCreate && (
-            <p className="text-ui text-muted-foreground">
-              Open a workspace folder to create your first schedule.
-            </p>
-          )}
-        </div>
+        <EmptyState
+          icon={<Clock />}
+          title="No schedules yet"
+          description={
+            !canCreate ? "Open a workspace folder to create your first schedule." : undefined
+          }
+          action={
+            <Button size="md" disabled={!canCreate} onClick={() => setEditing("new")}>
+              <Plus />
+              New schedule
+            </Button>
+          }
+        />
       ) : (
         <div className="mt-6 space-y-3">
           {schedules.map((schedule) => {

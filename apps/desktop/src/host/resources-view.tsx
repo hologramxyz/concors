@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { ChevronDown, Cpu, RefreshCw } from "lucide-react";
 import { RESOURCES_CAPABILITY, type MachineProcess } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,19 +81,11 @@ function ResourceContent() {
         </>
       )}
       {uninspected && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-          <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-            <Cpu className="size-ds-icon-lg text-fg-secondary" />
-          </div>
-          <div className="flex max-w-xl flex-col items-center">
-            <h3 className="text-xl font-medium">
-              Process details aren&rsquo;t available on this computer
-            </h3>
-            <p className="mt-2 text-ui leading-relaxed text-muted-foreground">
-              They&rsquo;re available on Linux machines, such as cloud machines.
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          icon={<Cpu />}
+          title="Process details aren’t available on this computer"
+          description="They’re available on Linux machines, such as cloud machines."
+        />
       )}
       {showControls && (
         <div data-resource-controls className="flex flex-wrap items-center gap-2">
@@ -158,12 +151,18 @@ function ResourceContent() {
             />
           ))}
           {!filtered.length && (
-            <li className="p-6 text-center text-sm text-muted-foreground">
-              {loading
-                ? "Discovering processes…"
-                : query
-                  ? "No matching processes."
-                  : "No processes to show."}
+            <li className="flex flex-col">
+              {loading ? (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  Discovering processes…
+                </p>
+              ) : (
+                <EmptyState
+                  raised
+                  icon={<Cpu />}
+                  title={query ? "No matching processes" : "No processes to show"}
+                />
+              )}
             </li>
           )}
         </ul>

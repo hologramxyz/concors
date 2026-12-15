@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -43,21 +44,18 @@ const icons = {
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   return (
-    <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-ds-2 p-ds-6 text-center">
-      <MessageSquarePlus className="size-ds-icon-lg text-fg-tertiary" aria-hidden="true" />
-      <h3 className="text-xl font-medium">
-        {workspace ? "Start with a chat" : "Connect a machine to see your work"}
-      </h3>
-      <p className="max-w-80 text-ui text-fg-secondary">
-        Your agent chats appear here automatically. When an agent needs a decision, open its task to
-        reply. Only you can see this list.
-      </p>
-      {workspace && (
-        <Button size="xl" className="mt-ds-2" disabled={!canEdit} onClick={onStartChat}>
-          {workspace.projects.length ? "Start a chat" : "Open a workspace"}
-        </Button>
-      )}
-    </div>
+    <EmptyState
+      icon={<MessageSquarePlus />}
+      title={workspace ? "Start with a chat" : "Connect a machine to see your work"}
+      description="Your agent chats show up here."
+      action={
+        workspace && (
+          <Button size="md" disabled={!canEdit} onClick={onStartChat}>
+            {workspace.projects.length ? "Start a chat" : "Open a workspace"}
+          </Button>
+        )
+      }
+    />
   );
 }
 

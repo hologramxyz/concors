@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ArrowLeft, FolderOpen } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { WorkspaceProject, WorkspaceSnapshot } from "@concors/protocol";
 import { FilesProvider, ProjectFileLinks } from "@/files/provider";
 import { FilePromptsContext } from "@/files/prompts";
@@ -232,7 +232,9 @@ export function MobileFiles({
               ) : (
                 <div className="space-y-3 p-5 text-sm text-muted-foreground">
                   <EmptyState
-                    icon={FolderOpen}
+                    role="status"
+                    className="min-h-[50dvh]"
+                    icon={<FolderOpen />}
                     title={
                       demo
                         ? "Connect a machine to browse files"
@@ -240,13 +242,14 @@ export function MobileFiles({
                           ? "File access needs a newer daemon"
                           : "Waiting for your machine"
                     }
-                  >
-                    {demo
-                      ? "The demo has no filesystem. Connect to a desktop daemon with project file support to browse and edit real files."
-                      : connected
-                        ? "This daemon does not support project files. Connect to an updated desktop daemon to browse and edit this directory. Updating the mobile app alone does not enable file access."
-                        : "File browsing will resume when the desktop daemon reconnects."}
-                  </EmptyState>
+                    description={
+                      demo
+                        ? "The demo has no filesystem."
+                        : connected
+                          ? "Update the desktop daemon to browse and edit files."
+                          : "Browsing resumes when the desktop daemon reconnects."
+                    }
+                  />
                   {documents.length > 0 && <p>Your open files and unsaved drafts are kept.</p>}
                 </div>
               )}

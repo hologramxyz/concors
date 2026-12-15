@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { TeamAutomation, TeamAutomationCommand } from "@concors/api-client";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -287,6 +288,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
   };
   const create = list.data && (
     <Button
+      size="md"
       disabled={busy}
       onClick={() => {
         setEdit("new");
@@ -346,16 +348,13 @@ export function BotAutomations({ team, room, name, active }: Chat) {
               </p>
             )}
             {list.data?.items.length === 0 && (
-              <div className="grid justify-items-center gap-2 rounded-ds-lg bg-surface-raised p-7 text-center">
-                <span className="mb-1 rounded-xl bg-muted p-3">
-                  <CalendarClock className="size-ds-icon-lg" />
-                </span>
-                <h3 className="text-sm font-medium">No automations yet</h3>
-                <p className="mb-2 max-w-72 leading-relaxed text-muted-foreground">
-                  Schedule a recurring briefing or trigger a prompt from a webhook.
-                </p>
-                {create}
-              </div>
+              <EmptyState
+                raised
+                icon={<CalendarClock />}
+                title="No automations yet"
+                description="Run a prompt on a schedule or from a webhook."
+                action={create}
+              />
             )}
             {list.data?.items.map((item) => {
               const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;

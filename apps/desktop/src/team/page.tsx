@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState } from "react";
 import type { TeamView } from "@concors/api-client";
@@ -102,18 +103,17 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Users className="size-ds-icon-lg text-fg-secondary" />
-          <h2 className="text-xl font-medium">
-            {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
-          </h2>
-          <p className="text-ui text-fg-secondary">
-            A team shares artifacts, channels and bots. Everyone keeps their own machines and chats.
-          </p>
-          <Button onClick={openSettings}>
-            {home.data.invitations.length ? "See invitation" : "Create a team"}
-          </Button>
-        </div>
+        <EmptyState
+          titleAs="h2"
+          icon={<Users />}
+          title={home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
+          description="A team shares artifacts, channels and bots."
+          action={
+            <Button size="md" onClick={openSettings}>
+              {home.data.invitations.length ? "See invitation" : "Create a team"}
+            </Button>
+          }
+        />
       </div>
     );
   const section = place.section;
@@ -164,9 +164,9 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
         key={shared ? team.id : "personal"}
         className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
       >
-        <div className="mx-auto max-w-ds-reading py-ds-gutter">
+        <div className="mx-auto flex min-h-full max-w-ds-reading flex-col py-ds-gutter">
           {shared ? (
-            <section aria-label="From the team">
+            <section aria-label="From the team" className="flex flex-1 flex-col">
               <h2 className="mb-ds-related px-ds-2 text-ui font-medium">From the team</h2>
               {data.data ? (
                 <ArtifactList key={team.id} artifacts={data.data.artifacts} open={open} />
@@ -214,7 +214,10 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
         </Notice>
       )}
       <p className="mb-ds-6 text-ui text-fg-secondary">Previews running on this machine.</p>
-      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      <RunningPreviews
+        alone={!mine || !mine.length}
+        onShare={team ? (title) => share({ title }) : undefined}
+      />
       {mine && mine.length > 0 && (
         <>
           <h2 className="mt-ds-section mb-ds-related px-ds-2 text-ui font-medium">
@@ -256,6 +259,14 @@ function ArtifactList({
   // A note opened from a conversation is already open here.
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
+  if (!artifacts.length)
+    return (
+      <EmptyState
+        icon={<Box />}
+        title="Nothing shared yet"
+        description="Ask a bot to share a preview link or publish a note."
+      />
+    );
   return (
     <div className="@container space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
       {artifacts.map((a) => {
@@ -314,11 +325,6 @@ function ArtifactList({
           </article>
         );
       })}
-      {!artifacts.length && (
-        <p className="px-ds-3 py-ds-2 text-ui text-fg-secondary">
-          Nothing shared yet. Ask a bot to share a preview link or publish a note.
-        </p>
-      )}
     </div>
   );
 }

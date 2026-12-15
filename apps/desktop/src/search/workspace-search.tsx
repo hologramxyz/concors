@@ -1,7 +1,8 @@
-import { Folder } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { WEBHOOK_TRIGGERS_CAPABILITY } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommands } from "@/shortcuts/context";
@@ -353,15 +354,25 @@ function SearchContent({
           </CommandGroup>
         )}
         {!results.length && !matches.length && (
-          <div role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">
-            {!props.projects.length && !props.canSelectProject
-              ? "Connect a machine to search its workspaces and tabs."
-              : query.trim()
-                ? "No results."
-                : category === "tabs"
-                  ? "No tabs on this machine yet."
-                  : "No workspaces on this machine yet."}
-          </div>
+          <EmptyState
+            raised
+            role="status"
+            icon={<Search />}
+            title={
+              !props.projects.length && !props.canSelectProject
+                ? "No machine connected"
+                : query.trim()
+                  ? "No results"
+                  : category === "tabs"
+                    ? "No tabs yet"
+                    : "No workspaces yet"
+            }
+            description={
+              !props.projects.length && !props.canSelectProject
+                ? "Connect a machine to search its workspaces and tabs."
+                : undefined
+            }
+          />
         )}
       </CommandList>
       {reconnect && (

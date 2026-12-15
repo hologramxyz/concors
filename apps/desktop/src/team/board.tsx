@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { fieldBoxEdge } from "@/components/ui/field";
 import { CountMark } from "@/components/ui/count-mark";
 import { api } from "@/auth/api";
@@ -573,9 +574,10 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           </p>
         )}
         {!filtered.length && (filterCount > 0 || query || archived || hideEmpty) ? (
-          <div className="m-auto text-center text-ui text-fg-secondary">
-            {archived && !active.length ? "No archived tasks" : "No matching tasks"}
-          </div>
+          <EmptyState
+            icon={<SquareKanban />}
+            title={archived && !active.length ? "No archived tasks" : "No matching tasks"}
+          />
         ) : (
           // Full width inside the page gutters; board columns sit the board gap apart.
           <div

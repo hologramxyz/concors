@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, type Organization } from "@concors/api-client";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -40,6 +40,18 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const device = useDeviceSsh(organizationId);
+  const setUp = device.supported && !device.registered && (
+    <Button size="md" disabled={device.settingUp} onClick={device.setUp}>
+      <KeyRound data-icon="inline-start" aria-hidden="true" />
+      {device.settingUp ? "Setting up…" : "Set up SSH on this computer"}
+    </Button>
+  );
+  const add = (variant: "default" | "outline" | "ghost") => (
+    <Button variant={variant} size="md" onClick={() => setAdding(true)}>
+      {variant !== "ghost" && <Plus data-icon="inline-start" aria-hidden="true" />}
+      Add your own key
+    </Button>
+  );
 
   return (
     <Section
@@ -51,71 +63,70 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
           {error}
         </p>
       )}
-      <SettingsCard>
-        {keys === null && !error ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            Loading keys…
-          </p>
-        ) : keys !== null && keys.length === 0 ? (
-          <EmptyState inCard icon={KeyRound} title="No SSH keys yet">
-            Add a public key to connect to your machines from your own terminal.
-          </EmptyState>
-        ) : (
-          <ul className="flex flex-col divide-y">
-            {(keys ?? []).map((key) => (
-              <li key={key.id} className="flex items-center justify-between gap-6 px-4 py-3.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-medium">
-                    <KeyRound className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
-                    <span className="truncate">{key.name}</span>
-                    {device.key && sameSshKey(key.publicKey, device.key.publicKey) && (
-                      <Badge variant="secondary">This computer</Badge>
-                    )}
+      {keys?.length === 0 ? (
+        <EmptyState
+          className="min-h-[50dvh]"
+          icon={<KeyRound />}
+          title="No SSH keys yet"
+          description="Add a public key to connect from your own terminal."
+          action={setUp || add("default")}
+          secondary={setUp && add("ghost")}
+        />
+      ) : (
+        <SettingsCard>
+          {keys === null && !error ? (
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              Loading keys…
+            </p>
+          ) : (
+            <ul className="flex flex-col divide-y">
+              {(keys ?? []).map((key) => (
+                <li key={key.id} className="flex items-center justify-between gap-6 px-4 py-3.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 font-medium">
+                      <KeyRound className="size-ds-icon-xs text-fg-secondary" aria-hidden="true" />
+                      <span className="truncate">{key.name}</span>
+                      {device.key && sameSshKey(key.publicKey, device.key.publicKey) && (
+                        <Badge variant="secondary">This computer</Badge>
+                      )}
+                    </div>
+                    <div className="selectable mt-0.5 flex gap-2 truncate text-xs text-muted-foreground">
+                      <Mono>{key.type}</Mono>
+                      <span className="min-w-0 truncate">
+                        <Mono>{key.fingerprint}</Mono>
+                      </span>
+                      <span className="shrink-0">Added {formatDate(key.createdAt)}</span>
+                    </div>
                   </div>
-                  <div className="selectable mt-0.5 flex gap-2 truncate text-xs text-muted-foreground">
-                    <Mono>{key.type}</Mono>
-                    <span className="min-w-0 truncate">
-                      <Mono>{key.fingerprint}</Mono>
-                    </span>
-                    <span className="shrink-0">Added {formatDate(key.createdAt)}</span>
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Remove ${key.name}`}
-                  disabled={removing === key.id}
-                  onClick={() => {
-                    setRemoving(key.id);
-                    setError(null);
-                    void api
-                      .removeSshKey(key.id)
-                      .then(() =>
-                        setKeys((current) => (current ?? []).filter((k) => k.id !== key.id)),
-                      )
-                      .catch((cause: unknown) => setError(describeApiError(cause)))
-                      .finally(() => setRemoving(null));
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div data-empty-state-actions className="flex flex-wrap items-center gap-2 border-t p-4">
-          {device.supported && !device.registered && (
-            <Button size="md" disabled={device.settingUp} onClick={device.setUp}>
-              <KeyRound data-icon="inline-start" aria-hidden="true" />
-              {device.settingUp ? "Setting up…" : "Set up SSH on this computer"}
-            </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${key.name}`}
+                    disabled={removing === key.id}
+                    onClick={() => {
+                      setRemoving(key.id);
+                      setError(null);
+                      void api
+                        .removeSshKey(key.id)
+                        .then(() =>
+                          setKeys((current) => (current ?? []).filter((k) => k.id !== key.id)),
+                        )
+                        .catch((cause: unknown) => setError(describeApiError(cause)))
+                        .finally(() => setRemoving(null));
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
           )}
-          <Button variant="outline" size="md" onClick={() => setAdding(true)}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            Add your own key
-          </Button>
-        </div>
-      </SettingsCard>
+          <div data-empty-state-actions className="flex flex-wrap items-center gap-2 border-t p-4">
+            {setUp}
+            {add("outline")}
+          </div>
+        </SettingsCard>
+      )}
       {device.error && (
         <p role="alert" className="pb-2 text-sm break-words text-destructive">
           {device.error}

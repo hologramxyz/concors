@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { EmptyState } from "@/components/ui/empty-state";
 import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
@@ -14,7 +15,7 @@ import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
 import { ContextMenu } from "radix-ui";
 import { useContext, useEffect, useRef, useState } from "react";
-import { FolderOpen, Pencil, Plus, X } from "lucide-react";
+import { FolderOpen, MessageSquarePlus, Pencil, Plus, X } from "lucide-react";
 import type {
   AgentInfo,
   PaneProfile,
@@ -256,20 +257,28 @@ export function ProjectWorkspace({
   useCommand("resume-chat", canResume, () => setResuming(true));
   if (!project)
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-        <FolderOpen className="size-ds-icon-empty text-fg-tertiary" />
-        <h2 className="text-xl font-medium">Start working on this machine</h2>
-        <Button onClick={onAddProject} disabled={!canEdit}>
-          <Plus />
-          New workspace
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={(event) => onOpenFolder("open", event.currentTarget)}
-          disabled={!canEdit}
-        >
-          Open folder
-        </Button>
+      <div className="flex h-full flex-col">
+        <EmptyState
+          titleAs="h2"
+          icon={<FolderOpen />}
+          title="Start working on this machine"
+          action={
+            <Button size="md" onClick={onAddProject} disabled={!canEdit}>
+              <Plus />
+              New workspace
+            </Button>
+          }
+          secondary={
+            <Button
+              size="md"
+              variant="ghost"
+              onClick={(event) => onOpenFolder("open", event.currentTarget)}
+              disabled={!canEdit}
+            >
+              Open folder
+            </Button>
+          }
+        />
       </div>
     );
   const createTab = (profile: PaneProfile, terminalProfileId?: string) => {
@@ -599,13 +608,18 @@ export function ProjectWorkspace({
                 }),
               )}
             {!activeFile && !selected && (
-              <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-                <p>No tabs in this project yet.</p>
-                <NewTabMenu
-                  empty
-                  disabled={!canEdit || launching}
-                  onCreate={createTab}
-                  onResume={() => setResuming(true)}
+              <div className="flex h-full flex-col">
+                <EmptyState
+                  icon={<MessageSquarePlus />}
+                  title="No tabs yet"
+                  action={
+                    <NewTabMenu
+                      empty
+                      disabled={!canEdit || launching}
+                      onCreate={createTab}
+                      onResume={() => setResuming(true)}
+                    />
+                  }
                 />
               </div>
             )}

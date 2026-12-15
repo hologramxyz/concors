@@ -1181,19 +1181,10 @@ body {
   padding: 24px;
   text-align: center;
 }
-.mobile-empty h1 {
-  font-size: 22px;
-  font-weight: 500;
-}
 .mobile-empty p {
   max-width: 320px;
   font-size: 14px;
   color: var(--muted-foreground);
-}
-/* As wide as its longest label, so the two buttons match. */
-.mobile-empty-actions {
-  display: inline-grid;
-  gap: 12px;
 }
 .mobile-scrim {
   position: absolute;
@@ -1814,47 +1805,6 @@ body {
 }
 .mobile-settings-body [data-slot="button"] {
   font-size: 13px;
-}
-.mobile-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 32px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--ds-radius-lg);
-  background: var(--card);
-  text-align: center;
-}
-.mobile-empty-state-in-card {
-  border: 0;
-}
-.mobile-empty-state-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--ds-radius-md);
-  color: var(--muted-foreground);
-  background: var(--background);
-}
-.mobile-empty-state-icon svg {
-  width: 23px;
-  height: 23px;
-}
-.mobile-empty-state h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.mobile-empty-state p {
-  max-width: 28ch;
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 1.65;
 }
 .mobile-settings-about {
   display: flex;

@@ -455,8 +455,8 @@ test("direct settings links can open without waiting for a workspace connection"
 });
 
 for (const [name, message] of [
-  ["Schedules", "Connect to a machine to manage its schedules."],
-  ["Pull requests", "Connect to a machine to see its pull requests."],
+  ["Schedules", "Connect a machine to manage its schedules."],
+  ["Pull requests", "Connect a machine to see its pull requests."],
 ] as const)
   test(`${name} stays quiet while connecting and only then says it cannot connect`, async ({
     page,

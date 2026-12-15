@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
@@ -1046,51 +1047,63 @@ function MobileWorkspaceContent({
                                   </p>
                                 </div>
                               ) : (
-                                <div className="mobile-empty">
-                                  <FolderOpen className="size-ds-icon-empty text-fg-secondary" />
-                                  <h1>
-                                    {local.target.sessionId && workspace
+                                <EmptyState
+                                  titleAs="h1"
+                                  icon={<FolderOpen />}
+                                  title={
+                                    local.target.sessionId && workspace
                                       ? "Session unavailable"
                                       : project
                                         ? "Start a conversation"
                                         : !host.direct && !host.machines.length
                                           ? "Connect a machine to get started"
-                                          : "Open a workspace"}
-                                  </h1>
-                                  {!host.capabilities.remoteAccess && (
-                                    <p>
-                                      Remote access is not available on this Concors server yet.
-                                    </p>
-                                  )}
-                                  {project ? (
-                                    <NewTabMenu
-                                      empty
-                                      disabled={!canEdit}
-                                      onCreate={createTab}
-                                      onResume={() => setResumeOpen(true)}
-                                    />
-                                  ) : (
-                                    <div className="mobile-empty-actions">
-                                      {ready && (
-                                        <Button onClick={() => setAddingProject("open")}>
-                                          Open folder
-                                        </Button>
-                                      )}
-                                      {!host.direct && !host.machines.length ? (
-                                        <Button onClick={() => openSettings("machines")}>
-                                          Manage machines
-                                        </Button>
-                                      ) : (
-                                        <Button
-                                          variant="outline"
-                                          onClick={() => setSidebarOpen(true)}
-                                        >
-                                          Open workspace sidebar
-                                        </Button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
+                                          : "Open a workspace"
+                                  }
+                                  description={
+                                    !host.capabilities.remoteAccess &&
+                                    "This Concors server has no remote access yet."
+                                  }
+                                  action={
+                                    project ? (
+                                      <NewTabMenu
+                                        empty
+                                        disabled={!canEdit}
+                                        onCreate={createTab}
+                                        onResume={() => setResumeOpen(true)}
+                                      />
+                                    ) : ready ? (
+                                      <Button size="md" onClick={() => setAddingProject("open")}>
+                                        Open folder
+                                      </Button>
+                                    ) : !host.direct && !host.machines.length ? (
+                                      <Button size="md" onClick={() => openSettings("machines")}>
+                                        Manage machines
+                                      </Button>
+                                    ) : (
+                                      <Button size="md" onClick={() => setSidebarOpen(true)}>
+                                        Open workspace sidebar
+                                      </Button>
+                                    )
+                                  }
+                                  secondary={
+                                    !project &&
+                                    ready && (
+                                      <Button
+                                        size="md"
+                                        variant="ghost"
+                                        onClick={() =>
+                                          !host.direct && !host.machines.length
+                                            ? openSettings("machines")
+                                            : setSidebarOpen(true)
+                                        }
+                                      >
+                                        {!host.direct && !host.machines.length
+                                          ? "Manage machines"
+                                          : "Open workspace sidebar"}
+                                      </Button>
+                                    )
+                                  }
+                                />
                               )}
                             </main>
                           </PaneVisibilityContext>
