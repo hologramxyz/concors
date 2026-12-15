@@ -687,7 +687,7 @@ export class AgentManager {
           controls: withClear(
             {
               ...AgentControlsSchema.parse(await provider.request("session/controls")),
-              ...(info.supervisor
+              ...(info.supervisor || info.personalBot
                 ? { fork: false, forkFromTurn: false, importSessions: false }
                 : {}),
             },
@@ -1122,7 +1122,24 @@ export class AgentManager {
           throw new Error(
             "Keep Supervisor in its own conversation. Use /clear for a fresh chat or the provider picker to change harness.",
           );
-        if (current.supervisor && request.sharing)
+        if (
+          isPersonalBotChat(current) &&
+          ["move", "fork-session", "import-session", "resume-session", "open-session"].includes(
+            original.kind,
+          )
+        )
+          throw new Error("Personal bots stay outside projects. Open this chat from Bots.");
+        if (current.personalBot && original.kind === "delete")
+          throw new Error("Remove this bot from Bot settings first.");
+        if (
+          current.privateBotHistory &&
+          !["read", "list-messages", "seen", "delete", "pin"].includes(original.kind) &&
+          !this.#store.agentReceipt(request)
+        )
+          throw new Error(
+            "This bot conversation has been archived. Open the active bot from Bots.",
+          );
+        if ((current.supervisor || current.personalBot) && request.sharing)
           this.#store.saveAgent({ ...current, supervisorSharing: request.sharing });
       }
       let implementation = false;
@@ -1561,10 +1578,6 @@ export class AgentManager {
         const next: AgentInfo = {
           ...previous,
           id: randomUUID(),
-          // A fork or import creates a separate chat. Only the original remains the bot.
-          personalBot: undefined,
-          privateBotHistory:
-            op.kind === "fork-session" && isPersonalBotChat(previous) ? true : undefined,
           providerGroupId: undefined,
           name:
             op.kind === "fork-session"
@@ -1620,9 +1633,17 @@ export class AgentManager {
       ) {
         const previous =
           op.kind === "switch-provider" ? this.#store.agent(op.sessionId) : undefined;
-        const project = sessionProjects(this.#store.snapshot()).find(
-          (p) => p.id === (op.kind === "switch-provider" ? previous?.projectId : op.projectId),
-        );
+        const snapshot = this.#store.snapshot();
+        const bot = op.kind === "create-personal-bot" || !!previous?.personalBot;
+        // Agent records need a stable scope across provider switches. The daemon owns
+        // this ID and folder. Neither comes from a client path or a selected project.
+        const projectId =
+          op.kind === "create-personal-bot"
+            ? randomUUID()
+            : op.kind === "switch-provider"
+              ? previous!.projectId
+              : op.projectId;
+        const project = sessionProjects(snapshot).find((p) => p.id === projectId);
         const pane =
           op.kind === "start"
             ? project?.tabs
@@ -1630,17 +1651,29 @@ export class AgentManager {
                 ?.nodes.find((node) => node.id === op.paneId)
             : undefined;
         const directory =
-          pane?.kind === "pane"
-            ? (pane.directory ?? project?.directory)
-            : (previous?.directory ?? project?.directory);
-        if (!project || !directory || !(await stat(directory)).isDirectory())
-          throw new Error("Project folder is unavailable");
+          op.kind === "create-personal-bot"
+            ? join(
+                dirname(this.#store.attachmentsDirectory),
+                "personal-bots-" + snapshot.machineId,
+                projectId,
+              )
+            : pane?.kind === "pane"
+              ? (pane.directory ?? project?.directory)
+              : (previous?.directory ?? project?.directory);
+        if (
+          !directory ||
+          (!bot && !project) ||
+          (op.kind !== "create-personal-bot" && !(await stat(directory)).isDirectory())
+        )
+          throw new Error(
+            bot ? "The bot’s folder is unavailable." : "Project folder is unavailable",
+          );
         const repeated = this.#store.agentReceipt(request);
         if (repeated) return this.result(request, repeated);
         if (this.#closed) throw new Error("Daemon is shutting down");
         const now = new Date().toISOString();
         const providerId = op.provider ?? this.newChatProvider();
-        if (op.kind === "create-personal-bot") {
+        if (bot) {
           const config = this.registry.config(providerId);
           if (!config.enabled || config.subscription || !this.registry.installed(config))
             throw new Error("Choose an installed agent on this machine.");
@@ -1649,11 +1682,14 @@ export class AgentManager {
         const settings = initialSettings(remembered, op.model ?? null);
         const info: AgentInfo = {
           id: randomUUID(),
-          projectId: project.id,
+          projectId,
           ...(op.kind === "create-personal-bot"
-            ? { personalBot: { ...op.profile, id: request.requestId } }
+            ? {
+                personalBot: { ...op.profile, id: request.requestId },
+                supervisorSharing: request.sharing,
+              }
             : {}),
-          ...(project.id === this.#store.snapshot().supervisor?.id
+          ...(projectId === snapshot.supervisor?.id
             ? { supervisor: true as const, supervisorSharing: request.sharing }
             : {}),
           name: UNTITLED_CHAT_NAME,
@@ -1676,7 +1712,7 @@ export class AgentManager {
           revision: 0,
         };
         const reserved = this.#store.reserveAgent(request, info);
-        this.#workspaceChanged();
+        if (!reserved.personalBot) this.#workspaceChanged();
         if (previous?.personalBot)
           this.#emit({ type: "agent.state", agent: this.#store.agent(previous.id) });
         this.#emit({ type: "agent.state", agent: reserved });
@@ -2282,7 +2318,9 @@ export class AgentManager {
     const info: AgentInfo = {
       id: randomUUID(),
       projectId: previous.projectId,
-      ...(previous.personalBot ? { personalBot: previous.personalBot } : {}),
+      ...(previous.personalBot
+        ? { personalBot: previous.personalBot, supervisorSharing: previous.supervisorSharing }
+        : {}),
       ...(previous.supervisor
         ? { supervisor: true as const, supervisorSharing: previous.supervisorSharing }
         : {}),
@@ -2311,7 +2349,7 @@ export class AgentManager {
       this.#emit({ type: "agent.state", agent: this.#store.agent(previous.id) });
     // Startup notifications (a provider's own current mode) must not undo the carried settings.
     this.#remembered.set(reserved.id, info.settings ?? defaultSettings);
-    this.#workspaceChanged();
+    if (!previous.personalBot) this.#workspaceChanged();
     this.#emit({ type: "agent.state", agent: reserved });
     void Promise.resolve()
       .then(() => this.provider(reserved.id))
@@ -3192,7 +3230,8 @@ export class AgentManager {
       if (this.draining.has(id) || this.mutations.has(id)) continue;
       const info = this.#store.agent(id);
       if (["starting", "working", "needs_input"].includes(info.status)) continue;
-      if (info.pending.length || (info.queue?.length && !info.queuePaused)) continue;
+      if (info.personalBot || info.pending.length || (info.queue?.length && !info.queuePaused))
+        continue;
       runtime.closed = true;
       this.#runtimes.delete(id);
       void runtime.provider.close().catch(() => undefined);
