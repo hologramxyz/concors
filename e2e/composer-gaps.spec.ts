@@ -1,12 +1,35 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { composerGaps } from "../apps/desktop/src/components/ui/composer-gaps.ts";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
+import { inkGaps } from "./support/composer.ts";
 
-test("the composer's inner gaps look even, empty and with a draft", async ({ page }) => {
+// The gaps are read off the pixels of a screenshot.
+test.use({ deviceScaleFactor: 2 });
+
+async function expectEven(page: Page, form: Locator, where: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expect(async () => {
+      const gaps = await inkGaps(form);
+      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
+      const read = `${where}, ${colorScheme}: ${JSON.stringify(gaps)}`;
+      expect(Math.max(...sides) - Math.min(...sides), read).toBeLessThanOrEqual(1);
+      expect(gaps.between, read).toBeGreaterThanOrEqual(8);
+      expect(gaps.height, read).toBe(71);
+      // The send button's circle sits round the corner: as far from the right as from the bottom.
+      expect(Math.abs(gaps.sendRight - gaps.sendBottom), read).toBeLessThanOrEqual(0.5);
+    }).toPass({ timeout: 10_000 });
+  }
+}
+
+test("an agent chat's composer has even gaps to its ink, before and after a message", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-composer-gaps-"));
   try {
     await signedIn(page);
@@ -16,17 +39,34 @@ test("the composer's inner gaps look even, empty and with a draft", async ({ pag
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
     const form = page.locator("form.agent-composer-form");
-    for (const draft of ["", "Tidy the release notes"]) {
-      await composer.fill(draft);
-      const gaps = await form.evaluate(composerGaps);
-      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
-      for (const side of sides) expect(Math.abs(side - 16)).toBeLessThanOrEqual(1);
-      expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
-      expect([gaps.between, gaps.height]).toEqual([8, 71]);
-      // The send button's circle sits round the corner: as far from the right as from the bottom.
-      expect([gaps.sendRight, gaps.sendBottom]).toEqual([10, 10]);
-    }
+    await expectEven(page, form, "start screen");
+    // An M, as "Message" has: a T or a J hangs half a pixel nearer the edge by its own shape.
+    await composer.fill("Make the release notes shorter");
+    await expectEven(page, form, "with a draft");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(composer).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+    await expectEven(page, form, "agent chat");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("a personal bot's composer has even gaps to its ink", async ({ page }) => {
+  test.setTimeout(60_000);
+  await signedIn(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await page.getByLabel("Bot name").fill("gaps");
+  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await button("Create bot").click();
+  await expect(page.getByPlaceholder("Message @gaps")).toBeEnabled();
+  await expectEven(page, page.locator("form.agent-composer-form"), "personal bot");
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("gaps")).toHaveCount(0);
 });

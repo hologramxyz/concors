@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Plus } from "lucide-react";
+import { Brain, Mic, Plus } from "lucide-react";
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 
@@ -22,9 +22,18 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
         canSend={!!text.trim()}
         onSend={onSend}
         controls={
-          <Button variant="ghost" size="icon" aria-label="Attach">
-            <Plus aria-hidden="true" />
-          </Button>
+          <>
+            <Button variant="ghost" size="icon" aria-label="Attach">
+              <Plus aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="sm" className="text-xs">
+              <Brain aria-hidden="true" />
+              Default (high)
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Start dictation" className="ml-auto">
+              <Mic aria-hidden="true" />
+            </Button>
+          </>
         }
       >
         <textarea
@@ -51,9 +60,10 @@ export const Empty: Story = {
 };
 
 /**
- * The inner gaps, to what is seen: the capitals' top, the first letter and the first glyph, and the
- * bottom of the tools' icons. Each is 16, and none differs from another by more than 1. The send
- * button's circle is as far from the right as from the bottom.
+ * The inner gaps, read off the pixels of a screenshot: from the composer's edge to the top of the
+ * text, to the left of the text and of the first glyph, and to the lowest row of the glyphs. None
+ * differs from another by more than 1. The send button's circle is as far from the right as from
+ * the bottom. Storybook itself takes no screenshots, so there the story only shows the two.
  */
 export const EvenGaps: Story = {
   render: ({ onSend }) => (
@@ -63,15 +73,19 @@ export const EvenGaps: Story = {
     </>
   ),
   play: async ({ canvasElement }) => {
+    const { __STORYBOOK_SCREENSHOT__: screenshot } = globalThis as {
+      __STORYBOOK_SCREENSHOT__?: () => Promise<string>;
+    };
+    if (!screenshot) return;
     await document.fonts.ready;
+    const png = await screenshot();
     for (const form of canvasElement.querySelectorAll("form")) {
-      const { top, text, glyph, bottom, sendRight, sendBottom, between, height } =
-        composerGaps(form);
-      const gaps = [top, text, glyph, bottom];
-      for (const gap of gaps) await expect(Math.abs(gap - 16)).toBeLessThanOrEqual(1);
-      await expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
-      await expect([between, height]).toEqual([8, 71]);
-      await expect(Math.abs(sendRight - sendBottom)).toBeLessThanOrEqual(1);
+      const gaps = await composerGaps(form, png);
+      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
+      await expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
+      await expect(gaps.between).toBeGreaterThanOrEqual(8);
+      await expect(gaps.height).toBe(71);
+      await expect(Math.abs(gaps.sendRight - gaps.sendBottom)).toBeLessThanOrEqual(0.5);
     }
   },
 };

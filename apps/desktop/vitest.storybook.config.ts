@@ -37,15 +37,22 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      // Two device pixels to one, as on a Retina screen: the composer's gaps are read off its pixels.
+      provider: playwright({ contextOptions: { deviceScaleFactor: 2 } }),
       instances: [{ browser: "chromium" }],
     },
     // Every story runs once per color mode: contrast that passes in light can fail in dark.
     projects: [
-      { extends: true, test: { name: "storybook-light" } },
       {
         extends: true,
-        test: { name: "storybook-dark", setupFiles: ["./.storybook/dark-mode.setup.ts"] },
+        test: { name: "storybook-light", setupFiles: ["./.storybook/screenshot.setup.ts"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "storybook-dark",
+          setupFiles: ["./.storybook/dark-mode.setup.ts", "./.storybook/screenshot.setup.ts"],
+        },
       },
     ],
   },

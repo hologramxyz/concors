@@ -6,9 +6,10 @@ import { Button } from "./button";
 /**
  * The box people type into, a soft hero: the raised surface, 24px corners and one faint 1px edge,
  * with no shadow. It shows no focus treatment at all, on a click or from the keyboard: the caret
- * shows focus. Its inner gaps are 16 to what is seen (composer-gaps.ts): the capitals' top, the
- * first letter and the first tool's glyph, and the bottom of the tools' icons. The send button's
- * circle is centred on them, 10 from the right and the bottom. Empty it is 71 tall. Tool buttons are 28px, round and unfilled in the secondary text
+ * shows focus. Its inner gaps are 16 to the ink, read off a screenshot's pixels
+ * (composer-gaps.ts): the capitals' top, the first letter and the first tool's glyph, and the lowest
+ * row of the tools' glyphs. The send button's circle is centred on them, 10 from the right and the
+ * bottom. Empty it is 71 tall. Tool buttons are 28px, round and unfilled in the secondary text
  * colour; the send button is 28px, round and filled in ink (white in dark), neutral grey and
  * disabled until `canSend`.
  */

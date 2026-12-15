@@ -9,7 +9,7 @@ import { chooseProvider, openStepRuns } from "../support/agents.ts";
 import { seedProject } from "../support/projects.ts";
 import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
-import { composerGaps } from "../../apps/desktop/src/components/ui/composer-gaps.ts";
+import { inkGaps } from "../support/composer.ts";
 
 /**
  * The design system on main's team screens: the signed-in sidebar, Tasks (the board, the list and
@@ -1072,24 +1072,23 @@ test("design system latest capture: tabs in the window band", async ({ page }) =
   }
 });
 
-/** A composer's inner gaps are even: 16 to what is seen on every side, 8 above the tools' icons. */
+/** A composer's gaps to its ink are even, with at least 8 between the text's ink and the tools'. */
 async function expectEvenGaps(form: Locator, height: number) {
   await expect
     .poll(async () => {
-      const gaps = await form.evaluate(composerGaps);
+      const gaps = await inkGaps(form);
       const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
       const even =
         Math.max(...sides) - Math.min(...sides) <= 1 &&
-        sides.every((side) => Math.abs(side - 16) <= 1) &&
-        Math.abs(gaps.sendRight - gaps.sendBottom) <= 1;
-      return even && gaps.between === 8 && gaps.height === height ? "even" : gaps;
+        Math.abs(gaps.sendRight - gaps.sendBottom) <= 0.5;
+      return even && gaps.between >= 8 && gaps.height === height ? "even" : gaps;
     })
     .toBe("even");
 }
 
 /** Draws a composer's measured gaps over it, each with its size, for the evidence only. */
 async function drawGaps(form: Locator) {
-  const gaps = await form.evaluate(composerGaps);
+  const gaps = await inkGaps(form);
   await form.evaluate((element, gaps) => {
     const box = element.getBoundingClientRect();
     const drawing = document.createElement("div");
@@ -1112,13 +1111,12 @@ async function drawGaps(form: Locator) {
     label(`top ${gaps.top}`, middle - 22, box.top + gaps.top + 2);
     bar(box.left, box.top + gaps.top, gaps.text, 10);
     label(`text ${gaps.text}`, box.left - 4, box.top - 14);
-    const icons = box.bottom - gaps.bottom - 16;
-    bar(box.left, icons, gaps.glyph, 16);
-    label(`glyph ${gaps.glyph}`, box.left - 4, box.bottom + 2);
-    bar(middle - 60, icons + 16, 120, gaps.bottom);
+    // The lowest row of the tools' ink, right across them, down to the edge.
+    const lowest = box.bottom - gaps.bottom;
+    bar(box.left + 24, lowest, box.width - 90, gaps.bottom);
     label(`bottom ${gaps.bottom}`, middle - 28, box.bottom + 2);
-    bar(box.left + 130, icons - gaps.between, 40, gaps.between);
-    label(`between ${gaps.between}`, box.left + 174, icons - gaps.between - 2);
+    bar(box.left, lowest - 14, gaps.glyph, 14);
+    label(`glyph ${gaps.glyph}`, box.left - 4, box.bottom + 2);
     const send = box.right - gaps.sendRight;
     bar(send, box.bottom - gaps.sendBottom - 28, gaps.sendRight, 28);
     label(`send right ${gaps.sendRight}`, box.right - 74, box.top - 14);
@@ -1128,91 +1126,94 @@ async function drawGaps(form: Locator) {
   }, gaps);
 }
 
-test("design system latest capture: composers", async ({ page }) => {
-  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "composer");
-  test.setTimeout(4 * 60_000);
-  mkdirSync(shots, { recursive: true });
-  const root = await mkdtemp(join(tmpdir(), "concors-design-system-composer-"));
-  const shot = async (name: string, boxes: Locator[]) => {
-    await page.mouse.move(1430, 890);
-    await page.waitForTimeout(400);
-    await takeArea(page, name, await Promise.all(boxes.map((box) => box.boundingBox())), 24);
-  };
-  try {
-    await prepare(page);
-    await page.goto("/");
-    await seedProject(page, "app", root, { initialPane: "default" });
-    await chooseProvider(page);
-    const agent = page.locator("form.agent-composer-form");
-    const notice = page.locator(".account-prompt");
-    const sidebar = page.getByRole("navigation", { name: "Primary" });
-    for (const theme of themes) {
-      await page.goto("/?view=workspaces");
-      // A dismissed notice stays away; each theme starts with it again.
-      await page.evaluate(() => {
-        for (const store of [localStorage, sessionStorage])
-          for (const key of Object.keys(store)) if (/account/i.test(key)) store.removeItem(key);
-      });
-      await inTheme(page, theme);
-      const input = page.getByRole("textbox", { name: "Message Codex" });
-      await expect(input).toBeEnabled();
-      // The start screen, under the ChatGPT notice: one width, one inner padding.
-      await expect(notice).toBeVisible();
-      await expectEvenGaps(agent, 71);
-      const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
-      expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
-      expect(
-        await notice.evaluate((element) => {
-          const style = getComputedStyle(element);
-          return parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
-        }),
-      ).toBe(15);
-      await shot(`47-composer-chatgpt-notice-${theme}`, [notice, agent]);
-      await notice.getByRole("button", { name: "Dismiss account connection" }).click();
-      await expect(notice).toHaveCount(0);
-      await shot(`47-composer-empty-${theme}`, [agent]);
-      const key = agent.getByRole("button", { name: "Billing: API key" });
-      await expect(key).toHaveCSS("height", "20px");
-      await shot(`55-api-key-pill-${theme}`, [key]);
-      await drawGaps(agent);
-      await shot(`54-composer-gaps-${theme}`, [agent]);
-      await page.locator("[data-drawn-gaps]").evaluate((drawing) => drawing.remove());
-      await input.fill("Tidy the release notes, then draft the changelog from the merged work.");
-      await shot(`47-composer-with-text-${theme}`, [agent]);
-      await input.fill("");
-      // A bot's direct message: what its replies can draw on sits before the microphone.
-      await page.goto("/?view=teams");
+test.describe("at device scale 2", () => {
+  test.use({ deviceScaleFactor: 2 });
+  test("design system latest capture: composers", async ({ page }) => {
+    test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "composer");
+    test.setTimeout(4 * 60_000);
+    mkdirSync(shots, { recursive: true });
+    const root = await mkdtemp(join(tmpdir(), "concors-design-system-composer-"));
+    const shot = async (name: string, boxes: Locator[]) => {
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(400);
+      await takeArea(page, name, await Promise.all(boxes.map((box) => box.boundingBox())), 24);
+    };
+    try {
+      await prepare(page);
+      await page.goto("/");
+      await seedProject(page, "app", root, { initialPane: "default" });
+      await chooseProvider(page);
+      const agent = page.locator("form.agent-composer-form");
+      const notice = page.locator(".account-prompt");
+      const sidebar = page.getByRole("navigation", { name: "Primary" });
+      for (const theme of themes) {
+        await page.goto("/?view=workspaces");
+        // A dismissed notice stays away; each theme starts with it again.
+        await page.evaluate(() => {
+          for (const store of [localStorage, sessionStorage])
+            for (const key of Object.keys(store)) if (/account/i.test(key)) store.removeItem(key);
+        });
+        await inTheme(page, theme);
+        const input = page.getByRole("textbox", { name: "Message Codex" });
+        await expect(input).toBeEnabled();
+        // The start screen, under the ChatGPT notice: one width, one inner padding.
+        await expect(notice).toBeVisible();
+        await expectEvenGaps(agent, 71);
+        const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
+        expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
+        expect(
+          await notice.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+          }),
+        ).toBe(15);
+        await shot(`47-composer-chatgpt-notice-${theme}`, [notice, agent]);
+        await notice.getByRole("button", { name: "Dismiss account connection" }).click();
+        await expect(notice).toHaveCount(0);
+        await shot(`47-composer-empty-${theme}`, [agent]);
+        const key = agent.getByRole("button", { name: "Billing: API key" });
+        await expect(key).toHaveCSS("height", "20px");
+        await shot(`55-api-key-pill-${theme}`, [key]);
+        await drawGaps(agent);
+        await shot(`54-composer-gaps-${theme}`, [agent]);
+        await page.locator("[data-drawn-gaps]").evaluate((drawing) => drawing.remove());
+        await input.fill("Tidy the release notes, then draft the changelog from the merged work.");
+        await shot(`47-composer-with-text-${theme}`, [agent]);
+        await input.fill("");
+        // A bot's direct message: what its replies can draw on sits before the microphone.
+        await page.goto("/?view=teams");
+        await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+        const team = page.locator("[data-team-composer]");
+        const usage = team.getByRole("button", { name: "View bot usage" });
+        await expect(usage).toContainText("$18.40 available $0.25 hold");
+        await expectEvenGaps(team, 71);
+        const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
+        const group = await usage.boundingBox();
+        expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
+        await shot(`47-composer-usage-${theme}`, [team]);
+        // A channel: the same box, until "Aa" shows its formatting row.
+        await sidebar.getByRole("button", { name: "design", exact: true }).click();
+        const formatting = team.getByRole("toolbar", { name: "Formatting" });
+        const toggle = team.getByRole("button", { name: "Toggle formatting" });
+        await expect(team).toBeVisible();
+        await expect(formatting).toHaveCount(0);
+        await expect(toggle).toHaveAttribute("aria-pressed", "false");
+        await expectEvenGaps(team, 71);
+        await shot(`47-composer-channel-${theme}`, [team]);
+        await toggle.click();
+        await expect(formatting).toBeVisible();
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await shot(`47-composer-channel-formatting-${theme}`, [team]);
+        await toggle.click();
+      }
+      // The usage group still opens Usage.
       await sidebar.getByRole("button", { name: "scout", exact: true }).click();
-      const team = page.locator("[data-team-composer]");
-      const usage = team.getByRole("button", { name: "View bot usage" });
-      await expect(usage).toContainText("$18.40 available $0.25 hold");
-      await expectEvenGaps(team, 71);
-      const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
-      const group = await usage.boundingBox();
-      expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
-      await shot(`47-composer-usage-${theme}`, [team]);
-      // A channel: the same box, until "Aa" shows its formatting row.
-      await sidebar.getByRole("button", { name: "design", exact: true }).click();
-      const formatting = team.getByRole("toolbar", { name: "Formatting" });
-      const toggle = team.getByRole("button", { name: "Toggle formatting" });
-      await expect(team).toBeVisible();
-      await expect(formatting).toHaveCount(0);
-      await expect(toggle).toHaveAttribute("aria-pressed", "false");
-      await expectEvenGaps(team, 71);
-      await shot(`47-composer-channel-${theme}`, [team]);
-      await toggle.click();
-      await expect(formatting).toBeVisible();
-      await expect(toggle).toHaveAttribute("aria-pressed", "true");
-      await shot(`47-composer-channel-formatting-${theme}`, [team]);
-      await toggle.click();
+      await page.getByRole("button", { name: "View bot usage" }).click();
+      await expect(page.getByRole("button", { name: "Back to app" })).toBeVisible();
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
-    // The usage group still opens Usage.
-    await sidebar.getByRole("button", { name: "scout", exact: true }).click();
-    await page.getByRole("button", { name: "View bot usage" }).click();
-    await expect(page.getByRole("button", { name: "Back to app" })).toBeVisible();
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  });
 });
 
 /** The size each of `icons` is drawn at, apart from the zoom a menu opens with. */

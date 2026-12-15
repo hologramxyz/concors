@@ -385,7 +385,8 @@
 
 /* A composer's inner padding, optically even: 16 from its outer edge to the top of the text's
    capitals (5 below the top of their 20px line), to its first letter (about 1 into its box), to the
-   end of its lines, and (with ds-composer-tools) to the bottom of the tools' icons. --composer-edge is the width of its border.
+   end of its lines, and (with ds-composer-tools) to the lowest row of the tools' glyphs, read off
+   the pixels (composer-gaps.ts). --composer-edge is the width of its border.
    A notice above a composer uses it too, so the two line up. */
 @utility ds-composer-pad {
   --composer-inset: calc(var(--ds-composer-padding) - var(--composer-edge, 1px));
