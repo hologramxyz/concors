@@ -12,7 +12,12 @@ import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
+import {
+  manualBoardsEnabled,
+  TeamBindingContext,
+  TeamHeaderLeadingContext,
+  useTeam,
+} from "./state";
 
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
@@ -75,7 +80,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   const { user, home, team, data, place, go, openSettings } = useTeam();
   if (!user) return null;
   const header =
-    place.section === "tasks" ? (
+    manualBoardsEnabled && place.section === "tasks" ? (
       <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
     ) : (
       <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
@@ -112,8 +117,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
             {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           </h2>
           <p className="text-ui text-muted-foreground">
-            A team shares a task board, artifacts, channels and bots. Everyone keeps their own
-            machines and chats.
+            A team shares artifacts, channels and bots. Everyone keeps their own machines and chats.
           </p>
           <Button onClick={openSettings}>
             {home.data.invitations.length ? "See invitation" : "Create a team"}
@@ -149,7 +153,9 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
       </>
     );
   }
-  return <TasksPage key={team.id} view={view} teamId={team.id} />;
+  if (manualBoardsEnabled && section === "tasks")
+    return <TasksPage key={team.id} view={view} teamId={team.id} />;
+  return <PersonalTasks key={machine} {...props} />;
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {

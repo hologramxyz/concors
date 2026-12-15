@@ -2,11 +2,15 @@
 
 ## Personal work
 
-Open **Tasks** on a connected machine to see your agent chats across workspaces. Choose **Board** or **List**. New work appears automatically after you start a conversation. An agent’s status moves its task between **Needs you**, **Working** and **Done**. Open a card to review the original conversation, answer a question, approve an action or send a follow-up. The preview uses the agent’s saved reply when available. Reading it costs no bot credits.
+Open **Tasks** to see your coding sessions across workspaces on the selected machine. Each conversation gets one card automatically. Switch machines to see that machine’s sessions. Choose **Board** or **List**. The phone starts in List view.
+
+Filter by workspace or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+
+Answer a short question or allow a simple command once directly on a card. Open **Needs you** requests to see the full details and step through them with the arrows. Choose **Ask a bot** to send a private request, **Open chat** to continue the session or **Open in workspace** to go to the original pane.
 
 Use **+** beside **Channels** to group your own agent chats. If a menu appears, choose **Group agent chats**. Select the conversations you want to follow together. Open an update or choose a conversation to reply to that agent. The channel stores its name and chat references on this device for the current account and machine. Agents keep separate histories. Removing a channel leaves the chats in place.
 
-Personal work is available without a team. In **Tasks**, open the **Personal** dropdown beside the title and choose a team by name to see and update its shared board. **Bot tasks** appears in that menu when your personal bots have tasks. Choose **Personal** to return to your agent chats. Opening a personal task or adding a chat to a personal channel never publishes its contents to the team.
+Tasks is private and works without a team. Joining a team doesn’t change the board. Manual tasks, personal bot boards and team boards are hidden. Existing records are preserved. Opening a card or grouping chats in a personal channel keeps the conversation private.
 
 **Artifacts** always opens your machine’s previews. Any links or notes saved by personal bots appear under **From your bots**. After you create or join a team, choose its name from the **Personal** dropdown to see its shared links and notes. Opening a note from a conversation takes you to its own view. You can switch back to your previews even if the team service is unavailable.
 
@@ -29,11 +33,9 @@ For shared work, choose **Team**. Team bots always use Concors Managed. A person
 
 ## Ask a bot from a task
 
-Open a personal chat card or an active board task and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Summarize the blockers`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work.
+Choose **Ask** on a session card in **Tasks**, or open the session and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Check this session and suggest the next step`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work. You can also stay in the original chat while the bot works.
 
-Your agent receives a reference to the selected coding chat and can read it and send follow-ups. It can work on a personal board when you ask from that board. A managed bot receives a reference to the task or chat and can look up details on a connected machine. Managed replies use your bot credits.
-
-Team board tasks offer only that team’s managed bots. Changes to the team board are visible to the team. Ordinary replies, comments and assignments never start a bot.
+The private request includes the project and session IDs. The bot can read the coding chat and send follow-ups on your connected machine. **Your agent** uses your provider account. **Concors Managed** uses your bot credits, including when you ask a bot from your selected team. Ordinary chat replies go directly to the coding agent.
 
 ## Teams pilot
 
@@ -43,7 +45,7 @@ For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**
 
 1. Create a team in **Settings → Team**, or with **Create a team** in the account menu. Under **Settings → Team → Members**, enter a teammate’s verified Concors email and choose **Send invite**. They must already have a pilot account. They can review the invitation in their email, sign in with GitHub and choose **Join team**, or accept inside **Settings → Team**. The sender or owner can resend or revoke a pending invitation. Resending gives them a fresh link valid for 30 days.
 2. Use **+** beside **Bots** to set up an assistant or beside **Channels** to create a team channel. Person-to-person direct messages are hidden. Existing conversations are retained. Choose private for a limited audience. Only the team owner can change visibility afterward. Human messages use no bot credits. If Maya and a bot share a name, type `@Maya` to reach the person or pick `@bot:maya` to ask the bot. Use the channel settings to choose which activity marks the room unread on this device.
-3. In a bot DM, type your request or press **Ctrl+D** to dictate. The bot’s avatar animates until text starts appearing. Leave the conversation or reload the app and reopen it to catch up on the same reply. Use the buttons below a reply to copy the answer or give feedback. **Ask again** puts a previous prompt back in the composer for you to edit before sending. Each mentioned agent has up to 12 steps, 2 minutes and its credit reservation to answer. Open the links under the reply to see what it created. Edit a task’s title, description, assignee or status there, or drag it to another stage on the board. On a phone, Tasks opens as a list.
+3. In a bot DM, type your request or press **Ctrl+D** to dictate. The bot’s avatar animates until text starts appearing. Leave the conversation or reload the app and reopen it to catch up on the same reply. Use the buttons below a reply to copy the answer or give feedback. **Ask again** puts a previous prompt back in the composer for you to edit before sending. Each mentioned agent has up to 12 steps, 2 minutes and its credit reservation to answer. Use the links under a reply to open notes or pull requests.
 4. For coding work, ask the bot in a DM or mention it in a channel or reply. The bot uses your connected machine and your accounts, even if someone else created the bot. Name the workspace when more than one could match. The bot can find open workspaces, look up sessions, start or follow up on coding work, and request a pull request review. With the machine disconnected, the bot can still use team tools. For a merge, choose **Confirm merge**, check the repository, pull request and commit, then choose a merge method. If the branch changes, the merge stops. If the bot specified a different commit, ask it to review the new one.
 5. Keep Concors open and connected while the bot works. You can switch screens. After 15 minutes a pending request waits for you to select **Run now**. If the app fails to claim a pending request, you can retry it manually. If an action finishes while the server is unreachable, the card shows **Waiting to sync**. Concors retries the status update when you reconnect or reopen the app with the same account. Claimed work is never replayed. Keep the window open until a read syncs. If you close it, Concors can still report completion, but the bot may need you to request the read again. The app shares workspace, tab and session names and IDs with managed inference on demand through the read-only `concors_control` tool. Only you see the action card and its **Result**. A bot can include information it reads in its reply to the room.
 6. **Artifacts** opens your own previews and personal bot notes. Open, copy, rename or stop a preview here. Choose a team from the dropdown to see shared links and notes. Anything else listening on the machine is a click away.
@@ -71,19 +73,17 @@ When creating a bot or opening one you own, select its model to compare provider
 
 Open **Settings → Automations → New automation**. Enter a name and the prompt you want repeated. Choose days and a time in your local time zone, a fixed interval, or an incoming webhook. Scheduled runs keep the time zone saved at creation, including daylight saving changes. You can pause a trigger, change it or delete it from the same panel.
 
-Automations run on the server with the owner’s credits and post results to the owner’s private bot conversation. The app can be closed. Use them for work such as summarizing the board or preparing a briefing. They cannot open a workspace or control a machine. Each run needs at least $0.25 available. If a run is skipped, the panel shows why.
+Automations run on the server with the owner’s credits and post results to the owner’s private bot conversation. The app can be closed. Use them for work such as summarizing recent messages or preparing a briefing. They cannot open a workspace or control a machine. Each run needs at least $0.25 available. If a run is skipped, the panel shows why.
 
 For a webhook, save the URL and the **Authorization** header value shown at creation. Configure your integration to POST to the URL with that header. Use a unique **Idempotency-Key** per event and reuse it for retries. A webhook runs the saved prompt at most once every 15 minutes. The server ignores the request body. Keep the token private. **Replace token** immediately invalidates the previous token.
 
-## Try the board with a bot
+## Existing board data
 
-Ask a bot to find tasks in review, summarize earlier messages, read a shared note, or assign a task to a teammate. For a team bot, tasks and published notes are visible to the whole team even when you ask from its private chat. Suggestions in an empty bot conversation fill the composer so you can review before sending.
-
-Managed bots can use `concors_kanban` directly. A coding session started by a team bot gets the same tool through Concors MCP. Keep the original app open with the same user and team active. The connection can reconnect, but the binding is in memory and ends when you close the app. A personal session has no implicit access to a team board. If a write times out, check the board before retrying.
+Managed bots and coding sessions with a board binding still have their existing `concors_kanban` access. A team bot can update shared data even in response to a private request. These records do not appear in **Tasks**. A personal coding session has no implicit access to a team board.
 
 ## Pilot verification
 
-The first team trial needs both pull requests, the control plane migrated through `0045_personal_bot_space`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview, move a task and review a test PR. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
+The first team trial needs both pull requests, the control plane migrated through `0045_personal_bot_space`, a configured email sender, a managed model from the server’s catalog and two designated admins with test credits. Start with two team members on separate machines, the second accepting an email invitation. Have the second member ask the first member’s agent to start a session, share a preview and review a test PR. Check that only the second member sees that session in Tasks and can ask a bot from its card. Check both balances, where the session ran and who can see its result. Merge a throwaway PR through an agent, then repeat the pass on a phone.
 
 The repeatable browser acceptance test runs the real control-plane routes, PostgreSQL, two desktop clients and two independent daemons. Managed inference and coding harnesses use fixtures. It creates disposable identities, credits and workspaces. With dependencies installed in both checkouts, point to the control-plane checkout and a dedicated test database, then run:
 

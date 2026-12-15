@@ -12,6 +12,11 @@ import {
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamBinding, TeamView } from "@concors/api-client";
+
+/** Keep stored Kanban work intact while Tasks is exclusively a view of coding sessions.
+ * This applies to every account, including team owners and people with personal bot tasks. */
+export const manualBoardsEnabled = false;
+
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
 export type TeamSection =
   | "personal"
@@ -169,7 +174,7 @@ export function useTeamState({
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
-  const switchTeam = (id: string, section: "tasks" | "artifacts" = "tasks") => {
+  const switchTeam = (id: string, section: "personal" | "tasks" | "artifacts" = "personal") => {
     setSelected(id);
     setPlace({ section });
   };
@@ -273,7 +278,8 @@ export function shortModelName(model: string) {
 /** The name of where Teams is, for a header that has room for one line. */
 export function placeTitle(place: Place, view: TeamView | null | undefined, user: string | null) {
   if (place.section === "artifacts") return "Artifacts";
-  if (place.section === "tasks") return place.solo ? "Bot tasks" : "Team board";
+  if (manualBoardsEnabled && place.section === "tasks")
+    return place.solo ? "Bot tasks" : "Team board";
   if (place.section === "room" && place.room && view) {
     const room = view.rooms.find((r) => r.id === place.room);
     if (room) return (room.kind === "channel" ? "#" : "") + roomName(room, view, user);

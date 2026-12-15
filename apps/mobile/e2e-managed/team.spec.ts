@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signedIn } from "../../../e2e/signed-in.ts";
 import { managedHost } from "../../../e2e/support/managed-host.ts";
 
-test("the signed-in phone opens a team board and sends a channel message through its host", async ({
+test("the phone keeps Tasks personal while team channels still work", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -71,16 +71,9 @@ test("the signed-in phone opens a team board and sends a channel message through
   const sidebar = ui.getByRole("button", { name: "Open sidebar", exact: true });
   await sidebar.click();
   await ui.getByRole("button", { name: "Tasks", exact: true }).click();
-  await ui.getByRole("button", { name: "Task board: Personal", exact: true }).click();
-  await ui.getByRole("menuitemradio", { name: /^Studio/ }).click();
-  await expect(ui.getByRole("button", { name: "Task board: Studio" })).toBeInViewport({ ratio: 1 });
-  await expect(ui.getByRole("region", { name: "In review" })).toContainText("Check the build");
-  await ui.getByText("Check the build", { exact: true }).click();
-  await expect(ui.getByRole("complementary", { name: "Task" })).toContainText("Check the build");
-  await ui.getByRole("button", { name: "Edit task" }).click();
-  await expect(ui.getByRole("combobox", { name: "Priority" })).toBeVisible();
-  await ui.getByRole("button", { name: "Cancel", exact: true }).click();
-  await ui.getByRole("button", { name: "Close task" }).click();
+  await expect(ui.getByRole("group", { name: "Personal task view" })).toBeVisible();
+  await expect(ui.getByRole("button", { name: /^Task board:|^New task$/ })).toHaveCount(0);
+  await expect(ui.getByText("Check the build", { exact: true })).toHaveCount(0);
   await sidebar.click();
   await ui.getByRole("button", { name: "shipping", exact: true }).click();
   await ui.getByRole("textbox", { name: "Message", exact: true }).fill("Phone review complete");
@@ -101,7 +94,7 @@ test("the signed-in phone opens a team board and sends a channel message through
     .click();
   await ui.getByRole("button", { name: "Message actions" }).click();
   await expect(ui.getByRole("menuitem", { name: "React with 👍" })).toBeVisible();
-  await expect(ui.getByRole("menuitem", { name: "Create task" })).toBeVisible();
+  await expect(ui.getByRole("menuitem", { name: "Create task" })).toHaveCount(0);
   await expect(ui.getByRole("menuitem", { name: "Edit message" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("phone-actions.png") });
   await ui.getByRole("menuitem", { name: "Reply in thread" }).click();

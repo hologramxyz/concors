@@ -2150,7 +2150,7 @@ body {
 }
 /* An image opened from a chat takes the whole screen: pinch and double tap zoom it
    (files/zoomable-image.tsx). Title and buttons float over its top edge, clear of the notch. */
-[data-mobile-fullscreen] {
+[data-image-viewer="fullscreen"] {
   color: #fff;
 }
 [data-mobile-fullscreen][data-state="open"] {
@@ -2179,7 +2179,7 @@ body {
 [data-mobile-fullscreen] [data-slot="dialog-actions"] button {
   width: 44px;
   height: 44px;
-  color: #fff;
+  color: inherit;
 }
 [data-mobile-fullscreen] > [data-zoomable-image] {
   padding: 0 var(--mobile-safe-right) var(--mobile-safe-bottom) var(--mobile-safe-left);

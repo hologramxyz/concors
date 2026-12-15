@@ -536,7 +536,7 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
     const r = await api.joinTeam(id);
     await home.refresh();
     switchTeam(r.id);
-    go("tasks");
+    go("personal");
   });
   return (
     <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
@@ -601,7 +601,7 @@ export function TeamSettings() {
     <>
       <SettingsSection
         title="Team"
-        description="Your team shares a task board, artifacts, channels and bots. Everyone keeps their own machines and chats."
+        description="Your team shares artifacts, channels and bots. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
@@ -721,7 +721,7 @@ export function TeamSettings() {
       {team && view && (
         <SettingsSection
           title="Bots"
-          description="Bots keep the board current and get coding sessions going, always on the machine of whoever asks them."
+          description="Bots can start coding sessions on the machine of the person who asks them."
           actions={
             <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
               <Plus />

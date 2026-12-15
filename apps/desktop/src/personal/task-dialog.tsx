@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp } from "lucide-react";
 import { AskTaskBot } from "@/team/ask-task-bot";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
@@ -12,18 +12,60 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { PersonalTask } from "./work";
+import { ReviewRequest } from "./task-responses";
 
-/** Reuse the session's live composer and decision controls. No copy of its history or approvals. */
+export interface Selection {
+  sessionId: string;
+  pendingId?: string;
+}
+
+/** An open question stays attached to its request as others arrive or move.
+ * Once answered, keep the original conversation handy for follow-ups. */
 export function TaskDialog({
   task,
+  rows,
+  selection,
+  select,
   canEdit,
   onClose,
 }: {
   task: PersonalTask;
+  rows: PersonalTask[];
+  selection: Selection;
+  select: (selection: Selection) => void;
   canEdit: boolean;
   onClose: () => void;
 }) {
   const open = useContext(AgentStartedContext);
+  const { agent, project, title } = task;
+  const pending = agent.pending.find((p) => p.id === selection.pendingId);
+  const requests = rows.flatMap((row) =>
+    row.agent.pending.map((p) => ({ sessionId: row.agent.id, pendingId: p.id })),
+  );
+  const index = requests.findIndex((r) => r.pendingId === pending?.id && r.sessionId === agent.id);
+  const previous = requests[index - 1],
+    next = requests[index + 1];
+  const ask = (
+    <AskTaskBot
+      key={agent.id}
+      target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
+      title={title}
+    />
+  );
+  const workspace = open && (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label="Open in workspace"
+      onClick={() => {
+        onClose();
+        open(agent.id);
+      }}
+    >
+      <span className="hidden sm:inline">Open in workspace</span>
+      <ArrowUpRight />
+    </Button>
+  );
   return (
     <Dialog
       open
@@ -32,39 +74,87 @@ export function TaskDialog({
       }}
     >
       <DialogContent
-        size="fullscreen"
-        className="h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-background p-0 max-sm:h-dvh max-sm:w-screen"
+        size={pending ? "default" : "fullscreen"}
+        className={
+          pending
+            ? "max-w-2xl gap-4 bg-background p-5 text-foreground"
+            : "h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-background p-0 text-foreground max-sm:h-dvh max-sm:w-screen"
+        }
         closeLabel="Close task"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <DialogHeader className="gap-1 border-b py-3 pr-14 pl-5">
-          <div className="flex min-w-0 items-center gap-2">
-            <DialogTitle className="min-w-0 flex-1 truncate">{task.title}</DialogTitle>
-            <AskTaskBot
-              key={task.agent.id}
-              target={{ kind: "chat", projectId: task.agent.projectId, sessionId: task.agent.id }}
-              title={task.title}
-            />
-            {open && (
+        {pending ? (
+          <>
+            <DialogHeader className="pr-12">
+              <DialogTitle className="flex items-center gap-2 text-ui">
+                Needs you
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {index + 1} of {requests.length}
+                </span>
+                {requests.length > 1 && (
+                  <span className="ml-auto flex gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Previous request"
+                      disabled={!previous}
+                      onClick={() => previous && select(previous)}
+                    >
+                      <ChevronUp />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Next request"
+                      disabled={!next}
+                      onClick={() => next && select(next)}
+                    >
+                      <ChevronDown />
+                    </Button>
+                  </span>
+                )}
+              </DialogTitle>
+              <DialogDescription className="wrap-anywhere">
+                {project} / {title}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 overflow-y-auto">
+              <ReviewRequest
+                key={pending.id}
+                sessionId={agent.id}
+                pending={pending}
+                canEdit={canEdit}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {ask}
               <Button
+                className="ml-auto"
                 variant="ghost"
-                size="sm"
-                aria-label="Open in workspace"
-                onClick={() => {
-                  onClose();
-                  open(task.agent.id);
-                }}
+                onClick={() => select({ sessionId: agent.id })}
               >
-                <span className="hidden sm:inline">Open in workspace</span>
-                <ArrowUpRight />
+                Open chat
               </Button>
-            )}
-          </div>
-          <DialogDescription className="truncate">
-            {task.project} · {task.stage}
-          </DialogDescription>
-        </DialogHeader>
-        <Chat key={task.agent.id} sessionId={task.agent.id} canEdit={canEdit} />
+              {workspace}
+            </div>
+          </>
+        ) : (
+          <>
+            <DialogHeader className="gap-1 border-b py-3 pr-14 pl-5 max-sm:pt-[calc(var(--mobile-safe-top,0px)+8px)]">
+              <div className="flex min-w-0 items-center gap-2">
+                <DialogTitle className="min-w-0 flex-1 truncate">{title}</DialogTitle>
+                {ask}
+                {workspace}
+              </div>
+              <DialogDescription className="truncate">
+                {project} · {task.stage}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mobile-pane flex min-h-0 flex-1 flex-col">
+              <Chat key={agent.id} sessionId={agent.id} canEdit={canEdit} />
+            </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

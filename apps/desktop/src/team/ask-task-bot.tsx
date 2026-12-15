@@ -22,7 +22,16 @@ import { TeamBindingContext, useTeam } from "./state";
 import { taskMention, taskRequest, type TaskTarget } from "./task-mention";
 
 /** Asking is a private bot turn. The board comment and the agent's own composer stay untouched. */
-export function AskTaskBot({ target, title }: { target: TaskTarget; title: string }) {
+export function AskTaskBot({
+  target,
+  title,
+  card,
+}: {
+  target: TaskTarget;
+  title: string;
+  /** Keep the request above moving cards so a status change can't discard a draft. */
+  card?: { ask: () => void } | { dismiss: () => void };
+}) {
   const { user, home, team, data, solo, soloData, go, goSolo } = useTeam();
   const binding = useContext(TeamBindingContext);
   // Board IDs are meaningful only in their own space. A local chat can be referenced in
@@ -141,10 +150,26 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
     }
   };
 
+  if (card && "ask" in card)
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        className="gap-1 px-1.5 text-xs font-normal text-muted-foreground"
+        title="Ask a bot"
+        aria-label={`Ask a bot about ${title}`}
+        onClick={card.ask}
+      >
+        <AtSign /> Ask
+      </Button>
+    );
+  const visible = open || !!card;
   return (
     <Dialog
-      open={open}
+      open={visible}
       onOpenChange={(next) => {
+        if (!next) card?.dismiss();
         setOpen(next);
         if (!next && sent) {
           setText("");
@@ -153,12 +178,14 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" aria-label="Ask a bot" title="Ask a bot">
-          <AtSign /> <span className="hidden sm:inline">Ask a bot</span>
-        </Button>
-      </DialogTrigger>
-      {open && (
+      {!card && (
+        <DialogTrigger asChild>
+          <Button variant="outline" size="sm" aria-label="Ask a bot" title="Ask a bot">
+            <AtSign /> <span className="hidden sm:inline">Ask a bot</span>
+          </Button>
+        </DialogTrigger>
+      )}
+      {visible && (
         <DialogContent className="max-w-md gap-4">
           <DialogHeader>
             <DialogTitle>Ask a bot</DialogTitle>
