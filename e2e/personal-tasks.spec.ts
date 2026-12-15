@@ -40,7 +40,7 @@ test("answer a personal task and follow up in the same session without a team", 
     const busy = working.getByRole("button").filter({ hasText: "hold this stream" });
     await expect(busy).toHaveCount(1);
     await expect(working).toContainText("Working for");
-    await expect(page.locator("[data-team-page] header")).toContainText("This computer");
+    await expect(working).toContainText("This computer");
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
@@ -90,16 +90,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Interrupt agent").click();
     await expect(dialog).toContainText("Needs you");
     await button("Close task").click();
-    await button("Switch machine").click();
-    await page.getByRole("menuitem", { name: /Second machine Online/i }).click();
-    await button("Tasks").click();
-    const tasks = page.locator("[data-team-page]");
-    await expect(tasks.locator("header")).toContainText("Second machine");
-    await expect(tasks.getByRole("heading", { name: "Start with a chat" })).toBeVisible();
-    await expect(tasks).not.toContainText("Personal studio");
-    await button("Switch machine").click();
-    await page.getByRole("menuitem", { name: "This computer", exact: true }).click();
-    await button("Tasks").click();
+    await expect(button("Switch machine")).toHaveCount(0);
+    await expect(page.getByRole("region",{name:"Second machine",exact:true})).toBeVisible();
     await expect(done).toContainText("Personal studio");
     expect(requests).toEqual([]);
   } finally {

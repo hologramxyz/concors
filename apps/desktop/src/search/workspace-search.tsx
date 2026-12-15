@@ -1,3 +1,4 @@
+import {resourceKey,useFleet} from "@/machines/fleet";
 import { Folder } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
@@ -129,7 +130,11 @@ function SearchContent({
   const [category, setCategory] = useState<SearchCategory>("all");
   const [limit, setLimit] = useState(30);
   const input = useRef<HTMLInputElement>(null);
-  const entries = useMemo(() => workspaceEntries(props.projects, agents), [props.projects, agents]);
+  const fleet=useFleet();
+  const entries = useMemo(() => fleet && fleet.sources.length>1 ?
+    fleet.sources.flatMap(source=>workspaceEntries(source.connection.workspace?.projects??[],source.agents).map(entry=>({
+      ...entry,source,id:resourceKey(source.host.machineId,entry.id),keywords:entry.keywords+" "+source.host.label,
+    }))) : workspaceEntries(props.projects, agents).map(entry=>({...entry,source:undefined})), [props.projects, agents,fleet]);
   const results = useMemo(
     () => searchEntries(entries, query, category, props.activeProjectId),
     [entries, query, category, props.activeProjectId],
@@ -276,9 +281,10 @@ function SearchContent({
                     data-search-result={entry.kind}
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
-                    disabled={!props.canSelectProject}
+                    disabled={!(entry.source?.canEdit??props.canSelectProject)}
                     onSelect={() =>
                       run(() =>
+                        entry.source && fleet ? fleet.visit(entry.source.host, entry.target ? {kind:"pane",pane:entry.target} : entry.kind==="closed-chat" && entry.agent ? {kind:"agent",id:entry.agent.id} : {kind:"project",id:entry.projectId}) :
                         entry.target
                           ? props.onSelectPane(entry.target)
                           : entry.kind === "closed-chat" && entry.agent && openAgent
@@ -296,7 +302,7 @@ function SearchContent({
                       <PaneProfileIcon profile={entry.profile} />
                     ) : null}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{entry.title}</span>
+                      <span className="block truncate font-medium">{entry.title}{entry.source && <span className="ml-2 text-xs text-muted-foreground">{entry.source.host.label}</span>}</span>
                       {(compact || entry.kind !== "workspace") && entry.detail !== entry.title && (
                         <span
                           className="block truncate text-xs text-muted-foreground"
