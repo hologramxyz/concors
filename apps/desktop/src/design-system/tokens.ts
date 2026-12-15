@@ -101,7 +101,7 @@ export const primitive = {
   // and small parts (kbd, checkboxes, small marks, tooltips). md: the segmented track. lg: cards,
   // menus, popovers, toasts, hover cards. xl: dialogs, sheets, the phone drawer, the composer. pill: buttons, toggles (the segmented thumb, switches) and
   // labels (chips, counts, status pills). Rows are never pills. No other values.
-  radius: { sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
+  radius: { xs: "4px", sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
   font: {
     sans: '"Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif',
     mono: '"Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
@@ -140,7 +140,7 @@ export const primitive = {
   blur: { none: "0px", glass: "32px" },
   // The light lift in colour that glass gives what shows through it.
   saturate: { glass: "150%" },
-  opacity: { 4: "4%", 6: "6%", 10: "10%", 12: "12%", 16: "16%", 50: "50%" },
+  opacity: { 4: "4%", 6: "6%", 10: "10%", 12: "12%", 16: "16%", 40: "40%", 50: "50%" },
   z: {
     base: 0,
     raised: 10,

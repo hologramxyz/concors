@@ -1,28 +1,40 @@
 import type { ComponentProps } from "react";
+import { Check } from "lucide-react";
 import { cn } from "cn";
 
-import { fieldClass } from "./field";
-
 /**
- * A checkbox or a radio: the native control at 16px in the action colour (ink, white in dark), with
- * the design system's focus ring. Native, so the system draws its shape and keyboard behaviour.
+ * A checkbox or a radio: the native input, 16px, drawn by the design system so that unchecked it
+ * has the field outline (3:1 on any surface, as a field's) and checked it fills with the action
+ * colour (ink, white in dark) around a check or a dot in the on-action colour. Still the native
+ * input, so its role, label and keyboard behaviour are the browser's.
  */
-const choiceClass =
-  "size-ds-4 shrink-0 cursor-pointer accent-(--ds-action) outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50";
+const box =
+  "peer size-ds-4 shrink-0 cursor-pointer appearance-none border border-border-field bg-fill-control transition-colors duration-(--ds-motion-duration-hover) outline-none checked:border-action checked:bg-action hover:not-checked:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed";
+const wrap =
+  "relative inline-grid size-ds-4 shrink-0 place-items-center has-disabled:opacity-(--ds-opacity-40) *:col-start-1 *:row-start-1";
 
 function Checkbox({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
   return (
-    <input type="checkbox" data-slot="checkbox" className={cn(choiceClass, className)} {...props} />
+    <span data-slot="checkbox" className={cn(wrap, className)}>
+      <input type="checkbox" className={cn(box, "rounded-ds-xs")} {...props} />
+      <Check
+        aria-hidden="true"
+        className="pointer-events-none invisible size-ds-icon-xs text-on-action peer-checked:visible"
+      />
+    </span>
   );
 }
 
 function Radio({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
-  return <input type="radio" data-slot="radio" className={cn(choiceClass, className)} {...props} />;
+  return (
+    <span data-slot="radio" className={cn(wrap, className)}>
+      <input type="radio" className={cn(box, "rounded-full")} {...props} />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible size-ds-2 rounded-full bg-on-action peer-checked:visible"
+      />
+    </span>
+  );
 }
 
-/** A native select with the field's look (field.ts), 28 tall. */
-function Select({ className, ...props }: ComponentProps<"select">) {
-  return <select data-slot="select" className={cn(fieldClass, className)} {...props} />;
-}
-
-export { Checkbox, Radio, Select };
+export { Checkbox, Radio };

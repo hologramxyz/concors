@@ -124,6 +124,7 @@
   --spacing-ds-icon-sm: var(--ds-size-icon-sm);
   --spacing-ds-icon-md: var(--ds-size-icon-md);
   --spacing-ds-icon-lg: var(--ds-size-icon-lg);
+  --radius-ds-xs: var(--ds-radius-xs);
   --radius-ds-sm: var(--ds-radius-sm);
   --radius-ds-md: var(--ds-radius-md);
   --radius-ds-lg: var(--ds-radius-lg);
@@ -240,6 +241,7 @@
   --concentric: 0;
   /* The user's square-corner preference wins over the design system's radii (pills included, as
      before: rounded-full controls stay round). */
+  --ds-radius-xs: 0px;
   --ds-radius-sm: 0px;
   --ds-radius-md: 0px;
   --ds-radius-lg: 0px;
@@ -253,6 +255,7 @@
    goes to 32px so every surface still gets rounder (the only value off the scale, and only when
    someone chooses rounded). */
 :root[data-corner-style="rounded"] {
+  --ds-radius-xs: 8px;
   --ds-radius-sm: 12px;
   --ds-radius-md: 16px;
   --ds-radius-lg: 24px;

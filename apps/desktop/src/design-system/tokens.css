@@ -58,6 +58,7 @@
   --ds-space-8: 32px;
   --ds-space-10: 40px;
   --ds-space-12: 48px;
+  --ds-radius-xs: 4px;
   --ds-radius-sm: 8px;
   --ds-radius-md: 12px;
   --ds-radius-lg: 16px;
@@ -103,6 +104,7 @@
   --ds-opacity-10: 10%;
   --ds-opacity-12: 12%;
   --ds-opacity-16: 16%;
+  --ds-opacity-40: 40%;
   --ds-opacity-50: 50%;
   --ds-z-base: 0;
   --ds-z-raised: 10;
