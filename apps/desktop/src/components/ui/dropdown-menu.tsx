@@ -162,7 +162,8 @@ function DropdownMenuLabel({
 
 /**
  * Between groups in a menu: a 1px line at the faint border token, inset by the menu's padding, 4px
- * above and below. A group with a label has it above the label. A stray one (first, last or after
+ * above and below. A group with a label has it above the label, and never one
+ * inside it. A stray one (first, last or after
  * another, when the group it would set apart is empty) draws nothing.
  */
 function DropdownMenuSeparator({

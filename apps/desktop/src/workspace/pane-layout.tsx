@@ -898,14 +898,11 @@ function Pane({
                   });
               }}
             >
-              {options.map(({ id, profile, label: optionLabel, icon: Icon }) => (
-                <Fragment key={id}>
-                  <DropdownMenuRadioItem value={id} disabled={!canEdit}>
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{optionLabel}</span>
-                  </DropdownMenuRadioItem>
-                  {profile === "chat" && <DropdownMenuSeparator />}
-                </Fragment>
+              {options.map(({ id, label: optionLabel, icon: Icon }) => (
+                <DropdownMenuRadioItem key={id} value={id} disabled={!canEdit}>
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{optionLabel}</span>
+                </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>

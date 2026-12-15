@@ -68,7 +68,7 @@ const BANNED = [
   "Serif fonts or any font other than Geist and Geist Mono.",
   "Cards inside cards: no filled box, strip or panel inside a card or row.",
   "Tinted greys in dark mode: every dark grey has red = green = blue.",
-  "Lines between groups, outside menus. In menus and popovers a 1px divider at the faint border token sets groups apart, inset by the menu's padding, 4px above and below, above a group's label. Everywhere else spacing groups, and only four lines stay: the split-pane seam, the files sidebar's edge, table cells, the composer's edge. Fields (search and filter fields too) are marked by their fill, a step above the surface, inside a faint 1px edge at radius 8, never a pill; the 3:1 edge is the focus edge. Cards, rows and panels have no edge.",
+  "Lines between groups, outside menus. In menus and popovers a 1px divider at the faint border token sets groups apart, inset by the menu's padding, 4px above and below, above a group's label and never inside a labelled group. Everywhere else spacing groups, and only four lines stay: the split-pane seam, the files sidebar's edge, table cells, the composer's edge. Fields (search and filter fields too) are marked by their fill, a step above the surface, inside a faint 1px edge at radius 8, never a pill; the 3:1 edge is the focus edge. Cards, rows and panels have no edge.",
   "“·” as a separator, and added helper text or labels.",
   "The 4px radius (xs) on anything but a check: it is the checkbox's box only (a radio is a circle).",
 ];
