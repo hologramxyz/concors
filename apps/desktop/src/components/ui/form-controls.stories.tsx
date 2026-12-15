@@ -78,7 +78,7 @@ export const Switches: Story = {
   },
 };
 
-/** The field outline's colour as a border computes it. */
+/** The check and radio outline (3:1) as a border computes it. */
 function fieldOutline() {
   const probe = document.createElement("span");
   probe.style.border = "1px solid var(--ds-border-field)";
@@ -158,7 +158,7 @@ function SortSelect() {
 }
 
 /**
- * A select: the field's look (28 tall, radius 8, the 1px field outline) with a 14px chevron, its
+ * A select: the field's look (28 tall, radius 8, the fill inside a faint 1px edge) with a 14px chevron, its
  * options in the dropdown menu. The keyboard opens it, moves and picks; and disabled.
  */
 export const Selects: Story = {

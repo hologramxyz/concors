@@ -12,7 +12,7 @@ const toItem = (value: string) => (value === "" ? EMPTY : value);
 const fromItem = (value: string) => (value === EMPTY ? "" : value);
 
 /**
- * A select: the field's look (field.ts: md 28, radius 8, the 1px field outline) with a 14px
+ * A select: the field's look (field.ts: md 28, radius 8, the fill inside a faint 1px edge) with a 14px
  * chevron, and its options in the dropdown menu's glass panel. Radix draws it, so the keyboard
  * works as a native select's: Space, Enter or the arrows open it, the arrows move, typing jumps to
  * an option, Enter picks, Escape closes.
@@ -61,7 +61,7 @@ function Select({
         className={cn(
           fieldClass,
           fieldSize[size],
-          "inline-flex cursor-pointer items-center justify-between gap-ds-2 text-left data-placeholder:text-fg-tertiary [&>span]:min-w-0 [&>span]:truncate",
+          "inline-flex cursor-pointer items-center justify-between gap-ds-2 text-left data-placeholder:text-fg-tertiary data-[state=open]:border-focus [&>span]:min-w-0 [&>span]:truncate",
           className,
         )}
         {...props}

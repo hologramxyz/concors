@@ -1,12 +1,26 @@
 /**
- * A field's look, shared by inputs, native selects and the input group: a faint fill of the text
- * colour inside an outline that reaches 3:1 on any surface. Every edge is 1px: a click steps it up a
- * shade; keyboard focus (Tab) makes it full ink (white in dark); an invalid field keeps its 1px
- * danger edge, focused or not. Fields sit on the button scale (design-system/tokens.ts:
- * size.control-*): md 28, the default, and lg 32; the one large field is xl 40 with the 16px text.
+ * A field's states, shared by inputs, textareas, native selects and the field-like boxes built
+ * around a bare input. A field is marked by its fill: a quiet tint of the text colour one step
+ * above whatever surface it sits on (fill-control), inside a faint 1px edge (border-default).
+ * Every edge is 1px: the pointer steps it up one line token (border-hover); focus, by click, Tab
+ * or the app, makes it full ink (white in dark), the one edge that reaches 3:1; an invalid field
+ * keeps its danger edge, focused or not. Disabled is 40%. No ring and no glow.
  */
-export const fieldClass =
-  "h-(--ds-size-control) min-w-0 rounded-ds-sm border border-border-field bg-fill-control px-(--ds-space-2) text-[length:var(--ds-font-size-14)] text-fg-primary transition-[background-color,box-shadow] duration-(--ds-motion-duration-hover) outline-none placeholder:text-fg-tertiary hover:bg-fill-active focus:border-border-field-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-status-danger aria-invalid:focus:border-status-danger data-[keyboard-focus]:border-focus aria-invalid:data-[keyboard-focus]:border-status-danger";
+export const fieldEdge =
+  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-hover) hover:not-focus:not-aria-invalid:border-border-hover focus:border-focus aria-invalid:border-status-danger aria-invalid:focus:border-status-danger disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)";
+
+/**
+ * The same states for a box that holds a bare input (a search field with its icon): the box
+ * takes the edge and follows the input's focus, validity and disabled state (not a button's).
+ */
+export const fieldBoxEdge =
+  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-hover) hover:not-has-[input:focus,textarea:focus]:border-border-hover has-[input:focus,textarea:focus]:border-focus has-[[aria-invalid=true]]:border-status-danger! has-[input:disabled,textarea:disabled]:opacity-(--ds-opacity-40)";
+
+/**
+ * A field on the button scale (design-system/tokens.ts: size.control-*): md 28, the default, and
+ * lg 32; the one large field is xl 40 with the 16px text. Radius 8, never a pill.
+ */
+export const fieldClass = `h-(--ds-size-control) min-w-0 rounded-ds-sm ${fieldEdge} px-(--ds-space-2) text-[length:var(--ds-font-size-14)] text-fg-primary outline-none placeholder:text-fg-tertiary disabled:pointer-events-none`;
 
 export const fieldSize = {
   md: "",

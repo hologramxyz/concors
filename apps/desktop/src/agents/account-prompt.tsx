@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { PaneVisibilityContext } from "@/components/compact-layout";
 import { copyText } from "@/lib/clipboard";
 import { useTabVisible } from "@/workspace/tab-visibility";
@@ -490,7 +492,10 @@ function AccountPrompt({
               }}
             >
               <input
-                className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                className={cn(
+                  fieldEdge,
+                  "min-w-0 flex-1 rounded-ds-sm px-2 py-1.5 text-xs outline-none",
+                )}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}

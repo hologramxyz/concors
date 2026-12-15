@@ -149,36 +149,37 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     kind: "control",
     use: "Needs-you count against the selected pill",
   },
-  // Field outlines: an input, textarea or input group on any surface, and against its own fill.
+  // Fields (input, textarea, input group, select, search fields) are marked by their fill, not an
+  // outline: the field's tint a step above every surface it sits on, at least what a card gets
+  // against the page. Their faint rest and hover edges are lines, not measured. The edge that
+  // must reach 3:1 is the focus edge (and the invalid edge), against the field on every surface.
   // The composer is exempt: it sits on the raised surface, which sets it apart from the page, and
   // its faint edge and lack of a focus edge are a decision (the caret shows focus).
-  ...onEverySurface("border-field", "Field outline (input, textarea, input group)", "control"),
-  ...onEverySurface(
-    "border-field-focus",
-    "Field outline, focused by a click or the app",
-    "control",
-  ),
-  {
-    fg: "focus-ring",
-    bg: "fill-control",
-    over: "surface",
-    kind: "control",
-    use: "Field edge on keyboard focus, against the field",
-  },
-  {
-    fg: "status-danger",
-    bg: "fill-control",
-    over: "surface",
-    kind: "control",
-    use: "Invalid field edge, against the field",
-  },
-  {
-    fg: "border-field",
-    bg: "fill-control",
-    over: "surface",
-    kind: "control",
-    use: "Field outline against the field's own fill",
-  },
+  ...SURFACES.map((bg): ContrastPair => ({
+    fg: "fill-control",
+    bg,
+    kind: "step",
+    min: 1.08,
+    use: "Field fill against the surface it sits on",
+  })),
+  ...SURFACES.flatMap((over): ContrastPair[] => [
+    {
+      fg: "focus-ring",
+      bg: "fill-control",
+      over,
+      kind: "control",
+      use: "Field edge on focus, against the field",
+    },
+    {
+      fg: "status-danger",
+      bg: "fill-control",
+      over,
+      kind: "control",
+      use: "Invalid field edge, against the field",
+    },
+  ]),
+  // Checks and radios keep a 3:1 outline on every surface.
+  ...onEverySurface("border-field", "Check or radio outline", "control"),
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;

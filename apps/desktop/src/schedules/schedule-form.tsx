@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import type {
@@ -285,7 +287,7 @@ export function ScheduleForm({
       <label className="block space-y-1.5">
         <span>Prompt</span>
         <textarea
-          className="min-h-24 w-full resize-y rounded-ds-sm border border-input bg-background px-3 py-2 outline-none focus-visible:ring-1 focus-visible:ring-focus"
+          className={cn(fieldEdge, "min-h-24 w-full resize-y rounded-ds-sm px-3 py-2 outline-none")}
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}

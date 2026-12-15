@@ -2,7 +2,9 @@ import { useState } from "react";
 import { z } from "zod";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { Archive, ArchiveRestore, ArrowUp, Plus, X } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { fieldBoxEdge } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
@@ -93,7 +95,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           );
         })}
       <form
-        className="flex items-end gap-ds-1 rounded-ds-sm border border-border-field bg-fill-control p-ds-1 focus-within:border-focus"
+        className={cn("flex items-end gap-ds-1 rounded-ds-sm p-ds-1", fieldBoxEdge)}
         onSubmit={async (e) => {
           e.preventDefault();
           if (!draft || !text.trim() || busy) return;
@@ -117,7 +119,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           maxLength={4000}
           placeholder="Leave a comment…"
           rows={2}
-          className="min-h-12 border-0 shadow-none focus-visible:ring-0"
+          className="min-h-12 border-0 bg-transparent disabled:opacity-100"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

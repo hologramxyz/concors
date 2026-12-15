@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "cn";
+import { fieldBoxEdge } from "@/components/ui/field";
 import { CountMark } from "@/components/ui/count-mark";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -465,8 +466,13 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               {place.solo ? "My tasks" : "Assigned to me"}
             </Button>
           )}
-          {/* A search field: the field rule (radius 8, the 1px outline), no pill. */}
-          <label className="ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-sm border border-border-field bg-fill-control px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) focus-within:border-border-field-focus hover:bg-fill-active has-[[data-keyboard-focus]]:border-focus sm:max-w-48">
+          {/* A search field: the field rule (field.ts: the fill, a faint edge, radius 8), no pill. */}
+          <label
+            className={cn(
+              "ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary sm:max-w-48",
+              fieldBoxEdge,
+            )}
+          >
             <Search className="size-ds-icon-xs shrink-0" />
             <input
               ref={search}

@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import type { FileEntry, WorkspaceProject } from "@concors/protocol";
 import { FilePlus2, FolderPlus } from "lucide-react";
@@ -91,7 +93,7 @@ export function CreateEntry({
         }}
         aria-invalid={!!error}
         aria-describedby={error ? `${id}-error` : `${id}-hint`}
-        className="h-8 w-full min-w-0 rounded-md border bg-transparent px-2 text-ui outline-none focus-visible:ring-1 focus-visible:ring-primary"
+        className={cn(fieldEdge, "h-8 w-full min-w-0 rounded-ds-sm px-2 text-ui outline-none")}
       />
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-xs text-destructive">

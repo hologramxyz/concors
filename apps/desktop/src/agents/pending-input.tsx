@@ -1,3 +1,4 @@
+import { fieldEdge } from "@/components/ui/field";
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -267,8 +268,7 @@ export function PendingInput({
                   q.placeholder ?? (q.options?.length ? "Something else…" : "Type your answer…"),
                 required: q.required !== false && !answers[q.id]?.length,
                 disabled,
-                className:
-                  "w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:opacity-50",
+                className: `w-full min-w-0 rounded-ds-sm px-3 py-2 text-sm outline-none placeholder:text-fg-tertiary ${fieldEdge}`,
                 maxLength: 16000,
               };
               // Codex labels its questions "Question N" itself; that only repeats the numbering.

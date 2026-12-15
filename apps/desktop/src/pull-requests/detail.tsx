@@ -1,3 +1,4 @@
+import { fieldBoxEdge } from "@/components/ui/field";
 import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -206,7 +207,7 @@ export function PullRequestView({
             ) : (
               <p className="mt-2 text-ui text-muted-foreground">No comments yet.</p>
             )}
-            <div className="mt-4 rounded-lg border bg-background p-3">
+            <div className={cn(fieldBoxEdge, "mt-4 rounded-ds-sm p-3")}>
               <Textarea
                 aria-label="Comment"
                 placeholder="Leave a comment"
@@ -219,7 +220,7 @@ export function PullRequestView({
                     submitComment();
                   }
                 }}
-                className="min-h-20 border-0 bg-transparent p-1 shadow-none focus-visible:ring-0"
+                className="min-h-20 border-0 bg-transparent p-1 disabled:opacity-100"
               />
               <div className="mt-2 flex justify-end">
                 <Button disabled={!comment.trim() || commenting} onClick={submitComment}>

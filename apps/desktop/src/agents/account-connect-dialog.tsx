@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
@@ -267,7 +269,10 @@ export function AccountConnectDialog({
                 }}
               >
                 <input
-                  className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                  className={cn(
+                    fieldEdge,
+                    "min-w-0 flex-1 rounded-ds-sm px-2 py-1.5 text-xs outline-none",
+                  )}
                   type="password"
                   autoComplete="off"
                   spellCheck={false}

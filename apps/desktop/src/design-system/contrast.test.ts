@@ -24,11 +24,11 @@ describe("semantic token contrast", () => {
       "glass-saturate",
       // The ink every text strength, fill and line mixes from; the mixes are measured.
       "text-ink",
-      "fill-control",
       "divider",
       "border-default",
       "border-subtle",
       "border-control",
+      "border-hover",
       "scrim",
       "shadow-floating",
       "edge-fade",
@@ -46,6 +46,25 @@ describe("semantic token contrast", () => {
         4,
       );
     }
+  });
+
+  it("marks a field by its fill and reaches 3:1 only at the focus edge", () => {
+    const fields = report.filter((result) => result.use.startsWith("Field"));
+    for (const mode of ["light", "dark"] as const) {
+      const fills = fields.filter((r) => r.mode === mode && r.fg === "fill-control");
+      const focus = fields.filter((r) => r.mode === mode && r.fg === "focus-ring");
+      expect(fills.map((r) => r.bg).sort()).toEqual(
+        ["canvas", "glass-solid", "surface", "surface-raised", "surface-sunken"].sort(),
+      );
+      // The fill shows at least as clearly as a card against the page.
+      for (const fill of fills)
+        expect(fill.ratio, `${mode} ${fill.bg}`).toBeGreaterThanOrEqual(1.08);
+      expect(focus).toHaveLength(5);
+      for (const edge of focus)
+        expect(edge.ratio, `${mode} ${edge.over}`).toBeGreaterThanOrEqual(3);
+    }
+    // The rest edge is a line, not a 3:1 outline.
+    expect(fields.some((r) => r.fg === "border-default" || r.fg === "border-hover")).toBe(false);
   });
 
   it("composites translucent tokens before measuring", () => {

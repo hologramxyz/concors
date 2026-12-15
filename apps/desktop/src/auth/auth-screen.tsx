@@ -167,8 +167,7 @@ export function AuthScreen({
                 autoComplete="email"
                 placeholder="you@example.com"
                 aria-label="Email address"
-                // Matches the outline buttons above it, so the field shows on the frosted surface.
-                className="h-9 border-border bg-background dark:border-input"
+                className="h-9"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />

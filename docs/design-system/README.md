@@ -22,9 +22,11 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
    light, nearly none in dark) under menus, popovers, toasts and dialogs.
 3. **Spacing over lines.** Groups are set apart by space (8px between related items, 16 between groups, 32 between sections;
    see [layout.md](layout.md)) and by a section label. Only four lines stay: the split-pane seam, the files sidebar's
-   edge, table cells, and the composer's faint edge (the composer is exempt from the 3:1 field outline: its raised surface sets it apart). Fields (inputs, textareas and input groups) keep
-   an outline that reaches 3:1 on any surface (`--ds-border-field`), with the focus
-   ring in its place on focus; cards, rows and panels have no outline.
+   edge, table cells, and the composer's faint edge (the composer has no focus edge: its raised surface sets it apart). Fields (inputs, textareas, input groups, selects
+   and search fields) are marked by their fill (`--ds-fill-control`, a step above any surface)
+   inside a faint 1px edge (`--ds-border-default`, `--ds-border-hover` under the pointer); the edge
+   that reaches 3:1 is the full-ink focus edge (`--ds-focus-ring`). Checks and radios keep a 3:1
+   outline (`--ds-border-field`); cards, rows and panels have no outline.
 4. **Yellow means attention.** Yellow is only for what needs the user: the Needs-you count, the
    Needs-you label under the Supervisor, needs-you marks and attention notices. It is always a
    fill with ink text or an ink icon on it. Small marks on light surfaces are a darker amber

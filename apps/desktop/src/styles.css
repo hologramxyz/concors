@@ -82,7 +82,7 @@
   --color-border-subtle: var(--ds-border-subtle);
   --color-border-control: var(--ds-border-control);
   --color-border-field: var(--ds-border-field);
-  --color-border-field-focus: var(--ds-border-field-focus);
+  --color-border-hover: var(--ds-border-hover);
   --color-sidebar-row-hover: var(--ds-sidebar-row-hover);
   --color-scrim: var(--ds-scrim);
   --color-status-success: var(--ds-status-success);

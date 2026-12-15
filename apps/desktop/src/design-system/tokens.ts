@@ -326,18 +326,17 @@ export const semantic = {
   "fill-active": both(mix("text-ink", "10%")),
   // Lines: none by default. Where a line stays it is 1px and faint: border-default (8% of the
   // ink) for the kept lines (the split-pane seam, the files sidebar's edge, table cells, the
-  // composer's edge), border-subtle (4%) for quieter splits. Field outlines keep their own 3:1.
+  // composer's edge) and a field's edge at rest, border-subtle (4%) for quieter splits.
   divider: both("transparent"),
   "border-default": both(mix("text-ink", "8%")),
   "border-subtle": both(mix("text-ink", "4%")),
   "border-control": both(mix("text-ink", "8%")),
-  // The outline of a field (input, textarea, input group, the composer): at least 3:1 against
-  // every surface it sits on, so it is plain where to type. A mix of the text colour, so colour
-  // themes keep it in step. Cards, rows and panels have no outline.
+  // One step up from border-default: a field's edge under the pointer.
+  "border-hover": both(mix("text-ink", "16%")),
+  // The outline of a check or radio: at least 3:1 against every surface it sits on. A mix of the
+  // text colour, so colour themes keep it in step. Fields are marked by their fill instead
+  // (fill-control, a step above any surface) and reach 3:1 only at the focus edge.
   "border-field": { light: mix("text-ink", "50%"), dark: mix("text-ink", "45%") },
-  // A field focused by a click or by the app: the outline one shade up. The full focus ring is for
-  // keyboard focus only (a field reached with Tab).
-  "border-field-focus": { light: mix("text-ink", "70%"), dark: mix("text-ink", "65%") },
   // Status: a readable foreground and a faint tint behind it.
   "status-success": { light: "{color.success.light}", dark: "{color.success.dark}" },
   "status-warning": { light: "{color.warning.light}", dark: "{color.warning.dark}" },
