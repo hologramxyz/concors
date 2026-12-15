@@ -58,5 +58,19 @@
       "title": "Bigger files open",
       "body": "Text files up to 4 MB now open in the editor, and larger web pages open straight in your browser."
     }
+  ],
+  "0.20.18": [
+    {
+      "title": "Choose how personal bots run",
+      "body": "Use your own agent across projects without choosing a workspace, or pick Concors Managed for a private bot that can reply while your machine is offline."
+    },
+    {
+      "title": "Ask a bot from Tasks",
+      "body": "Open a task and choose Ask a bot to start work in a private bot chat without losing your draft."
+    },
+    {
+      "title": "Your chats become tasks",
+      "body": "Follow work across your agent chats and answer questions directly from Tasks, even without a team."
+    }
   ]
 }
