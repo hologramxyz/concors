@@ -1525,3 +1525,59 @@ test("design system latest capture: the provider badge", async ({ page }) => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("design system latest capture: current and older models", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "models");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-models-"));
+  // The fixture daemon has one model; a real provider lists its older ones too.
+  const more = [
+    ["gpt-5.5", "GPT-5.5"],
+    ["gpt-5.5-mini", "GPT-5.5 Mini"],
+    ["gpt-5.4", "GPT-5.4"],
+    ["gpt-5.4-mini", "GPT-5.4 Mini"],
+    ["gpt-5.3", "GPT-5.3"],
+  ];
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((raw) => {
+      const message: unknown = JSON.parse(String(raw), (key, value: unknown) => {
+        if (key !== "models" || !Array.isArray(value)) return value;
+        const models = value as { id: string }[];
+        const fixture = models.find((model) => model.id === "fixture");
+        if (!fixture) return models;
+        return [
+          ...models,
+          ...more.map(([id, label]) => ({ ...fixture, id, label, isDefault: false })),
+        ];
+      });
+      socket.send(JSON.stringify(message));
+    });
+  });
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await chooseProvider(page);
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      const chip = page
+        .getByRole("button", { name: "Agent and model", exact: true })
+        .filter({ visible: true });
+      await chip.click();
+      const list = page.getByRole("listbox", { name: "Models" });
+      const divider = list.locator("[data-older-models]");
+      await expect(divider).toHaveCount(1);
+      await expect(divider).toHaveCSS("height", "1px");
+      await page.waitForTimeout(400);
+      const menu = page.locator("[data-radix-popper-content-wrapper]").filter({ visible: true });
+      await takeArea(page, `48-model-picker-${theme}`, [await menu.boundingBox()], 24);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
