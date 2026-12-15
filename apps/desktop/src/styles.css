@@ -384,8 +384,8 @@
 }
 
 /* A composer's inner padding, optically even: 16 from its outer edge to the top of the text's
-   capitals (5 below the top of their 20px line), to its first letter (about 1 into its box), and to
-   the right and the bottom of the send button's circle. --composer-edge is the width of its border.
+   capitals (5 below the top of their 20px line), to its first letter (about 1 into its box), to the
+   end of its lines, and (with ds-composer-tools) to the bottom of the tools' icons. --composer-edge is the width of its border.
    A notice above a composer uses it too, so the two line up. */
 @utility ds-composer-pad {
   --composer-inset: calc(var(--ds-composer-padding) - var(--composer-edge, 1px));
@@ -395,10 +395,11 @@
 
 /* A composer's row of 28px tools: their 16px icons sit 8 under the text, so the buttons' unseen
    edges start 2 under it, and the first glyph (6 into its button and 3 into its icon) lines up with
-   the first letter. */
+   the first letter. Under them the buttons' unseen 6 hang over the padding, so it is the icons that
+   are 16 from the bottom; the send button's circle, centred on them, is then 10 from it and as far
+   from the right, round the composer's own 24px corner. */
 @utility ds-composer-tools {
-  margin-top: 2px;
-  margin-left: -8px;
+  margin: 2px -6px -6px -8px;
 }
 
 /* The selected row of every sidebar (the app sidebar, the Settings sidebar): the selection fill
@@ -868,8 +869,8 @@ html[data-pane-resizing="row"] * {
  * controls drop off the end of the row, so the order in the markup is their priority: an extra row
  * wraps below the clipped box, which needs no count of how many controls a provider has. Dictation
  * and the context meter go last, and the send button never does. The form is the container because a
- * container query cannot restyle the toolbar's own gap; the toolbar is 23px narrower than the form
- * (its padding and border, less the 8px its first button reaches past the text).
+ * container query cannot restyle the toolbar's own gap; the toolbar is 17px narrower than the form
+ * (its padding and border, less the 8px and 6px its ends reach past the text).
  */
 .agent-composer-form {
   container: agent-composer / inline-size;
@@ -977,6 +978,8 @@ html[data-pane-resizing="row"] * {
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {
+    margin-right: 0;
+    margin-bottom: 0;
     padding-inline: 0;
   }
 }

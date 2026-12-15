@@ -1077,10 +1077,12 @@ async function expectEvenGaps(form: Locator, height: number) {
   await expect
     .poll(async () => {
       const gaps = await form.evaluate(composerGaps);
-      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.right, gaps.bottom];
+      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
       const even =
         Math.max(...sides) - Math.min(...sides) <= 1 &&
-        sides.every((side) => Math.abs(side - 16) <= 1);
+        sides.every((side) => Math.abs(side - 16) <= 1) &&
+        Math.abs(gaps.sendRight - gaps.sendBottom) <= 1;
+      if (even) console.log(JSON.stringify(gaps));
       return even && gaps.between === 8 && gaps.height === height ? "even" : gaps;
     })
     .toBe("even");
@@ -1111,12 +1113,18 @@ async function drawGaps(form: Locator) {
     label(`top ${gaps.top}`, middle - 22, box.top + gaps.top + 2);
     bar(box.left, box.top + gaps.top, gaps.text, 10);
     label(`text ${gaps.text}`, box.left - 4, box.top - 14);
-    bar(box.left, box.bottom - 38, gaps.glyph, 16);
+    const icons = box.bottom - gaps.bottom - 16;
+    bar(box.left, icons, gaps.glyph, 16);
     label(`glyph ${gaps.glyph}`, box.left - 4, box.bottom + 2);
-    bar(box.right - gaps.right, box.bottom - 44, gaps.right, 28);
-    label(`right ${gaps.right}`, box.right - 46, box.top - 14);
-    bar(box.right - gaps.right - 28, box.bottom - gaps.bottom, 28, gaps.bottom);
-    label(`bottom ${gaps.bottom}`, box.right - 60, box.bottom + 2);
+    bar(middle - 60, icons + 16, 120, gaps.bottom);
+    label(`bottom ${gaps.bottom}`, middle - 28, box.bottom + 2);
+    bar(box.left + 130, icons - gaps.between, 40, gaps.between);
+    label(`between ${gaps.between}`, box.left + 174, icons - gaps.between - 2);
+    const send = box.right - gaps.sendRight;
+    bar(send, box.bottom - gaps.sendBottom - 28, gaps.sendRight, 28);
+    label(`send right ${gaps.sendRight}`, box.right - 74, box.top - 14);
+    bar(send - 28, box.bottom - gaps.sendBottom, 28, gaps.sendBottom);
+    label(`send bottom ${gaps.sendBottom}`, box.right - 96, box.bottom + 2);
     document.body.append(drawing);
   }, gaps);
 }
@@ -1151,7 +1159,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(input).toBeEnabled();
       // The start screen, under the ChatGPT notice: one width, one inner padding.
       await expect(notice).toBeVisible();
-      await expectEvenGaps(agent, 77);
+      await expectEvenGaps(agent, 71);
       const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
       expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
       expect(
@@ -1179,7 +1187,7 @@ test("design system latest capture: composers", async ({ page }) => {
       const team = page.locator("[data-team-composer]");
       const usage = team.getByRole("button", { name: "View bot usage" });
       await expect(usage).toContainText("$18.40 available $0.25 hold");
-      await expectEvenGaps(team, 77);
+      await expectEvenGaps(team, 71);
       const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
       const group = await usage.boundingBox();
       expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
@@ -1191,7 +1199,7 @@ test("design system latest capture: composers", async ({ page }) => {
       await expect(team).toBeVisible();
       await expect(formatting).toHaveCount(0);
       await expect(toggle).toHaveAttribute("aria-pressed", "false");
-      await expectEvenGaps(team, 77);
+      await expectEvenGaps(team, 71);
       await shot(`47-composer-channel-${theme}`, [team]);
       await toggle.click();
       await expect(formatting).toBeVisible();

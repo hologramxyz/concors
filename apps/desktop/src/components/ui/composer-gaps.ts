@@ -1,7 +1,7 @@
 /**
  * A composer's inner gaps as a person sees them, in CSS pixels from its outer edge: to the top of
- * the text's capital letters, to its first letter and the first tool's glyph, and to the send
- * button's filled circle. For tests, which also run it in the page, so it uses nothing outside
+ * the text's capital letters, to its first letter and the first tool's glyph, and to the bottom of
+ * the tools' 16px icons; and the send button's filled circle from its two edges. For tests, which also run it in the page, so it uses nothing outside
  * itself.
  */
 export function composerGaps(form: Element) {
@@ -48,15 +48,17 @@ export function composerGaps(form: Element) {
       words.getBoundingClientRect().left + bearing(first.textContent, getComputedStyle(first));
   }
   const circle = send.getBoundingClientRect();
+  const icons = (icon ?? send).getBoundingClientRect();
   const round = (value: number) => Math.round(value * 10) / 10;
   return {
     top: round(capitalTop - box.top),
     text: round(text.left + left - box.left),
     glyph: round(glyphLeft - box.left),
-    right: round(box.right - circle.right),
-    bottom: round(box.bottom - circle.bottom),
+    bottom: round(box.bottom - icons.bottom),
+    sendRight: round(box.right - circle.right),
+    sendBottom: round(box.bottom - circle.bottom),
     /** The text's line to the tools' 16px icons. */
-    between: round((icon ?? send).getBoundingClientRect().top - text.bottom),
+    between: round(icons.top - text.bottom),
     height: round(box.height),
   };
 }

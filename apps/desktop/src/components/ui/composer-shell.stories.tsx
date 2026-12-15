@@ -51,8 +51,9 @@ export const Empty: Story = {
 };
 
 /**
- * The four inner gaps, to what is seen: the capitals' top, the first letter and the first glyph, and
- * the send button's circle. Each is 16, and none differs from another by more than 1.
+ * The inner gaps, to what is seen: the capitals' top, the first letter and the first glyph, and the
+ * bottom of the tools' icons. Each is 16, and none differs from another by more than 1. The send
+ * button's circle is as far from the right as from the bottom.
  */
 export const EvenGaps: Story = {
   render: ({ onSend }) => (
@@ -64,11 +65,13 @@ export const EvenGaps: Story = {
   play: async ({ canvasElement }) => {
     await document.fonts.ready;
     for (const form of canvasElement.querySelectorAll("form")) {
-      const { top, text, glyph, right, bottom, between, height } = composerGaps(form);
-      const gaps = [top, text, glyph, right, bottom];
+      const { top, text, glyph, bottom, sendRight, sendBottom, between, height } =
+        composerGaps(form);
+      const gaps = [top, text, glyph, bottom];
       for (const gap of gaps) await expect(Math.abs(gap - 16)).toBeLessThanOrEqual(1);
       await expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
-      await expect([between, height]).toEqual([8, 77]);
+      await expect([between, height]).toEqual([8, 71]);
+      await expect(Math.abs(sendRight - sendBottom)).toBeLessThanOrEqual(1);
     }
   },
 };

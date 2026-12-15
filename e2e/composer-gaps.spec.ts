@@ -19,10 +19,12 @@ test("the composer's inner gaps look even, empty and with a draft", async ({ pag
     for (const draft of ["", "Tidy the release notes"]) {
       await composer.fill(draft);
       const gaps = await form.evaluate(composerGaps);
-      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.right, gaps.bottom];
+      const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
       for (const side of sides) expect(Math.abs(side - 16)).toBeLessThanOrEqual(1);
       expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
-      expect([gaps.between, gaps.height]).toEqual([8, 77]);
+      expect([gaps.between, gaps.height]).toEqual([8, 71]);
+      // The send button's circle sits round the corner: as far from the right as from the bottom.
+      expect([gaps.sendRight, gaps.sendBottom]).toEqual([10, 10]);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
