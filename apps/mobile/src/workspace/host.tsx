@@ -41,6 +41,7 @@ import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
 import { disablePush, enablePush, pushEnabled } from "../platform/notifications";
 import { Button, Copy } from "../ui";
+import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
 import { openPreviewInApp } from "./open-preview";
 import { AISharingDrawer } from "./ai-sharing-drawer";
@@ -73,19 +74,27 @@ function IndexMachine({
   id: string;
   record: (id: string, item: InventoryItem | null) => void;
 }) {
-  const { connection } = useMachine();
-  const { agents, phase, workspace } = connection;
+  const { connection, scope } = useMachine();
+  const { agents, phase, workspace, transport } = connection;
+  const index=useQuery({
+    queryKey:["machine-index",scope,id,workspace?.epoch,workspace?.projects.map(p=>[p.id,p.directory])],
+    enabled:phase==="ready" && !!workspace && !!transport,
+    queryFn:()=>transport?readMachineIndex(transport):{},
+    refetchInterval:60000,
+    gcTime:0,
+    retry:false,
+  });
   // Send only the latest metadata during a burst of streaming updates.
   const latest = useRef<InventoryItem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     latest.current =
-      phase === "ready" && workspace ? { machineId: id, workspace, agents: [...agents] } : null;
+      phase === "ready" && workspace ? { machineId: id, workspace, agents: [...agents], ...index.data } : null;
     timer.current ??= setTimeout(() => {
       timer.current = undefined;
       record(id, latest.current);
     }, 250);
-  }, [id, phase, workspace, agents, record]);
+  }, [id, phase, workspace, agents, record, index.data]);
   useEffect(
     () => () => {
       clearTimeout(timer.current);
