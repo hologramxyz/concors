@@ -3,10 +3,12 @@ import { cn } from "cn";
 
 /**
  * The top of a conversation with an agent, floating over it like an identity: its avatar (56)
- * centred in the reading column at the very top, its name in a small elevated pill that overlaps
- * the avatar's base (28 tall, 14px label, the raised surface with the floating elevation, a pill as
- * it is a label), and, only when something needs the person, the attention pill (yellow fill, ink
- * text, as the Needs-you count) 8 below. Nothing else. The first message starts 32 below.
+ * centred in the reading column, its top 12 below the panel's top in the band of the 48px header
+ * row (or under the row when the column is too narrow for both), its name in a small elevated pill
+ * that overlaps the avatar's base (28 tall, 14px label, the raised surface with the floating
+ * elevation, a pill as it is a label), and, only when something needs the person, the attention
+ * pill (yellow fill, ink text, as the Needs-you count) 8 below. Nothing else. The first message
+ * starts 16 below.
  */
 export function AgentHeader({
   avatar,
@@ -25,7 +27,7 @@ export function AgentHeader({
     <div
       data-agent-header=""
       className={cn(
-        "mx-auto flex w-full max-w-ds-reading min-w-0 flex-col items-center pt-ds-related pb-ds-section text-center",
+        "mx-auto flex w-full max-w-ds-reading min-w-0 flex-col items-center pb-ds-group text-center",
         className,
       )}
     >

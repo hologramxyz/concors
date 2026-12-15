@@ -1234,6 +1234,19 @@ html[data-pane-resizing="row"] * {
     transparent
   );
 }
+/* Without the edge blur (reduced transparency or motion), a bot conversation fades out over the
+   32px before the Agent header's band ends, so nothing shows sharp under the avatar and its name. */
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
+  [data-agent-log] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent calc(var(--agent-header-height, 0px) - var(--ds-size-edge-blur)),
+      #000 var(--agent-header-height, 0px),
+      #000 calc(100% - var(--ds-edge-fade)),
+      transparent
+    );
+  }
+}
 /* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
    own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
 [data-own-bubble][data-tinted] {
@@ -1267,8 +1280,9 @@ html[data-pane-resizing="row"] * {
 .ds-edge-blur > span {
   position: absolute;
   inset: 0;
+  /* The standard property only: the build adds the WebKit prefix, and keeps only that one when
+     both are written, which Chromium ignores. */
   backdrop-filter: blur(var(--edge-blur-layer));
-  -webkit-backdrop-filter: blur(var(--edge-blur-layer));
   mask-image: linear-gradient(
     var(--edge-blur-direction),
     #000 0%,

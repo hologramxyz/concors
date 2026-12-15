@@ -876,6 +876,8 @@ export function TeamConversation({
       title={name}
       // A bot's conversation names it under its avatar (the Agent header), not in this row.
       titleHidden={!!bot}
+      // A bot's avatar shares the row's band, and the conversation scrolls under both.
+      overlay={!!bot}
       detail={bot ? "Concors Managed" : undefined}
     >
       {room.kind === "channel" && notif === "muted" && (
@@ -995,7 +997,7 @@ export function TeamConversation({
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (
-          <div className="px-ds-gutter py-ds-2" data-team-search="">
+          <div className={cn("px-ds-gutter py-ds-2", bot && "mt-ds-header")} data-team-search="">
             <div className="w-full">
               <div className="flex items-center gap-2">
                 <Search className="size-ds-icon-xs shrink-0 text-fg-secondary" />
@@ -1094,7 +1096,7 @@ export function TeamConversation({
           {bot && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
-            <FloatingAgentHeader>
+            <FloatingAgentHeader band={!searchOpen}>
               <AgentHeader
                 name={name}
                 avatar={
@@ -1122,6 +1124,7 @@ export function TeamConversation({
             ref={log}
             role="log"
             aria-label="Conversation"
+            data-agent-log={bot ? "" : undefined}
             // One column for every conversation (a bot, a person or a channel): the reading width,
             // centred inside the page gutters.
             className="ds-edge-fade min-h-0 flex-1 overflow-y-auto px-ds-gutter"
@@ -1411,35 +1414,75 @@ export function TeamConversation({
 }
 
 /**
- * The Agent header floating over the log's top: it measures itself and tells its parent how much
+ * The Agent header floating over the log's top. Its avatar's top sits 12 below the panel's top, in
+ * the band of the 48px header row, when the avatar and its name clear the row's title side and its
+ * actions by 8; otherwise (a narrow column) it sits 12 under the row. It tells its parent how much
  * room to leave (--agent-header-height, the log's top padding) and how far the top edge blur
- * reaches (the header and 32 more). Only the avatar and the pills take the pointer.
+ * reaches (the header and 32 more), so messages scroll under the avatar and the pill. Only the
+ * avatar and the pills take the pointer. `band` is false while something (search) sits between the
+ * row and the log: then it is simply 12 below the log's top.
  */
-function FloatingAgentHeader({ children }: { children: ReactNode }) {
+function FloatingAgentHeader({ band, children }: { band: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = root.current;
     const parent = element?.parentElement;
     if (!element || !parent) return;
+    const row = band
+      ? parent
+          .closest("[data-team-conversation]")
+          ?.querySelector<HTMLElement>(":scope > div > header")
+      : null;
+    const fits = () => {
+      if (!row) return true;
+      const parts = [...element.querySelectorAll<HTMLElement>("[data-agent-header] > *")].map(
+        (part) => part.getBoundingClientRect(),
+      );
+      if (!parts.length) return true;
+      const left = Math.min(...parts.map((part) => part.left));
+      const right = Math.max(...parts.map((part) => part.right));
+      const actions = row.querySelector<HTMLElement>(':scope > [data-tauri-drag-region="false"]');
+      const end = actions?.getBoundingClientRect().left ?? row.getBoundingClientRect().right;
+      // Where the row's own content (the title side: leading controls and the detail) ends.
+      let start = row.getBoundingClientRect().left;
+      for (const child of row.children) {
+        if (child === actions) break;
+        if (!(child instanceof HTMLElement) || getComputedStyle(child).position === "absolute")
+          continue;
+        const range = document.createRange();
+        range.selectNodeContents(child);
+        const text = range.getBoundingClientRect();
+        const box = child.getBoundingClientRect();
+        if (text.width > 0) start = Math.max(start, Math.min(text.right, box.right));
+      }
+      const room = 8;
+      return left >= start + room && right <= end - room;
+    };
     const measure = () => {
-      const height = element.getBoundingClientRect().height;
-      parent.style.setProperty("--agent-header-height", `${height}px`);
-      parent.style.setProperty("--edge-blur-top", `calc(${height}px + var(--ds-size-edge-blur))`);
+      const below = !fits();
+      if (below) element.dataset.belowRow = "";
+      else delete element.dataset.belowRow;
+      element.style.top = below ? "calc(var(--spacing-ds-header) + 12px)" : "12px";
+      const bottom = element.getBoundingClientRect().bottom - parent.getBoundingClientRect().top;
+      parent.style.setProperty("--agent-header-height", `${bottom}px`);
+      parent.style.setProperty("--edge-blur-top", `calc(${bottom}px + var(--ds-size-edge-blur))`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    observer.observe(parent);
+    if (row) observer.observe(row);
     return () => {
       observer.disconnect();
       parent.style.removeProperty("--agent-header-height");
       parent.style.removeProperty("--edge-blur-top");
     };
-  }, []);
+  }, [band]);
   return (
     <div
       ref={root}
       data-floating-agent-header=""
-      className="pointer-events-none absolute inset-x-0 top-0 z-20 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
+      className="pointer-events-none absolute inset-x-0 top-ds-3 z-40 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
     >
       {children}
     </div>

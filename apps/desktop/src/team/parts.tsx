@@ -73,6 +73,7 @@ export function TeamHeader({
   selector,
   phone = "shown",
   titleHidden = false,
+  overlay = false,
   children,
 }: {
   icon?: ReactNode;
@@ -80,6 +81,9 @@ export function TeamHeader({
   /** The page shows its title elsewhere (an agent's conversation, under its avatar): the row keeps
    *  the heading for assistive tech and shows only its controls. */
   titleHidden?: boolean;
+  /** The row floats over the top of the page with no line under it, sharing its 48px band with
+   *  what floats there (an agent's avatar, AgentHeader); the page scrolls under it. */
+  overlay?: boolean;
   detail?: ReactNode;
   selector?: ReactNode;
   /** A conversation on the phone gives its header's room to the messages. */
@@ -97,7 +101,10 @@ export function TeamHeader({
       data-tauri-drag-region={
         !compact && (windowChrome.enabled || windowChrome.inset) ? "deep" : undefined
       }
-      className="flex h-ds-header shrink-0 items-center gap-2 border-b px-ds-gutter select-none"
+      className={cn(
+        "flex h-ds-header shrink-0 items-center gap-2 px-ds-gutter select-none",
+        overlay ? "absolute inset-x-0 top-0 z-30" : "border-b",
+      )}
     >
       {!compact && leading}
       {!compact && icon}

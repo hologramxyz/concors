@@ -59,7 +59,7 @@ async function checkFrame(canvasElement: HTMLElement) {
   const last = canvasElement.querySelector<HTMLElement>("[data-agent-attention]") ?? name;
   await expect(
     Math.round(first.getBoundingClientRect().top - last.getBoundingClientRect().bottom),
-  ).toBe(32);
+  ).toBe(16);
   return { header, name };
 }
 
