@@ -93,7 +93,9 @@ Glass (`ds-glass`, `--ds-glass`) is a translucent surface (white at 48% in light
 edge (white at 8% in light, 6% in dark). The
 contrast check measures text on it over busy content (the surface with 25% of the text colour on
 it): every text level stays at 4.5:1 or more. With reduced transparency it is solid
-(`--ds-glass-solid`).
+(`--ds-glass-solid`). Glass is never laid over photos: over a large, dark, solid area such as a dark
+photo, secondary text on light glass falls to about 3:1, and that case is accepted because the app
+puts glass only over its own interface.
 
 On the macOS desktop app the sidebar uses the system's own blur: the window is transparent with
 the sidebar material behind it, and `styles.css` lays the canvas tone over it at 55% when

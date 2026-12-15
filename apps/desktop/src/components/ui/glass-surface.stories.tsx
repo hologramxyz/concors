@@ -87,17 +87,26 @@ function Board({ children, toolbar }: { children?: React.ReactNode; toolbar?: Re
  * Glass over busy content (the Board's cards, a code block, an image) that scrolls under it: 48%
  * white in light, 64% near-black in dark, a 32px blur at 150% saturation, a 1px highlight along
  * its top edge and the floating elevation. Text on it keeps 4.5:1 over busy content (contrast.ts).
- * With reduced transparency it is the solid surface.
+ * With reduced transparency it is the solid surface. Glass is never used over photos: over a large
+ * dark area such as a dark photo, secondary text on light glass falls to about 3:1, which is
+ * accepted for that reason.
  */
 export const OverContent: Story = {
   render: () => (
-    <Board>
-      <GlassSurface className="absolute top-ds-8 left-[44%] flex w-80 flex-col gap-ds-1 p-ds-3 text-[length:var(--text-ui)]">
-        <span className="font-medium">A popover on glass</span>
-        <span className="text-fg-secondary">Secondary text stays readable.</span>
-        <span className="text-xs text-fg-tertiary">Tertiary text too, at 4.5:1 or more.</span>
-      </GlassSurface>
-    </Board>
+    <>
+      <Board>
+        <GlassSurface className="absolute top-ds-8 left-[44%] flex w-80 flex-col gap-ds-1 p-ds-3 text-[length:var(--text-ui)]">
+          <span className="font-medium">A popover on glass</span>
+          <span className="text-fg-secondary">Secondary text stays readable.</span>
+          <span className="text-xs text-fg-tertiary">Tertiary text too, at 4.5:1 or more.</span>
+        </GlassSurface>
+      </Board>
+      <p className="mt-ds-4 max-w-ds-reading text-[length:var(--text-ui)] text-fg-secondary">
+        Glass is never used over photos. Over a large dark area such as a dark photo, secondary text
+        on light glass falls to about 3:1; that case is accepted because the app lays glass only
+        over its own interface.
+      </p>
+    </>
   ),
   play: async ({ canvasElement }) => {
     const glass = canvasElement.querySelector<HTMLElement>("[data-slot=glass-surface]");
