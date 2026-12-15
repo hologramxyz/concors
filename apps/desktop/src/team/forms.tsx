@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
@@ -122,42 +123,45 @@ export function BotProfileFields({
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
     <>
-      <div className={cn("grid min-w-0 gap-3", personal && "sm:grid-cols-2")}>
-        <label className={field}>
-          Bot name
-          <div className="relative">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
-            >
-              @
-            </span>
-            <Input
-              required
-              name="name"
-              className={counting ? "pr-12 pl-7" : "pl-7"}
-              readOnly={fixedName}
-              defaultValue={bot?.name}
-              maxLength={BOT_NAME_MAX}
-              onInput={(event) => setNameLength(event.currentTarget.value.length)}
-              pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
-              title="Start with a letter. Use letters, numbers, underscores or hyphens."
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="chief"
-            />
-            {counting && (
+      <div className={cn("grid min-w-0 items-start gap-3", personal && "sm:grid-cols-2")}>
+        <div className={field}>
+          <label className={field}>
+            Bot name
+            <div className="relative">
               <span
-                aria-live="polite"
-                data-name-count=""
-                className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
               >
-                {nameLength}/{BOT_NAME_MAX}
-                <span className="sr-only"> characters</span>
+                @
               </span>
-            )}
-          </div>
-        </label>
+              <Input
+                required
+                name="name"
+                className={counting ? "pr-12 pl-7" : "pl-7"}
+                readOnly={fixedName}
+                defaultValue={bot?.name}
+                maxLength={BOT_NAME_MAX}
+                onInput={(event) => setNameLength(event.currentTarget.value.length)}
+                pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
+                title="Start with a letter. Use letters, numbers, underscores or hyphens."
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="chief"
+              />
+              {counting && (
+                <span
+                  aria-live="polite"
+                  data-name-count=""
+                  className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+                >
+                  {nameLength}/{BOT_NAME_MAX}
+                  <span className="sr-only"> characters</span>
+                </span>
+              )}
+            </div>
+          </label>
+          <InlineError name="name" />
+        </div>
         <label className={field}>
           <span>
             Role{" "}
@@ -173,18 +177,21 @@ export function BotProfileFields({
           />
         </label>
       </div>
-      <label className={field}>
-        Responsibilities
-        <Textarea
-          required
-          name="instructions"
-          className="min-w-0 resize-y"
-          maxLength={1800}
-          rows={personal ? 3 : 4}
-          defaultValue={bot?.instructions}
-          placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-        />
-      </label>
+      <div className={field}>
+        <label className={field}>
+          Responsibilities
+          <Textarea
+            required
+            name="instructions"
+            className="min-w-0 resize-y"
+            maxLength={1800}
+            rows={personal ? 3 : 4}
+            defaultValue={bot?.instructions}
+            placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+          />
+        </label>
+        <InlineError name="instructions" />
+      </div>
       {!personal && (
         <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
           The bot uses this role and these instructions on every request. People who can use the bot
@@ -220,7 +227,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
       }}
     >
       <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+        <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>Edit bot</DialogTitle>
             <DialogDescription>
@@ -241,7 +248,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
               {busy ? "Saving…" : "Save changes"}
             </Button>
           </DialogFooter>
-        </form>
+        </InlineErrorForm>
       </DialogContent>
     </Dialog>
   );
@@ -364,16 +371,19 @@ export function ConversationDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+        <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           {mode === "channel" && (
-            <label className={field}>
-              Channel name
-              <Input required name="name" maxLength={80} placeholder="release" />
-            </label>
+            <div className={field}>
+              <label className={field}>
+                Channel name
+                <Input required name="name" maxLength={80} placeholder="release" />
+              </label>
+              <InlineError name="name" />
+            </div>
           )}
           {mode === "bot" && (
             <>
@@ -486,7 +496,7 @@ export function ConversationDialog({
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>
-        </form>
+        </InlineErrorForm>
       </DialogContent>
     </Dialog>
   );
