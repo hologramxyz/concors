@@ -87,7 +87,8 @@ for (const size of sizes) {
     await team(page);
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const account = sidebar.getByRole("button", { name: /^Account: / });
-    for (const view of ["Tasks", "chief", "Maya"]) {
+    // Person DMs became private channels on main: the last channel stands in for one.
+    for (const view of ["Tasks", "chief", "channel-24"]) {
       await sidebar.getByRole("button", { name: view, exact: true }).click();
       await expect(account).toBeVisible();
       await insideWindow(page, account);
