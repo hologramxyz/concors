@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { maxChroma, oklch } from "./oklch";
@@ -115,5 +116,29 @@ describe("design tokens", () => {
     });
     expect(LAYOUT_COMPACT_BELOW).toBe(720);
     for (const value of Object.values(resolveLayout())) expect(parseInt(value) % 4).toBe(0);
+  });
+
+  it("the 4px radius (xs) is for checks only", () => {
+    // Every use of the xs radius in the app's source; only the checkbox may take it.
+    const src = fileURLToPath(new URL("..", import.meta.url));
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return files(path);
+        return /\.(tsx?|css)$/.test(entry.name) && !/\.(stories|test)\.tsx?$/.test(entry.name)
+          ? [path]
+          : [];
+      });
+    const uses = files(src)
+      .filter((path) =>
+        /rounded-ds-xs|radius-ds-xs|ds-radius-xs|radius\.xs/.test(readFileSync(path, "utf8")),
+      )
+      .map((path) => path.slice(src.length));
+    // styles.css and tokens.css define it (with the corner style settings); choice.tsx uses it.
+    expect(uses.sort()).toEqual([
+      "components/ui/choice.tsx",
+      "design-system/tokens.css",
+      "styles.css",
+    ]);
   });
 });

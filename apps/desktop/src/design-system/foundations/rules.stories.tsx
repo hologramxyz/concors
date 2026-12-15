@@ -70,6 +70,7 @@ const BANNED = [
   "Tinted greys in dark mode: every dark grey has red = green = blue.",
   "Lines between groups. Only four lines stay: the split-pane seam, the files sidebar's edge, table cells, the composer's edge. Fields (search and filter fields too) keep a 1px 3:1 outline at radius 8, never a pill; cards, rows and panels have none.",
   "“·” as a separator, and added helper text or labels.",
+  "The 4px radius (xs) on anything but a check: it is the checkbox's box only (a radio is a circle).",
 ];
 
 export const BanList: Story = {

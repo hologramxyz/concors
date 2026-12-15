@@ -96,9 +96,10 @@ export const primitive = {
     10: "40px",
     12: "48px",
   },
+  // xs: checks only (the checkbox's box; a radio is a circle), nowhere else (tokens.test.ts).
   // sm: rows (sidebar and Settings rows, workspace and chat rows, list rows, menu and command
   // items, selected or hovered), fields (input, textarea, input group, search and filter fields)
-  // and small parts (kbd, checkboxes, small marks, tooltips). md: the segmented track. lg: cards,
+  // and small parts (kbd, small marks, tooltips). md: the segmented track. lg: cards,
   // menus, popovers, toasts, hover cards. xl: dialogs, sheets, the phone drawer, the composer. pill: buttons, toggles (the segmented thumb, switches) and
   // labels (chips, counts, status pills). Rows are never pills. No other values.
   radius: { xs: "4px", sm: "8px", md: "12px", lg: "16px", xl: "24px", pill: "999px" },
