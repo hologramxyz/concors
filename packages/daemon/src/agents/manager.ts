@@ -1560,6 +1560,8 @@ export class AgentManager {
         const next: AgentInfo = {
           ...previous,
           id: randomUUID(),
+          // A fork or import creates a separate chat. Only the original remains the bot.
+          personalBot: undefined,
           providerGroupId: undefined,
           name:
             op.kind === "fork-session"

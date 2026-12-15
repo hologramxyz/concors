@@ -2545,6 +2545,14 @@ it("creates one private bot on the chosen harness and keeps its profile across t
   await expect.poll(() => current()?.status).toBe("idle");
   expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
   expect(current().personalBot?.id).toBe(botId);
+  const fork = await action(b, {
+    kind: "fork-session",
+    sessionId: next,
+    expectedRevision: current().revision,
+  });
+  if (fork.outcome.status !== "ok") throw new Error(fork.outcome.message);
+  expect(fork.outcome.conversation.agent.personalBot).toBeUndefined();
+  expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
   const edit = {
     kind: "edit-personal-bot",
     sessionId: next,
