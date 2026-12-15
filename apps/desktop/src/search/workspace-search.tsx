@@ -296,7 +296,7 @@ function SearchContent({
                     data-search-result={entry.kind}
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
-                    disabled={!(entry.source?.canEdit ?? props.canSelectProject)}
+                    disabled={!entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)}
                     onSelect={() =>
                       run(() =>
                         entry.source && fleet

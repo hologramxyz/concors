@@ -22,7 +22,7 @@ export function parseChannels(raw: string | null) {
   }
 }
 
-function read(key: string) {
+export function readChannels(key: string) {
   try {
     return parseChannels(localStorage.getItem(key));
   } catch {
@@ -31,12 +31,12 @@ function read(key: string) {
 }
 
 export function usePersonalChannels(key: string | null) {
-  const [state, setState] = useState(() => ({ key, channels: key ? read(key) : [] }));
-  if (state.key !== key) setState({ key, channels: key ? read(key) : [] });
+  const [state, setState] = useState(() => ({ key, channels: key ? readChannels(key) : [] }));
+  if (state.key !== key) setState({ key, channels: key ? readChannels(key) : [] });
   useEffect(() => {
     if (!key) return;
     const sync = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setState({ key, channels: read(key) });
+      if (event.key === key || event.key === null) setState({ key, channels: readChannels(key) });
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -44,7 +44,7 @@ export function usePersonalChannels(key: string | null) {
 
   function save(channel: PersonalChannel, remove = false) {
     if (!key) throw new Error("Connect a machine to save a channel.");
-    const channels = read(key).filter((c) => c.id !== channel.id);
+    const channels = readChannels(key).filter((c) => c.id !== channel.id);
     if (!remove) {
       if (channels.some((c) => c.name.toLowerCase() === channel.name.toLowerCase()))
         throw new Error("You already have a personal channel with that name.");

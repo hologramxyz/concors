@@ -44,10 +44,10 @@ export function TeamPage({
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
         <div data-team-page className="h-full">
           {place.section === "personal" ? (
-            <PersonalTasks key={props.machine} {...props} />
+            <PersonalTasks {...props} />
           ) : place.section === "bot" && place.solo ? (
             <>
-              <PersonalTasks key={props.machine} {...props} />
+              <PersonalTasks {...props} />
               <PersonalSpace>
                 <PersonalCreation key={props.machine} {...props} />
               </PersonalSpace>
@@ -219,7 +219,7 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
           </Button>
         </div>
       )}
-      {(fleet?.sources ?? [undefined]).map((source) => (
+      {(fleet?.sources.filter(source=>!source.indexed) ?? [undefined]).map((source) => (
         <MachineScope key={source?.host.machineId ?? "current"} source={source}>
           <p className="mb-4 text-ui text-muted-foreground">
             {source && fleet && fleet.sources.length > 1

@@ -104,7 +104,9 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
     machine,
     machines: fleet?.sources,
     pick: (id: string) => {
-      pick(id);
+      const origin=fleet?.sources.find(m=>m.host.machineId===id);
+      if(origin?.indexed)fleet?.visit(origin.host,{kind:"teams",then:()=>pick(id)});
+      else pick(id);
       setCatalog(undefined);
       setFailure("");
       setProvider("");

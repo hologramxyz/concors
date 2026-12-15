@@ -28,13 +28,14 @@ export type Destination =
 export interface Source {
   host: Host;
   icon?: string | null | undefined;
-  connection: DaemonConnectionHandle;
+  indexed?:boolean;
+  connection: Pick<DaemonConnectionHandle,"state"|"workspace"|"transport"|"execute"|"link"|"failed">;
   agents: AgentInfo[];
   channels: PersonalChannel[];
   canEdit: boolean;
 }
 
-interface Fleet {
+export interface Fleet {
   sources: Source[];
   unavailable: { id: string; label: string }[];
   focused: string;

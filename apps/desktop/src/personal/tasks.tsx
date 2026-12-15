@@ -295,14 +295,16 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           list={list}
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
-                          ask={() => ask(task.key)}
+                          ask={() => task.source?.indexed && fleet ? fleet.visit(task.source.host,{kind:"teams",then:()=>ask(task.key)}) : ask(task.key)}
                           open={() => {
                             const pending = task.agent.pending[0];
-                            select({
+                            const show=()=>select({
                               machine: task.machine,
                               sessionId: task.agent.id,
                               ...(pending && { pendingId: pending.id }),
                             });
+                            if(task.source?.indexed && fleet) fleet.visit(task.source.host,{kind:"teams",then:show});
+                            else show();
                           }}
                         />
                       </MachineScope>

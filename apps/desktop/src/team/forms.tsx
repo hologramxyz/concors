@@ -384,8 +384,8 @@ export function ConversationDialog({
                             Disconnected
                           </option>
                         )}
-                        {runtime.machines.map(({ host, canEdit }) => (
-                          <option key={host.machineId} value={host.machineId} disabled={!canEdit}>
+                        {runtime.machines.map(({ host, canEdit,indexed }) => (
+                          <option key={host.machineId} value={host.machineId} disabled={!canEdit && !indexed}>
                             {host.label}
                           </option>
                         ))}

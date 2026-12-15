@@ -1,3 +1,7 @@
+import { MachineIcon } from "@/machines/machine-icon";
+import {MobileFleet,IndexedProjects} from "./fleet";
+import type {Destination} from "@/machines/fleet";
+import type {Host} from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
@@ -13,6 +17,7 @@ import { machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -70,7 +75,7 @@ import { fileScope, useFiles } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { preloadCodeEditor } from "@/files/editor-loader";
 import { TabVisibility } from "@/workspace/tab-visibility";
-import { MobileMachinePicker } from "./machine-picker";
+import { MobileWorkspacePicker } from "./workspace-picker";
 import { MobileOrganizationPicker } from "./organization-picker";
 import type { SettingsPage } from "@/settings/navigation";
 import { NativeSurfaces } from "./native-surfaces";
@@ -377,15 +382,15 @@ function MobileWorkspaceContent({
     )
       setPage(null);
   }, [targetKey, host.machines, host.machineId, host.direct]);
-  // One available machine can connect automatically; choosing another always remains explicit.
+  // An initial project editor needs one foreground relay. Others stay indexed.
   useEffect(() => {
     if (
       !host.machineId &&
-      host.machines.length === 1 &&
+      host.machines.length > 0 &&
       host.capabilities.remoteAccess &&
       !host.target.machineId
     ) {
-      const machine = host.machines[0];
+      const machine = host.machines.find(m=>machineAvailability(m)==="connectable");
       if (machine && machineAvailability(machine) === "connectable")
         void hostAction({ kind: "select-machine", machineId: machine.id }).catch(() => undefined);
     }
@@ -596,6 +601,32 @@ function MobileWorkspaceContent({
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
   useCommand("shortcuts", commandsAvailable, () => openSettings("shortcuts"));
+  const [pendingVisit,queueVisit]=useState<{machine:string;target:Destination}|null>(null);
+  function arrive(target:Destination){
+    switch(target.kind){
+      case "teams":return target.then();
+      case "project":return target.tab?select({projectId:target.id,tabId:target.tab}):selectProject(target.id);
+      case "agent":return openAgent(target.id);
+      case "pane":return select(target.pane);
+      case "open":case "clone":return setAddingProject(target.kind);
+      case "new":return newWorkspace.start();
+      case "pull-requests":return openPullRequests(target.projectId,target.repository);
+      case "resources":return setResourcesOpen(true);
+    }
+  }
+  const finishVisit=useEffectEvent((target:Destination)=>{queueVisit(null);arrive(target);});
+  useEffect(()=>{
+    if(!pendingVisit||pendingVisit.machine!==host.machineId||!ready)return;
+    finishVisit(pendingVisit.target);
+  },[pendingVisit,host.machineId,ready]);
+  function visit({machineId}:Host,target:Destination){
+    if(machineId===host.machineId)return arrive(target);
+    queueVisit({machine:machineId,target});
+    void hostAction({kind:"select-machine",machineId}).catch((reason:unknown)=>{
+      queueVisit(null);
+      setError(reason instanceof Error?reason.message:"Could not open project");
+    });
+  }
   useCommand("new-project", commandsAvailable && canEdit, newWorkspace.start);
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
@@ -648,6 +679,7 @@ function MobileWorkspaceContent({
               sidebar={false}
             >
               <AgentsProvider connection={connection} onStarted={openAgent}>
+                <MobileFleet host={host} workspace={workspace} canEdit={canEdit} execute={execute} visit={visit} report={reason=>setError(reason instanceof Error?reason.message:"Could not open project")}>
                 <ChatMenuProvider
                   canEdit={canEdit}
                   execute={execute}
@@ -696,17 +728,9 @@ function MobileWorkspaceContent({
                     >
                       <div className="mobile-sidebar-head">
                         <div className="mobile-sidebar-machine">
-                          <MobileMachinePicker
-                            host={host}
+                          <MobileWorkspacePicker
                             onManageMachines={() => openSettings("machines")}
-                            onOpenResources={() => {
-                              setSidebarOpen(false);
-                              setResourcesOpen(true);
-                            }}
-                            onSelect={(machineId) => {
-                              setLocal({ machineId, target: {} });
-                              runHost({ kind: "select-machine", machineId });
-                            }}
+                            onOpenResources={() => {setSidebarOpen(false);setResourcesOpen(true);}}
                           />
                         </div>
                         <NativeHeaderButton
@@ -761,6 +785,8 @@ function MobileWorkspaceContent({
                           }
                         >
                           <BackgroundTerminalsContext value={backgroundActions}>
+                            {!host.direct && host.machineId && <p data-machine-label="" className="flex items-center gap-2 truncate px-2 py-1 text-xs text-muted-foreground">
+<MachineIcon icon={host.machines.find(m=>m.id===host.machineId)?.icon}/>{host.machines.find(m=>m.id===host.machineId)?.name}</p>}
                             <MobileWorkspaceTree
                               workspace={workspace}
                               canEdit={canEdit}
@@ -781,6 +807,7 @@ function MobileWorkspaceContent({
                               execute={execute}
                               onCommand={command}
                             />
+                            <IndexedProjects/>
                             <ManageTerminalsDialog
                               open={background.managing}
                               onOpenChange={background.setManaging}
@@ -1209,7 +1236,7 @@ function MobileWorkspaceContent({
                     onSignOut={() => runHost({ kind: "sign-out" })}
                   />
                 </ChatMenuProvider>
-              </AgentsProvider>
+              </MobileFleet></AgentsProvider>
             </NotificationProvider>
           </AgentDraftScopeContext>
         </TerminalProfilesContext>
