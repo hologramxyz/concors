@@ -225,6 +225,11 @@ export function storyTeam({
       refresh: () => Promise.resolve(),
     },
     data: { data: view, refresh: () => Promise.resolve() },
+    // No personal space: the stories show a team.
+    personal: { available: false, channels: [] },
+    solo: undefined,
+    soloData: { data: undefined, refresh: () => Promise.resolve() },
+    goSolo: noop,
     team,
     place: current ? { section: "room", room: current } : { section: "tasks" },
     go: noop,

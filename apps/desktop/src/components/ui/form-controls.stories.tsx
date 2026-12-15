@@ -69,8 +69,7 @@ export const Switches: Story = {
     await expect(off).toHaveAttribute("aria-checked", "false");
     await userEvent.click(off);
     await expect(off).toHaveAttribute("aria-checked", "true");
-    await new Promise((done) => setTimeout(done, 300));
-    await expect(look(off)).toEqual(onLook);
+    await waitFor(() => expect(look(off)).toEqual(onLook));
     await userEvent.click(off);
     await expect(off).toHaveAttribute("aria-checked", "false");
     const disabled = canvas.getByRole("switch", { name: "Notifications on, disabled" });
@@ -117,8 +116,7 @@ export const Checkboxes: Story = {
     await userEvent.click(unchecked);
     await expect(unchecked).not.toBeChecked();
     const outline = fieldOutline();
-    await new Promise((done) => setTimeout(done, 300));
-    await expect(getComputedStyle(unchecked).borderTopColor).toBe(outline);
+    await waitFor(() => expect(getComputedStyle(unchecked).borderTopColor).toBe(outline));
     await expect(getComputedStyle(unchecked).borderTopWidth).toBe("1px");
   },
 };
@@ -143,9 +141,8 @@ export const Radios: Story = {
     await expect(canvas.getByRole("radio", { name: "Slightly rounded" })).not.toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Rounded" })).toBeDisabled();
     const outline = fieldOutline();
-    await new Promise((done) => setTimeout(done, 300));
     const off = canvas.getByRole("radio", { name: "Slightly rounded" });
-    await expect(getComputedStyle(off).borderTopColor).toBe(outline);
+    await waitFor(() => expect(getComputedStyle(off).borderTopColor).toBe(outline));
   },
 };
 
