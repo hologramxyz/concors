@@ -1,3 +1,4 @@
+import { chooseProvider } from "./support/agents.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
@@ -27,4 +28,38 @@ test("projects on both machines stay visible when opening and searching across h
   await page.reload();
   await expect(local).toContainText("Local test studio");
   await expect(cloud).toContainText("Remote test studio");
+});
+
+test("the same project name on two machines keeps tasks and responses separate", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const project = "Two copies";
+  for (const options of [{}, { url: "ws://127.0.0.1:7430/ws" }]) {
+    await seedProject(page, project, process.cwd(), options);
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+  }
+  await button("Tasks").click();
+  const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+  const card = (host: string) =>
+    waiting.locator("[data-session-card]").filter({ hasText: project + " · " + host });
+  await expect(card("This computer")).toContainText("Which color?");
+  await expect(card("Second machine")).toContainText("Which color?");
+  await page.screenshot({ path: info.outputPath("both-machines.png"), animations: "disabled" });
+  await card("This computer").getByRole("button").filter({ hasText: project }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Blue Use blue" }).click();
+  await button("Submit answer").click();
+  await expect(page.getByRole("dialog")).toContainText("Done");
+  await button("Close task").click();
+  await expect(card("This computer")).toHaveCount(0);
+  await expect(card("Second machine")).toContainText("Which color?");
 });

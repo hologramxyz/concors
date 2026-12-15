@@ -135,7 +135,7 @@ test("a folder of repositories shows a child favicon, its pull request count and
     const selected = page.getByRole("menuitemradio", { name: /^hologram/ });
     await expect(selected).toHaveAttribute("aria-checked", "true");
     await expect(selected).toContainText("3");
-    await page.getByRole("menuitemradio", { name: /^All workspaces/ }).click();
+    await page.getByRole("menuitemradio", { name: /^All projects/ }).click();
     await expect(page.getByRole("button", { name: "Project: All projects" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Opened by you" })).toHaveAttribute(
       "aria-pressed",
@@ -200,7 +200,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     await expect(mine).toHaveAttribute("aria-pressed", "true");
 
     await workspace.click();
-    await expect(page.getByRole("menuitemradio", { name: /^All workspaces/ })).toHaveAttribute(
+    await expect(page.getByRole("menuitemradio", { name: /^All projects/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
