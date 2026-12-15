@@ -26,6 +26,7 @@ import {
   updateBindings,
 } from "./keymap";
 import { useShortcutPreferences } from "./preferences-context";
+import { Checkbox } from "@/components/ui/choice";
 
 interface DraftBinding {
   id: string;
@@ -228,8 +229,7 @@ export function ShortcutEditor({ id, onClose }: { id: CommandId; onClose(): void
                 ))}
               </ul>
               <label className="flex items-start gap-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={reassign}
                   disabled={busy}
                   onChange={(event) => setReassign(event.target.checked)}

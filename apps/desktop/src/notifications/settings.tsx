@@ -21,6 +21,7 @@ import { isTauri } from "@/tauri";
 import { playAgentSound, unlockAudio } from "./sound";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/choice";
 
 export function NotificationSettings({
   native = false,
@@ -138,8 +139,7 @@ export function NotificationSettings({
                   Agents in a terminal pane play a sound only.
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label="Desktop notifications"
                 checked={preferences.desktop}
                 disabled={busy || access === "unsupported"}

@@ -22,6 +22,7 @@ import { type PersonalChannel } from "./channels";
 import { type PersonalWorkspace, StartChat } from "./tasks";
 import { personalTasks, taskSummary, type PersonalTask } from "./work";
 import { useBriefs } from "./use-briefs";
+import { Checkbox } from "@/components/ui/choice";
 
 function ChannelEditor({
   channel,
@@ -105,8 +106,7 @@ function ChannelEditor({
                     key={agent.id}
                     className="flex items-center gap-3 rounded-lg p-2 text-ui hover:bg-muted"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       name="session"
                       value={agent.id}
                       defaultChecked={channel?.sessions.includes(agent.id)}

@@ -21,6 +21,7 @@ import { ProviderIcon } from "@/agents/provider-icon";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { fieldClass } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/choice";
 
 interface ProviderList {
   revision: number;
@@ -413,12 +414,8 @@ function ProviderEditor({
             />
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-            />{" "}
-            Enable in the agent picker
+            <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable in
+            the agent picker
           </label>
           <details>
             <summary className="cursor-pointer text-sm">Credentials and model filter</summary>
@@ -429,8 +426,7 @@ function ProviderEditor({
               </p>
               {provider?.envKeys.map((key) => (
                 <label key={key} className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={removeEnv.includes(key)}
                     onChange={(e) =>
                       setRemoveEnv((old) =>

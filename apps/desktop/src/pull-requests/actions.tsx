@@ -12,6 +12,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
 import { mergeMethodLabel, mergeReadiness } from "./labels";
+import { Radio } from "@/components/ui/choice";
 
 const methodDescription = (method: MergeMethod, base: string) =>
   method === "squash"
@@ -91,10 +92,9 @@ export function MergeDialog({
                   chosen === option ? "bg-fill-active" : "hover:bg-fill-hover",
                 )}
               >
-                <input
-                  type="radio"
+                <Radio
                   name="merge-method"
-                  className="mt-1 accent-foreground"
+                  className="mt-1"
                   checked={chosen === option}
                   disabled={pending}
                   onChange={() => setMethod(option)}

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { StepFrame, WaitingForMachine } from "./frame";
+import { Checkbox } from "@/components/ui/choice";
 
 /** Third step: the first project, from folders an agent was already used in, or opened, cloned or new. */
 export function ProjectStep({
@@ -100,9 +101,7 @@ export function ProjectStep({
                 return (
                   <li key={folder.directory}>
                     <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/40">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-foreground"
+                      <Checkbox
                         checked={on}
                         disabled={adding.busy}
                         onChange={() => {

@@ -26,6 +26,7 @@ import { days, parseTime, timeLabel } from "./schedule-labels";
 import { ScheduleSelect } from "./schedule-select";
 import { ScheduleFiles } from "./schedule-files";
 import { useScheduleFiles } from "./use-schedule-files";
+import { Checkbox } from "@/components/ui/choice";
 const repeatOptions = [
   { value: "interval", label: "On an interval" },
   { value: "daily", label: "Daily" },
@@ -373,12 +374,7 @@ export function ScheduleForm({
         </label>
       )}
       <label className="flex min-h-9 cursor-pointer items-center gap-2">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-          className="accent-foreground"
-        />
+        <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Enable schedule
       </label>
     </fieldset>

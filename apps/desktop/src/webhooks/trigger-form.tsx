@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import { useTriggers } from "./use-triggers";
+import { Checkbox } from "@/components/ui/choice";
 
 /** The Model choice for the provider's own default; no model is named in the trigger. */
 const DEFAULT_MODEL = "default";
@@ -218,7 +219,7 @@ export function TriggerForm({
         </span>
       </label>
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Enabled
       </label>
     </fieldset>

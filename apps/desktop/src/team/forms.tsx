@@ -26,6 +26,7 @@ import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
+import { Checkbox } from "@/components/ui/choice";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
@@ -48,13 +49,7 @@ function Choice({
   return (
     <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
-        <input
-          type="checkbox"
-          name={name}
-          value={id}
-          defaultChecked={checked}
-          className="size-4 shrink-0 accent-[var(--foreground)]"
-        />
+        <Checkbox name={name} value={id} defaultChecked={checked} />
         {children}
       </label>
       {aside && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{aside}</span>}

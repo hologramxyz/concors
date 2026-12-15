@@ -33,6 +33,7 @@ import {
   MACHINE_NAME_MAX_LENGTH,
   orderableSize,
 } from "./format.ts";
+import { Radio } from "@/components/ui/choice";
 
 /** What a retried machine was created with; the dialog opens on it. */
 export interface MachineDraft {
@@ -278,14 +279,12 @@ export function CreateMachineDialog({
                         >
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-2.5">
-                              <input
-                                type="radio"
+                              <Radio
                                 name="size"
                                 value={candidate.id}
                                 disabled={unavailable}
                                 checked={size === candidate.id}
                                 onChange={() => setSize(candidate.id)}
-                                className="size-3.5 shrink-0 accent-primary"
                               />
                               <span className="font-medium">{sizeName(candidate.id)}</span>
                             </span>

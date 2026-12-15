@@ -22,6 +22,7 @@ import { shownSessions } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { chatName, type ChatActions } from "./chat-actions";
+import { Checkbox } from "@/components/ui/choice";
 
 const ACTIVE = ["starting", "working", "needs_input"];
 
@@ -229,9 +230,7 @@ function ReviewChatsDialog({
                 className="flex items-center gap-2 rounded-md px-2 py-1 text-ui hover:bg-muted/70"
               >
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
+                  <Checkbox
                     checked={selected.has(chat.id)}
                     disabled={busy}
                     onChange={(event) => {
