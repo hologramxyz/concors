@@ -6,7 +6,9 @@ Open **Tasks** to see your coding sessions across workspaces on the selected mac
 
 Filter by workspace or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
-Answer a short question or allow a simple command once directly on a card. Open **Needs you** requests to see the full details and step through them with the arrows. Choose **Ask a bot** to send a private request, **Open chat** to continue the session or **Open in workspace** to go to the original pane.
+Open a card or list row to go to its original workspace chat. On desktop, **Needs you** opens a review popup instead. Use the arrows to step through requests, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
+
+You can also answer a short question or allow a simple command once directly on a card.
 
 Use **+** beside **Channels** to group your own agent chats. If a menu appears, choose **Group agent chats**. Select the conversations you want to follow together. Open an update or choose a conversation to reply to that agent. The channel stores its name and chat references on this device for the current account and machine. Agents keep separate histories. Removing a channel leaves the chats in place.
 
@@ -33,7 +35,7 @@ For shared work, choose **Team**. Team bots always use Concors Managed. A person
 
 ## Ask a bot from a task
 
-Choose **Ask** on a session card in **Tasks**, or open the session and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Check this session and suggest the next step`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work. You can also stay in the original chat while the bot works.
+Choose **Ask** on a session card in **Tasks**, or type in **Ask a bot about this** below a desktop review and press Enter. Pick a bot or type its handle and your request, such as `@editor Check this session and suggest the next step`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work. You can also stay in the original chat while the bot works.
 
 The private request includes the project and session IDs. The bot can read the coding chat and send follow-ups on your connected machine. **Your agent** uses your provider account. **Concors Managed** uses your bot credits, including when you ask a bot from your selected team. Ordinary chat replies go directly to the coding agent.
 

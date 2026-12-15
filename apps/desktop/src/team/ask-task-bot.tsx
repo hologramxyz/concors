@@ -1,5 +1,5 @@
 import { useContext, useRef, useState } from "react";
-import { AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowRight, AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { isPersonalBotChat } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -30,7 +30,10 @@ export function AskTaskBot({
   target: TaskTarget;
   title: string;
   /** Keep the request above moving cards so a status change can't discard a draft. */
-  card?: { ask: () => void } | { dismiss: () => void };
+  card?:
+    | { ask: () => void }
+    | { review: (draft: string) => void }
+    | { dismiss: () => void; draft: string };
 }) {
   const { user, home, team, data, solo, soloData, go, goSolo } = useTeam();
   const binding = useContext(TeamBindingContext);
@@ -75,7 +78,7 @@ export function AskTaskBot({
       : [];
   const bots = [...local, ...managed];
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(card && "draft" in card ? card.draft : "");
   const [choice, setChoice] = useState<{ space: string; id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -144,6 +147,31 @@ export function AskTaskBot({
     }
   };
 
+  // Overview used one Supervisor. Keep its one-line prompt, then let the person
+  // choose the private recipient and see the account or credits before sending.
+  if (card && "review" in card)
+    return (
+      <form
+        className="flex shrink-0 items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40"
+        onSubmit={(event) => {
+          event.preventDefault();
+          card.review(text);
+        }}
+      >
+        <AtSign className="size-4" />
+        <input
+          aria-label="Ask a bot about this"
+          placeholder="Ask a bot about this"
+          className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground"
+          value={text}
+          maxLength={4000}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Button type="submit" size="icon-sm" aria-label="Choose a bot" title="Choose a bot">
+          <ArrowRight />
+        </Button>
+      </form>
+    );
   if (card && "ask" in card)
     return (
       <Button

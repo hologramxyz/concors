@@ -39,6 +39,7 @@ export function TaskCard({
   now,
   canEdit,
   open,
+  review,
   ask,
 }: {
   task: PersonalTask;
@@ -47,6 +48,7 @@ export function TaskCard({
   now: number;
   canEdit: boolean;
   open: () => void;
+  review: (() => void) | undefined;
   ask: () => void;
 }) {
   const { agent, stage, project, title } = task;
@@ -57,6 +59,10 @@ export function TaskCard({
   const progress = taskProgress(task);
   const files = currentBrief(agent, brief)?.files;
   const primary = nextStep(task);
+  const trigger = {
+    onClick: review ?? open,
+    "aria-haspopup": review ? ("dialog" as const) : undefined,
+  };
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
   const time =
     stage === "Working" && agent.status === "working" && agent.turnStartedAt ? (
@@ -75,7 +81,12 @@ export function TaskCard({
       />
     ) : (
       primary && (
-        <Button className="relative" variant="outline" size="xs" onClick={open}>
+        <Button
+          className="relative"
+          variant="outline"
+          size="xs"
+          onClick={pending && review ? review : open}
+        >
           {primary}
         </Button>
       )
@@ -114,7 +125,7 @@ export function TaskCard({
       >
         <button
           type="button"
-          onClick={open}
+          {...trigger}
           className={cn(
             focus,
             "grid w-full flex-auto items-center gap-x-4 gap-y-1 @3xl:w-auto @3xl:flex-1 @3xl:grid-cols-[minmax(11rem,28cqw)_minmax(0,1fr)]",
@@ -141,7 +152,7 @@ export function TaskCard({
       data-session-card=""
       className="relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-ui transition-colors hover:border-foreground/30"
     >
-      <button type="button" className={cn(focus, "flex flex-col gap-2")} onClick={open}>
+      <button type="button" className={cn(focus, "flex flex-col gap-2")} {...trigger}>
         <span className="flex min-h-6 min-w-0 items-center pr-16 text-xs text-muted-foreground">
           <span className="truncate" title={project + " · " + provider}>
             {project} · {provider}

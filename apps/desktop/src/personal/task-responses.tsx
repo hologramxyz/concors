@@ -5,7 +5,13 @@ import { useConversation } from "@/agents/conversation";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import type { QuickResponse, ResponseValue } from "./quick-responses";
+import { ReviewQuestion } from "./review-question";
+import {
+  quickCommand,
+  quickResponses,
+  type QuickResponse,
+  type ResponseValue,
+} from "./quick-responses";
 
 interface RequestProps {
   sessionId: string;
@@ -71,21 +77,85 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
   );
 }
 
-/** Load the conversation only for the open request, so a proposed file edit shows its diff. */
-export function ReviewRequest(props: RequestProps) {
-  const { pending, sessionId } = props;
+export function ReviewRequest(props: RequestProps & { heading: string; expanded: boolean }) {
+  const { pending, sessionId, heading, expanded } = props;
   const { disabled, respond, error } = useResponse(props);
+  const question = pending.questions[0];
+  const choices = pending.kind === "approval" && !expanded ? quickResponses(pending) : [];
+  return (
+    <>
+      {pending.kind === "questions" &&
+      pending.questions.length === 1 &&
+      question &&
+      !question.isSecret &&
+      !question.multiSelect &&
+      !question.multiline &&
+      question.required !== false &&
+      !question.defaultValue &&
+      !pending.elicitation &&
+      !!question.options?.length &&
+      question.options.length < 26 ? (
+        <ReviewQuestion
+          question={question}
+          disabled={disabled}
+          submit={(label) => void respond({ answers: { [question.id]: [label] } })}
+        />
+      ) : choices.length ? (
+        <>
+          <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
+            {quickCommand(pending)}
+          </code>
+          <div className="flex flex-wrap justify-end gap-2">
+            {choices.reverse().map(({ label, value }) => (
+              <Button
+                key={label}
+                variant={value.decision === "accept" ? "default" : "outline"}
+                disabled={disabled}
+                onClick={() => void respond(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <FullRequest
+          sessionId={sessionId}
+          pending={pending}
+          disabled={disabled}
+          onRespond={respond}
+          heading={heading}
+        />
+      )}
+      {error}
+    </>
+  );
+}
+
+/** Only load the conversation for full requests, so file approvals include their diff. */
+function FullRequest({
+  sessionId,
+  pending,
+  disabled,
+  onRespond,
+  heading,
+}: {
+  sessionId: string;
+  pending: AgentPending;
+  disabled: boolean;
+  onRespond: (value: ResponseValue) => Promise<void>;
+  heading: string;
+}) {
   const { items } = useConversation(sessionId);
   const itemId = approvalItemId(pending);
   return (
-    <>
-      <PendingInput
-        pending={pending}
-        item={items.find((item) => item.id === itemId)}
-        disabled={disabled}
-        onRespond={respond}
-      />
-      {error}
-    </>
+    <PendingInput
+      pending={pending}
+      item={items.find((item) => item.id === itemId)}
+      embeddedQuestion={pending.kind === "questions"}
+      embeddedTitle={heading}
+      disabled={disabled}
+      onRespond={onRespond}
+    />
   );
 }

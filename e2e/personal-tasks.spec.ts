@@ -45,7 +45,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
     await busy.click();
-    await button("Open in workspace").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("[data-team-page]")).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await button("Tasks").click();
     await button("List").click();
@@ -54,12 +55,15 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
     await page.screenshot({ path: info.outputPath("answer.png") });
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();
-    await button("Submit answer").click();
-    await expect(dialog).toContainText("Done");
-    await dialog.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
+    await button("Confirm").click();
+    await expect(dialog).toHaveCount(0);
+    const ready = page.getByRole("region", { name: "Ready for review", exact: true });
+    await ready.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
     await button("Send message").click();
-    await expect(dialog.getByRole("log")).toContainText("Hello from Codex");
-    await button("Close task").click();
+    await expect(page.getByRole("log")).toContainText("Hello from Codex");
+    await button("Tasks").click();
     const done = page.getByRole("region", { name: "Done", exact: true });
     await expect(done).toContainText("Hello from Codex");
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
@@ -88,8 +92,11 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(done).toContainText("Personal studio");
     await busy.click();
     await button("Interrupt agent").click();
-    await expect(dialog).toContainText("Needs you");
-    await button("Close task").click();
+    await button("Tasks").click();
+    await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await expect(dialog).toContainText("Work stopped.");
+    await dialog.getByRole("link").click();
+    await expect(page.getByRole("log")).toContainText("hold this stream");
     await button("Switch machine").click();
     await page.getByRole("menuitem", { name: /Second machine Online/i }).click();
     await button("Tasks").click();
@@ -133,15 +140,19 @@ test("filter sessions, step through requests and review an unread result once", 
     }
     await button("Tasks").click();
     await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
-    await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await waiting.getByRole("button").filter({ hasText: "Website" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("1 of 2");
-    await expect(dialog).toContainText("pnpm test");
-    await button("Next request").click();
     await expect(dialog).toContainText("Which color?");
-    await button("Previous request").click();
+    await button("Next item").click();
+    await expect(dialog).toContainText("2 of 2");
     await expect(dialog).toContainText("pnpm test");
-    await button("Close task").click();
+    await button("More actions").click();
+    await page.getByRole("menuitem", { name: "Show command" }).click();
+    await expect(dialog.locator("[data-pending-input]")).toContainText("pnpm test");
+    await button("Previous item").click();
+    await expect(dialog).toContainText("Which color?");
+    await button("Close review").click();
     await button("Workspaces shown: All workspaces").click();
     await page.getByRole("menuitemradio", { name: "Website" }).click();
     await expect(waiting).not.toContainText("Desktop");
@@ -165,14 +176,58 @@ test("filter sessions, step through requests and review an unread result once", 
       .filter({ hasText: "Desktop" })
       .getByRole("button", { name: "Open chat" })
       .click();
-    await expect(dialog.getByRole("log")).toContainText("All checks passed.");
-    await expect(dialog).toContainText("Done");
-    await button("Close task").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("log")).toContainText("All checks passed.");
+    await button("Tasks").click();
     await expect(done).toContainText("Desktop");
     await expect(review).toContainText("Website");
     await expect(review).not.toContainText("Desktop");
   } finally {
     await rm(first, { recursive: true, force: true });
     await rm(second, { recursive: true, force: true });
+  }
+});
+
+test("confirming a request advances the review in place and closes it after the last answer", async ({
+  page,
+}) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-review-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Review", dir);
+    for (const text of ["question", "Please approve the test command"]) {
+      await button("New tab options").click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await button("Send message").click();
+      await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    }
+    await button("Tasks").click();
+    await page.locator("[data-session-card] button").filter({ hasText: "Which color?" }).click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog).toContainText("1 of 2");
+    await expect(button("Confirm")).toBeDisabled();
+    await page.keyboard.press("b");
+    const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
+    await expect(other).toBeFocused();
+    await other.pressSequentially("ab");
+    await expect(other).toHaveValue("ab");
+    await other.press("ArrowUp");
+    await expect(dialog.getByRole("radio", { name: "Blue Use blue", checked: true })).toBeFocused();
+    const top = (await button("Close review").boundingBox())?.y;
+    await page.keyboard.press("Enter");
+    await expect(dialog).toContainText("1 of 1");
+    await expect(dialog).toContainText("pnpm test");
+    await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
+    await dialog.getByRole("button", { name: "Allow once" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "Ready for review" }).locator("[data-session-card]"),
+    ).toHaveCount(2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
