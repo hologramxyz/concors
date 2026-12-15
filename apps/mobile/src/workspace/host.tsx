@@ -76,20 +76,28 @@ function IndexMachine({
 }) {
   const { connection, scope } = useMachine();
   const { agents, phase, workspace, transport } = connection;
-  const index=useQuery({
-    queryKey:["machine-index",scope,id,workspace?.epoch,workspace?.projects.map(p=>[p.id,p.directory])],
-    enabled:phase==="ready" && !!workspace && !!transport,
-    queryFn:()=>transport?readMachineIndex(transport):{},
-    refetchInterval:60000,
-    gcTime:0,
-    retry:false,
+  const index = useQuery({
+    queryKey: [
+      "machine-index",
+      scope,
+      id,
+      workspace?.epoch,
+      workspace?.projects.map((p) => [p.id, p.directory]),
+    ],
+    enabled: phase === "ready" && !!workspace && !!transport,
+    queryFn: () => (transport ? readMachineIndex(transport) : {}),
+    refetchInterval: 60000,
+    gcTime: 0,
+    retry: false,
   });
   // Send only the latest metadata during a burst of streaming updates.
   const latest = useRef<InventoryItem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     latest.current =
-      phase === "ready" && workspace ? { machineId: id, workspace, agents: [...agents], ...index.data } : null;
+      phase === "ready" && workspace
+        ? { machineId: id, workspace, agents: [...agents], ...index.data }
+        : null;
     timer.current ??= setTimeout(() => {
       timer.current = undefined;
       record(id, latest.current);

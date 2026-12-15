@@ -97,7 +97,8 @@ function Row({
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
   const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const fleet = useFleet();
-  const previews = useRunningPreviewCount() +
+  const previews =
+    useRunningPreviewCount() +
     (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
   const shared = !!activeTeam;
   const current =

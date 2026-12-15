@@ -460,7 +460,12 @@ export function PullRequestsPage({
                               paginationBusy={paginationBusy}
                               onOpen={(number) => {
                                 if (source?.indexed && fleet) {
-                                  fleet.visit(source.host,{kind:"pull-requests",projectId:project.id,repository:item.name,number});
+                                  fleet.visit(source.host, {
+                                    kind: "pull-requests",
+                                    projectId: project.id,
+                                    repository: item.name,
+                                    number,
+                                  });
                                   return;
                                 }
                                 listScrollTop.current =

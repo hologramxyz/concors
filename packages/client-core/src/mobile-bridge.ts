@@ -164,12 +164,16 @@ export const MobileStateSchema = z.object({
         machineId: id,
         workspace: WorkspaceSnapshotSchema,
         agents: z.array(AgentInfoSchema),
-        previews: z.array(z.object({name:z.string(), port:z.number().int(), projectId:id})).optional(),
-        pulls: z.object({
-          viewer:z.string().nullable(),
-          fetchedAt:z.number(),
-          workspaces:z.array(WorkspacePullRequestsSchema)
-        }).optional(),
+        previews: z
+          .array(z.object({ name: z.string(), port: z.number().int(), projectId: id }))
+          .optional(),
+        pulls: z
+          .object({
+            viewer: z.string().nullable(),
+            fetchedAt: z.number(),
+            workspaces: z.array(WorkspacePullRequestsSchema),
+          })
+          .optional(),
       }),
     )
     .optional(),

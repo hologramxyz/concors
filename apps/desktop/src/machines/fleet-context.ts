@@ -10,7 +10,12 @@ export type Destination =
   | { kind: "pane"; pane: SessionPane }
   | { kind: "project"; id: string; tab?: string }
   | { kind: "new" | "clone" | "open" }
-  | { kind: "pull-requests"; number?: number; projectId?: string | undefined; repository?: string | undefined }
+  | {
+      kind: "pull-requests";
+      number?: number;
+      projectId?: string | undefined;
+      repository?: string | undefined;
+    }
   | { kind: "teams"; then: () => void }
   | { kind: "resources" };
 

@@ -84,13 +84,21 @@ function inventory(
     const transport = source ? source.connection.transport : local;
     const snapshot = source ? source.connection.workspace : workspace;
     const pulls = filter === "open" ? source?.index?.pulls : undefined;
-    const indexed: PullRequestState = snapshot && pulls ? {
-      ...unavailablePullRequests,
-      status:"listed",
-      viewer:pulls.viewer,
-      fetchedAt:pulls.fetchedAt,
-      workspaces:new Map(pulls.workspaces.map(row=>[pullRequestKey(snapshot.epoch,{id:row.projectId,directory:row.directory}),row]))
-    } : unavailablePullRequests;
+    const indexed: PullRequestState =
+      snapshot && pulls
+        ? {
+            ...unavailablePullRequests,
+            status: "listed",
+            viewer: pulls.viewer,
+            fetchedAt: pulls.fetchedAt,
+            workspaces: new Map(
+              pulls.workspaces.map((row) => [
+                pullRequestKey(snapshot.epoch, { id: row.projectId, directory: row.directory }),
+                row,
+              ]),
+            ),
+          }
+        : unavailablePullRequests;
     return {
       source,
       transport,
