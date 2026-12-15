@@ -102,8 +102,13 @@ export function useConversationScroll(
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
-  const [fits, setFits] = useState(false);
-  const travel = useRef<"earlier" | "newer" | null>(null);
+  const [manualPaging, setManualPaging] = useState(false);
+  // Movement is toward one particular page boundary. A prepend can leave us in
+  // the buffer (even at the top) when calls fold together. Neither its resize
+  // nor the scroll event from restoring the anchor asks for another page.
+  const travel = useRef<{ direction: "earlier" | "newer"; boundary: string } | null>(null);
+  const first = items[0]?.id;
+  const last = items.at(-1)?.id;
   const roomForPage = items.length + HISTORY_PAGE_LIMIT <= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
@@ -118,28 +123,44 @@ export function useConversationScroll(
       if (
         hasEarlier &&
         !following.current &&
-        travel.current !== "newer" &&
+        travel.current?.direction === "earlier" &&
+        travel.current.boundary === first &&
         viewport.scrollTop < buffer
       )
         return "earlier";
-      if (hasNewer && travel.current !== "earlier" && range - viewport.scrollTop < buffer)
+      if (
+        hasNewer &&
+        travel.current?.direction === "newer" &&
+        travel.current.boundary === last &&
+        range - viewport.scrollTop < buffer
+      )
         return "newer";
       return null;
     };
     const direction = edge();
+    // If a page added no height, further scrolling at that end is impossible.
+    // Keep the explicit paging controls available there, as on a short screen.
+    setManualPaging(
+      !direction &&
+        ((hasEarlier && viewport.scrollTop <= 1) ||
+          (hasNewer && viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1)),
+    );
     if (direction && direction !== loading)
       void load(
         direction,
         () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
       );
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, roomForPage, load]);
+  }, [visible, ready, loading, error, hasEarlier, hasNewer, roomForPage, first, last, load]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
-    if (user && viewport.scrollTop !== lastTop.current)
-      travel.current = viewport.scrollTop < lastTop.current ? "earlier" : "newer";
+    if (user && viewport.scrollTop !== lastTop.current && first && last)
+      travel.current =
+        viewport.scrollTop < lastTop.current
+          ? { direction: "earlier", boundary: first }
+          : { direction: "newer", boundary: last };
     // At the very bottom a lower scrollTop is a clamp (the viewport grew), never a scroll up.
     if (hasNewer) following.current = false;
     else if (distance < 2) following.current = true;
@@ -153,7 +174,7 @@ export function useConversationScroll(
     setAtBottom(following.current);
     remember();
     edges();
-  }, [visible, hasNewer, history, remember, edges, userScrolling, pin]);
+  }, [visible, hasNewer, history, remember, edges, userScrolling, pin, first, last]);
   useLayoutEffect(() => {
     newer.current = hasNewer;
     const viewport = scroll.current;
@@ -190,7 +211,6 @@ export function useConversationScroll(
     const content = viewport?.firstElementChild;
     if (!viewport || !content || !visible) return;
     const observer = new ResizeObserver(() => {
-      setFits(viewport.scrollHeight <= viewport.clientHeight + 1);
       if (following.current && !hasNewer) pin();
       remember();
       edges();
@@ -331,6 +351,6 @@ export function useConversationScroll(
     atBottom,
     latest,
     jumpToMessage,
-    manualPaging: fits && (!roomForPage || hasNewer) && !loading && !error,
+    manualPaging: manualPaging && !loading && !error,
   };
 }
