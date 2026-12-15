@@ -159,7 +159,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "BookmarkCheck",
@@ -295,7 +295,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 24
+    "uses": 23
   },
   {
     "name": "ChevronRight",
@@ -353,12 +353,13 @@
       "text-status-danger-mark",
       "text-status-warning-mark"
     ],
-    "uses": 8
+    "uses": 7
   },
   {
     "name": "CircleArrowUp",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "text-fg-primary",
@@ -1152,7 +1153,7 @@
       "20"
     ],
     "colors": [
-      "inherits"
+      "text-fg-tertiary"
     ],
     "uses": 1
   },
@@ -1301,7 +1302,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "PinOff",
