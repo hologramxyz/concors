@@ -1,5 +1,5 @@
-import {MachineScope} from "@/machines/fleet";
-import {useFleet,resourceKey,type Source} from "@/machines/fleet-context";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect } from "react";
 import {
@@ -296,15 +296,24 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           list={list}
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
-                          ask={() => task.source?.indexed && fleet ? fleet.visit(task.source.host,{kind:"teams",then:()=>ask(task.key)}) : ask(task.key)}
+                          ask={() =>
+                            task.source?.indexed && fleet
+                              ? fleet.visit(task.source.host, {
+                                  kind: "teams",
+                                  then: () => ask(task.key),
+                                })
+                              : ask(task.key)
+                          }
                           open={() => {
                             const pending = task.agent.pending[0];
-                            const show=()=>select({
-                              machine: task.machine,
-                              sessionId: task.agent.id,
-                              ...(pending && { pendingId: pending.id }),
-                            });
-                            if(task.source?.indexed && fleet) fleet.visit(task.source.host,{kind:"teams",then:show});
+                            const show = () =>
+                              select({
+                                machine: task.machine,
+                                sessionId: task.agent.id,
+                                ...(pending && { pendingId: pending.id }),
+                              });
+                            if (task.source?.indexed && fleet)
+                              fleet.visit(task.source.host, { kind: "teams", then: show });
                             else show();
                           }}
                         />

@@ -273,9 +273,7 @@ test("mobile sidebar reuses account avatars and edits machine names and icons th
   await expect(row).toContainText("🧪");
   await close(ui, "Settings");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(ui.locator("[data-machine-label]")).toContainText(
-    "renamed-server",
-  );
+  await expect(ui.locator("[data-machine-label]")).toContainText("renamed-server");
   await expect(ui.locator("[data-machine-label]")).toContainText("🧪");
   await page.screenshot({ path: "apps/mobile/test-results/managed/sidebar-sync.png" });
   expect(

@@ -1,5 +1,5 @@
-import {MachineScope} from "@/machines/fleet";
-import {useFleet} from "@/machines/fleet-context";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
 import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
@@ -220,7 +220,7 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
           </Button>
         </div>
       )}
-      {(fleet?.sources.filter(source=>!source.indexed) ?? [undefined]).map((source) => (
+      {(fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
         <MachineScope key={source?.host.machineId ?? "current"} source={source}>
           <p className="mb-4 text-ui text-muted-foreground">
             {source && fleet && fleet.sources.length > 1

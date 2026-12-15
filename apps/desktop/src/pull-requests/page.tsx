@@ -1,5 +1,5 @@
-import {MachineScope} from "@/machines/fleet";
-import {useFleet} from "@/machines/fleet-context";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
 import {
   useContext,
   useLayoutEffect,

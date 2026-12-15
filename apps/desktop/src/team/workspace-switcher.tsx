@@ -1,4 +1,4 @@
-import {useFleet} from "@/machines/fleet-context";
+import { useFleet } from "@/machines/fleet-context";
 import { Check, ChevronsUpDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
 import {
   DropdownMenu,

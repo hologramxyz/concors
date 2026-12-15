@@ -76,10 +76,10 @@ export async function seedProject(
         profile: "shell",
       });
       // Seeding through the daemon does not navigate away from the team's pages.
-      if (await page.locator("[data-team-page]").isVisible() || options.url) {
-        const row=page.locator(`button[data-workspace-id="${projectId}"]`);
+      if ((await page.locator("[data-team-page]").isVisible()) || options.url) {
+        const row = page.locator(`button[data-workspace-id="${projectId}"]`);
         await row.waitFor();
-        if(await row.getAttribute("aria-current")!=="page")await row.click();
+        if ((await row.getAttribute("aria-current")) !== "page") await row.click();
       }
       // The heading appears with the empty project; the spec's own edits need the page to have
       // the tab as well, or they are rejected as based on an outdated project.
@@ -90,9 +90,9 @@ export async function seedProject(
         () => connection.workspace?.projects.find((project) => project.id === projectId)?.tabs[0],
       )
       .toBeTruthy();
-    if(options.url && initialPane==="default"){
-      const row=page.locator(`button[data-workspace-id="${projectId}"]`);
-      if(await row.getAttribute("aria-current")!=="page")await row.click();
+    if (options.url && initialPane === "default") {
+      const row = page.locator(`button[data-workspace-id="${projectId}"]`);
+      if ((await row.getAttribute("aria-current")) !== "page") await row.click();
     }
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   } finally {

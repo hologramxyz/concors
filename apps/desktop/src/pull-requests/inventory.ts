@@ -1,9 +1,9 @@
-import type {DaemonConnection} from "@concors/daemon-client";
-import type {Source} from "@/machines/fleet-context";
+import type { DaemonConnection } from "@concors/daemon-client";
+import type { Source } from "@/machines/fleet-context";
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { PullRequestState as Filter, WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import {resourceKey,useFleet} from "@/machines/fleet-context";
+import { resourceKey, useFleet } from "@/machines/fleet-context";
 import {
   pullRequestKey,
   pullRequestStore,
@@ -17,7 +17,10 @@ export function useInventory(workspace: WorkspaceSnapshot | null, filter: Filter
   const fleet = useFleet();
   const local = useContext(TerminalConnectionContext);
   const sources = fleet?.sources;
-  const store=useMemo(()=>inventory(sources,local,workspace,filter),[sources,local,workspace,filter]);
+  const store = useMemo(
+    () => inventory(sources, local, workspace, filter),
+    [sources, local, workspace, filter],
+  );
   const states = useSyncExternalStore(store.subscribe, store.read);
   useEffect(() => {
     const refresh = () => {
@@ -71,29 +74,34 @@ export function useInventory(workspace: WorkspaceSnapshot | null, filter: Filter
   };
 }
 
-function inventory(sources:Source[]|undefined,local:DaemonConnection|null,workspace:WorkspaceSnapshot|null,filter:Filter){
-    const hosts = (sources ?? [undefined]).map((source) => {
-      const transport = source ? source.connection.transport : local;
-      const snapshot = source ? source.connection.workspace : workspace;
-      return {
-        source,
-        transport,
-        snapshot,
-        requests: transport ? pullRequestStore(transport, filter) : null,
-      };
-    });
-    let cached: PullRequestState[] = [];
-    function read() {
-      const next = hosts.map((h) => h.requests?.getSnapshot() ?? unavailablePullRequests);
-      if (cached.length !== next.length || next.some((s, i) => cached[i] !== s)) cached = next;
-      return cached;
-    }
-    function subscribe(notify: () => void) {
-      const off = hosts.map((h) => h.requests?.subscribe(notify));
-      return () => off.forEach((f) => f?.());
-    }
-    function refresh(force = false) {
-      for (const h of hosts) if (h.snapshot) h.requests?.refresh(h.snapshot, force);
-    }
-    return { hosts, read, subscribe, refresh };
+function inventory(
+  sources: Source[] | undefined,
+  local: DaemonConnection | null,
+  workspace: WorkspaceSnapshot | null,
+  filter: Filter,
+) {
+  const hosts = (sources ?? [undefined]).map((source) => {
+    const transport = source ? source.connection.transport : local;
+    const snapshot = source ? source.connection.workspace : workspace;
+    return {
+      source,
+      transport,
+      snapshot,
+      requests: transport ? pullRequestStore(transport, filter) : null,
+    };
+  });
+  let cached: PullRequestState[] = [];
+  function read() {
+    const next = hosts.map((h) => h.requests?.getSnapshot() ?? unavailablePullRequests);
+    if (cached.length !== next.length || next.some((s, i) => cached[i] !== s)) cached = next;
+    return cached;
+  }
+  function subscribe(notify: () => void) {
+    const off = hosts.map((h) => h.requests?.subscribe(notify));
+    return () => off.forEach((f) => f?.());
+  }
+  function refresh(force = false) {
+    for (const h of hosts) if (h.snapshot) h.requests?.refresh(h.snapshot, force);
+  }
+  return { hosts, read, subscribe, refresh };
 }

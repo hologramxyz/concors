@@ -1,4 +1,4 @@
-import {FleetContext,useFleet,type Source,type Fleet} from "./fleet-context";
+import { FleetContext, useFleet, type Source, type Fleet } from "./fleet-context";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Machine } from "@concors/api-client";
 import type { DaemonEndpoint } from "@concors/daemon-client";
@@ -15,7 +15,6 @@ import { TeamActionRunner } from "@/team/runner";
 import { LOCAL_HOST, machineHost, machineAvailability, type Host } from "@/workspace/machines";
 import { channelKey, usePersonalChannels } from "@/personal/channels";
 import { TeamContext, useTeam } from "@/team/state";
-
 
 // Machine discovery is account-scoped. Only API records may supply remote URLs.
 function hosts(machines: readonly Machine[], fetchedAt: number, current: Host) {

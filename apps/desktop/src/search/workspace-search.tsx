@@ -1,4 +1,4 @@
-import {resourceKey,useFleet,type Source} from "@/machines/fleet-context";
+import { resourceKey, useFleet, type Source } from "@/machines/fleet-context";
 import { Folder } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
@@ -296,7 +296,9 @@ function SearchContent({
                     data-search-result={entry.kind}
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
-                    disabled={!entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)}
+                    disabled={
+                      !entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)
+                    }
                     onSelect={() =>
                       run(() =>
                         entry.source && fleet

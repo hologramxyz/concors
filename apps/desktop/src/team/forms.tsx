@@ -1,5 +1,5 @@
-import {MachineScope} from "@/machines/fleet";
-import {useFleet} from "@/machines/fleet-context";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
@@ -385,8 +385,12 @@ export function ConversationDialog({
                             Disconnected
                           </option>
                         )}
-                        {runtime.machines.map(({ host, canEdit,indexed }) => (
-                          <option key={host.machineId} value={host.machineId} disabled={!canEdit && !indexed}>
+                        {runtime.machines.map(({ host, canEdit, indexed }) => (
+                          <option
+                            key={host.machineId}
+                            value={host.machineId}
+                            disabled={!canEdit && !indexed}
+                          >
                             {host.label}
                           </option>
                         ))}

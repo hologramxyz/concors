@@ -1,9 +1,9 @@
-import {createContext,useContext} from "react";
-import type {Host} from "@/workspace/machines";
-import type {SessionPane} from "@/workspace/session-pane";
-import type {DaemonConnectionHandle} from "@/daemon/use-daemon-connection";
-import type {AgentInfo} from "@concors/protocol";
-import type {PersonalChannel} from "@/personal/channels";
+import { createContext, useContext } from "react";
+import type { Host } from "@/workspace/machines";
+import type { SessionPane } from "@/workspace/session-pane";
+import type { DaemonConnectionHandle } from "@/daemon/use-daemon-connection";
+import type { AgentInfo } from "@concors/protocol";
+import type { PersonalChannel } from "@/personal/channels";
 export type Destination =
   | { kind: "agent"; id: string }
   | { kind: "pane"; pane: SessionPane }
@@ -16,8 +16,11 @@ export type Destination =
 export interface Source {
   host: Host;
   icon?: string | null | undefined;
-  indexed?:boolean;
-  connection: Pick<DaemonConnectionHandle,"state"|"workspace"|"transport"|"execute"|"link"|"failed">;
+  indexed?: boolean;
+  connection: Pick<
+    DaemonConnectionHandle,
+    "state" | "workspace" | "transport" | "execute" | "link" | "failed"
+  >;
   agents: AgentInfo[];
   channels: PersonalChannel[];
   canEdit: boolean;
@@ -33,4 +36,3 @@ export interface Fleet {
 export const FleetContext = createContext<Fleet | null>(null);
 export const useFleet = () => useContext(FleetContext);
 export const resourceKey = (machine: string, id: string) => JSON.stringify([machine, id]);
-
