@@ -18,17 +18,22 @@ To share a running workspace preview, choose **Share with team** beside the prev
 
 ## Personal bots
 
-With a pilot account, use **+** beside **Bots** to create a personal bot. If you have a team, choose **Personal bot** in the menu. No team membership is needed. Replies spend your own bot credits. To give several bots one conversation, use **Channels → + → Channel with my bots**. Select your bots, then type `@` to ask one or more of them to reply. **Group agent chats** keeps each local agent’s history separate.
+Choose **+** beside **Bots**. If you belong to a team, choose **Personal bot**. A personal bot stays private when you join a team. Pick how it runs before giving it a name, a role and instructions.
 
-Joining a team keeps personal bots, conversations and notes private. Use **Team bot** or **Team channel** when creating a bot or channel for collaboration. Earlier server versions only support managed bots inside teams.
+- **Your agent** uses an installed agent such as Codex or Claude with the same account as your chats on this machine. Select the agent, model and workspace. Sign in through the chat if prompted. The bot uses your provider quota or API balance and the workspace’s tools and approvals. Keep the machine online. You can edit the role and instructions in **Bot settings**. Removing the bot keeps its workspace chat.
+- **Concors Managed** uses bot credits and can reply while your machine is offline. Select an available model. The form shows your credit balance and the amount reserved for a reply. Coding work still needs a connected machine. Managed bots require access to the Teams pilot.
+
+The sidebar shows the agent name or **Managed** beside each bot. Use **Channels → + → Channel with my bots** to mention managed bots together. Use **Group agent chats** to follow several workspace chats with separate histories.
+
+For shared work, create a **Team bot**. Team bots always use Concors Managed. A personal agent bot cannot be converted into a team bot. See [personal bot tradeoffs and alternatives](personal-bot-tradeoffs.md) before choosing.
 
 ## Ask a bot from a task
 
-Open a personal chat card or an active board task and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Start a Codex session in Website to fix this task`. Select **Send to @editor**, then **Open bot chat** to follow the work. You can keep the task open while the bot works. The request uses your bot credits.
+Open a personal chat card or an active board task and choose **@ Ask a bot**. Pick a bot or type its handle and your request, such as `@editor Summarize the blockers`. If two bots share a name, choose the one you want. Review which account will pay, select **Send to @editor**, then **Open bot chat** to follow the work.
 
-A personal card can reach your personal bots and bots you can message on the selected team. If two bots share a name, choose the one you want. A board task offers only that board’s bots. Ordinary replies, comments and assignments never start a bot.
+Your agent receives a chat card’s title and your request. It can work on a personal board when you ask from that board. A managed bot receives a reference to the task or chat and can look up details on a connected machine. Managed replies use your bot credits.
 
-The request goes to your private bot conversation with a reference to the task or chat. The bot can look up the details and work on your connected machine. A team bot’s changes to the team board are visible to the team. Keep Concors connected for coding work.
+Team board tasks offer only that team’s managed bots. Changes to the team board are visible to the team. Ordinary replies, comments and assignments never start a bot.
 
 ## Teams pilot
 
