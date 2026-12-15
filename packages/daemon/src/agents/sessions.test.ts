@@ -2493,3 +2493,89 @@ it("offers neither the home folder nor temporary ones as projects", () => {
   expect(isProjectFolder("/tmpfiles/app", "/Users/me", temporary)).toBe(true);
   expect(isProjectFolder("C:\\Temp\\scratch", "C:\\Users\\me", ["C:\\Temp"])).toBe(false);
 });
+
+it("creates one private bot on the chosen harness and keeps its profile across turns and harness changes", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a, b, id } = await setup();
+  const project = a.workspace!.projects[0]!;
+  const profile = { name: "editor", role: "Copy editor", instructions: "Check every draft." };
+  const request: AgentOperation = {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    projectId: project.id,
+    expectedVersion: project.version,
+    profile,
+    provider: "claude",
+  };
+  const botId = randomUUID();
+  const first = await action(a, request, botId);
+  if (first.outcome.status !== "ok") throw new Error(first.outcome.message);
+  const sessionId = first.outcome.conversation.agent.id;
+  const agent = () => a.agents.find((agent) => agent.id === sessionId)!;
+  await expect.poll(() => agent()?.status).toBe("idle");
+  expect(agent()).toMatchObject({ personalBot: { ...profile, id: botId }, provider: "claude" });
+  expect(a.agents.find((item) => item.id === id)?.personalBot).toBeUndefined();
+  expect((await action(b, request, botId)).outcome).toMatchObject({
+    status: "ok",
+    conversation: { agent: { id: sessionId } },
+  });
+  expect(
+    (await action(a, { ...request, expectedVersion: a.workspace!.projects[0]!.version })).outcome,
+  ).toMatchObject({ status: "error", message: expect.stringContaining("name") });
+  expect(a.workspace!.projects[0]!.tabs).toHaveLength(2);
+  for (const text of ["First draft", "Second draft"]) {
+    expect((await action(a, { kind: "send", sessionId, text })).outcome.status).toBe("ok");
+    await expect.poll(() => agent().status).toBe("done");
+    const turn = providers[1]!.requests.findLast((item) => item.method === "turn/start");
+    expect(turn?.params).toMatchObject({
+      input: [{ text: expect.stringContaining("Check every draft.") }],
+    });
+    expect(turn?.params).toMatchObject({ input: [{ text: expect.stringContaining(text) }] });
+  }
+  const switched = await action(a, {
+    kind: "switch-provider",
+    sessionId,
+    provider: "codex",
+    model: null,
+    expectedRevision: agent().revision,
+  });
+  if (switched.outcome.status !== "ok") throw new Error(switched.outcome.message);
+  const next = switched.outcome.conversation.agent.id;
+  const current = () => b.agents.find((item) => item.id === next)!;
+  await expect.poll(() => current()?.status).toBe("idle");
+  expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
+  expect(current().personalBot?.id).toBe(botId);
+  const edit = {
+    kind: "edit-personal-bot",
+    sessionId: next,
+    expectedRevision: current().revision,
+    profile: { ...profile, instructions: "Review release notes." },
+  } as const;
+  expect((await action(b, edit)).outcome.status).toBe("ok");
+  expect((await action(b, { ...edit, profile: null })).outcome.status).toBe("error");
+  expect(current().personalBot?.instructions).toBe("Review release notes.");
+  expect(
+    (await action(b, { ...edit, expectedRevision: current().revision, profile: null })).outcome
+      .status,
+  ).toBe("ok");
+  expect(current().personalBot).toBeUndefined();
+});
+
+it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
+  const { a } = await setup();
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(false);
+  const project = a.workspace!.projects[0]!;
+  const result = await action(a, {
+    kind: "create-personal-bot",
+    epoch: a.workspace!.epoch,
+    projectId: project.id,
+    expectedVersion: project.version,
+    profile: { name: "editor", role: "", instructions: "Edit." },
+    provider: "codex",
+  });
+  expect(result.outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("installed"),
+  });
+  expect(a.workspace!.projects[0]!.tabs).toHaveLength(1);
+});
