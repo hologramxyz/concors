@@ -7,7 +7,8 @@ import { ControlTooltip } from "./control-tooltip";
 
 /**
  * A warning that the chat's turns are charged per token to an API key, as its harness reports it,
- * so a key left in the environment is not found on a bill. A subscription shows nothing.
+ * so a key left in the environment is not found on a bill: the attention pill. A subscription shows
+ * nothing.
  */
 export function BillingBadge({ agent }: { agent: AgentInfo }) {
   const view = billingView(agent.controls?.billing);
@@ -21,7 +22,7 @@ export function BillingBadge({ agent }: { agent: AgentInfo }) {
           aria-label={`Billing: ${view.label}`}
           className="agent-control agent-control-value agent-control-warning"
         >
-          <KeyRound aria-hidden="true" className="size-ds-icon-sm shrink-0" />
+          <KeyRound aria-hidden="true" className="size-ds-icon-xs shrink-0" />
           <span className="truncate">{view.label}</span>
         </Popover.Trigger>
       </ControlTooltip>

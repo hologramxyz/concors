@@ -217,13 +217,6 @@ headings stay at 20 (`text-xl`) and are not listed.
 - `auth/auth-screen.tsx:95`: Sign in to Concors
 - `App.tsx:122`: the card setup result window
 
-### Composer: "API key" in amber
-
-The composer's provider control shows "API key" in amber text (`styles.css`,
-`.agent-control.agent-control-warning`, Tailwind amber 600 and 400). Polish round: make it neutral
-(`text-fg-secondary`), or, if it asks for the user's action, follow the attention rule (a yellow
-fill with ink text). Never amber or yellow text.
-
 ### Focus rings thicker than 1px
 
 Every edge in the design system is 1px, focus included: shared components, the composer and

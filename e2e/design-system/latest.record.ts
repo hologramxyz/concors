@@ -1164,6 +1164,9 @@ test("design system latest capture: composers", async ({ page }) => {
       await notice.getByRole("button", { name: "Dismiss account connection" }).click();
       await expect(notice).toHaveCount(0);
       await shot(`47-composer-empty-${theme}`, [agent]);
+      const key = agent.getByRole("button", { name: "Billing: API key" });
+      await expect(key).toHaveCSS("height", "20px");
+      await shot(`55-api-key-pill-${theme}`, [key]);
       await drawGaps(agent);
       await shot(`54-composer-gaps-${theme}`, [agent]);
       await page.locator("[data-drawn-gaps]").evaluate((drawing) => drawing.remove());

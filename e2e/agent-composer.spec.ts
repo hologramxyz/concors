@@ -496,12 +496,9 @@ test("the composer warns when a chat bills an API key, and says nothing for a su
     await chooseProvider(page);
     const key = page.getByRole("button", { name: "Billing: API key", exact: true });
     await expect(key).toBeVisible();
-    // Amber, where a subscription's label is muted, so a per-token bill catches the eye.
-    expect(await key.evaluate((element) => getComputedStyle(element).color)).not.toBe(
-      await page
-        .getByRole("button", { name: "Context window" })
-        .evaluate((element) => getComputedStyle(element).color),
-    );
+    // The attention pill, where a subscription says nothing, so a per-token bill catches the eye.
+    await expect(key).toHaveCSS("background-color", "rgb(251, 255, 83)");
+    await expect(key).toHaveCSS("height", "20px");
     await page.screenshot({ path: test.info().outputPath("billing-api-key.png") });
     await key.click();
     const explained = page.getByRole("dialog").filter({ hasText: "Billed per token" });

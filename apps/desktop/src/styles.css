@@ -881,7 +881,11 @@ html[data-pane-resizing="row"] * {
 /* Every tool's icon is 16 in its 28px button, as the provider marks beside them are (a phone keeps
    its own sizes). The context ring is drawn on the 24 grid, so its 1.5px line is 24 × 1.5 / 16. */
 .agent-composer-toolbar
-  :is(.agent-control, .agent-control-mark, .mobile-composer-primary > button)
+  :is(
+    .agent-control:not(.agent-control-warning),
+    .agent-control-mark,
+    .mobile-composer-primary > button
+  )
   > svg {
   width: var(--ds-size-icon-md);
   height: var(--ds-size-icon-md);
@@ -916,6 +920,7 @@ html[data-pane-resizing="row"] * {
   .agent-composer-toolbar .agent-control-value:not(.agent-control-primary) {
     width: 28px;
     min-width: 28px;
+    margin-inline: 0;
     padding-inline: 0;
     flex-shrink: 0;
   }
@@ -1037,13 +1042,33 @@ html[data-pane-resizing="row"] * {
   background: var(--muted);
   color: var(--foreground);
 }
-/* A per-token bill, which should catch the eye where a subscription's label stays quiet. */
+/* A per-token bill, which should catch the eye where a subscription's label stays quiet: the
+   attention pill, yellow with ink text, 20 tall. It is clicked over the row's whole 28. */
 .agent-control.agent-control-warning {
-  color: var(--color-amber-600);
+  height: 20px;
+  gap: 4px;
+  padding-inline: 8px;
+  margin-inline: var(--ds-space-1);
+  border-radius: var(--ds-radius-pill);
   font-weight: 500;
 }
-.dark .agent-control.agent-control-warning {
-  color: var(--color-amber-400);
+.agent-control.agent-control-warning,
+.agent-control.agent-control-warning:is(:hover, [data-state="open"]) {
+  background: var(--ds-attention);
+  color: var(--ds-text-on-attention);
+}
+.agent-control.agent-control-warning::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* A phone's touch target is 44 tall. */
+.mobile-composer .agent-control.agent-control-warning::before {
+  inset: -12px 0;
+}
+.agent-control.agent-control-warning > svg {
+  width: var(--ds-size-icon-xs);
+  height: var(--ds-size-icon-xs);
 }
 .agent-control:disabled {
   opacity: 0.4;
@@ -1631,10 +1656,10 @@ html[data-pane-resizing="row"] * {
 /* Tool buttons: 28px, round, no fill at rest, secondary text. Send: 28px, round, filled. */
 /* 16px on a 28px control already draws it round (a pill when it has a label), and still follows
    the corner preference: square takes it to 0, rounded makes it larger. */
-.agent-composer-form .agent-control {
+.agent-composer-form .agent-control:not(.agent-control-warning) {
   border-radius: var(--ds-radius-lg);
 }
-/* The API key warning keeps its own colour (docs/design-system/audit.md, polish round). */
+/* The API key pill keeps the attention style's own text colour and shape. */
 .agent-composer-form .agent-control:not(.agent-control-warning) {
   color: var(--ds-text-secondary);
 }
