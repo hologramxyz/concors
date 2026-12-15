@@ -127,6 +127,9 @@ export function BotSettings({
               </div>
               <section className="space-y-2">
                 <h3 className="font-medium">Model</h3>
+                <p className="text-xs text-muted-foreground">
+                  Concors Managed uses the sender’s bot credits.
+                </p>
                 {owner && home.data?.models.length ? (
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (

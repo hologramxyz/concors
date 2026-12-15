@@ -14,6 +14,7 @@ import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TeamBindingContext, TeamHeaderLeadingContext, useTeam } from "./state";
 
+import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
@@ -38,6 +39,15 @@ export function TeamPage({
         <div data-team-page className="h-full">
           {place.section === "personal" ? (
             <PersonalTasks key={props.machine} {...props} />
+          ) : place.section === "bot" && place.solo ? (
+            <>
+              <PersonalTasks key={props.machine} {...props} />
+              <PersonalSpace>
+                <PersonalCreation key={props.machine} {...props} />
+              </PersonalSpace>
+            </>
+          ) : place.section === "agent-bot" ? (
+            <AgentBotPage key={place.room} {...props} />
           ) : place.section === "personal-channel" ? (
             <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "artifacts" ? (
@@ -53,6 +63,11 @@ export function TeamPage({
       </TeamHeaderLeadingContext.Provider>
     </TeamBindingContext>
   );
+}
+
+function PersonalCreation(props: PersonalWorkspace) {
+  const { go } = useTeam();
+  return <ConversationDialog mode="bot" personalBot={props} onClose={() => go("personal")} />;
 }
 
 function TeamPageBody(props: PersonalWorkspace & { machine: string }) {

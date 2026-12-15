@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
 import { useRunningPreviewCount } from "@/host/use-running-previews";
@@ -22,6 +23,7 @@ const row =
 
 function Row({
   label,
+  runtime,
   roomId,
   shared,
   icon,
@@ -31,6 +33,7 @@ function Row({
   onClick,
 }: {
   label: string;
+  runtime?: string;
   roomId?: string | undefined;
   shared?: boolean;
   icon: React.ReactNode;
@@ -48,6 +51,7 @@ function Row({
     <button
       type="button"
       aria-label={label}
+      aria-description={runtime}
       aria-current={current ? "page" : undefined}
       data-unread={unread || undefined}
       onClick={onClick}
@@ -62,6 +66,9 @@ function Row({
     >
       <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {runtime && (
+        <span className="max-w-[45%] truncate text-[11px] text-muted-foreground">{runtime}</span>
+      )}
       {shared && <Users aria-label="Team" className="size-3 shrink-0 opacity-60" />}
       {draft && !current && (
         <span title="Unsent draft">
@@ -194,6 +201,7 @@ function ConversationRows({
             shared={shared}
             roomId={room?.id}
             label={bot.name}
+            runtime="Managed"
             icon={
               <BotAvatar
                 name={bot.name}
@@ -259,9 +267,12 @@ export function TeamConversations({ active }: { active: boolean }) {
     useTeam();
   const invitations = user ? (home.data?.invitations ?? []) : [];
   const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
+  const { available, bots } = useAgentBots();
+  const supportsBots = supportsPersonal || (available && personal.available && !team);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
   async function createPersonal(kind: "bot" | "channel") {
+    if (kind === "bot") return goSolo("bot");
     if (opening || !user || !home.data) return;
     setError("");
     if (!solo) {
@@ -282,7 +293,7 @@ export function TeamConversations({ active }: { active: boolean }) {
   }
   function choices(kind: "bot" | "channel") {
     const items: Choice[] = [];
-    if (supportsPersonal)
+    if (kind === "bot" ? supportsBots : supportsPersonal)
       items.push({
         icon: Lock,
         label: kind === "bot" ? "Personal bot" : "Channel with my bots",
@@ -346,16 +357,37 @@ export function TeamConversations({ active }: { active: boolean }) {
           {error}
         </p>
       )}
-      {(supportsPersonal || team) && (
+      {(supportsBots || team || !!bots.length) && (
         <SidebarSection
           title="Bots"
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
+            {bots.map((agent) => (
+              <Row
+                key={agent.personalBot.id}
+                label={agent.personalBot.name}
+                runtime={agent.providerLabel ?? agent.provider}
+                icon={
+                  <BotAvatar
+                    name={agent.personalBot.name}
+                    working={agent.status === "working"}
+                    size={24}
+                    className="-mx-0.5"
+                  />
+                }
+                current={
+                  active && place.section === "agent-bot" && place.room === agent.personalBot.id
+                }
+                unread={!!agent.attention && !agent.attention.seen}
+                onClick={() => go("agent-bot", agent.personalBot.id)}
+              />
+            ))}
             {conversations("bot")}
-            {!views.some((v) => v?.bots.some((b) => b.canDm)) &&
-              hint(supportsPersonal ? "Create a personal bot" : "Make a bot", () =>
-                supportsPersonal ? void createPersonal("bot") : go("bot"),
+            {!bots.length &&
+              !views.some((v) => v?.bots.some((b) => b.canDm)) &&
+              hint(supportsBots ? "Create a personal bot" : "Make a bot", () =>
+                supportsBots ? void createPersonal("bot") : go("bot"),
               )}
           </div>
         </SidebarSection>
@@ -402,6 +434,11 @@ export function TeamConversations({ active }: { active: boolean }) {
 /** Where Teams is, for the phone's one-line header. */
 export function TeamTitle() {
   const { place, data, user, personal, soloData } = useTeam();
+  const { bots } = useAgentBots();
+  if (place.section === "agent-bot")
+    return (
+      bots.find((agent) => agent.personalBot.id === place.room)?.personalBot.name ?? "Personal bot"
+    );
   if (place.section === "personal-channel")
     return personal.channels.find((c) => c.id === place.room)?.name ?? "Personal channels";
   return placeTitle(place, place.solo ? soloData.data : data.data, user);
