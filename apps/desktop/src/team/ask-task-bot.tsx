@@ -119,8 +119,9 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
           </DialogHeader>
           {sent ? (
             <>
-              <p role="status" className="flex items-center gap-2 text-ui">
-                <Check className="size-ds-icon-sm" /> Sent privately to @{sent.name}.
+              <p role="status" className="flex items-center gap-ds-2 text-ui">
+                <Check className="size-ds-icon-sm text-status-success-mark" /> Sent privately to @
+                {sent.name}.
               </p>
               <DialogFooter>
                 <Button onClick={sent.open}>
@@ -176,18 +177,16 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
                   >
                     <BotAvatar name={bot.name} appearance={bot.appearance} />
                     <span className="truncate">@{bot.name}</span>
-                    <span className="ml-auto truncate text-xs text-muted-foreground">
-                      {bot.label}
-                    </span>
+                    <span className="ml-auto truncate text-xs text-fg-secondary">{bot.label}</span>
                   </Button>
                 ))}
                 {!options.length && (
-                  <p className="text-ui text-muted-foreground">
+                  <p className="text-ui text-fg-secondary">
                     No matching bot. Type @ to see available bots.
                   </p>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-fg-secondary">
                 {target.kind === "chat"
                   ? "The bot can read this chat and work on your machine. Your request is private."
                   : binding
@@ -196,7 +195,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
                 Uses your bot credits.
               </p>
               {(error || offline || message.length > 4000) && (
-                <p className="text-ui text-destructive" role="alert">
+                <p className="text-ui text-status-danger" role="alert">
                   {error ||
                     (offline
                       ? "Reconnect this machine to ask about this chat."
