@@ -119,7 +119,7 @@ export function FirstAgentStep({
       <StepFrame
         step={4}
         title="Give your first agent a task"
-        description="Your first agent works inside a project. Go back to add one, or finish and add it later."
+        description="Your first agent works inside a workspace. Go back to add one, or finish and add it later. Tasks in the sidebar will show your agents at work and what needs you."
         banner={banner}
         primary={{ label: "Finish", onClick: onFinish }}
         onBack={onBack}
@@ -184,7 +184,8 @@ export function FirstAgentStep({
         </p>
       )}
       <p className="mt-4 text-xs text-muted-foreground">
-        Setup closes and the chat opens as soon as the agent starts.
+        Setup closes and the chat opens as soon as the agent starts. Tasks in the sidebar shows
+        every agent at work, what needs your answer and what is ready for review.
       </p>
     </StepFrame>
   );

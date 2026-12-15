@@ -13,17 +13,21 @@ nothing in setup works differently from Settings or the menus.
    comes back where it was after signing in. A machine bought or connected here is followed: until
    Concors can reach it, the next steps show how it is getting on, and it is selected as soon as it
    can be reached. Someone already on a cloud machine or their own server finds it chosen
-   ("You're on build-agent") and carries on with it, rather than being offered another.
-2. **Your agents.** Claude Code, Codex and OpenCode on that machine, each Ready, or with **Install**
+   ("You're on build-agent") and carries on with it, rather than being offered another. On this
+   computer, the machines the account already has are listed under their kind, the first one
+   picked and the step opening on that kind, so **Continue with <name>** carries on with it;
+   only **A new cloud machine** leads to payment.
+2. **Your agents.** Claude Code, Codex, OpenCode and Antigravity on that machine, each Ready, or with **Install**
    or **Sign in** (the same sign-in as the model menu and Settings). One ready agent is enough;
    without one the button reads "Continue without an agent".
-3. **Your first project.** Folders where Claude Code or Codex was already used on the machine
+3. **Your first workspace.** Folders where Claude Code or Codex was already used on the machine
    (the daemon's `recent-folders`, read from the CLIs' own history), the newest ticked, plus Open a
    folder, Clone a repository and New empty workspace.
 4. **Take your agents with you.** The App Store QR code for the iPhone app.
 5. **Give your first agent a task.** A task already written, ideas to swap in, and the chat's own
    Agent and model picker. The new workspace's first chat starts its agent behind setup; **Start
-   agent** sends the task there, ends setup and shows the chat.
+   agent** sends the task there, ends setup and shows the chat. The step points to **Tasks**,
+   where every agent at work, what needs an answer and what is ready for review are shown.
 
 Setup can be skipped from every step but the last, never by Escape or a click outside, since those
 are meant for the windows that open on top of it. **Set up Concors** in the account menu, or in

@@ -62,10 +62,10 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 3. Projects: the folder Codex was used in is offered, ticked, and added.
-    await step(page, "Add your first project");
+    await step(page, "Add your first workspace");
     const suggestion = setup(page).getByRole("checkbox", { name: new RegExp(project) });
     await expect(suggestion).toBeChecked();
-    await expect(primary(page)).toHaveText("Add 1 project");
+    await expect(primary(page)).toHaveText("Add 1 workspace");
     await page.screenshot({ path: testInfo.outputPath("3-project.png") });
     await primary(page).click();
     await expect(setup(page).getByText("Added")).toBeVisible();
@@ -158,6 +158,35 @@ test("someone already on a cloud machine carries on with it rather than buying a
   );
   await expect(setup(page)).toContainText("You're on Second machine. Setup carries on with it.");
   await expect(primary(page)).toHaveText("Continue");
+});
+
+// Reported Dec 15: on this computer with a cloud machine already on the account, setup opened on a
+// new cloud machine and its only button was "Continue to payment".
+test("someone with a cloud machine is offered it on this computer, not payment", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await managedHost(page);
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  await expect(setup(page).getByRole("radio", { name: /A Concors cloud machine/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  const owned = setup(page).getByRole("radiogroup", { name: "Your cloud machines" });
+  await expect(owned.getByRole("radio", { name: /Second machine/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(primary(page)).toHaveText("Continue with Second machine");
+  await page.screenshot({ path: testInfo.outputPath("owned-machine.png") });
+
+  // Buying another is still a choice, and only it leads to payment.
+  await owned.getByRole("radio", { name: /A new cloud machine/ }).click();
+  await expect(primary(page)).toHaveText("Continue to payment");
+  await owned.getByRole("radio", { name: /Second machine/ }).click();
+  await primary(page).click();
+  await step(page, "Your agents");
 });
 
 test("someone who already has workspaces is not stopped by setup", async ({ page }) => {
