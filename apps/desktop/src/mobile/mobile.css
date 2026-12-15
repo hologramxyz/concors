@@ -1,13 +1,6 @@
-/* Desktop terminals sit on inset cards; mobile uses one edge-to-edge workspace surface.
-   Keep this on the root so xterm's theme and its surrounding CSS resolve the same color. */
-:root:not(.dark) {
-  /* Match the native host's paper surface, independently of desktop inset colors. */
-  --background: #eaebed;
-}
-:root.dark {
-  /* Match the native host independently of the desktop dark surface. */
-  --background: #1a1a1a;
-}
+/* Desktop terminals sit on inset cards; mobile uses one edge-to-edge workspace surface. The page
+   background is the design system's surface (styles.css), which the chosen colour theme sets to the
+   native host's own background, so xterm, the page and the shell around them match. */
 /* Mobile points stay in sync with the native host, independently of desktop rem scaling. */
 :root {
   --corner-radius: var(--ds-radius-sm);

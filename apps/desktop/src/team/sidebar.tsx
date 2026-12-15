@@ -342,7 +342,7 @@ export function TeamConversations({ active }: { active: boolean }) {
       type="button"
       disabled={opening}
       onClick={select}
-      className="rounded-ds-pill px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+      className="rounded-ds-sm px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
     >
       {label}
     </button>

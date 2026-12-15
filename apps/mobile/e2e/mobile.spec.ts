@@ -200,11 +200,11 @@ test("mobile header, terminal and host share one background across palettes and 
   const terminal = ui.getByLabel("Terminal output", { exact: true });
   await expect(terminal).toBeVisible();
   const appearances = [
-    ["Concors", "light", "rgb(244, 243, 239)"],
-    ["Concors", "dark", "rgb(20, 20, 20)"],
+    ["Concors", "light", "rgb(234, 235, 237)"],
+    ["Concors", "dark", "rgb(26, 26, 26)"],
     ["Cobalt", "dark", "rgb(16, 22, 37)"],
     ["Dusk", "dark", "rgb(26, 21, 37)"],
-    ["Concors", "light", "rgb(244, 243, 239)"],
+    ["Concors", "light", "rgb(234, 235, 237)"],
   ] as const;
   for (const [index, [palette, colorScheme, color]] of appearances.entries()) {
     if (index > 0) {
@@ -253,7 +253,7 @@ test("mobile header, terminal and host share one background across palettes and 
   await choose(ui, "Tabs", activeChat);
   await expect(ui.getByLabel("Agent conversation", { exact: true })).toHaveCSS(
     "background-color",
-    "rgb(244, 243, 239)",
+    "rgb(234, 235, 237)",
   );
 });
 
@@ -1715,9 +1715,8 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const ui = workspace(page);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   const list = ui.locator(".mobile-tab-strip .tab-strip");
-  const fade = (edge: string) => ui.locator(`.mobile-tab-strip [data-tab-fade="${edge}"]`);
-  await expect(fade("start")).toHaveAttribute("data-visible", "false");
-  await expect(fade("end")).toHaveAttribute("data-visible", "true");
+  await expect(list).toHaveAttribute("data-fade-start", "false");
+  await expect(list).toHaveAttribute("data-fade-end", "true");
   // "+" stays put outside the scrolling part.
   const plus = tabStrip(ui).getByRole("button", { name: "New tab", exact: true });
   const before = await plus.boundingBox();
@@ -1727,7 +1726,7 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const [left, right] = [bounds.x + 20, bounds.x + bounds.width - 20];
   await touchSwipe(page, { x: right, y }, { x: left, y });
   await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  await expect(fade("start")).toHaveAttribute("data-visible", "true");
+  await expect(list).toHaveAttribute("data-fade-start", "true");
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
   await touchSwipe(page, { x: left, y }, { x: right, y });
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
