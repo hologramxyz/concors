@@ -1,29 +1,13 @@
-import {
-  useCallback,
-  useContext,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-} from "react";
-import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
+import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
-import { cn } from "cn";
 import { AskTaskBot } from "@/team/ask-task-bot";
 import { AgentStartedContext } from "@/agents/context";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { shortAge } from "@/lib/format-date";
-import { currentBrief, taskSummary, type PersonalTask } from "./work";
-import { reviewAt, reviewKey, type Review } from "./task-review";
-import { quickResponses } from "./quick-responses";
-import { ReviewRequest } from "./task-responses";
+import { currentBrief, type PersonalTask } from "./work";
+import { reviewKey, type ReviewState } from "./task-review";
+import { needsYouSpot } from "./needs-you-spot";
+import { OverviewReview } from "./overview-review";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its workspace. */
@@ -38,8 +22,8 @@ export function TaskDialog({
   ask,
 }: {
   queue: PersonalTask[];
-  review: Review;
-  setReview: (review: Review | null) => void;
+  review: ReviewState;
+  setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
   several: boolean;
   now: number;
@@ -47,38 +31,66 @@ export function TaskDialog({
   ask: (sessionId: string, draft: string) => void;
 }) {
   const open = useContext(AgentStartedContext);
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  const [top, setTop] = useState<number | null>(null);
-  // Measure before the opening zoom so the controls stay put as the height changes.
-  const anchor = useCallback((node: HTMLDivElement | null) => {
-    if (node) setTop(Math.round(node.offsetTop - node.offsetHeight / 2));
-  }, []);
+  const keys = queue.map(reviewKey);
+  const position = keys.indexOf(review.key);
+  const active = queue[position];
   const opener = useRef<HTMLElement | null>(null);
-  const index = queue.findIndex((row) => reviewKey(row) === review.key);
-  const task = queue[index];
-  if (!task) return null;
-  const { agent, project, title } = task;
-  const pending = agent.pending[0];
-  const age = shortAge(agent.updatedAt, now);
-  const heading = taskSummary(agent) || pending?.title || "Check the chat";
-  const message = currentBrief(agent, briefs?.get(agent.id))?.reply.trim();
-  const shown = shownFor === review.key;
-  const details =
-    pending?.kind === "approval" && quickResponses(pending).length
-      ? "command"
-      : agent.error && !pending
-        ? "details"
-        : null;
   const close = () => setReview(null);
-  const go = () => {
-    opener.current = null;
-    close();
-    open?.(agent.id);
-  };
-  const move = (offset: number) => {
-    const next = queue[index + offset];
-    if (next) setReview(reviewAt(queue, next, offset > 0 ? "next" : "previous"));
-  };
+  // Measure the opening item over the workspace, then keep the arrows in place
+  // when the request changes or the person opens the command details.
+  const [spot, setSpot] = useState<ReturnType<typeof needsYouSpot> | null>(null);
+  const node = useRef<HTMLDivElement | null>(null);
+  // Whether it holds still now: once it moves on from the item it opened on (a step or an answer),
+  // or the person does anything in it (showing a command, say).
+  const stepped = useRef(false);
+  const openedOn = useRef<string | null>(null);
+  const activeKey = review.key;
+  useEffect(() => {
+    if (!activeKey) openedOn.current = null;
+    else if (!openedOn.current) openedOn.current = activeKey;
+    else if (openedOn.current !== activeKey) stepped.current = true;
+  }, [activeKey]);
+  const place = useCallback(() => {
+    const element = node.current;
+    if (!element) return;
+    // Its whole height, its body unscrolled: the body's content, the composer and the gap between.
+    const body = element.querySelector<HTMLElement>("[data-needs-you-popup]");
+    const reply = element.querySelector<HTMLElement>("[data-needs-you-reply]");
+    const height =
+      (body?.scrollHeight ?? 0) +
+      (reply ? reply.offsetHeight + (parseFloat(getComputedStyle(element).rowGap) || 0) : 0);
+    setSpot(needsYouSpot(height, element.offsetWidth));
+  }, []);
+  const anchor = useCallback(
+    (element: HTMLDivElement | null) => {
+      node.current = element;
+      stepped.current = false;
+      if (element) place();
+      else setSpot(null);
+    },
+    [place],
+  );
+  useEffect(() => {
+    if (!spot) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [spot, place]);
+  // Centred, it stays centred while the item it opened on fills in (what the Supervisor says
+  // arrives after it opens); once the person steps or acts in it, it holds still.
+  const centred = !!spot;
+  useEffect(() => {
+    const body = node.current?.querySelector<HTMLElement>("[data-needs-you-popup]");
+    if (!centred || !body) return;
+    const observer = new ResizeObserver(() => {
+      if (!stepped.current) place();
+    });
+    for (const child of body.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [centred, place]);
+  if (!active) return null;
+  const { agent, title } = active;
+  const age = shortAge(agent.updatedAt, now);
+  const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -93,111 +105,53 @@ export function TaskDialog({
           event.preventDefault();
           if (opener.current?.isConnected) opener.current.focus();
         }}
-        onKeyDown={pickChoice}
         ref={anchor}
-        style={top === null ? undefined : ({ "--needs-you-top": `${top}px` } as CSSProperties)}
-        className={cn(
-          "max-w-[480px] gap-2 overflow-visible bg-transparent p-0 ring-0",
-          top !== null &&
-            "top-(--needs-you-top) max-h-[calc(100dvh-var(--needs-you-top)-1rem)] translate-y-0",
-        )}
+        onPointerDownCapture={() => (stepped.current = true)}
+        onKeyDownCapture={() => (stepped.current = true)}
+        data-needs-you-dialog="centre"
+        // Focus moves into the dialog as it mounts, while the first measurement is pending.
+        style={
+          spot
+            ? ({
+                "--needs-you-top": `${spot.top}px`,
+                "--needs-you-most": `${spot.most}px`,
+                left: `${spot.centre}px`,
+              } as CSSProperties)
+            : { opacity: 0 }
+        }
+        className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0"
       >
         <DialogTitle className="sr-only">Review Needs you item</DialogTitle>
-        <div className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover p-5 text-popover-foreground ring-1 ring-foreground/10">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-1">
-              <span role="status" className="mr-auto text-ui font-medium text-foreground">
-                Needs you{" "}
-                <span className="text-muted-foreground">
-                  {index + 1} of {queue.length}
-                </span>
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Previous item"
-                disabled={index === 0}
-                onClick={() => move(-1)}
-              >
-                <ChevronUp />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Next item"
-                disabled={index === queue.length - 1}
-                onClick={() => move(1)}
-              >
-                <ChevronDown />
-              </Button>
-              <DropdownMenu key={review.key}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="More actions">
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  {details && (
-                    <DropdownMenuItem onSelect={() => setShownFor(shown ? null : review.key)}>
-                      {shown ? "Hide" : "Show"} {details}
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onSelect={go}>Open chat</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={close}>
-                <X />
-              </Button>
-            </div>
-            <div
-              key={review.key}
-              className={cn(
-                "flex min-w-0 flex-col gap-4",
-                review.direction && "duration-200 motion-safe:animate-in motion-safe:fade-in-0",
-                review.direction === "next" && "motion-safe:slide-in-from-bottom-2",
-                review.direction === "previous" && "motion-safe:slide-in-from-top-2",
-              )}
-            >
-              <div className="flex flex-col gap-1">
-                <h3 className="font-heading text-base leading-snug font-semibold wrap-anywhere text-foreground">
-                  {heading}
-                </h3>
-                <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                  {several && <span className="-mr-1 wrap-anywhere">{project} /</span>}
-                  <button
-                    type="button"
-                    role="link"
-                    onClick={go}
-                    className="text-link min-w-0 rounded-sm text-left wrap-anywhere underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  >
-                    {title}
-                  </button>
-                  <span>{age === "now" ? "Waiting since just now" : `Waiting ${age}`}</span>
-                </p>
-              </div>
-              {message && message !== heading && (
-                <p className="selectable text-ui wrap-anywhere">{message}</p>
-              )}
-              {pending ? (
-                <ReviewRequest
-                  sessionId={agent.id}
-                  pending={pending}
-                  canEdit={canEdit}
-                  heading={heading}
-                  expanded={shown}
-                />
-              ) : (
-                <>
-                  {shown && agent.error && (
-                    <p className="selectable text-ui wrap-anywhere">{agent.error}</p>
-                  )}
-                  <Button className="self-end" onClick={go}>
-                    {agent.queuePaused ? "Review queue" : "Open chat"}
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
+        <div
+          data-needs-you-popup=""
+          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-5 text-popover-foreground ring-1 ring-foreground/10"
+        >
+          <OverviewReview
+            row={active}
+            workspace={several ? active.project : ""}
+            reply={reply}
+            canEdit={canEdit}
+            waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+            index={position}
+            count={keys.length}
+            onMove={(offset) => {
+              const key = keys[position + offset];
+              if (!key) return;
+              setReview({
+                key,
+                following: keys.slice(position + offset + 1),
+                direction: offset > 0 ? "next" : "previous",
+                order: review.order,
+              });
+            }}
+            step={review}
+            onClose={close}
+            onOpen={() => {
+              opener.current = null;
+              close();
+              open?.(agent.id);
+            }}
+          />
         </div>
         <AskTaskBot
           key={review.key}
@@ -213,38 +167,4 @@ export function TaskDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Overview's keyboard shortcuts also work with focus on the popup's navigation
- * buttons. Leave typing, menu shortcuts and the bot prompt alone. */
-function pickChoice(event: KeyboardEvent<HTMLDivElement>) {
-  const target = event.target;
-  const arrow = event.key === "ArrowDown" || event.key === "ArrowUp";
-  if (
-    event.defaultPrevented ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    !(target instanceof HTMLElement) ||
-    !event.currentTarget.contains(target) ||
-    (target.closest('input, textarea, select, [contenteditable="true"]') &&
-      !(arrow && target.matches("[data-choice-row]")))
-  )
-    return;
-  const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-choice-row]"));
-  if (!rows.length) return;
-  let index: number;
-  if (/^[a-z]$/i.test(event.key)) {
-    index = event.key.toLowerCase().charCodeAt(0) - 97;
-  } else if (arrow) {
-    const at = rows.findIndex(
-      (row) => row === target || row.getAttribute("aria-checked") === "true",
-    );
-    index = event.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1;
-  } else return;
-  const row = rows[index];
-  if (!row) return;
-  event.preventDefault();
-  row.click();
-  row.focus();
 }

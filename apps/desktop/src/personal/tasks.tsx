@@ -25,7 +25,13 @@ import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { earlierCount, personalTasks, stages, type Stage } from "./work";
 import { TaskDialog } from "./task-dialog";
-import { currentReview, reviewAt, reviewQueue, type Review } from "./task-review";
+import {
+  currentReview,
+  orderedRows,
+  toggleReview,
+  reviewKey,
+  type ReviewState,
+} from "./task-review";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
@@ -73,7 +79,7 @@ const empty = {
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState<ReviewState | null>(null);
   const [asking, ask] = useState<{ sessionId: string; draft: string } | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
@@ -99,7 +105,8 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const rows =
     filter === ALL_WORKSPACES ? all : all.filter((row) => row.agent.projectId === filter);
   const briefs = useBriefs(rows);
-  const queue = reviewQueue(rows);
+  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const queue = orderedRows(waiting, review?.order);
   const current = currentReview(queue, review);
   if (current !== review) setReview(current);
   const botTask = rows.find((row) => row.agent.id === asking?.sessionId);
@@ -242,7 +249,15 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         open={() => openAgent?.(task.agent.id)}
                         review={
                           !compact && stage === "Needs you"
-                            ? () => setReview(reviewAt(queue, task))
+                            ? () =>
+                                setReview(
+                                  toggleReview(
+                                    review,
+                                    waiting,
+                                    reviewKey(task),
+                                    waiting.map(reviewKey),
+                                  ),
+                                )
                             : undefined
                         }
                       />
@@ -271,7 +286,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           queue={queue}
           review={current}
           setReview={setReview}
-          several={workspaces.length > 1}
+          several={filter === ALL_WORKSPACES && workspaces.length > 1}
           briefs={briefs}
           now={now}
           canEdit={props.canEdit}

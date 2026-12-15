@@ -1,11 +1,9 @@
 import { useContext, useRef, useState } from "react";
-import type { AgentPending } from "@concors/protocol";
-import { approvalItemId } from "@/agents/approval-details";
+import type { AgentPending, AgentInfo } from "@concors/protocol";
 import { useConversation } from "@/agents/conversation";
 import { PendingInput } from "@/agents/pending-input";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { ReviewQuestion } from "./review-question";
 import {
   quickCommand,
   quickResponses,
@@ -77,85 +75,125 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
   );
 }
 
-export function ReviewRequest(props: RequestProps & { heading: string; expanded: boolean }) {
-  const { pending, sessionId, heading, expanded } = props;
+/** DK's answer controls use the same receipt and read-only checks as the card.
+ * Complex approvals stay in the original chat with their full scope and diffs. */
+export function ReviewRequest(
+  props: RequestProps & {
+    recommended: string | undefined;
+    suggested: string | undefined;
+    onOpen: () => void;
+    showCommand: boolean;
+    expanded: boolean;
+  },
+) {
+  const { pending, recommended, suggested, onOpen, showCommand, expanded } = props;
   const { disabled, respond, error } = useResponse(props);
-  const question = pending.questions[0];
-  const choices = pending.kind === "approval" && !expanded ? quickResponses(pending) : [];
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  const choices = pending.kind === "approval" ? quickResponses(pending) : [];
+  const question =
+    pending.kind === "questions" &&
+    !pending.elicitation &&
+    !pending.questions.some((q) => q.isSecret);
+  const command = choices.length && showCommand && !expanded ? quickCommand(pending) : null;
   return (
     <>
-      {pending.kind === "questions" &&
-      pending.questions.length === 1 &&
-      question &&
-      !question.isSecret &&
-      !question.multiSelect &&
-      !question.multiline &&
-      question.required !== false &&
-      !question.defaultValue &&
-      !pending.elicitation &&
-      !!question.options?.length &&
-      question.options.length < 26 ? (
-        <ReviewQuestion
-          question={question}
-          disabled={disabled}
-          submit={(label) => void respond({ answers: { [question.id]: [label] } })}
-        />
-      ) : choices.length ? (
-        <>
-          <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
-            {quickCommand(pending)}
-          </code>
-          <div className="flex flex-wrap justify-end gap-2">
-            {choices.reverse().map(({ label, value }) => (
-              <Button
-                key={label}
-                variant={value.decision === "accept" ? "default" : "outline"}
-                disabled={disabled}
-                onClick={() => void respond(value)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <FullRequest
-          sessionId={sessionId}
+      {question && (
+        <PendingInput
           pending={pending}
+          embeddedQuestion
+          plain
+          embeddedActions={actions}
+          recommended={recommended}
+          suggested={suggested}
           disabled={disabled}
           onRespond={respond}
-          heading={heading}
         />
       )}
+      {command && (
+        <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
+          {command}
+        </code>
+      )}
       {error}
+      <div
+        data-overview-review-actions=""
+        className="sticky bottom-0 -mx-5 -mt-2 flex shrink-0 flex-wrap items-center justify-end gap-2 bg-popover px-5 pt-2 pb-5"
+      >
+        {question ? (
+          <div ref={setActions} className="flex flex-wrap items-center gap-1.5" />
+        ) : choices.length ? (
+          choices.reverse().map(({ label, value }) => (
+            <Button
+              key={label}
+              size="xs"
+              variant={value.decision === "accept" ? "default" : "outline"}
+              disabled={disabled}
+              onClick={() => void respond(value)}
+            >
+              {label}
+            </Button>
+          ))
+        ) : (
+          <Button variant="outline" onClick={onOpen}>
+            Open chat
+          </Button>
+        )}
+      </div>
     </>
   );
 }
 
-/** Only load the conversation for full requests, so file approvals include their diff. */
-function FullRequest({
-  sessionId,
-  pending,
-  disabled,
-  onRespond,
-  heading,
+/** Retry the actual text of a failed personal turn. A delivery or attachment
+ * needs the original context, so take the person back to that conversation. */
+export function TryAgain({
+  agent,
+  canEdit,
+  onOpen,
 }: {
-  sessionId: string;
-  pending: AgentPending;
-  disabled: boolean;
-  onRespond: (value: ResponseValue) => Promise<void>;
-  heading: string;
+  agent: AgentInfo;
+  canEdit: boolean;
+  onOpen: () => void;
 }) {
-  const { items } = useConversation(sessionId);
-  const itemId = approvalItemId(pending);
+  const connection = useContext(TerminalConnectionContext);
+  const { items } = useConversation(agent.id);
+  const first = items.find((item) => item.turnId === agent.turnId && item.kind === "user");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)
+    return (
+      <Button variant="outline" onClick={onOpen}>
+        Open chat
+      </Button>
+    );
+  const retry = async () => {
+    if (!connection || !canEdit || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await connection.requestAgent(
+        { kind: "send", sessionId: agent.id, text: first.text },
+        crypto.randomUUID(),
+      );
+      if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    } catch (cause) {
+      setBusy(false);
+      setError(cause instanceof Error ? cause.message : "Could not try again");
+    }
+  };
   return (
-    <PendingInput
-      pending={pending}
-      item={items.find((item) => item.id === itemId)}
-      embeddedQuestion={pending.kind === "questions"}
-      embeddedTitle={heading}
-      disabled={disabled}
-      onRespond={onRespond}
-    />
+    <>
+      {error && (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+      <Button
+        size="xs"
+        disabled={!canEdit || busy || connection?.state.status !== "ready"}
+        onClick={() => void retry()}
+      >
+        Try again
+      </Button>
+    </>
   );
 }

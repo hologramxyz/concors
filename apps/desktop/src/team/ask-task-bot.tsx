@@ -1,5 +1,5 @@
 import { useContext, useRef, useState } from "react";
-import { ArrowRight, AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowUp, AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { isPersonalBotChat } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
@@ -152,10 +152,11 @@ export function AskTaskBot({
   if (card && "review" in card)
     return (
       <form
-        className="flex shrink-0 items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 focus-within:ring-primary/40"
+        data-needs-you-reply=""
+        className="flex shrink-0 items-center gap-2 rounded-xl bg-background py-2 pr-2 pl-5 shadow-sm ring-1 ring-foreground/10 has-data-tab-focus:ring-ring"
         onSubmit={(event) => {
           event.preventDefault();
-          card.review(text);
+          if (text.trim()) card.review(text);
         }}
       >
         <AtSign className="size-4" />
@@ -167,8 +168,14 @@ export function AskTaskBot({
           maxLength={4000}
           onChange={(event) => setText(event.target.value)}
         />
-        <Button type="submit" size="icon-sm" aria-label="Choose a bot" title="Choose a bot">
-          <ArrowRight />
+        <Button
+          type="submit"
+          size="icon-sm"
+          disabled={!text.trim()}
+          aria-label="Choose a bot"
+          title="Choose a bot"
+        >
+          <ArrowUp />
         </Button>
       </form>
     );
