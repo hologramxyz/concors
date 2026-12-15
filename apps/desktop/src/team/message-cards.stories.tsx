@@ -15,7 +15,7 @@ const bot = { id: ids.bot, name: view.bots[0]?.name ?? "scout" };
 /**
  * A bot's message in a channel, laid out as conversation.tsx draws it (Slack-like: a 36px avatar,
  * the name, a Bot tag and the time, then the text), with what its tools made as one-line cards:
- * a task, a pull request, a preview and a note, then its work on your machine as quiet lines.
+ * a pull request, a preview and a note, then its work on your machine as quiet lines.
  */
 function Message({ cards }: { cards: Parameters<typeof MessageCards>[0]["cards"] }) {
   return (
@@ -61,8 +61,8 @@ function Message({ cards }: { cards: Parameters<typeof MessageCards>[0]["cards"]
 export const WithCards: Story = {
   render: () => (
     <Message
+      // Task cards are off while manual boards are (state.ts: manualBoardsEnabled).
       cards={[
-        { kind: "task", id: ids.task2 },
         { kind: "pr", id: ids.pr },
         { kind: "artifact", id: ids.artifact },
         { kind: "artifact", id: ids.note },
@@ -71,7 +71,7 @@ export const WithCards: Story = {
   ),
   play: async ({ canvasElement }) => {
     const cards = canvasElement.querySelectorAll<HTMLElement>("[data-team-card]");
-    await expect(cards.length).toBe(4);
+    await expect(cards.length).toBe(3);
     for (const card of cards) {
       const style = getComputedStyle(card);
       await expect(card.getBoundingClientRect().height).toBeGreaterThanOrEqual(28);
