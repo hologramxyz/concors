@@ -180,6 +180,7 @@ export function PaneLayout(props: Props) {
     // this pane would see another pane focused and give up.
     pane.dataset.focusPending = "";
     let initial = true;
+    let frame = 0;
     // Focus that moves to another pane meanwhile was asked for, by a click or by a dialog giving it
     // back, so it is kept even before this pane has had its first try.
     const started = document.activeElement;
@@ -190,7 +191,13 @@ export function PaneLayout(props: Props) {
     };
     const focus = () => {
       const focused = document.activeElement;
-      if (focused?.closest(OPEN_OVERLAY)) return;
+      if (focused?.closest(OPEN_OVERLAY) || document.querySelector('[role="menu"]')) {
+        // The menu that split the pane holds the focus until it is gone, its closing included, and
+        // would take it back. A pane that is ready first changes no more, so look again until then.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(focus);
+        return;
+      }
       if (typingOutsidePanes(focused)) {
         settle();
         return;
@@ -218,7 +225,7 @@ export function PaneLayout(props: Props) {
       attributes: true,
       attributeFilter: ["disabled"],
     });
-    const frame = requestAnimationFrame(focus);
+    frame = requestAnimationFrame(focus);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
