@@ -94,16 +94,16 @@ it("keeps background work and queued messages on one session card", () => {
   const queue = [{ id: "q", text: "Review", queuedAt: session.startedAt, attachments: [] }];
   const agent = { ...session, status: "done" as const, backgroundAgents: 2, queue };
   const cards = personalTasks([agent], workspace);
-  expect(cards.map(taskProgress)).toEqual(["2 background agents · 1 queued"]);
+  expect(cards.map(taskProgress)).toEqual([["2 background agents", "1 queued"]]);
   expect(personalTasks([{ ...agent, queuePaused: true }], workspace).map(taskProgress)).toEqual([
-    "",
+    [],
   ]);
   expect(
     personalTasks([{ ...agent, backgroundAgents: 1, queue: [] }], workspace).map(taskProgress),
-  ).toEqual(["1 background agent"]);
+  ).toEqual([["1 background agent"]]);
   expect(
     personalTasks([{ ...agent, backgroundAgents: 0, queue: [] }], workspace).map(taskProgress),
-  ).toEqual([""]);
+  ).toEqual([[]]);
 });
 
 it("separates unread results from history until their own chat is seen", () => {

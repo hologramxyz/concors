@@ -55,7 +55,7 @@ export function TaskDialog({
   const workspace = open && (
     <Button
       variant="ghost"
-      size="sm"
+      size="md"
       aria-label="Open in workspace"
       onClick={() => {
         onClose();
@@ -77,8 +77,8 @@ export function TaskDialog({
         size={pending ? "default" : "fullscreen"}
         className={
           pending
-            ? "max-w-2xl gap-4 bg-background p-5 text-foreground"
-            : "h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-background p-0 text-foreground max-sm:h-dvh max-sm:w-screen"
+            ? "max-w-2xl gap-ds-4 bg-surface p-ds-5 text-fg-primary"
+            : "h-[min(58rem,90dvh)] w-[min(62rem,calc(100vw-2rem))] gap-0 overflow-hidden bg-surface p-0 text-fg-primary max-sm:h-dvh max-sm:w-screen"
         }
         closeLabel="Close task"
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -86,13 +86,13 @@ export function TaskDialog({
         {pending ? (
           <>
             <DialogHeader className="pr-12">
-              <DialogTitle className="flex items-center gap-2 text-ui">
+              <DialogTitle className="flex items-center gap-ds-2 text-ui">
                 Needs you
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                <span className="text-xs font-normal text-fg-secondary tabular-nums">
                   {index + 1} of {requests.length}
                 </span>
                 {requests.length > 1 && (
-                  <span className="ml-auto flex gap-1">
+                  <span className="ml-auto flex gap-ds-1">
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -126,11 +126,12 @@ export function TaskDialog({
                 canEdit={canEdit}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-ds-2">
               {ask}
               <Button
                 className="ml-auto"
                 variant="ghost"
+                size="md"
                 onClick={() => select({ sessionId: agent.id })}
               >
                 Open chat
@@ -140,14 +141,15 @@ export function TaskDialog({
           </>
         ) : (
           <>
-            <DialogHeader className="gap-1 border-b py-3 pr-14 pl-5 max-sm:pt-[calc(var(--mobile-safe-top,0px)+8px)]">
-              <div className="flex min-w-0 items-center gap-2">
+            <DialogHeader className="gap-ds-1 border-b py-ds-3 pr-14 pl-ds-5 max-sm:pt-[calc(var(--mobile-safe-top,0px)+8px)]">
+              <div className="flex min-w-0 items-center gap-ds-2">
                 <DialogTitle className="min-w-0 flex-1 truncate">{title}</DialogTitle>
                 {ask}
                 {workspace}
               </div>
-              <DialogDescription className="truncate">
-                {project} · {task.stage}
+              <DialogDescription className="flex gap-ds-3">
+                <span className="min-w-0 truncate">{project}</span>
+                <span className="shrink-0">{task.stage}</span>
               </DialogDescription>
             </DialogHeader>
             <div className="mobile-pane flex min-h-0 flex-1 flex-col">

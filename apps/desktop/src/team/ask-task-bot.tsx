@@ -148,9 +148,9 @@ export function AskTaskBot({
     return (
       <Button
         type="button"
-        size="xs"
+        size="sm"
         variant="ghost"
-        className="gap-1 px-1.5 text-xs font-normal text-muted-foreground"
+        className="font-normal text-fg-secondary"
         title="Ask a bot"
         aria-label={`Ask a bot about ${title}`}
         onClick={card.ask}

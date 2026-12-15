@@ -54,17 +54,16 @@ export function earlierCount(tasks: readonly PersonalTask[], now: number) {
   return Math.max(0, tasks.length - visible);
 }
 
-/** A finished turn may still have sub-agents running or messages waiting. */
-export function taskProgress({ agent, stage }: PersonalTask) {
-  if (stage !== "Working") return "";
+/** A finished turn may still have sub-agents running or messages waiting: one part each, which
+ *  the card sets apart by spacing. */
+export function taskProgress({ agent, stage }: PersonalTask): string[] {
+  if (stage !== "Working") return [];
   const background = agent.backgroundAgents ?? 0;
   const queued = agent.queue?.length ?? 0;
   return [
-    background && `${background} background agent${background === 1 ? "" : "s"}`,
-    queued && `${queued} queued`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    background ? `${background} background agent${background === 1 ? "" : "s"}` : "",
+    queued ? `${queued} queued` : "",
+  ].filter(Boolean);
 }
 
 /** Only show the current turn. A new instruction invalidates the previous turn's preview. */

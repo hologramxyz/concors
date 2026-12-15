@@ -6,6 +6,7 @@ import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
 import { AskTaskBot } from "@/team/ask-task-bot";
+import { taskCardClass } from "@/team/task-card-class";
 import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
@@ -13,7 +14,7 @@ import { QuickResponses } from "./task-responses";
 function TurnTime({ since }: { since: string }) {
   const seconds = useElapsed(since, true);
   return (
-    <time dateTime={since} className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+    <time dateTime={since} className="inline-flex shrink-0 items-center gap-ds-1 tabular-nums">
       <Clock3 className="size-ds-icon-xs" />
       <span className="sr-only">Working for </span>
       {formatDuration(seconds)}
@@ -75,7 +76,16 @@ export function TaskCard({
       />
     ) : (
       primary && (
-        <Button className="relative" variant="outline" size="xs" onClick={open}>
+        <Button
+          // The agent's next step: the yellow attention pill while it needs the person.
+          className={cn(
+            "relative",
+            stage === "Needs you" && "bg-attention text-on-attention hover:bg-attention",
+          )}
+          variant="outline"
+          size="sm"
+          onClick={open}
+        >
           {primary}
         </Button>
       )
@@ -87,15 +97,15 @@ export function TaskCard({
       title={title}
     />
   );
-  const extra = [files && `${files} file${files === 1 ? "" : "s"} changed`, progress]
-    .filter(Boolean)
-    .join(" · ");
+  const extra = [files ? `${files} file${files === 1 ? "" : "s"} changed` : "", ...progress].filter(
+    Boolean,
+  );
   const line = summary && (choices.length > 0 || summary !== title) && (
     <span
       className={cn(
         "min-w-0 text-xs wrap-anywhere",
-        stage !== "Needs you" && "text-muted-foreground",
-        !list && "rounded-md bg-muted/55 px-2.5 py-1.5",
+        stage !== "Needs you" && "text-fg-secondary",
+        !list && "rounded-ds-md bg-fill-control px-ds-2 py-ds-2",
         command && "font-mono whitespace-pre-wrap",
         !choices.length && (list ? "line-clamp-2 @3xl:line-clamp-1" : "line-clamp-3"),
       )}
@@ -105,33 +115,40 @@ export function TaskCard({
     </span>
   );
   const focus =
-    "min-w-0 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset";
+    "min-w-0 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-1 focus-visible:after:ring-focus focus-visible:after:ring-inset";
   if (list)
     return (
       <article
         data-session-card=""
-        className="relative flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-ui hover:bg-muted/45 @3xl:flex-nowrap"
+        className={cn(
+          taskCardClass({ list: true }),
+          "flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-3 py-ds-2 text-ui @3xl:flex-nowrap",
+        )}
       >
         <button
           type="button"
           onClick={open}
           className={cn(
             focus,
-            "grid w-full flex-auto items-center gap-x-4 gap-y-1 @3xl:w-auto @3xl:flex-1 @3xl:grid-cols-[minmax(11rem,28cqw)_minmax(0,1fr)]",
+            "grid w-full flex-auto items-center gap-x-ds-4 gap-y-ds-1 after:rounded-ds-sm @3xl:w-auto @3xl:flex-1 @3xl:grid-cols-[minmax(11rem,28cqw)_minmax(0,1fr)]",
           )}
         >
           <span className="min-w-0 wrap-anywhere" title={provider}>
-            <span className="text-muted-foreground">{project} / </span>
+            <span className="text-fg-secondary">{project} / </span>
             <span className="font-medium">{title}</span>
           </span>
           {line}
         </button>
-        {extra && (
-          <span className="pointer-events-none text-xs text-muted-foreground">{extra}</span>
+        {extra.length > 0 && (
+          <span className="pointer-events-none flex gap-ds-3 text-xs text-fg-secondary">
+            {extra.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </span>
         )}
         {actions}
         <div className="relative ml-auto empty:hidden">{bot}</div>
-        <span className="pointer-events-none ml-auto text-right text-xs text-muted-foreground tabular-nums @3xl:ml-0 @3xl:min-w-16">
+        <span className="pointer-events-none ml-auto text-right text-xs text-fg-secondary tabular-nums @3xl:ml-0 @3xl:min-w-16">
           {time}
         </span>
       </article>
@@ -139,12 +156,17 @@ export function TaskCard({
   return (
     <article
       data-session-card=""
-      className="relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-ui transition-colors hover:border-foreground/30"
+      className={cn(taskCardClass({ list: false }), "flex flex-col gap-ds-2 p-ds-3 text-ui")}
     >
-      <button type="button" className={cn(focus, "flex flex-col gap-2")} onClick={open}>
-        <span className="flex min-h-6 min-w-0 items-center pr-16 text-xs text-muted-foreground">
-          <span className="truncate" title={project + " · " + provider}>
-            {project} · {provider}
+      <button
+        type="button"
+        className={cn(focus, "flex flex-col gap-ds-2 after:rounded-ds-lg")}
+        onClick={open}
+      >
+        <span className="flex min-h-ds-6 min-w-0 items-center pr-16 text-xs text-fg-secondary">
+          <span className="flex min-w-0 gap-ds-3" title={project + "\n" + provider}>
+            <span className="min-w-0 truncate">{project}</span>
+            <span className="shrink-0">{provider}</span>
           </span>
         </span>
         <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
@@ -152,11 +174,17 @@ export function TaskCard({
         </span>
         {line}
       </button>
-      <div className="absolute top-2 right-2 empty:hidden">{bot}</div>
-      {extra && <span className="pointer-events-none text-xs text-muted-foreground">{extra}</span>}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="absolute top-ds-2 right-ds-2 empty:hidden">{bot}</div>
+      {extra.length > 0 && (
+        <span className="pointer-events-none flex flex-wrap gap-x-ds-3 text-xs text-fg-secondary">
+          {extra.map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </span>
+      )}
+      <div className="flex flex-wrap items-center gap-ds-2">
         {actions}
-        <span className="pointer-events-none ml-auto text-xs text-muted-foreground tabular-nums">
+        <span className="pointer-events-none ml-auto text-xs text-fg-secondary tabular-nums">
           {time}
         </span>
       </div>

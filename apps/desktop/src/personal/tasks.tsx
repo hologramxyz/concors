@@ -109,7 +109,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           ) : (
             <>
               {props.machineName && (!compact || workspaces.length < 2) && (
-                <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
+                <span className="flex min-w-0 items-center gap-ds-2 text-ui text-fg-secondary">
                   <Monitor className="size-ds-icon-sm shrink-0" />
                   <span className="max-w-48 truncate">{props.machineName}</span>
                 </span>
@@ -124,41 +124,45 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex rounded-lg border bg-muted/50 p-0.5"
+          className="flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
         >
           {(["board", "list"] as const).map((mode) => (
-            <button
-              type="button"
+            <Button
               key={mode}
+              size="sm"
+              variant="ghost"
               aria-pressed={view === mode}
               onClick={() => setView(mode)}
               className={cn(
-                "mobile-hit-area inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors",
-                view === mode ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                "mobile-hit-area",
+                view === mode
+                  ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
+                  : "text-fg-secondary hover:text-fg-primary",
               )}
             >
               {mode === "list" ? (
                 <>
-                  <List className="size-ds-icon-sm" />
+                  <List />
                   List
                 </>
               ) : (
                 <>
-                  <SquareKanban className="size-ds-icon-sm" />
+                  <SquareKanban />
                   Board
                 </>
               )}
-            </button>
+            </Button>
           ))}
         </div>
       </TeamHeader>
       {!rows.length ? (
         <StartChat {...props} />
       ) : (
+        // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
           className={cn(
-            "@container min-h-0 flex-1 overflow-auto p-4",
-            list ? "space-y-4" : "flex gap-3",
+            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group",
+            list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
           {stages.map((stage) => {
@@ -169,13 +173,14 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
             const heading = (
               <>
                 {icons[stage]}
-                {stage}
+                <span className="truncate">{stage}</span>
                 <span
                   className={cn(
-                    "rounded-full px-1.5 text-xs tabular-nums",
+                    "tabular-nums",
+                    // Yellow only for attention: the Needs-you count when something waits.
                     stage === "Needs you" && tasks.length
-                      ? "bg-amber-400/25 text-amber-900 dark:text-amber-200"
-                      : "text-muted-foreground",
+                      ? "inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
+                      : "font-normal text-fg-secondary",
                   )}
                 >
                   {tasks.length}
@@ -186,7 +191,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               <section
                 key={stage}
                 aria-label={stage}
-                className={cn(!list && "flex min-w-[18rem] flex-1 flex-col")}
+                className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
                 <h3 className="text-ui font-medium">
                   {list ? (
@@ -194,7 +199,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       type="button"
                       aria-expanded={!folded}
                       onClick={() => collapse({ ...collapsed, [stage]: !folded })}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-md bg-muted/60 px-3 hover:bg-muted max-sm:min-h-11"
+                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
                       <ChevronDown
@@ -205,24 +210,21 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       />
                     </button>
                   ) : (
-                    <span className="mb-2 flex min-h-7 items-center gap-2 px-1">{heading}</span>
+                    <span className="mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2">
+                      {heading}
+                    </span>
                   )}
                 </h3>
                 {!folded && (
                   <div
                     className={
-                      list ? "divide-y divide-border/60" : "min-h-0 space-y-2 overflow-y-auto p-0.5"
+                      list
+                        ? "mt-ds-1 space-y-px"
+                        : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
                     {!tasks.length && (
-                      <p
-                        className={cn(
-                          "p-3 text-ui text-muted-foreground",
-                          !list && "rounded-lg border border-dashed text-center",
-                        )}
-                      >
-                        {empty[stage]}
-                      </p>
+                      <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">{empty[stage]}</p>
                     )}
                     {visible.map((task) => (
                       <TaskCard
@@ -245,9 +247,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                     {earlier > 0 && (
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         aria-expanded={showEarlier}
-                        className="w-full text-muted-foreground"
+                        className="w-full text-fg-secondary"
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
                         {showEarlier ? "Show fewer" : `Earlier (${earlier})`}

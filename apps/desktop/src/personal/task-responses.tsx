@@ -42,7 +42,7 @@ function useResponse({ sessionId, pending, canEdit }: RequestProps) {
     disabled,
     respond,
     error: error && (
-      <p role="alert" className="text-xs wrap-anywhere text-destructive">
+      <p role="alert" className="text-xs wrap-anywhere text-status-danger">
         {error}
       </p>
     ),
@@ -52,13 +52,13 @@ function useResponse({ sessionId, pending, canEdit }: RequestProps) {
 export function QuickResponses({ choices, ...props }: RequestProps & { choices: QuickResponse[] }) {
   const { disabled, respond, error } = useResponse(props);
   return (
-    <div className="relative flex min-w-0 flex-wrap items-center gap-1.5 @3xl:max-w-[30cqw]">
+    <div className="relative flex min-w-0 flex-wrap items-center gap-ds-1 @3xl:max-w-[30cqw]">
       {choices.map(({ label, description, value }) => (
         <Button
           key={label}
           variant="outline"
-          size="xs"
-          className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal"
+          size="sm"
+          className="h-auto min-h-(--ds-size-control-sm) max-w-full wrap-anywhere whitespace-normal"
           title={description}
           disabled={disabled}
           onClick={() => void respond(value)}

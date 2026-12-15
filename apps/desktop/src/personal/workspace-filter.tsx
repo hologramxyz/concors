@@ -28,13 +28,13 @@ export function WorkspaceFilter({
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             aria-label={`Workspaces shown: ${name}`}
             className="min-w-0 shrink"
           >
             <Folder aria-hidden="true" />
             <span className="min-w-0 truncate">In: {name}</span>
-            <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+            <ChevronDown aria-hidden="true" className="text-fg-secondary" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-max max-w-[calc(100vw-16px)] min-w-48">
