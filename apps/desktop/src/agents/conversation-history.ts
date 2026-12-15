@@ -80,6 +80,14 @@ export class ConversationHistory {
   setFollowing = (following: boolean) => {
     this.following = following;
   };
+  /** The innermost row a page could evict. Only a cached page's size is known up front. */
+  evictionBoundary(direction: Edge) {
+    if (!this.bidirectional) return undefined;
+    const size = this.cache[direction].at(-1)?.items.length ?? HISTORY_PAGE_LIMIT;
+    const kept = HISTORY_WINDOW - size;
+    const { items } = this.snapshot;
+    return (direction === "earlier" ? items[kept] : items.at(-kept - 1))?.position;
+  }
   private window(items: AgentItem[], hasEarlier: boolean, hasNewer: boolean, trim: Edge) {
     if (this.bidirectional && items.length > HISTORY_WINDOW) {
       const pages = this.cache[trim];
