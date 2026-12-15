@@ -35,7 +35,7 @@ import {
 import { createProtocolError } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
-import { useMachine } from "../connection/provider";
+import { MachineSession,useMachine } from "../connection/provider";
 import { useCapabilities, useMachines } from "../queries";
 import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
@@ -63,6 +63,22 @@ import {
   rememberVisit,
   type LastTargets,
 } from "./last-target";
+
+type InventoryItem=NonNullable<MobileState["inventory"]>[number];
+
+function IndexMachine({id,record}:{id:string;record:(id:string,item:InventoryItem|null)=>void}){
+  const {connection}=useMachine();
+  const {agents,phase,workspace}=connection;
+  // Send only the latest metadata during a burst of streaming updates.
+  const latest=useRef<InventoryItem|null>(null);
+  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>{
+    latest.current=phase==="ready"&&workspace?{machineId:id,workspace,agents:[...agents]}:null;
+    timer.current??=setTimeout(()=>{timer.current=undefined;record(id,latest.current);},250);
+  },[id,phase,workspace,agents,record]);
+  useEffect(()=>()=>{clearTimeout(timer.current);timer.current=undefined;record(id,null);},[id,record]);
+  return null;
+}
 
 export function WorkspaceHost() {
   const auth = useAuth();
@@ -133,7 +149,16 @@ function SignedInWorkspace() {
   const query = useQueryClient();
   const machines = useMachines();
   const capabilities = useCapabilities();
-  const { machineId, selectMachine, connection, retry } = useMachine();
+  const { machineId, selectMachine, connection, retry,scope:accountScope,enabled } = useMachine();
+  const [inventory,updateInventory]=useState(new Map<string,InventoryItem>());
+  const record=useCallback((id:string,item:InventoryItem|null)=>updateInventory(old=>{
+    if (!item && !old.has(id))return old;
+    const next=new Map(old);
+    if(item)next.set(id,item);else next.delete(id);
+    return next;
+  }),[]);
+  const background=auth.direct||!auth.me||!enabled||config.developmentDaemon?[]:
+    (machines.data??[]).filter(m=>m.id!==machineId && machineAvailability(m,machines.dataUpdatedAt)==="connectable");
   const params = useLocalSearchParams();
   const systemDark = useColorScheme() === "dark";
   const [scope] = useState(newRequestId);
@@ -276,6 +301,7 @@ function SignedInWorkspace() {
           direct: auth.direct,
           organizations: organizations.data ?? [],
           machines: machines.data ?? [],
+          inventory:background.flatMap(m=>inventory.get(m.id)??[]),
           machineId,
           connectionId,
           phase: connection.phase,
@@ -560,6 +586,9 @@ function SignedInWorkspace() {
   const backgroundColor = mobileThemeBackground(colorTheme, dark ? "dark" : "light");
   return (
     <View testID="workspace-safe-area" style={{ flex: 1, backgroundColor }}>
+      {background.map(m=><MachineSession key={m.id} scope={accountScope} machineId={m.id} selectMachine={selectMachine} enabled={enabled} direct={false}>
+        <IndexMachine id={m.id} record={record}/>
+      </MachineSession>)}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}

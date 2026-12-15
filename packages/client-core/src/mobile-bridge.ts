@@ -9,6 +9,8 @@ import {
   OrganizationSchema,
 } from "@concors/api-client";
 import {
+  AgentInfoSchema,
+  WorkspaceSnapshotSchema,
   ClientMessageSchema,
   KanbanInputSchema,
   DaemonMessageSchema,
@@ -153,6 +155,9 @@ export const MobileStateSchema = z.object({
   direct: z.boolean().default(false),
   organizations: z.array(OrganizationSchema),
   machines: z.array(MachineSchema),
+  // Background sessions supply the navigation index only. The native host
+  // grants one interactive relay, including its per-machine consent checks.
+  inventory:z.array(z.object({machineId:id,workspace:WorkspaceSnapshotSchema,agents:z.array(AgentInfoSchema)})).optional(),
   machineId: id.nullable(),
   connectionId: id.nullable(),
   phase: z.enum(["idle", "connecting", "ready", "reconnecting", "paused", "error"]),

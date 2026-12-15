@@ -23,6 +23,8 @@ import { config } from "../config";
 import { api, demo } from "../auth/runtime";
 
 interface MachineContextValue {
+  scope:string;
+  enabled:boolean;
   machineId: string | null;
   selectMachine(id: string | null): void;
   connection: ConnectionSnapshot;
@@ -134,7 +136,7 @@ export function MachineProvider({
     </MachineSession>
   );
 }
-function MachineSession({
+export function MachineSession({
   scope,
   children,
   machineId,
@@ -201,6 +203,7 @@ function MachineSession({
   return (
     <MachineContext
       value={{
+        scope,enabled,
         machineId: direct ? (connection.workspace?.machineId ?? null) : machineId,
         selectMachine,
         connection,
