@@ -1,6 +1,6 @@
 import { MachineIcon } from "@/machines/machine-icon";
 import {MobileFleet,IndexedProjects} from "./fleet";
-import type {Destination} from "@/machines/fleet";
+import type {Destination} from "@/machines/fleet-context";
 import type {Host} from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";

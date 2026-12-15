@@ -1,4 +1,5 @@
-import { MachineScope, useFleet } from "@/machines/fleet";
+import {MachineScope} from "@/machines/fleet";
+import {useFleet} from "@/machines/fleet-context";
 import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";

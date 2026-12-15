@@ -1,4 +1,4 @@
-import { useFleet, resourceKey, type Source } from "@/machines/fleet";
+import {useFleet,resourceKey,type Source} from "@/machines/fleet-context";
 import type { AgentBot } from "./agent-bots";
 import { useState, useSyncExternalStore } from "react";
 import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, UserRound, Users } from "lucide-react";

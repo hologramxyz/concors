@@ -1,4 +1,5 @@
-import { useFleet, MachineScope } from "@/machines/fleet";
+import {MachineScope} from "@/machines/fleet";
+import {useFleet} from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";

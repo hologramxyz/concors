@@ -1,4 +1,5 @@
-import { FleetProvider, type Destination } from "@/machines/fleet";
+import {FleetProvider} from "@/machines/fleet";
+import {type Destination} from "@/machines/fleet-context";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
@@ -628,12 +629,13 @@ function AppContent() {
     machine: string;
     target: Destination;
   } | null>(null);
-  const arrive = useEffectEvent((target: Destination) => visitHere(target));
+  const arrive = useEffectEvent(()=>{
+    queue(null);
+    if(destination?.scope===hostScope && destination.machine===selectedMachineId)visitHere(destination.target);
+  });
   useEffect(() => {
     if (!destination || starting || !usable || signingIn) return;
-    queue(null);
-    if (destination.scope === hostScope && destination.machine === selectedMachineId)
-      arrive(destination.target);
+    arrive();
   }, [destination, hostScope, selectedMachineId, usable, signingIn, starting]);
 
   if (starting || !usable || signingIn) {

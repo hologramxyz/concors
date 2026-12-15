@@ -33,8 +33,8 @@ it("numbers one-click workspaces with the lowest number not in use", () => {
   const projects = (...names: string[]) => names.map((name) => ({ name }));
   expect(nextWorkspaceName([])).toBe("Project 1");
   expect(nextWorkspaceName(projects("Project 1", "studio"))).toBe("Project 2");
-  expect(nextWorkspaceName(projects("Project 2", "project 1"))).toBe("Workspace 3");
-  expect(nextWorkspaceName(projects("Project 2", "Workspace"))).toBe("Project 1");
+  expect(nextWorkspaceName(projects("Project 2", "project 1"))).toBe("Project 3");
+  expect(nextWorkspaceName(projects("Project 2", "Workspace 1"))).toBe("Project 1");
 });
 it("treats a chat as untitled under its new name or its provider's, never once titled", () => {
   expect(isUntitledChat({ name: "New chat", provider: "claude" })).toBe(true);

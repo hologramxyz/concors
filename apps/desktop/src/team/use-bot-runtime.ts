@@ -1,4 +1,4 @@
-import { useFleet } from "@/machines/fleet";
+import {useFleet} from "@/machines/fleet-context";
 import { PERSONAL_BOTS_CAPABILITY } from "@concors/protocol";
 import type { AgentBot } from "./agent-bots";
 import { useEffect, useState } from "react";

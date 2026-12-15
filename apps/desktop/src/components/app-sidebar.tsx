@@ -1,4 +1,5 @@
-import { MachineScope, useFleet } from "@/machines/fleet";
+import {MachineScope} from "@/machines/fleet";
+import {useFleet} from "@/machines/fleet-context";
 import { MachineIcon } from "@/machines/machine-icon";
 import { TeamConversations, TeamNav } from "@/team/sidebar";
 import { PullRequestsNav } from "@/pull-requests/nav";

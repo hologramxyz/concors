@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {FleetContext,useFleet,type Source,type Fleet} from "./fleet-context";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Machine } from "@concors/api-client";
 import type { DaemonEndpoint } from "@concors/daemon-client";
-import { DEFAULT_TERMINAL_PROFILES, type AgentInfo } from "@concors/protocol";
+import { DEFAULT_TERMINAL_PROFILES } from "@concors/protocol";
 import { AgentsProvider } from "@/agents/state";
 import { useAgents, AgentsContext, AgentStartedContext } from "@/agents/context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -12,39 +13,9 @@ import { resolveHostEndpoint } from "@/daemon/resolve-endpoint";
 import { TeamBindingContext } from "@/team/state";
 import { TeamActionRunner } from "@/team/runner";
 import { LOCAL_HOST, machineHost, machineAvailability, type Host } from "@/workspace/machines";
-import { channelKey, usePersonalChannels, type PersonalChannel } from "@/personal/channels";
+import { channelKey, usePersonalChannels } from "@/personal/channels";
 import { TeamContext, useTeam } from "@/team/state";
-import type { SessionPane } from "@/workspace/session-pane";
 
-export type Destination =
-  | { kind: "agent"; id: string }
-  | { kind: "pane"; pane: SessionPane }
-  | { kind: "project"; id: string; tab?: string }
-  | { kind: "new" | "clone" | "open" }
-  | { kind: "pull-requests"; projectId?: string | undefined; repository?: string | undefined }
-  | { kind: "teams"; then: () => void }
-  | { kind: "resources" };
-
-export interface Source {
-  host: Host;
-  icon?: string | null | undefined;
-  indexed?:boolean;
-  connection: Pick<DaemonConnectionHandle,"state"|"workspace"|"transport"|"execute"|"link"|"failed">;
-  agents: AgentInfo[];
-  channels: PersonalChannel[];
-  canEdit: boolean;
-}
-
-export interface Fleet {
-  sources: Source[];
-  unavailable: { id: string; label: string }[];
-  focused: string;
-  visit: (host: Host, target: Destination) => void;
-  report: (error: unknown) => void;
-}
-export const FleetContext = createContext<Fleet | null>(null);
-export const useFleet = () => useContext(FleetContext);
-export const resourceKey = (machine: string, id: string) => JSON.stringify([machine, id]);
 
 // Machine discovery is account-scoped. Only API records may supply remote URLs.
 function hosts(machines: readonly Machine[], fetchedAt: number, current: Host) {

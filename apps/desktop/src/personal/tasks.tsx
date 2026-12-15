@@ -1,4 +1,5 @@
-import { MachineScope, useFleet, resourceKey, type Source } from "@/machines/fleet";
+import {MachineScope} from "@/machines/fleet";
+import {useFleet,resourceKey,type Source} from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect } from "react";
 import {
