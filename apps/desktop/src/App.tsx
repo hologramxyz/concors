@@ -844,7 +844,7 @@ function AppContent() {
                                 filesShown={view === "projects" && !!activeProject}
                               />
                             </div>
-                            <div className="workspace-surface mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
+                            <div className="workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs last:mb-2">
                               {!(view === "projects" && activeProject) &&
                                 !(view === "teams" && (signedIn || guest)) &&
                                 view !== "pull-requests" && (
@@ -1044,16 +1044,16 @@ function AppContent() {
                                   <ResourcesView />
                                 )}
                               </main>
-                              {view !== "settings" && (
-                                <ResourceStatus
-                                  connection={connection.transport}
-                                  state={connection.state}
-                                  reconnecting={connection.link === "reconnecting"}
-                                  machine={selectedHost.label}
-                                  onOpenResources={() => setView("resources")}
-                                />
-                              )}
                             </div>
+                            {view !== "settings" && (
+                              <ResourceStatus
+                                connection={connection.transport}
+                                state={connection.state}
+                                reconnecting={connection.link === "reconnecting"}
+                                machine={selectedHost.label}
+                                onOpenResources={() => setView("resources")}
+                              />
+                            )}
                           </div>
                           <FilesSidebar project={view === "projects" ? activeProject : undefined} />
                         </div>
