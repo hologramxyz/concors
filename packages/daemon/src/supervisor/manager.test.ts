@@ -1276,8 +1276,6 @@ it("uses Supervisor discovery for team bots without disclosing directories or th
   const bot = await request({
     kind: "create-personal-bot",
     epoch: store.snapshot().epoch,
-    projectId,
-    expectedVersion: store.snapshot().projects[0]!.version,
     provider: "codex",
     profile: { name: "scribe", role: "", instructions: "Edit my notes" },
   });

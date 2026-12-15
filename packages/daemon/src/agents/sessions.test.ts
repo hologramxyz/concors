@@ -2497,13 +2497,11 @@ it("offers neither the home folder nor temporary ones as projects", () => {
 it("creates one private bot on the chosen harness and keeps its profile across turns and harness changes", async () => {
   vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
   const { a, b, id } = await setup();
-  const project = a.workspace!.projects[0]!;
+  const before = a.workspace!;
   const profile = { name: "editor", role: "Copy editor", instructions: "Check every draft." };
   const request: AgentOperation = {
     kind: "create-personal-bot",
     epoch: a.workspace!.epoch,
-    projectId: project.id,
-    expectedVersion: project.version,
     profile,
     provider: "claude",
   };
@@ -2519,10 +2517,13 @@ it("creates one private bot on the chosen harness and keeps its profile across t
     status: "ok",
     conversation: { agent: { id: sessionId } },
   });
-  expect(
-    (await action(a, { ...request, expectedVersion: a.workspace!.projects[0]!.version })).outcome,
-  ).toMatchObject({ status: "error", message: expect.stringContaining("name") });
-  expect(a.workspace!.projects[0]!.tabs).toHaveLength(2);
+  expect((await action(a, request)).outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("name"),
+  });
+  expect(a.workspace).toEqual(before);
+  expect(agent().directory).not.toBe(before.projects[0]!.directory);
+  expect(agent().projectId).not.toBe(before.projects[0]!.id);
   for (const text of ["First draft", "Second draft"]) {
     expect((await action(a, { kind: "send", sessionId, text })).outcome.status).toBe("ok");
     await expect.poll(() => agent().status).toBe("done");
@@ -2551,9 +2552,9 @@ it("creates one private bot on the chosen harness and keeps its profile across t
     sessionId: next,
     expectedRevision: current().revision,
   });
-  if (fork.outcome.status !== "ok") throw new Error(fork.outcome.message);
-  expect(fork.outcome.conversation.agent.personalBot).toBeUndefined();
-  expect(fork.outcome.conversation.agent.privateBotHistory).toBe(true);
+  expect(fork.outcome.status).toBe("error");
+  expect(current().directory).toBe(agent().directory);
+  expect(a.workspace).toEqual(before);
   expect(b.agents.filter((item) => item.personalBot)).toHaveLength(1);
   const edit = {
     kind: "edit-personal-bot",
@@ -2575,15 +2576,12 @@ it("creates one private bot on the chosen harness and keeps its profile across t
 it("keeps only the new chat addressable as the bot after /clear", async () => {
   vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
   const { a } = await setup();
-  const project = a.workspace!.projects[0]!;
   const botId = randomUUID();
   const started = await action(
     a,
     {
       kind: "create-personal-bot",
       epoch: a.workspace!.epoch,
-      projectId: project.id,
-      expectedVersion: project.version,
       provider: "codex",
       profile: { name: "writer", role: "", instructions: "Write clearly." },
     },
@@ -2606,12 +2604,9 @@ it("keeps only the new chat addressable as the bot after /clear", async () => {
 it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
   const { a } = await setup();
   vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(false);
-  const project = a.workspace!.projects[0]!;
   const result = await action(a, {
     kind: "create-personal-bot",
     epoch: a.workspace!.epoch,
-    projectId: project.id,
-    expectedVersion: project.version,
     profile: { name: "editor", role: "", instructions: "Edit." },
     provider: "codex",
   });
