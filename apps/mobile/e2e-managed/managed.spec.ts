@@ -35,7 +35,7 @@ test("phone and desktop discover a managed machine and share one real terminal",
     await expect(desktopTerminal).toBeVisible();
     // The preview starts with a session (see playwright.managed.config.mts).
     await phone.goto("http://localhost:8088/?view=workspaces");
-    const ui = phone.frameLocator('iframe[title="Concors workspace"]');
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
     await expect(
@@ -49,7 +49,7 @@ test("phone and desktop discover a managed machine and share one real terminal",
       "true",
     );
     await ui.getByRole("dialog", { name: "Machine", exact: true }).press("Escape");
-    await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+    await ui.getByRole("button", { name: "Return to project", exact: true }).click();
     const phoneTerminal = ui.getByLabel("Terminal output", { exact: true });
     await expect(phoneTerminal).toBeVisible();
     await phoneTerminal.click();

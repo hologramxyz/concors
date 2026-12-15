@@ -75,7 +75,7 @@ test("the phone shows bot costs before sending and leaves room to choose a model
     return route.fulfill({ status: 404, headers });
   });
   await page.goto("http://localhost:8088/?view=workspaces");
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await button("Open sidebar").tap();
   const add = button("New bot");

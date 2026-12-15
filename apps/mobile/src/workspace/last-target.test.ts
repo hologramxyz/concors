@@ -30,7 +30,7 @@ it("keeps one tab per account and machine, newest last, and drops the oldest pas
   expect(parseLastTargets(JSON.stringify(targets))).toEqual(targets);
 });
 
-it("remembers a tab per workspace, apart from the machine's last tab and other machines", () => {
+it("remembers a tab per project, apart from the machine's last tab and other machines", () => {
   let targets = parseLastTargets(null);
   targets = rememberVisit(targets, "user", "machine", { projectId: "a", tabId: "a2", paneId: "p" });
   targets = rememberVisit(targets, "user", "machine", { projectId: "b", tabId: "b2", paneId: "q" });
@@ -48,13 +48,13 @@ it("remembers a tab per workspace, apart from the machine's last tab and other m
   expect(parseLastTargets(JSON.stringify(targets))).toEqual(targets);
 });
 
-it("reads what an earlier version stored, which has no workspace entries", () => {
+it("reads what an earlier version stored, which has no project entries", () => {
   const stored = parseLastTargets('{"user:machine":{"projectId":"a","tabId":"a2"}}');
   expect(stored["user:machine"]).toEqual({ projectId: "a", tabId: "a2" });
   expect(lastWorkspaceTargets(stored, "user", "machine")).toEqual({});
 });
 
-it("keeps a busy machine's last tab while forgetting its oldest workspaces", () => {
+it("keeps a busy machine's last tab while forgetting its oldest projects", () => {
   let targets = parseLastTargets(null);
   for (let index = 0; index < 60; index += 1)
     targets = rememberVisit(targets, "user", "busy", { projectId: `p${index}`, tabId: "t" });

@@ -26,7 +26,7 @@ test("flat mobile tabs stay synced with desktop nested splits without flattening
     notesPane = crypto.randomUUID();
   const snapshot = () => {
     const current = desktop.workspace;
-    if (!current) throw new Error("Missing desktop workspace");
+    if (!current) throw new Error("Missing desktop project");
     return current;
   };
   const project = () => {
@@ -103,7 +103,7 @@ test("flat mobile tabs stay synced with desktop nested splits without flattening
     await execute({ kind: "selection.set", projectId, tabId });
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     await expect(ui.getByRole("heading", { name: "Choose an agent" })).toHaveCount(0);
     await chooseProvider(ui);
     const input = ui.getByRole("textbox", { name: "Message Codex" });

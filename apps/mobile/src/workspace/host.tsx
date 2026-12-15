@@ -567,7 +567,7 @@ function SignedInWorkspace() {
         <View style={{ flex: 1, minHeight: 0 }}>
           {failed ? (
             <SafeAreaView style={{ padding: 24, gap: 16 }}>
-              <Copy>The workspace renderer stopped. Your machine sessions are still running.</Copy>
+              <Copy>The project renderer stopped. Your machine sessions are still running.</Copy>
               <Button
                 onPress={() => {
                   ready.current = false;
@@ -575,7 +575,7 @@ function SignedInWorkspace() {
                   setFailed(false);
                 }}
               >
-                Reload workspace
+                Reload project
               </Button>
             </SafeAreaView>
           ) : (

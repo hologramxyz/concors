@@ -89,7 +89,7 @@ test("a bot owner can schedule a prompt, pause it and switch to a webhook on a p
     return route.fulfill({ headers, status: 404 });
   });
   await page.goto("http://localhost:8088/?view=workspaces");
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   const tap = (name: string) => ui.getByRole("button", { name, exact: true }).tap();
   await tap("Open sidebar");
   await tap("chief");

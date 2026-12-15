@@ -59,7 +59,7 @@ async function openNativeDemo(page: Page, query = "") {
   await page.goto(`/?view=workspaces&${query.replace(/^\?/, "")}`);
   await page.getByRole("button", { name: "Explore demo" }).click();
   await expect.poll(async () => !!(await composer(page))).toBe(true);
-  return page.frameLocator('iframe[title="Concors workspace"]');
+  return page.frameLocator('iframe[title="Concors project"]');
 }
 test("native sidebar machine and account glass open the shared drawers", async ({ page }) => {
   const ui = await openNativeDemo(page);
@@ -94,26 +94,26 @@ test("native sidebar machine and account glass open the shared drawers", async (
   await account.getByRole("button", { name: "Close", exact: true }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
 });
-test("the native workspace switcher lists open workspaces and answers with the chosen one", async ({
+test("the native project switcher lists open projects and answers with the chosen one", async ({
   page,
 }) => {
   const ui = await openNativeDemo(page, `?${SIDEBAR_TREE_FLAG}`);
   const menu = async () => {
     const surface = (await snapshot(page))?.surfaces.find(
-      (item) => item.content.kind === "button" && item.content.label === "Workspace",
+      (item) => item.content.kind === "button" && item.content.label === "Project",
     );
     return surface?.content.kind === "button" ? surface.content : null;
   };
   // The pill names the workspace and carries the sheet iPhone draws in place of the web one.
   await expect.poll(async () => (await menu())?.title).toBe("Concors");
   const options = (await menu())?.menu?.options ?? [];
-  expect((await menu())?.menu?.title).toBe("Workspaces");
+  expect((await menu())?.menu?.title).toBe("Projects");
   expect(
     options.map(({ label, description, selected }) => ({ label, description, selected })),
   ).toEqual([
     { label: "Concors", description: "alex", selected: true },
     { label: "Concors", description: "forks", selected: false },
-    { label: "Open workspace", description: undefined, selected: false },
+    { label: "Open project", description: undefined, selected: false },
   ]);
   // The sidebar's fallback mark (no favicon in SwiftUI) and its dots: a question here, a
   // finished chat in the fork.
@@ -121,7 +121,7 @@ test("the native workspace switcher lists open workspaces and answers with the c
   expect(options[1]).toMatchObject({ mark: "folder", dot: "done" });
   expect(options[2]).toMatchObject({ section: true });
   // Choosing a row switches workspace; the web sheet never opens.
-  await event(page, "button", "Workspace", {
+  await event(page, "button", "Project", {
     kind: "press",
     control: "workspace",
     value: treeIds.fork,
@@ -129,15 +129,15 @@ test("the native workspace switcher lists open workspaces and answers with the c
   await expect(ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]')).toHaveText(
     "Try the new parser",
   );
-  await expect(ui.getByRole("dialog", { name: "Workspaces" })).toHaveCount(0);
+  await expect(ui.getByRole("dialog", { name: "Projects" })).toHaveCount(0);
   await expect.poll(async () => (await menu())?.menu?.options?.[1]?.selected).toBe(true);
   // The last row opens the sidebar's "+" sheet.
-  await event(page, "button", "Workspace", {
+  await event(page, "button", "Project", {
     kind: "press",
     control: "workspace",
     value: "open-workspace",
   });
-  await expect(ui.getByRole("dialog", { name: "Open workspace", exact: true })).toBeVisible();
+  await expect(ui.getByRole("dialog", { name: "Open project", exact: true })).toBeVisible();
 });
 test("native model pages distinguish provider navigation from a committed model choice", async ({
   page,
@@ -311,7 +311,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
       );
   await expect.poll(sidebarSurfaces).toEqual([
     ["Machine", "machine"],
-    ["Search workspace", "search"],
+    ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);
   // The translated workspace menu remains drawn beside Search, underneath its scrim.
@@ -329,18 +329,18 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
     (item) => item.content.kind === "button" && item.content.label === "Open sidebar",
   );
   const search = (await snapshot(page))?.surfaces.find(
-    (item) => item.content.kind === "button" && item.content.label === "Search workspace",
+    (item) => item.content.kind === "button" && item.content.label === "Search project",
   );
   expect(search?.frame.y).toBe(menu?.frame.y);
   expect(search?.frame.height).toBe(menu?.frame.height);
   await expect(ui.getByRole("button", { name: "Close sidebar", exact: true })).toHaveCount(0);
-  await event(page, "button", "Search workspace", { kind: "press", control: "activate" });
-  await expect(ui.getByPlaceholder("Search workspaces and tabs…")).toBeVisible();
+  await event(page, "button", "Search project", { kind: "press", control: "activate" });
+  await expect(ui.getByPlaceholder("Search projects and tabs…")).toBeVisible();
   await expect.poll(async () => (await snapshot(page))?.surfaces).toEqual([]);
   await page.keyboard.press("Escape");
   await expect.poll(sidebarSurfaces).toEqual([
     ["Machine", "machine"],
-    ["Search workspace", "search"],
+    ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);
   await event(page, "button", "Account: Alex Morgan", { kind: "press", control: "activate" });
@@ -350,10 +350,10 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   await account.press("Escape");
   await expect.poll(sidebarSurfaces).toEqual([
     ["Machine", "machine"],
-    ["Search workspace", "search"],
+    ["Search project", "search"],
     ["Account: Alex Morgan", "account"],
   ]);
-  await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   await expect
     .poll(async () =>
       (await snapshot(page))?.surfaces.some((item) => item.content.kind === "composer"),
@@ -363,7 +363,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   await expect
     .poll(async () =>
       (await snapshot(page))?.surfaces.some(
-        (item) => item.content.kind === "button" && item.content.label === "Search workspace",
+        (item) => item.content.kind === "button" && item.content.label === "Search project",
       ),
     )
     .toBe(false);
@@ -433,8 +433,8 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
       (await snapshot(page))?.surfaces.some((item) => item.content.kind === "composer"),
     )
     .toBe(true);
-  await event(page, "button", "Workspace", { kind: "press", control: "activate" });
-  await expect(ui.getByRole("dialog", { name: "Workspaces", exact: true })).toBeVisible();
+  await event(page, "button", "Project", { kind: "press", control: "activate" });
+  await expect(ui.getByRole("dialog", { name: "Projects", exact: true })).toBeVisible();
   await expect.poll(async () => (await snapshot(page))?.surfaces).toEqual([]);
   // A delayed event from the covered native header cannot act through the drawer.
   const frame = page.frames().find((item) => item !== page.mainFrame());
@@ -451,7 +451,7 @@ test("native surface bridge preserves navigation, drafts, settings, attachments 
   } satisfies MobileHostMessage);
   await expect(ui.locator(".mobile-files")).toHaveAttribute("data-open", "false");
   await ui
-    .getByRole("dialog", { name: "Workspaces", exact: true })
+    .getByRole("dialog", { name: "Projects", exact: true })
     .getByRole("button", { name: "Close", exact: true })
     .click();
   await expect

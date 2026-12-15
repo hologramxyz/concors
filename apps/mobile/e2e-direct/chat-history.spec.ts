@@ -29,7 +29,7 @@ for (const native of [false, true]) {
         paneId = crypto.randomUUID();
       const execute = async (operation: WorkspaceOperation) => {
         const workspace = desktop.workspace;
-        if (!workspace) throw new Error("Missing workspace");
+        if (!workspace) throw new Error("Missing project");
         expect(
           (
             await desktop.executeWorkspace({
@@ -63,7 +63,7 @@ for (const native of [false, true]) {
         });
       await page.goto("/?view=workspaces");
       await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-      const ui = page.frameLocator('iframe[title="Concors workspace"]');
+      const ui = page.frameLocator('iframe[title="Concors project"]');
       await expect(ui.getByRole("textbox", { name: "Preparing agent", exact: true })).toHaveCount(
         0,
         { timeout: 15_000 },

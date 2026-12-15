@@ -33,7 +33,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       .evaluate((image: HTMLImageElement) => image.decode());
     await capture("welcome");
     await page.getByRole("button", { name: "Explore demo" }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     const input = ui.getByRole("textbox", { name: "Message Codex" });
     await expect(input).toBeVisible();
     await capture("chat-approval");
@@ -56,7 +56,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await ui.getByRole("button", { name: "Browse your messages", exact: true }).click();
     await capture("message-history");
     await page.keyboard.press("Escape");
-    await ui.getByRole("button", { name: /^Workspace: / }).click();
+    await ui.getByRole("button", { name: /^Project: / }).click();
     await capture("workspaces");
     await page.keyboard.press("Escape");
     await ui.getByRole("button", { name: "New tab", exact: true }).click();
@@ -70,7 +70,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await capture("terminal");
     await ui.locator("#mobile-sidebar-toggle").click();
     await capture("sidebar");
-    await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
+    await ui.getByRole("button", { name: "Search project", exact: true }).click();
     await capture("search");
     await page.keyboard.press("Escape");
     await ui.getByRole("combobox", { name: "Machine", exact: true }).click();

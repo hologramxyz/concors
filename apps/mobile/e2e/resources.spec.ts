@@ -5,7 +5,7 @@ test("mobile keeps previews in Artifacts and process inspection in computer Reso
 }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await ui.locator("#mobile-sidebar-toggle").click();
   const sidebar = ui.getByRole("navigation", { name: "Primary" });
   await expect(sidebar).not.toContainText("Test runner");

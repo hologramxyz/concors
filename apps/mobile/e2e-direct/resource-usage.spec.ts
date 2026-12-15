@@ -5,7 +5,7 @@ import { mobileDirectSocket } from "../../../e2e/support/mobile-direct-ports.cjs
 async function connect(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.getByRole("button", { name: "Open sidebar", exact: true })).toBeVisible();
   return ui;
 }
@@ -53,7 +53,7 @@ test("live CPU and RAM are ready before the sidebar opens and retain their subsc
     path: "apps/mobile/test-results/direct/mobile-sidebar-usage.png",
     animations: "disabled",
   });
-  await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   await expect(usage).toHaveCount(0);
   expect(subscriptions).toEqual([true]);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();

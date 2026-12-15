@@ -12,7 +12,7 @@ type TestWindow = Window & {
 async function enter(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.locator(".mobile-shell")).toBeVisible();
   return ui;
 }
@@ -38,7 +38,7 @@ async function pull(page: Page, drawer: Locator, distance = 190) {
   );
 }
 
-test("opening and briefly reconnecting the workspace never flashes a reconnect notice", async ({
+test("opening and briefly reconnecting the project never flashes a reconnect notice", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -50,7 +50,7 @@ test("opening and briefly reconnecting the workspace never flashes a reconnect n
   const ui = await enter(page);
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(0);
   const frame = page.frames().find((frame) => frame !== page.mainFrame());
-  if (!frame) throw new Error("Workspace renderer is missing");
+  if (!frame) throw new Error("Project renderer is missing");
   const phase = (phase: "ready" | "reconnecting") =>
     frame.evaluate((phase) => {
       const view = window as TestWindow;
@@ -67,7 +67,7 @@ test("opening and briefly reconnecting the workspace never flashes a reconnect n
   await phase("reconnecting");
   await page.clock.fastForward(2_100);
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(1);
-  await expect(ui.locator(".mobile-notice")).toContainText("Saved workspace is read-only");
+  await expect(ui.locator(".mobile-notice")).toContainText("Saved project is read-only");
   await phase("ready");
   await expect(ui.getByText(/Reconnecting/)).toHaveCount(0);
 });
@@ -131,9 +131,9 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
   const ui = await enter(page);
   const draft = ui.getByRole("textbox", { name: "Message Codex" });
   await draft.fill("Keep this draft while reviewing drawers");
-  for (const name of ["Agent and model", "Workspaces", "New tab"]) {
+  for (const name of ["Agent and model", "Projects", "New tab"]) {
     if (name === "Agent and model") await ui.getByRole("button", { name, exact: true }).click();
-    else if (name === "Workspaces") await ui.getByRole("button", { name: /^Workspace: / }).click();
+    else if (name === "Projects") await ui.getByRole("button", { name: /^Project: / }).click();
     else {
       await ui.getByRole("log", { name: "Chat timeline" }).click({ position: { x: 180, y: 250 } });
       await ui.getByRole("button", { name: "New tab", exact: true }).click();
@@ -144,7 +144,7 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
     await expect(draft).toHaveValue("Keep this draft while reviewing drawers");
   }
   await ui.locator("#mobile-sidebar-toggle").click();
-  for (const name of ["Machine", "Search workspace", "Account"]) {
+  for (const name of ["Machine", "Search project", "Account"]) {
     const trigger =
       name === "Machine"
         ? ui.getByRole("combobox", { name, exact: true })
@@ -153,7 +153,7 @@ test("every shared drawer pulls down to dismiss and restores its trigger", async
           : ui.getByRole("button", { name, exact: true });
     await trigger.click();
     const drawer = ui.getByRole("dialog", {
-      name: name === "Search workspace" ? "Search" : name,
+      name: name === "Search project" ? "Search" : name,
       exact: true,
     });
     await pull(page, drawer);

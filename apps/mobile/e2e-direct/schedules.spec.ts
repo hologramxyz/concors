@@ -19,7 +19,7 @@ test("mobile manages schedules through the native relay without horizontal overf
     await desktop.connect();
     await expect.poll(() => desktop.workspace).not.toBeNull();
     const workspace = desktop.workspace;
-    if (!workspace) throw new Error("Missing workspace");
+    if (!workspace) throw new Error("Missing project");
     const projectId = crypto.randomUUID();
     await desktop.executeWorkspace({
       type: "workspace.command",
@@ -29,7 +29,7 @@ test("mobile manages schedules through the native relay without horizontal overf
     });
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByRole("heading", { name: "No schedules yet", exact: true })).toBeVisible();
     // The form is a page in place of the list, not a sheet, and Back leaves it unsaved.

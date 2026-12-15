@@ -67,7 +67,7 @@ test("the phone keeps Tasks personal while team channels still work", async ({
     });
   });
   await page.goto("http://localhost:8088/?view=workspaces");
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   const sidebar = ui.getByRole("button", { name: "Open sidebar", exact: true });
   await sidebar.click();
   await ui.getByRole("button", { name: "Tasks", exact: true }).click();
