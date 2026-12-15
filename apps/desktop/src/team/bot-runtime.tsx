@@ -14,7 +14,7 @@ export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
       <legend className="mb-2 text-ui font-medium">How should it run?</legend>
       {(
         [
-          [true, Laptop, "Your agent", "Your subscription"],
+          [true, Laptop, "Your agent", "Subscription or API key"],
           [false, Cloud, "Concors Managed", "Bot credits"],
         ] as const
       ).map(([own, Icon, label, cost]) => (
