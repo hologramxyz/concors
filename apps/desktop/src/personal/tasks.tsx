@@ -122,6 +122,15 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         machine,
         key: resourceKey(machine, task.agent.id),
         projectKey: resourceKey(machine, task.agent.projectId),
+        origin:
+          multiple && source
+            ? {
+                label: source.host.label,
+                icon: source.icon,
+                local: machine === "local",
+                project: task.project,
+              }
+            : undefined,
         project: multiple && source ? task.project + " · " + source.host.label : task.project,
       }));
     })
@@ -292,6 +301,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard
                           task={task}
+                          origin={task.origin}
                           brief={briefs.get(task.machine)?.get(task.agent.id)}
                           list={list}
                           now={now}

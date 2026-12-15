@@ -51,14 +51,14 @@ test("the same project name on two machines keeps tasks and responses separate",
   await button("Tasks").click();
   const waiting = page.getByRole("region", { name: "Needs you", exact: true });
   const card = (host: string) =>
-    waiting.locator("[data-session-card]").filter({ hasText: project + " · " + host });
+    waiting.locator("[data-session-card]").filter({ hasText: project }).filter({ hasText: host });
   await expect(card("This computer")).toContainText("Which color?");
   await expect(card("Second machine")).toContainText("Which color?");
   await page.screenshot({ path: info.outputPath("both-machines.png"), animations: "disabled" });
   await card("This computer").getByRole("button").filter({ hasText: project }).click();
   await page.getByRole("dialog").getByRole("radio", { name: "Blue Use blue" }).click();
   await button("Submit answer").click();
-  await expect(page.getByRole("dialog")).toContainText("Done");
+  await expect(page.getByRole("dialog")).toContainText("Which color?: Blue");
   await button("Close task").click();
   await expect(card("This computer")).toHaveCount(0);
   await expect(card("Second machine")).toContainText("Which color?");
