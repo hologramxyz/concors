@@ -195,18 +195,19 @@
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "Box",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Brain",
@@ -221,7 +222,6 @@
   {
     "name": "CalendarClock",
     "sizes": [
-      "20",
       "inherits"
     ],
     "colors": [
@@ -459,14 +459,13 @@
     "sizes": [
       "12",
       "14",
-      "20",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "Clock3",
@@ -484,12 +483,10 @@
     "name": "Cloud",
     "sizes": [
       "16",
-      "32",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-tertiary"
+      "inherits"
     ],
     "uses": 5
   },
@@ -548,14 +545,13 @@
   {
     "name": "Cpu",
     "sizes": [
-      "20",
+      "inherits",
       "prop"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "CreditCard",
@@ -702,7 +698,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 11
+    "uses": 12
   },
   {
     "name": "FolderInput",
@@ -728,15 +724,12 @@
     "name": "FolderOpen",
     "sizes": [
       "14",
-      "32",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary",
-      "text-fg-tertiary"
+      "inherits"
     ],
-    "uses": 11
+    "uses": 10
   },
   {
     "name": "FolderPlus",
@@ -792,7 +785,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 6
+    "uses": 7
   },
   {
     "name": "GitMerge",
@@ -811,7 +804,6 @@
     "sizes": [
       "12",
       "14",
-      "20",
       "inherits"
     ],
     "colors": [
@@ -852,7 +844,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "Hash",
@@ -864,7 +856,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 8
   },
   {
     "name": "History",
@@ -934,14 +926,13 @@
     "name": "KeyRound",
     "sizes": [
       "12",
-      "14",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "Laptop",
@@ -1150,17 +1141,17 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 11
   },
   {
     "name": "MessageSquarePlus",
     "sizes": [
-      "20"
+      "inherits"
     ],
     "colors": [
-      "text-fg-tertiary"
+      "inherits"
     ],
-    "uses": 1
+    "uses": 3
   },
   {
     "name": "Mic",
@@ -1365,7 +1356,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Quote",
@@ -1452,7 +1443,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 16
   },
   {
     "name": "SendHorizontal",
@@ -1639,7 +1630,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "SquareTerminal",
@@ -1793,7 +1784,6 @@
     "sizes": [
       "12",
       "14",
-      "20",
       "inherits"
     ],
     "colors": [
@@ -1826,14 +1816,12 @@
     "name": "Webhook",
     "sizes": [
       "14",
-      "32",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "WrapText",

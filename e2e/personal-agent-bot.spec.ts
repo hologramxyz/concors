@@ -156,12 +156,12 @@ test("a personal bot's conversation is bubble chat, as a team bot's is", async (
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("New bot").click();
-  await page.getByLabel("Bot name").fill("chief");
+  await page.getByLabel("Bot name").fill("bubbles");
   await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
   await page.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
-  const prompt = page.getByPlaceholder("Message @chief");
+  const prompt = page.getByPlaceholder("Message @bubbles");
   // 16 from the name to what comes first, while the first message is sent and once it is.
   await page.emulateMedia({ reducedMotion: "reduce" });
   const gaps = await page.evaluateHandle(() => {
@@ -231,4 +231,9 @@ test("a personal bot's conversation is bubble chat, as a team bot's is", async (
   await expect(toolbar.locator("time")).toHaveText(/\d:\d\d/);
   await expect(toolbar.getByRole("button", { name: "Copy message" })).toBeVisible();
   expect(await box(first)).toEqual(answered);
+  // The daemon outlives this test, and so would its bot.
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("bubbles")).toHaveCount(0);
 });

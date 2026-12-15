@@ -58,7 +58,9 @@ describe("icon system", () => {
         /\[&[_>]svg[^\]]*\]:size-([\w.[\]()-]+)/g,
       ))
         if (!/^(ds-icon-(xs|sm|md|lg)|\(--ds-size-icon-(xs|sm|md|lg)\))$/.test(m[1] ?? ""))
-          off.push(`${path.slice(src.length)} ${m[0]}`);
+          // The shared empty state sizes whatever icon it is given.
+          if (!(path.endsWith("components/ui/empty-state.tsx") && m[1] === "ds-icon-empty"))
+            off.push(`${path.slice(src.length)} ${m[0]}`);
     }
     expect(off).toEqual([]);
   });

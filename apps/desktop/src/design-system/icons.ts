@@ -27,13 +27,7 @@ export const ICON_COLORS = [
 ] as const;
 
 /** The icons drawn at the empty-state size, 32: the only ones it may be used for. */
-export const EMPTY_STATE_ICONS = [
-  "agents/chat.tsx MessageSquare",
-  "machines/machines-view.tsx Cloud",
-  "mobile/shell.tsx FolderOpen",
-  "webhooks/page.tsx Webhook",
-  "workspace/project-workspace.tsx FolderOpen",
-] as const;
+export const EMPTY_STATE_ICONS = ["agents/chat.tsx MessageSquare"] as const;
 
 /** Every icon the app uses, grouped by what it means. */
 export const ICON_GROUPS: Record<string, readonly string[]> = {
