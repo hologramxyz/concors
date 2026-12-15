@@ -6,7 +6,9 @@ Open **Tasks** to see your coding sessions across workspaces on the selected mac
 
 Filter by workspace or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
-Open a card or list row to go to its original workspace chat. On desktop, **Needs you** opens a review popup instead. Use the arrows to step through requests, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
+Open a card or list row to go to its original workspace chat. On desktop, **Needs you** opens a review popup instead. Use the arrows to step through requests in the order shown on the board or list, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
+
+A review can include a brief explanation and a suggested choice from the agent’s provider. Use **More actions** to inspect the command or file changes. For a suggested written answer, press Tab to fill it in, edit it if needed, then choose **Confirm**. Suggestions always wait for you to act. Older machines may show only the agent’s last message.
 
 You can also answer a short question or allow a simple command once directly on a card.
 

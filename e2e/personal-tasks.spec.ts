@@ -140,18 +140,19 @@ test("filter sessions, step through requests and review an unread result once", 
     }
     await button("Tasks").click();
     await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
-    await waiting.getByRole("button").filter({ hasText: "Website" }).click();
+    await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("1 of 2");
-    await expect(dialog).toContainText("Which color?");
-    await button("Next item").click();
-    await expect(dialog).toContainText("2 of 2");
     await expect(dialog).toContainText("pnpm test");
     await button("More actions").click();
     await page.getByRole("menuitem", { name: "Show command" }).click();
-    await expect(dialog.locator("[data-pending-input]")).toContainText("pnpm test");
-    await button("Previous item").click();
+    await expect(dialog.locator("[data-overview-review-details]")).toContainText("pnpm test");
+    await button("Next item").click();
+    await expect(dialog).toContainText("2 of 2");
     await expect(dialog).toContainText("Which color?");
+    await expect(button("More actions")).toHaveCount(0);
+    await button("Previous item").click();
+    await expect(dialog).toContainText("1 of 2");
     await button("Close review").click();
     await button("Workspaces shown: All workspaces").click();
     await page.getByRole("menuitemradio", { name: "Website" }).click();
@@ -197,7 +198,7 @@ test("confirming a request advances the review in place and closes it after the 
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Review", dir);
-    for (const text of ["question", "Please approve the test command"]) {
+    for (const text of ["Please approve the test command EXPLAIN-PICK", "question"]) {
       await button("New tab options").click();
       await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
       await chooseProvider(page);
@@ -212,14 +213,22 @@ test("confirming a request advances the review in place and closes it after the 
     await expect(button("Confirm")).toBeDisabled();
     await page.keyboard.press("b");
     const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
-    await expect(other).toBeFocused();
+    const custom = dialog.getByRole("radio", { name: "Something else" });
+    await expect(custom).toBeFocused();
+    await expect(other).toHaveValue("");
+    await other.focus();
     await other.pressSequentially("ab");
     await expect(other).toHaveValue("ab");
-    await other.press("ArrowUp");
+    await custom.press("ArrowUp");
     await expect(dialog.getByRole("radio", { name: "Blue Use blue", checked: true })).toBeFocused();
     const top = (await button("Close review").boundingBox())?.y;
     await page.keyboard.press("Enter");
     await expect(dialog).toContainText("1 of 1");
+    await expect(dialog).toContainText("It wants to check the desktop build");
+    await expect(dialog).toContainText("My pick: allow");
+    await expect(dialog).not.toContainText("pnpm test");
+    await button("More actions").click();
+    await page.getByRole("menuitem", { name: "Show command" }).click();
     await expect(dialog).toContainText("pnpm test");
     await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
     await dialog.getByRole("button", { name: "Allow once" }).click();
@@ -227,6 +236,55 @@ test("confirming a request advances the review in place and closes it after the 
     await expect(
       page.getByRole("region", { name: "Ready for review" }).locator("[data-session-card]"),
     ).toHaveCount(2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a suggested answer waits for Tab and a recommendation still needs confirmation", async ({
+  page,
+}, info) => {
+  test.setTimeout(60000);
+  const dir = await mkdtemp(join(tmpdir(), "concors-task-hint-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Studio", dir);
+    for (const text of ["question EXPLAIN-CHOICE", "primitive-open-question"]) {
+      await button("New tab options").click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await button("Send message").click();
+      await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    }
+    await button("Tasks").click();
+    await button("List").click();
+    await page
+      .locator("[data-session-card] button")
+      .filter({ hasText: "What should the release be called?" })
+      .click();
+    await expect(dialog).toContainText("1 of 2");
+    const field = dialog.getByRole("textbox", { name: "What should the release be called?" });
+    await expect(field).toHaveAttribute("placeholder", "Winter update");
+    await expect(field).toHaveValue("");
+    await expect(button("Confirm")).toBeDisabled();
+    await page.screenshot({ path: info.outputPath("suggestion.png") });
+    await field.press("Tab");
+    await expect(field).toHaveValue("Winter update");
+    await field.fill("December");
+    await button("Confirm").click();
+    await expect(dialog).toContainText("1 of 1");
+    await expect(
+      dialog.getByRole("radio", { name: /Blue Recommended/, checked: true }),
+    ).toBeVisible();
+    await expect(dialog).not.toContainText("My pick");
+    await page.setViewportSize({ width: 940, height: 310 });
+    await expect(button("Confirm")).toBeInViewport();
+    await button("Confirm").click();
+    await expect(dialog).toHaveCount(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
