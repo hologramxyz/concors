@@ -850,14 +850,17 @@ html[data-pane-resizing="row"] * {
  * controls drop off the end of the row, so the order in the markup is their priority: an extra row
  * wraps below the clipped box, which needs no count of how many controls a provider has. Dictation
  * and the context meter go last, and the send button never does. The form is the container because a
- * container query cannot restyle the toolbar's own gap; the toolbar is 26px narrower than the form
- * (its padding, border and inset).
+ * container query cannot restyle the toolbar's own gap; the toolbar is 17px narrower than the form
+ * (its padding and border, less the 7px its first button reaches past the text).
  */
 .agent-composer-form {
   container: agent-composer / inline-size;
 }
 .agent-composer-toolbar {
   flex-wrap: nowrap;
+  margin-top: var(--ds-space-2);
+  /* The first tool's 14px icon, not its 28px button, lines up with the text above it. */
+  margin-left: -7px;
 }
 /* Clipped with room for a focus ring, which `overflow` would cut off. */
 .agent-composer-controls {
@@ -972,7 +975,7 @@ html[data-pane-resizing="row"] * {
 /*
  * A chat pane keeps its composer whole and at the bottom, whatever its height. As height runs out
  * the start screen gives up the other ways to start, then its icon, then its heading, in that order,
- * and in the shortest panes the composer's own padding and text box tighten. Anything that still
+ * and in the shortest panes the space under the composer tightens. Anything that still
  * does not fit scrolls behind the composer, which is why this scrolls and the composer is sticky.
  */
 .agent-conversation {
@@ -1000,10 +1003,6 @@ html[data-pane-resizing="row"] * {
 @container agent-conversation (max-height: 170px) {
   .agent-composer-dock {
     padding-bottom: 4px;
-  }
-  .agent-composer-dock .agent-composer-input {
-    min-height: 31px;
-    padding-block: 5px;
   }
 }
 .agent-control:hover,
@@ -1578,7 +1577,8 @@ html[data-pane-resizing="row"] * {
    focus); only a file dragged over it draws the focus colour. */
 .agent-composer-form {
   border-radius: var(--ds-composer-radius);
-  padding: var(--ds-composer-padding);
+  /* To its outer edge: the 1px border is part of the 12. */
+  padding: calc(var(--ds-composer-padding) - 1px);
   background-color: var(--ds-composer-bg);
   box-shadow: none;
 }

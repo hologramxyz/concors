@@ -283,7 +283,7 @@ export function TeamComposer({
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         className="text-fg-secondary"
         aria-label="Start dictation"
         disabled={!canRecord || (!mobile && !!unavailable)}
@@ -347,10 +347,14 @@ export function TeamComposer({
       }}
       // The design system's composer shell: the raised surface, 24px corners and one faint edge,
       // with no shadow and no focus edge (the caret shows focus).
-      className="relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)"
+      // 12px to its outer edge on every side, 8 between the text and the tools.
+      className={cn(
+        "relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
+        !mobile && "flex flex-col gap-ds-2 p-[calc(var(--ds-composer-padding)-1px)]",
+      )}
     >
       {notice && (
-        <p role="alert" className="px-ds-3 pt-ds-2 text-xs text-fg-secondary">
+        <p role="alert" className={cn("text-xs text-fg-secondary", mobile && "px-ds-3 pt-ds-2")}>
           {notice}
         </p>
       )}
@@ -391,7 +395,11 @@ export function TeamComposer({
         <div
           role="toolbar"
           aria-label="Formatting"
-          className="flex flex-wrap items-center gap-0.5 px-ds-2 py-ds-1"
+          className={cn(
+            "flex flex-wrap items-center gap-0.5",
+            // The first icon lines up with the text under it.
+            mobile ? "px-ds-2 py-ds-1" : "-ml-ds-2",
+          )}
         >
           <button
             type="button"
@@ -544,12 +552,16 @@ export function TeamComposer({
         }}
         className={cn(
           "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
-          compact ? "min-h-[42px] px-3.5 pt-2.5 pb-1" : "min-h-[48px] px-4 pt-3 pb-1.5",
+          !mobile
+            ? "min-h-[20px]"
+            : compact
+              ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
+              : "min-h-[48px] px-4 pt-3 pb-1.5",
         )}
       />
 
       {mode === "agent" ? (
-        <div className="flex items-center gap-ds-1 px-ds-2 pb-ds-2">
+        <div className={cn("flex items-center gap-ds-1", mobile ? "px-ds-2 pb-ds-2" : "-ml-[9px]")}>
           {model && onModel && (
             <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
@@ -558,15 +570,15 @@ export function TeamComposer({
           {microphone}
           <Button
             type="submit"
-            size="icon-sm"
+            size="icon"
             aria-label={compact ? "Send reply" : "Send message"}
             disabled={!canSend}
           >
-            <ArrowUp />
+            <ArrowUp className="size-ds-icon-sm" />
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-0.5 px-ds-2 pb-ds-2">
+        <div className={cn("flex items-center gap-0.5", mobile ? "px-ds-2 pb-ds-2" : "-ml-ds-2")}>
           <button
             type="button"
             aria-label="Toggle formatting"

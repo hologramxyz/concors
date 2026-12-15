@@ -394,7 +394,7 @@ function AccountPrompt({
   return (
     <section
       aria-label={`${label} account connection`}
-      className="account-prompt rounded-xl border bg-muted/50 p-3 text-sm"
+      className="account-prompt rounded-xl border bg-muted/50 p-[calc(var(--ds-composer-padding)-1px)] text-sm"
     >
       <div className="flex items-start justify-between gap-3">
         <div>

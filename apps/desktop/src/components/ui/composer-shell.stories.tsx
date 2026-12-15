@@ -31,7 +31,8 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
           placeholder="Message Codex"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          className="min-h-12 w-full resize-none bg-transparent px-2 py-1 text-sm outline-none placeholder:text-fg-tertiary"
+          rows={1}
+          className="block min-h-[20px] w-full resize-none bg-transparent text-sm outline-none placeholder:text-fg-tertiary"
         />
       </ComposerShell>
     </div>
@@ -44,6 +45,16 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     const send = canvas.getByRole("button", { name: "Send message" });
     await expect(send).toBeDisabled();
+    // 12, one line (20), 8, the tools (28), 12; the text starts at the first tool's icon.
+    const form = send.closest("form") as HTMLElement;
+    await expect(form.getBoundingClientRect().height).toBe(80);
+    const text = canvas.getByRole("textbox", { name: "Message" }).getBoundingClientRect();
+    const icon = canvas.getByRole("button", { name: "Attach" }).querySelector("svg");
+    await expect([icon?.getBoundingClientRect().left, icon?.getBoundingClientRect().width]).toEqual([
+      text.left,
+      16,
+    ]);
+    await expect(text.left).toBe(form.getBoundingClientRect().left + 12);
     await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(251, 255, 83)");
   },
 };

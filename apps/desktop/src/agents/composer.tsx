@@ -1337,7 +1337,10 @@ export function AgentComposer({
             </div>
           )}
           {(attachments.length > 0 || reading > 0) && (
-            <div data-composer-attachments className="flex flex-wrap gap-2 px-2 pt-1 pb-2">
+            <div
+              data-composer-attachments
+              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : ""}`}
+            >
               {attachments.map((file, i) => (
                 <AttachmentChip
                   key={isUpload(file) ? file.id : i}
@@ -1387,7 +1390,7 @@ export function AgentComposer({
                 aria-label={`Message ${agentProviderName(agent.provider)}`}
                 placeholder={prompt}
                 value={draft}
-                rows={compact && !expanded ? 1 : 2}
+                rows={compact && expanded ? 2 : 1}
                 onFocus={compact ? expand : undefined}
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
@@ -1500,11 +1503,11 @@ export function AgentComposer({
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }
                 }}
-                className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
+                className={`agent-composer-input relative ${compact ? "max-h-48 min-h-16 px-3 py-3" : "max-h-[min(40cqh,26rem)] min-h-[20px]"} block w-full resize-none bg-transparent outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
               />
               <div
                 ref={toolbar}
-                className={`flex items-center gap-1 px-1 ${compact ? "mobile-composer-toolbar" : "agent-composer-toolbar"}`}
+                className={`flex items-center gap-1 ${compact ? "mobile-composer-toolbar px-1" : "agent-composer-toolbar"}`}
               >
                 <input
                   ref={picker}

@@ -266,14 +266,15 @@ export function ChatPane({
           )}
           <div
             data-new-chat-starting={start ? true : undefined}
-            className={`rounded-2xl border bg-background p-2 ${start ? "agent-composer-form shadow-sm" : ""}`}
+            className={`rounded-2xl border bg-background p-2 ${compact ? (start ? "agent-composer-form shadow-sm" : "") : "agent-composer-form"}`}
           >
             <textarea
               data-agent-composer
               aria-label="Preparing agent"
               placeholder={start || compact ? START_PLACEHOLDER : "Reply…"}
               disabled
-              className={`agent-composer-input min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${start ? "max-h-[min(40cqh,26rem)]" : ""}`}
+              rows={1}
+              className={`agent-composer-input block w-full resize-none bg-transparent outline-none ${compact ? "min-h-16 px-3 py-3" : "min-h-[20px]"} ${start ? "max-h-[min(40cqh,26rem)]" : ""}`}
             />
             {start && !asking && (
               <StartToolbar
@@ -282,7 +283,9 @@ export function ChatPane({
               />
             )}
             {asking && (
-              <div className="flex items-center gap-1 px-1">
+              <div
+                className={`flex items-center gap-1 ${compact ? "px-1" : "agent-composer-toolbar"}`}
+              >
                 <ControlPicker
                   label="Providers"
                   showValue
@@ -358,7 +361,7 @@ function StartToolbar({ provider, directory }: { provider: string | null; direct
     nativeImport: false,
   };
   return (
-    <div inert className="agent-composer-toolbar flex items-center gap-1 px-1">
+    <div inert className="agent-composer-toolbar flex items-center gap-1">
       <div className="agent-composer-controls">
         <button type="button" aria-label="Attach files" className="agent-control">
           <Plus className="size-ds-icon-sm" />

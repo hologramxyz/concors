@@ -72,7 +72,8 @@ export function ModelPicker({
           aria-label={label}
           className={cn(
             "min-w-0 font-normal",
-            placement === "composer" && "max-w-56 text-muted-foreground hover:text-foreground",
+            placement === "composer" &&
+              "h-(--ds-size-control) max-w-56 text-muted-foreground hover:text-foreground",
             placement === "settings" && "max-w-52",
             placement === "field" && "w-full",
           )}

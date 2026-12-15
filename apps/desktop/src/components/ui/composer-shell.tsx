@@ -6,7 +6,8 @@ import { Button } from "./button";
 /**
  * The box people type into, a soft hero: the raised surface, 24px corners, 12px padding and one
  * faint 1px edge, with no shadow. It shows no focus treatment at all, on a click or from the
- * keyboard: the caret shows focus. Tool buttons are 28px, round and unfilled in the secondary text
+ * keyboard: the caret shows focus. Empty it is 80 tall: 12, one 20px line, 8, the 28px tools, 12; the
+ * text starts where the first tool's icon does. Tool buttons are 28px, round and unfilled in the secondary text
  * colour; the send button is 28px, round and filled in ink (white in dark), neutral grey and
  * disabled until `canSend`.
  */
@@ -40,7 +41,8 @@ function ComposerShell({
       {...props}
     >
       {children}
-      <div className="flex items-center gap-ds-1">
+      {/* The first tool's 16px icon, not its 28px button, lines up with the text above it. */}
+      <div className="-ml-[6px] flex items-center gap-ds-1">
         <div className="flex min-w-0 flex-1 items-center gap-ds-1">{controls}</div>
         <Button
           type="submit"
