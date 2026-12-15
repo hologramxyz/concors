@@ -1143,9 +1143,10 @@ export function TeamConversation({
               </div>
             )}
             <div
+              data-bubble-chat={bot ? "" : undefined}
               className={cn(
                 "mx-auto w-full max-w-ds-reading",
-                // Under the floating Agent header, whose own 32 leads to the first message.
+                // Under the floating Agent header, whose own 16 leads to the first message.
                 bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
               )}
             >

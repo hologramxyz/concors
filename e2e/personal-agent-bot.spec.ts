@@ -162,8 +162,28 @@ test("a personal bot's conversation is bubble chat, as a team bot's is", async (
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
   const prompt = page.getByPlaceholder("Message @chief");
+  // 16 from the name to what comes first, while the first message is sent and once it is.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const gaps = await page.evaluateHandle(() => {
+    const seen = new Set<number>();
+    const look = () => {
+      const name = document.querySelector("[data-agent-header] [data-agent-name]");
+      const first = document.querySelector(
+        "[data-bubble-chat] :is([data-time-divider], [data-own-bubble], [data-bot-bubble])",
+      );
+      if (name && first)
+        seen.add(
+          Math.round(first.getBoundingClientRect().top - name.getBoundingClientRect().bottom),
+        );
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
   await prompt.fill("What is left?");
   await prompt.press("Enter");
+  await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
+  expect(await gaps.evaluate((seen) => [...seen])).toEqual([16]);
   const log = page.getByRole("log", { name: "Chat timeline" });
   const replies = log.locator("[data-bot-bubble]");
   const own = log.locator("[data-own-bubble]");

@@ -51,12 +51,13 @@ test:stories`). Paths are under `apps/desktop/src`.
 
 ## Team
 
-| Component                 | Story                                                 | Where the app uses it              | Gaps left                                          |
-| ------------------------- | ----------------------------------------------------- | ---------------------------------- | -------------------------------------------------- |
-| Agent header              | UI/Agent header                                       | Bot conversations, floating        | The attention pill has no app state behind it yet. |
-| Own message               | UI/Own message                                        | Your messages in bot conversations | None.                                              |
-| Bot message with cards    | Team/Message with bot cards                           | Channels and bot conversations     | None.                                              |
-| Work line                 | UI/Work line, Team/Message with bot cards / WorkLines | Under bot messages                 | None.                                              |
-| Task card                 | Team/Task card / Board, List, States                  | Tasks board and list               | None.                                              |
-| Channel row, sidebar item | Team/Channel row, UI/Sidebar item                     | The sidebar                        | None.                                              |
-| Connection status         | App/ConnectionStatus                                  | The status bar                     | None.                                              |
+| Component                 | Story                                                 | Where the app uses it               | Gaps left                                                                          |
+| ------------------------- | ----------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------- |
+| Agent header              | UI/Agent header                                       | Bot conversations, floating         | 16 from it to what comes first. The attention pill has no app state behind it yet. |
+| Own message               | UI/Own message                                        | Your messages in bot conversations  | None.                                                                              |
+| Bot bubbles               | Team/Bot conversation                                 | Team and personal bot conversations | None.                                                                              |
+| Bot message with cards    | Team/Message with bot cards                           | Channels and bot conversations      | None.                                                                              |
+| Work line                 | UI/Work line, Team/Message with bot cards / WorkLines | Under bot messages                  | None.                                                                              |
+| Task card                 | Team/Task card / Board, List, States                  | Tasks board and list                | None.                                                                              |
+| Channel row, sidebar item | Team/Channel row, UI/Sidebar item                     | The sidebar                         | None.                                                                              |
+| Connection status         | App/ConnectionStatus                                  | The status bar                      | None.                                                                              |

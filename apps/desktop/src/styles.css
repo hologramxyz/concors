@@ -1273,6 +1273,12 @@ html[data-pane-resizing="row"] * {
     );
   }
 }
+/* Under the Agent header, whose own 16 leads to whatever comes first: the row that opens the column
+   adds none of its group's. */
+[data-bubble-chat] > :first-child:is([data-bubble-row]),
+[data-bubble-chat] > article:first-child > [data-bubble-row] {
+  margin-top: 0;
+}
 /* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
    own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
 [data-own-bubble][data-tinted] {

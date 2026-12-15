@@ -137,6 +137,13 @@ test("a bot DM shows just the animated character while working and actions on th
   });
   const working = log.locator("[data-team-working]");
   const thinking = working.locator("[data-bot-working]");
+  // 16 from the bot's name to what comes first, while the first message is sent and once it is.
+  const gap = () =>
+    log.evaluate((el) => {
+      const name = document.querySelector("[data-agent-name]")?.getBoundingClientRect();
+      const first = el.querySelector("[data-time-divider], [data-own-bubble]");
+      return first && name ? Math.round(first.getBoundingClientRect().top - name.bottom) : null;
+    });
   await expect(thinking).toBeVisible();
   await expect(thinking).toHaveAttribute("data-character-state", "thinking");
   await expect(working).toHaveAccessibleName("Agent is working");
@@ -144,8 +151,10 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(working.locator(".team-typing")).toHaveCount(0);
   await expect(working.locator(":scope > *")).toHaveCount(1);
   await expect(log.getByText(prompt)).toHaveCount(1);
+  expect(await gap()).toBe(16);
   posted.resolve(true);
   await expect(log.locator("[data-team-message]")).toHaveCount(1);
+  expect(await gap()).toBe(16);
   await expect(working).toHaveCount(1);
   const bubble = log.locator("[data-team-message] [data-team-text]");
   const root = page.locator("html");
