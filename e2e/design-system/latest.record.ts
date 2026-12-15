@@ -11,7 +11,8 @@ import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
 
 /**
- * The design system on main's team screens: the signed-in sidebar, the Tasks board and list, a
+ * The design system on main's team screens: the signed-in sidebar, Tasks (the board, the list and
+ * the review queue of this machine's coding sessions), a
  * channel with a bot's message and its cards, a direct message with a bot, Artifacts, Pull requests
  * and Settings → Team, light and dark, in screens/design-system-latest/; with a selected row next to
  * a hovered one, a field's outline, a schedule run that needs input, the Settings sidebar, a
@@ -19,9 +20,9 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * model picker), a Settings page with several blocks, the sidebar footer at two window heights and
  * the bot DM and a private channel at one size. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
- * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY=board takes
- * only the Tasks board, as `<nn>-tasks-board-<before|after>`, with DS_BOARD naming which; DS_SHOTS
- * (an absolute path, or relative to the repository) changes the folder.
+ * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
+ * test (tasks, schedule, rows, footer, picker, new, bubbles); DS_SHOTS (an absolute path, or
+ * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
 const shots = folder.startsWith("/") ? folder : join(import.meta.dirname, "../..", folder);
@@ -220,7 +221,15 @@ const conversations: Record<string, unknown> = {
     actions,
   },
   "scout-dm": {
+    // Across two days: yesterday's stretch and today's, each under its time divider.
     messages: [
+      message("d0", { userId: user }, "Is the release checklist done?", 24 * 60 + 10),
+      message(
+        "d00",
+        { botId: "scout" },
+        "Two items are left: the changelog and the screenshots.",
+        24 * 60 + 9,
+      ),
       message("d1", { userId: user }, "What is in review right now?", 31),
       message(
         "d2",
@@ -348,38 +357,88 @@ async function openTasks(page: Page) {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Tasks", exact: true })
     .click();
-  await teamScope(page, "Task board");
-  await expect(page.getByRole("button", { name: "New task" })).toBeVisible();
+  await expect(page.locator("[data-team-page] header")).toContainText("Tasks");
 }
 
-/** Tasks and Artifacts open on Personal; the header's menu picks the team. */
-async function teamScope(page: Page, label: "Task board" | "Artifacts") {
+/** Artifacts open on Personal; the header's menu picks the team. */
+async function teamScope(page: Page, label: "Artifacts") {
   await page.getByRole("button", { name: `${label}: Personal` }).click();
   await page.getByRole("menuitemradio", { name: /Northwind/ }).click();
 }
 
-test("design system latest capture: Tasks board", async ({ page }) => {
-  test.skip(process.env["DS_ONLY"] !== "board" && process.env["DS_ONLY"] !== undefined);
+test("design system latest capture: Tasks", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "tasks");
+  test.setTimeout(5 * 60_000);
   mkdirSync(shots, { recursive: true });
-  await prepare(page);
-  await page.goto("/?view=teams");
-  for (const theme of themes) {
-    await inTheme(page, theme);
+  const sessions = [
+    ["Website", "question"],
+    ["Desktop", "Please approve the test command"],
+    ["Docs", "Tidy the release notes"],
+    ["Changelog", "Draft the changelog"],
+    ["Site", "hold this stream"],
+  ] as const;
+  const dirs = await Promise.all(
+    sessions.map(() => mkdtemp(join(tmpdir(), "concors-design-system-tasks-"))),
+  );
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const tasks = page.locator("[data-team-page]");
+  try {
+    await prepare(page);
+    await page.goto("/");
+    for (const [index, [name, text]] of sessions.entries()) {
+      const dir = dirs[index];
+      if (!dir) throw new Error("A folder for each session");
+      await seedProject(page, name, dir, { initialPane: "default" });
+      await chooseProvider(page);
+      await page.getByRole("textbox", { name: "Message Codex" }).fill(text);
+      await button("Send message").click();
+      if (index < 2) await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+      else await expect(page.getByRole("log").last()).toContainText("Hello from");
+    }
     await openTasks(page);
-    await page.getByRole("button", { name: "Board", exact: true }).click();
-    const board = process.env["DS_BOARD"];
-    await take(page, board ? `09-tasks-board-${board}-${theme}` : `02-tasks-board-${theme}`);
+    // One finished session read, one still to review.
+    const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
+    await review
+      .locator("[data-session-card]")
+      .filter({ hasText: "Docs" })
+      .getByRole("button", { name: "Open chat" })
+      .click();
+    await expect(page.getByRole("dialog").getByRole("log")).toContainText("Hello from");
+    await button("Close task").click();
+    await expect(tasks.getByRole("region", { name: "Done", exact: true })).toContainText("Docs");
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await openTasks(page);
+      await button("Board").click();
+      await expect(tasks.getByRole("region", { name: "Working", exact: true })).toContainText(
+        "Site",
+      );
+      await take(page, `02-tasks-board-${theme}`);
+      await button("List").click();
+      await take(page, `03-tasks-list-${theme}`);
+      await button("Board").click();
+      // The review queue: the requests that need the person, one at a time.
+      await tasks
+        .getByRole("region", { name: "Needs you", exact: true })
+        .getByRole("button")
+        .filter({ hasText: "Desktop" })
+        .first()
+        .click();
+      await expect(page.getByRole("dialog")).toContainText("1 of 2");
+      await take(page, `39-tasks-review-queue-${theme}`);
+      await button("Close task").click();
+    }
+    // Four columns share a 1280 window too.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await openTasks(page);
+      await take(page, `02-tasks-board-1280x800-${theme}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  } finally {
+    for (const dir of dirs) await rm(dir, { recursive: true, force: true });
   }
-  if (process.env["DS_BOARD"]) return;
-  // Five columns share a 1280 window too, without scrolling.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  for (const theme of themes) {
-    await inTheme(page, theme);
-    await openTasks(page);
-    await page.getByRole("button", { name: "Board", exact: true }).click();
-    await take(page, `02-tasks-board-1280x800-${theme}`);
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
 });
 
 test("design system latest capture: team screens", async ({ page }) => {
@@ -421,18 +480,6 @@ test("design system latest capture: team screens", async ({ page }) => {
         await artifactsRow.boundingBox(),
       ];
       await takeArea(page, `10-selected-vs-hover-${theme}`, pair);
-      await take(page, `02-tasks-board-${theme}`);
-      const taskSearch = page.getByRole("textbox", { name: "Search tasks" });
-      await takeArea(
-        page,
-        `16-search-fields-tasks-${theme}`,
-        [await taskSearch.locator("xpath=..").boundingBox()],
-        24,
-      );
-      await page.getByRole("button", { name: "List", exact: true }).click();
-      await take(page, `03-tasks-list-${theme}`);
-      await page.getByRole("button", { name: "Board", exact: true }).click();
-
       await sidebar.getByRole("button", { name: "design", exact: true }).click();
       await expect(page.locator("[data-team-card]").first()).toBeVisible();
       await take(page, `04-channel-bot-message-${theme}`);
@@ -700,24 +747,31 @@ test("design system latest capture: main's new screens", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     for (const theme of themes) {
       await inTheme(page, theme);
-      // Tasks opens on Personal: the Personal and Team switch and the view switch beside it.
-      await sidebar.getByRole("button", { name: "Tasks", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Task board: Personal" })).toBeVisible();
+      // Artifacts opens on Personal: the header's Personal and Team switch (Tasks has none now that
+      // it shows this machine's coding sessions).
+      await sidebar.getByRole("button", { name: "Artifacts", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Artifacts: Personal" })).toBeVisible();
       await take(page, `34-personal-team-switch-${theme}`);
       // The header dropdown, open.
-      await page.getByRole("button", { name: "Task board: Personal" }).click();
+      await page.getByRole("button", { name: "Artifacts: Personal" }).click();
       await expect(page.getByRole("menuitemradio", { name: /Northwind/ })).toBeVisible();
       await take(page, `33-header-dropdowns-${theme}`);
-      await page.getByRole("menuitemradio", { name: /Northwind/ }).click();
-      // A select, open: the task editor's Status.
-      await page.getByRole("button", { name: "New task" }).click();
-      await page.getByRole("combobox", { name: "Status", exact: true }).click();
+      await page.keyboard.press("Escape");
+      // A select, open: a shortcut's scope in the shortcut editor.
+      await openSettingsPage(page, "Shortcuts");
+      await page
+        .getByRole("button", { name: /^Edit .* shortcuts$/ })
+        .first()
+        .click();
+      await page.getByRole("combobox", { name: "Shortcut 1 scope", exact: true }).click();
       await expect(page.getByRole("listbox")).toBeVisible();
       await take(page, `36-select-open-${theme}`);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("listbox")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.goto("/?view=teams");
+      await page.getByRole("navigation", { name: "Primary" }).waitFor();
       // The team's artifacts and their edit dialog.
       await sidebar.getByRole("button", { name: "Artifacts", exact: true }).click();
       await teamScope(page, "Artifacts");
@@ -745,11 +799,27 @@ test("design system latest capture: bot bubbles", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     await sidebar.getByRole("button", { name: "scout", exact: true }).click();
     await expect(page.getByText("She usually replies within the hour.")).toBeVisible();
-    // Your last message hovered, so its actions show under its bubble.
+    // The Agent header in the header row's band: the avatar's top 12 below the panel's top.
+    const panel = page.locator("[data-team-conversation]");
+    const floating = page.locator("[data-floating-agent-header]");
+    const avatarTop = async () =>
+      (await floating.locator("[data-bot-avatar]").first().boundingBox())?.y ?? 0;
+    const panelTop = (await panel.boundingBox())?.y ?? 0;
+    expect(Math.round((await avatarTop()) - panelTop)).toBe(12);
+    await expect(floating).not.toHaveAttribute("data-below-row");
     await take(page, `37-bot-bubbles-${theme}`);
+    // Your last message hovered: its toolbar (the time, then the actions) floats over its edge.
     await page.getByText("Can you ask Ana to look at it today?").hover();
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(shots, `37-bot-bubbles-hover-${theme}.png`) });
+    // The start of the conversation: yesterday's stretch, then today's, each under its divider.
+    await page.mouse.move(1430, 890);
+    await page
+      .getByRole("log", { name: "Conversation" })
+      .evaluate((log) => log.scrollTo({ top: 0 }));
+    await expect(page.locator("[data-time-divider]")).toHaveCount(2);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(shots, `40-time-dividers-${theme}.png`) });
     // A phone's width: the same bubbles, the whole row wide.
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -757,6 +827,17 @@ test("design system latest capture: bot bubbles", async ({ page }) => {
     await characters(page);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(shots, `38-bot-bubbles-phone-${theme}.png`) });
+    // A 320 pane, the narrowest: the avatar drops under the row and overlaps none of its actions.
+    const width = (await panel.boundingBox())?.width ?? 0;
+    await page.setViewportSize({ width: 390 - Math.round(width - 320), height: 844 });
+    expect(Math.round((await panel.boundingBox())?.width ?? 0)).toBe(320);
+    await expect(floating).toHaveAttribute("data-below-row", "");
+    const row = panel.locator(":scope > div > header");
+    const rowBottom = await row.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(Math.round((await avatarTop()) - rowBottom)).toBe(12);
+    await characters(page);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(shots, `41-agent-header-narrow-${theme}.png`) });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
   }
