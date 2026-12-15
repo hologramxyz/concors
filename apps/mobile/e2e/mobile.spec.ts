@@ -632,7 +632,7 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
   await expect(ui.getByRole("button", { name: "Copy diff" })).toBeAttached();
   await expect(ui.getByRole("article", { name: "Sub-agent activity" })).toBeAttached();
   await expect(ui.getByRole("article", { name: "Thinking summary" })).toBeAttached();
-  await expect(ui.locator("pre").filter({ hasText: "const project" })).toBeAttached();
+  await expect(ui.locator("pre").filter({ hasText: "const workspace" })).toBeAttached();
   expect(
     await ui.locator("body").evaluate(() => document.documentElement.scrollWidth > innerWidth),
   ).toBe(false);
