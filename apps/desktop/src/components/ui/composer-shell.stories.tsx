@@ -50,10 +50,9 @@ export const Empty: Story = {
     await expect(form.getBoundingClientRect().height).toBe(80);
     const text = canvas.getByRole("textbox", { name: "Message" }).getBoundingClientRect();
     const icon = canvas.getByRole("button", { name: "Attach" }).querySelector("svg");
-    await expect([icon?.getBoundingClientRect().left, icon?.getBoundingClientRect().width]).toEqual([
-      text.left,
-      16,
-    ]);
+    await expect([icon?.getBoundingClientRect().left, icon?.getBoundingClientRect().width]).toEqual(
+      [text.left, 16],
+    );
     await expect(text.left).toBe(form.getBoundingClientRect().left + 12);
     await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(251, 255, 83)");
   },

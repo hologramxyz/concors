@@ -825,7 +825,7 @@ function AppContent() {
                             </div>
                           )}
                           <div className="content-column flex min-w-0 flex-1 flex-col">
-                            <div
+                            <header
                               data-window-band
                               data-tauri-drag-region={
                                 windowChrome.enabled || windowChrome.inset ? "true" : undefined
@@ -833,6 +833,15 @@ function AppContent() {
                               className="window-band mr-2 box-content flex h-11 shrink-0 items-center gap-2 pt-2 select-none"
                             >
                               {titleBarToggle}
+                              {!(view === "projects" && activeProject) &&
+                                !(view === "teams" && (signedIn || guest)) &&
+                                view !== "pull-requests" && (
+                                  <h1 className="sr-only">
+                                    {view === "settings"
+                                      ? settingsNavItemFor(settingsPage).label
+                                      : navItemFor(view).label}
+                                  </h1>
+                                )}
                               <div
                                 ref={setBand}
                                 data-tauri-drag-region={
@@ -843,17 +852,8 @@ function AppContent() {
                               <BandWindowControls
                                 filesShown={view === "projects" && !!activeProject}
                               />
-                            </div>
+                            </header>
                             <div className="workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs last:mb-2">
-                              {!(view === "projects" && activeProject) &&
-                                !(view === "teams" && (signedIn || guest)) &&
-                                view !== "pull-requests" && (
-                                  <h1 className="sr-only">
-                                    {view === "settings"
-                                      ? settingsNavItemFor(settingsPage).label
-                                      : navItemFor(view).label}
-                                  </h1>
-                                )}
                               {(error || localStartupError) && (
                                 <div
                                   role="alert"

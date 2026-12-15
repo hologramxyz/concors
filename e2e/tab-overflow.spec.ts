@@ -10,8 +10,6 @@ const TAB_COUNT = 16;
 
 const strip = (page: Page) =>
   page.getByLabel("Project tabs", { exact: true }).locator(".tab-strip");
-/** The strip fades its own tabs out at an edge with more past it. */
-const strip = (page: Page) => page.locator("[data-workspace-tab-row] .tab-strip");
 const scrollLeft = (page: Page) => strip(page).evaluate((element) => element.scrollLeft);
 const scrollTo = (page: Page, left: number) =>
   strip(page).evaluate((element, target) => {

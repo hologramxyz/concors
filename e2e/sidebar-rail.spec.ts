@@ -163,7 +163,9 @@ test("sidebar rows open tooltips beside the sidebar and title-bar icons below th
     const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
     await expect(expand).toBeFocused();
     await expectBelow(expand);
-    await expectBelow(page.getByRole("main").getByRole("button", { name: "Search", exact: true }));
+    await expectBelow(
+      page.getByRole("banner").getByRole("button", { name: "Search", exact: true }),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
