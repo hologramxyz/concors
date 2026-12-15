@@ -1,6 +1,7 @@
 // DOM adaptation of Paseo components/context-window-meter.tsx; Apache-2.0.
 // Copyright (c) 2025-present Mohamed Boudra. See third-party/paseo-LICENSE.
-import { Popover } from "radix-ui";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useContext, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { cn } from "cn";
@@ -33,7 +34,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
   const percent = context.percent;
   const refresh = (force = false) => plans.refresh(agent.id, force);
   return (
-    <Popover.Root
+    <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -45,7 +46,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
         text={percent === null ? "Context usage pending" : `${Math.round(percent)}% context used`}
         hidden={open || quiet}
       >
-        <Popover.Trigger
+        <PopoverTrigger
           type="button"
           aria-label="Context window"
           className="agent-control"
@@ -87,65 +88,61 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
           <span className="sr-only">
             {percent === null ? "Usage pending" : `${Math.round(percent)}% context`}
           </span>
-        </Popover.Trigger>
+        </PopoverTrigger>
       </ControlTooltip>
-      <Popover.Portal>
-        <Popover.Content
-          data-composer-surface={composerSurface}
-          side="top"
-          sideOffset={8}
-          align="end"
-          className="z-50 w-80 rounded-xl border bg-popover p-4 text-sm shadow-lg"
-        >
-          <section aria-label="Context window">
-            <p className="font-medium">Context window</p>
-            <p className="mt-2 text-muted-foreground">{context.summary}</p>
-            {context.detail && (
-              <p className="mt-1 text-xs text-muted-foreground">{context.detail}</p>
+      <PopoverContent
+        data-composer-surface={composerSurface}
+        side="top"
+        align="end"
+        className="w-80"
+      >
+        <section aria-label="Context window">
+          <p className="font-medium">Context window</p>
+          <p className="mt-ds-2 text-fg-secondary">{context.summary}</p>
+          {context.detail && <p className="mt-ds-1 text-xs text-fg-secondary">{context.detail}</p>}
+        </section>
+        {plan && (
+          <section aria-label="Plan usage" className="mt-ds-section">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium">
+                Plan usage
+                {plan.label && (
+                  <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
+                    {plan.label}
+                  </span>
+                )}
+              </p>
+              <ControlTooltip text="Refresh plan usage">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Refresh plan usage"
+                  disabled={plan.loading}
+                  onClick={() => refresh(true)}
+                  className="text-fg-secondary hover:text-fg-primary"
+                >
+                  <RefreshCw className={cn("size-ds-icon-xs", plan.loading && "animate-spin")} />
+                </Button>
+              </ControlTooltip>
+            </div>
+            {plan.error && (
+              <p role="alert" className="mt-ds-2 text-xs text-status-danger">
+                {plan.error}
+              </p>
+            )}
+            {plan.windows.length ? (
+              <ul className="mt-ds-2 space-y-ds-3">
+                {plan.windows.map((window) => (
+                  <UsageBar key={window.id} window={window} />
+                ))}
+              </ul>
+            ) : (
+              plan.message && <p className="mt-ds-2 text-fg-secondary">{plan.message}</p>
             )}
           </section>
-          {plan && (
-            <section aria-label="Plan usage" className="mt-4 border-t pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-medium">
-                  Plan usage
-                  {plan.label && (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {plan.label}
-                    </span>
-                  )}
-                </p>
-                <ControlTooltip text="Refresh plan usage">
-                  <button
-                    type="button"
-                    aria-label="Refresh plan usage"
-                    disabled={plan.loading}
-                    onClick={() => refresh(true)}
-                    className="rounded p-1 text-muted-foreground hover:text-foreground"
-                  >
-                    <RefreshCw className={cn("size-ds-icon-xs", plan.loading && "animate-spin")} />
-                  </button>
-                </ControlTooltip>
-              </div>
-              {plan.error && (
-                <p role="alert" className="mt-2 text-xs text-destructive">
-                  {plan.error}
-                </p>
-              )}
-              {plan.windows.length ? (
-                <ul className="mt-2.5 space-y-2.5">
-                  {plan.windows.map((window) => (
-                    <UsageBar key={window.id} window={window} />
-                  ))}
-                </ul>
-              ) : (
-                plan.message && <p className="mt-2 text-muted-foreground">{plan.message}</p>
-              )}
-            </section>
-          )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -157,7 +154,7 @@ function UsageBar({ window }: { window: NativeUsageWindow }) {
     <li>
       <p className="flex items-baseline justify-between gap-2 text-xs">
         <span className="min-w-0 truncate font-medium">{window.label}</span>
-        <span className="shrink-0 text-muted-foreground tabular-nums">{window.summary}</span>
+        <span className="shrink-0 text-fg-secondary tabular-nums">{window.summary}</span>
       </p>
       <Progress
         aria-label={window.label}
