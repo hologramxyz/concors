@@ -23,7 +23,7 @@ import { Section, SettingsCard } from "@/views/settings-primitives";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
 import { directoryServer, hasDirectoryEntry, MCP_DIRECTORY } from "./mcp-directory";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 
 /**
  * MCP servers for every agent on the connected machine. Secret values (env, headers) stay on the
@@ -333,21 +333,20 @@ function McpServerEditor({
           </label>
           <label className="grid gap-1">
             <span className="font-medium">Type</span>
-            <select
+            <Select
               aria-label="Type"
-              className={fieldClass}
               value={type}
-              onChange={(event) => {
-                const next = event.target.value as McpServerSummary["type"];
+              onValueChange={(value) => {
+                const next = value as McpServerSummary["type"];
                 // Env variables and headers are different secrets; a switch starts afresh.
                 if ((next === "stdio") !== (type === "stdio")) setSecrets([]);
                 setType(next);
               }}
             >
-              <option value="stdio">Command on the machine</option>
-              <option value="http">URL (HTTP)</option>
-              <option value="sse">URL (SSE)</option>
-            </select>
+              <SelectOption value="stdio">Command on the machine</SelectOption>
+              <SelectOption value="http">URL (HTTP)</SelectOption>
+              <SelectOption value="sse">URL (SSE)</SelectOption>
+            </Select>
           </label>
           {type === "stdio" ? (
             <>

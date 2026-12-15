@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { chooseOption } from "./support/select";
 
 const price = { amount: 6.99, currency: "USD" };
 const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL60pUhqXVxr71FUwtXz57l99pPdV3w66hCfM1zHB83P";
@@ -548,14 +549,16 @@ test("wizard preserves customization and only deploys on final confirmation", as
   expect(state.requests.filter((r) => r.body !== undefined)).toHaveLength(0);
   await page.getByRole("button", { name: "Edit customization" }).click();
   await expect(page.getByRole("checkbox", { name: "Node.js", exact: false })).toBeChecked();
-  await page.getByLabel("Node.js version", { exact: true }).selectOption("22");
+  await chooseOption(page.getByLabel("Node.js version", { exact: true }), "Node 22, latest patch");
   await page.getByRole("checkbox", { name: /Docker/ }).check();
   for (const name of ["Python", "Go", "Rust"])
     await page.getByRole("checkbox", { name, exact: true }).check();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("build-agent");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByLabel("Node.js version", { exact: true })).toHaveValue("22");
+  await expect(page.getByLabel("Node.js version", { exact: true })).toHaveText(
+    "Node 22, latest patch",
+  );
   await expect(page.getByRole("checkbox", { name: /Docker/ })).toBeChecked();
   await page.screenshot({ path: "/tmp/vps-wizard-customize.png" });
   await page.getByRole("button", { name: "Continue", exact: true }).click();

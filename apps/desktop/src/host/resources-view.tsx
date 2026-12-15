@@ -10,7 +10,7 @@ import { canInspectProcesses, isInspectionWarning, processStore } from "./proces
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ResourceProcessRow } from "./process-row";
 import { StopProcessDialog } from "./stop-process-dialog";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 
 export function ResourcesView() {
   const connection = useContext(TerminalConnectionContext);
@@ -104,16 +104,16 @@ function ResourceContent() {
             // A phone gives the filter its own row, so its hint is not cut short.
             className={`min-w-0 flex-1 ${compact ? "basis-full" : ""}`}
           />
-          <select
+          <Select
             aria-label="Sort processes"
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
-            className={`${fieldClass} ${compact ? "flex-1" : ""}`}
+            onValueChange={setSort}
+            className={compact ? "flex-1" : ""}
           >
-            <option value="memory">RAM usage</option>
-            <option value="cpu">CPU usage</option>
-            <option value="name">Name</option>
-          </select>
+            <SelectOption value="memory">RAM usage</SelectOption>
+            <SelectOption value="cpu">CPU usage</SelectOption>
+            <SelectOption value="name">Name</SelectOption>
+          </Select>
           <Button
             variant="ghost"
             size="icon"

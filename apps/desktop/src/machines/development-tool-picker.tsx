@@ -1,12 +1,12 @@
 import type { DevelopmentTools, MachineCatalog } from "@concors/api-client";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import nodeLogo from "./tool-logos/nodedotjs.svg";
 import dockerLogo from "./tool-logos/docker.svg";
 import pythonLogo from "./tool-logos/python.svg";
 import goLogo from "./tool-logos/go.svg";
 import rustLogo from "./tool-logos/rust.svg";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 
 const additionalTools = [
   { id: "python", name: "Python", description: "Python & uv", logo: pythonLogo, color: "#4B8BBE" },
@@ -94,25 +94,21 @@ export function DevelopmentToolPicker({
         }
       >
         <div className="relative mx-5 mt-auto mb-5">
-          <select
+          <Select
             aria-label="Node.js version"
             disabled={tools.node === null}
             value={tools.node ?? "lts"}
-            onChange={(event) =>
-              onChange({ ...tools, node: event.target.value as DevelopmentTools["node"] })
+            onValueChange={(value) =>
+              onChange({ ...tools, node: value as DevelopmentTools["node"] })
             }
-            className={`${fieldClass} w-full appearance-none pr-8`}
+            className="w-full"
           >
             {catalog.nodeVersions.map((version) => (
-              <option key={version} value={version}>
+              <SelectOption key={version} value={version}>
                 {version === "lts" ? "Latest LTS" : `Node ${version}, latest patch`}
-              </option>
+              </SelectOption>
             ))}
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute top-3 right-3 size-ds-icon-xs text-fg-secondary"
-          />
+          </Select>
         </div>
       </ToolCard>
       {additionalTools

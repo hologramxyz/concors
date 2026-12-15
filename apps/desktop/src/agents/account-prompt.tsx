@@ -26,7 +26,7 @@ import { invalidateModelCatalogs } from "./model-catalog";
 
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 export function AgentAccountPrompt({
   agent,
   canEdit,
@@ -530,19 +530,19 @@ function AccountPrompt({
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {methods.length > 1 && (
-            <select
+            <Select
               aria-label="Account sign-in method"
-              className={`${fieldClass} max-w-full`}
+              className="max-w-full"
               value={selected?.id ?? ""}
-              onChange={(e) => setMethod(e.target.value)}
+              onValueChange={setMethod}
               disabled={busy}
             >
               {methods.map((m) => (
-                <option key={m.id} value={m.id}>
+                <SelectOption key={m.id} value={m.id}>
                   {m.label}
-                </option>
+                </SelectOption>
               ))}
-            </select>
+            </Select>
           )}
           {selected && (
             <Button

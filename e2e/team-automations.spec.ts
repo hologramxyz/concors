@@ -1,6 +1,7 @@
 import { expect, test } from "./signed-in";
 import { openBot } from "./support/team-bot";
 import type { TeamAutomation } from "../packages/api-client/src/team";
+import { chooseOption } from "./support/select";
 
 test("bot owners can schedule, pause, edit and remove private automations", async ({ page }) => {
   const button = await openBot(page);
@@ -57,8 +58,10 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await button("Resume").click();
   await button("Edit").click();
   await button("Interval").click();
-  await page.getByRole("combobox", { name: "Repeat" }).selectOption("30");
+  await chooseOption(page.getByRole("combobox", { name: "Repeat" }), "Every 30 minutes");
   await button("Save changes").click();
+  // The form closes first: its select keeps a hidden native copy of the options for the form.
+  await expect(page.getByRole("combobox", { name: "Repeat" })).toHaveCount(0);
   await expect(page.getByText("Every 30 minutes")).toBeVisible();
   await button("Edit").click();
   await button("Webhook").click();

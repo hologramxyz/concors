@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
 import { copyText } from "@/lib/clipboard";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 
 interface Chat {
   team: string;
@@ -217,17 +217,16 @@ function AutomationForm({
       {kind === "interval" && (
         <label className="grid gap-1.5">
           Repeat
-          <select
-            className={fieldClass}
+          <Select
             name="minutes"
-            defaultValue={rule?.kind === "interval" ? rule.minutes : 60}
+            defaultValue={String(rule?.kind === "interval" ? rule.minutes : 60)}
           >
             {intervals.map((minutes) => (
-              <option key={minutes} value={minutes}>
+              <SelectOption key={minutes} value={String(minutes)}>
                 {intervalLabel(minutes)}
-              </option>
+              </SelectOption>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       {kind === "webhook" && (

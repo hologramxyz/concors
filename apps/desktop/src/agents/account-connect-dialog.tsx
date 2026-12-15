@@ -21,7 +21,7 @@ import { accountName, UNNAMED_SUBSCRIPTION } from "./account-name";
 import { accountChanges, requestAccount } from "./account-requests";
 import { accountPromptKey, setAccountPromptDismissed } from "./dismissed-account-prompts";
 import { invalidateModelCatalogs } from "./model-catalog";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 
 /**
  * Signing in to a provider without going through an open chat. Settings → Subscriptions and the
@@ -313,19 +313,19 @@ export function AccountConnectDialog({
         {account && account.status !== "connected" && !challenge && (
           <div className="flex flex-wrap items-center gap-2">
             {methods.length > 1 && (
-              <select
+              <Select
                 aria-label="Account sign-in method"
-                className={`${fieldClass} max-w-full`}
+                className="max-w-full"
                 value={selected?.id ?? ""}
-                onChange={(e) => setMethod(e.target.value)}
+                onValueChange={setMethod}
                 disabled={busy}
               >
                 {methods.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <SelectOption key={m.id} value={m.id}>
                     {m.label}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             )}
             {selected ? (
               <Button

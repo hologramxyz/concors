@@ -23,6 +23,7 @@ import { type PersonalWorkspace, StartChat } from "./tasks";
 import { personalTasks, taskSummary, type PersonalTask } from "./work";
 import { useBriefs } from "./use-briefs";
 import { Checkbox } from "@/components/ui/choice";
+import { Select, SelectOption } from "@/components/ui/select";
 
 function ChannelEditor({
   channel,
@@ -202,19 +203,20 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
         <UserRound className="size-ds-icon-sm text-fg-secondary" />
         <span className="text-muted-foreground">Only you</span>
         {!!members.length && (
-          <select
+          <Select
             aria-label="Channel conversation"
-            className="ml-auto max-w-[65%] min-w-0 truncate rounded-md border bg-background px-2 py-1"
+            className="ml-auto max-w-[65%]"
             value={current?.agent.id ?? ""}
-            onChange={(e) => setSelected(e.target.value)}
+            onValueChange={setSelected}
           >
-            <option value="">Latest updates</option>
+            <SelectOption value="">Latest updates</SelectOption>
             {members.map((t) => (
-              <option key={t.agent.id} value={t.agent.id}>
-                {t.title} · {t.project}
-              </option>
+              <SelectOption key={t.agent.id} value={t.agent.id}>
+                <span className="mr-ds-3">{t.title}</span>
+                {t.project}
+              </SelectOption>
             ))}
-          </select>
+          </Select>
         )}
       </div>
       {current ? (

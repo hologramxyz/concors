@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
+import { Select, SelectOption } from "@/components/ui/select";
 
 type Artifact = TeamView["artifacts"][number];
 
@@ -155,21 +156,19 @@ export function ShareArtifactDialog({
     >
       <label className={field}>
         Team
-        <select
+        <Select
           name="team"
           required
-          defaultValue={teams.length === 1 ? teams[0]?.id : ""}
-          className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-2"
+          {...(teams.length === 1 && teams[0] ? { defaultValue: teams[0].id } : {})}
+          placeholder="Choose a team"
+          className="w-full"
         >
-          <option disabled value="">
-            Choose a team
-          </option>
           {teams.map((t) => (
-            <option key={t.id} value={t.id}>
+            <SelectOption key={t.id} value={t.id}>
               {t.name}
-            </option>
+            </SelectOption>
           ))}
-        </select>
+        </Select>
       </label>
       {saved ? (
         source.url && (

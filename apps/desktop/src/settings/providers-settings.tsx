@@ -20,8 +20,8 @@ import {
 import { ProviderIcon } from "@/agents/provider-icon";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
 import { Section, SettingsCard } from "@/views/settings-primitives";
-import { fieldClass } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/choice";
+import { Select, SelectOption } from "@/components/ui/select";
 
 interface ProviderList {
   revision: number;
@@ -383,17 +383,17 @@ function ProviderEditor({
           </label>
           <label className="block space-y-1 text-sm">
             Protocol
-            <select
-              className={`${fieldClass} w-full`}
+            <Select
+              className="w-full"
               value={engine}
-              onChange={(e) => setEngine(e.target.value as typeof engine)}
+              onValueChange={(value) => setEngine(value as typeof engine)}
             >
               {["acp", "codex", "claude", "opencode", "pi", "omp"].map((e) => (
-                <option key={e} value={e}>
+                <SelectOption key={e} value={e}>
                   {e === "acp" ? "Agent Client Protocol (ACP)" : e}
-                </option>
+                </SelectOption>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="block space-y-1 text-sm">
             Executable

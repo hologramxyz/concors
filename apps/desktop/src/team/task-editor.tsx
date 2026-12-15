@@ -23,9 +23,8 @@ import {
   type Task,
   type TaskDraft,
 } from "./tasks";
-import { fieldClass } from "@/components/ui/field";
+import { Select, SelectOption } from "@/components/ui/select";
 // A select drawn as a field (components/ui/input.tsx): a faint fill inside a 3:1 outline.
-const selectClass = fieldClass;
 export function TaskEditor({
   task,
   initial,
@@ -152,41 +151,37 @@ export function TaskEditor({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5">
               Status
-              <select name="stage" className={selectClass} defaultValue={base.stage ?? "todo"}>
+              <Select name="stage" defaultValue={base.stage ?? "todo"}>
                 {STAGES.map((s) => (
-                  <option key={s.id} value={s.id}>
+                  <SelectOption key={s.id} value={s.id}>
                     {s.name}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="grid gap-1.5">
               Priority
-              <select
-                name="priority"
-                className={selectClass}
-                defaultValue={base.priority ?? "none"}
-              >
+              <Select name="priority" defaultValue={base.priority ?? "none"}>
                 {priorities.map((p) => (
-                  <option value={p} key={p}>
+                  <SelectOption value={p} key={p}>
                     {priorityName[p]}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="grid gap-1.5">
               Assignee
-              <select name="assignee" className={selectClass} defaultValue={base.assigneeId ?? ""}>
-                <option value="">Unassigned</option>
+              <Select name="assignee" defaultValue={base.assigneeId ?? ""}>
+                <SelectOption value="">Unassigned</SelectOption>
                 {base.assigneeId && !data.data?.members.some((m) => m.id === base.assigneeId) && (
-                  <option value={base.assigneeId}>Former member</option>
+                  <SelectOption value={base.assigneeId}>Former member</SelectOption>
                 )}
                 {data.data?.members.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <SelectOption key={m.id} value={m.id}>
                     {m.name}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="grid gap-1.5">
               Estimate

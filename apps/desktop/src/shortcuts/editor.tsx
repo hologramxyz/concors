@@ -27,6 +27,7 @@ import {
 } from "./keymap";
 import { useShortcutPreferences } from "./preferences-context";
 import { Checkbox } from "@/components/ui/choice";
+import { Select, SelectOption } from "@/components/ui/select";
 
 interface DraftBinding {
   id: string;
@@ -154,22 +155,21 @@ export function ShortcutEditor({ id, onClose }: { id: CommandId; onClose(): void
                 </Button>
                 <label className="flex items-center gap-2 text-ui">
                   Scope
-                  <select
+                  <Select
                     aria-label={`Shortcut ${index + 1} scope`}
                     value={binding.context}
-                    className="min-h-[28px] rounded-md border bg-background px-[8px] py-1"
-                    onChange={(event) =>
+                    onValueChange={(value) =>
                       update(index, {
                         ...binding,
-                        context: event.target.value as Shortcut["context"],
+                        context: value as Shortcut["context"],
                       })
                     }
                   >
-                    <option value="app">App</option>
-                    <option value="outside-terminal">Outside terminals</option>
-                    <option value="native">Desktop app only</option>
-                    <option value="tab">Focused tab</option>
-                  </select>
+                    <SelectOption value="app">App</SelectOption>
+                    <SelectOption value="outside-terminal">Outside terminals</SelectOption>
+                    <SelectOption value="native">Desktop app only</SelectOption>
+                    <SelectOption value="tab">Focused tab</SelectOption>
+                  </Select>
                 </label>
               </div>
             </fieldset>

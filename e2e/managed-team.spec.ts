@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 import { seedProject } from "./support/projects";
+import { chooseOption } from "./support/select";
 interface Person {
   id: string;
   name: string;
@@ -426,8 +427,8 @@ test("two teammates share a board and a bot runs the sender's work on their own 
     await other.getByText("Check onboarding", { exact: true }).click();
     await button(other, "Edit task").click();
     await other.getByLabel("Task title").fill("Verify first login");
-    await other.getByLabel("Assignee").selectOption({ label: owner.name });
-    await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption("high");
+    await chooseOption(other.getByLabel("Assignee"), owner.name);
+    await chooseOption(other.getByRole("combobox", { name: "Priority", exact: true }), "High");
     await other.getByLabel("Due date", { exact: true }).fill("2027-01-08");
     await other.getByLabel("Labels", { exact: true }).fill("Design, QA");
     await other.getByLabel("Estimate", { exact: true }).fill("3");
@@ -572,23 +573,23 @@ test("two teammates share a board and a bot runs the sender's work on their own 
       .getByRole("textbox", { name: "Description", exact: true });
     await expect(description).toHaveValue("Yes, it works here. Ready to ship!");
     await description.fill("Share the approved release notes with the team.");
-    await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption("urgent");
+    await chooseOption(other.getByRole("combobox", { name: "Priority", exact: true }), "Urgent");
     await other.getByLabel("Labels", { exact: true }).fill("Launch");
     await button(other, "Create task").click();
     await expect(panel).toContainText("Publish release notes");
     await button(other, "Close task").click();
     for (const [title, status, priority, labels] of [
-      ["Refresh project templates", "backlog", "low", "Design"],
-      ["Polish the invite flow", "working", "high", "Product"],
-      ["Test channel notifications", "working", "medium", "QA, Mobile"],
-      ["Update the changelog", "review", "medium", "Launch"],
+      ["Refresh project templates", "Backlog", "Low", "Design"],
+      ["Polish the invite flow", "In progress", "High", "Product"],
+      ["Test channel notifications", "In progress", "Medium", "QA, Mobile"],
+      ["Update the changelog", "In review", "Medium", "Launch"],
     ] as const) {
       await button(other, "New task").click();
       await other.getByLabel("Task title").fill(title);
-      await other.getByRole("combobox", { name: "Status", exact: true }).selectOption(status);
-      await other.getByRole("combobox", { name: "Priority", exact: true }).selectOption(priority);
+      await chooseOption(other.getByRole("combobox", { name: "Status", exact: true }), status);
+      await chooseOption(other.getByRole("combobox", { name: "Priority", exact: true }), priority);
       await other.getByLabel("Labels", { exact: true }).fill(labels);
-      await other.getByLabel("Assignee").selectOption({ label: caller.name });
+      await chooseOption(other.getByLabel("Assignee"), caller.name);
       await button(other, "Create task").click();
       await expect(panel).toContainText(title);
       await button(other, "Close task").click();
