@@ -1,8 +1,9 @@
 import { tmpdir } from "node:os";
+import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 import { expect, signedIn, test } from "./signed-in";
 
-test("a personal bot uses its chosen workspace agent with zero credits, while team bots stay managed", async ({
+test("a personal bot runs independently of coding projects while team bots stay managed", async ({
   page,
 }, testInfo) => {
   test.setTimeout(90000);
@@ -37,15 +38,23 @@ test("a personal bot uses its chosen workspace agent with zero credits, while te
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
   await button("New bot").click();
+  await expect(item("Personal bot")).toHaveText("Personal");
+  await expect(item("Team bot")).toHaveText("Team");
+  for (const choice of ["Personal bot", "Team bot"]) {
+    expect(
+      await item(choice).evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === "nowrap",
+      ),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath("menu.png"), animations: "disabled" });
   await item("Personal bot").click();
   const own = page.getByRole("radio", { name: "Your agent" });
   await expect(own).toBeChecked();
   await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toContainText(
     /Codex|Claude|OpenCode/,
   );
-  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toContainText(
-    "Website",
-  );
+  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
   await page.getByLabel("Bot name").fill("scribe");
   await page.getByRole("textbox", { name: "Role", exact: true }).fill("Editor");
   await page
@@ -61,6 +70,7 @@ test("a personal bot uses its chosen workspace agent with zero credits, while te
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
   await expect(page.getByText("Your agent · Codex")).toBeVisible();
+  await expect(button("Open in workspace")).toHaveCount(0);
   const prompt = page.getByPlaceholder("Message @scribe");
   await expect(prompt).toBeInViewport();
   await expect(page.getByText(/Uses your Codex account/)).toBeInViewport();
@@ -76,12 +86,20 @@ test("a personal bot uses its chosen workspace agent with zero credits, while te
     "Turn release notes into clear announcements.",
   );
   await button("Cancel").click();
+  // A task is a separate coding chat. The bot never opens a project tab of its own.
+  await button("Website").click();
+  await button("New tab options").click();
+  await item("New chat").click();
+  await chooseProvider(page);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
+  await button("Send message").click();
+  await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
   await done.getByRole("button").filter({ hasText: "Website" }).click();
   await button("Ask a bot").click();
   await page.getByLabel("Bot request").fill("@scribe Shorten this draft");
-  await expect(page.getByText(/The chat history stays separate/)).toBeVisible();
+  await expect(page.getByText(/Your agent can read this chat/)).toBeVisible();
   await button("Send to @scribe").click();
   await button("Open bot chat").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
@@ -98,9 +116,7 @@ test("a personal bot uses its chosen workspace agent with zero credits, while te
   expect(writes).toEqual([]);
 });
 
-test("a user outside the Teams pilot can create a bot without a managed account", async ({
-  page,
-}) => {
+test("a user outside Teams can create a bot on a machine with no projects", async ({ page }) => {
   test.setTimeout(60000);
   await signedIn(page);
   const requests: string[] = [];
@@ -108,7 +124,7 @@ test("a user outside the Teams pilot can create a bot without a managed account"
     if (request.url().includes("/api/v1/team/")) requests.push(request.method());
   });
   await page.goto("/");
-  await seedProject(page, "Private project", tmpdir());
+
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("New bot").click();
   await expect(page.getByRole("radio", { name: "Your agent" })).toBeChecked();

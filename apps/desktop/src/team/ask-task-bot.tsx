@@ -32,7 +32,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
     ...(team ? [{ space: team, data, open: go }] : []),
   ];
   const { bots: localBots, connection, available } = useAgentBots();
-  // Managed agents cannot inspect a workspace bot's chat, even by session ID.
+  // Managed agents cannot inspect a personal bot's chat, even by session ID.
   const privateChat =
     target.kind === "chat" &&
     connection?.agents.some((a) => a.id === target.sessionId && isPersonalBotChat(a));
@@ -51,7 +51,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
         open,
       }));
   });
-  // Only an explicitly personal board can be bound to a workspace bot. Even a team
+  // Only an explicitly personal board can be bound to a personal bot. Even a team
   // owner cannot use a private subscription to answer another member's requests.
   const personalBoard = !!solo && team?.id === solo.id;
   const local =
@@ -79,10 +79,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
 
   const { options, instruction, recipient } = taskMention(bots, text, choice);
   const own = recipient?.kind === "agent";
-  const message =
-    own && target.kind === "chat"
-      ? "Task title " + JSON.stringify(title) + "\n\n" + instruction
-      : taskRequest(target, instruction);
+  const message = taskRequest(target, instruction);
   const offline = own ? !available : target.kind === "chat" && !binding;
   const ready = recipient && instruction && message.length <= 4000 && !offline && !busy;
   const choose = (bot: (typeof bots)[number]) => {
@@ -240,7 +237,7 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
               <p className="text-xs text-muted-foreground">
                 {own ? (
                   target.kind === "chat" ? (
-                    "Sends the task title and your request to your agent. The chat history stays separate. No Concors credits."
+                    "Your agent can read this chat and send it work. No Concors credits."
                   ) : (
                     "Your agent can read and update your personal board while connected. No Concors credits."
                   )
