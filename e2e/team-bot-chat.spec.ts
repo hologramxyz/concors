@@ -163,9 +163,21 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.screenshot({ path: testInfo.outputPath("working.png") });
   done = true;
   const reply = log.locator('[data-team-message="answer"]');
-  // In bubble chat a reply's actions show when it is hovered or focused.
-  await reply.hover();
+  // In bubble chat a reply's time and actions float in its toolbar when it is hovered or focused,
+  // and showing it moves nothing.
+  const places = () =>
+    log
+      .locator("[data-team-message], [data-team-text], [data-bot-avatar]")
+      .evaluateAll((all) => all.map((el) => JSON.stringify(el.getBoundingClientRect())));
+  await page.mouse.move(0, 0);
+  const toolbar = reply.locator("[data-bubble-toolbar]");
+  await expect(toolbar).toHaveCSS("opacity", "0");
+  const before = await places();
+  await reply.locator("[data-team-text]").hover();
+  await expect(toolbar).toHaveCSS("opacity", "1");
   await expect(reply.getByRole("button", { name: "Copy message" })).toBeVisible();
+  await expect(toolbar.locator("time")).toBeVisible();
+  expect(await places()).toEqual(before);
   // Bubble chat: the working status is gone and the bot's 24px avatar sits beside its reply.
   await expect(log.locator("[data-team-working]")).toHaveCount(0);
   await expect(log.locator("[data-bot-avatar]")).toHaveCount(1);

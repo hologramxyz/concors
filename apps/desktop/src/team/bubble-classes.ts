@@ -6,9 +6,9 @@ export const bubbleText =
 
 /**
  * The classes that turn OwnMessage into a bubble: the 16px radius with the corner next to you
- * (bottom right) at 8, padding 12 by 16, at most 70% of the column.
+ * (bottom right) at 8, padding 12 by 16. Its row (BubbleRow) keeps it to 70% of the column.
  */
 export const ownBubbleClass = cn(
-  "max-w-[70%] rounded-ds-lg rounded-br-ds-sm px-ds-4 py-ds-3 max-sm:max-w-full",
+  "max-w-full rounded-ds-lg rounded-br-ds-sm px-ds-4 py-ds-3",
   bubbleText,
 );

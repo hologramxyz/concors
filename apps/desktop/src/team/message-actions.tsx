@@ -41,7 +41,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
 import { TaskEditor } from "./task-editor";
 import { QUICK_EMOJIS } from "./emojis";
-import { manualBoardsEnabled, shortTime } from "./state";
+import { manualBoardsEnabled } from "./state";
+import { BubbleToolbar } from "./bot-bubbles";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -83,10 +84,9 @@ export function MessageActions({
     <div
       className={cn(
         agentChat
-          ? cn(
-              // Quiet actions: the secondary icon colour, primary on hover, keyboard focus or an open menu.
-              "mt-ds-1 flex max-w-full flex-wrap items-center text-fg-secondary [&_.mobile-copy-button]:size-[28px] [&_button]:text-fg-secondary [&_button:focus-visible]:text-fg-primary [&_button:hover]:text-fg-primary [&_button[aria-expanded=true]]:text-fg-primary [&_svg]:size-ds-icon-md",
-            )
+          ? // Quiet actions: the secondary icon colour, primary on hover, keyboard focus or an open
+            // menu. 24px icon buttons, also on a phone (mobile.css widens their hit area).
+            "contents [&_.mobile-copy-button]:size-(--ds-size-control-sm) [&_.mobile-copy-button_svg]:size-ds-icon-sm [&_button]:text-fg-secondary [&_button:focus-visible]:text-fg-primary [&_button:hover]:text-fg-primary [&_button[aria-expanded=true]]:text-fg-primary"
           : compact
             ? "order-last -mr-2"
             : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
@@ -197,7 +197,7 @@ export function MessageActions({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size={compact ? "icon-xl" : "icon-sm"}
+            size={compact && !agentChat ? "icon-xl" : "icon-sm"}
             aria-label={compact ? "Message actions" : "More actions"}
             title="More actions"
             onPointerDownCapture={(e) => {
@@ -307,36 +307,15 @@ export function MessageActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {agentChat && (
-        <time
-          dateTime={m.createdAt}
-          title={new Date(m.createdAt).toLocaleString()}
-          className={cn(
-            "px-1.5 text-xs tabular-nums",
-            mine && "order-first",
-            !compact &&
-              "opacity-0 transition-opacity group-focus-within/msg:opacity-100 group-hover/msg:opacity-100",
-          )}
-        >
-          {shortTime(m.createdAt)}
-        </time>
-      )}
     </div>
   );
   return (
     <>
       {agentChat ? (
-        // Bubble chat: the actions take no room until the message is hovered, a control in it has
-        // keyboard focus or its menu is open, so bubbles in a group stay 4 apart. Always shown on
-        // a touch screen and in the phone layout.
-        <div
-          className={cn(
-            "grid grid-rows-[0fr] transition-[grid-template-rows] duration-(--ds-motion-duration-hover) group-hover/msg:grid-rows-[1fr] focus-within:grid-rows-[1fr] has-[[data-state=open]]:grid-rows-[1fr] motion-reduce:transition-none [@media(hover:none)]:grid-rows-[1fr]",
-            compact && "grid-rows-[1fr]",
-          )}
-        >
-          <div className="min-h-0 overflow-hidden px-px">{row}</div>
-        </div>
+        // Bubble chat: the time and the actions float over the bubble's edge and take no room.
+        <BubbleToolbar side={mine ? "own" : "bot"} at={m.createdAt}>
+          {row}
+        </BubbleToolbar>
       ) : (
         row
       )}

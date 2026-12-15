@@ -1,16 +1,18 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "cn";
 
 import { bubbleText } from "./bubble-classes";
+import { bubbleTime, dividerLabel } from "./bubble-time";
 
 /**
  * Bubble chat in a bot conversation. A bot's replies are bubbles on the raised surface, left; your
  * own are in the bot's colour, right (OwnMessage). Each bubble has the 16px radius with the corner
  * next to its speaker at 8, padding 12 by 16, the 14px body, and is at most 70% of the 768 column
  * (the whole row on a phone). Replies in a row group: 4 between bubbles, 16 between groups. The
- * bot's 24px avatar sits beside the last bubble of its group, bottom-aligned; above the first, the
- * time alone (the Agent header already names the bot). What a reply made (cards, work lines) and
- * its actions sit just under its bubble, aligned with the bubble's left edge.
+ * bot's 24px avatar sits beside the last bubble of its group, bottom-aligned. No meta rows: a
+ * centred time divider starts each stretch (TimeDivider), and a message's own time shows only in
+ * its toolbar (BubbleToolbar), which floats over the bubble and moves nothing. What a reply made
+ * (cards, work lines) sits just under its bubble, aligned with the bubble's left edge.
  */
 
 /** The bubble column's offset from the row's edge: the 24px avatar and the 8 beside it. */
@@ -32,27 +34,123 @@ export function BotBubble({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-/** The time above a group's first bubble: 12px, secondary. */
-export function BubbleTime({ at, className }: { at: string; className?: string }) {
+/**
+ * Where a new stretch starts (the first message, a new day, an hour or more of quiet): its moment,
+ * centred in the column, 12px secondary, with no lines.
+ */
+export function TimeDivider({ at, first = false }: { at: string; first?: boolean }) {
   return (
-    <time dateTime={at} className={cn("mb-ds-1 block text-xs text-fg-secondary", className)}>
-      {new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-    </time>
+    <p
+      data-time-divider=""
+      className={cn("text-center text-xs text-fg-secondary", first ? "mb-ds-2" : "mt-ds-8 mb-ds-2")}
+    >
+      <time dateTime={at} title={new Date(at).toLocaleString()}>
+        {dividerLabel(at)}
+      </time>
+    </p>
   );
 }
 
 /**
- * One reply's row: the time above a group's first bubble, the avatar slot (the avatar only beside
- * a group's last bubble) and the bubble, then what sits under it. `side="own"` sets it on the right
- * with no avatar.
+ * A message's toolbar: its time (12px secondary) and then its actions, 24px icon buttons on the
+ * raised surface with the floating elevation and a 1px edge, radius 8. It floats over the bubble's
+ * bottom edge (8 over the bubble, inside its padding) on its outer side (the bubble's own side: left for the bot, right for you) and takes
+ * no room, so nothing moves when it shows: on hover, keyboard focus or an open menu, and on a
+ * touch screen after a long press (BubbleArticle); never by default.
+ */
+export function BubbleToolbar({
+  side,
+  at,
+  children,
+}: {
+  side: "bot" | "own";
+  at: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="toolbar"
+      aria-label="Message actions"
+      data-bubble-toolbar=""
+      className={cn(
+        "absolute bottom-0 z-10 flex translate-y-[calc(100%-var(--ds-space-2))] items-center gap-px rounded-ds-sm bg-surface-raised p-ds-1 whitespace-nowrap shadow-(--ds-shadow-floating) ring-1 ring-border-default",
+        "pointer-events-none opacity-0 transition-opacity duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
+        "group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-data-[toolbar-open]/msg:pointer-events-auto group-data-[toolbar-open]/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
+        side === "own" ? "right-0" : "left-0",
+      )}
+    >
+      <time
+        dateTime={at}
+        title={new Date(at).toLocaleString()}
+        className="px-ds-1 text-xs text-fg-secondary tabular-nums"
+      >
+        {bubbleTime(at)}
+      </time>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A message in bubble chat. A touch screen has no hover, so a long press opens the message's
+ * toolbar; a tap anywhere else closes it.
+ */
+export function BubbleArticle({ className, ...props }: ComponentProps<"article">) {
+  const root = useRef<HTMLElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    start.current = null;
+  };
+  return (
+    <article
+      ref={root}
+      data-toolbar-open={open || undefined}
+      className={cn("group/msg relative", className)}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse") return;
+        cancel();
+        start.current = { x: event.clientX, y: event.clientY };
+        timer.current = window.setTimeout(() => setOpen(true), 450);
+      }}
+      onPointerMove={(event) => {
+        const from = start.current;
+        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) cancel();
+      }}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onContextMenu={(event) => {
+        // A long press opens the toolbar, not the system's menu.
+        if (open || start.current) event.preventDefault();
+      }}
+      {...props}
+    />
+  );
+}
+
+/**
+ * One reply's row: the avatar slot (the avatar only beside a group's last bubble) and the bubble
+ * with its floating toolbar, then what sits under it. `side="own"` sets it on the right with no
+ * avatar.
  */
 export function BubbleRow({
   side,
   first,
   last,
-  at,
   avatar,
   bubble,
+  toolbar,
   above,
   below,
   className,
@@ -61,9 +159,9 @@ export function BubbleRow({
   side: "bot" | "own";
   first: boolean;
   last: boolean;
-  at?: string | undefined;
   avatar?: ReactNode;
   bubble: ReactNode;
+  toolbar?: ReactNode;
   above?: ReactNode;
   below?: ReactNode;
 }) {
@@ -82,17 +180,21 @@ export function BubbleRow({
       {...props}
     >
       {above && <div className={cn(!own && AVATAR_COLUMN)}>{above}</div>}
-      {first && at && <BubbleTime at={at} className={cn(!own && AVATAR_COLUMN)} />}
       {own ? (
-        bubble
+        // At most 70% of the column.
+        <div className="relative flex max-w-[70%] min-w-0 flex-col items-end max-sm:max-w-full">
+          {bubble}
+          {toolbar}
+        </div>
       ) : (
         <div className="flex min-w-0 items-end gap-ds-2">
           <div aria-hidden="true" className="flex w-ds-6 shrink-0 justify-center">
             {last && avatar}
           </div>
           {/* At most 70% of the column. */}
-          <div className="flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full">
+          <div className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full">
             {bubble}
+            {toolbar}
           </div>
         </div>
       )}

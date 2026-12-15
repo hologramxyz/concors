@@ -68,7 +68,8 @@ import {
 } from "./state";
 import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
 import { OwnMessage } from "@/components/ui/own-message";
-import { BotBubble, BubbleRow } from "./bot-bubbles";
+import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
+import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
 
@@ -540,7 +541,7 @@ export function TeamConversation({
       <>
         {outgoing &&
           (bot ? (
-            // Sending: your bubble, with the room its actions will take once it is sent.
+            // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves.
             <BubbleRow
               side="own"
               first
@@ -550,7 +551,6 @@ export function TeamConversation({
                   <MentionText text={outgoing.draft.text} view={view} />
                 </OwnMessage>
               }
-              below={<div aria-hidden="true" className="mt-ds-1 h-ds-6" />}
             />
           ) : (
             <div className="mb-5 flex flex-col items-end">
@@ -702,11 +702,11 @@ export function TeamConversation({
         </BotBubble>
       );
       return (
-        <article
+        <BubbleArticle
           key={m.id}
           data-team-message={m.id}
           className={cn(
-            "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
+            "selectable rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
             m.pinnedAt && "bg-fill-control",
             highlightedId === m.id && "bg-fill-active",
           )}
@@ -715,7 +715,6 @@ export function TeamConversation({
             side={mine ? "own" : "bot"}
             first={!grouped}
             last={!sameGroup(m, options.next)}
-            at={m.createdAt}
             avatar={<AuthorAvatar author={author} size={24} />}
             above={
               (m.pinnedAt || saved) && (
@@ -736,6 +735,7 @@ export function TeamConversation({
               )
             }
             bubble={bubble}
+            toolbar={actions}
             below={
               <>
                 <MessageCards cards={cardsOf(m)} {...cardProps} />
@@ -751,12 +751,11 @@ export function TeamConversation({
                   view={view}
                   onToggle={(emoji) => toggleReaction(m.id, emoji)}
                 />
-                {actions}
                 {repliesButton}
               </>
             }
           />
-        </article>
+        </BubbleArticle>
       );
     }
     return (
@@ -1219,16 +1218,20 @@ export function TeamConversation({
                 const date = day(m.createdAt);
                 return (
                   <Fragment key={m.id}>
-                    {(!previous || day(previous.createdAt) !== date) &&
-                      (!bot || previous || date !== "Today") && (
-                        <div className="my-3 flex items-center">
-                          <span className="h-px flex-1 bg-border" />
-                          <span className="rounded-ds-pill bg-fill-control px-ds-3 py-ds-1 text-xs font-medium">
-                            {date}
-                          </span>
-                          <span className="h-px flex-1 bg-border" />
-                        </div>
-                      )}
+                    {bot
+                      ? // Bubble chat: a time divider where a new stretch starts, no day pill.
+                        startsStretch(previous?.createdAt, m.createdAt) && (
+                          <TimeDivider at={m.createdAt} first={!previous} />
+                        )
+                      : (!previous || day(previous.createdAt) !== date) && (
+                          <div className="my-3 flex items-center">
+                            <span className="h-px flex-1 bg-border" />
+                            <span className="rounded-ds-pill bg-fill-control px-ds-3 py-ds-1 text-xs font-medium">
+                              {date}
+                            </span>
+                            <span className="h-px flex-1 bg-border" />
+                          </div>
+                        )}
                     {firstNew === m.id && (
                       <div className="mt-ds-2 flex items-center gap-ds-2 text-xs font-medium text-fg-primary">
                         <span className="h-px flex-1 bg-current" />
