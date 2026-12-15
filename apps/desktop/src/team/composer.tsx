@@ -293,6 +293,28 @@ export function TeamComposer({
       </Button>
     </ControlTooltip>
   );
+  // What the bots' replies can draw on, before the microphone: the whole group opens Usage.
+  const usage = hold > 0 && balance !== undefined && (
+    <button
+      type="button"
+      aria-label="View bot usage"
+      aria-describedby={balanceId}
+      onClick={openUsage}
+      className="mobile-tap-target flex h-(--ds-size-control) min-w-0 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+    >
+      <span
+        id={balanceId}
+        role="status"
+        className={cn("min-w-0 truncate", short && "font-medium text-status-danger")}
+      >
+        <span className="mr-ds-1">{money(balance)} available</span>{" "}
+        <span>
+          {money(hold)} {short ? "required" : "hold"}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-ds-icon-xs shrink-0" />
+    </button>
+  );
   if (dictation.active)
     return (
       <div className="rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg) px-ds-3 py-ds-2">
@@ -327,29 +349,6 @@ export function TeamComposer({
       // with no shadow and no focus edge (the caret shows focus).
       className="relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)"
     >
-      {hold > 0 && balance !== undefined && (
-        <button
-          type="button"
-          aria-label="View bot usage"
-          aria-describedby={balanceId}
-          onClick={openUsage}
-          className="mobile-tap-target flex w-full items-center justify-between gap-2 rounded-t-[inherit] border-b border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
-        >
-          <span
-            id={balanceId}
-            role="status"
-            className={cn("flex gap-ds-3", short && "font-medium text-destructive")}
-          >
-            <span>{money(balance)} available</span>
-            <span>
-              {money(hold)} {short ? "required" : "hold"}
-            </span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
-            Usage <ChevronRight aria-hidden="true" className="size-ds-icon-xs" />
-          </span>
-        </button>
-      )}
       {notice && (
         <p role="alert" className="px-ds-3 pt-ds-2 text-xs text-fg-secondary">
           {notice}
@@ -555,6 +554,7 @@ export function TeamComposer({
             <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
           <span className="flex-1" />
+          {usage}
           {microphone}
           <Button
             type="submit"
@@ -605,6 +605,7 @@ export function TeamComposer({
             <AtSign className="size-ds-icon-sm" />
           </button>
           <span className="flex-1" />
+          {usage}
           {microphone}
           <button
             type="submit"
