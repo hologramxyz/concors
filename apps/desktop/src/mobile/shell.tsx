@@ -633,7 +633,9 @@ function MobileWorkspaceContent({
   });
   useEffect(() => {
     if (!pendingVisit || pendingVisit.machine !== host.machineId || !ready) return;
-    finishVisit(pendingVisit.target);
+    // Let the new machine mount its providers before opening a pane or dialog.
+    const frame = requestAnimationFrame(() => finishVisit(pendingVisit.target));
+    return () => cancelAnimationFrame(frame);
   }, [pendingVisit, host.machineId, ready]);
   function visit({ machineId }: Host, target: Destination) {
     if (machineId === host.machineId) return arrive(target);

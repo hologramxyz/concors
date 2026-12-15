@@ -636,7 +636,9 @@ function AppContent() {
   });
   useEffect(() => {
     if (!destination || starting || !usable || signingIn) return;
-    arrive();
+    // Let the new machine mount its providers before opening a pane or dialog.
+    const frame = requestAnimationFrame(() => arrive());
+    return () => cancelAnimationFrame(frame);
   }, [destination, hostScope, selectedMachineId, usable, signingIn, starting]);
 
   if (starting || !usable || signingIn) {
