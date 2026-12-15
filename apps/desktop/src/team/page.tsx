@@ -1,3 +1,4 @@
+import {MachineScope,useFleet} from "@/machines/fleet";
 import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
@@ -52,7 +53,7 @@ export function TeamPage({
               </PersonalSpace>
             </>
           ) : place.section === "agent-bot" ? (
-            <AgentBotPage key={place.room} {...props} />
+            <AgentBotPage key={JSON.stringify([props.machine,place.room])} {...props} />
           ) : place.section === "personal-channel" ? (
             <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "artifacts" ? (
@@ -196,6 +197,7 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
 
 function PersonalArtifacts({ open }: { open: string | undefined }) {
   const { solo, soloData, team, switchTeam } = useTeam();
+  const fleet=useFleet();
   const mine = solo && soloData.data?.artifacts;
   const [sharing, setSharing] = useState<ShareSource | null>(null);
   const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
@@ -217,8 +219,10 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
           </Button>
         </div>
       )}
-      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
-      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      {(fleet?.sources??[undefined]).map(source=><MachineScope key={source?.host.machineId??"current"} source={source}>
+        <p className="mb-4 text-ui text-muted-foreground">{source && fleet && fleet.sources.length>1?"Previews · "+source.host.label:"Previews running on this machine."}</p>
+        <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      </MachineScope>)}
       {mine && mine.length > 0 && (
         <>
           <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>

@@ -1,3 +1,5 @@
+import {useFleet,resourceKey,type Source} from "@/machines/fleet";
+import type {AgentBot} from "./agent-bots";
 import { useState, useSyncExternalStore } from "react";
 import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, UserRound, Users } from "lucide-react";
 import { cn } from "cn";
@@ -33,7 +35,7 @@ function Row({
   onClick,
 }: {
   label: string;
-  runtime?: string;
+  runtime?: string | undefined;
   roomId?: string | undefined;
   shared?: boolean;
   icon: React.ReactNode;
@@ -272,7 +274,16 @@ export function TeamConversations({ active }: { active: boolean }) {
     useTeam();
   const invitations = user ? (home.data?.invitations ?? []) : [];
   const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
-  const { available, bots } = useAgentBots();
+  const { available, bots:localBots } = useAgentBots();
+  const fleet=useFleet();
+  const multiple=(fleet?.sources.length??0)>1;
+  const sources:(Source|undefined)[]=fleet?.sources??[undefined];
+  const bots=sources.flatMap(source=>(source?source.agents.filter((a):a is AgentBot=>!!a.personalBot&&!a.supervisor):localBots).map(agent=>({agent,source})));
+  const groups=sources.flatMap(source=>(source?.channels??personal.channels).map(channel=>({channel,source})));
+  function openLocal(source:Source|undefined,section:"agent-bot"|"personal-channel",id:string){
+    if(source && fleet) return fleet.visit(source.host,{kind:"teams",then:()=>go(section,id)});
+    go(section,id);
+  }
   const supportsBots = supportsPersonal || (available && personal.available && !team);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
@@ -368,11 +379,11 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {!activeTeam && bots.map((agent) => (
+            {!activeTeam && bots.map(({agent,source}) => (
               <Row
-                key={agent.personalBot.id}
+                key={resourceKey(source?.host.machineId??"",agent.personalBot.id)}
                 label={agent.personalBot.name}
-                runtime={agent.providerLabel ?? agent.provider}
+                runtime={multiple ? source?.host.label : agent.providerLabel ?? agent.provider}
                 icon={
                   <BotAvatar
                     name={agent.personalBot.name}
@@ -382,10 +393,10 @@ export function TeamConversations({ active }: { active: boolean }) {
                   />
                 }
                 current={
-                  active && place.section === "agent-bot" && place.room === agent.personalBot.id
+                  active && source?.host.machineId===fleet?.focused && place.section === "agent-bot" && place.room === agent.personalBot.id
                 }
                 unread={!!agent.attention && !agent.attention.seen}
-                onClick={() => go("agent-bot", agent.personalBot.id)}
+                onClick={() => openLocal(source,"agent-bot", agent.personalBot.id)}
               />
             ))}
             {conversations("bot")}
@@ -409,20 +420,20 @@ export function TeamConversations({ active }: { active: boolean }) {
           }
         >
           <div className="space-y-0.5">
-            {!activeTeam && personal.channels.map((channel) => (
+            {!activeTeam && groups.map(({channel,source}) => (
               <Row
-                key={channel.id}
+                key={resourceKey(source?.host.machineId??"",channel.id)} runtime={multiple?source?.host.label:undefined}
                 label={channel.name}
                 icon={<UserRound aria-label="Personal" className="size-3.5" />}
                 current={
-                  active && place.section === "personal-channel" && place.room === channel.id
+                  active && source?.host.machineId===fleet?.focused && place.section === "personal-channel" && place.room === channel.id
                 }
-                onClick={() => go("personal-channel", channel.id)}
+                onClick={() => openLocal(source,"personal-channel", channel.id)}
               />
             ))}
 
             {conversations("channel")}
-            {(activeTeam || !personal.channels.length) &&
+            {(activeTeam || !groups.length) &&
               !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
               (activeTeam ? hint("Start a team channel", () => go("channel")) : personal.available
                 ? hint("Group agent chats", () => go("personal-channel"))

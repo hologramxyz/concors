@@ -1,3 +1,4 @@
+import {useFleet,MachineScope} from "@/machines/fleet";
 import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
@@ -247,6 +248,7 @@ export function ConversationDialog({
 }) {
   const { user, team, data, home, go } = useTeam();
   const solo = !!personalBot || (!!team && team.id === home.data?.personalSpaceId);
+  const fleet=useFleet();
   const runtime = useBotRuntime(personalBot, !!user && home.data?.personalSpaceId !== undefined);
   const view = data.data;
   const models = home.data?.models ?? [];
@@ -266,7 +268,8 @@ export function ConversationDialog({
       if (runtime.own) {
         const id = await runtime.create(profile);
         onClose();
-        go("agent-bot", id);
+        if (fleet && runtime.source) fleet.visit(runtime.source.host,{kind:"teams",then:()=>go("agent-bot",id)});
+        else go("agent-bot", id);
         return;
       }
       if (!runtime.managed || !effectiveModel)
@@ -365,7 +368,16 @@ export function ConversationDialog({
             <>
               {personalBot && <BotRuntimeChoice runtime={runtime} />}
               {runtime.own ? (
-                <AgentBotSetup runtime={runtime} />
+                <MachineScope source={runtime.source}>
+                  {runtime.machines && (runtime.machines.length>1 || !runtime.source) &&
+                    <label className={field}>Machine
+                      <select className="h-9 rounded-md border bg-background px-2" value={runtime.machine} onChange={e=>runtime.pick(e.target.value)} disabled={busy}>
+                        {!runtime.source && <option value={runtime.machine} disabled>Disconnected</option>}
+                        {runtime.machines.map(({host,canEdit})=><option key={host.machineId} value={host.machineId} disabled={!canEdit}>{host.label}</option>)}
+                      </select>
+                    </label>}
+                  <AgentBotSetup runtime={runtime} />
+                </MachineScope>
               ) : (
                 <div className={field}>
                   <span className="text-ui">Model</span>
