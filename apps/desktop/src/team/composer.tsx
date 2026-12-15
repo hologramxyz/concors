@@ -217,7 +217,7 @@ export function TeamComposer({
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact && !mobile);
+  const [showFormat, setShowFormat] = useState(false);
 
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
@@ -606,12 +606,9 @@ export function TeamComposer({
             className={cn(
               fmtBtn,
               "w-auto px-ds-2 text-xs font-medium",
-              // No fill of its own while on, so its letters keep the composer's even edge; the row
-              // it opens shows the state too.
-              showFormat &&
-                (mobile
-                  ? "bg-fill-active text-fg-primary hover:bg-fill-active"
-                  : "text-fg-primary"),
+              // Selected while the row shows. Its fill hangs over the composer's padding, as any
+              // ghost button's does, so its letters keep the even left edge.
+              showFormat && "bg-fill-active text-fg-primary hover:bg-fill-active",
             )}
           >
             Aa

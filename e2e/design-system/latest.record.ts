@@ -1181,14 +1181,20 @@ test("design system latest capture: composers", async ({ page }) => {
       const group = await usage.boundingBox();
       expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
       await shot(`47-composer-usage-${theme}`, [team]);
-      // A channel: the same box once its formatting row is put away.
+      // A channel: the same box, until "Aa" shows its formatting row.
       await sidebar.getByRole("button", { name: "design", exact: true }).click();
-      await expect(team.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
-      await shot(`47-composer-channel-formatting-${theme}`, [team]);
-      await team.getByRole("button", { name: "Toggle formatting" }).click();
+      const formatting = team.getByRole("toolbar", { name: "Formatting" });
+      const toggle = team.getByRole("button", { name: "Toggle formatting" });
+      await expect(team).toBeVisible();
+      await expect(formatting).toHaveCount(0);
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
       await expectEvenGaps(team, 77);
       await shot(`47-composer-channel-${theme}`, [team]);
-      await team.getByRole("button", { name: "Toggle formatting" }).click();
+      await toggle.click();
+      await expect(formatting).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await shot(`47-composer-channel-formatting-${theme}`, [team]);
+      await toggle.click();
     }
     // The usage group still opens Usage.
     await sidebar.getByRole("button", { name: "scout", exact: true }).click();
