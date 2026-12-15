@@ -2616,3 +2616,34 @@ it("refuses to create a personal bot with a missing provider instead of using a 
   });
   expect(a.workspace!.projects[0]!.tabs).toHaveLength(1);
 });
+
+it("restarts with no open or closed workspace for a standalone personal bot", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  directory = await mkdtemp(join(tmpdir(), "concors-standalone-"));
+  const client = await open(await boot());
+  const started = await action(client, {
+    kind: "create-personal-bot",
+    provider: "codex",
+    epoch: client.workspace!.epoch,
+    profile: { name: "guide", role: "", instructions: "Answer questions." },
+  });
+  if (started.outcome.status !== "ok") throw new Error(started.outcome.message);
+  const agent = started.outcome.conversation.agent;
+  await expect.poll(() => client.agents[0]?.status).toBe("idle");
+  client.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  expect(next.workspace?.projects).toEqual([]);
+  expect(next.workspace?.closedProjects ?? []).toEqual([]);
+  expect(next.workspace?.supervisor).toBeUndefined();
+  expect(next.agents[0]).toMatchObject({
+    id: agent.id,
+    projectId: agent.projectId,
+    directory: agent.directory,
+    personalBot: agent.personalBot,
+  });
+  expect(
+    (await action(next, { kind: "send", sessionId: agent.id, text: "hello" })).outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => next.agents[0]?.status).toBe("done");
+});
