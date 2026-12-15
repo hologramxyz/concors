@@ -40,7 +40,7 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     await expect(row("Pull requests")).not.toHaveAttribute("aria-current", "page");
 
     // Opening and dismissing the menu, from each page, is not a way to navigate.
-    const heading = page.locator("main h2").first();
+    const heading = page.locator("[data-page-header] h2");
     for (const name of ["Artifacts", "Pull requests"] as const) {
       await open(name);
       const add = page.getByRole("button", { name: "Open workspace menu", exact: true });

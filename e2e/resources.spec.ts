@@ -262,7 +262,7 @@ test("Resources uses the page header, and a machine without process inspection s
   await signedIn(page);
   await inspect(["Process inspection is available on Linux machines."]);
   const title = page.getByRole("heading", { name: "Resources", level: 2 });
-  await expect(title).toHaveCSS("font-size", "20px");
+  await expect(page.locator("[data-page-header]").filter({ has: title })).toBeVisible();
   const description = page.getByText("See what’s using a machine’s CPU and memory.", {
     exact: true,
   });

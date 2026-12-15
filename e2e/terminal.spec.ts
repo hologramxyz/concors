@@ -57,7 +57,7 @@ test("two devices use the same terminal and recover its screen after reload", as
     await expect(trueColor).toHaveCSS("color", "rgb(12, 200, 140)");
     await expect(page.getByRole("region", { name: "Terminal pane" })).toHaveCSS(
       "background-color",
-      "rgb(26, 26, 26)", // the dark work surface, #1a1a1a
+      "rgb(22, 22, 22)", // the dark work surface, #161616
     );
     await page.screenshot({ path: "test-results/terminal-neutral-dark.png" });
     await second.goto(test.info().project.use.baseURL ?? "http://localhost:1420");

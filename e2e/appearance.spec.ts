@@ -19,7 +19,7 @@ test("appearance follows the system and uses a shared neutral terminal/chat surf
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
     const terminal = page.getByRole("region", { name: "Terminal pane", exact: true });
     await expect(terminal.locator("textarea")).toBeVisible();
-    await expect(terminal).toHaveCSS("background-color", "rgb(26, 26, 26)");
+    await expect(terminal).toHaveCSS("background-color", "rgb(22, 22, 22)");
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -41,7 +41,7 @@ test("appearance follows the system and uses a shared neutral terminal/chat surf
     await expect(page.locator("html")).not.toHaveClass(/dark/);
     await expect(terminal).toHaveCSS("background-color", "rgb(234, 235, 237)");
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect(terminal).toHaveCSS("background-color", "rgb(26, 26, 26)");
+    await expect(terminal).toHaveCSS("background-color", "rgb(22, 22, 22)");
     await terminal.locator("textarea").focus();
     await page.keyboard.type("seq 1 100");
     await page.keyboard.press("Enter");

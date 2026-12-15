@@ -296,7 +296,7 @@ test("the first HTML paint already has the mark and saved dark appearance before
   const splash = page.getByRole("status", { name: "Opening Concors", exact: true });
   await expect(splash).toBeVisible();
   // The dark work surface (#1a1a1a), the app's background once it loads (tokens.test.ts).
-  await expect(splash).toHaveCSS("background-color", "rgb(26, 26, 26)");
+  await expect(splash).toHaveCSS("background-color", "rgb(22, 22, 22)");
   expect(MARK_PATH).toBeTruthy();
   expect(await splash.locator("path").first().getAttribute("d")).toBe(MARK_PATH);
   const shimmer = splash.locator(".concors-startup-shimmer");

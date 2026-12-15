@@ -452,7 +452,7 @@ test("back returns to the filtered pull request list at the same scroll position
     const main = page.getByRole("main");
     const merged = main.getByRole("tab", { name: /^Merged/ });
     await merged.click();
-    await main.getByRole("button", { name: "Workspace: All workspaces" }).click();
+    await page.getByRole("button", { name: "Workspace: All workspaces" }).click();
     await page.getByRole("menuitemradio", { name: /^History/ }).click();
 
     const card = main.getByRole("article", { name: "hologram/history" });
@@ -476,7 +476,7 @@ test("back returns to the filtered pull request list at the same scroll position
     await expect(back).toBeInViewport();
     await back.click();
     await expect(merged).toHaveAttribute("aria-selected", "true");
-    await expect(main.getByRole("button", { name: "Workspace: History" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Workspace: History" })).toBeVisible();
     await expect(main.getByRole("article", { name: "hologram/app" })).toHaveCount(0);
     await expect(rows).toHaveCount(20);
     await expect.poll(scrollTop).toBe(before);

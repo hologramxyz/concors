@@ -24,7 +24,8 @@ test("MCP servers are set once for the machine, keep their secrets there, and sh
     const section = page.getByRole("region", { name: "MCP servers" });
     await expect(section).toContainText("No MCP servers yet");
 
-    await section.getByRole("button", { name: "Add server" }).click();
+    // The page's actions are in the window's band, beside its title.
+    await page.getByRole("button", { name: "Add server" }).click();
     const editor = page.getByRole("dialog", { name: "Add an MCP server" });
     await editor.getByLabel("Name").fill("github");
     await editor.getByLabel("Command").fill("npx");
