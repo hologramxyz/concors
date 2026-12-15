@@ -259,11 +259,11 @@ export function PullRequestsPage({
           {/* A row list: the reading width, centred inside the page gutters. On a phone the
               filters keep their narrower edge, so the Yours chip still fits beside the switch. */}
           <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
-            <p className="text-ui text-muted-foreground">
+            <p className="text-ui text-fg-secondary">
               Pull requests in your workspaces&rsquo; GitHub repositories.
             </p>
             {showStates && (
-              <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">
+              <div className="mobile-hit-gap-below mt-ds-5 flex flex-wrap items-center gap-ds-2">
                 <div
                   role="tablist"
                   aria-label="Pull request state"
@@ -296,7 +296,7 @@ export function PullRequestsPage({
                         )}
                       >
                         <Icon
-                          className={cn("size-3.5", view.state !== option && tone)}
+                          className={cn("size-ds-icon-xs", view.state !== option && tone)}
                           aria-hidden="true"
                         />
                         {label}
@@ -313,10 +313,12 @@ export function PullRequestsPage({
                     aria-pressed={mine}
                     onClick={() => setMine(!mine)}
                     className={cn(
-                      "mobile-hit-area ml-auto flex h-7 shrink-0 items-center rounded-md border px-2.5 text-ui max-sm:h-8.5 max-sm:rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))]",
+                      // The state switch's height (its 28px tabs in a 2px track), so the two read as
+                      // one row of controls.
+                      "mobile-hit-area ml-auto flex h-(--ds-size-control-lg) shrink-0 items-center rounded-ds-pill px-ds-3 text-ui transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                       mine
-                        ? "border-foreground/20 bg-muted"
-                        : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                        ? "bg-fill-active text-fg-primary"
+                        : "text-fg-secondary hover:bg-fill-hover hover:text-fg-primary",
                     )}
                   >
                     <span className="sm:hidden">Yours</span>
