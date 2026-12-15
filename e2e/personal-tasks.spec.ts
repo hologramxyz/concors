@@ -289,3 +289,37 @@ test("a suggested answer waits for Tab and a recommendation still needs confirma
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a long command can be declined in the review but has no board shortcut", async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "concors-review-command-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Studio", dir);
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page
+      .getByRole("textbox", { name: "Message Codex" })
+      .fill("Please approve the long command");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await button("Tasks").click();
+    const card = page.locator("[data-session-card]");
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+    await card.getByRole("button").filter({ hasText: "Studio" }).click();
+    const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog).toContainText("echo TIMEOUT");
+    await expect(dialog).toContainText("Runs in");
+    await expect(dialog.getByRole("button", { name: "Allow once" })).toBeEnabled();
+    await dialog.getByRole("button", { name: "Decline" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "Needs you" }).locator("[data-session-card]"),
+    ).toHaveCount(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
