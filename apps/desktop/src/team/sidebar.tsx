@@ -93,9 +93,9 @@ function Row({
 
 /** Personal work remains available when Teams is disabled or still loading. */
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
-  const { user, team, solo, soloData, data, go, goSolo, place } = useTeam();
+  const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const previews = useRunningPreviewCount();
-  const shared = user && team && active && place.section === "artifacts" && !place.solo;
+  const shared = !!activeTeam;
   const current =
     active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
@@ -117,7 +117,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
           ? (data.data?.artifacts.length ?? 0)
           : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
       }
-      onClick={() => goSolo("artifacts")}
+      onClick={() => shared ? go("artifacts") : goSolo("artifacts")}
     />
   );
 }
@@ -268,7 +268,7 @@ function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]
 }
 
 export function TeamConversations({ active }: { active: boolean }) {
-  const { user, personal, team, data, go, home, place, openSettings, solo, soloData, goSolo } =
+  const { user, activeTeam, personal, team, data, go, home, place, openSettings, solo, soloData, goSolo } =
     useTeam();
   const invitations = user ? (home.data?.invitations ?? []) : [];
   const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
@@ -320,17 +320,17 @@ export function TeamConversations({ active }: { active: boolean }) {
   }
   const conversations = (kind: "bot" | "channel") => (
     <>
-      {solo && (
+      {!activeTeam && solo && (
         <PersonalSpace>
           <ConversationRows kind={kind} active={active && !!place.solo} />
         </PersonalSpace>
       )}
-      {team && (
+      {activeTeam && (
         <ConversationRows kind={kind} active={active && !place.solo} shared={supportsPersonal} />
       )}
     </>
   );
-  const views = [soloData.data, data.data];
+  const views = [activeTeam ? data.data : soloData.data];
   const hint = (label: string, select: () => void) => (
     <button
       type="button"
@@ -368,7 +368,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {bots.map((agent) => (
+            {!activeTeam && bots.map((agent) => (
               <Row
                 key={agent.personalBot.id}
                 label={agent.personalBot.name}
@@ -389,10 +389,10 @@ export function TeamConversations({ active }: { active: boolean }) {
               />
             ))}
             {conversations("bot")}
-            {!bots.length &&
+            {(activeTeam || !bots.length) &&
               !views.some((v) => v?.bots.some((b) => b.canDm)) &&
-              hint(supportsBots ? "Create a personal bot" : "Make a bot", () =>
-                supportsBots ? void createPersonal("bot") : go("bot"),
+              hint(!activeTeam && supportsBots ? "Create a personal bot" : "Make a bot", () =>
+                !activeTeam && supportsBots ? void createPersonal("bot") : go("bot"),
               )}
           </div>
         </SidebarSection>
@@ -409,7 +409,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           }
         >
           <div className="space-y-0.5">
-            {personal.channels.map((channel) => (
+            {!activeTeam && personal.channels.map((channel) => (
               <Row
                 key={channel.id}
                 label={channel.name}
@@ -422,9 +422,9 @@ export function TeamConversations({ active }: { active: boolean }) {
             ))}
 
             {conversations("channel")}
-            {!personal.channels.length &&
+            {(activeTeam || !personal.channels.length) &&
               !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
-              (personal.available
+              (activeTeam ? hint("Start a team channel", () => go("channel")) : personal.available
                 ? hint("Group agent chats", () => go("personal-channel"))
                 : supportsPersonal
                   ? hint("Channel with my bots", () => void createPersonal("channel"))

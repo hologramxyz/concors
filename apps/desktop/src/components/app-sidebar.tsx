@@ -14,13 +14,13 @@ import { cn } from "cn";
 import { useWindowChrome } from "@/window/context";
 import type { WorkspaceSnapshot, WorkspaceOperation } from "@concors/protocol";
 import type { View } from "@/navigation";
-import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
+import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileAppCard } from "@/components/mobile-app";
 import { GuestSignInCard } from "@/auth/guest-sign-in-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
-import { MachineSwitcher } from "@/workspace/machine-switcher";
+import { WorkspaceSwitcher } from "@/team/workspace-switcher";
 import type { Host } from "@/workspace/machines";
 import { settings, pullRequests } from "@/startup/desktop-chunks";
 
@@ -62,19 +62,7 @@ interface AppSidebarProps {
 export function AppSidebar(props: AppSidebarProps) {
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
-  const machineSwitcher = (
-    <MachineSwitcher
-      compact={false}
-      key={props.auth ? activeOrganization(props.auth)?.id : undefined}
-      organizationId={props.auth ? activeOrganization(props.auth)?.id : undefined}
-      onViewCloud={props.onViewCloud}
-      scope={props.hostScope}
-      selected={props.selectedHost}
-      connected={props.machineConnected}
-      onSelect={props.onSelectMachine}
-      onOpenResources={props.onOpenResources}
-    />
-  );
+  const switcher = <WorkspaceSwitcher machines={() => props.onViewCloud()} resources={props.onOpenResources} />;
   const search = <SearchButton onOpenSearch={props.onOpenSearch} />;
   const toggle = <SidebarToggle collapsed={false} onToggle={props.onCollapse} className="p-1.5" />;
   const footer = useRef<HTMLDivElement>(null);
@@ -100,11 +88,11 @@ export function AppSidebar(props: AppSidebarProps) {
               {toggle}
               {search}
             </div>
-            <div className="mx-2 flex h-9 shrink-0 items-center">{machineSwitcher}</div>
+            <div className="mx-2 flex h-9 shrink-0 items-center">{switcher}</div>
           </>
         ) : (
           <div className="m-2 flex h-11 shrink-0 items-center gap-1">
-            {machineSwitcher}
+            {switcher}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {search}
               {toggle}
