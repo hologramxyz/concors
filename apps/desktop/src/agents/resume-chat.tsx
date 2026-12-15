@@ -488,7 +488,8 @@ function ResumeChatContent({
             </time>
           </div>
         ))}
-        {!results.length && !loading && (
+        {/* Older pages load on their own while there is room, so it waits for the last of them. */}
+        {!results.length && !loading && !more && (
           <EmptyState
             raised
             icon={<MessageSquare />}
