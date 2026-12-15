@@ -51,7 +51,7 @@ interface Action {
 }
 const CATEGORIES = [
   { id: "all", label: "All" },
-  { id: "workspaces", label: "Workspaces" },
+  { id: "workspaces", label: "Projects" },
   { id: "tabs", label: "Tabs" },
   { id: "commands", label: "Commands" },
 ] as const;
@@ -223,8 +223,8 @@ function SearchContent({
       <CommandInput
         ref={input}
         maxLength={200}
-        aria-label="Search workspaces and tabs"
-        placeholder="Search workspaces and tabs…"
+        aria-label="Search projects and tabs"
+        placeholder="Search projects and tabs…"
         value={query}
         onValueChange={(value) => {
           setQuery(value);
@@ -257,10 +257,10 @@ function SearchContent({
           <CommandGroup
             heading={
               category === "workspaces"
-                ? "Workspaces"
+                ? "Projects"
                 : category === "tabs"
                   ? "Agents and terminals"
-                  : "Workspaces and tabs"
+                  : "Projects and tabs"
             }
           >
             {results.slice(0, limit).map((entry) => (
@@ -341,18 +341,18 @@ function SearchContent({
         {!results.length && !matches.length && (
           <div role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">
             {!props.projects.length && !props.canSelectProject
-              ? "Connect a machine to search its workspaces and tabs."
+              ? "Connect a machine to search its projects and tabs."
               : query.trim()
                 ? "No results."
                 : category === "tabs"
                   ? "No tabs on this machine yet."
-                  : "No workspaces on this machine yet."}
+                  : "No projects on this machine yet."}
           </div>
         )}
       </CommandList>
       {!props.canSelectProject && (
         <p className="shrink-0 px-2 pt-3 text-xs text-muted-foreground">
-          Reconnect to open workspace results.
+          Reconnect to open project results.
         </p>
       )}
     </Command>

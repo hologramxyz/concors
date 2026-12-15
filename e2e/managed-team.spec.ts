@@ -167,7 +167,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     // The managed bot creates the checklist itself. Its coding agent must also be
     // able to update that same private board, before a team has ever been selected.
     await mkdir(join(dir, "private"));
-    await seedProject(page, "Private workspace", join(dir, "private"));
+    await seedProject(page, "Private project", join(dir, "private"));
     await button(page, "editor").click();
     await page
       .getByPlaceholder("Message @editor")
@@ -180,7 +180,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const personalCard = page
       .locator("[data-team-page]")
       .getByRole("button")
-      .filter({ hasText: "Private workspace" });
+      .filter({ hasText: "Private project" });
     await expect(personalCard).toContainText("Team QA");
     await expect(button(page, "Task board: Personal")).toHaveCount(0);
     await expect(page.getByText("Release checklist", { exact: true })).toHaveCount(0);
@@ -309,7 +309,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(button(page, "New direct message")).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
-    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(other.getByLabel("Bot project")).toHaveCount(0);
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -423,7 +423,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(log).toContainText("Moved the checklist to review");
     await expect(log.locator('[data-team-card="task"]')).toHaveCount(0);
     await expect(log.locator('[data-team-card="pr"]')).toContainText(
-      "Show pull requests in workspaces",
+      "Show pull requests in projects",
     );
     const input = other.getByLabel("Message", { exact: true });
     await expect(input).toHaveValue("");
@@ -443,7 +443,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
-    await expect(sessions).not.toContainText("Private workspace");
+    await expect(sessions).not.toContainText("Private project");
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);
     await button(page, "Tasks").click();
@@ -492,7 +492,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create channel").click();
     const compose = page.getByLabel("Message", { exact: true });
-    await expect(page.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(page.getByLabel("Bot project")).toHaveCount(0);
     await compose.fill("Have you tried the latest build?");
     let release!: () => void;
     const delay = new Promise<void>((resolve) => {
@@ -550,7 +550,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
     await expect(page.getByRole("log")).not.toContainText("Ready to ship!");
     await button(other, "chief").click();
-    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(other.getByLabel("Bot project")).toHaveCount(0);
     await button(other, "What’s in review?").click();
     await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
     await other.getByPlaceholder("Message @chief").fill("What is ready for review?");

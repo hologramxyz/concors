@@ -216,7 +216,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         <p className="rounded-xl border px-4 py-3 text-ui text-muted-foreground">
           {loading
             ? "Discovering previews…"
-            : "Nothing your workspaces started is serving a page right now."}
+            : "Nothing your projects started is serving a page right now."}
         </p>
       )}
       {all.length > mine.length && (
@@ -227,10 +227,10 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
           className="mt-2 text-xs text-muted-foreground hover:text-foreground"
         >
           {showAll
-            ? "Show only your workspaces’ previews"
+            ? "Show only your projects’ previews"
             : "Show " +
               (all.length - mine.length) +
-              " more running on this machine outside your workspaces"}
+              " more running on this machine outside your projects"}
         </button>
       )}
       {error && (

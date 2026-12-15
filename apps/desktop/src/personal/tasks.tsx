@@ -56,7 +56,7 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
       </p>
       {workspace && (
         <Button disabled={!canEdit} onClick={onStartChat}>
-          {workspace.projects.length ? "Start a chat" : "Open a workspace"}
+          {workspace.projects.length ? "Start a chat" : "Open a project"}
         </Button>
       )}
     </div>

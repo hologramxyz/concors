@@ -228,7 +228,7 @@ export function WorkspaceActions({
         <Dialog open onOpenChange={() => setError(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Workspace action failed</DialogTitle>
+              <DialogTitle>Project action failed</DialogTitle>
               <DialogDescription>{error}</DialogDescription>
             </DialogHeader>
           </DialogContent>

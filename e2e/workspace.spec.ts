@@ -39,7 +39,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       second.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
     const sidebar = first.getByRole("navigation", { name: "Primary" });
-    const projectsSection = sidebar.getByRole("button", { name: "Workspaces", exact: true });
+    const projectsSection = sidebar.getByRole("button", { name: "Projects", exact: true });
     await projectsSection.click();
     await expect(projectsSection).toHaveAttribute("aria-expanded", "false");
     await expect(
@@ -160,7 +160,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       first.getByRole("button", { name: "Build and review", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await first.getByRole("button", { name: "Actions for Concors acceptance" }).click();
-    await first.getByRole("menuitem", { name: "Close workspace" }).click();
+    await first.getByRole("menuitem", { name: "Close project" }).click();
     await expect(first.getByRole("dialog")).toContainText(
       "Its chats are kept. Reopen it from the + menu.",
     );
@@ -170,16 +170,16 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       first.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
     await first.getByRole("button", { name: "Actions for Concors acceptance" }).click();
-    await first.getByRole("menuitem", { name: "Close workspace" }).click();
+    await first.getByRole("menuitem", { name: "Close project" }).click();
     await first
       .getByRole("dialog")
-      .getByRole("button", { name: "Close workspace", exact: true })
+      .getByRole("button", { name: "Close project", exact: true })
       .click();
     await expect(
       second.getByRole("heading", { name: "Start working on this machine" }),
     ).toBeVisible();
     // A closed workspace comes back from the "+" menu with its tabs.
-    await first.getByRole("button", { name: "Open workspace menu" }).click();
+    await first.getByRole("button", { name: "Open project menu" }).click();
     await first.getByRole("menuitem", { name: "Concors acceptance" }).click();
     await expect(
       second.getByRole("button", { name: "Build and review", exact: true }),

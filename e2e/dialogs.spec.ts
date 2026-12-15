@@ -107,7 +107,7 @@ test("pane, tab, search and form dialogs share layout and preserve pointer and k
     await page.screenshot({ path: test.info().outputPath("command-search-light.png") });
     await page.keyboard.press("Escape");
     await expect(search).toHaveCount(0);
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     await expectModalLayout(
       page,

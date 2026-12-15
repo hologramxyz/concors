@@ -128,7 +128,7 @@ export function AppSidebar(props: AppSidebarProps) {
           <>
             <div>
               <SidebarSection
-                title="Workspaces"
+                title="Projects"
                 compact={false}
                 action={
                   <NewWorkspaceMenu
@@ -156,7 +156,7 @@ export function AppSidebar(props: AppSidebarProps) {
                   onCommand={props.onCommand}
                 />
                 {props.workspace?.projects.length === 0 && (
-                  <SidebarEmpty>No workspaces yet.</SidebarEmpty>
+                  <SidebarEmpty>No projects yet.</SidebarEmpty>
                 )}
               </SidebarSection>
             </div>

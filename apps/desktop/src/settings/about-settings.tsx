@@ -24,7 +24,7 @@ export function AboutSettings({
         <div className="mobile-settings-about">
           <BrandMark className="size-16" />
           <h3>Concors</h3>
-          <p>Your workspace, wherever you are.</p>
+          <p>Your project, wherever you are.</p>
         </div>
       )}
       <SettingsCard className="divide-y">

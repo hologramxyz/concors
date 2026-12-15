@@ -9,7 +9,7 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   });
   await page.goto("/?view=teams");
   await expect(
-    page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+    page.getByRole("button", { name: "Open project menu", exact: true }).first(),
   ).toBeEnabled();
   await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();

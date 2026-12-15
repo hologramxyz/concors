@@ -670,7 +670,7 @@ function AppContent() {
   const command = (operation: WorkspaceOperation) => {
     setError(null);
     void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update workspace"),
+      setError(cause instanceof Error ? cause.message : "Could not update project"),
     );
   };
   const selectProject = (projectId: string) => {

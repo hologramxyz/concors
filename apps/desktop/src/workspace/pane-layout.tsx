@@ -815,7 +815,7 @@ function Pane({
             {otherWorkspaces.length > 0 && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <FolderInput /> <span className="whitespace-nowrap">Move to workspace</span>
+                  <FolderInput /> <span className="whitespace-nowrap">Move to project</span>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {otherWorkspaces.map((workspace, index) => (

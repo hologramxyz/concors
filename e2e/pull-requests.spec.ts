@@ -92,14 +92,14 @@ test("a folder of repositories shows a child favicon, its pull request count and
     await page.getByRole("button", { name: "View all", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Pull requests", level: 2 })).toBeVisible();
     await expect(breakdown).toHaveCount(0);
-    const workspace = page.getByRole("button", { name: "Workspace: hologram" });
+    const workspace = page.getByRole("button", { name: "Project: hologram" });
     await expect(workspace.locator('[data-project-icon="favicon"]')).toBeVisible();
     // One workspace still gets its heading and logo.
     await expect(
       page.getByRole("heading", { name: /^hologram/, level: 3 }).locator("[data-project-icon]"),
     ).toBeVisible();
     const app = page.getByRole("article", { name: "hologram/app" });
-    await expect(app).toContainText("Show pull requests in workspaces");
+    await expect(app).toContainText("Show pull requests in projects");
     await expect(app).toContainText(/#42\s*e2e-user\s*change-42\s*2h/);
     await expect(app).toContainText("Approved");
     await expect(app.getByRole("img", { name: "Checks passing" })).toBeVisible();
@@ -136,7 +136,7 @@ test("a folder of repositories shows a child favicon, its pull request count and
     await expect(selected).toHaveAttribute("aria-checked", "true");
     await expect(selected).toContainText("3");
     await page.getByRole("menuitemradio", { name: /^All workspaces/ }).click();
-    await expect(page.getByRole("button", { name: "Workspace: All workspaces" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Project: All projects" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Opened by you" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -168,7 +168,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     // The page alone, full width, as the phone app shows it.
     await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
-    const workspace = page.getByRole("button", { name: "Workspace: All workspaces" });
+    const workspace = page.getByRole("button", { name: "Project: All projects" });
     await expect(workspace).toBeInViewport({ ratio: 1 });
     await workspace.click();
     await expect(page.getByRole("menuitemradio", { name: /^Infrastructure/ })).toBeInViewport({
@@ -206,7 +206,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     );
     await page.screenshot({ path: test.info().outputPath("phone-pull-request-filters.png") });
     await page.getByRole("menuitemradio", { name: /^Infrastructure/ }).click();
-    const selected = page.getByRole("button", { name: "Workspace: Infrastructure" });
+    const selected = page.getByRole("button", { name: "Project: Infrastructure" });
     await expect(selected).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("tab", { name: /^Merged/ })).toHaveAttribute(
       "aria-selected",
@@ -223,7 +223,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
     await page.keyboard.press("h");
     await expect(page.getByRole("menuitemradio", { name: /^Hackathon/ })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Workspace: Hackathon" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Project: Hackathon" })).toBeVisible();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -452,7 +452,7 @@ test("back returns to the filtered pull request list at the same scroll position
     const main = page.getByRole("main");
     const merged = main.getByRole("tab", { name: /^Merged/ });
     await merged.click();
-    await main.getByRole("button", { name: "Workspace: All workspaces" }).click();
+    await main.getByRole("button", { name: "Project: All projects" }).click();
     await page.getByRole("menuitemradio", { name: /^History/ }).click();
 
     const card = main.getByRole("article", { name: "hologram/history" });
@@ -476,7 +476,7 @@ test("back returns to the filtered pull request list at the same scroll position
     await expect(back).toBeInViewport();
     await back.click();
     await expect(merged).toHaveAttribute("aria-selected", "true");
-    await expect(main.getByRole("button", { name: "Workspace: History" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Project: History" })).toBeVisible();
     await expect(main.getByRole("article", { name: "hologram/app" })).toHaveCount(0);
     await expect(rows).toHaveCount(20);
     await expect.poll(scrollTop).toBe(before);

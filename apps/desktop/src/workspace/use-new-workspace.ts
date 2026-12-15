@@ -27,7 +27,7 @@ export function useNewWorkspace(
     )
       return;
     if (!connection.state.daemon.capabilities?.includes("folder-workspaces")) {
-      setError("Update this machine to create folder workspaces.");
+      setError("Update this machine to create folder projects.");
       return;
     }
     const id = crypto.randomUUID();
@@ -46,7 +46,7 @@ export function useNewWorkspace(
         if (active.current?.id !== id) return;
         active.current = null;
         setBusy(null);
-        setError(cause instanceof Error ? cause.message : "Could not start a workspace.");
+        setError(cause instanceof Error ? cause.message : "Could not start a project.");
       });
   };
   return {

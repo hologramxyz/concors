@@ -63,11 +63,11 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     await expect(actions).toHaveCSS("opacity", "1");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
-    const add = nav.getByRole("button", { name: "Open workspace menu", exact: true });
+    const add = nav.getByRole("button", { name: "Open project menu", exact: true });
     const header = add.locator("../..");
     await add.hover();
     await expect(header).toHaveCSS("background-color", hovered);
-    await nav.getByRole("button", { name: "Workspaces", exact: true }).hover();
+    await nav.getByRole("button", { name: "Projects", exact: true }).hover();
     await expect(header).toHaveCSS("background-color", hovered);
     await page.reload();
     await expect(row.locator("svg.lucide-folder")).toBeVisible();

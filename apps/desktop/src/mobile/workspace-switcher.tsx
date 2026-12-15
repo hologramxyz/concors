@@ -73,13 +73,13 @@ export function WorkspaceSwitcher({
     {
       kind: "button",
       icon: "chevron",
-      label: "Workspace",
+      label: "Project",
       title: project.name,
       disabled: false,
       menu: {
         id: "workspace",
-        label: "Workspace",
-        title: "Workspaces",
+        label: "Project",
+        title: "Projects",
         icon: "chevron",
         disabled: false,
         options: [
@@ -95,7 +95,7 @@ export function WorkspaceSwitcher({
           })),
           {
             id: OPEN_WORKSPACE,
-            label: "Open workspace",
+            label: "Open project",
             selected: false,
             section: true,
             disabled: !canOpenWorkspace,
@@ -120,7 +120,7 @@ export function WorkspaceSwitcher({
           tabIndex={native ? -1 : undefined}
           type="button"
           className="mobile-select-trigger mobile-picker mobile-glass"
-          aria-label={`Workspace: ${project.name}`}
+          aria-label={`Project: ${project.name}`}
           aria-haspopup="dialog"
           aria-controls={id}
           aria-expanded={open}
@@ -158,7 +158,7 @@ export function WorkspaceSwitcher({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Workspaces</DialogTitle>
+          <DialogTitle>Projects</DialogTitle>
         </DialogHeader>
         <div
           ref={list}
@@ -229,7 +229,7 @@ export function WorkspaceSwitcher({
           }}
         >
           <FolderOpen />
-          Open workspace
+          Open project
         </button>
       </DialogContent>
     </Dialog>

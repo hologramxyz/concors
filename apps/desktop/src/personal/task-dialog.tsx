@@ -56,13 +56,13 @@ export function TaskDialog({
     <Button
       variant="ghost"
       size="sm"
-      aria-label="Open in workspace"
+      aria-label="Open in project"
       onClick={() => {
         onClose();
         open(agent.id);
       }}
     >
-      <span className="hidden sm:inline">Open in workspace</span>
+      <span className="hidden sm:inline">Open in project</span>
       <ArrowUpRight />
     </Button>
   );

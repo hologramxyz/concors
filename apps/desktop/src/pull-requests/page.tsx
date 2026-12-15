@@ -198,7 +198,7 @@ export function PullRequestsPage({
     connected && !!capabilities?.includes(PULL_REQUESTS_CAPABILITY) && !noRepositories;
   const showMine = listed && (listings.length > 0 || !!filtered) && !!state.viewer;
   const workspaces: PageOption[] = [
-    { value: "all", label: "All workspaces", icon: <Folders />, count: total },
+    { value: "all", label: "All projects", icon: <Folders />, count: total },
   ];
   for (const project of workspace?.projects ?? []) {
     const key = pullRequestKey(workspace?.epoch ?? "", project);
@@ -232,7 +232,7 @@ export function PullRequestsPage({
           selector={
             listed && (
               <PageMenu
-                label="Workspace"
+                label="Project"
                 value={filtered?.id ?? "all"}
                 options={workspaces}
                 onChange={(id) => {
@@ -253,7 +253,7 @@ export function PullRequestsPage({
         <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
             <p className="text-ui text-muted-foreground">
-              Pull requests in your workspaces&rsquo; GitHub repositories.
+              Pull requests in your projects&rsquo; GitHub repositories.
             </p>
             {showStates && (
               <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">

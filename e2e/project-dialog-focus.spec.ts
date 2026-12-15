@@ -5,7 +5,7 @@ test("cancelled project dialogs restore keyboard focus to their workspace menu",
 }) => {
   await signedIn(page);
   await page.goto("/");
-  const trigger = page.getByRole("button", { name: "Open workspace menu", exact: true });
+  const trigger = page.getByRole("button", { name: "Open project menu", exact: true });
   for (const mode of ["Open folder", "Clone repository"] as const) {
     await trigger.click();
     await page.getByRole("menuitem", { name: mode, exact: true }).click();

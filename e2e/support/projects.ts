@@ -20,7 +20,7 @@ export async function seedProject(
   const { initialPane = "terminal", url = "ws://127.0.0.1:7429/ws" } = options;
   const connection = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
-    client: { kind: "test", name: "workspace fixture", version: "0.0.0" },
+    client: { kind: "test", name: "project fixture", version: "0.0.0" },
   });
   const unsubscribe = connection.subscribeWorkspace(() => undefined);
   try {
@@ -94,7 +94,7 @@ export async function seedProject(
   }
 }
 export async function openFolder(page: Page, directory: string) {
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page.getByRole("button", { name: "Open project menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   // The breadcrumb's empty end turns into the path field.
   await page.getByRole("button", { name: "Type a path", exact: true }).click();

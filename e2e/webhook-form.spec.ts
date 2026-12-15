@@ -88,7 +88,7 @@ test("a webhook's target lists every workspace's chats by the names the sidebar 
     await option.click();
     await expect(page.getByRole("combobox", { name: "Target chat" })).toContainText("Router V2");
     // A chat brings its workspace; only a new chat asks for one.
-    await expect(page.getByRole("combobox", { name: "Workspace" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Project" })).toHaveCount(0);
 
     // A new chat's model is chosen from what its provider offers, not typed.
     await page.getByRole("combobox", { name: "Target chat" }).click();

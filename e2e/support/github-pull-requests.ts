@@ -39,7 +39,7 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
   "hologram/team-merge": [pullRequest("hologram/team-merge", 42)],
   "hologram/app": [
     pullRequest("hologram/app", 42, {
-      title: "Show pull requests in workspaces",
+      title: "Show pull requests in projects",
       mine: true,
       author: "e2e-user",
       review: "approved",

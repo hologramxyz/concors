@@ -133,7 +133,7 @@ export function MobileApp() {
     </CompactLayoutContext>
   ) : (
     <p role="status" className="p-6 text-sm">
-      Opening your workspace…
+      Opening your project…
     </p>
   );
 }
@@ -331,7 +331,7 @@ function MobileWorkspaceContent({
       if (current) refresh((value) => value + 1);
     });
     void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open workspace");
+      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
     });
     return () => {
       current = false;
@@ -485,7 +485,7 @@ function MobileWorkspaceContent({
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     const selecting = operation.kind === "selection.set";
     if (!connection?.workspace || !ready || (mutating.current && !selecting))
-      throw new Error("Wait for the workspace to be ready");
+      throw new Error("Wait for the project to be ready");
     if (!selecting) {
       mutating.current = true;
       // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
@@ -525,7 +525,7 @@ function MobileWorkspaceContent({
   const command = (operation: WorkspaceOperation) => {
     setError(null);
     void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update workspace"),
+      setError(cause instanceof Error ? cause.message : "Could not update project"),
     );
   };
   // The header's New tab sheet, for a workspace row's "New tab": that workspace is shown first, so
@@ -712,7 +712,7 @@ function MobileWorkspaceContent({
                         <NativeHeaderButton
                           icon="search"
                           className="mobile-icon mobile-glass"
-                          aria-label="Search workspace"
+                          aria-label="Search project"
                           onClick={() => setSearchOpen(true)}
                         >
                           <Search />
@@ -745,7 +745,7 @@ function MobileWorkspaceContent({
                         </div>
                         <TeamConversations active={page?.kind === "teams"} />
                         <SidebarSection
-                          title="Workspaces"
+                          title="Projects"
                           action={
                             <NewWorkspaceMenu
                               disabled={!canEdit || newWorkspace.busy}
@@ -788,7 +788,7 @@ function MobileWorkspaceContent({
                             />
                           </BackgroundTerminalsContext>
                           {!workspace?.projects.length && (
-                            <SidebarEmpty>No workspaces yet.</SidebarEmpty>
+                            <SidebarEmpty>No projects yet.</SidebarEmpty>
                           )}
                         </SidebarSection>
                       </nav>
@@ -878,7 +878,7 @@ function MobileWorkspaceContent({
                               />
                             ) : (
                               <h1 className="min-w-0 flex-1 truncate text-base font-medium">
-                                Workspace
+                                Project
                               </h1>
                             )}
                             <NativeHeaderButton
@@ -945,7 +945,7 @@ function MobileWorkspaceContent({
                         )}
                         {workspace && !ready && reconnectNotice && (
                           <p role="status" className="mobile-notice">
-                            Reconnecting… Saved workspace is read-only.
+                            Reconnecting… Saved project is read-only.
                           </p>
                         )}
                         <TabVisibility value={!files.sidebar.open}>
@@ -1055,7 +1055,7 @@ function MobileWorkspaceContent({
                                         ? "Start a conversation"
                                         : !host.direct && !host.machines.length
                                           ? "Connect a machine to get started"
-                                          : "Open a workspace"}
+                                          : "Open a project"}
                                   </h1>
                                   {!host.capabilities.remoteAccess && (
                                     <p>
@@ -1099,7 +1099,7 @@ function MobileWorkspaceContent({
                       {sidebarOpen && (
                         <button
                           className="mobile-scrim"
-                          aria-label="Return to workspace"
+                          aria-label="Return to project"
                           onClick={() => setSidebarOpen(false)}
                           tabIndex={-1}
                         />

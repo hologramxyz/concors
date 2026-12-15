@@ -114,7 +114,7 @@ test("older daemons keep working without receiving unsupported telemetry request
   await expect(status).toContainText("Update daemon for usage");
   await expect(status).toContainText("CPU —");
   await expect(
-    page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+    page.getByRole("button", { name: "Open project menu", exact: true }).first(),
   ).toBeEnabled();
   expect(requests).toEqual([]);
 });

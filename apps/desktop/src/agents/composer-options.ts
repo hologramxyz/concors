@@ -28,7 +28,7 @@ export const codexPermissionModes = [
   {
     id: "default",
     label: "Default permissions",
-    description: "Workspace access; asks when approval is needed.",
+    description: "Project access; asks when approval is needed.",
   },
   {
     id: "auto-review",

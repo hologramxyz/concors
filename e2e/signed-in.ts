@@ -14,7 +14,7 @@ export const test = base.extend({
       expect(forgotten.ok).toBe(true);
       const connection = new DaemonConnection({
         endpoint: describeDaemonEndpoint(`ws://127.0.0.1:${port}/ws`),
-        client: { kind: "test", name: "workspace cleanup", version: "0.0.0" },
+        client: { kind: "test", name: "project cleanup", version: "0.0.0" },
       });
       const unsubscribe = connection.subscribeWorkspace(() => undefined);
       try {

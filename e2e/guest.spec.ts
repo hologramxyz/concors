@@ -100,7 +100,7 @@ test("what needs an account says so and offers sign-in, and the rest stays out o
 
 test("a guest clones by URL, since connecting GitHub belongs to an account", async ({ page }) => {
   await asGuest(page);
-  await page.getByRole("button", { name: "Open workspace menu" }).click();
+  await page.getByRole("button", { name: "Open project menu" }).click();
   await page.getByRole("menuitem", { name: /Clone/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Repository URL or local path")).toBeVisible();
