@@ -21,7 +21,7 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * the bot DM and a private channel at one size. The team is made up and
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
- * test (tasks, schedule, rows, footer, picker, new, bubbles); DS_SHOTS (an absolute path, or
+ * test (tasks, schedule, rows, footer, picker, new, bubbles, fields); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -840,5 +840,126 @@ test("design system latest capture: bot bubbles", async ({ page }) => {
     await page.screenshot({ path: join(shots, `41-agent-header-narrow-${theme}.png`) });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+  }
+});
+
+/** Storybook must be running (`pnpm storybook`); DS_STORYBOOK points at another address. */
+test("design system latest capture: fields", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fields");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const storybook = process.env["DS_STORYBOOK"] ?? "http://localhost:6006";
+  for (const theme of themes) {
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.goto(
+      `${storybook}/iframe.html?id=ui-fields--states&viewMode=story&globals=theme:${theme}`,
+    );
+    const field = page.getByRole("textbox", { name: "Rest on Card" });
+    await expect(field).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(() => document.fonts.ready);
+    const edge = () => field.evaluate((element) => getComputedStyle(element).borderTopColor);
+    const token = (name: string) =>
+      page.evaluate((variable) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${variable})`;
+        document.body.append(probe);
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        return computed;
+      }, name);
+    // The story's own click focus ends before the real pointer takes over.
+    await page.waitForTimeout(1_000);
+    await page.mouse.move(0, 0);
+    await expect.poll(edge).toBe(await token("--ds-border-default"));
+    await field.hover();
+    await expect.poll(edge).toBe(await token("--ds-border-hover"));
+    await field.click();
+    await expect.poll(edge).toBe(await token("--ds-focus-ring"));
+    await field.blur();
+    await page.mouse.move(0, 0);
+    await expect.poll(edge).toBe(await token("--ds-border-default"));
+    await page.screenshot({ path: join(shots, `42-fields-${theme}.png`) });
+  }
+});
+
+test("design system latest capture: New personal bot", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fields");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  await prepare(page);
+  // A personal space of their own, so New bot offers a personal one.
+  await page.route("**/api/v1/team/personal", (route) =>
+    route.fulfill({
+      json: {
+        members: [members[0]],
+        rooms: [],
+        bots: [],
+        tasks: [],
+        pulls: [],
+        actions: [],
+        invites: [],
+        artifacts: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/team/", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: {
+            personalSpaceId: "personal",
+            teams: [team],
+            invitations: [],
+            models: ["openai/gpt-5"],
+            turnReserve: 250000,
+            micros: 18_400_000,
+            spent: 6_250_000,
+            held: 250_000,
+            ledger: [],
+          },
+        })
+      : route.fallback(),
+  );
+  await page.goto("/?view=teams");
+  for (const theme of themes) {
+    await inTheme(page, theme);
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "New personal bot" })).toBeVisible();
+    await dialog.getByText("Concors Managed", { exact: true }).click();
+    const name = dialog.getByRole("textbox", { name: "Bot name", exact: true });
+    const duties = dialog.getByRole("textbox", { name: "Responsibilities", exact: true });
+    const shot = async (state: string) => {
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(400);
+      await dialog.screenshot({ path: join(shots, `43-new-personal-bot-${state}-${theme}.png`) });
+    };
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await shot("rest");
+    await name.click();
+    await name.pressSequentially("scribe");
+    await expect(name).toHaveValue("scribe");
+    await shot("typing");
+    // Submitted empty: the browser's words inline, on the first failing field only, and focus.
+    await name.fill("");
+    await dialog.getByRole("button", { name: "Create bot", exact: true }).click();
+    const wording = await name.evaluate((input: HTMLInputElement) => input.validationMessage);
+    expect(wording).not.toBe("");
+    await expect(dialog.getByText(wording, { exact: true })).toBeVisible();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toBeFocused();
+    await expect(duties).not.toHaveAttribute("aria-invalid", "true");
+    // The field beside it stays in line.
+    const role = await dialog.getByRole("textbox", { name: "Role", exact: true }).boundingBox();
+    expect((await name.boundingBox())?.y).toBe(role?.y);
+    await shot("error");
+    // A name in the wrong format keeps its hint; typing clears the message.
+    await name.fill("1st");
+    await expect(dialog.getByText(wording, { exact: true })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Create bot", exact: true }).click();
+    await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   }
 });
