@@ -886,6 +886,7 @@ export class WorkspaceStore {
           !kept.has(agent.id) &&
           !queued.has(agent.id) &&
           !agent.pinned &&
+          !agent.personalBot &&
           // The Supervisor keeps (keepAgents) the conversations it can still switch back to.
           !ACTIVE_AGENT.includes(agent.status) &&
           agent.pending.length === 0 &&
@@ -1284,6 +1285,8 @@ export class WorkspaceStore {
       // Not a layout edit; see reserveTerminal.
       pane.sessionId = info.id;
       state.revision++;
+      if (previous.personalBot)
+        this.saveAgent({ ...previous, personalBot: undefined, revision: previous.revision + 1 });
       this.#db
         .prepare("INSERT INTO agents (id, info) VALUES (?, ?)")
         .run(info.id, JSON.stringify(AgentInfoSchema.parse(info)));
@@ -1306,6 +1309,7 @@ export class WorkspaceStore {
     const op = request.operation;
     if (
       op.kind !== "start" &&
+      op.kind !== "create-personal-bot" &&
       op.kind !== "switch-provider" &&
       op.kind !== "import-session" &&
       op.kind !== "fork-session"
@@ -1317,7 +1321,32 @@ export class WorkspaceStore {
       let project = sessionProjects(state).find((p) => p.id === info.projectId);
       let tabId: string, paneId: string;
       let restoring = false;
-      if (op.kind !== "start") {
+      if (op.kind === "create-personal-bot") {
+        if (
+          state.epoch !== op.epoch ||
+          project?.version !== op.expectedVersion ||
+          !state.projects.includes(project)
+        )
+          throw new Error("Workspace changed. Choose an open workspace and try again.");
+        if (this.agents().some((agent) => agent.personalBot?.name === op.profile.name))
+          throw new Error("You already have a bot with this name on this machine.");
+        // Creating the tab and binding the session must succeed together. Other connected
+        // clients can otherwise race to initialize the empty pane with their own provider.
+        tabId = randomUUID();
+        paneId = randomUUID();
+        const selection = state.selection;
+        state = applyWorkspaceOperation(state, {
+          kind: "tab.create",
+          projectId: project.id,
+          expectedVersion: project.version,
+          tabId,
+          paneId,
+          name: "@" + op.profile.name,
+          profile: "chat",
+        });
+        state.selection = selection;
+        project = state.projects.find((p) => p.id === info.projectId);
+      } else if (op.kind !== "start") {
         const previous = this.agent(op.sessionId);
         if (
           previous.revision !== op.expectedRevision ||
@@ -1382,7 +1411,13 @@ export class WorkspaceStore {
           } else info = { ...info, providerGroupId: group };
           // Park the old conversation atomically with rebinding the pane. Late
           // commands from another client cannot start work in a hidden session.
-          this.saveAgent({ ...previous, providerGroupId: group, revision: previous.revision + 1 });
+          if (previous.personalBot) info = { ...info, personalBot: previous.personalBot };
+          this.saveAgent({
+            ...previous,
+            personalBot: undefined,
+            providerGroupId: group,
+            revision: previous.revision + 1,
+          });
         } else {
           tabId = randomUUID();
           paneId = randomUUID();

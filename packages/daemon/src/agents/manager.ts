@@ -1431,6 +1431,27 @@ export class AgentManager {
         if (error) throw new Error(error);
         return this.result(request, receipt);
       }
+      if (op.kind === "edit-personal-bot") {
+        const info = this.#store.agent(op.sessionId);
+        if (!info.personalBot || info.revision !== op.expectedRevision)
+          throw new Error("This bot changed. Reopen its settings and try again.");
+        if (
+          ["starting", "working", "needs_input"].includes(info.status) ||
+          info.queue?.length ||
+          info.pending.length
+        )
+          throw new Error("Finish the bot’s current work before changing its profile.");
+        if (op.profile && op.profile.name !== info.personalBot.name)
+          throw new Error("Keep the original bot name.");
+        const next = {
+          ...info,
+          personalBot: op.profile ? { ...op.profile, id: info.personalBot.id } : undefined,
+          revision: info.revision + 1,
+        };
+        this.#store.reserveAgentAction(request, next);
+        this.#emit({ type: "agent.state", agent: next });
+        return this.result(request, info.id);
+      }
       if (op.kind === "open-session") {
         this.#store.openAgent(request, { preserveSelection: owner.startsWith("supervisor:") });
         this.#workspaceChanged();
@@ -1587,11 +1608,15 @@ export class AgentManager {
           });
         return this.result(request, next.id);
       }
-      if (op.kind === "start" || op.kind === "switch-provider") {
+      if (
+        op.kind === "start" ||
+        op.kind === "switch-provider" ||
+        op.kind === "create-personal-bot"
+      ) {
         const previous =
           op.kind === "switch-provider" ? this.#store.agent(op.sessionId) : undefined;
         const project = sessionProjects(this.#store.snapshot()).find(
-          (p) => p.id === (op.kind === "start" ? op.projectId : previous?.projectId),
+          (p) => p.id === (op.kind === "switch-provider" ? previous?.projectId : op.projectId),
         );
         const pane =
           op.kind === "start"
@@ -1610,11 +1635,19 @@ export class AgentManager {
         if (this.#closed) throw new Error("Daemon is shutting down");
         const now = new Date().toISOString();
         const providerId = op.provider ?? this.newChatProvider();
+        if (op.kind === "create-personal-bot") {
+          const config = this.registry.config(providerId);
+          if (!config.enabled || config.subscription || !this.registry.installed(config))
+            throw new Error("Choose an installed agent on this machine.");
+        }
         const remembered = this.#store.agentDefaults(providerId);
         const settings = initialSettings(remembered, op.model ?? null);
         const info: AgentInfo = {
           id: randomUUID(),
           projectId: project.id,
+          ...(op.kind === "create-personal-bot"
+            ? { personalBot: { ...op.profile, id: request.requestId } }
+            : {}),
           ...(project.id === this.#store.snapshot().supervisor?.id
             ? { supervisor: true as const, supervisorSharing: request.sharing }
             : {}),
@@ -1639,6 +1672,8 @@ export class AgentManager {
         };
         const reserved = this.#store.reserveAgent(request, info);
         this.#workspaceChanged();
+        if (previous?.personalBot)
+          this.#emit({ type: "agent.state", agent: this.#store.agent(previous.id) });
         this.#emit({ type: "agent.state", agent: reserved });
         // Switching back can restore that provider's earlier session instead of starting one.
         if (op.kind === "switch-provider")
@@ -2242,6 +2277,7 @@ export class AgentManager {
     const info: AgentInfo = {
       id: randomUUID(),
       projectId: previous.projectId,
+      ...(previous.personalBot ? { personalBot: previous.personalBot } : {}),
       ...(previous.supervisor
         ? { supervisor: true as const, supervisorSharing: previous.supervisorSharing }
         : {}),
@@ -2266,6 +2302,8 @@ export class AgentManager {
     };
     const reserved = this.#store.replaceAgentInPane(request, previous, info, queued);
     if (queued) this.update(previous.id, { queue: [] });
+    else if (previous.personalBot)
+      this.#emit({ type: "agent.state", agent: this.#store.agent(previous.id) });
     // Startup notifications (a provider's own current mode) must not undo the carried settings.
     this.#remembered.set(reserved.id, info.settings ?? defaultSettings);
     this.#workspaceChanged();
@@ -2335,10 +2373,19 @@ export class AgentManager {
       ? await messageInputs(this.#store.attachmentsDirectory, id, files)
       : [];
     const command = parseAgentCommand(text);
-    const instructions =
+    const tools =
       info.supervisor || ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
         ? this.tools?.(info).instructions
         : undefined;
+    // The role is the owner's own standing instruction, scoped to this chat. No extra
+    // provider call, privileged tools or server-side bot turn is involved.
+    const bot = info.personalBot;
+    const instructions = [
+      tools,
+      bot && "You are @" + bot.name + (bot.role ? ", " + bot.role : "") + ".\n" + bot.instructions,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     const runtime = this.#runtimes.get(id);
     const carryOver = !command ? runtime?.carryOver : undefined;
     const prompt = carryOver ? `${carryOver}\n\n${text}` : text;
@@ -2349,7 +2396,7 @@ export class AgentManager {
     const response = z.object({ turn: Turn }).parse(
       await provider.request(command ? "command/execute" : "turn/start", {
         threadId: info.threadId,
-        input: [...(prompt ? [{ type: "text", text: inputText }] : []), ...uploaded],
+        input: [...(prompt || bot ? [{ type: "text", text: inputText }] : []), ...uploaded],
         ...(command ?? {}),
         ...turnControls({ ...info, settings: settings ?? defaultSettings }),
       }),

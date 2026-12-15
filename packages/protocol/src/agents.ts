@@ -245,7 +245,20 @@ const AgentPresentationSchema = z.object({
   background: z.boolean().optional(),
 });
 export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
+/** A workspace bot is one private chat. Its profile follows the active provider conversation. */
+export const PERSONAL_BOTS_CAPABILITY = "personal-agent-bots-v1";
+export const PersonalBotProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z][a-z0-9_-]{0,30}$/),
+  role: z.string().trim().max(80),
+  instructions: z.string().trim().min(1).max(1800),
+});
+export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
 export const AgentInfoSchema = z.object({
+  personalBot: PersonalBotProfileSchema.extend({ id: Id }).optional(),
   supervisor: z.literal(true).optional(),
   supervisorSharing: SupervisorSharingSchema.nullable().optional(),
   id: Id,
@@ -501,6 +514,21 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     provider: AgentProviderIdSchema,
     model: AgentModelIdSchema.nullable(),
     expectedRevision: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal("create-personal-bot"),
+    epoch: Id,
+    projectId: Id,
+    expectedVersion: z.number().int().nonnegative(),
+    provider: AgentProviderIdSchema,
+    model: AgentModelIdSchema.optional(),
+    profile: PersonalBotProfileSchema,
+  }),
+  z.object({
+    kind: z.literal("edit-personal-bot"),
+    sessionId: Id,
+    expectedRevision: z.number().int().nonnegative(),
+    profile: PersonalBotProfileSchema.nullable(),
   }),
   z.object({
     kind: z.literal("start"),
