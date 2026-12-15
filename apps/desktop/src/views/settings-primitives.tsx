@@ -1,8 +1,10 @@
 import { useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "cn";
 
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Separator } from "@/components/ui/separator";
+import { BandTitleContext, WindowBandContext } from "@/window/band";
 
 /** Layout blocks of the settings page, shared with the org-scoped sections in `src/settings/`. */
 
@@ -56,7 +58,10 @@ export function SettingsSectionHeader({
   readonly inlineActions?: boolean;
 }) {
   const compact = useContext(CompactLayoutContext);
-  const titleHidden = compact && COMPACT_HIDDEN_TITLES.has(title);
+  const band = useContext(WindowBandContext);
+  // The page's own heading: the window's band shows it, and has the page's actions at its end.
+  const inBand = useContext(BandTitleContext) === title && !!band;
+  const titleHidden = inBand || (compact && COMPACT_HIDDEN_TITLES.has(title));
   return (
     <>
       <div
@@ -72,16 +77,27 @@ export function SettingsSectionHeader({
             <p
               className={cn(
                 "text-sm text-muted-foreground",
-                !(titleHidden && inlineActions) && "mt-1",
+                !(titleHidden && inlineActions) && !inBand && "mt-1",
               )}
             >
               {description}
             </p>
           )}
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && !inBand && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions &&
+          inBand &&
+          createPortal(
+            <div
+              data-tauri-drag-region="false"
+              className="ml-auto flex shrink-0 items-center gap-2"
+            >
+              {actions}
+            </div>,
+            band,
+          )}
       </div>
-      {!compact && (!titleHidden || description || actions) && (
+      {!compact && (!titleHidden || description || (actions && !inBand)) && (
         <Separator className="my-ds-group" />
       )}
     </>

@@ -5,6 +5,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { openPreview as openDetectedPreview } from "@/tauri/open-external";
+import { TeamHeader } from "@/team/parts";
 import { useProcesses } from "./use-processes";
 import { canInspectProcesses, isInspectionWarning, processStore } from "./process-store";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -69,16 +70,14 @@ function ResourceContent() {
       }
     >
       {!compact && (
-        <div>
-          <h2 data-page-title className="text-xl font-semibold">
-            Resources
-          </h2>
+        <>
+          <TeamHeader title="Resources" />
           {!firstLoad && (
-            <p className="mt-1 text-ui text-muted-foreground">
+            <p className="text-ui text-muted-foreground">
               See what&rsquo;s using a machine&rsquo;s CPU and memory.
             </p>
           )}
-        </div>
+        </>
       )}
       {uninspected && (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">

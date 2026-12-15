@@ -20,6 +20,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { dateLabel } from "@/schedules/schedule-labels";
+import { TeamHeader } from "@/team/parts";
 import { useTriggers } from "./use-triggers";
 import { createdTriggerId, triggerTargetLabel } from "./helpers";
 import { TriggerForm } from "./trigger-form";
@@ -101,30 +102,42 @@ export function WebhooksPage({
       />
     ) : null;
   if (compact && form) return form;
+  const create = (
+    <Button
+      size="lg"
+      disabled={!available || pending || (triggers?.length ?? 0) >= 64}
+      onClick={() => {
+        setError(null);
+        setEditing("new");
+      }}
+    >
+      <Plus />
+      New webhook
+    </Button>
+  );
   return (
     // A Settings page: the narrow width, centred inside the page gutters.
     <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 data-page-title className="ds-page-title">
-            Webhooks
-          </h2>
-          <p className="mt-1 text-ui text-muted-foreground">
+      {compact ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 data-page-title className="ds-page-title">
+              Webhooks
+            </h2>
+            <p className="mt-1 text-ui text-muted-foreground">
+              Turn external events into work in your chats.
+            </p>
+          </div>
+          {create}
+        </div>
+      ) : (
+        <>
+          <TeamHeader title="Webhooks">{create}</TeamHeader>
+          <p className="text-ui text-muted-foreground">
             Turn external events into work in your chats.
           </p>
-        </div>
-        <Button
-          size="lg"
-          disabled={!available || pending || (triggers?.length ?? 0) >= 64}
-          onClick={() => {
-            setError(null);
-            setEditing("new");
-          }}
-        >
-          <Plus />
-          New webhook
-        </Button>
-      </div>
+        </>
+      )}
       {!hostname && (
         <p className="mt-5 rounded-ds-lg bg-surface-raised p-ds-4 text-ui text-fg-secondary">
           Webhooks need a cloud machine to receive external events. You can still create and manage

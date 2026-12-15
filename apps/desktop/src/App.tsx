@@ -7,7 +7,7 @@ import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
 
-import { WindowBandContext } from "@/window/band";
+import { BandTitleContext, WindowBandContext } from "@/window/band";
 import { BandWindowControls } from "@/window/band-controls";
 import { StandaloneWindowBar } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
@@ -836,7 +836,15 @@ function AppContent() {
                               {!(view === "projects" && activeProject) &&
                                 !(view === "teams" && (signedIn || guest)) &&
                                 view !== "pull-requests" && (
-                                  <h1 className="sr-only">
+                                  <h1
+                                    // A Settings page's title; the other pages here draw theirs, and
+                                    // what goes with it, themselves.
+                                    className={
+                                      mainView === "settings"
+                                        ? "min-w-0 shrink-0 truncate ds-page-title text-fg-primary"
+                                        : "sr-only"
+                                    }
+                                  >
                                     {view === "settings"
                                       ? settingsNavItemFor(settingsPage).label
                                       : navItemFor(view).label}
@@ -926,35 +934,37 @@ function AppContent() {
                               )}
                               <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
                                 {mainView === "settings" ? (
-                                  <settings.Component
-                                    key={workspace?.machineId ?? endpoint?.url}
-                                    page={settingsPage}
-                                    machines={{
-                                      onSelectLocal: () => selectMachine(LOCAL_HOST),
-                                      localSelected: selectedHost.machineId === "local",
-                                      focusedMachineId: focusedCloudMachineId,
-                                      selectedMachineId,
-                                      connection: { endpoint, state: connection.state },
-                                    }}
-                                    subscriptions={{
-                                      localEndpoint,
-                                      hostScope,
-                                    }}
-                                    theme={theme.preference}
-                                    onSetTheme={theme.setPreference}
-                                    cornerStyle={corners.preference}
-                                    onSetCornerStyle={corners.setPreference}
-                                    auth={account}
-                                    onSignIn={signIn}
-                                    onSetActiveOrganization={(organizationId) => {
-                                      setError(null);
-                                      void auth
-                                        .setActiveOrganization(organizationId)
-                                        .catch((cause: unknown) =>
-                                          setError(describeAuthError(cause)),
-                                        );
-                                    }}
-                                  />
+                                  <BandTitleContext value={settingsNavItemFor(settingsPage).label}>
+                                    <settings.Component
+                                      key={workspace?.machineId ?? endpoint?.url}
+                                      page={settingsPage}
+                                      machines={{
+                                        onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                        localSelected: selectedHost.machineId === "local",
+                                        focusedMachineId: focusedCloudMachineId,
+                                        selectedMachineId,
+                                        connection: { endpoint, state: connection.state },
+                                      }}
+                                      subscriptions={{
+                                        localEndpoint,
+                                        hostScope,
+                                      }}
+                                      theme={theme.preference}
+                                      onSetTheme={theme.setPreference}
+                                      cornerStyle={corners.preference}
+                                      onSetCornerStyle={corners.setPreference}
+                                      auth={account}
+                                      onSignIn={signIn}
+                                      onSetActiveOrganization={(organizationId) => {
+                                        setError(null);
+                                        void auth
+                                          .setActiveOrganization(organizationId)
+                                          .catch((cause: unknown) =>
+                                            setError(describeAuthError(cause)),
+                                          );
+                                      }}
+                                    />
+                                  </BandTitleContext>
                                 ) : view === "teams" && (signedIn || guest) ? (
                                   <teamPage.Component
                                     key={

@@ -177,20 +177,22 @@ test("a schedule's files are uploaded, kept, edited and sent with each run", asy
   }
 });
 
-test("Pull requests and Artifacts share one header at the top of the workspace", async ({
-  page,
-}) => {
+test("Pull requests and Artifacts share one header row in the window's band", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
   const main = page.getByRole("main");
-  const header = main.locator("header").first();
+  const header = page.locator("[data-window-band] [data-page-header]");
   const positions = [];
   for (const name of ["Artifacts", "Pull requests"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await expect(header.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.locator("[data-workspace-tab-row]")).toHaveCount(0);
     const box = await header.boundingBox();
-    expect(box?.y).toBe((await main.boundingBox())?.y);
+    // It starts at the panel's left edge, and the panel starts with the page itself.
+    const panel = await page.locator(".workspace-surface").boundingBox();
+    expect(box?.x).toBe(panel?.x);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(panel?.y);
+    expect((await main.boundingBox())?.y).toBe((panel?.y ?? 0) + 1);
     positions.push([box?.y, box?.height]);
   }
   expect(positions[1]).toEqual(positions[0]);

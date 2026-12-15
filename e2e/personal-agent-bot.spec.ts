@@ -69,7 +69,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await page.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
-  await expect(page.getByText("Your agent · Codex")).toBeVisible();
+  const row = page.locator("[data-window-band] [data-page-header]");
+  await expect(row.getByRole("heading", { name: "scribe", exact: true })).toBeVisible();
+  await expect(row).toContainText("Your agentCodex");
+  // Its avatar and name float at the panel's top.
+  await expect(page.locator("[data-agent-header] [data-agent-name]")).toHaveText("scribe");
   await expect(button("Open in workspace")).toHaveCount(0);
   const prompt = page.getByPlaceholder("Message @scribe");
   await expect(prompt).toBeInViewport();

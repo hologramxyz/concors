@@ -1235,7 +1235,8 @@ html[data-pane-resizing="row"] * {
 /* Without the edge blur (reduced transparency or motion), a bot conversation fades out over the
    32px before the Agent header's band ends, so nothing shows sharp under the avatar and its name. */
 @media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
-  [data-agent-log] {
+  [data-agent-log],
+  .chat-timeline-shell > .chat-scroll[data-agent-log] {
     mask-image: linear-gradient(
       to bottom,
       transparent calc(var(--agent-header-height, 0px) - var(--ds-size-edge-blur)),

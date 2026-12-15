@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  memo,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
@@ -28,9 +18,11 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { AgentMarkdown } from "@/agents/markdown";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { AgentHeader } from "@/components/ui/agent-header";
+import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -54,7 +46,7 @@ import { TeamComposer } from "./composer";
 import { ConversationDialog } from "./forms";
 import { displacedPage, type HistoryPage } from "./history";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
-import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
+import { AuthorAvatar, HeaderLabel, MentionText, TeamHeader } from "./parts";
 import {
   authorOf,
   TeamBindingContext,
@@ -170,6 +162,7 @@ export function TeamConversation({
   workspace: WorkspaceSnapshot | null;
 }) {
   const { user, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
+  const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   // Your messages to a bot sit in its colour (the colour of its avatar).
@@ -874,11 +867,10 @@ export function TeamConversation({
         )
       }
       title={name}
-      // A bot's conversation names it under its avatar (the Agent header), not in this row.
-      titleHidden={!!bot}
-      // A bot's avatar shares the row's band, and the conversation scrolls under both.
+      // On a phone a bot's conversation names it under its avatar (the Agent header), not in this
+      // row, and its avatar shares the row's band; the conversation scrolls under both.
       overlay={!!bot}
-      detail={bot ? "Concors Managed" : undefined}
+      selector={bot && !compact && <HeaderLabel>Concors Managed</HeaderLabel>}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff
@@ -997,7 +989,10 @@ export function TeamConversation({
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
         {header}
         {searchOpen && (
-          <div className={cn("px-ds-gutter py-ds-2", bot && "mt-ds-header")} data-team-search="">
+          <div
+            className={cn("px-ds-gutter py-ds-2", bot && compact && "mt-ds-header")}
+            data-team-search=""
+          >
             <div className="w-full">
               <div className="flex items-center gap-2">
                 <Search className="size-ds-icon-xs shrink-0 text-fg-secondary" />
@@ -1410,81 +1405,5 @@ export function TeamConversation({
         />
       )}
     </section>
-  );
-}
-
-/**
- * The Agent header floating over the log's top. Its avatar's top sits 12 below the panel's top, in
- * the band of the 48px header row, when the avatar and its name clear the row's title side and its
- * actions by 8; otherwise (a narrow column) it sits 12 under the row. It tells its parent how much
- * room to leave (--agent-header-height, the log's top padding) and how far the top edge blur
- * reaches (the header and 32 more), so messages scroll under the avatar and the pill. Only the
- * avatar and the pills take the pointer. `band` is false while something (search) sits between the
- * row and the log: then it is simply 12 below the log's top.
- */
-function FloatingAgentHeader({ band, children }: { band: boolean; children: ReactNode }) {
-  const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = root.current;
-    const parent = element?.parentElement;
-    if (!element || !parent) return;
-    const row = band
-      ? parent
-          .closest("[data-team-conversation]")
-          ?.querySelector<HTMLElement>(":scope > div > header")
-      : null;
-    const fits = () => {
-      if (!row) return true;
-      const parts = [...element.querySelectorAll<HTMLElement>("[data-agent-header] > *")].map(
-        (part) => part.getBoundingClientRect(),
-      );
-      if (!parts.length) return true;
-      const left = Math.min(...parts.map((part) => part.left));
-      const right = Math.max(...parts.map((part) => part.right));
-      const actions = row.querySelector<HTMLElement>(':scope > [data-tauri-drag-region="false"]');
-      const end = actions?.getBoundingClientRect().left ?? row.getBoundingClientRect().right;
-      // Where the row's own content (the title side: leading controls and the detail) ends.
-      let start = row.getBoundingClientRect().left;
-      for (const child of row.children) {
-        if (child === actions) break;
-        if (!(child instanceof HTMLElement) || getComputedStyle(child).position === "absolute")
-          continue;
-        const range = document.createRange();
-        range.selectNodeContents(child);
-        const text = range.getBoundingClientRect();
-        const box = child.getBoundingClientRect();
-        if (text.width > 0) start = Math.max(start, Math.min(text.right, box.right));
-      }
-      const room = 8;
-      return left >= start + room && right <= end - room;
-    };
-    const measure = () => {
-      const below = !fits();
-      if (below) element.dataset.belowRow = "";
-      else delete element.dataset.belowRow;
-      element.style.top = below ? "calc(var(--spacing-ds-header) + 12px)" : "12px";
-      const bottom = element.getBoundingClientRect().bottom - parent.getBoundingClientRect().top;
-      parent.style.setProperty("--agent-header-height", `${bottom}px`);
-      parent.style.setProperty("--edge-blur-top", `calc(${bottom}px + var(--ds-size-edge-blur))`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    observer.observe(parent);
-    if (row) observer.observe(row);
-    return () => {
-      observer.disconnect();
-      parent.style.removeProperty("--agent-header-height");
-      parent.style.removeProperty("--edge-blur-top");
-    };
-  }, [band]);
-  return (
-    <div
-      ref={root}
-      data-floating-agent-header=""
-      className="pointer-events-none absolute inset-x-0 top-ds-3 z-40 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
-    >
-      {children}
-    </div>
   );
 }

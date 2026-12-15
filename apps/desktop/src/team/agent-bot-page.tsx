@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Settings } from "lucide-react";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
 import { ProviderIcon } from "@/agents/provider-icon";
+import { CompactLayoutContext } from "@/components/compact-layout";
+import { AgentHeader } from "@/components/ui/agent-header";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +19,7 @@ import { useAgentBots, type AgentBot } from "./agent-bots";
 import { BotAvatar } from "./avatars";
 import { BotProfileFields } from "./forms";
 import { botProfile } from "./bot-profile";
-import { TeamHeader } from "./parts";
+import { HeaderLabel, TeamHeader } from "./parts";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
 
@@ -88,6 +90,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
 export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
   const { place, go } = useTeam();
   const { bots, available } = useAgentBots();
+  const compact = useContext(CompactLayoutContext);
   const [editing, setEditing] = useState(false);
   const agent = bots.find((a) => a.personalBot.id === place.room);
   if (!agent || !workspace || !available)
@@ -104,16 +107,17 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
     );
   const bot = agent.personalBot;
   const provider = agent.providerLabel ?? agent.provider;
+  const working = agent.status === "working";
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
-        icon={<BotAvatar name={bot.name} size={24} working={agent.status === "working"} />}
         title={bot.name}
         selector={
-          <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs">
+          <HeaderLabel>
             <ProviderIcon provider={agent.provider} size={14} />
-            <span className="truncate">Your agent · {provider}</span>
-          </span>
+            <span className="shrink-0">Your agent</span>
+            <span className="truncate">{provider}</span>
+          </HeaderLabel>
         }
       >
         <Button
@@ -133,16 +137,31 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
             key={agent.id}
             sessionId={agent.id}
             canEdit={canEdit}
+            // The bot's identity floats over its conversation, as a team bot's does. The phone
+            // keeps it in its header and its welcome.
+            agentHeader={
+              !compact && (
+                <AgentHeader
+                  name={bot.name}
+                  avatar={<BotAvatar name={bot.name} size={56} working={working} animate />}
+                />
+              )
+            }
             welcome={
               <div className="mx-auto flex max-h-[45%] max-w-md shrink-0 flex-col items-center gap-2 overflow-auto px-5 pb-6 text-center">
-                <BotAvatar name={bot.name} size={64} />
-                <p className="text-lg font-semibold">@{bot.name}</p>
+                {compact && (
+                  <>
+                    <BotAvatar name={bot.name} size={64} />
+                    <p className="text-lg font-semibold">@{bot.name}</p>
+                  </>
+                )}
                 {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
                 <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
                   {bot.instructions}
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Uses your {provider} account · No Concors credits
+                  <span className="mr-ds-3">Uses your {provider} account</span>
+                  <span>No Concors credits</span>
                 </p>
               </div>
             }

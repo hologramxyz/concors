@@ -64,6 +64,7 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
+import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
 
 export function ChatPane({
   project,
@@ -477,17 +478,25 @@ function StartSpace({ open, children }: { open: boolean; children: ReactNode }) 
 /** Its share of the room left over, against the timeline's 1 to its 1.5. */
 const START_SPACE_SHARE = 0.6;
 const START_ROW_HEIGHT = 36;
+/** FloatingAgentHeader says how far down it reaches. */
+const UNDER_AGENT_HEADER = {
+  paddingTop: "var(--agent-header-height)",
+  scrollPaddingTop: "var(--agent-header-height)",
+};
 
 export function Chat({
   sessionId,
   canEdit,
   start,
   welcome,
+  agentHeader,
 }: {
   sessionId: string;
   canEdit: boolean;
   start?: ReactNode;
   welcome?: ReactNode;
+  /** The agent's avatar and name, floating over the timeline's top; messages scroll under it. */
+  agentHeader?: ReactNode;
 }) {
   const compact = useContext(CompactLayoutContext);
   const paneVisible = useContext(PaneVisibilityContext);
@@ -795,6 +804,7 @@ export function Chat({
             // Beside a composer that fills a very short pane, the messages keep a window to scroll.
             className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
+            {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
             {/* The timeline's edges blur progressively as messages scroll under them. */}
             <ScrollEdgeBlur scroller={scroll} />
             <div
@@ -803,6 +813,9 @@ export function Chat({
               aria-label="Chat timeline"
               aria-live="off"
               className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+              data-agent-log={agentHeader ? "" : undefined}
+              // Room for what floats there; a jump to a message stops below it too.
+              style={agentHeader ? UNDER_AGENT_HEADER : undefined}
               onScroll={onScroll}
             >
               <div className="mx-auto max-w-chat space-y-5">

@@ -403,7 +403,9 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await settingsDialog.getByRole("button", { name: "Save changes" }).click();
     await expect(settingsDialog.getByRole("status")).toContainText("Saved");
     await settingsDialog.getByRole("button", { name: "Close", exact: true }).first().click();
-    const header = page.locator("header").filter({ has: button(page, "Channel settings") });
+    const header = page
+      .locator("[data-page-header]")
+      .filter({ has: button(page, "Channel settings") });
     await expect(header).not.toContainText("Shipping v1 checklist");
     await expect(header.getByRole("button").last()).toHaveAccessibleName("Channel settings");
     await header.getByRole("heading", { name: "shipping", exact: true }).click();

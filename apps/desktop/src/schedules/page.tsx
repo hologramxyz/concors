@@ -17,6 +17,7 @@ import {
   type ScheduleOperation,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { TeamHeader } from "@/team/parts";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,25 +109,33 @@ export function SchedulesPage({
       onClose={() => setEditing(null)}
     />
   );
+  const create = !!schedules?.length && (
+    <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
+      <Plus className="size-ds-icon-sm" />
+      New schedule
+    </Button>
+  );
   // On a phone the form is a page of its own, shown instead of the list.
   if (compact && form) return form;
   return (
     // A Settings page: the narrow width, centred inside the page gutters.
     <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 data-page-title className="ds-page-title">
-            Schedules
-          </h2>
-          <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
+      {compact ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 data-page-title className="ds-page-title">
+              Schedules
+            </h2>
+            <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
+          </div>
+          {create}
         </div>
-        {!!schedules?.length && (
-          <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-ds-icon-sm" />
-            New schedule
-          </Button>
-        )}
-      </div>
+      ) : (
+        <>
+          <TeamHeader title="Schedules">{create}</TeamHeader>
+          <p className="text-ui text-muted-foreground">Run your agents on a cadence.</p>
+        </>
+      )}
       {error && (
         <p role="alert" className="mt-4 text-ui text-status-danger">
           {error}

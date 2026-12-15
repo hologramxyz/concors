@@ -1,7 +1,9 @@
 import { useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { BotAvatar, PersonAvatar } from "./avatars";
 
@@ -63,24 +65,26 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
   );
 }
 
-/** The bar across the top of every team page, locked to 48px so side-panel headers align. */
+/**
+ * A page's header row: its title, what it is about, and its actions. On desktop it is drawn in the
+ * window's band, level with the sidebar's controls: the title starts at the content panel's left
+ * edge and the actions end at its right one, and the panel starts with the page's content. A phone
+ * keeps it in the page, 48px tall.
+ */
 export function TeamHeader({
   icon,
   title,
   detail,
   selector,
   phone = "shown",
-  titleHidden = false,
   overlay = false,
   children,
 }: {
   icon?: ReactNode;
   title: ReactNode;
-  /** The page shows its title elsewhere (an agent's conversation, under its avatar): the row keeps
-   *  the heading for assistive tech and shows only its controls. */
-  titleHidden?: boolean;
-  /** The row floats over the top of the page with no line under it, sharing its 48px band with
-   *  what floats there (an agent's avatar, AgentHeader); the page scrolls under it. */
+  /** On a phone the row floats over the top of the page with no line under it, sharing its 48px
+   *  band with what floats there (an agent's avatar, AgentHeader, which names the page); the page
+   *  scrolls under it. */
   overlay?: boolean;
   detail?: ReactNode;
   selector?: ReactNode;
@@ -91,22 +95,15 @@ export function TeamHeader({
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
   const windowChrome = useWindowChrome();
+  const band = useContext(WindowBandContext);
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
-  return (
-    <header
-      data-tauri-drag-region={
-        !compact && (windowChrome.enabled || windowChrome.inset) ? "deep" : undefined
-      }
-      className={cn(
-        "flex h-ds-header shrink-0 items-center gap-2 px-ds-gutter select-none",
-        overlay ? "absolute inset-x-0 top-0 z-30" : "border-b",
-      )}
-    >
+  const content = (
+    <>
       {!compact && icon}
       <h2
         data-page-title=""
-        className={compact || titleHidden ? "sr-only" : "min-w-0 truncate ds-page-title"}
+        className={compact ? "sr-only" : "min-w-0 truncate ds-page-title text-fg-primary"}
       >
         {title}
       </h2>
@@ -117,7 +114,37 @@ export function TeamHeader({
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
         {children}
       </div>
+    </>
+  );
+  if (!compact && band)
+    return createPortal(
+      <div
+        data-page-header=""
+        data-tauri-drag-region={windowChrome.enabled || windowChrome.inset ? "deep" : undefined}
+        className="flex h-full min-w-0 flex-1 items-center gap-2 select-none"
+      >
+        {content}
+      </div>,
+      band,
+    );
+  return (
+    <header
+      className={cn(
+        "flex h-ds-header shrink-0 items-center gap-2 px-ds-gutter select-none",
+        overlay ? "absolute inset-x-0 top-0 z-30" : "border-b",
+      )}
+    >
+      {content}
     </header>
+  );
+}
+
+/** What kind of bot a conversation is with, beside its name in the header. */
+export function HeaderLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs">
+      {children}
+    </span>
   );
 }
 

@@ -54,7 +54,7 @@ export function AskTaskBot({
         ...bot,
         kind: "managed" as const,
         space: space.id,
-        label: space.name + " · Managed",
+        label: [space.name, "Managed"],
         view,
         data,
         open,
@@ -70,7 +70,7 @@ export function AskTaskBot({
           id: agent.id,
           bot: agent.personalBot.id,
           space: "agent",
-          label: "Your agent · " + (agent.providerLabel ?? agent.provider),
+          label: ["Your agent", agent.providerLabel ?? agent.provider],
         }))
       : [];
   const bots = [...local, ...managed];
@@ -245,7 +245,9 @@ export function AskTaskBot({
                   >
                     <BotAvatar name={bot.name} appearance={bot.appearance} />
                     <span className="truncate">@{bot.name}</span>
-                    <span className="ml-auto truncate text-xs text-fg-secondary">{bot.label}</span>
+                    <span className="ml-auto truncate text-xs text-fg-secondary">
+                      <span className="mr-ds-2">{bot.label[0]}</span> {bot.label[1]}
+                    </span>
                   </Button>
                 ))}
                 {!options.length && (

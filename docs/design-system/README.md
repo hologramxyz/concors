@@ -115,7 +115,7 @@ keeps its own spacing.
 
 ### Density
 
-Icon buttons 28px; menu items 32px (14px text on a 20px line, padding 6 by 8, menus padded 4; command items the same); tabs 28px, in the band across the top of the window; icons 14px in menus, or 16px throughout a menu that lists agents, so their marks match the composer and every label lines up; a chat's activity row and its steps are 12px on a 16px line, secondary, with 14px icons; nav and sidebar rows 36px;
+Icon buttons 28px; menu items 32px (14px text on a 20px line, padding 6 by 8, menus padded 4; command items the same); tabs 28px, in the band across the top of the window, where every other page has its title (at the panel's left edge) and its actions (at the right), so the panel starts with the page's content; icons 14px in menus, or 16px throughout a menu that lists agents, so their marks match the composer and every label lines up; a chat's activity row and its steps are 12px on a 16px line, secondary, with 14px icons; nav and sidebar rows 36px;
 list rows with an avatar 52px (avatar 36, medium title, one-line preview in secondary). Section
 labels are the size of the rows under them, medium weight and primary text: hierarchy comes from
 weight and text strength, not size.

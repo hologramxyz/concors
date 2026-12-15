@@ -22,7 +22,7 @@ import { openSettingsPage } from "../support/settings-pages.ts";
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer, marks, split, activity); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity, headers); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -358,7 +358,7 @@ async function openTasks(page: Page) {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Tasks", exact: true })
     .click();
-  await expect(page.locator("[data-team-page] header")).toContainText("Tasks");
+  await expect(page.locator("[data-page-header]")).toContainText("Tasks");
 }
 
 /** Artifacts open on Personal; the header's menu picks the team. */
@@ -800,7 +800,7 @@ test("design system latest capture: bot bubbles", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     await sidebar.getByRole("button", { name: "scout", exact: true }).click();
     await expect(page.getByText("She usually replies within the hour.")).toBeVisible();
-    // The Agent header in the header row's band: the avatar's top 12 below the panel's top.
+    // The Agent header floats at the panel's top, 12 below it; the header row is in the band.
     const panel = page.locator("[data-team-conversation]");
     const floating = page.locator("[data-floating-agent-header]");
     const avatarTop = async () =>
@@ -828,14 +828,12 @@ test("design system latest capture: bot bubbles", async ({ page }) => {
     await characters(page);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(shots, `38-bot-bubbles-phone-${theme}.png`) });
-    // A 320 pane, the narrowest: the avatar drops under the row and overlaps none of its actions.
+    // A 320 pane, the narrowest: the avatar stays 12 below the panel's top.
     const width = (await panel.boundingBox())?.width ?? 0;
     await page.setViewportSize({ width: 390 - Math.round(width - 320), height: 844 });
     expect(Math.round((await panel.boundingBox())?.width ?? 0)).toBe(320);
-    await expect(floating).toHaveAttribute("data-below-row", "");
-    const row = panel.locator(":scope > div > header");
-    const rowBottom = await row.evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(Math.round((await avatarTop()) - rowBottom)).toBe(12);
+    await expect(floating).not.toHaveAttribute("data-below-row");
+    expect(Math.round((await avatarTop()) - ((await panel.boundingBox())?.y ?? 0))).toBe(12);
     await characters(page);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(shots, `41-agent-header-narrow-${theme}.png`) });
@@ -884,12 +882,8 @@ test("design system latest capture: fields", async ({ page }) => {
   }
 });
 
-test("design system latest capture: New personal bot", async ({ page }) => {
-  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fields");
-  test.setTimeout(3 * 60_000);
-  mkdirSync(shots, { recursive: true });
-  await prepare(page);
-  // A personal space of their own, so New bot offers a personal one.
+/** A personal space of their own, so New bot offers a personal one. */
+async function personalSpace(page: Page) {
   await page.route("**/api/v1/team/personal", (route) =>
     route.fulfill({
       json: {
@@ -921,6 +915,14 @@ test("design system latest capture: New personal bot", async ({ page }) => {
         })
       : route.fallback(),
   );
+}
+
+test("design system latest capture: New personal bot", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fields");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  await prepare(page);
+  await personalSpace(page);
   await page.goto("/?view=teams");
   for (const theme of themes) {
     await inTheme(page, theme);
@@ -1322,6 +1324,97 @@ test("design system latest capture: the activity row", async ({ page }) => {
         await expect(call).toHaveCSS("font-size", "12px");
       await take(page, `52-activity-row-open-${theme}`);
       for (const row of await rows.all()) await row.click();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: page headers in the window band", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "headers");
+  test.setTimeout(5 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-headers-"));
+  try {
+    await prepare(page);
+    await personalSpace(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const band = page.locator("[data-window-band]");
+    const row = band.locator("[data-page-header]");
+    const panel = page.locator(".workspace-surface");
+    // A bot on this machine, with a conversation long enough to scroll under its avatar.
+    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
+    await page.getByLabel("Bot name").fill("chief");
+    await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
+    await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+    await page.getByRole("button", { name: "Create bot", exact: true }).click();
+    await expect(row).toContainText("Your agent");
+    await characters(page);
+    await page.waitForTimeout(600);
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
+      await characters(page);
+      await take(page, `49-header-in-band-personal-bot-new-${theme}`);
+    }
+    const prompt = page.getByPlaceholder("Message @chief");
+    for (const [turn, text] of [
+      "What is left before the release?",
+      "Draft the announcement.",
+      "Shorten it to three lines.",
+      "Who still has to review it?",
+      "Thanks, send me the final text.",
+      "And a summary for the team.",
+    ].entries()) {
+      await prompt.fill(text);
+      await prompt.press("Enter");
+      await expect(page.getByText("Hello from Codex", { exact: true })).toHaveCount(turn + 1);
+      await expect(page.getByLabel("Agent status: Working")).toHaveCount(0);
+    }
+    const level = async (title: string) => {
+      const heading = band.locator("[data-page-title], h1:not(.sr-only)").first();
+      await expect(heading).toHaveText(title);
+      const [box, surface] = await Promise.all([heading.boundingBox(), panel.boundingBox()]);
+      const bar = await band.boundingBox();
+      if (!box || !surface || !bar) throw new Error("No header to measure");
+      expect(bar.y + bar.height).toBe(surface.y);
+      return Math.round(box.x - surface.x);
+    };
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
+      expect(await level("chief")).toBe(0);
+      const floating = page.locator("[data-floating-agent-header] [data-bot-avatar]");
+      const top = (await floating.boundingBox())?.y ?? 0;
+      expect(Math.round(top - ((await panel.boundingBox())?.y ?? 0) - 1)).toBe(12);
+      await characters(page);
+      await take(page, `49-header-in-band-personal-bot-${theme}`);
+      await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+      expect(await level("scout")).toBe(0);
+      await characters(page);
+      await take(page, `49-header-in-band-team-bot-${theme}`);
+      await sidebar.getByRole("button", { name: "design", exact: true }).click();
+      await level("design");
+      await take(page, `49-header-in-band-channel-${theme}`);
+      await openTasks(page);
+      await level("Tasks");
+      await take(page, `49-header-in-band-tasks-${theme}`);
+      await page.getByRole("button", { name: /^Account: / }).click();
+      await page.getByRole("menuitem", { name: "Team settings", exact: true }).click();
+      const settings = page.getByRole("navigation", { name: "Settings" });
+      await settings.getByRole("button", { name: "MCP servers", exact: true }).click();
+      expect(await level("MCP servers")).toBe(0);
+      await take(page, `49-header-in-band-settings-${theme}`);
+      for (const name of ["Schedules", "Webhooks"]) {
+        await settings.getByRole("button", { name, exact: true }).click();
+        expect(await level(name)).toBe(0);
+        await take(page, `49-header-in-band-${name.toLowerCase()}-${theme}`);
+      }
+      await settings.getByRole("button", { name: "Back to app", exact: true }).click();
     }
   } finally {
     await rm(root, { recursive: true, force: true });

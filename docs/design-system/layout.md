@@ -4,21 +4,21 @@ The page frame every screen shares. The tokens live in `apps/desktop/src/design-
 (`layout`), are generated into `tokens.css` (`--ds-layout-*`) and are drawn in Storybook under
 **Foundations → Layout**.
 
-| Token                              | Value                                  | Tailwind                                  |
-| ---------------------------------- | -------------------------------------- | ----------------------------------------- |
-| Sidebar                            | 216                                    | `w-(--sidebar-width)`                     |
-| Gutter                             | 24, and 16 under 720 wide              | `px-ds-gutter`, `py-ds-gutter`            |
-| Page header row                    | 48, title 16                           | `h-ds-header`, `ds-page-title`            |
-| Narrow (Settings pages)            | 640                                    | `max-w-ds-narrow`, `max-w-ds-narrow-page` |
-| Reading (conversations, row lists) | 768                                    | `max-w-ds-reading` (also `max-w-chat`)    |
-| Full (Tasks board and list)        | gutters only                           | `px-ds-gutter`                            |
-| Control                            | 4, inside a control                    | `ds-control`                              |
-| Related                            | 8, between related items               | `ds-related`                              |
-| Group                              | 16, between groups and as card padding | `ds-group`                                |
-| Section                            | 32, between sections                   | `ds-section`                              |
-| Empty                              | 48, above a page-level empty state     | `ds-empty`                                |
-| Board column                       | at least 160, sharing the width        | `min-w-ds-board-column`                   |
-| Board gap                          | 16                                     | `gap-ds-board-gap`                        |
+| Token                               | Value                                   | Tailwind                                  |
+| ----------------------------------- | --------------------------------------- | ----------------------------------------- |
+| Sidebar                             | 216                                     | `w-(--sidebar-width)`                     |
+| Gutter                              | 24, and 16 under 720 wide               | `px-ds-gutter`, `py-ds-gutter`            |
+| Page header row, in the window band | 44, title 16 from the panel's left edge | `TeamHeader`, `ds-page-title`             |
+| Narrow (Settings pages)             | 640                                     | `max-w-ds-narrow`, `max-w-ds-narrow-page` |
+| Reading (conversations, row lists)  | 768                                     | `max-w-ds-reading` (also `max-w-chat`)    |
+| Full (Tasks board and list)         | gutters only                            | `px-ds-gutter`                            |
+| Control                             | 4, inside a control                     | `ds-control`                              |
+| Related                             | 8, between related items                | `ds-related`                              |
+| Group                               | 16, between groups and as card padding  | `ds-group`                                |
+| Section                             | 32, between sections                    | `ds-section`                              |
+| Empty                               | 48, above a page-level empty state      | `ds-empty`                                |
+| Board column                        | at least 160, sharing the width         | `min-w-ds-board-column`                   |
+| Board gap                           | 16                                      | `gap-ds-board-gap`                        |
 
 `max-w-ds-narrow-page` is the narrow width plus a gutter each side, for a page that carries its own
 gutters. Content is centred in the area left of any side panel.
