@@ -756,6 +756,30 @@ describe("repeated", () => {
 });
 
 describe("the pick and the judgement", () => {
+  it("drops a cached pick after another device has answered the question", async () => {
+    const daemon = await setup(async () => ({
+      text: "NONE\nPICK: Blue\nRISK: safe - a color choice",
+      model: "fake-small",
+    }));
+    const key = await daemon.waitForQuestion();
+    expect((await daemon.explain(key)).outcome).toMatchObject({
+      status: "ok",
+      explanation: { pick: "Blue" },
+    });
+    const pending = daemon.store.agent(daemon.chat.id).pending[0];
+    if (!pending) throw new Error("Expected an open question");
+    await daemon.request({
+      kind: "respond",
+      sessionId: daemon.chat.id,
+      pendingId: pending.id,
+      answers: { color: ["Blue"] },
+    });
+    await expect.poll(() => daemon.store.agent(daemon.chat.id).pending).toHaveLength(0);
+    const { outcome } = await daemon.explain(key);
+    expect(outcome).toMatchObject({ status: "ok", explanation: { key } });
+    expect(outcome).not.toHaveProperty("explanation.pick");
+  });
+
   it("are read off the answer's last two lines, which the explanation leaves out", () => {
     expect(
       pickLines(

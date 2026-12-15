@@ -897,7 +897,7 @@ export class SupervisorManager {
       !isPersonalBotChat(agent) &&
       supervisorExplainKey(agent, "request") === op.key;
     const judged =
-      current && pending
+      current && agent && pending
         ? judge(
             pending,
             requestRisk(
