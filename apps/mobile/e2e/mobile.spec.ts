@@ -660,7 +660,7 @@ test("folder workspaces and shared settings remain available from the sidebar", 
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await openSettings(ui);
   await choose(ui, "Settings section", "notifications");
-  await expect(ui.getByRole("checkbox", { name: "Push notifications" })).toBeDisabled();
+  await expect(ui.getByRole("switch", { name: "Push notifications" })).toBeDisabled();
   // One section, as on desktop: push sits beside sound rather than under a second heading.
   await expect(ui.getByRole("heading", { name: "Agent notifications" })).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("mobile-notifications.png") });

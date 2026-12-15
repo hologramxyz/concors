@@ -43,7 +43,7 @@ test("settings choices use nested drawers, preserve the parent and reset section
   );
   await section.click();
   await sections.getByRole("option", { name: "Notifications", exact: true }).click();
-  const sounds = settings.getByRole("checkbox", { name: "Agent sounds" });
+  const sounds = settings.getByRole("switch", { name: "Agent sounds" });
   const wasChecked = await sounds.isChecked();
   // The controlled value updates after the native host confirms the preference write.
   await sounds.click();

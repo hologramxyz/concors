@@ -22,6 +22,7 @@ import { playAgentSound, unlockAudio } from "./sound";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/choice";
+import { Switch } from "@/components/ui/switch";
 
 export function NotificationSettings({
   native = false,
@@ -75,14 +76,11 @@ export function NotificationSettings({
             <span>
               <span className="text-sm font-medium">Sound</span>
             </span>
-            <input
-              type="checkbox"
-              className="mobile-setting-toggle"
+            <Switch
               aria-label="Agent sounds"
               disabled={busy}
               checked={preferences.sound}
-              onChange={(event) => {
-                const sound = event.target.checked;
+              onCheckedChange={(sound) => {
                 void run(async () => {
                   if (sound) await unlockAudio();
                   await onSetSound?.(sound);

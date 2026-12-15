@@ -29,7 +29,7 @@ function Switch({
         if (!event.defaultPrevented) onCheckedChange?.(!checked);
       }}
       className={cn(
-        "inline-flex shrink-0 cursor-pointer rounded-(--ds-button-radius) outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)",
+        "inline-flex shrink-0 cursor-pointer items-center rounded-(--ds-button-radius) outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)",
         className,
       )}
       {...props}

@@ -23,6 +23,7 @@ import { ShortcutSettings } from "@/settings/shortcut-settings";
 import { AboutSettings } from "@/settings/about-settings";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { SettingsCard } from "@/views/settings-primitives";
+import { Switch } from "@/components/ui/switch";
 
 export function SettingsDrawer({
   open,
@@ -191,14 +192,12 @@ export function SettingsDrawer({
                 <div className="p-4">
                   <label className="mobile-tap-target flex items-center justify-between gap-6">
                     <span className="text-sm font-medium">Push notifications</span>
-                    <input
-                      type="checkbox"
-                      className="mobile-setting-toggle"
+                    <Switch
                       aria-label="Push notifications"
                       checked={host.pushEnabled}
                       disabled={busy || !host.capabilities.pushNotifications}
-                      onChange={(event) =>
-                        void run(() => hostAction({ kind: "push", enabled: event.target.checked }))
+                      onCheckedChange={(enabled) =>
+                        void run(() => hostAction({ kind: "push", enabled }))
                       }
                     />
                   </label>
