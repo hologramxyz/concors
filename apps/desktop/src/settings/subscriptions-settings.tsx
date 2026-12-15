@@ -64,6 +64,7 @@ import {
   type LibraryAccount,
   type SubscriptionEngine,
 } from "./subscriptions";
+import { Progress } from "@/components/ui/progress";
 
 /**
  * One account exchange at a time per subscription: the daemon rejects concurrent flows for the
@@ -1504,15 +1505,12 @@ function SelectedUsageSummary({ usage }: { usage: AgentPlanUsage }) {
           {percentLabel(window.usedPercent)}
         </span>
       </span>
-      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
-        <span
-          className={cn(
-            "block h-full rounded-full",
-            tone ? usageBarColors[tone] : "bg-transparent",
-          )}
-          style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-        />
-      </span>
+      <Progress
+        decorative
+        className="mt-ds-1"
+        value={window.usedPercent ?? 0}
+        tone={tone ? usageBarTone[tone] : "none"}
+      />
     </span>
   );
 }
@@ -1563,15 +1561,12 @@ function PickerUsage({ usage: state }: { usage: SubscriptionUsageState | undefin
               <span className="truncate text-muted-foreground">{window.label}</span>
               <span className="shrink-0 tabular-nums">{percentLabel(window.usedPercent)}</span>
             </span>
-            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
-              <span
-                className={cn(
-                  "block h-full rounded-full",
-                  tone ? usageBarColors[tone] : "bg-transparent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-              />
-            </span>
+            <Progress
+              decorative
+              className="mt-ds-1"
+              value={window.usedPercent ?? 0}
+              tone={tone ? usageBarTone[tone] : "none"}
+            />
             {reset && (
               <span className="mt-1 block truncate text-[9px] text-muted-foreground">{reset}</span>
             )}
@@ -1791,11 +1786,7 @@ function MachineAssignmentsHover({ machines }: { machines: AssignedMachine[] }) 
   );
 }
 
-const usageBarColors = {
-  ok: "bg-foreground/65",
-  warning: "bg-status-warning-mark",
-  danger: "bg-destructive",
-} as const;
+const usageBarTone = { ok: "neutral", warning: "warning", danger: "danger" } as const;
 
 function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | undefined }) {
   if (!state || (!state.usage && state.loading))
@@ -1841,23 +1832,14 @@ function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | u
                 {percentLabel(window.usedPercent)}
               </span>
             </p>
-            <div
-              role="progressbar"
+            <Progress
               aria-label={window.label}
               aria-valuenow={window.usedPercent ?? undefined}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-1 h-1 overflow-hidden rounded-full bg-muted"
-            >
-              <div
-                data-usage-tone={tone ?? "unknown"}
-                className={cn(
-                  "h-full rounded-full",
-                  tone ? usageBarColors[tone] : "bg-transparent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-              />
-            </div>
+              className="mt-ds-1"
+              value={window.usedPercent ?? 0}
+              tone={tone ? usageBarTone[tone] : "none"}
+              fillProps={{ "data-usage-tone": tone ?? "unknown" }}
+            />
             {reset && (
               <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{reset}</p>
             )}

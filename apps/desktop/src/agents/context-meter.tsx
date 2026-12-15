@@ -10,6 +10,7 @@ import { ComposerSurfaceContext } from "./composer-expansion";
 import { usageView } from "./context-window";
 import { usePlanUsage } from "./use-plan-usage";
 import { ControlTooltip } from "./control-tooltip";
+import { Progress } from "@/components/ui/progress";
 
 /** The ring's 1.5px stroke on the 24 grid at 14px. */
 const METER_STROKE = (24 * 1.5) / 14;
@@ -148,11 +149,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
   );
 }
 
-const tones = {
-  ok: "bg-foreground/70",
-  warning: "bg-status-warning-mark",
-  danger: "bg-destructive",
-} as const;
+const tones = { ok: "neutral", warning: "warning", danger: "danger" } as const;
 
 function UsageBar({ window }: { window: NativeUsageWindow }) {
   const { tone } = window;
@@ -162,20 +159,14 @@ function UsageBar({ window }: { window: NativeUsageWindow }) {
         <span className="min-w-0 truncate font-medium">{window.label}</span>
         <span className="shrink-0 text-muted-foreground tabular-nums">{window.summary}</span>
       </p>
-      <div
-        role="progressbar"
+      <Progress
         aria-label={window.label}
         aria-valuenow={window.percent ?? undefined}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="mt-1 h-1 overflow-hidden rounded-full bg-muted"
-      >
-        <div
-          data-usage-tone={tone ?? "unknown"}
-          className={cn("h-full rounded-full", tone ? tones[tone] : "bg-transparent")}
-          style={{ width: `${Math.min(100, Math.max(0, window.percent ?? 0))}%` }}
-        />
-      </div>
+        className="mt-ds-1"
+        value={window.percent ?? 0}
+        tone={tone ? tones[tone] : "none"}
+        fillProps={{ "data-usage-tone": tone ?? "unknown" }}
+      />
     </li>
   );
 }

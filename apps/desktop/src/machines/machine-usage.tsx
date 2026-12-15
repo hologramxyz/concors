@@ -1,6 +1,7 @@
 import type { Machine } from "@concors/api-client";
 import { useEffect, useState } from "react";
 import { formatResourceBytes, resourceFreshness, usagePercent } from "./resource-usage.ts";
+import { Progress } from "@/components/ui/progress";
 
 export function MachineUsage({ machine }: { readonly machine: Machine }) {
   const [now, setNow] = useState(() => Date.now());
@@ -33,24 +34,15 @@ export function MachineUsage({ machine }: { readonly machine: Machine }) {
               </div>
               {value && (
                 <>
-                  <div
+                  <Progress
                     role="meter"
                     aria-label={`${label} usage`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
                     aria-valuenow={percent ?? 0}
                     aria-valuetext={`${percent}%${freshness === "stale" ? ", last reported" : ""}`}
-                    className="h-2 overflow-hidden rounded-full bg-muted"
-                  >
-                    <div
-                      className={
-                        freshness === "stale"
-                          ? "h-full rounded-full bg-muted-foreground/40"
-                          : "h-full rounded-full bg-primary/70"
-                      }
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
+                    size="md"
+                    value={percent ?? 0}
+                    tone={freshness === "stale" ? "muted" : "neutral"}
+                  />
                   <p className="mt-2 text-[11px] text-muted-foreground tabular-nums">
                     {formatResourceBytes(value.totalBytes - value.availableBytes)} /{" "}
                     {formatResourceBytes(value.totalBytes)} used
