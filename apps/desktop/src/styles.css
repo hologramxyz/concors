@@ -859,8 +859,17 @@ html[data-pane-resizing="row"] * {
 .agent-composer-toolbar {
   flex-wrap: nowrap;
   margin-top: var(--ds-space-2);
-  /* The first tool's 14px icon, not its 28px button, lines up with the text above it. */
-  margin-left: -7px;
+  /* The first tool's 16px icon, not its 28px button, lines up with the text above it. */
+  margin-left: -6px;
+}
+/* Every tool's icon is 16 in its 28px button, as the provider marks beside them are (a phone keeps
+   its own sizes). The context ring is drawn on the 24 grid, so its 1.5px line is 24 × 1.5 / 16. */
+.agent-composer-toolbar :is(.agent-control, .mobile-composer-primary > button) > svg {
+  width: var(--ds-size-icon-md);
+  height: var(--ds-size-icon-md);
+}
+.agent-composer-toolbar .agent-control > svg[data-context-ring] > circle {
+  stroke-width: 2.25;
 }
 /* Clipped with room for a focus ring, which `overflow` would cut off. */
 .agent-composer-controls {

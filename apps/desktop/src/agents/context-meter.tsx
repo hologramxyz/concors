@@ -56,6 +56,7 @@ export function ContextMeter({ agent }: { agent: AgentInfo }) {
           {/* On the icon system's 24 grid, 14px: the ring's 1.5px stroke is 24 × 1.5 / 14 units. */}
           <svg
             aria-hidden="true"
+            data-context-ring=""
             viewBox="0 0 24 24"
             className={cn(
               "size-ds-icon-sm -rotate-90",

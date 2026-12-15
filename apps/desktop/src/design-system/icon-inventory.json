@@ -89,6 +89,7 @@
     "name": "ArrowUp",
     "sizes": [
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -110,7 +111,7 @@
   {
     "name": "AtSign",
     "sizes": [
-      "14",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -144,7 +145,7 @@
   {
     "name": "Bold",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -495,7 +496,7 @@
   {
     "name": "Code",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -911,7 +912,7 @@
   {
     "name": "Italic",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -977,7 +978,7 @@
   {
     "name": "Link2",
     "sizes": [
-      "12",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -988,7 +989,7 @@
   {
     "name": "List",
     "sizes": [
-      "12",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -1009,7 +1010,7 @@
   {
     "name": "ListOrdered",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -1164,7 +1165,8 @@
   {
     "name": "Mic",
     "sizes": [
-      "14"
+      "14",
+      "16"
     ],
     "colors": [
       "inherits"
@@ -1368,7 +1370,7 @@
   {
     "name": "Quote",
     "sizes": [
-      "12",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -1455,7 +1457,7 @@
   {
     "name": "SendHorizontal",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -1575,7 +1577,7 @@
   {
     "name": "Smile",
     "sizes": [
-      "14"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -1620,7 +1622,7 @@
   {
     "name": "SquareCode",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
@@ -1664,7 +1666,7 @@
   {
     "name": "Strikethrough",
     "sizes": [
-      "12"
+      "16"
     ],
     "colors": [
       "inherits"
