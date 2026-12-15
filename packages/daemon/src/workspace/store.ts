@@ -1286,7 +1286,12 @@ export class WorkspaceStore {
       pane.sessionId = info.id;
       state.revision++;
       if (previous.personalBot)
-        this.saveAgent({ ...previous, personalBot: undefined, revision: previous.revision + 1 });
+        this.saveAgent({
+          ...previous,
+          personalBot: undefined,
+          privateBotHistory: true,
+          revision: previous.revision + 1,
+        });
       this.#db
         .prepare("INSERT INTO agents (id, info) VALUES (?, ?)")
         .run(info.id, JSON.stringify(AgentInfoSchema.parse(info)));
@@ -1411,10 +1416,17 @@ export class WorkspaceStore {
           } else info = { ...info, providerGroupId: group };
           // Park the old conversation atomically with rebinding the pane. Late
           // commands from another client cannot start work in a hidden session.
-          if (previous.personalBot) info = { ...info, personalBot: previous.personalBot };
+          if (previous.personalBot)
+            info = {
+              ...info,
+              personalBot: previous.personalBot,
+              privateBotHistory: undefined,
+              revision: restoring ? info.revision + 1 : info.revision,
+            };
           this.saveAgent({
             ...previous,
             personalBot: undefined,
+            privateBotHistory: previous.personalBot ? true : previous.privateBotHistory,
             providerGroupId: group,
             revision: previous.revision + 1,
           });

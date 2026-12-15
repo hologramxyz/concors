@@ -1,4 +1,4 @@
-import { sessionProjects, subscriptionEngine } from "@concors/protocol";
+import { isPersonalBotChat, sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
 import { questionAnswers } from "./questions.ts";
 import { NativeSessions } from "./native-sessions.ts";
@@ -1446,6 +1446,7 @@ export class AgentManager {
         const next = {
           ...info,
           personalBot: op.profile ? { ...op.profile, id: info.personalBot.id } : undefined,
+          privateBotHistory: op.profile ? undefined : (true as const),
           revision: info.revision + 1,
         };
         this.#store.reserveAgentAction(request, next);
@@ -1562,6 +1563,8 @@ export class AgentManager {
           id: randomUUID(),
           // A fork or import creates a separate chat. Only the original remains the bot.
           personalBot: undefined,
+          privateBotHistory:
+            op.kind === "fork-session" && isPersonalBotChat(previous) ? true : undefined,
           providerGroupId: undefined,
           name:
             op.kind === "fork-session"

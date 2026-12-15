@@ -259,6 +259,8 @@ export const PersonalBotProfileSchema = z.object({
 export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
 export const AgentInfoSchema = z.object({
   personalBot: PersonalBotProfileSchema.extend({ id: Id }).optional(),
+  // Removing a profile must not make a private transcript available to managed tools.
+  privateBotHistory: z.literal(true).optional(),
   supervisor: z.literal(true).optional(),
   supervisorSharing: SupervisorSharingSchema.nullable().optional(),
   id: Id,
@@ -339,6 +341,9 @@ export const AgentInfoSchema = z.object({
     .default(null),
 });
 export type AgentInfo = z.infer<typeof AgentInfoSchema>;
+export function isPersonalBotChat(agent: AgentInfo) {
+  return !!agent.personalBot || !!agent.privateBotHistory;
+}
 export const AgentOriginSchema = z.object({ supervisorId: Id, deliveryId: Id });
 export const AgentItemSchema = z.object({
   trigger: z.object({ triggerId: Id, eventId: Id, source: z.string().max(40) }).optional(),

@@ -6,6 +6,7 @@ import {
   supervisorExplainKey,
   agentProviderName,
   hasChosenChatName,
+  isPersonalBotChat,
   type AgentInfo,
   type AgentRequest,
   type AgentSettings,
@@ -408,7 +409,7 @@ export class SupervisorManager {
         const privateIds = new Set(
           this.store
             .agents()
-            .filter((a) => a.personalBot)
+            .filter(isPersonalBotChat)
             .map((a) => a.id),
         );
         return {
@@ -433,7 +434,7 @@ export class SupervisorManager {
       .filter(
         (a) =>
           !a.supervisor &&
-          (!managed || !a.personalBot) &&
+          (!managed || !isPersonalBotChat(a)) &&
           (!op.projectId || a.projectId === op.projectId),
       )
       .filter(

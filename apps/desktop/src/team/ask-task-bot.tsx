@@ -1,5 +1,6 @@
 import { useContext, useRef, useState } from "react";
 import { AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { isPersonalBotChat } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { apiCache } from "@/data/api-resource";
 import { describeAuthError } from "@/auth/auth-state";
@@ -32,7 +33,9 @@ export function AskTaskBot({ target, title }: { target: TaskTarget; title: strin
   ];
   const { bots: localBots, connection, available } = useAgentBots();
   // Managed agents cannot inspect a workspace bot's chat, even by session ID.
-  const privateChat = target.kind === "chat" && localBots.some((a) => a.id === target.sessionId);
+  const privateChat =
+    target.kind === "chat" &&
+    connection?.agents.some((a) => a.id === target.sessionId && isPersonalBotChat(a));
   const managed = (privateChat ? [] : spaces).flatMap(({ space, data, open }) => {
     const view = data.data;
     if (!view) return [];
