@@ -1,4 +1,3 @@
-
 /**
  * The text styles a backdrop copies from the message box, so its words land exactly where the
  * box's do: everything that decides a glyph's width, a line's height or where a line breaks.
