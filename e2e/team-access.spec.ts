@@ -198,13 +198,11 @@ test("an owner can rename a team, set a local image and remove it", async ({ pag
     return c.toDataURL("image/jpeg").split(",")[1];
   });
   await page.getByLabel("Team name").fill("Design lab");
-  await page
-    .getByLabel("Team logo")
-    .setInputFiles({
-      name: "brand.jpg",
-      mimeType: "image/jpeg",
-      buffer: Buffer.from(picture!, "base64"),
-    });
+  await page.getByLabel("Team logo").setInputFiles({
+    name: "brand.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(picture!, "base64"),
+  });
   await expect(button("Change logo")).toBeVisible();
   await button("Save changes").click();
   await expect(button("Save changes")).toBeDisabled();
