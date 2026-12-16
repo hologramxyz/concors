@@ -33,7 +33,7 @@ export function FileTabLabel({ file }: { file: OpenFile }) {
   return (
     <div
       data-active-tab={files.active[file.scope] === file.id ? "" : undefined}
-      className={`group flex h-(--ds-size-tab) shrink-0 items-center rounded-ds-sm ${files.active[file.scope] === file.id ? "bg-fill-active" : "hover:bg-sidebar-row-hover"}`}
+      className={`group flex h-(--ds-size-tab) shrink-0 items-center rounded-ds-sm ${files.active[file.scope] === file.id ? "ds-tab-selected" : "hover:bg-sidebar-row-hover"}`}
     >
       <SidebarTooltip place="title-bar" content={`${file.directory}/${file.path}`}>
         <button

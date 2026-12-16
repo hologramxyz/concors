@@ -454,7 +454,7 @@ export function ProjectWorkspace({
                           className={cn(
                             "project-tab group flex h-(--ds-size-tab) shrink-0 items-center rounded-ds-sm",
                             !activeFile && selected?.id === tab.id && tabDrag?.tabId !== tab.id
-                              ? "bg-fill-active"
+                              ? "ds-tab-selected"
                               : "hover:bg-sidebar-row-hover",
                             closingTabs.has(tab.id) && "tab-closing",
                             tabDrag && !tabDrag.dropped && "tab-sliding",

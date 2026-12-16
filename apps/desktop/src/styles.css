@@ -409,6 +409,15 @@
   margin: 2px -6px -6px -8px;
 }
 
+/* The selected tab: in dark the selected row's overlay, white text and quieter text, in light a
+   light grey. */
+@utility ds-tab-selected {
+  background-color: var(--ds-fill-active);
+  color: var(--ds-tab-selected-text);
+  --ds-text-secondary: var(--ds-tab-selected-muted);
+  --muted-foreground: var(--ds-tab-selected-muted);
+}
+
 /* The selected row of every sidebar (the app sidebar, the Settings sidebar): the selection fill
    with white text and icons, and the row's quieter text (counts, times, a parent name) at 70% of
    the same white. A row with it drops its hover fill, so hover never changes the selected row. */
@@ -635,6 +644,14 @@
 @media (prefers-reduced-transparency: reduce) {
   :root[data-window-inset] .app-frame {
     background-color: var(--ds-canvas);
+  }
+}
+
+/* A badge is cut out of its row or tab by painting what is behind it: there, the material's own grey
+   in dark, near enough, as it cannot be painted itself. */
+@media (prefers-reduced-transparency: no-preference) {
+  :root[data-window-inset].dark {
+    --badge-base: var(--ds-color-dark-700);
   }
 }
 
@@ -1617,10 +1634,12 @@ html[data-pane-resizing="row"] * {
 }
 /* A status badge on the selected tab: opaque enough to cut into the logo, in the tab's exact color. */
 .tab-badge-surface {
-  background: linear-gradient(var(--ds-fill-active), var(--ds-fill-active)), var(--ds-canvas);
+  background:
+    linear-gradient(var(--ds-fill-active), var(--ds-fill-active)),
+    var(--badge-base, var(--ds-canvas));
   box-shadow:
     0 0 0 1px var(--ds-fill-active),
-    0 0 0 1px var(--ds-canvas);
+    0 0 0 1px var(--badge-base, var(--ds-canvas));
 }
 
 /* Tabs grow in when they open and shrink away before they close (`TAB_CLOSE_MS`). */

@@ -242,6 +242,8 @@
   --ds-sidebar-row-selected: var(--ds-selected);
   --ds-sidebar-row-selected-text: var(--ds-on-selected);
   --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
+  --ds-tab-selected-text: var(--ds-text-primary);
+  --ds-tab-selected-muted: var(--ds-text-secondary);
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-segmented-thumb: var(--ds-action);
   --ds-segmented-thumb-ink: var(--ds-text-on-action);
@@ -278,7 +280,7 @@
   --ds-attention: var(--ds-color-yellow-500);
   --ds-text-on-attention: var(--ds-color-ink);
   --ds-attention-mark: var(--ds-color-yellow-500);
-  --ds-selected: var(--ds-color-dark-700);
+  --ds-selected: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
   --ds-on-selected: var(--ds-color-white);
   --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);
   --ds-needs-you: var(--ds-color-yellow-500);
@@ -325,6 +327,8 @@
   --ds-sidebar-row-selected: var(--ds-selected);
   --ds-sidebar-row-selected-text: var(--ds-on-selected);
   --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
+  --ds-tab-selected-text: var(--ds-text-ink);
+  --ds-tab-selected-muted: color-mix(in srgb, var(--ds-text-ink) 70%, transparent);
   --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
   --ds-segmented-thumb: var(--ds-action);
   --ds-segmented-thumb-ink: var(--ds-text-on-action);

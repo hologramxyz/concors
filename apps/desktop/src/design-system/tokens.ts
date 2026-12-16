@@ -336,11 +336,11 @@ export const semantic = {
   "text-on-attention": both("{color.ink}"),
   "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
   // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink fill
-  // with white text in light; in dark a quiet grey fill (#2c2c2c) a step above the row's hover
-  // fill (1.2:1; the full-white text against the grey text of other rows marks it too), with text
-  // and icon at full white. A row's quieter text (counts, times, a parent name) is 70% of the
-  // same white. Never yellow.
-  selected: { light: "{color.ink}", dark: "{color.dark.700}" },
+  // with white text in light; in dark an overlay, white at 10% (as fill-active, the selected tab),
+  // so it is a step above whatever the sidebar shows: solid here, the see-through material on the
+  // Mac. A step above the row's hover fill too (1.2:1), with text and icon at full white. A row's
+  // quieter text (counts, times, a parent name) is 70% of the same white. Never yellow.
+  selected: { light: "{color.ink}", dark: mix("text-ink", "10%") },
   "on-selected": { light: "{color.white}", dark: "{color.white}" },
   "on-selected-muted": both(mix("on-selected", "70%")),
   "needs-you": both("{color.yellow.500}"),
@@ -415,6 +415,10 @@ export const component = {
   "sidebar-row-selected": both("var(--ds-selected)"),
   "sidebar-row-selected-text": both("var(--ds-on-selected)"),
   "sidebar-row-selected-muted": both("var(--ds-on-selected-muted)"),
+  // The selected tab, over the same window as the sidebar: in dark its fill (fill-active) and its
+  // text are the selected row's; in light it stays a light grey with the page's own text.
+  "tab-selected-text": { light: "var(--ds-text-primary)", dark: "var(--ds-text-ink)" },
+  "tab-selected-muted": { light: "var(--ds-text-secondary)", dark: mix("text-ink", "70%") },
   "segmented-track": both(mix("text-ink", "6%")),
   "segmented-thumb": both("var(--ds-action)"),
   "segmented-thumb-ink": both("var(--ds-text-on-action)"),

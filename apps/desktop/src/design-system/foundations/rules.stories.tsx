@@ -209,10 +209,12 @@ export const Primary: Story = {
       <Section title="Selected row">
         <p className="max-w-xl text-[length:var(--text-ui)] text-fg-secondary">
           One selection for every selected row, in the app sidebar and the Settings sidebar: an ink
-          fill with white text in light, at the row radius (8, never a pill); in dark a quiet grey
-          fill (#2c2c2c) a step above the 4% hover fill (at least 1.2:1), with text and icon at full
-          white against the grey text of other rows; quieter text on it is 70% white. Hover never
-          changes the selected row, and a hovered row stays fainter than the selected one.
+          fill with white text in light, at the row radius (8, never a pill); in dark an overlay,
+          white at 10%, a step above the 4% hover fill (at least 1.2:1) and above whatever the
+          sidebar shows, see-through on the Mac or solid (at least 1.25:1), as the selected tab is,
+          with text and icon at full white against the grey text of other rows; quieter text on it
+          is 70% white. Hover never changes the selected row, and a hovered row stays fainter than
+          the selected one.
         </p>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
           <SidebarItem label="Tasks" selected />

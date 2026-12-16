@@ -30,7 +30,7 @@ export type MeasuredToken = SemanticToken | ComponentToken;
 
 export interface ContrastPair {
   fg: SemanticToken;
-  bg: MeasuredToken;
+  bg: MeasuredToken | `#${string}`;
   kind: PairKind;
   /** What the pair is, in the words a reader of the Foundations page needs. */
   use: string;
@@ -38,8 +38,10 @@ export interface ContrastPair {
   min?: number;
   /** Measured in these modes only (both when absent). */
   modes?: Mode[];
-  /** A translucent foreground or background sits on this surface first. */
-  over?: SemanticToken;
+  /** A translucent foreground or background sits on this surface (or literal grey) first. */
+  over?: SemanticToken | `#${string}`;
+  /** Two fills side by side, each on `over`, rather than `fg` drawn on `bg`. */
+  beside?: boolean;
   /**
    * The background is glass over busy content: the surface with 25% of the text colour on it,
    * about what a dense block of text averages to once blurred.
@@ -53,6 +55,18 @@ const SURFACES: SemanticToken[] = [
   "surface-raised",
   "surface-sunken",
   "glass-solid",
+];
+
+/**
+ * The grey the Mac's see-through sidebar shows in dark, as measured on screen: the system material
+ * under the canvas at 55%. The selected row must read on it as on the solid sidebar.
+ */
+export const MAC_SIDEBAR_DARK = "#2b2b2b";
+
+/** What a sidebar's rows sit on. */
+const SIDEBARS: { over: "canvas" | `#${string}`; where: string; modes?: Mode[] }[] = [
+  { over: "canvas", where: "" },
+  { over: MAC_SIDEBAR_DARK, where: ", on the Mac", modes: ["dark"] },
 ];
 
 const onEverySurface = (fg: SemanticToken, use: string, kind: PairKind = "text") =>
@@ -95,13 +109,17 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
       { fg, bg: "glass", busy: true, kind: "text", use: "Text on glass over busy content" },
     ],
   ),
-  { fg: "on-selected", bg: "selected", kind: "text", use: "Selected sidebar row" },
-  {
-    fg: "on-selected-muted",
-    bg: "selected",
-    kind: "text",
-    use: "Quieter text on the selected row (counts, times)",
-  },
+  ...SIDEBARS.flatMap(({ over, where, ...only }): ContrastPair[] => [
+    { fg: "on-selected", bg: "selected", over, ...only, kind: "text", use: `Selected row${where}` },
+    {
+      fg: "on-selected-muted",
+      bg: "selected",
+      over,
+      ...only,
+      kind: "text",
+      use: `Quieter text on the selected row (counts, times)${where}`,
+    },
+  ]),
   { fg: "on-needs-you", bg: "needs-you", kind: "text", use: "Needs-you count" },
   ...(["success", "warning", "danger", "info"] as const).flatMap((status): ContrastPair[] => [
     ...onEverySurface(`status-${status}`, `Status text: ${status}`),
@@ -117,8 +135,9 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   ...onEverySurface("status-neutral", "Neutral status mark", "control"),
   ...onEverySurface("focus-ring", "Focus ring", "control"),
   // In light the selected row is an ink fill (3:1 against the sidebar). In dark it is a quiet
-  // fill: measured instead as a step above the sidebar and above a hovered row (1.2:1; its
-  // full-white text against the grey text of other rows marks it too).
+  // overlay: measured instead as a step above the sidebar (1.25:1) and above a hovered row (1.2:1),
+  // on the solid sidebar and on the Mac's; its full-white text against the grey text of other rows
+  // marks it too. The selected tab is the same overlay over the same window.
   {
     fg: "selected",
     bg: "canvas",
@@ -126,7 +145,33 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     modes: ["light"],
     use: "Selected pill against the sidebar",
   },
-  { fg: "selected", bg: "canvas", kind: "step", use: "Selected row against the sidebar" },
+  ...SIDEBARS.flatMap(({ over, where, ...only }): ContrastPair[] => [
+    {
+      fg: "selected",
+      bg: "sidebar-row-hover",
+      over,
+      beside: true,
+      ...only,
+      kind: "step",
+      use: `Selected row against a hovered row${where}`,
+    },
+    {
+      fg: "selected",
+      bg: over,
+      ...only,
+      kind: "step",
+      min: 1.25,
+      use: `Selected row against the sidebar${where}`,
+    },
+    {
+      fg: "fill-active",
+      bg: over,
+      modes: ["dark"],
+      kind: "step",
+      min: 1.25,
+      use: `Selected tab against the window${where}`,
+    },
+  ]),
   // Cards and blocks on a page (the Tasks board's cards, every Settings block): the raised surface
   // on the work area, at least what the Tasks cards get (1.10:1 in light, 1.09:1 in dark).
   {
@@ -150,15 +195,9 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     use: "Sunken block against the page",
   },
   {
-    fg: "selected",
-    bg: "sidebar-row-hover",
-    over: "canvas",
-    kind: "step",
-    use: "Selected row against a hovered row",
-  },
-  {
     fg: "needs-you",
     bg: "selected",
+    over: "canvas",
     kind: "control",
     use: "Needs-you count against the selected pill",
   },
@@ -196,6 +235,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;
+const isHex = (value: string): value is `#${string}` => value.startsWith("#");
 const MIX = /^color-mix\(in srgb, var\(--ds-([a-z-]+)\) (\d+(?:\.\d+)?)%, transparent\)$/;
 const RGBA = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/;
 const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, "0");
@@ -227,12 +267,14 @@ export interface ContrastResult extends ContrastPair {
 }
 
 export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
-  const surface = opaqueToken(pair.over ?? "surface", mode, "#808080");
+  const opaque = (on: ContrastPair["bg"], below: string) =>
+    isHex(on) ? on : opaqueToken(on, mode, below);
+  const surface = opaque(pair.over ?? "surface", "#808080");
   const under = pair.busy
     ? mixColor(surface, opaqueToken("text-primary", mode, surface), 0.25)
     : surface;
-  const bg = opaqueToken(pair.bg, mode, under);
-  const fg = opaqueToken(pair.fg, mode, bg);
+  const bg = opaque(pair.bg, under);
+  const fg = opaqueToken(pair.fg, mode, pair.beside ? under : bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
   const needs =
     pair.min ??
