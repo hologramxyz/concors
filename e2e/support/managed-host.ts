@@ -1,3 +1,4 @@
+import type { MachineProcess } from "../../packages/protocol/src/index.ts";
 import type { Page } from "@playwright/test";
 
 /** Real second daemon, discovered and authorized through a mocked control plane. */
@@ -7,6 +8,7 @@ export async function managedHost(
   workspaceSnapshotDelayMs = 0,
 ) {
   let tokens = 0;
+  let processes: MachineProcess[] | undefined;
   await page.route("**/api/v1/machines**", async (route) => {
     const request = route.request();
     const headers = {
@@ -79,6 +81,22 @@ export async function managedHost(
     const server = new WebSocket("ws://127.0.0.1:7430/ws");
     const pending: (string | Buffer)[] = [];
     client.onMessage((message) => {
+      if (processes) {
+        const request = JSON.parse(String(message));
+        if (request.type === "resource.request" && request.operation.kind === "processes") {
+          client.send(
+            JSON.stringify({
+              type: "resource.result",
+              requestId: request.requestId,
+              outcome: {
+                status: "processes",
+                snapshot: { sampledAt: Date.now(), processes, warnings: [] },
+              },
+            }),
+          );
+          return;
+        }
+      }
       if (server.readyState === WebSocket.OPEN) server.send(message);
       else pending.push(message);
     });
@@ -95,5 +113,10 @@ export async function managedHost(
     server.addEventListener("close", () => client.close());
     client.onClose(() => server.close());
   });
-  return { tokenCount: () => tokens };
+  return {
+    tokenCount: () => tokens,
+    setProcesses: (items: MachineProcess[]) => {
+      processes = items;
+    },
+  };
 }

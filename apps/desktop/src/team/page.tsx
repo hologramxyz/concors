@@ -216,12 +216,14 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
       )}
       {(fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
         <MachineScope key={source?.host.machineId ?? "current"} source={source}>
-          <p className="mb-4 text-ui text-muted-foreground">
-            {source && fleet && fleet.sources.length > 1
-              ? "Previews · " + source.host.label
-              : "Previews running on this machine."}
-          </p>
-          <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+          <div className="mb-5">
+            <p className="mb-3 text-ui text-muted-foreground">
+              {source && fleet && fleet.sources.length > 1
+                ? "Previews · " + source.host.label
+                : "Previews running on this machine."}
+            </p>
+            <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+          </div>
         </MachineScope>
       ))}
       {fleet?.sources.map(({ host, index }) =>

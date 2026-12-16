@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import { useAgents } from "@/agents/context";
+import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { AskTaskBot } from "@/team/ask-task-bot";
@@ -26,7 +26,14 @@ import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { earlierCount, personalTasks, stages, type Stage } from "./work";
-import { TaskDialog, type Selection } from "./task-dialog";
+import { TaskDialog } from "./task-dialog";
+import {
+  currentReview,
+  orderedRows,
+  toggleReview,
+  reviewKey,
+  type ReviewState,
+} from "./task-review";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
@@ -98,8 +105,9 @@ function Briefs({
 }
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
-  const [selected, select] = useState<(Selection & { machine: string }) | null>(null);
-  const [asking, ask] = useState<string | null>(null);
+  const openAgent = useContext(AgentStartedContext);
+  const [review, setReview] = useState<ReviewState | null>(null);
+  const [asking, ask] = useState<{ key: string; draft: string } | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
@@ -150,10 +158,17 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const list = view === "list";
   const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
   const [briefs, record] = useState(new Map<string, BriefMap>());
-  const active = rows.find(
-    (row) => row.machine === selected?.machine && row.agent.id === selected.sessionId,
-  );
-  const botTask = rows.find((row) => row.key === asking);
+  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const queue = orderedRows(waiting, review?.order);
+  const current = currentReview(queue, review);
+  if (current !== review) setReview(current);
+  const active = current && queue.find((row) => reviewKey(row) === current.key);
+  const botTask = rows.find((row) => row.key === asking?.key);
+  const open = (task: (typeof rows)[number]) => {
+    if (fleet && task.source && task.machine !== fleet.focused)
+      fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });
+    else openAgent?.(task.agent.id);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -301,26 +316,26 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           list={list}
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
-                          ask={() =>
-                            task.source?.indexed && fleet
-                              ? fleet.visit(task.source.host, {
-                                  kind: "teams",
-                                  then: () => ask(task.key),
-                                })
-                              : ask(task.key)
-                          }
-                          open={() => {
-                            const pending = task.agent.pending[0];
-                            const show = () =>
-                              select({
-                                machine: task.machine,
-                                sessionId: task.agent.id,
-                                ...(pending && { pendingId: pending.id }),
-                              });
+                          ask={() => {
+                            const show = () => ask({ key: task.key, draft: "" });
                             if (task.source?.indexed && fleet)
                               fleet.visit(task.source.host, { kind: "teams", then: show });
                             else show();
                           }}
+                          open={() => open(task)}
+                          review={
+                            !compact && stage === "Needs you"
+                              ? () =>
+                                  setReview(
+                                    toggleReview(
+                                      review,
+                                      waiting,
+                                      reviewKey(task),
+                                      waiting.map(reviewKey),
+                                    ),
+                                  )
+                              : undefined
+                          }
                         />
                       </MachineScope>
                     ))}
@@ -343,19 +358,24 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           })}
         </div>
       )}
-      {active && selected && (
-        <MachineScope source={active.source} key={active.machine}>
-          <TaskDialog
-            task={active}
-            rows={rows.filter((row) => row.machine === active.machine)}
-            selection={selected}
-            select={(value) => select({ ...value, machine: active.machine })}
-            canEdit={active.source?.canEdit ?? props.canEdit}
-            onClose={() => select(null)}
-          />
-        </MachineScope>
+      {current && active && (
+        <TaskDialog
+          active={active}
+          keys={queue.map(reviewKey)}
+          review={current}
+          setReview={setReview}
+          several={multiple || (filter === ALL_WORKSPACES && workspaces.length > 1)}
+          briefs={briefs.get(active.machine)}
+          now={now}
+          canEdit={active.source?.canEdit ?? props.canEdit}
+          open={() => open(active)}
+          ask={(draft) => {
+            setReview(null);
+            ask({ key: active.key, draft });
+          }}
+        />
       )}
-      {botTask && (
+      {botTask && asking && (
         <MachineScope source={botTask.source} key={botTask.key}>
           <AskTaskBot
             target={{
@@ -364,7 +384,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               sessionId: botTask.agent.id,
             }}
             title={botTask.title}
-            card={{ dismiss: () => ask(null) }}
+            card={{ dismiss: () => ask(null), draft: asking.draft }}
           />
         </MachineScope>
       )}

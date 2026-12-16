@@ -1,4 +1,4 @@
-import { newRequestId, type MobileState } from "@concors/client-core";
+import { discoveredPreviews, newRequestId, type MobileState } from "@concors/client-core";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { PULL_REQUESTS_CAPABILITY, RESOURCES_CAPABILITY } from "@concors/protocol";
 
@@ -9,13 +9,12 @@ type Entry = NonNullable<MobileState["inventory"]>[number];
 export async function readMachineIndex(
   connection: Pick<
     DaemonConnection,
-    "workspace" | "state" | "requestResource" | "requestPullRequests"
+    "workspace" | "state" | "previewUrl" | "requestResource" | "requestPullRequests"
   >,
 ): Promise<Pick<Entry, "previews" | "pulls">> {
   const { workspace, state } = connection;
   if (!workspace || state.status !== "ready") return {};
   const projects = workspace.projects.map((p) => ({ projectId: p.id, directory: p.directory }));
-  if (!projects.length) return {};
   const capabilities = state.daemon.capabilities ?? [];
   const [previews, pulls] = await Promise.all([
     capabilities.includes(RESOURCES_CAPABILITY)
@@ -23,20 +22,19 @@ export async function readMachineIndex(
           .requestResource({ kind: "processes" }, newRequestId())
           .then(({ outcome }) => {
             if (outcome.status !== "processes") return;
-            const ports = new Set<number>();
-            return outcome.snapshot.processes.flatMap((process) => {
-              const projectId = process.projectId;
-              if (!projectId || !projects.some((p) => p.projectId === projectId)) return [];
-              return process.previews.flatMap(({ port, name }) => {
-                if (ports.has(port)) return [];
-                ports.add(port);
-                return [{ port, name: name ?? process.name, projectId }];
-              });
-            });
+            return discoveredPreviews(outcome.snapshot.processes, connection, workspace.projects)
+              .filter((item) => item.personal)
+              .map(({ name, port, process, projectName }) => ({
+                name,
+                port,
+                ...(projectName !== undefined && process.projectId
+                  ? { projectId: process.projectId }
+                  : {}),
+              }));
           })
           .catch(() => undefined)
       : undefined,
-    capabilities.includes(PULL_REQUESTS_CAPABILITY)
+    projects.length > 0 && capabilities.includes(PULL_REQUESTS_CAPABILITY)
       ? connection
           .requestPullRequests({ kind: "list", epoch: workspace.epoch, projects }, newRequestId())
           .then(({ outcome }) =>

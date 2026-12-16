@@ -41,6 +41,7 @@ import {
   type ExplainContext,
   type ExplainModel,
 } from "./explain.ts";
+import { judge, requestRisk } from "./risk.ts";
 
 /** Count each path once, excluding reads, failed tools and edits still waiting for approval. */
 function changedFiles(items: readonly AgentItem[]) {
@@ -825,6 +826,7 @@ export class SupervisorManager {
     const first = items.find((item) => item.kind === "user");
     const prompt = first?.text.split(SUPERVISOR_REFERENCES_MARKER)[0]?.trim() ?? "";
     const kind = explainKind(agent, key);
+    const said = latestReply(this.store, agent, items)?.text.trim() ?? "";
     return {
       // A chat known only by its first message has no name to call it by: "This chat".
       chat: hasChosenChatName(agent) ? agent.paneName || agent.tabName || agent.name : "",
@@ -850,7 +852,16 @@ export class SupervisorManager {
         first?.origin?.supervisorId ? { kind: "supervisor" } : { kind: "person" },
         prompt,
       ),
-      said: latestReply(this.store, agent, items)?.text.trim() ?? "",
+      said,
+      // Any work in the turn before it waited: a tool call, a plan, or words of its own.
+      started:
+        !!said ||
+        items.some(
+          (item) =>
+            item.kind === "tool" ||
+            item.kind === "plan" ||
+            (item.kind === "assistant" && !!item.text.trim()),
+        ),
     };
   }
 
@@ -870,11 +881,70 @@ export class SupervisorManager {
     } catch {
       // A session since retired has nothing more to explain.
     }
-    const explanation = await this.explanations.read(op.key);
+    const read = await this.explanations.read(op.key);
+    // The model's pick only belongs to this still-open request. Recheck it against
+    // the daemon's rules after waiting, since another device may have answered.
+    let agent: AgentInfo | undefined;
+    try {
+      agent = this.store.agent(op.sessionId);
+    } catch {
+      // The session was retired while its explanation was being written.
+    }
+    const pending = agent?.pending[0];
+    const current =
+      agent &&
+      !agent.supervisor &&
+      !isPersonalBotChat(agent) &&
+      supervisorExplainKey(agent, "request") === op.key;
+    const judged =
+      current && agent && pending
+        ? judge(
+            pending,
+            requestRisk(
+              pending,
+              agent.engine ?? agent.provider,
+              agent.directory,
+              this.changeFiles(agent),
+            ),
+            read,
+          )
+        : undefined;
+    const question =
+      pending?.kind === "questions" && pending.questions.length === 1
+        ? pending.questions[0]
+        : undefined;
+    const suggest =
+      current &&
+      question &&
+      !question.options?.length &&
+      !question.isSecret &&
+      !pending?.elicitation;
     return {
       type: "supervisor.result",
       requestId: request.requestId,
-      outcome: { status: "ok", deliveries: [], explanation: { key: op.key, ...explanation } },
+      outcome: {
+        status: "ok",
+        deliveries: [],
+        explanation: {
+          key: op.key,
+          status: read.status,
+          ...(read.status === "ready" ? { text: read.text } : {}),
+          ...(judged && { risk: judged.risk }),
+          ...(judged?.pick && judged.pick.length <= 200 ? { pick: judged.pick } : {}),
+          ...(judged?.why ? { why: judged.why } : {}),
+          ...(suggest && read.answer ? { answer: read.answer } : {}),
+        },
+      },
+    };
+  }
+
+  /** The files a Codex file change names through its timeline item. */
+  private changeFiles(agent: AgentInfo) {
+    return (itemId: string) => {
+      const item = this.store.agentItem(agent.id, itemId);
+      return item?.presentation?.type === "files"
+        ? (item.presentation.files ?? []).map((file) => file.path)
+        : undefined;
     };
   }
 
