@@ -117,7 +117,7 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From the team" })).toHaveCount(0);
   await chooseWorkspace("Studio");
-  await expect(page.getByRole("heading", { name: "Private review" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From the team" })).toContainText(
     "Couldn’t load shared artifacts.",
   );
@@ -137,7 +137,7 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
   await expect(workspace).toHaveAccessibleName("Workspace: Design");
   await workspace.click();
   await page.getByRole("menuitem", { name: "Manage teams" }).click();
-  await expect(page.getByText("Managing", { exact: true })).toBeVisible();
-  await expect(page.getByText("Design", { exact: true })).toBeVisible();
+  await expect(page.getByText("Only the owner can edit this team.")).toBeVisible();
+  await expect(page.getByLabel("Team name")).toHaveCount(0);
   await expect(button("Design")).toHaveCount(0);
 });

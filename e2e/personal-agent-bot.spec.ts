@@ -65,7 +65,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
     .fill("Turn release notes into clear announcements.");
   await page.screenshot({ path: testInfo.outputPath("personal-bot.png") });
   await page.getByText("Concors Managed", { exact: true }).click();
-  await expect(page.getByText(/Each reply reserves/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Concors Managed" })).toBeChecked();
   await expect(page.getByLabel("Bot name")).toHaveValue("scribe");
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
   await page.getByText("Your agent", { exact: true }).click();
