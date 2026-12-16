@@ -64,9 +64,7 @@ export const EdgeFade: StoryObj = {
                     key={index}
                     {...(index === 10 ? { "data-filled": "" } : {})}
                     className={
-                      index === 10
-                        ? "-mx-ds-2 rounded-ds-sm ds-row-selected px-ds-2 py-ds-2"
-                        : "py-ds-1"
+                      index === 10 ? "rounded-ds-sm ds-row-selected px-ds-2 py-ds-2" : "py-ds-1"
                     }
                   >
                     {index + 1}. The release notes are ready for review.
