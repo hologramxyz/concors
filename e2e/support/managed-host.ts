@@ -1,4 +1,4 @@
-import type { MachineProcess } from "@concors/protocol";
+import type { MachineProcess } from "../../packages/protocol/src/index.ts";
 import type { Page } from "@playwright/test";
 
 /** Real second daemon, discovered and authorized through a mocked control plane. */

@@ -1,7 +1,7 @@
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import type { Page } from "@playwright/test";
-import type { MachineProcess, ResourceOperation } from "@concors/protocol";
+import type { MachineProcess, ResourceOperation } from "../packages/protocol/src/index.ts";
 
 /** Expand the list to include unnamed listeners outside any workspace. */
 async function previewList(page: Page) {
