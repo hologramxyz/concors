@@ -1399,10 +1399,13 @@ html[data-pane-resizing="row"] * {
   }
 }
 
+/* Your messages (agents/message-navigation.tsx): one dash for each message of yours, beside the
+   chat. The one you are reading is longer and in the text colour, the rest tertiary; a hovered or
+   focused one grows and names its message, on glass as a menu is. */
 .message-rail {
   display: none;
   position: absolute;
-  left: 6px;
+  left: var(--ds-space-2);
   top: 10%;
   bottom: 10%;
   width: 34px;
@@ -1420,24 +1423,20 @@ html[data-pane-resizing="row"] * {
   align-items: center;
   width: 34px;
   height: 100%;
-  padding-left: 4px;
-  border-radius: var(--radius-sm);
+  padding-left: var(--ds-space-1);
+  border-radius: var(--ds-radius-sm);
   outline-offset: 1px;
 }
 .message-rail-tick {
   flex-shrink: 0;
   border-radius: var(--ds-radius-pill);
-  background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
-  transition:
-    width 140ms ease-out,
-    height 140ms ease-out,
-    background 140ms ease-out;
+  background: var(--ds-text-tertiary);
+  transition-property: width, height, background-color;
+  transition-duration: var(--ds-motion-duration-hover);
+  transition-timing-function: var(--ease-ds-standard);
 }
-.message-rail-tick[data-active="true"] {
-  background: var(--muted-foreground);
-}
-.message-rail-tick[data-attention="true"] {
-  background: var(--foreground);
+.message-rail-tick:is([data-active="true"], [data-attention="true"]) {
+  background: var(--ds-text-primary);
 }
 .message-rail-preview {
   position: absolute;
@@ -1445,14 +1444,12 @@ html[data-pane-resizing="row"] * {
   top: 50%;
   transform: translateY(-50%);
   width: 260px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 4px 14px #0002;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-lg);
+  @apply ds-glass;
+  color: var(--ds-text-primary);
   font-size: var(--ds-font-size-14);
-  line-height: 20px;
+  line-height: var(--ds-font-leading-14);
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -1483,6 +1480,21 @@ html[data-pane-resizing="row"] * {
   width: 36px;
   height: 36px;
   pointer-events: none;
+}
+/* In a narrow pane the button takes the dashes' place: a round 32 on glass, as what floats over a
+   chat is. The phone keeps its own. */
+.agent-conversation :is(.message-list-trigger, .message-list-anchor) {
+  width: var(--ds-size-control-lg);
+  height: var(--ds-size-control-lg);
+}
+.agent-conversation .message-list-trigger {
+  @apply ds-glass;
+  border: 0;
+  border-radius: var(--ds-button-radius);
+  color: var(--ds-text-secondary);
+}
+.agent-conversation .message-list-trigger:hover {
+  color: var(--ds-text-primary);
 }
 .chat-timeline-shell > .chat-scroll {
   padding-top: 44px;

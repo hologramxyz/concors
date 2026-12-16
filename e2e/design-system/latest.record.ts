@@ -1594,6 +1594,18 @@ test("design system latest capture: the top edge of bot conversations", async ({
         path: join(shots, `59-bot-top-edge-${name}-${theme}.png`),
         clip: { x: 216, y: 0, width: 1224, height: 360 },
       });
+      const rail = page.getByRole("navigation", { name: "Your messages" });
+      if (bot === "edge") {
+        // The dashes beside your messages, the second one hovered.
+        await rail.getByRole("button").nth(1).hover();
+        await page.waitForTimeout(500);
+        await page.screenshot({
+          path: join(shots, `61-message-rail-${theme}.png`),
+          clip: { x: 216, y: 240, width: 620, height: 320 },
+        });
+        await page.mouse.move(1430, 890);
+        await page.waitForTimeout(400);
+      }
       // Without the blur, the plain fade starts at the same edge.
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
       await page.waitForTimeout(400);
