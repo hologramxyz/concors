@@ -10,7 +10,6 @@ import {
   CircleHelp,
   List,
   MessageSquarePlus,
-  Monitor,
   SquareKanban,
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
@@ -113,7 +112,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
-  const { activeTeam, user } = useTeam();
+  const { user } = useTeam();
   const agents = useAgents();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
@@ -184,26 +183,10 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           </MachineScope>
         );
       })}
-      <TeamHeader
-        icon={<SquareKanban className="size-4 text-muted-foreground" />}
-        title="Tasks"
-        selector={
-          <>
-            {activeTeam && (
-              <span className="text-xs whitespace-nowrap text-muted-foreground">Only you</span>
-            )}
-            {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
-              <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground">
-                <Monitor className="size-3.5 shrink-0" />
-                <span className="max-w-48 truncate">{props.machineName}</span>
-              </span>
-            )}
-            {workspaces.length > 1 && (
-              <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
-            )}
-          </>
-        }
-      >
+      <TeamHeader icon={<SquareKanban className="size-4 text-muted-foreground" />} title="Tasks">
+        {workspaces.length > 1 && (
+          <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+        )}
         <div
           role="group"
           aria-label="Personal task view"

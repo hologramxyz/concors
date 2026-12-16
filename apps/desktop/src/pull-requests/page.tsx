@@ -236,32 +236,36 @@ export function PullRequestsPage({
         <TeamHeader
           icon={<GitPullRequest className="size-4 text-muted-foreground" />}
           title="Pull requests"
-          selector={
-            listed && (
-              <PageMenu
-                label="Project"
-                value={filterRow?.key ?? "all"}
-                options={workspaces}
-                onChange={(id) => {
-                  bodyScroll.current?.scrollTo({ top: 0 });
-                  filter(id === "all" ? null : id);
-                }}
-              />
-            )
-          }
-        >
-          {listed && !noRepositories && (
-            <Button variant="outline" size="sm" onClick={state.refresh} disabled={paginationBusy}>
-              <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
-              Refresh
-            </Button>
-          )}
-        </TeamHeader>
+        />
         <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
-            <p className="text-ui text-muted-foreground">
-              Pull requests in your projects&rsquo; GitHub repositories.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="mr-auto text-ui text-muted-foreground">
+                Pull requests in your projects&rsquo; GitHub repositories.
+              </p>
+              {listed && (
+                <PageMenu
+                  label="Project"
+                  value={filterRow?.key ?? "all"}
+                  options={workspaces}
+                  onChange={(id) => {
+                    bodyScroll.current?.scrollTo({ top: 0 });
+                    filter(id === "all" ? null : id);
+                  }}
+                />
+              )}
+              {listed && !noRepositories && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={state.refresh}
+                  disabled={paginationBusy}
+                >
+                  <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
+                  Refresh
+                </Button>
+              )}
+            </div>
             {showStates && (
               <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">
                 <div
