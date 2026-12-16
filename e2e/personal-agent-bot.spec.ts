@@ -37,6 +37,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await seedProject(page, "Website", tmpdir());
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await button("Workspace: Personal").click();
+  await item("Studio").click();
   await button("New bot").click();
   await expect(item("Personal bot")).toHaveText("Personal");
   await expect(item("Team bot")).toHaveText("Team");
@@ -56,6 +58,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   );
   await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveCount(0);
   await page.getByLabel("Bot name").fill("scribe");
+  await page.getByText("Role and responsibilities (optional)").click();
   await page.getByRole("textbox", { name: "Role", exact: true }).fill("Editor");
   await page
     .getByRole("textbox", { name: "Responsibilities", exact: true })
@@ -69,11 +72,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await page.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
-  await expect(page.getByText("Your agent · Codex")).toBeVisible();
+  await expect(button("Workspace: Studio")).toBeVisible();
   await expect(button("Open in project")).toHaveCount(0);
   const prompt = page.getByPlaceholder("Message @scribe");
   await expect(prompt).toBeInViewport();
-  await expect(page.getByText(/Uses your Codex account/)).toBeInViewport();
+  await expect(page.getByText(/Uses your Codex account/)).toHaveCount(0);
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("workspace-bot.png") });
   await prompt.fill("Draft the announcement.");
   await prompt.press("Enter");
@@ -96,15 +99,15 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
-  await done
-    .locator("[data-session-card]")
-    .filter({ hasText: "Website" })
-    .getByRole("button", { name: /^Ask a bot about / })
-    .click();
-  await page.getByLabel("Bot request").fill("@scribe Shorten this draft");
-  await expect(page.getByText(/Your agent can read this chat/)).toBeVisible();
-  await button("Send to @scribe").click();
-  await button("Open bot chat").click();
+  await expect(done).toContainText("Website");
+  await button("Open bot chats").click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await dock.getByRole("button", { name: /scribe/ }).click();
+  await expect(dock.getByRole("log")).toContainText("Draft the announcement.");
+  await dock.getByPlaceholder("Message @scribe").fill("Shorten this draft");
+  await dock.getByPlaceholder("Message @scribe").press("Enter");
+  await expect(dock.getByRole("log")).toContainText("Shorten this draft");
+  await button("Open full chat").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
   await button("New bot").click();
   await item("Team bot").click();
@@ -135,7 +138,7 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   await expect(page.getByRole("radio", { name: "Your agent" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Concors Managed" })).toBeDisabled();
   await page.getByLabel("Bot name").fill("solo");
-  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep a changelog");
+  await expect(page.getByLabel("Responsibilities", { exact: true })).toBeHidden();
   await button("Create bot").click();
   await expect(page.getByPlaceholder("Message @solo")).toBeInViewport();
   await button("Bot settings").click();
