@@ -6,7 +6,19 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "./ui/dropdown-menu";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
@@ -57,6 +69,11 @@ interface AppSidebarProps {
 export function AppSidebar(props: AppSidebarProps) {
   const fleet = useFleet();
   const multiple = (fleet?.sources.length ?? 0) > 1;
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const foldKey = (id: string) => JSON.stringify([props.auth?.user.id, id]);
+  const collapsed = (id: string) => multiple && !!folded[foldKey(id)];
+  const fold = (id: string, value: boolean) =>
+    setFolded((prev) => ({ ...prev, [foldKey(id)]: value }));
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
   const switcher = (
@@ -118,7 +135,72 @@ export function AppSidebar(props: AppSidebarProps) {
                 title="Projects"
                 compact={false}
                 action={
-                  !multiple && (
+                  multiple && fleet ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label="Open project menu"
+                        title="Add project"
+                        className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent"
+                      >
+                        <Plus className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-48">
+                        <DropdownMenuLabel>Choose a machine</DropdownMenuLabel>
+                        {fleet.sources.map(({ host, icon, canEdit, connection }) => {
+                          const recent = recentlyClosed(connection.workspace);
+                          const visit = (kind: "new" | "open" | "clone") => {
+                            fold(host.machineId, false);
+                            fleet.visit(host, { kind });
+                          };
+                          return (
+                            <DropdownMenuSub key={host.machineId}>
+                              <DropdownMenuSubTrigger disabled={!canEdit}>
+                                <MachineIcon
+                                  local={host.machineId === "local"}
+                                  icon={icon}
+                                  className="size-4"
+                                />
+                                {host.label}
+                              </DropdownMenuSubTrigger>
+                              <DropdownMenuSubContent>
+                                <DropdownMenuItem onSelect={() => visit("new")}>
+                                  <Plus />
+                                  New project
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => visit("open")}>
+                                  <FolderOpen />
+                                  Open folder
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => visit("clone")}>
+                                  <GitBranch />
+                                  Clone repository
+                                </DropdownMenuItem>
+                                {!!recent.length && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel>Recently closed</DropdownMenuLabel>
+                                  </>
+                                )}
+                                {recent.map((p) => (
+                                  <DropdownMenuItem
+                                    key={p.id}
+                                    onSelect={() => {
+                                      fold(host.machineId, false);
+                                      void connection
+                                        .execute({ kind: "project.reopen", projectId: p.id })
+                                        .catch(fleet.report);
+                                    }}
+                                  >
+                                    {p.name}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
                     <NewWorkspaceMenu
                       rail={false}
                       disabled={!props.canEdit}
@@ -148,6 +230,22 @@ export function AppSidebar(props: AppSidebarProps) {
                           <div className="flex items-center justify-end gap-1 px-1 pt-1">
                             <button
                               type="button"
+                              aria-expanded={!collapsed(host.machineId)}
+                              aria-label={
+                                (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
+                              }
+                              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent"
+                              onClick={() => fold(host.machineId, !collapsed(host.machineId))}
+                            >
+                              <ChevronRight
+                                className={cn(
+                                  "size-3.5 transition-transform",
+                                  !collapsed(host.machineId) && "rotate-90",
+                                )}
+                              />
+                            </button>
+                            <button
+                              type="button"
                               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent"
                               onClick={() => fleet.visit(host, { kind: "resources" })}
                               aria-label={host.label}
@@ -165,41 +263,31 @@ export function AppSidebar(props: AppSidebarProps) {
                                 </span>
                               )}
                             </button>
-                            <NewWorkspaceMenu
-                              rail={false}
-                              disabled={!canEdit}
-                              onNew={() => fleet.visit(host, { kind: "new" })}
-                              onOpen={(mode, trigger) =>
-                                here
-                                  ? props.onOpenFolder(mode, trigger)
-                                  : fleet.visit(host, { kind: mode })
-                              }
-                              closed={recentlyClosed(workspace)}
-                              onReopen={(projectId) =>
-                                command({ kind: "project.reopen", projectId })
-                              }
-                            />
                           </div>
                         )}
-                        <WorkspaceTree
-                          workspace={workspace}
-                          canEdit={canEdit}
-                          collapsed={false}
-                          selection={
-                            here && props.view === "projects"
-                              ? (workspace?.selection ?? null)
-                              : null
-                          }
-                          onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
-                          onSelectTab={(id, tab) => fleet.visit(host, { kind: "project", id, tab })}
-                          onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
-                          onOpenPullRequests={(projectId, repository) =>
-                            fleet.visit(host, { kind: "pull-requests", projectId, repository })
-                          }
-                          execute={execute}
-                          onCommand={command}
-                        />
-                        {workspace?.projects.length === 0 && (
+                        {!collapsed(host.machineId) && (
+                          <WorkspaceTree
+                            workspace={workspace}
+                            canEdit={canEdit}
+                            collapsed={false}
+                            selection={
+                              here && props.view === "projects"
+                                ? (workspace?.selection ?? null)
+                                : null
+                            }
+                            onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
+                            onSelectTab={(id, tab) =>
+                              fleet.visit(host, { kind: "project", id, tab })
+                            }
+                            onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
+                            onOpenPullRequests={(projectId, repository) =>
+                              fleet.visit(host, { kind: "pull-requests", projectId, repository })
+                            }
+                            execute={execute}
+                            onCommand={command}
+                          />
+                        )}
+                        {!collapsed(host.machineId) && workspace?.projects.length === 0 && (
                           <SidebarEmpty>No projects yet.</SidebarEmpty>
                         )}
                       </section>
