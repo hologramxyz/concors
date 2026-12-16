@@ -9,7 +9,7 @@ import { cn } from "cn";
  * input, so its role, label and keyboard behaviour are the browser's.
  */
 const box =
-  "peer size-ds-4 shrink-0 cursor-pointer appearance-none border border-border-field bg-fill-control transition-colors duration-(--ds-motion-duration-hover) outline-none checked:border-action checked:bg-action hover:not-checked:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed";
+  "peer size-ds-4 shrink-0 cursor-pointer appearance-none border border-border-field bg-fill-control transition-colors duration-(--ds-motion-duration-fast) outline-none checked:border-action checked:bg-action hover:not-checked:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed";
 const wrap =
   "relative inline-grid size-ds-4 shrink-0 place-items-center has-disabled:opacity-(--ds-opacity-40) *:col-start-1 *:row-start-1";
 

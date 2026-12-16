@@ -1,0 +1,66 @@
+# Motion
+
+How things move in Concors: four lengths, three curves and seven rules. The tokens live in
+`apps/desktop/src/design-system/tokens.ts` (`motion`) and are generated into `tokens.css`. They are
+drawn, with three working examples, in Storybook under **Foundations → Motion**. What moved before
+these rules, entry by entry, is in [motion-audit.md](motion-audit.md).
+
+## Lengths
+
+| Token   | Enter | Exit  | For                                                                                                          |
+| ------- | ----- | ----- | ------------------------------------------------------------------------------------------------------------ |
+| `fast`  | 100ms | 70ms  | Hover, press, colour                                                                                         |
+| `quick` | 150ms | 100ms | Menus, tooltips, a change of icon                                                                            |
+| `base`  | 200ms | 140ms | Anything that changes size or place: folds, cards arriving, things landing above the composer, Send and Stop |
+| `slow`  | 240ms | 160ms | Dialogs, side panels, sidebars, a pane splitting or closing, page-level changes                              |
+
+In CSS: `--ds-motion-duration-base` to enter and `--ds-motion-duration-base-out` to leave; in a
+class, `duration-(--ds-motion-duration-base)`. In code: `duration("base")` and
+`duration("base", true)` from `lib/motion.ts`.
+
+## Curves
+
+| Token  | Value                          | For                        | Class          |
+| ------ | ------------------------------ | -------------------------- | -------------- |
+| `move` | `cubic-bezier(0.4, 0, 0.2, 1)` | Size and place, either way | `ease-ds-move` |
+| `out`  | `cubic-bezier(0, 0, 0.2, 1)`   | Appearing                  | `ease-ds-out`  |
+| `in`   | `cubic-bezier(0.4, 0, 1, 1)`   | Leaving                    | `ease-ds-in`   |
+
+## Rules
+
+1. **A size change moves as one.** The space, the content and everything below move together. Nothing
+   snaps first and glides after.
+2. **Content fades inside the move.** In during the last two thirds of an opening, out during the
+   first third of a closing.
+3. **A chat that sits at its foot glides.** The content above an opening item moves with it; the
+   scroll is made up for a little each frame, never all in one.
+4. **A panel's content keeps its final width** while the panel opens or closes, so the text inside
+   does not wrap again on every frame.
+5. **Reversing halfway carries on** from where it is, never from the end.
+6. **A drag follows the pointer** with no animation. Letting go settles with `base` and `move`.
+7. **Reduced motion:** size and place change at once. Fades stay, at `fast`.
+
+## What to use
+
+| For                            | Use                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| A fold                         | `Collapse` (`components/ui/collapse.tsx`)                                 |
+| Something that comes and goes  | `Reveal` (`components/ui/reveal.tsx`)                                     |
+| A list whose items come and go | `RevealList` (`components/ui/reveal.tsx`)                                 |
+| A panel beside a pane          | `SidePanelPresence` around a `SidePanel` (`components/ui/side-panel.tsx`) |
+| A size CSS cannot animate      | `move` (`lib/motion.ts`)                                                  |
+
+Keep the gap to the next item inside what opens (padding, not a margin on the neighbour), so it opens
+and closes with it.
+
+## Where the old tokens went
+
+| Was                                         | Now                                           |
+| ------------------------------------------- | --------------------------------------------- |
+| `hover` (150), `fast` (120)                 | `fast`                                        |
+| `menu-in` (80), `menu-out` (60)             | `quick`, `quick-out`                          |
+| `enter` (220), in a dialog                  | `slow`, and `slow-out` to close               |
+| `enter` (220) elsewhere, `exit` (180)       | `base`, `base-out`                            |
+| `expand` (200), and the `ds-expand` utility | `base`, through `Collapse`                    |
+| `pane`, `done`, `instant`                   | Removed: nothing used them                    |
+| `ease-ds-standard`, `ease-ds-exit`          | `ease-ds-out` or `ease-ds-move`, `ease-ds-in` |

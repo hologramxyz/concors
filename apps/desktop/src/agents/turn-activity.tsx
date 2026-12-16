@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import { AVATAR_COLUMN } from "@/team/bubble-classes";
 import { sameSpot, type BubbleSpot } from "./bubble-groups";
-import { Collapse } from "./collapse";
+import { Collapse } from "@/components/ui/collapse";
 import {
   activityFailureLabel,
   isActivityStep,

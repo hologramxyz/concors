@@ -343,7 +343,7 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
             type="button"
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
-            className="flex min-h-[36px] w-full items-center gap-ds-2 px-ds-4 text-left text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            className="flex min-h-[36px] w-full items-center gap-ds-2 px-ds-4 text-left text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
             <span className="flex-1">
               {detail.checkCount} check{detail.checkCount === 1 ? "" : "s"}

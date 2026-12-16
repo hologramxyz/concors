@@ -284,7 +284,7 @@ export function PullRequestsPage({
                           onNavigate({ ...view, state: option, pullRequest: null });
                         }}
                         className={cn(
-                          "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                          "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                           view.state === option
                             ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
                             : "text-fg-secondary hover:text-fg-primary",
@@ -310,7 +310,7 @@ export function PullRequestsPage({
                     className={cn(
                       // The state switch's height (its 28px tabs in a 2px track), so the two read as
                       // one row of controls.
-                      "mobile-hit-area ml-auto flex h-(--ds-size-control-lg) shrink-0 items-center rounded-ds-pill px-ds-3 text-ui transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      "mobile-hit-area ml-auto flex h-(--ds-size-control-lg) shrink-0 items-center rounded-ds-pill px-ds-3 text-ui transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                       mine
                         ? "bg-fill-active text-fg-primary"
                         : "text-fg-secondary hover:bg-fill-hover hover:text-fg-primary",
@@ -625,7 +625,7 @@ function PullRequestRow({
   const state = pullRequest.state ?? "open";
   const [Icon, tone] = rowState[state === "open" && pullRequest.draft ? "draft" : state];
   return (
-    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-sm pr-ds-3 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
+    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-sm pr-ds-3 transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
       <button
         type="button"
         onClick={onOpen}

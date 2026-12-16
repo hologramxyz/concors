@@ -328,13 +328,13 @@ export function SchedulesPage({
                 </div>
                 {!!schedule.runs.length && (
                   <details className="group">
-                    <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) select-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-ds-5 [&::-webkit-details-marker]:hidden">
+                    <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) select-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-ds-5 [&::-webkit-details-marker]:hidden">
                       <span className="inline-flex gap-2">
                         <span>Recent runs</span>
                         <span>{schedule.runs.length}</span>
                       </span>
                       <ChevronDown
-                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-hover) group-open:rotate-180"
+                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-fast) group-open:rotate-180"
                         aria-hidden="true"
                       />
                     </summary>

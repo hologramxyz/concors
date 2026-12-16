@@ -4,7 +4,7 @@ import { approvalDetails, reviewView, type ApprovalView } from "./approval-detai
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
-import { Collapse } from "./collapse";
+import { Collapse } from "@/components/ui/collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";

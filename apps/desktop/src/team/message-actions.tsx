@@ -88,7 +88,7 @@ export function MessageActions({
           ? bubbleActions
           : compact
             ? "order-last -mr-2"
-            : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+            : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
       )}
     >
       {agentChat && (

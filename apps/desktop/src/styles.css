@@ -132,8 +132,9 @@
   --radius-ds-lg: var(--ds-radius-lg);
   --radius-ds-xl: var(--ds-radius-xl);
   --radius-ds-pill: var(--ds-radius-pill);
-  --ease-ds-standard: var(--ds-motion-easing-standard);
-  --ease-ds-exit: var(--ds-motion-easing-exit);
+  --ease-ds-move: var(--ds-motion-easing-move);
+  --ease-ds-out: var(--ds-motion-easing-out);
+  --ease-ds-in: var(--ds-motion-easing-in);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -354,27 +355,17 @@
 }
 /* A page or dialog title (design-system/tokens.ts: page-title-*). A utility, not a text-* size,
    so the app's class merge never mistakes it for a colour. */
-/* Reduced motion: every design system duration is 0. */
+/* Reduced motion: what changes size or place does it at once; fades stay, at fast. Quick is menus
+   and icons, which only fade there. */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --ds-motion-duration-menu-out: 0ms;
-    --ds-motion-duration-menu-in: 0ms;
-    --ds-motion-duration-fast: 0ms;
-    --ds-motion-duration-hover: 0ms;
-    --ds-motion-duration-exit: 0ms;
-    --ds-motion-duration-pane: 0ms;
-    --ds-motion-duration-expand: 0ms;
-    --ds-motion-duration-enter: 0ms;
-    --ds-motion-duration-done: 0ms;
+    --ds-motion-duration-quick: var(--ds-motion-duration-fast);
+    --ds-motion-duration-quick-out: var(--ds-motion-duration-fast-out);
+    --ds-motion-duration-base: 0ms;
+    --ds-motion-duration-base-out: 0ms;
+    --ds-motion-duration-slow: 0ms;
+    --ds-motion-duration-slow-out: 0ms;
   }
-}
-
-/* Expanding and collapsing: 200ms ease-out on height, with a fade. Put it on the element whose
-   height changes (with interpolate-size, or an explicit height). */
-@utility ds-expand {
-  transition-property: height, opacity;
-  transition-duration: var(--ds-motion-duration-expand);
-  transition-timing-function: var(--ds-motion-easing-out);
 }
 
 @utility ds-page-title {
@@ -786,7 +777,7 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   background: var(--ds-border-subtle);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--ds-motion-duration-hover) ease;
+  transition: opacity var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
 }
 .pane-resize-handle[aria-orientation="vertical"]::after {
   mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
@@ -1514,8 +1505,8 @@ html[data-pane-resizing="row"] * {
   border-radius: var(--ds-radius-pill);
   background: var(--ds-text-tertiary);
   transition-property: width, height, background-color;
-  transition-duration: var(--ds-motion-duration-hover);
-  transition-timing-function: var(--ease-ds-standard);
+  transition-duration: var(--ds-motion-duration-fast);
+  transition-timing-function: var(--ease-ds-out);
 }
 .message-rail-tick:is([data-active="true"], [data-attention="true"]) {
   background: var(--ds-text-primary);

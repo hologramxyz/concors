@@ -34,7 +34,7 @@ function SidebarItem({
       aria-current={selected ? "page" : undefined}
       className={cn(
         NAV_ROW,
-        "w-full text-left text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch)",
+        "w-full text-left text-(--ds-sidebar-row-text) transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-50 pointer-coarse:min-h-(--ds-size-touch)",
         selected ? "ds-row-selected" : "hover:bg-sidebar-row-hover",
         className,
       )}

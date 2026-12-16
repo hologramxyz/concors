@@ -78,7 +78,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
                 key={channel.id}
                 type="button"
                 onClick={() => go("room", channel.id)}
-                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {channel.visibility === "private" ? (
                   <Lock

@@ -88,7 +88,7 @@ export function MergeDialog({
               <label
                 key={option}
                 className={cn(
-                  "flex cursor-pointer items-start gap-ds-3 rounded-ds-md px-ds-3 py-ds-2 text-ui transition-colors duration-(--ds-motion-duration-hover)",
+                  "flex cursor-pointer items-start gap-ds-3 rounded-ds-md px-ds-3 py-ds-2 text-ui transition-colors duration-(--ds-motion-duration-fast)",
                   chosen === option ? "bg-fill-active" : "hover:bg-fill-hover",
                 )}
               >

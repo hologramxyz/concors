@@ -29,7 +29,7 @@ function ListRow({
     <div
       data-slot="list-row"
       className={cn(
-        "flex items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-[length:var(--text-ui)] transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover pointer-coarse:min-h-(--ds-size-touch)",
+        "flex items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-[length:var(--text-ui)] transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover pointer-coarse:min-h-(--ds-size-touch)",
         avatar ? "min-h-(--ds-size-row-avatar)" : "min-h-(--ds-size-row)",
         className,
       )}

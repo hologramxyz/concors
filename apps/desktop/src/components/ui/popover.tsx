@@ -24,7 +24,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 w-72 rounded-ds-lg ds-glass p-ds-3 text-ui text-fg-primary outline-hidden duration-(--ds-motion-duration-menu-in) ease-ds-standard motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:duration-(--ds-motion-duration-menu-out) data-closed:fade-out-0 data-closed:zoom-out-98",
+          "z-50 w-72 rounded-ds-lg ds-glass p-ds-3 text-ui text-fg-primary outline-hidden duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:duration-(--ds-motion-duration-quick-out) data-closed:fade-out-0 data-closed:zoom-out-98",
           className,
         )}
         {...props}

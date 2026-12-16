@@ -29,7 +29,7 @@ import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
-  "inline-flex min-h-[28px] max-w-full min-w-0 items-center gap-ds-2 rounded-ds-pill bg-fill-control px-ds-3 text-sm text-fg-primary outline-none transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus";
+  "inline-flex min-h-[28px] max-w-full min-w-0 items-center gap-ds-2 rounded-ds-pill bg-fill-control px-ds-3 text-sm text-fg-primary outline-none transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus";
 
 /**
  * What a bot's tools made, as small links under its message: a task, a pull request, a note or a

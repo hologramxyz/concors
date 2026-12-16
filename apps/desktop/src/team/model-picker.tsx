@@ -253,7 +253,7 @@ function ModelChoices({
                       key={id}
                       disabled={busy}
                       aria-pressed={id === current}
-                      className="flex min-h-[36px] w-full items-center gap-ds-1 rounded-ds-md px-ds-3 py-ds-2 text-left text-ui transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none aria-pressed:bg-fill-active"
+                      className="flex min-h-[36px] w-full items-center gap-ds-1 rounded-ds-md px-ds-3 py-ds-2 text-left text-ui transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none aria-pressed:bg-fill-active"
                       onClick={() => void pick(id)}
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">

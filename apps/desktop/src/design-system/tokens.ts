@@ -116,26 +116,30 @@ export const primitive = {
     tracking: { ui: "-0.005em", mono: "0em" },
   },
   motion: {
-    // Menus and popovers open fast (80ms, from 0.98 scale and a fade) and close faster (60ms);
-    // hovers change colour calmly (150ms); expanding and collapsing takes 200ms on its height.
-    // Under reduced motion every duration is 0 (styles.css).
+    // Four lengths, each with a shorter one for leaving (-out), and three curves. What each is for,
+    // and the rules for using them: docs/design-system/motion.md. Under reduced motion what changes
+    // size or place does it at once, and fades stay at fast (styles.css).
     duration: {
-      instant: "0ms",
-      "menu-out": "60ms",
-      "menu-in": "80ms",
-      fast: "120ms",
-      hover: "150ms",
-      exit: "180ms",
-      pane: "200ms",
-      expand: "200ms",
-      enter: "220ms",
-      done: "700ms",
+      // Hover, press, colour.
+      fast: "100ms",
+      "fast-out": "70ms",
+      // Menus, tooltips, a change of icon.
+      quick: "150ms",
+      "quick-out": "100ms",
+      // Anything that changes size or place: folds, cards arriving, what lands above the composer.
+      base: "200ms",
+      "base-out": "140ms",
+      // Dialogs, side panels, sidebars, a pane splitting or closing, page-level changes.
+      slow: "240ms",
+      "slow-out": "160ms",
     },
     easing: {
-      standard: "cubic-bezier(0, 0, 0.2, 1)",
-      enter: "cubic-bezier(0, 0, 0.2, 1)",
-      exit: "cubic-bezier(0.4, 0, 1, 1)",
+      // Size and place, either way.
+      move: "cubic-bezier(0.4, 0, 0.2, 1)",
+      // Appearing.
       out: "cubic-bezier(0, 0, 0.2, 1)",
+      // Leaving.
+      in: "cubic-bezier(0.4, 0, 1, 1)",
     },
   },
   // edge-1 to edge-4: the Edge fade's progressive blur, one step per layer, stronger toward the edge.

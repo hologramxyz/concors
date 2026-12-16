@@ -428,7 +428,7 @@ body {
   height: 18px;
 }
 [data-team-conversation] > div > header,
-[data-team-thread-panel] > [data-side-panel-header] {
+[data-team-thread-panel] [data-side-panel-header] {
   min-height: 48px;
 }
 [data-team-conversation] > div > header button > svg,

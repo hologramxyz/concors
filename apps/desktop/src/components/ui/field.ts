@@ -7,14 +7,14 @@
  * keeps its danger edge, focused or not. Disabled is 40%. No ring and no glow.
  */
 export const fieldEdge =
-  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-hover) hover:not-focus:not-aria-invalid:border-border-hover focus:border-focus aria-invalid:border-status-danger aria-invalid:focus:border-status-danger disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)";
+  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-fast) hover:not-focus:not-aria-invalid:border-border-hover focus:border-focus aria-invalid:border-status-danger aria-invalid:focus:border-status-danger disabled:cursor-not-allowed disabled:opacity-(--ds-opacity-40)";
 
 /**
  * The same states for a box that holds a bare input (a search field with its icon): the box
  * takes the edge and follows the input's focus, validity and disabled state (not a button's).
  */
 export const fieldBoxEdge =
-  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-hover) hover:not-has-[input:focus,textarea:focus]:border-border-hover has-[input:focus,textarea:focus]:border-focus has-[[aria-invalid=true]]:border-status-danger! has-[input:disabled,textarea:disabled]:opacity-(--ds-opacity-40)";
+  "border border-border-default bg-fill-control transition-[background-color,border-color] duration-(--ds-motion-duration-fast) hover:not-has-[input:focus,textarea:focus]:border-border-hover has-[input:focus,textarea:focus]:border-focus has-[[aria-invalid=true]]:border-status-danger! has-[input:disabled,textarea:disabled]:opacity-(--ds-opacity-40)";
 
 /**
  * A field on the button scale (design-system/tokens.ts: size.control-*): md 28, the default, and

@@ -71,7 +71,7 @@ export function BubbleToolbar({
       data-bubble-toolbar=""
       className={cn(
         "absolute bottom-0 z-10 flex translate-y-[calc(100%-var(--ds-space-2))] items-center gap-px rounded-ds-sm bg-surface-raised p-ds-1 whitespace-nowrap shadow-(--ds-shadow-floating) ring-1 ring-border-default",
-        "pointer-events-none opacity-0 transition-opacity duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
+        "pointer-events-none opacity-0 transition-opacity duration-(--ds-motion-duration-fast) motion-reduce:transition-none",
         "group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-data-[toolbar-open]/msg:pointer-events-auto group-data-[toolbar-open]/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
         side === "own" ? "right-0" : "left-0",
       )}
@@ -174,7 +174,7 @@ export function BubbleRow({
       className={cn(
         "flex min-w-0 flex-col",
         !still &&
-          "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-enter) motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
+          "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
         own ? "items-end" : "items-stretch",
         first ? "mt-ds-4" : "mt-ds-1",
         className,

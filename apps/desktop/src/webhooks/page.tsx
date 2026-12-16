@@ -270,7 +270,7 @@ export function WebhooksPage({
                 )}
               </div>
               <details>
-                <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
+                <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
                   <span>Recent events</span>
                   <span>{trigger.events.length}</span>
                 </summary>

@@ -49,7 +49,7 @@ function SwitchTrack({ checked, className }: { checked: boolean; className?: str
       aria-hidden="true"
       data-switch-track=""
       className={cn(
-        "flex h-ds-4 w-(--ds-size-control) shrink-0 items-center rounded-(--ds-button-radius) p-[2px] transition-colors duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
+        "flex h-ds-4 w-(--ds-size-control) shrink-0 items-center rounded-(--ds-button-radius) p-[2px] transition-colors duration-(--ds-motion-duration-fast) motion-reduce:transition-none",
         checked ? "bg-action" : "bg-fg-tertiary",
         className,
       )}
@@ -58,7 +58,7 @@ function SwitchTrack({ checked, className }: { checked: boolean; className?: str
         data-slot="switch-knob"
         data-switch-knob=""
         className={cn(
-          "size-ds-3 rounded-(--ds-button-radius) transition-transform duration-(--ds-motion-duration-hover) motion-reduce:transition-none",
+          "size-ds-3 rounded-(--ds-button-radius) transition-transform duration-(--ds-motion-duration-fast) motion-reduce:transition-none",
           checked ? "translate-x-ds-3 bg-on-action" : "bg-surface-raised",
         )}
       />

@@ -300,7 +300,7 @@ export function TeamComposer({
       aria-label="View bot usage"
       aria-describedby={balanceId}
       onClick={openUsage}
-      className="mobile-tap-target flex h-(--ds-size-control) min-w-0 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+      className="mobile-tap-target flex h-(--ds-size-control) min-w-0 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
     >
       <span
         id={balanceId}
@@ -341,7 +341,7 @@ export function TeamComposer({
 
   // Tool buttons as the design system's composer draws them: 28px, round, secondary text.
   const fmtBtn =
-    "inline-flex size-[28px] items-center justify-center rounded-ds-pill text-fg-secondary transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover hover:text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus";
+    "inline-flex size-[28px] items-center justify-center rounded-ds-pill text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus";
 
   return (
     <form
@@ -644,7 +644,7 @@ export function TeamComposer({
             aria-label={compact ? "Send reply" : "Send message"}
             disabled={!canSend}
             className={cn(
-              "inline-flex size-[28px] items-center justify-center rounded-ds-pill transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+              "inline-flex size-[28px] items-center justify-center rounded-ds-pill transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
               canSend
                 ? "bg-action text-on-action hover:bg-action-hover active:bg-action-pressed"
                 : "bg-surface-disabled text-fg-disabled",

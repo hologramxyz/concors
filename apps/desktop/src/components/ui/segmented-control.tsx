@@ -60,7 +60,7 @@ function SegmentedControl<T extends string>({
         aria-hidden="true"
         data-slot="segmented-control-thumb"
         className={cn(
-          "absolute inset-y-0.5 left-0.5 -z-10 rounded-ds-pill transition-transform duration-(--ds-motion-duration-enter) ease-ds-standard motion-reduce:transition-none",
+          "absolute inset-y-0.5 left-0.5 -z-10 rounded-ds-pill transition-transform duration-(--ds-motion-duration-base) ease-ds-move motion-reduce:transition-none",
           disabled ? "bg-(--ds-segmented-thumb-disabled)" : "bg-(--ds-segmented-thumb)",
         )}
         style={{
@@ -83,7 +83,7 @@ function SegmentedControl<T extends string>({
             disabled={disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-ds-icon-xs",
+              "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-ds-icon-xs",
               disabled
                 ? "cursor-default text-(--ds-segmented-thumb-ink-disabled)"
                 : checked

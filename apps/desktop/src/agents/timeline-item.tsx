@@ -10,7 +10,7 @@ import { AgentMarkdown, CopyButton } from "./markdown";
 import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
 import { BrailleSpinner } from "./activity";
-import { Collapse } from "./collapse";
+import { Collapse } from "@/components/ui/collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";

@@ -254,7 +254,7 @@ export function ChannelSettingsDialog({
                     aria-pressed={notif === opt.id}
                     onClick={() => onNotif(opt.id)}
                     className={cn(
-                      "flex w-full items-center gap-ds-3 rounded-ds-sm px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      "flex w-full items-center gap-ds-3 rounded-ds-sm px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                       notif === opt.id ? "bg-fill-active" : "hover:bg-fill-hover",
                     )}
                   >

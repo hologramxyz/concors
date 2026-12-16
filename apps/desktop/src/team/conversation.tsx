@@ -136,7 +136,7 @@ function ReactionBar({
             title={users.map(nameOf).join(", ")}
             onClick={() => onToggle(emoji)}
             className={cn(
-              "inline-flex h-6 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+              "inline-flex h-6 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
               mine
                 ? "bg-fill-active text-fg-primary ring-1 ring-fg-primary ring-inset"
                 : "bg-fill-control text-fg-secondary hover:bg-fill-active",
@@ -655,7 +655,7 @@ export function TeamConversation({
         type="button"
         data-team-thread-summary={m.id}
         onClick={() => setActiveThreadId(m.id)}
-        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
       >
         {!bot && (
           <AvatarStack>
@@ -670,7 +670,7 @@ export function TeamConversation({
         <span className="text-fg-secondary">
           Last reply {shortTime(replies.at(-1)?.createdAt ?? m.createdAt)}
         </span>
-        <ChevronRight className="size-ds-icon-xs text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-hover) group-hover/thread:opacity-100" />
+        <ChevronRight className="size-ds-icon-xs text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/thread:opacity-100" />
       </button>
     );
     // A bot conversation is bubble chat (team/bot-bubbles.tsx); people and channels keep rows.
@@ -703,7 +703,7 @@ export function TeamConversation({
           key={m.id}
           data-team-message={m.id}
           className={cn(
-            "selectable rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
+            "selectable rounded-ds-sm transition-colors duration-(--ds-motion-duration-fast)",
             m.pinnedAt && "bg-fill-control",
             highlightedId === m.id && "bg-fill-active",
           )}
@@ -760,7 +760,7 @@ export function TeamConversation({
         key={m.id}
         data-team-message={m.id}
         className={cn(
-          "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-hover)",
+          "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-fast)",
           "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
           grouped ? "py-px" : "mt-ds-3 py-ds-1",
           m.pinnedAt && "bg-fill-control",
@@ -1045,7 +1045,7 @@ export function TeamConversation({
                           key={m.id}
                           type="button"
                           onClick={() => jumpToMessage(m)}
-                          className="flex w-full items-start gap-ds-2 rounded-ds-sm px-ds-2 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-hover) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+                          className="flex w-full items-start gap-ds-2 rounded-ds-sm px-ds-2 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                         >
                           <AuthorAvatar author={author} size={20} />
                           <div className="min-w-0 flex-1">
@@ -1109,7 +1109,7 @@ export function TeamConversation({
                       type="button"
                       aria-label={`Customize @${bot.name} character`}
                       onClick={() => setCustomizingBot(true)}
-                      className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-hover) ease-ds-standard outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
+                      className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-fast) ease-ds-out outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
                     >
                       <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
                     </button>

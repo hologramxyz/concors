@@ -21,7 +21,7 @@ function Message({ cards }: { cards: Parameters<typeof MessageCards>[0]["cards"]
   return (
     <TeamContext.Provider value={storyTeam()}>
       <div role="log" aria-label="Messages" className="w-[640px] bg-surface py-ds-3">
-        <article className="selectable group/msg relative mt-ds-3 grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 rounded-ds-md px-ds-3 py-ds-1 transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover">
+        <article className="selectable group/msg relative mt-ds-3 grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 rounded-ds-md px-ds-3 py-ds-1 transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover">
           <div className="col-start-1 flex justify-center pt-0.5">
             <AuthorAvatar
               author={{ kind: "bot", id: bot.id, name: bot.name, appearance: null }}

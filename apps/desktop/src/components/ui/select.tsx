@@ -76,7 +76,7 @@ function Select({
           data-slot="select-content"
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-ds-lg ds-glass p-ds-1 text-fg-primary duration-(--ds-motion-duration-menu-in) ease-ds-standard motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:duration-(--ds-motion-duration-menu-out) data-closed:fade-out-0 data-closed:zoom-out-98"
+          className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-ds-lg ds-glass p-ds-1 text-fg-primary duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:duration-(--ds-motion-duration-quick-out) data-closed:fade-out-0 data-closed:zoom-out-98"
         >
           <SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>

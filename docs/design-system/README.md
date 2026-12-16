@@ -76,7 +76,7 @@ and `tokens.test.ts` fails if the two differ, so no value is written twice.
   merges Tailwind classes and does not know custom size or radius names: it reads a class such as
   `text-ds-14` as a colour and drops it beside `text-fg-secondary`, and it keeps two radius
   classes side by side instead of letting the later one win. To override a radius, use `!`
-  (`rounded-ds-pill!`). Timing is `duration-(--ds-motion-duration-hover)` and `ease-ds-standard`.
+  (`rounded-ds-pill!`). Timing is `duration-(--ds-motion-duration-fast)` and `ease-ds-out`.
   Glass and floating surfaces are `ds-glass` and `ds-floating`.
 - **In TypeScript:** `ds["text-secondary"]` gives `var(--ds-text-secondary)`, and
   `resolveSemantic("dark")` gives the literal values. The contrast check uses the literal values.
@@ -122,11 +122,11 @@ weight and text strength, not size.
 
 ### Motion
 
-Menus, popovers, hover cards and tooltips open in 80ms (from 0.98 scale and a fade) and close in
-60ms (`--ds-motion-duration-menu-in`, `-menu-out`). Hover colours change in 150ms. Expanding and
-collapsing is 200ms ease-out on height with a fade (`ds-expand`). Dialogs open in 220ms and close
-in 120ms, so a shortcut pressed right after closing one still lands. Under reduced motion every
-duration is 0.
+Four lengths, each with a shorter one for leaving: `fast` (100 and 70ms) for hover, press and colour,
+`quick` (150 and 100) for menus, tooltips and icons, `base` (200 and 140) for anything that changes
+size or place, and `slow` (240 and 160) for dialogs, side panels, sidebars and panes. Three curves:
+`move` for size and place, `out` for appearing, `in` for leaving. The rules, and the components that
+follow them, are in [motion.md](motion.md).
 
 ### Naming
 
