@@ -10,6 +10,8 @@ the default list.
 
 The sidebar counts each port once per machine, plus saved personal artifacts.
 Stopping a server removes its preview from the list and count.
+Use **Open** in Concors to sign in to a remote preview. **Copy link** copies
+only its address, so it works in a browser that already has access.
 Sharing a preview with a team requires a separate deployed HTTPS link.
 
 The daemon checks listening ports with a bounded `HEAD /` probe and promotes only

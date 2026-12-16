@@ -1,6 +1,15 @@
 import type { MachineProcess } from "@concors/protocol";
 import { formatMemory } from "./usage-display";
 
+// The router may append a login path and a bearer fragment. Only Open needs the
+// authenticated URL. On a phone the renderer has a placeholder and native opens it.
+export function previewAddress(url: string) {
+  const { protocol, hostname, origin } = new URL(url);
+  if (hostname === "preview.invalid" || (protocol !== "https:" && protocol !== "http:"))
+    return null;
+  return origin + "/";
+}
+
 const DAY = 86_400_000;
 /** A preview running this long, or holding this much memory (RAM and swap), is worth a look. */
 export const OLD_PREVIEW_MS = 3 * DAY;
