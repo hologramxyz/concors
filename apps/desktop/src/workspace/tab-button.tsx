@@ -5,7 +5,7 @@ import {
   type LayoutNode,
   type WorkspaceTab,
 } from "@concors/protocol";
-import { Terminal } from "lucide-react";
+import { Terminal, MessageSquare } from "lucide-react";
 import { AgentStatusIcon, StartingChatIcon } from "@/agents/activity";
 import { ProviderIcon } from "@/agents/provider-icon";
 import {
@@ -77,7 +77,11 @@ export function TabButton({
         data-tab-icon-for={pane?.id}
         className="flex size-5 shrink-0 items-center justify-center"
       >
-        {status ? (
+        {!only &&
+        (agents.length > 1 ||
+          tab.nodes.filter((n) => n.kind === "pane" && n.profile === "chat").length > 1) ? (
+          <MessageSquare className="size-4" />
+        ) : status ? (
           <AgentStatusIcon
             agent={status}
             label={`${status.providerName}: ${status.status}`}

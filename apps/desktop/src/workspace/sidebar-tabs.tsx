@@ -1,4 +1,6 @@
 import {
+  ChevronRight,
+  MessageSquare,
   ArrowRightLeft,
   Clock,
   Ellipsis,
@@ -10,6 +12,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { ProviderIcon } from "@/agents/provider-icon";
 import { useContext, useRef, useState } from "react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
 import { cn } from "cn";
@@ -106,6 +109,7 @@ export function SidebarTabRow({
   selected,
   scheduled,
   onOpen,
+  onSession,
   onRename,
   onFork,
   onPin,
@@ -122,6 +126,7 @@ export function SidebarTabRow({
   /** A schedule runs prompts in this chat. */
   scheduled: boolean;
   onOpen: () => void;
+  onSession: (id: string) => void;
   /** Absent when the row cannot be renamed right now. */
   onRename: ((name: string) => void) | undefined;
   /** Absent for terminals, and for a chat that cannot be forked right now. */
@@ -139,6 +144,9 @@ export function SidebarTabRow({
   onMoveDragStart?: (() => void) | undefined;
   onMoveDragEnd?: (() => void) | undefined;
 }) {
+  const [expanded, toggle] = useState(false);
+  const sessions = row.kind === "tab" ? row.sessions : undefined;
+  const split = !!sessions && sessions.length > 1;
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
@@ -182,7 +190,11 @@ export function SidebarTabRow({
       onClick={onOpen}
       className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <RowDot state={rowState(row)} status={status} />
+      {split ? (
+        <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <RowDot state={rowState(row)} status={status} />
+      )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
         <SidebarTooltip
@@ -224,12 +236,24 @@ export function SidebarTabRow({
       }}
       onDragEnd={onMoveDragEnd}
       className={cn(
-        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
+        "group/row flex flex-wrap items-center rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
         selected &&
           "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
         phone && "mobile-sidebar-tab",
       )}
     >
+      {split && renaming === null && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
+          onClick={() => toggle(!expanded)}
+          className="flex items-center rounded px-1 text-xs text-muted-foreground hover:bg-background"
+        >
+          <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
+          {sessions.length}
+        </button>
+      )}
       {renaming !== null ? (
         <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2">
           <span aria-hidden="true" className="w-[20px] shrink-0" />
@@ -404,6 +428,37 @@ export function SidebarTabRow({
         </DropdownMenu>
       ) : (
         <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
+      )}
+      {expanded && split && (
+        <ul className="mb-1 ml-3 w-full min-w-0 border-l pl-1">
+          {sessions.map(({ name, status }) => (
+            <li key={status.id}>
+              <button
+                type="button"
+                data-sidebar-session={status.id}
+                title={name + " · " + status.providerName + " · " + status.status}
+                className="flex h-8 w-full min-w-0 items-center gap-2 rounded px-1.5 text-left text-ui hover:bg-sidebar-accent"
+                onClick={() => onSession(status.id)}
+              >
+                <ProviderIcon provider={status.provider} size={15} />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {status.running || status.background > 0 ? <RowWorking /> : null}
+                <span
+                  className={cn(
+                    "shrink-0 text-[11px] text-muted-foreground",
+                    status.dot === "attention" && "text-destructive",
+                  )}
+                >
+                  {status.status === "Needs input"
+                    ? "Needs you"
+                    : status.background && !status.running
+                      ? "Working"
+                      : status.status}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   );
