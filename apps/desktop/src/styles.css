@@ -1709,6 +1709,14 @@ html[data-pane-resizing="row"] * {
   }
 }
 
+/* A fold (components/ui/collapse.tsx): cut at its edge while it moves, and out of reach once shut. */
+[data-collapse-panel]:is([data-moving], [data-collapsed]) {
+  overflow: clip;
+}
+[data-collapse-panel][data-collapsed]:not([data-moving]) {
+  visibility: hidden;
+}
+
 /*
  * The four lines the design system keeps (the shared --border is clear): the split-pane seam, the
  * quietest (--ds-border-subtle); the files sidebar's edge on --ds-border-default; table cells in
@@ -1729,9 +1737,9 @@ html[data-pane-resizing="row"] * {
   background-color: var(--ds-composer-bg);
   box-shadow: none;
 }
-/* Nothing but a row of buttons, or attachments first: their own edges are what is seen. */
-.agent-composer-form:has(> .dictation-recording),
-.agent-composer-form:has(> [data-composer-attachments]) {
+/* Nothing but a row of buttons: their own edges are what is seen. Attachments bring the same 5
+   with them (the composer's tray), so it opens and closes as they do. */
+.agent-composer-form:has(> .dictation-recording) {
   padding-top: var(--composer-inset);
 }
 .agent-composer-form,

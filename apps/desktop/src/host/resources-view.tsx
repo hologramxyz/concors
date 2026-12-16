@@ -14,6 +14,7 @@ import { ResourceProcessRow } from "./process-row";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { Select, SelectOption } from "@/components/ui/select";
 import { Notice } from "@/components/ui/notice";
+import { Details } from "@/components/ui/details";
 
 export function ResourcesView() {
   const connection = useContext(TerminalConnectionContext);
@@ -173,11 +174,11 @@ function ResourceContent() {
         </Button>
       )}
       {!uninspected && (
-        <details className="group rounded-lg border">
+        <Details className="group rounded-lg border">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             About resource usage
             <ChevronDown
-              className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
+              className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
               aria-hidden="true"
             />
           </summary>
@@ -186,7 +187,7 @@ function ResourceContent() {
             resident memory and may include shared pages. Sleeping does not mean safe to stop.
             Container and other-user usage may not be fully attributed.
           </p>
-        </details>
+        </Details>
       )}
       <StopProcessDialog
         connection={connection}

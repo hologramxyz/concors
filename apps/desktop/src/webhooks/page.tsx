@@ -26,6 +26,7 @@ import { useTriggers } from "./use-triggers";
 import { createdTriggerId, triggerTargetLabel } from "./helpers";
 import { TriggerForm } from "./trigger-form";
 import { SecretDialog } from "./secret-dialog";
+import { Details } from "@/components/ui/details";
 
 export function WebhooksPage({
   workspace,
@@ -269,7 +270,7 @@ export function WebhooksPage({
                   </p>
                 )}
               </div>
-              <details>
+              <Details>
                 <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
                   <span>Recent events</span>
                   <span>{trigger.events.length}</span>
@@ -317,7 +318,7 @@ export function WebhooksPage({
                     ))}
                   </ol>
                 )}
-              </details>
+              </Details>
             </article>
           ))}
         </div>

@@ -71,6 +71,8 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
+import { Reveal, RevealList } from "@/components/ui/reveal";
+import { contentOpacity, duration, move } from "@/lib/motion";
 import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
 
 export function ChatPane({
@@ -242,7 +244,7 @@ export function ChatPane({
   const asking = choosesProvider && !!providers && !provider;
   return (
     <div
-      className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
+      className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
       aria-label="Agent conversation"
     >
       <div className="min-h-0 flex-1" role="log" aria-label="Chat timeline" />
@@ -327,10 +329,44 @@ export function ChatPane({
 const START_PLACEHOLDER = "Ask anything…";
 
 /** Above the start screen's prompt box: the mark of the provider its chip has selected. */
-function StartHeading({ provider, listing }: { provider: string | null; listing?: boolean }) {
+function StartHeading({
+  provider,
+  listing,
+  leaving = false,
+}: {
+  provider: string | null;
+  listing?: boolean;
+  /** Fades where it is, with no room of its own, while the prompt box goes down. */
+  leaving?: boolean;
+}) {
+  const heading = useRef<HTMLDivElement>(null);
+  const top = useRef(0);
+  useLayoutEffect(() => {
+    const own = heading.current;
+    const pane = own?.offsetParent;
+    if (!own || !pane) return;
+    if (leaving) {
+      own.style.top = `${top.current}px`;
+      return move(duration("slow"), (_, time) => {
+        own.style.opacity = String(contentOpacity(false, time, 1));
+      });
+    }
+    const measure = () => {
+      top.current = own.offsetTop;
+    };
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(own);
+    resized.observe(pane);
+    return () => resized.disconnect();
+  }, [leaving]);
   return (
     // 48px to the prompt box, less the 0.5rem its footer already pads above it.
-    <div className="start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground">
+    <div
+      ref={heading}
+      inert={leaving}
+      className={`${leaving ? "pointer-events-none absolute inset-x-0 z-10" : ""} start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground`}
+    >
       <span className="start-heading-icon flex">
         {provider ? (
           <ProviderIcon provider={provider} size={32} />
@@ -440,9 +476,61 @@ const ignoreSelection = () => undefined;
  * pane hides first, which is also what lets the box down to the bottom of the pane. It shrinks away
  * with the first message, easing the box down.
  */
-function StartSpace({ open, children }: { open: boolean; children: ReactNode }) {
+function StartSpace({
+  open,
+  onClosed,
+  children,
+}: {
+  open: boolean;
+  onClosed?: () => void;
+  children: ReactNode;
+}) {
   const space = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(true);
+  // From the height it had, rather than its share of what is left: the heading goes at the same
+  // moment, and a share of more room would first push the prompt box up.
+  const height = useRef(0);
+  const closed = useRef(onClosed);
+  useLayoutEffect(() => {
+    closed.current = onClosed;
+  });
+  useLayoutEffect(() => {
+    const own = space.current;
+    if (!own) return;
+    const inner = own.firstElementChild;
+    own.inert = !open;
+    if (open) {
+      const measure = () => {
+        height.current = own.getBoundingClientRect().height;
+      };
+      measure();
+      const resized = new ResizeObserver(measure);
+      resized.observe(own);
+      return () => resized.disconnect();
+    }
+    const full = height.current;
+    height.current = 0;
+    if (!full) {
+      closed.current?.();
+      return;
+    }
+    // What is in it keeps its size, so nothing in it moves on its way out.
+    if (inner instanceof HTMLElement) inner.style.height = `${full}px`;
+    const pixel = 1 / devicePixelRatio;
+    return move(
+      duration("slow"),
+      (progress, time) => {
+        own.style.flex = `0 0 ${Math.round((full * (1 - progress)) / pixel) * pixel}px`;
+        if (inner instanceof HTMLElement)
+          inner.style.opacity = String(contentOpacity(false, time, 1));
+      },
+      () => {
+        own.style.flex = "";
+        if (inner instanceof HTMLElement) inner.style.cssText = "";
+        closed.current?.();
+      },
+    );
+  }, [open]);
   // A notice above the composer can take the room a height query would count on. Worked out from
   // what the rest of the pane uses, since this space's own height is gone once it is hidden.
   useLayoutEffect(() => {
@@ -475,7 +563,7 @@ function StartSpace({ open, children }: { open: boolean; children: ReactNode }) 
   return (
     <div
       ref={space}
-      className={`start-space min-h-0 basis-0 overflow-hidden px-[24px] transition-[flex-grow] duration-300 ease-out motion-reduce:transition-none ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
+      className={`start-space min-h-0 basis-0 overflow-hidden px-[24px] ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
     >
       <div className="mx-auto h-full max-w-chat">{children}</div>
     </div>
@@ -595,6 +683,13 @@ export function Chat({
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
   const fresh = !!agent && !pending && !hasConversation(agent) && !conversation.items.length;
+  // The first message lets the composer down to the foot of the pane (StartSpace).
+  const [wasFresh, setWasFresh] = useState(fresh);
+  const [landing, setLanding] = useState(false);
+  if (wasFresh !== fresh) {
+    setWasFresh(fresh);
+    setLanding(!fresh && !!start && !compact);
+  }
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
@@ -671,25 +766,26 @@ export function Chat({
     window.addEventListener("keydown", keydown, true);
     return () => window.removeEventListener("keydown", keydown, true);
   });
-  const pendingInputs = agent?.pending.map((pending) => (
-    <PendingInput
-      key={pending.id}
-      pending={pending}
-      item={conversation.items.find((item) => item.id === approvalItemId(pending))}
-      disabled={!connected || busy}
-      reveal={atBottom}
-      onRespond={(value) =>
-        run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
-      }
-    />
+  const pendingInputs = (agent?.pending ?? []).map((pending) => (
+    <div key={pending.id} className="pb-2">
+      <PendingInput
+        pending={pending}
+        item={conversation.items.find((item) => item.id === approvalItemId(pending))}
+        disabled={!connected || busy}
+        reveal={atBottom}
+        onRespond={(value) =>
+          run(() => perform({ kind: "respond", sessionId, pendingId: pending.id, ...value }))
+        }
+      />
+    </div>
   ));
   // A chat that could not start without its CLI is explained by the install prompt instead.
   const problem = error ?? (installPrompt ? null : agent?.error);
   const feedback = (
     <>
-      {pendingInputs}
+      <RevealList>{pendingInputs}</RevealList>
       {problem && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="pb-2 text-xs text-destructive">
           {problem}
         </p>
       )}
@@ -698,15 +794,27 @@ export function Chat({
   const prompts = (
     <>
       {!compact && feedback}
-      <PinnedSubAgents
-        agents={pinnedAgents}
-        open={subAgent}
-        onOpen={(target) => setSubAgent(target)}
-        onClose={() => setSubAgent(null)}
-      />
-      {!active && latestPlan && <PlanProgress compact item={latestPlan} />}
+      <Reveal show={pinnedAgents.length > 0}>
+        <div className="pb-2">
+          <PinnedSubAgents
+            agents={pinnedAgents}
+            open={subAgent}
+            onOpen={(target) => setSubAgent(target)}
+            onClose={() => setSubAgent(null)}
+          />
+        </div>
+      </Reveal>
+      {/* A plan that comes with the chat's history is there already; only a new one lands. */}
+      <Reveal key={`plan:${conversation.ready}`} show={!active && !!latestPlan}>
+        {latestPlan && (
+          <div className="pb-2">
+            <PlanProgress compact item={latestPlan} />
+          </div>
+        )}
+      </Reveal>
       {canImplement && (
         <Button
+          className="mb-2"
           variant="outline"
           disabled={!connected || busy}
           onClick={() =>
@@ -726,9 +834,19 @@ export function Chat({
       {/* They hide only while the machine is not ready, not while a workspace change saves:
           their buttons ask the machine about accounts and touch nothing a save could race. */}
       {agent && (
-        <AgentAccountPrompt agent={agent} canEdit={reachable} onInstallPrompt={setInstallPrompt} />
+        <div className="pb-2 empty:hidden">
+          <AgentAccountPrompt
+            agent={agent}
+            canEdit={reachable}
+            onInstallPrompt={setInstallPrompt}
+          />
+        </div>
       )}
-      {agent && <AgentLimitPrompt agent={agent} canEdit={reachable} />}
+      {agent && (
+        <div className="pb-2 empty:hidden">
+          <AgentLimitPrompt agent={agent} canEdit={reachable} />
+        </div>
+      )}
     </>
   );
   const composer = agent && (
@@ -764,15 +882,22 @@ export function Chat({
       : agent.pending.some((pending) => pending.kind === "approval")
         ? "Waiting for your approval"
         : "Waiting for your input";
-  const statusDock = active && (
-    <TurnStatusDock
-      key={agent.turnId}
-      plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
-      tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
-      waiting={waitingFor}
-      startedAt={agent.turnStartedAt}
-      compact={compact}
-    />
+  // Waits for the composer to reach the foot of the pane, so a first message moves one thing.
+  const statusDock = (
+    <Reveal show={!!active && !landing}>
+      {active && (
+        <div className={compact ? "pb-3" : "pb-2"}>
+          <TurnStatusDock
+            key={agent.turnId}
+            plan={activeTurnPlan(conversation.turnStatus, agent.turnId)}
+            tool={currentToolLabel(conversation.turnStatus, agent.turnId)}
+            waiting={waitingFor}
+            startedAt={agent.turnStartedAt}
+            compact={compact}
+          />
+        </div>
+      )}
+    </Reveal>
   );
   const forkReady = connected && !busy && !!agent && canFork(agent);
   // A quick workspace save leaves the fork button in place, unusable, rather than hiding it.
@@ -893,7 +1018,7 @@ export function Chat({
       <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
         <div
           // A size container, so the composer can size its text box to the pane, not the window.
-          className={`flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
+          className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
           aria-label="Agent conversation"
         >
           <div
@@ -977,7 +1102,7 @@ export function Chat({
                         onRetry={() => void conversation.load("newer")}
                       />
                     )}
-                    {compact && feedback}
+                    {compact && <div className="empty:hidden">{feedback}</div>}
                   </div>
                 </ChatBotContext>
               </div>
@@ -1020,12 +1145,14 @@ export function Chat({
               </div>
             )}
           </div>
-          {start && fresh && <StartHeading provider={agent.provider} />}
+          {start && agent && (fresh || landing) && (
+            <StartHeading provider={agent.provider} leaving={landing} />
+          )}
           {fresh && welcome}
           {compact ? (
             <div data-chat-footer className="shrink-0 px-3 pb-3">
-              <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
-                <div className="min-h-0 space-y-3 overflow-y-auto empty:hidden">{prompts}</div>
+              <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col">
+                <div className="min-h-0 overflow-y-auto empty:hidden">{prompts}</div>
                 {statusDock}
                 {composer}
               </div>
@@ -1038,21 +1165,25 @@ export function Chat({
                * not even room for those, the conversation itself scrolls behind the composer. An
                * approval may take the timeline's room down to its least, so it shows whole.
                */}
-              <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] pb-2 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)] has-[>div:empty]:hidden">
-                <div className="mx-auto h-fit w-full max-w-chat space-y-3">{prompts}</div>
+              <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
+                <div className="mx-auto h-fit w-full max-w-chat">{prompts}</div>
               </div>
               <div
                 data-chat-footer
                 className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pb-3"
               >
-                <div className="mx-auto w-full max-w-chat space-y-2">
+                <div className="mx-auto w-full max-w-chat">
                   {statusDock}
                   {composer}
                 </div>
               </div>
             </>
           )}
-          {start && <StartSpace open={fresh}>{fresh && start}</StartSpace>}
+          {start && (
+            <StartSpace open={fresh} onClosed={() => setLanding(false)}>
+              {(fresh || landing) && start}
+            </StartSpace>
+          )}
         </div>
         {subAgent && (
           <SubAgentPanel

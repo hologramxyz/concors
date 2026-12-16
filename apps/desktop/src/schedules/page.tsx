@@ -35,6 +35,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { useSchedules } from "./use-schedules";
 import { ScheduleForm } from "./schedule-form";
 import { cadenceLabel, dateLabel, runLabel } from "./schedule-labels";
+import { Details } from "@/components/ui/details";
 
 /** A run that needs input needs you: the yellow pill with its label, in place of a dot. */
 const NEEDS_INPUT_PILL =
@@ -327,14 +328,14 @@ export function SchedulesPage({
                   </div>
                 </div>
                 {!!schedule.runs.length && (
-                  <details className="group">
+                  <Details className="group">
                     <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) select-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-ds-5 [&::-webkit-details-marker]:hidden">
                       <span className="inline-flex gap-2">
                         <span>Recent runs</span>
                         <span>{schedule.runs.length}</span>
                       </span>
                       <ChevronDown
-                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-fast) group-open:rotate-180"
+                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
                         aria-hidden="true"
                       />
                     </summary>
@@ -383,7 +384,7 @@ export function SchedulesPage({
                         </li>
                       ))}
                     </ol>
-                  </details>
+                  </Details>
                 )}
               </article>
             );

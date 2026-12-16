@@ -11,6 +11,7 @@ import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
 import { BrailleSpinner } from "./activity";
 import { Collapse } from "@/components/ui/collapse";
+import { Reveal } from "@/components/ui/reveal";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
@@ -243,11 +244,11 @@ function TimelineItemRow({
         ) : null}
         {hasDetails && (
           <ChevronRight
-            className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>
-      {open && (
+      <Reveal show={open}>
         <StepDetails
           item={item}
           running={running}
@@ -255,7 +256,7 @@ function TimelineItemRow({
           cut={cut}
           className="border-t"
         />
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -580,7 +581,7 @@ function StepRow({
   // pixels of empty space before its stroke, so a gap would set it apart from the row it belongs to.
   const chevron = hasDetails && (
     <ChevronRight
-      className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+      className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
     />
   );
   return (
@@ -650,9 +651,9 @@ function StepRow({
           </span>
         </button>
       )}
-      {error && !open && (
+      <Reveal show={!!error && !open}>
         <p className="ml-[22px] truncate font-mono text-xs text-muted-foreground">{error}</p>
-      )}
+      </Reveal>
       <Collapse open={open}>
         <div className="pt-1 pb-2">
           <StepDetails
@@ -716,16 +717,16 @@ function ToolGroup({
         </span>
         {failed > 0 && <span className="text-xs text-muted-foreground">{failed} failed</span>}
         <ChevronRight
-          className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
       </button>
-      {open && (
+      <Reveal show={open}>
         <div className="space-y-1.5 border-t p-1.5">
           {items.map((item) => (
             <TimelineItem key={item.id} item={item} live={live} animate={animate} />
           ))}
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -768,15 +769,15 @@ function Thinking({
         </span>
         {expandable && (
           <ChevronRight
-            className={`size-ds-icon-xs shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>
-      {open && expandable && (
+      <Reveal show={open && expandable}>
         <div className="mt-1 ml-[7px] border-l pl-4">
           <AgentMarkdown>{thinkingText(item.text)}</AgentMarkdown>
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }

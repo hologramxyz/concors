@@ -1,5 +1,6 @@
 import { Bot, PanelRightOpen } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Reveal } from "@/components/ui/reveal";
 import { formatDuration } from "./duration";
 import type { RunningSubAgent } from "./running-sub-agents";
 import { stepCount, subAgentLabel } from "./running-sub-agents";
@@ -93,16 +94,18 @@ function PinnedRow({
               </span>
             )}
           </span>
-          {current && (
-            <span className="truncate text-xs text-muted-foreground">
-              {quietSubAgentStep(current) ?? (
-                <>
-                  {current.title}
-                  {current.text ? ` ${current.text}` : ""}
-                </>
-              )}
-            </span>
-          )}
+          <Reveal as="span" show={!!current}>
+            {current && (
+              <span className="truncate text-xs text-muted-foreground">
+                {quietSubAgentStep(current) ?? (
+                  <>
+                    {current.title}
+                    {current.text ? ` ${current.text}` : ""}
+                  </>
+                )}
+              </span>
+            )}
+          </Reveal>
         </span>
         <PanelRightOpen
           aria-hidden="true"

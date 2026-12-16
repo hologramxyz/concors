@@ -479,7 +479,7 @@ export function ApprovalReview({ view }: { view: ApprovalView }) {
       >
         <ChevronRight
           aria-hidden
-          className={`size-ds-icon-xs transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
         Review request details
       </button>

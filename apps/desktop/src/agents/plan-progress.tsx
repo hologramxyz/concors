@@ -4,6 +4,7 @@ import { Check, ChevronDown, Circle, CircleDot, ListTodo } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
 import { BrailleSpinner } from "./activity";
 import { AgentMarkdown, CopyButton } from "./markdown";
+import { Details } from "@/components/ui/details";
 export function PlanProgress({
   item,
   compact = false,
@@ -20,8 +21,8 @@ export function PlanProgress({
   const completed = steps.filter((s) => s.status === "completed").length;
   const current = docked ? steps.find((s) => s.status === "inProgress") : undefined;
   return (
-    <details
-      open={compact ? undefined : true}
+    <Details
+      defaultOpen={!compact}
       aria-label={compact || docked ? "Agent tasks" : "Agent plan"}
       data-panel
       className={`group/plan rounded-xl border bg-muted/50 ${docked ? "" : compact ? "mb-2" : "my-4"}`}
@@ -32,14 +33,14 @@ export function PlanProgress({
           {steps.length ? `${completed} of ${steps.length} tasks` : "Plan"}
         </span>
         {docked && (
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-open/plan:invisible">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-data-expanded/plan:invisible">
             {current?.activeForm ?? current?.step}
           </span>
         )}
         {["failed", "interrupted"].includes(item.status) && (
           <span className="text-xs text-muted-foreground">{item.status}</span>
         )}
-        <ChevronDown className="size-ds-icon-xs shrink-0 transition-transform group-open/plan:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/plan:rotate-180 motion-reduce:transition-none" />
       </summary>
       <div
         className={`chat-scroll space-y-3 overflow-auto border-t px-4 py-3 ${docked ? "max-h-[min(10rem,20cqh)]" : "max-h-80"}`}
@@ -103,6 +104,6 @@ export function PlanProgress({
           </div>
         )}
       </div>
-    </details>
+    </Details>
   );
 }

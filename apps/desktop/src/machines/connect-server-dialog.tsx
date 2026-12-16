@@ -25,6 +25,7 @@ import {
   setupProblem,
   type ConnectStage,
 } from "./format.ts";
+import { Details } from "@/components/ui/details";
 
 /**
  * Connects a server the person already has instead of buying a VPS. Asking for a name creates the
@@ -366,18 +367,18 @@ function Disclosure({
   readonly children: ReactNode;
 }) {
   return (
-    <details className="group rounded-lg border">
+    <Details className="group rounded-lg border">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
         {summary}
         <ChevronDown
-          className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
           aria-hidden="true"
         />
       </summary>
       <div className="space-y-3 border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {children}
       </div>
-    </details>
+    </Details>
   );
 }
 

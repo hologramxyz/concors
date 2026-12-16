@@ -22,6 +22,7 @@ import { invalidateModelCatalogs } from "@/agents/model-catalog";
 import { Section, SettingsCard } from "@/views/settings-primitives";
 import { Checkbox } from "@/components/ui/choice";
 import { Select, SelectOption } from "@/components/ui/select";
+import { Details } from "@/components/ui/details";
 
 interface ProviderList {
   revision: number;
@@ -417,7 +418,7 @@ function ProviderEditor({
             <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable in
             the agent picker
           </label>
-          <details>
+          <Details>
             <summary className="cursor-pointer text-sm">Credentials and model filter</summary>
             <div className="mt-3 space-y-3">
               <p className="text-xs text-muted-foreground">
@@ -465,9 +466,9 @@ function ProviderEditor({
                 />
               </label>
             </div>
-          </details>
+          </Details>
           {!["pi", "omp"].includes(engine) && provider?.params?.supportsMcpServers !== false && (
-            <details>
+            <Details>
               <summary className="cursor-pointer text-sm">MCP servers</summary>
               <p className="mt-3 text-xs text-muted-foreground">
                 {provider?.mcpServerNames?.length
@@ -491,7 +492,7 @@ function ProviderEditor({
                 HTTP/SSE: name, type, url, optional headers. Stdio: name, type, command, args,
                 optional env. Credential values stay on the machine.
               </p>
-            </details>
+            </Details>
           )}
           {error && (
             <p role="alert" className="text-sm text-destructive">

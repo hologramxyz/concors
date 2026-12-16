@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, PanelRightOpen, X } from "lucide-react";
 import type { AgentActivityStep, AgentItem } from "@concors/protocol";
 import { BrailleSpinner } from "./activity";
@@ -6,6 +6,7 @@ import { formatDuration } from "./duration";
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { stepCount, subAgentLabel } from "./running-sub-agents";
 import { LIVE_SUB_AGENT, SubAgentViewContext } from "./sub-agent-context";
+import { Reveal, RevealItems, useRevealItem } from "@/components/ui/reveal";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useElapsed } from "./use-elapsed";
 import { quietSubAgentStep, toolDisplayName } from "./tool-label";
@@ -65,7 +66,7 @@ export function SubAgentCard({
           >
             <Bot className="size-ds-icon-xs" />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 items-center gap-2 text-sm">
               <span className={`shrink-0 font-medium ${running ? "agent-shimmer" : ""}`}>
                 {label}
@@ -86,25 +87,28 @@ export function SubAgentCard({
                 <span className="shrink-0 text-xs text-muted-foreground">{item.status}</span>
               )}
               <ChevronRight
-                className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform ${open ? "rotate-90" : ""}`}
+                className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
               />
             </span>
-            {current && (
-              <span
-                data-sub-agent-current
-                className="truncate text-xs text-muted-foreground"
-                title={
-                  quietSubAgentStep(current) ?? `${toolDisplayName(current.title)} ${current.text}`
-                }
-              >
-                {quietSubAgentStep(current) ?? (
-                  <>
-                    {toolDisplayName(current.title)}
-                    {current.text ? ` ${current.text}` : ""}
-                  </>
-                )}
-              </span>
-            )}
+            <Reveal as="span" show={!!current}>
+              {current && (
+                <span
+                  data-sub-agent-current
+                  className="truncate pt-0.5 text-xs text-muted-foreground"
+                  title={
+                    quietSubAgentStep(current) ??
+                    `${toolDisplayName(current.title)} ${current.text}`
+                  }
+                >
+                  {quietSubAgentStep(current) ?? (
+                    <>
+                      {toolDisplayName(current.title)}
+                      {current.text ? ` ${current.text}` : ""}
+                    </>
+                  )}
+                </span>
+              )}
+            </Reveal>
           </span>
         </button>
         {children.length === 1 && children[0] && (
@@ -117,7 +121,7 @@ export function SubAgentCard({
           </OpenConversation>
         )}
       </div>
-      {open && (
+      <Reveal show={open}>
         <div className="space-y-3 border-t px-3 py-3">
           {children.length > 1 ? (
             children.map((child, index) => (
@@ -158,7 +162,7 @@ export function SubAgentCard({
             </>
           )}
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -167,28 +171,36 @@ export function Steps({ steps }: { steps: readonly AgentActivityStep[] }) {
   if (!steps.length) return null;
   return (
     <ol aria-label="Steps" className="space-y-1 border-l pl-3">
-      {steps.map((step) => (
-        <li
-          key={step.id}
-          data-step-status={step.status}
-          className="flex min-w-0 items-center gap-2 text-xs"
-        >
-          <span className="flex size-3.5 shrink-0 items-center justify-center">
-            {step.status === "running" ? (
-              <BrailleSpinner />
-            ) : step.status === "failed" ? (
-              <X className="size-ds-icon-xs text-status-danger-mark" aria-label="Failed" />
-            ) : (
-              <Check className="size-ds-icon-xs text-fg-secondary" aria-label="Done" />
-            )}
-          </span>
-          <span className="w-28 shrink-0 truncate font-medium">{toolDisplayName(step.title)}</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-            {step.text}
-          </span>
-        </li>
-      ))}
+      <RevealItems>
+        {steps.map((step) => (
+          <Step key={step.id} step={step} />
+        ))}
+      </RevealItems>
     </ol>
+  );
+}
+
+function Step({ step }: { step: AgentActivityStep }) {
+  const row = useRef<HTMLLIElement>(null);
+  useRevealItem(row);
+  return (
+    <li
+      ref={row}
+      data-step-status={step.status}
+      className="flex min-w-0 items-center gap-2 text-xs"
+    >
+      <span className="flex size-3.5 shrink-0 items-center justify-center">
+        {step.status === "running" ? (
+          <BrailleSpinner />
+        ) : step.status === "failed" ? (
+          <X className="size-ds-icon-xs text-status-danger-mark" aria-label="Failed" />
+        ) : (
+          <Check className="size-ds-icon-xs text-fg-secondary" aria-label="Done" />
+        )}
+      </span>
+      <span className="w-28 shrink-0 truncate font-medium">{toolDisplayName(step.title)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{step.text}</span>
+    </li>
   );
 }
 
@@ -209,17 +221,19 @@ export function Report({
   if (!message && !childId) return null;
   return (
     <div className="space-y-1">
-      {message && (
-        <>
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            {done ? "Result" : "Latest update"}
-            <CopyButton label="Copy sub-agent report" text={message} />
-          </p>
-          <div className="text-sm">
-            <AgentMarkdown>{message}</AgentMarkdown>
-          </div>
-        </>
-      )}
+      <Reveal show={!!message}>
+        {message && (
+          <>
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              {done ? "Result" : "Latest update"}
+              <CopyButton label="Copy sub-agent report" text={message} />
+            </p>
+            <div className="text-sm">
+              <AgentMarkdown>{message}</AgentMarkdown>
+            </div>
+          </>
+        )}
+      </Reveal>
       {/* A single sub-agent opens from its row's own button. */}
       {childId && index !== undefined && (
         <OpenConversation

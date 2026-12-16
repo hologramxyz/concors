@@ -3,6 +3,7 @@ import type { AgentItem } from "@concors/protocol";
 import { BrailleSpinner, Elapsed } from "./activity";
 import { useLiveVoice } from "./live-voice";
 import { PlanProgress } from "./plan-progress";
+import { Reveal } from "@/components/ui/reveal";
 
 export function TurnStatusDock({
   plan,
@@ -20,10 +21,20 @@ export function TurnStatusDock({
   const voice = useLiveVoice(!waiting && !tool);
   const label = waiting ?? tool;
   return (
-    <div data-turn-status className="min-w-0 space-y-1" aria-label="Turn status">
-      {plan && (
-        <PlanProgress key={plan.turnId} item={plan} compact={compact} docked animate={!waiting} />
-      )}
+    <div data-turn-status className="min-w-0" aria-label="Turn status">
+      <Reveal show={!!plan}>
+        {plan && (
+          <div className="pb-1">
+            <PlanProgress
+              key={plan.turnId}
+              item={plan}
+              compact={compact}
+              docked
+              animate={!waiting}
+            />
+          </div>
+        )}
+      </Reveal>
       <div data-live-line className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
         {waiting ? (
           <Clock3 aria-hidden="true" className="size-ds-icon-sm shrink-0" />

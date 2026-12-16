@@ -73,6 +73,7 @@ import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
 import { SettingsSectionHeader } from "@/views/settings-primitives";
 import { Notice } from "@/components/ui/notice";
+import { Details } from "@/components/ui/details";
 
 export interface MachinesViewProps {
   readonly auth: SignedInAuth;
@@ -877,19 +878,19 @@ function DaemonUpdateNotice({
 /** The collapsed footer of a machine card: the daemon behind it and how to reach it. */
 function AdvancedDetails({ children }: { readonly children: ReactNode }) {
   return (
-    <details className="group border-t">
+    <Details className="group border-t">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
           <Settings2 className="size-ds-icon-xs" aria-hidden="true" />
           Advanced
         </span>
         <ChevronDown
-          className="size-ds-icon-sm shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
           aria-hidden="true"
         />
       </summary>
       <div className="border-t bg-muted/50 px-5 py-4 sm:px-6">{children}</div>
-    </details>
+    </Details>
   );
 }
 

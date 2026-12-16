@@ -252,7 +252,14 @@ test("Up and Down bring back the prompts sent in the chat without losing what wa
       await composer.press("Enter");
       await expect(composer).toHaveValue("");
       await expect(page.getByRole("log")).toContainText(prompt.split("\n")[0] ?? prompt);
-      // Each turn ends before the next prompt, so neither waits in the queue.
+      // Delivered, not only on its way, with its turn over: neither waits in the queue. The status
+      // line of a chat's first turn comes once the composer has settled, so its absence alone says
+      // nothing yet.
+      await expect(page.locator("[data-user-message]").filter({ hasText: prompt })).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Copy message", exact: true }).last(),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Interrupt agent" })).toHaveCount(0);
       await expect(page.locator("[data-chat-footer] [data-live-line]")).toHaveCount(0);
     }
 

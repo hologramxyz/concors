@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { contentOpacity, duration, move } from "@/lib/motion";
 
 /**
@@ -14,23 +14,31 @@ import { contentOpacity, duration, move } from "@/lib/motion";
 export function Collapse({
   open,
   appear = false,
+  keep = false,
   onClosed,
+  as: Panel = "div",
   className = "",
   children,
-}: {
+  ...props
+}: Omit<HTMLAttributes<HTMLElement>, "className" | "children" | "style"> & {
   open: boolean;
   /** Opens as it arrives, rather than starting at its full height. */
   appear?: boolean;
+  /** Mounts what is in it even while it has never been open, for a list others read. */
+  keep?: boolean;
   /** Called once it has shut. */
   onClosed?: () => void;
+  /** In a list, its item; in a button, a span. */
+  as?: "div" | "li" | "span";
   className?: string;
   children: ReactNode;
 }) {
   const [initiallyOpen] = useState(open && !appear);
-  const [seen, setSeen] = useState(open);
+  const [seen, setSeen] = useState(open || keep);
   if (open && !seen) setSeen(true);
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
+  const Content = Panel === "span" ? "span" : "div";
   const closed = useRef(onClosed);
   useLayoutEffect(() => {
     closed.current = onClosed;
@@ -43,12 +51,14 @@ export function Collapse({
     const visible = Number(inner.style.opacity || (from > 0 ? 1 : 0));
     // While it moves, the content keeps its full height: it slides rather than squeezes.
     inner.style.flexShrink = "0";
+    // On its way out nothing in it takes another press.
+    element.inert = !open;
     if (open) delete element.dataset.collapsed;
+    else element.dataset.collapsed = "true";
     const finish = () => {
       // Open, it follows its content again (a row opening inside it, a stream growing).
       element.style.height = open ? "" : "0px";
       delete element.dataset.moving;
-      if (!open) element.dataset.collapsed = "";
       inner.style.flexShrink = "";
       inner.style.opacity = "";
       if (!open) closed.current?.();
@@ -77,16 +87,19 @@ export function Collapse({
   return (
     // A restored disclosure starts at full height so chat can measure its anchor on mount.
     // The effect owns height and visibility after that first render.
-    <div
-      ref={panel}
-      data-collapsed={initiallyOpen ? undefined : ""}
+    <Panel
+      {...props}
+      ref={(element: HTMLElement | null) => {
+        panel.current = element;
+      }}
+      data-collapsed={initiallyOpen ? undefined : "true"}
       data-collapse-panel=""
       style={initiallyOpen ? undefined : { height: 0 }}
-      className={`flex min-w-0 flex-col justify-end data-collapsed:invisible data-collapsed:overflow-clip data-moving:overflow-clip ${className}`}
+      className={`flex min-w-0 flex-col justify-end ${className}`}
     >
-      <div ref={content} className="flex min-h-0 flex-col">
+      <Content ref={content} className="flex min-h-0 flex-col">
         {children}
-      </div>
-    </div>
+      </Content>
+    </Panel>
   );
 }

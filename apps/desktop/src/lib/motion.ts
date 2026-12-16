@@ -42,14 +42,17 @@ export function move(
   return () => cancelAnimationFrame(request);
 }
 
+const outCurve = curveOf(primitive.motion.easing.out);
+const inCurve = curveOf(primitive.motion.easing.in);
+
 /**
  * How visible what is inside a moving size is: it fades in over the last two thirds of an opening
- * and out over the first third of a closing, from `from`, which is where it was.
+ * and out over the first third of a closing, from `from`, which is where it was. Opening, it is
+ * never quite gone, so the browser draws it before the move rather than in the middle of it.
  */
 export function contentOpacity(opening: boolean, time: number, from: number) {
-  return opening
-    ? from + (1 - from) * Math.max(0, (time - 1 / 3) * 1.5)
-    : from * Math.max(0, 1 - time * 3);
+  if (!opening) return from * (1 - inCurve(Math.min(1, time * 3)));
+  return Math.max(0.01, from + (1 - from) * outCurve(Math.max(0, (time - 1 / 3) * 1.5)));
 }
 
 /** CSS's cubic-bezier() timing function: progress through time → progress of the motion. */

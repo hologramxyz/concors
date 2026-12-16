@@ -102,6 +102,7 @@ import {
   type UploadAttachment,
   type UploadOutcome,
 } from "./attachment-uploads";
+import { CrossFade, Reveal, RevealInline, RevealList } from "@/components/ui/reveal";
 /** What an older machine is told when a file is past its limits; it has no uploads. */
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
@@ -1135,6 +1136,54 @@ export function AgentComposer({
       </button>
     </div>
   ));
+  const stopButton = (
+    <ControlTooltip text="Stop agent" shortcut="Esc">
+      <button
+        type="button"
+        aria-label="Interrupt agent"
+        disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
+        onClick={onInterrupt}
+        className="rounded-lg border p-2"
+      >
+        <Square className="size-ds-icon-sm" />
+      </button>
+    </ControlTooltip>
+  );
+  const sendButton = (
+    <ControlTooltip
+      text={
+        failedUpload
+          ? "Remove or retry the attachments that did not upload"
+          : waiting
+            ? `${sendLabel} once the attachments finish uploading`
+            : sendLabel
+      }
+      shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
+    >
+      <button
+        type="submit"
+        aria-label={sendLabel}
+        disabled={
+          !connected ||
+          attaching ||
+          !!failedUpload ||
+          !!deferred ||
+          busy ||
+          configuring ||
+          uncertain ||
+          (!draft.trim() && !attachments.length) ||
+          !agent.threadId
+        }
+        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+      >
+        {busy || deferred ? (
+          <LoaderCircle className="size-ds-icon-sm animate-spin" />
+        ) : (
+          <ArrowUp className="size-ds-icon-sm" />
+        )}
+      </button>
+    </ControlTooltip>
+  );
   return (
     <ComposerSurfaceContext value={owner}>
       <div className="space-y-2">
@@ -1340,36 +1389,40 @@ export function AgentComposer({
               Drop files to attach
             </div>
           )}
-          {(attachments.length > 0 || reading > 0) && (
+          <Reveal show={attachments.length > 0 || reading > 0}>
             <div
               data-composer-attachments
-              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : ""}`}
+              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : "pt-[5px]"}`}
             >
-              {attachments.map((file, i) => (
-                <AttachmentChip
-                  key={isUpload(file) ? file.id : i}
-                  file={file}
-                  compact={!!compact}
-                  disabled={busy || uncertain}
-                  onRemove={() => removeAttachment(i)}
-                  {...(isUpload(file) && file.error && hasFile(file.id)
-                    ? { onRetry: () => retryUpload(file.id) }
-                    : {})}
-                />
-              ))}
-              {Array.from({ length: reading }, (_, i) => (
-                <div
-                  key={`reading-${i}`}
-                  role="status"
-                  aria-label="Reading attachment"
-                  data-composer-attachment-reading
-                  className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
-                >
-                  <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
-                </div>
-              ))}
+              <RevealList inline>
+                {[
+                  ...attachments.map((file, i) => (
+                    <AttachmentChip
+                      key={isUpload(file) ? file.id : i}
+                      file={file}
+                      compact={!!compact}
+                      disabled={busy || uncertain}
+                      onRemove={() => removeAttachment(i)}
+                      {...(isUpload(file) && file.error && hasFile(file.id)
+                        ? { onRetry: () => retryUpload(file.id) }
+                        : {})}
+                    />
+                  )),
+                  ...Array.from({ length: reading }, (_, i) => (
+                    <div
+                      key={`reading-${i}`}
+                      role="status"
+                      aria-label="Reading attachment"
+                      data-composer-attachment-reading
+                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
+                    >
+                      <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
+                    </div>
+                  )),
+                ]}
+              </RevealList>
             </div>
-          )}
+          </Reveal>
           {dictation.active ? (
             <DictationRecording
               state={dictation}
@@ -1615,56 +1668,16 @@ export function AgentComposer({
                 )}
                 <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
                   {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                  {showStop && (
-                    <ControlTooltip text="Stop agent" shortcut="Esc">
-                      <button
-                        type="button"
-                        aria-label="Interrupt agent"
-                        disabled={
-                          !connected || !agent.turnId || agent.turnId.startsWith("pending:")
-                        }
-                        onClick={onInterrupt}
-                        className="rounded-lg border p-2"
-                      >
-                        <Square className="size-ds-icon-sm" />
-                      </button>
-                    </ControlTooltip>
-                  )}
-                  {showDictate && microphone(true)}
-                  {(!compact || (!showStop && !showDictate)) && (
-                    <ControlTooltip
-                      text={
-                        failedUpload
-                          ? "Remove or retry the attachments that did not upload"
-                          : waiting
-                            ? `${sendLabel} once the attachments finish uploading`
-                            : sendLabel
-                      }
-                      shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
-                    >
-                      <button
-                        type="submit"
-                        aria-label={sendLabel}
-                        disabled={
-                          !connected ||
-                          attaching ||
-                          !!failedUpload ||
-                          !!deferred ||
-                          busy ||
-                          configuring ||
-                          uncertain ||
-                          (!draft.trim() && !attachments.length) ||
-                          !agent.threadId
-                        }
-                        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
-                      >
-                        {busy || deferred ? (
-                          <LoaderCircle className="size-ds-icon-sm animate-spin" />
-                        ) : (
-                          <ArrowUp className="size-ds-icon-sm" />
-                        )}
-                      </button>
-                    </ControlTooltip>
+                  {compact ? (
+                    // One button, whose work changes: the old one fades into the new.
+                    <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
+                      {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
+                    </CrossFade>
+                  ) : (
+                    <>
+                      <RevealInline show={showStop}>{stopButton}</RevealInline>
+                      {sendButton}
+                    </>
                   )}
                 </div>
               </div>

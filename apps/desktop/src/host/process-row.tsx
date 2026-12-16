@@ -2,6 +2,7 @@ import { Activity, ChevronRight, ExternalLink, Square } from "lucide-react";
 import type { MachineProcess } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { formatMemory } from "./usage-display";
+import { Details } from "@/components/ui/details";
 
 /** Keep the running list scannable; maintenance actions live behind a disclosure. */
 export function ResourceProcessRow({
@@ -24,7 +25,7 @@ export function ResourceProcessRow({
   const Icon = item.previews.length ? ExternalLink : Activity;
   return (
     <li className="flex min-w-0 items-start gap-1 rounded-md hover:bg-muted/70">
-      <details className="group/process min-w-0 flex-1">
+      <Details className="group/process min-w-0 flex-1">
         <summary
           aria-label={`Details for ${item.name} (PID ${item.pid})`}
           className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-1 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
@@ -44,7 +45,7 @@ export function ResourceProcessRow({
             className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-status-success-mark" : "bg-muted-foreground/50"}`}
           />
           <ChevronRight
-            className="size-ds-icon-xs shrink-0 text-fg-secondary group-open/process:rotate-90"
+            className="size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/process:rotate-90 motion-reduce:transition-none"
             aria-hidden="true"
           />
         </summary>
@@ -76,7 +77,7 @@ export function ResourceProcessRow({
             </Button>
           </div>
         </div>
-      </details>
+      </Details>
       {!compact && item.previews.length > 0 && (
         <Button variant="ghost" size="md" className="mt-1" onClick={onPreview}>
           <ExternalLink />

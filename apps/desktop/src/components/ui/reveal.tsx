@@ -1,4 +1,14 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { contentOpacity, duration, move } from "@/lib/motion";
 import { Collapse } from "./collapse";
 
 /**
@@ -7,10 +17,13 @@ import { Collapse } from "./collapse";
  * (padding), so that opens and closes with it.
  */
 export function Reveal({
+  as = "div",
   show,
   className,
   children,
 }: {
+  /** A span inside a button. */
+  as?: "div" | "span";
   show: boolean;
   className?: string;
   children: ReactNode;
@@ -23,6 +36,7 @@ export function Reveal({
   if (!there) return null;
   return (
     <Collapse
+      as={as}
       open={show}
       appear={arrives}
       onClosed={() => {
@@ -45,13 +59,40 @@ interface Item {
 
 /** A list whose items come and go as a Reveal does. The items carry the keys. */
 export function RevealList({
+  as = "div",
+  inline = false,
   className,
   children,
 }: {
+  as?: "div" | "li";
+  /** Side by side: each opens its width. */
+  inline?: boolean;
   /** Each item's, with the gap that follows it. */
   className?: string;
   children: readonly ReactElement[];
 }) {
+  return useItems(children).map(({ key, node, arrives, open, closed }) =>
+    inline ? (
+      <RevealInline key={key} show={open} appear={arrives} length="base" onClosed={closed}>
+        {node}
+      </RevealInline>
+    ) : (
+      <Collapse
+        key={key}
+        as={as}
+        open={open}
+        appear={arrives}
+        onClosed={closed}
+        className={className ?? ""}
+      >
+        {node}
+      </Collapse>
+    ),
+  );
+}
+
+/** A list's items with those still leaving among them, and whether each has just arrived. */
+function useItems(children: readonly ReactElement[]) {
   const [items, setItems] = useState<Item[]>(() =>
     children.map((node) => ({ key: String(node.key), node, arrives: false })),
   );
@@ -59,17 +100,77 @@ export function RevealList({
   // The same elements until the parent draws again, so this settles in one more pass.
   if (children.some((node) => !items.some((item) => item.node === node)))
     setItems(merge(items, present));
-  return items.map((item) => (
-    <Collapse
-      key={item.key}
-      open={present.has(item.key)}
-      appear={item.arrives}
-      onClosed={() => setItems((list) => list.filter((other) => other.key !== item.key))}
-      className={className ?? ""}
-    >
-      {present.get(item.key) ?? item.node}
-    </Collapse>
+  return items.map((item) => ({
+    ...item,
+    node: present.get(item.key) ?? item.node,
+    open: present.has(item.key),
+    closed: () => setItems((list) => list.filter((other) => other.key !== item.key)),
+  }));
+}
+
+interface RevealItem {
+  open: boolean;
+  arrives: boolean;
+  onClosed: () => void;
+}
+export const RevealItemContext = createContext<RevealItem | null>(null);
+
+/**
+ * A RevealList whose items are their own boxes, for a list whose rows must stay its own `<li>`: each
+ * row opens and shuts itself with useRevealItem.
+ */
+export function RevealItems({ children }: { children: readonly ReactElement[] }) {
+  return useItems(children).map(({ key, node, arrives, open, closed }) => (
+    <RevealItemContext key={key} value={{ open, arrives, onClosed: closed }}>
+      {node}
+    </RevealItemContext>
   ));
+}
+
+/** Makes a row of a RevealItems open its height as it arrives and close it as it leaves. */
+export function useRevealItem(row: RefObject<HTMLElement | null>) {
+  const item = useContext(RevealItemContext);
+  const open = item?.open ?? true;
+  const [arrives] = useState(item?.arrives ?? false);
+  const still = useRef(open && !arrives);
+  const closed = useRef(item?.onClosed);
+  useLayoutEffect(() => {
+    closed.current = item?.onClosed;
+  });
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!element) return;
+    if (still.current) {
+      still.current = false;
+      return;
+    }
+    return moveRow(element, open, () => closed.current?.());
+  }, [row, open]);
+}
+
+function moveRow(element: HTMLElement, open: boolean, onClosed: () => void) {
+  element.inert = !open;
+  const now = element.style.height ? element.getBoundingClientRect().height : null;
+  const visible = Number(element.style.opacity || (open ? 0 : 1));
+  element.style.cssText = "";
+  const full = element.getBoundingClientRect().height;
+  const gap = Number.parseFloat(getComputedStyle(element).marginBlockEnd) || 0;
+  const from = now === null ? (open ? 0 : 1) : now / full;
+  element.style.overflow = "clip";
+  const pixel = 1 / devicePixelRatio;
+  return move(
+    duration("base", !open),
+    (progress, time) => {
+      const part = from + ((open ? 1 : 0) - from) * progress;
+      element.style.height = `${Math.round((full * part) / pixel) * pixel}px`;
+      element.style.marginBlockEnd = `${gap * part}px`;
+      element.style.opacity = String(contentOpacity(open, time, visible));
+    },
+    () => {
+      if (open) element.style.cssText = "";
+      else onClosed();
+    },
+  );
 }
 
 /** The items there are now, and those leaving, each still after the one it followed. */
@@ -85,4 +186,106 @@ function merge(items: readonly Item[], present: ReadonlyMap<string, ReactElement
     next.splice(next.findIndex((other) => other.key === before) + 1, 0, item);
   });
   return next;
+}
+
+/**
+ * A control that comes and goes in a row: it opens its own width, and the row's gap with it, so its
+ * neighbours make way rather than jump.
+ */
+export function RevealInline({
+  show,
+  appear = false,
+  length = "quick",
+  onClosed,
+  children,
+}: {
+  show: boolean;
+  /** Opens as it arrives, rather than being there already. */
+  appear?: boolean;
+  length?: "quick" | "base" | "slow";
+  onClosed?: () => void;
+  children: ReactNode;
+}) {
+  const [kept, setKept] = useState(children);
+  const [there, setThere] = useState(show);
+  const still = useRef(show && !appear);
+  const closed = useRef(onClosed);
+  useLayoutEffect(() => {
+    closed.current = onClosed;
+  });
+  const box = useRef<HTMLSpanElement>(null);
+  if (show && kept !== children) setKept(children);
+  if (show && !there) setThere(true);
+  useLayoutEffect(() => {
+    const element = box.current;
+    const inner = element?.firstElementChild;
+    if (!element || !(inner instanceof HTMLElement) || !there) return;
+    if (still.current) {
+      still.current = false;
+      return;
+    }
+    element.inert = !show;
+    const full = inner.offsetWidth;
+    const from = element.style.width ? element.getBoundingClientRect().width / full : show ? 0 : 1;
+    const visible = Number(element.style.opacity || from);
+    const gap =
+      Number.parseFloat(getComputedStyle(element.parentElement ?? element).columnGap) || 0;
+    return move(
+      duration(length, !show),
+      (progress, time) => {
+        const part = from + ((show ? 1 : 0) - from) * progress;
+        element.style.width = `${full * part}px`;
+        element.style.marginInlineEnd = `${gap * (part - 1)}px`;
+        element.style.opacity = String(contentOpacity(show, time, visible));
+      },
+      () => {
+        for (const name of ["width", "margin-inline-end", "opacity"])
+          element.style.removeProperty(name);
+        if (show) return;
+        setThere(false);
+        closed.current?.();
+      },
+    );
+  }, [show, there, length]);
+  if (!there) return null;
+  return (
+    <span ref={box} className="inline-flex shrink-0 overflow-clip">
+      <span className="inline-flex shrink-0">{show ? children : kept}</span>
+    </span>
+  );
+}
+
+/** One control taking another's place: the old one fades out as the new one fades in over it. */
+export function CrossFade({ id, children }: { id: string; children: ReactElement }) {
+  const [current, setCurrent] = useState({ id, node: children });
+  const [leaving, setLeaving] = useState<{ id: string; node: ReactElement } | null>(null);
+  if (current.node !== children) {
+    if (current.id !== id) setLeaving(current);
+    setCurrent({ id, node: children });
+  }
+  return (
+    <span className="inline-grid shrink-0 *:col-start-1 *:row-start-1">
+      {leaving && (
+        <span
+          key={leaving.id}
+          inert
+          aria-hidden="true"
+          className="inline-flex animate-out duration-(--ds-motion-duration-quick-out) ease-ds-in fade-out-0 fill-mode-forwards"
+          onAnimationEnd={() => setLeaving(null)}
+        >
+          {leaving.node}
+        </span>
+      )}
+      <span
+        key={id}
+        className={
+          leaving
+            ? "inline-flex animate-in duration-(--ds-motion-duration-quick) ease-ds-out fade-in-0"
+            : "inline-flex"
+        }
+      >
+        {children}
+      </span>
+    </span>
+  );
 }
