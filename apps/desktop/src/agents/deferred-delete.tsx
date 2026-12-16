@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import type { ChatActions, TabPlace } from "./chat-actions";
 import type { ChatToDelete } from "./chat-limit";
@@ -146,6 +148,7 @@ export function useDeferredDelete({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  const compact = useContext(CompactLayoutContext);
   const toast = notice && (
     <div
       role="status"
@@ -174,5 +177,11 @@ export function useDeferredDelete({
     </div>
   );
 
-  return { hidden, remove, toast };
+  return {
+    hidden,
+    remove,
+    // Over the whole window: inside the sidebar's list, whose end fades, it would be cut off with it.
+    // A phone's list is in a drawer, which takes the pointer from everything outside it.
+    toast: toast && !compact ? createPortal(toast, document.body) : toast,
+  };
 }

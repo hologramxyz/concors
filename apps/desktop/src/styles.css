@@ -1301,6 +1301,21 @@ html[data-pane-resizing="row"] * {
     transparent
   );
 }
+/* A sidebar's list fades out just above its cards and stays gone under them
+   (components/ui/sidebar-card.tsx, which measures the cards and what is left to scroll). A mask, so
+   what comes through is the sidebar itself, whatever is behind it. A row brought into view (focused,
+   selected) stops clear of the fade. */
+.ds-sidebar-fade > [data-sidebar-list] {
+  padding-bottom: var(--sidebar-space, 12px);
+  scroll-padding-bottom: calc(var(--sidebar-cards, 0px) + 24px);
+}
+.ds-sidebar-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--sidebar-cards, 0px) - var(--edge-blur-bottom, 0px)),
+    transparent calc(100% - var(--sidebar-cards, 0px))
+  );
+}
 /* Without the edge blur (reduced transparency or motion), a bot conversation fades from the panel's
    very top edge to the end of the Agent header's band, so nothing shows sharp under the avatar. */
 @media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {

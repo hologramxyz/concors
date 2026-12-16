@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { cardContrast } from "./support/card-contrast.ts";
 import { openSettingsPage } from "./support/settings-pages.ts";
 import { skipSetup } from "./support/setup.ts";
 
@@ -125,6 +126,49 @@ test("in the shortest window the list scrolls under the card, clear of it at its
     expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(cardBox.y);
     expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(accountBox.y);
     expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(600);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("the selected row fades out before the cards, whose text stays readable over it", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-guest-fade-"));
+  try {
+    await page.setViewportSize({ width: 1200, height: 700 });
+    await asGuest(page);
+    for (let index = 1; index <= 10; index++) {
+      const folder = join(directory, String(index));
+      await mkdir(folder);
+      await seedProject(page, `Workspace ${index}`, folder);
+    }
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const list = sidebar.locator("[data-sidebar-list]");
+    const cards = sidebar.locator('[data-slot="sidebar-card"]');
+    await expect(cards).toHaveCount(2);
+    // The last workspace's tab is the selected row: ink in light.
+    const selected = sidebar.locator(".ds-row-selected").last();
+    for (const colorScheme of ["light", "dark"] as const)
+      for (const reducedMotion of ["no-preference", "reduce"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion });
+        let worst = { text: "", contrast: 21, at: 0 };
+        // From just above the fade to the far end of the second card.
+        for (let at = -40; at <= 200; at += 20) {
+          const [row, card] = [await box(selected), await box(cards.first())];
+          await list.evaluate((node, by) => (node.scrollTop += by), row.y - card.y - at);
+          await page.mouse.move(900, 400);
+          await page.waitForTimeout(200);
+          for (const card of await cards.all())
+            for (const found of await cardContrast(card))
+              if (found.contrast < worst.contrast)
+                worst = { text: found.text, contrast: found.contrast, at };
+        }
+        const where = `${colorScheme}, ${reducedMotion}: ${JSON.stringify(worst)}`;
+        test.info().annotations.push({ type: "contrast", description: where });
+        expect(worst.contrast, where).toBeGreaterThanOrEqual(4.5);
+      }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

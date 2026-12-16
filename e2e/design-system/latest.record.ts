@@ -1511,13 +1511,18 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
     for (const theme of themes) {
       await inTheme(page, theme);
       await expect(cards).toHaveCount(2);
-      for (const [name, end] of [
-        ["58-sidebar-cards", false],
-        ["58-sidebar-cards-end", true],
+      // The blur is part of the fade, so motion stays on.
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
+      const selected = sidebar.locator(".ds-row-selected").last();
+      for (const [name, under] of [
+        // The selected row right under the first card; half into the fade; and the list's end.
+        ["58-sidebar-cards", 36],
+        ["58-sidebar-cards-fade", -24],
+        ["58-sidebar-cards-end", null],
       ] as const) {
-        await list.evaluate((node, end) => {
-          node.scrollTop = end ? node.scrollHeight : (node.scrollHeight - node.clientHeight) / 2;
-        }, end);
+        const [row, card] = [await selected.boundingBox(), await cards.first().boundingBox()];
+        const by = under === null ? 10_000 : (row?.y ?? 0) - (card?.y ?? 0) - under;
+        await list.evaluate((node, by) => (node.scrollTop += by), by);
         await page.mouse.move(1270, 750);
         await page.waitForTimeout(500);
         await page.screenshot({

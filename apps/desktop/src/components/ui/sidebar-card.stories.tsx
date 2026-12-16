@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 
 import { Button } from "./button";
 import { SidebarCard, SidebarList } from "./sidebar-card";
@@ -67,7 +67,8 @@ const box = (element: Element | null | undefined) => {
 };
 
 /**
- * Rows scroll under the glass; at the end the last one is 8 above the cards. Every card is the same:
+ * Rows fade out over the 24 above the cards; at the end the last one is 8 above them, clear of the
+ * fade. Every card is the same:
  * radius 16, 12 inside, 8 apart, the × in one place. Dismissing them all leaves the plain list.
  */
 export const OverAList: Story = {
@@ -75,9 +76,15 @@ export const OverAList: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const list = canvasElement.querySelector<HTMLElement>("[data-sidebar-list]");
     if (!list) throw new Error("No list");
-    const seen = () => [...list.querySelectorAll<HTMLElement>('[data-slot="sidebar-card"]')];
+    const seen = () => [
+      ...canvasElement.querySelectorAll<HTMLElement>('[data-slot="sidebar-card"]'),
+    ];
     await expect(list.offsetWidth).toBe(list.clientWidth);
-    // At the top, a row is under the first card: nothing solid cuts the list off there.
+    const fade = () => parseFloat(getComputedStyle(list).getPropertyValue("--edge-blur-bottom"));
+    const blur = canvasElement.querySelector('[data-edge-blur="bottom"]');
+    await expect(fade()).toBe(24);
+    await expect([box(blur).bottom, box(blur).height]).toEqual([box(seen()[0]).top, 24]);
+    // Rows go on under the first card: nothing solid cuts the list off there.
     const under = [...list.querySelectorAll("[data-row]")].some(
       (row) => box(row).bottom > box(seen()[0]).top + 8 && box(row).top < box(seen()[0]).bottom,
     );
@@ -104,6 +111,7 @@ export const OverAList: Story = {
     list.scrollTop = list.scrollHeight;
     const last = [...list.querySelectorAll("[data-row]")].at(-1);
     await expect(Math.round(box(seen()[0]).top - box(last).bottom)).toBe(8);
+    await waitFor(() => expect(fade()).toBeLessThanOrEqual(9));
     for (const card of cards) {
       const dismiss = seen()
         .find((item) => item.textContent.includes(card.title))
