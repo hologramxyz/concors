@@ -69,12 +69,22 @@ export function RowDot({
       data-row-state={state}
       data-background-agents={background || undefined}
       // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
-      className="flex size-[20px] shrink-0 items-center justify-center"
+      className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
+      {status && <ProviderIcon provider={status.provider} size={15} />}
       {state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "done") && <SidebarDot dot={state} />
+        (state === "attention" || state === "done") && (
+          <span
+            className={cn(
+              "flex",
+              status && "absolute top-0 right-0 rounded-full ring-1 ring-sidebar",
+            )}
+          >
+            <SidebarDot dot={state} />
+          </span>
+        )
       )}
     </span>
   );
@@ -436,6 +446,7 @@ export function SidebarTabRow({
               <button
                 type="button"
                 data-sidebar-session={status.id}
+                data-provider={status.provider}
                 title={name + " · " + status.providerName + " · " + status.status}
                 className="flex h-8 w-full min-w-0 items-center gap-2 rounded px-1.5 text-left text-ui hover:bg-sidebar-accent"
                 onClick={() => onSession(status.id)}

@@ -65,6 +65,19 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
     await expect(page.locator("[data-pane-id]").filter({ visible: true })).toHaveCount(2);
+    const expand = page.getByRole("button", {
+      name: /^Expand sessions in Something worth forking/,
+    });
+    await expand.click();
+    const children = page.locator("[data-sidebar-session]");
+    await expect(children).toHaveCount(2);
+    await expect(children.first()).toHaveAttribute("data-provider", "codex");
+    await expect(children.first()).toContainText("Something worth forking");
+    await children.first().click();
+    await page
+      .getByRole("button", { name: /^Collapse sessions in Something worth forking/ })
+      .click();
+    await expect(children).toHaveCount(0);
     await rowActions.click();
     await expect(page.getByRole("menuitem", { name: "Pin", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Fork chat", exact: true })).toHaveCount(0);
