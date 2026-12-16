@@ -12,7 +12,7 @@ import {
 import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
-import { useRunningPreviewCount } from "@/host/use-running-previews";
+import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
@@ -94,7 +94,7 @@ function Row({
 /** Personal work remains available when Teams is disabled or still loading. */
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
   const { user, team, solo, soloData, data, go, goSolo, place } = useTeam();
-  const previews = useRunningPreviewCount();
+  const { personal: previews } = useRunningPreviews(section === "artifacts");
   const shared = user && team && active && place.section === "artifacts" && !place.solo;
   const current =
     active && (place.section === section || (section === "tasks" && place.section === "personal"));
@@ -115,7 +115,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
       count={
         shared
           ? (data.data?.artifacts.length ?? 0)
-          : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
+          : previews.length + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
       }
       onClick={() => goSolo("artifacts")}
     />
