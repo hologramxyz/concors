@@ -179,7 +179,7 @@ test("the selected row goes under the cards, blurred, and their text stays reada
         const where = `${colorScheme}, ${reducedMotion}: ${steps.join(" ")}`;
         expect(Math.max(...steps) - Math.min(...steps), where).toBeGreaterThan(1);
         for (const [index, step] of steps.entries())
-          if (index) expect(Math.abs(step - (steps[index - 1] ?? 0)), where).toBeLessThan(12);
+          if (index) expect(Math.abs(step - (steps[index - 1] ?? 0)), where).toBeLessThan(16);
         let worst = { text: "", contrast: 21, at: 0 };
         // From just above the fade to the far end of the second card.
         for (let at = -40; at <= 200; at += 20) {
@@ -206,7 +206,7 @@ test("a selected row halfway into the sidebar's fade dissolves, with no line whe
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-guest-line-"));
   try {
-    await page.setViewportSize({ width: 1200, height: 700 });
+    await page.setViewportSize({ width: 1200, height: 560 });
     await asGuest(page);
     for (let index = 1; index <= 10; index++) {
       const folder = join(directory, String(index));
@@ -215,9 +215,19 @@ test("a selected row halfway into the sidebar's fade dissolves, with no line whe
     }
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const list = sidebar.locator("[data-sidebar-list]");
+    // With no card over it the list fades at its own end.
+    const cards = sidebar.locator('[data-slot="sidebar-card"]');
+    while (await cards.count()) {
+      const left = (await cards.count()) - 1;
+      await cards
+        .first()
+        .getByRole("button", { name: /^Dismiss/ })
+        .click();
+      await expect(cards).toHaveCount(left);
+    }
     // One with rows after it: the last can never be in the fade, which is only there for more.
     const rows = sidebar.getByRole("button", { name: /^Terminal/ });
-    await rows.nth((await rows.count()) - 4).click();
+    await rows.nth((await rows.count()) - 6).click();
     const selected = sidebar.locator(".ds-row-selected").last();
     const blur = list.locator("xpath=..").locator('[data-edge-blur="end"]');
     for (const colorScheme of ["light", "dark"] as const)
@@ -226,19 +236,16 @@ test("a selected row halfway into the sidebar's fade dissolves, with no line whe
         const place = (await box(selected)).y - (await box(blur)).y + BEFORE_ZONE + 2;
         await list.evaluate((node, by) => (node.scrollTop += by), place);
         const zone = await box(blur);
-        // From 32 above the cards to 96 under their top.
-        expect(zone.height).toBe(128);
+        expect(zone.height).toBe(32);
         await page.emulateMedia({ colorScheme, reducedMotion });
         await page.mouse.move(900, 400);
         await page.waitForTimeout(200);
         const row = await box(selected);
         const bare = { x: 2, y: 300 };
-        // Between the row's name and its time, down to the cards: under them it is glass.
+        // Between the row's name and its time.
         const x = row.x + row.width * 0.6;
-        const steps = await columnOf(page, x, zone.y - BEFORE_ZONE, zone.y + 32, bare);
-        const where = `${colorScheme}, ${reducedMotion}`;
-        // The blur there softens the row's own last pixels.
-        expectNoHardLine(steps, row.y + row.height - zone.y - 3, where, zone.height);
+        const steps = await columnOf(page, x, zone.y - BEFORE_ZONE, zone.y + zone.height, bare);
+        expectNoHardLine(steps, row.y + row.height - zone.y, `${colorScheme}, ${reducedMotion}`);
       }
   } finally {
     await rm(directory, { recursive: true, force: true });

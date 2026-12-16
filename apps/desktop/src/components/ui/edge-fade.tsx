@@ -16,12 +16,7 @@ type Edge = "start" | "end";
  * Near either end of the scroll the fade shortens with what is left, so the first and last item are
  * always clear. `axis="x"` fades the left and right edges instead. Something that floats over an end
  * sets `--edge-inset-start` or `--edge-inset-end` on a parent: the content is gone from there on, and
- * the fade comes before it. Where that is see-through (a sidebar's glass cards), `--edge-zone-end`
- * makes the fade longer, to run on under it.
- *
- * Blurred text only replaces what is sharp under it on an opaque surface, so a scroller on one gives
- * its colour in `className` (the same as behind it, so it never shows). Anything that should not
- * fade (a header floating over the top, a button over the foot) goes beside this, not in it.
+ * the fade comes before it.
  */
 export function EdgeFade({
   scroller,
@@ -45,7 +40,6 @@ export function EdgeFade({
     // The list's own padding past the content, and whatever floats there: blank, so the fade can
     // be over it. Read when a size changes, not on every scroll.
     let blank = { start: 0, end: 0 };
-    let zone: Record<Edge, number> = { start: EDGE_FADE[size], end: EDGE_FADE[size] };
     const shown = { start: -1, end: -1 };
     const set = (edge: Edge, length: number) => {
       if (shown[edge] === length) return;
@@ -62,7 +56,7 @@ export function EdgeFade({
         : list.scrollHeight - list.clientHeight - past;
       const length = (edge: Edge, hidden: number) =>
         (edges === "both" || edges === edge) && hidden > 1
-          ? Math.min(zone[edge], Math.round(hidden + blank[edge]))
+          ? Math.min(EDGE_FADE[size], Math.round(hidden + blank[edge]))
           : 0;
       set("start", length("start", past));
       set("end", length("end", left));
@@ -71,8 +65,6 @@ export function EdgeFade({
       const [own, around] = [getComputedStyle(list), getComputedStyle(box)];
       const inset = (edge: Edge) =>
         parseFloat(around.getPropertyValue(`--edge-inset-${edge}`)) || 0;
-      const longer = parseFloat(around.getPropertyValue("--edge-zone-end"));
-      zone = { start: EDGE_FADE[size], end: longer || EDGE_FADE[size] };
       const [start, end] = horizontal
         ? [own.paddingLeft, own.paddingRight]
         : [own.paddingTop, own.paddingBottom];

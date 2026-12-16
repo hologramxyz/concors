@@ -73,14 +73,11 @@ function SidebarCardPlace({ show, children }: { show: boolean; children: React.R
   );
 }
 
-/** How far the rows go on under the cards. */
-const UNDER_CARDS = EDGE_FADE.large * 2;
-
 /**
- * A sidebar's list, with its cards floating over its foot. Its rows start to fade 32 above the cards
- * and go on under the glass, blurred, until they are gone 96 in (EdgeFade), so the text on a card stays
- * at 4.5:1 even over the selected row; with no card they fade at the list's own end. The last row
- * ends 8 above the cards, clear of the fade. It scrolls by wheel (over the cards too), trackpad and keyboard, with no scroll bar.
+ * A sidebar's list, with its cards floating over its foot. Its rows go on under all of them, dimmed and
+ * blurred by the glass (styles.css), and fade at the list's own end, under the foot of the last
+ * (EdgeFade). The last row ends 8 above the cards, clear of them. It scrolls by wheel (over the cards
+ * too), trackpad and keyboard, with no scroll bar.
  */
 function SidebarList({
   cards,
@@ -97,19 +94,44 @@ function SidebarList({
   React.useLayoutEffect(() => {
     const [box, list, foot] = [root.current, scroller.current, stack.current];
     if (!box || !list || !foot) return;
+    const set = (name: string, value: string) => {
+      if (box.style.getPropertyValue(name) !== value) box.style.setProperty(name, value);
+    };
     const measure = () => {
       // Each card brings the 8 above it, so a card opening or closing moves all of this with it.
       const height = foot.getBoundingClientRect().height;
-      const tall = Math.max(0, height - 8);
-      const under = Math.min(tall, UNDER_CARDS);
-      box.style.setProperty("--edge-inset-end", `${tall - under}px`);
-      box.style.setProperty("--edge-zone-end", `${EDGE_FADE.small + under}px`);
+      set("--edge-cover", `${Math.max(0, height - 8)}px`);
+      // The list is clear in the gaps between the cards: it is seen through glass or not at all there.
+      const bottom = box.getBoundingClientRect().bottom;
+      const shown = [...foot.querySelectorAll('[data-slot="sidebar-card"]')]
+        .map((card) => card.getBoundingClientRect())
+        .reverse();
+      const stops = shown.slice(1).flatMap((card, index) => {
+        // And a pixel behind each edge, so none shows round it.
+        const from = bottom - (shown[index]?.top ?? bottom) - 1;
+        const to = bottom - card.bottom + 1;
+        return to > from ? [`#000 ${from}px`, `#0000 ${from}px ${to}px`, `#000 ${to}px`] : [];
+      });
+      set("--edge-gaps", `linear-gradient(to top, ${["#000 0", ...stops, "#000"].join(", ")})`);
       // The space after the last row: 8 to the cards, or 12 to the list's end.
-      box.style.setProperty("--sidebar-space", `${Math.max(12, height)}px`);
+      set("--sidebar-space", `${Math.max(12, height)}px`);
+      lead();
+    };
+    const lead = () => {
+      const over = foot.offsetHeight > 0;
+      // Rows dim over the 32 above the cards, shorter as the list's end comes up, where the last row
+      // is 8 above them and clear.
+      const left = list.scrollHeight - list.clientHeight - list.scrollTop;
+      set("--edge-lead", over ? `${Math.min(EDGE_FADE.small, Math.max(0, left) + 8)}px` : "0px");
+      // The selected row, solid ink in light, dims more than the rest as it goes under them.
+      const row = over && list.querySelector(".ds-row-selected")?.getBoundingClientRect();
+      const under = row ? (row.bottom - foot.getBoundingClientRect().top - 8) / row.height : 0;
+      set("--selected-under", String(Math.round(Math.min(1, Math.max(0, under)) * 100) / 100));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(foot);
+    for (const element of [foot, list, ...list.children]) observer.observe(element);
+    list.addEventListener("scroll", lead, { passive: true });
     // The cards sit over the list, not in it, so it has to be told of a wheel over them.
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
@@ -121,6 +143,7 @@ function SidebarList({
     foot.addEventListener("wheel", wheel, { passive: true });
     return () => {
       observer.disconnect();
+      list.removeEventListener("scroll", lead);
       foot.removeEventListener("wheel", wheel);
     };
   }, []);

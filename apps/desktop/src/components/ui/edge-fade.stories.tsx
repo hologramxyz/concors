@@ -66,9 +66,7 @@ async function check(fade: HTMLElement) {
   await expect(longest).toBe(EDGE_FADE[size]);
   for (const edge of ["start", "end"] as const) {
     const length = parseFloat(style.getPropertyValue(`--edge-${edge}`));
-    // Longer where a sidebar's goes on under its cards.
-    const longer = edge === "end" ? parseFloat(style.getPropertyValue("--edge-zone-end")) : 0;
-    await expect(length).toBeLessThanOrEqual(longer || longest);
+    await expect(length).toBeLessThanOrEqual(longest);
     const blur = fade.querySelector<HTMLElement>(`:scope > [data-edge-blur="${edge}"]`);
     if (!blur) continue;
     await expect(getComputedStyle(blur).display).toBe(length ? "block" : "none");

@@ -651,11 +651,6 @@
   }
 }
 
-/* In dark the material is as light as the raised grey, so a card's glass takes the next one up. */
-:root[data-window-inset].dark [data-slot="sidebar-card"] {
-  --ds-glass: color-mix(in srgb, var(--ds-color-dark-600) 64%, transparent);
-}
-
 /* Collapsing keeps a navigable icon rail; only its footprint changes. */
 .sidebar-shell {
   width: var(--sidebar-width);
@@ -1498,6 +1493,42 @@ html[data-pane-resizing="row"] * {
 [data-sidebar-list] {
   padding-bottom: var(--sidebar-space, 12px);
   scroll-padding-bottom: calc(var(--sidebar-space, 12px) + var(--ds-size-edge-fade-small));
+}
+/* It goes on under the cards to the foot of the last, for the glass to show. So the words on them stay
+   at 4.5:1 over anything in it, the selected row dims as it goes under in light, where it is solid ink,
+   and every row does in dark. */
+.ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: 1;
+  --selected-dim: calc(var(--ds-opacity-50) / 2);
+  mask-image:
+    var(--edge-gaps, linear-gradient(#000, #000)),
+    linear-gradient(
+      #000 calc(100% - var(--edge-cover, 0px) - var(--edge-lead, 0px)),
+      rgb(0 0 0 / var(--edge-dim)) calc(100% - var(--edge-cover, 0px))
+    );
+  mask-composite: intersect;
+}
+.dark .ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: var(--ds-opacity-50);
+  --selected-dim: 100%;
+}
+[data-sidebar-list] .ds-row-selected {
+  opacity: calc(100% - var(--selected-under, 0) * (100% - var(--selected-dim)));
+}
+/* The cards' own glass: a light blur, so the list is still there through it, and in dark a light tint
+   rather than a grey. The Mac's material is lighter to begin with, so there both are less. */
+[data-slot="sidebar-card"] {
+  --ds-glass-blur: var(--ds-blur-edge-4);
+}
+.dark [data-slot="sidebar-card"] {
+  --ds-glass: var(--ds-fill-control);
+}
+:root[data-window-inset].dark [data-slot="sidebar-card"] {
+  --ds-glass: color-mix(in srgb, var(--ds-text-ink) var(--ds-opacity-4), transparent);
+}
+:root[data-window-inset].dark .ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: calc(var(--ds-opacity-40) * 0.75);
+  --selected-dim: var(--ds-opacity-50);
 }
 /* The Mac's sidebar is see-through: the system's material is behind it, not a colour. */
 :root[data-window-inset] .sidebar-shell .ds-edge-fade {
