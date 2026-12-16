@@ -3,6 +3,7 @@ import { cn } from "cn";
 
 import { AVATAR_COLUMN, bubbleText } from "./bubble-classes";
 import { bubbleTime, dividerLabel } from "./bubble-time";
+import { useToolbarPlace } from "./use-toolbar-place";
 
 /**
  * Bubble chat in a bot conversation. A bot's replies are bubbles on the raised surface, left; your
@@ -50,9 +51,9 @@ export function TimeDivider({ at, first = false }: { at: string; first?: boolean
 
 /**
  * A message's toolbar: its time (12px secondary) and then its actions, 24px icon buttons on the
- * raised surface with the floating elevation and a 1px edge, radius 8. It floats over the bubble's
- * bottom edge (8 over the bubble, inside its padding) on its outer side (the bubble's own side: left for the bot, right for you) and takes
- * no room, so nothing moves when it shows: on hover, keyboard focus or an open menu, and on a
+ * raised surface with the floating elevation and a 1px edge, radius 8. It floats above the bubble's
+ * top-right corner, over the gap and the empty padding of the bubbles each side of it, so it covers no
+ * words (useToolbarPlace), and takes no room, so nothing moves when it shows: on hover, keyboard focus or an open menu, and on a
  * touch screen after a long press (BubbleArticle); never by default.
  */
 export function BubbleToolbar({
@@ -64,26 +65,37 @@ export function BubbleToolbar({
   at: string;
   children?: ReactNode;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  useToolbarPlace(root);
   return (
+    // A bubble narrower than its toolbar: the toolbar starts at the bubble's own side.
     <div
-      role="toolbar"
-      aria-label="Message actions"
-      data-bubble-toolbar=""
       className={cn(
-        "absolute bottom-0 z-10 flex translate-y-[calc(100%-var(--ds-space-2))] items-center gap-px rounded-ds-sm bg-surface-raised p-ds-1 whitespace-nowrap shadow-(--ds-shadow-floating) ring-1 ring-border-default",
-        "pointer-events-none opacity-0 transition-opacity duration-(--ds-motion-duration-fast) motion-reduce:transition-none",
-        "group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-data-[toolbar-open]/msg:pointer-events-auto group-data-[toolbar-open]/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
+        "pointer-events-none absolute bottom-[calc(100%-var(--ds-space-3))] z-10 flex w-max min-w-full justify-end",
         side === "own" ? "right-0" : "left-0",
       )}
     >
-      <time
-        dateTime={at}
-        title={new Date(at).toLocaleString()}
-        className="px-ds-1 text-xs text-fg-secondary tabular-nums"
+      <div
+        ref={root}
+        role="toolbar"
+        aria-label="Message actions"
+        data-bubble-toolbar=""
+        data-message-toolbar=""
+        className={cn(
+          "flex items-center gap-px rounded-ds-sm bg-surface-raised p-0.5 whitespace-nowrap shadow-(--ds-shadow-floating) ring-1 ring-border-default",
+          "opacity-0 transition-opacity duration-(--ds-motion-duration-fast) motion-reduce:transition-none",
+          "group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-data-[toolbar-open]/msg:pointer-events-auto group-data-[toolbar-open]/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
+        )}
       >
-        {bubbleTime(at)}
-      </time>
-      {children}
+        <time
+          dateTime={at}
+          title={new Date(at).toLocaleString()}
+          className="px-ds-1 text-xs text-fg-secondary tabular-nums"
+        >
+          {bubbleTime(at)}
+        </time>
+        {children}
+      </div>
     </div>
   );
 }
@@ -184,7 +196,10 @@ export function BubbleRow({
       {above && <div className={cn(!own && AVATAR_COLUMN)}>{above}</div>}
       {own ? (
         // At most 70% of the column.
-        <div className="relative flex max-w-[70%] min-w-0 flex-col items-end max-sm:max-w-full">
+        <div
+          data-message-box=""
+          className="relative flex max-w-[70%] min-w-0 flex-col items-end max-sm:max-w-full"
+        >
           {bubble}
           {toolbar}
         </div>
@@ -194,7 +209,10 @@ export function BubbleRow({
             {last && avatar}
           </div>
           {/* At most 70% of the column. */}
-          <div className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full">
+          <div
+            data-message-box=""
+            className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full"
+          >
             {bubble}
             {toolbar}
           </div>

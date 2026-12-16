@@ -252,16 +252,16 @@ export const Toolbar_: Story = {
     await waitFor(() => expect(getComputedStyle(toolbar).opacity).toBe("1"));
     await expect(place()).toEqual(before);
     await expect(gap(first, second)).toBe(4);
-    // The time first, then 24px icon buttons; over the bubble's bottom edge, at its outer (left) side.
+    // The time first, then 24px icon buttons; over the bubble's top-right corner.
     await expect(toolbar.firstElementChild?.tagName).toBe("TIME");
     for (const control of toolbar.querySelectorAll("button"))
       await expect(control.getBoundingClientRect().height).toBe(24);
     const box = toolbar.getBoundingClientRect();
     const bubble = second.getBoundingClientRect();
-    await expect(Math.round(box.left)).toBe(Math.round(bubble.left));
-    // 8 over the bubble, inside its 12px padding.
-    await expect(Math.round(bubble.bottom - box.top)).toBe(8);
-    await expect(box.bottom).toBeGreaterThan(bubble.bottom);
+    await expect(Math.round(box.right)).toBe(Math.round(bubble.right));
+    // 12 over the bubble, its empty padding, and no taller than the two paddings and the gap between.
+    await expect(Math.round(box.bottom - bubble.top)).toBe(12);
+    await expect(box.height).toBeLessThanOrEqual(28);
     await expect(getComputedStyle(toolbar).borderRadius).toBe("8px");
     button.blur();
     await waitFor(() => expect(getComputedStyle(toolbar).opacity).toBe("0"));

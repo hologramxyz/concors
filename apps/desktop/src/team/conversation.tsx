@@ -771,7 +771,8 @@ export function TeamConversation({
         className={cn(
           "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-fast)",
           "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
-          grouped ? "py-px" : "mt-ds-3 py-ds-1",
+          // The hover toolbar is over the gap (useToolbarPlace).
+          grouped ? "py-px" : "mt-ds-4 py-ds-1",
           m.pinnedAt && "bg-fill-control",
           highlightedId === m.id && "bg-fill-active",
         )}
@@ -809,7 +810,7 @@ export function TeamConversation({
         <div className="min-w-0 flex-1">
           {!grouped && (
             <header className="flex min-w-0 items-baseline gap-ds-2 text-ui leading-[20px]">
-              <span className="truncate font-bold">
+              <span data-message-author="" className="truncate font-bold">
                 {author
                   ? author.kind === "bot"
                     ? "@" + author.name

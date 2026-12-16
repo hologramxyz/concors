@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { TeamCommand, TeamMessage } from "@concors/api-client";
 import {
   Bookmark,
@@ -44,6 +44,7 @@ import { QUICK_EMOJIS } from "./emojis";
 import { manualBoardsEnabled } from "./state";
 import { BubbleToolbar } from "./bot-bubbles";
 import { bubbleActions } from "./bubble-classes";
+import { useToolbarPlace } from "./use-toolbar-place";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -76,6 +77,8 @@ export function MessageActions({
   const compact = useContext(CompactLayoutContext);
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
   const [selection, setSelection] = useState("");
+  const floating = useRef<HTMLDivElement>(null);
+  useToolbarPlace(floating);
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
@@ -83,12 +86,14 @@ export function MessageActions({
   const Save = saved ? BookmarkCheck : Bookmark;
   const row = (
     <div
+      ref={agentChat || compact ? undefined : floating}
+      data-message-toolbar=""
       className={cn(
         agentChat
           ? bubbleActions
           : compact
             ? "order-last -mr-2"
-            : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+            : "pointer-events-none absolute right-2 bottom-[calc(100%-var(--ds-space-1))] z-10 flex items-center rounded-ds-md ds-glass p-0.5 opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
       )}
     >
       {agentChat && (
@@ -145,7 +150,7 @@ export function MessageActions({
           {quick.map((emoji) => (
             <button
               key={emoji}
-              className="size-[28px] rounded-ds-pill text-base outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+              className="size-(--ds-size-control-sm) rounded-ds-pill text-base outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               aria-label={"React with " + emoji}
               title={"React with " + emoji}
               onClick={() => react(emoji)}
