@@ -80,7 +80,9 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(button("Switch machine")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
     await button("Tasks").click();
-    await expect(done).toContainText("Personal studio");
+    await expect(page.getByRole("region", { name: "Done", exact: true })).toContainText(
+      "Personal studio",
+    );
     expect(requests).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });
