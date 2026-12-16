@@ -61,7 +61,12 @@ import {
   type ChannelNotif,
 } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
-import { SidePanel, SidePanelClose, SidePanelTitle } from "@/components/ui/side-panel";
+import {
+  SidePanel,
+  SidePanelClose,
+  SidePanelPresence,
+  SidePanelTitle,
+} from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -1314,79 +1319,82 @@ export function TeamConversation({
         </div>
       </div>
 
-      {activeParent && (
-        <SidePanel
-          label="Thread"
-          data-team-thread-panel=""
-          className="w-full max-w-md shrink-0 border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
-          header={(place) => (
-            <>
-              <SidePanelTitle place={place} detail={room.kind === "channel" ? "#" + name : name}>
-                Thread
-              </SidePanelTitle>
-              <SidePanelClose
-                place={place}
-                label="Close thread"
-                onClick={() => setActiveThreadId(null)}
-              />
-            </>
-          )}
-        >
-          <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
-            <div
-              ref={threadLog}
-              className="min-h-0 flex-1 overflow-y-auto px-ds-4 pt-ds-3 pb-ds-group"
-              onScroll={(event) => {
-                const list = event.currentTarget;
-                nearThreadEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
-              }}
-            >
-              {renderMessage(activeParent, undefined, { allowReply: false })}
-              <div className="my-3 flex items-center gap-3 px-2">
-                <span className="text-xs font-medium text-fg-secondary">
-                  {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-                </span>
-                <span className="h-px flex-1 bg-border/70" />
-              </div>
-              {activeReplies.map((r, i) =>
-                renderMessage(r, activeReplies[i - 1], {
-                  allowReply: false,
-                  next: activeReplies[i + 1],
-                }),
-              )}
-              {renderWorking(true)}
-              <div ref={threadEnd} />
-            </div>
-          </EdgeFade>
-          <div className="px-ds-4 pb-ds-group">
-            {!bot && (
-              <TypingIndicator
-                typing={thread.data?.typing}
-                members={view.members}
-                user={user}
-                threadId={activeParent.id}
-              />
+      <SidePanelPresence key={id}>
+        {activeParent && (
+          <SidePanel
+            label="Thread"
+            data-team-thread-panel=""
+            className="w-full max-w-md shrink-0 border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+            header={(place) => (
+              <>
+                <SidePanelTitle place={place} detail={room.kind === "channel" ? "#" + name : name}>
+                  Thread
+                </SidePanelTitle>
+                <SidePanelClose
+                  place={place}
+                  label="Close thread"
+                  onClick={() => setActiveThreadId(null)}
+                />
+              </>
             )}
-            <TeamComposer
-              teamId={teamId}
-              threadId={activeParent.id}
-              key={activeParent.id}
-              input={threadComposer}
-              mode={bot ? "agent" : "slack"}
-              compact
-              room={room}
-              view={view}
-              user={user}
-              onEditLast={() => editLast(activeReplies)}
-              draft={threadDraft}
-              onDraft={setThreadDraft}
-              pending={!!threadPending}
-              onSend={() => void sendMessage(activeParent.id)}
-              placeholder="Reply…"
-            />
-          </div>
-        </SidePanel>
-      )}
+          >
+            <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
+              <div
+                ref={threadLog}
+                className="min-h-0 flex-1 overflow-y-auto px-ds-4 pt-ds-3 pb-ds-group"
+                onScroll={(event) => {
+                  const list = event.currentTarget;
+                  nearThreadEnd.current =
+                    list.scrollHeight - list.scrollTop - list.clientHeight < 56;
+                }}
+              >
+                {renderMessage(activeParent, undefined, { allowReply: false })}
+                <div className="my-3 flex items-center gap-3 px-2">
+                  <span className="text-xs font-medium text-fg-secondary">
+                    {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                  </span>
+                  <span className="h-px flex-1 bg-border/70" />
+                </div>
+                {activeReplies.map((r, i) =>
+                  renderMessage(r, activeReplies[i - 1], {
+                    allowReply: false,
+                    next: activeReplies[i + 1],
+                  }),
+                )}
+                {renderWorking(true)}
+                <div ref={threadEnd} />
+              </div>
+            </EdgeFade>
+            <div className="px-ds-4 pb-ds-group">
+              {!bot && (
+                <TypingIndicator
+                  typing={thread.data?.typing}
+                  members={view.members}
+                  user={user}
+                  threadId={activeParent.id}
+                />
+              )}
+              <TeamComposer
+                teamId={teamId}
+                threadId={activeParent.id}
+                key={activeParent.id}
+                input={threadComposer}
+                mode={bot ? "agent" : "slack"}
+                compact
+                room={room}
+                view={view}
+                user={user}
+                onEditLast={() => editLast(activeReplies)}
+                draft={threadDraft}
+                onDraft={setThreadDraft}
+                pending={!!threadPending}
+                onSend={() => void sendMessage(activeParent.id)}
+                placeholder="Reply…"
+              />
+            </div>
+          </SidePanel>
+        )}
+      </SidePanelPresence>
 
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}
       {customizingBot && bot && bot.owner === user && (

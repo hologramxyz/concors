@@ -32,9 +32,11 @@ import { CloseTabButton, LatestAgents, TabButton, TabTooltip } from "./tab-butto
 import { tabTitle } from "./tab-title";
 import { TabStrip } from "./tab-strip";
 import { tabDragEdgeScroll } from "./tab-strip-scroll";
+import { useTabsOpening } from "./tab-motion";
+import { duration } from "@/lib/motion";
 
-/** How long a tab takes to shrink away; matches `tab-close` in styles.css. */
-const TAB_CLOSE_MS = 180;
+/** How long a tab takes to shrink away; as `.tab-closing` in styles.css. */
+const TAB_CLOSE_MS = duration("base", true);
 
 interface TabDrag {
   projectId: string;
@@ -177,6 +179,7 @@ export function ProjectWorkspace({
   const tabList = useRef<HTMLDivElement>(null);
   const [closingTabs, setClosingTabs] = useState<ReadonlyMap<string, number>>(new Map());
   const closeSent = useRef(new Set<string>());
+  useTabsOpening(tabList, project?.id, tabOrder);
   const latestProject = useRef(project);
   useEffect(() => {
     latestProject.current = project;
@@ -403,7 +406,9 @@ export function ProjectWorkspace({
                           data-tab-id={tab.id}
                           data-active-tab={!activeFile && selected?.id === tab.id ? "" : undefined}
                           onAnimationEnd={(event) => {
-                            if (event.animationName === "tab-close") sendClose(tab.id);
+                            if (event.animationName !== "tab-width") return;
+                            if (closingTabs.has(tab.id)) sendClose(tab.id);
+                            else delete event.currentTarget.dataset["opening"];
                           }}
                           draggable={canEdit && renaming?.tabId !== tab.id}
                           onDragStart={(event) => {

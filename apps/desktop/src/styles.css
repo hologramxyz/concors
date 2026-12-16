@@ -651,18 +651,29 @@
   width: var(--sidebar-width);
   flex-shrink: 0;
   overflow: hidden;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
 }
 .sidebar-shell[data-collapsed="true"] {
   width: 0;
+  transition-duration: var(--ds-motion-duration-slow-out);
 }
-/* Hidden once it has slid away, and shown again as soon as it opens. */
+/* Hidden once it has slid away, and shown again as soon as it opens. What is in it fades in over the
+   last two thirds of opening and out over the first third of closing; its first row stays, as the
+   Mac's toggle is in the same place either way. */
 .sidebar-shell > nav {
   transition: visibility 0s;
 }
 .sidebar-shell[data-collapsed="true"] > nav {
   visibility: hidden;
-  transition-delay: 240ms;
+  transition-delay: var(--ds-motion-duration-slow-out);
+}
+.sidebar-shell > nav > :not(:first-child) {
+  transition: opacity calc(var(--ds-motion-duration-slow) * 2 / 3) linear
+    calc(var(--ds-motion-duration-slow) / 3);
+}
+.sidebar-shell[data-collapsed="true"] > nav > :not(:first-child) {
+  opacity: 0;
+  transition: opacity calc(var(--ds-motion-duration-slow-out) / 3) linear;
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
 .sidebar-shell[data-collapsed="true"] ~ .content-column {
@@ -692,8 +703,16 @@
   justify-content: center;
   flex-shrink: 0;
 }
-.content-column {
-  transition: margin-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+.content-column,
+.window-band {
+  transition: margin-left var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+}
+.window-band {
+  transition-property: padding-left;
+}
+.sidebar-shell[data-collapsed="true"] ~ .content-column,
+.sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  transition-duration: var(--ds-motion-duration-slow-out);
 }
 /* In a rounded macOS window the content's corners sit concentric with the window's: its radius
    less the 0.5rem gap between them. Full screen has square window corners, so it keeps the theme's. */
@@ -703,7 +722,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell,
   .sidebar-shell > nav,
-  .content-column {
+  .sidebar-shell > nav > :not(:first-child),
+  .content-column,
+  .window-band {
     transition: none;
   }
 }
@@ -778,6 +799,10 @@ svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
+}
+/* While a pane opens or closes the line has no one place to be. */
+[data-panes-moving] .pane-resize-handle {
+  visibility: hidden;
 }
 .pane-resize-handle[aria-orientation="vertical"]::after {
   mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
@@ -1221,23 +1246,23 @@ html[data-pane-resizing="row"] * {
   width: 0;
   height: 100%;
   overflow: hidden;
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 .files-sidebar-shell[data-open="true"] {
   width: var(--files-sidebar-width);
+  transition-duration: var(--ds-motion-duration-slow);
 }
+/* It keeps its width and moves with the edge it opens from, as a side panel's content does. */
 .files-sidebar-content {
   position: relative;
   width: var(--files-sidebar-width);
-  transform: translateX(12px);
   opacity: 0;
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease;
+  transition: opacity calc(var(--ds-motion-duration-slow-out) / 3) linear;
 }
 .files-sidebar-shell[data-open="true"] > .files-sidebar-content {
-  transform: translateX(0);
   opacity: 1;
+  transition: opacity calc(var(--ds-motion-duration-slow) * 2 / 3) linear
+    calc(var(--ds-motion-duration-slow) / 3);
 }
 .files-sidebar-shell[data-docked="false"] {
   position: fixed;
@@ -1247,8 +1272,8 @@ html[data-pane-resizing="row"] * {
 }
 .files-toggle {
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 150ms;
+    transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move),
+    background-color var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
 }
 @media (max-width: 1023px) {
   .files-toggle {
@@ -1571,6 +1596,12 @@ html[data-pane-resizing="row"] * {
 }
 .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   padding-top: 44px;
+  transition: padding var(--ds-motion-duration-quick) var(--ds-motion-easing-move);
+}
+/* A panel or a split opening beside the chat takes it across the width below, where its edges change:
+   they glide there. A drag moves them with it, and so does arriving at a width. */
+html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
+  transition: none;
 }
 @container (min-width: 640px) {
   .message-rail {
@@ -1589,7 +1620,8 @@ html[data-pane-resizing="row"] * {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .message-rail-tick {
+  .message-rail-tick,
+  .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     transition: none;
   }
 }
@@ -1641,71 +1673,42 @@ html[data-pane-resizing="row"] * {
     0 0 0 1px var(--badge-base, var(--ds-canvas));
 }
 
-/* Tabs grow in when they open and shrink away before they close (`TAB_CLOSE_MS`). */
+/* A tab opens its own width, with the gap before the next, and the tabs after it and the new-tab
+   button make way; closing is the same backwards (workspace/tab-motion.ts). It keeps its width
+   inside, cut at the edge that moves, so its name is never squeezed. */
 @media (prefers-reduced-motion: no-preference) {
-  .project-tab {
-    animation: tab-open 180ms cubic-bezier(0.2, 0, 0, 1);
+  .project-tab[data-opening] {
+    animation:
+      tab-width var(--ds-motion-duration-base) var(--ds-motion-easing-move),
+      tab-fade calc(var(--ds-motion-duration-base) * 2 / 3) linear
+        calc(var(--ds-motion-duration-base) / 3) backwards;
   }
   /* While a tab is dragged, the others slide aside to open its landing slot. */
   .project-tab.tab-sliding {
-    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    transition: transform var(--ds-motion-duration-base) var(--ds-motion-easing-move);
   }
   .project-tab.tab-closing {
-    overflow: hidden;
     pointer-events: none;
-    animation: tab-close 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    animation:
+      tab-width var(--ds-motion-duration-base-out) var(--ds-motion-easing-move) reverse forwards,
+      tab-fade calc(var(--ds-motion-duration-base-out) / 3) linear reverse forwards;
   }
 }
-@keyframes tab-open {
+/* On the start side, because a last tab pulled in from its end would stick out past the strip and
+   give it room to scroll. */
+@keyframes tab-width {
   from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes tab-close {
-  from {
-    max-width: var(--tab-width);
-  }
-  /* Faded before it is narrow, so its label never squeezes visibly. */
-  60% {
-    opacity: 0;
+    margin-inline-start: calc(-1 * var(--tab-width) - 0.25rem);
+    clip-path: inset(0 0 0 calc(var(--tab-width) + 0.25rem));
   }
   to {
-    max-width: 0;
-    opacity: 0;
-    border-width: 0;
-    /*
-     * Takes the gap with it, so the tabs after it close in smoothly. On the start side, because a
-     * last tab pulled in from its end would stick out past the strip and give it room to scroll.
-     */
-    margin-inline-start: -0.25rem;
+    margin-inline-start: 0;
+    clip-path: inset(0);
   }
 }
-
-/*
- * Sidebar lists open and close by easing their height (grid rows 1fr ↔ 0fr). Visibility flips only
- * once a close has finished, so the content is hidden from focus and screen readers when closed.
- */
-.sidebar-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms cubic-bezier(0.2, 0, 0, 1),
-    visibility 200ms;
-}
-.sidebar-collapse > * {
-  min-height: 0;
-  overflow: hidden;
-}
-.sidebar-collapse[data-collapsed] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-collapse {
-    transition: none;
+@keyframes tab-fade {
+  from {
+    opacity: 0;
   }
 }
 

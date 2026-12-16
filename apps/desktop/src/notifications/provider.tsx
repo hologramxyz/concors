@@ -20,7 +20,7 @@ import { isMac } from "@/shortcuts/bindings";
 import { isTauri } from "@/tauri";
 import { useTeam } from "@/team/state";
 import { Button } from "@/components/ui/button";
-import { SidebarCard } from "@/components/ui/sidebar-card";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import { playAgentSound, unlockAudio } from "./sound";
 import { terminalAgentSound } from "./terminal";
 import { paneNames } from "@/agents/visible-sessions";
@@ -296,24 +296,27 @@ const SidebarNoticeContext = createContext<{ problem: Problem | null; dismiss: (
  */
 export function SidebarNotice() {
   const { problem, dismiss } = useContext(SidebarNoticeContext);
-  if (!problem) return null;
   return (
-    <SidebarCard
-      role="status"
-      title={problem.message}
-      action={
-        problem.settings && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void openNotificationSettings().catch(() => undefined)}
-          >
-            Open System Settings
-          </Button>
-        )
-      }
-      onDismiss={dismiss}
-    />
+    <SidebarCardPlace show={!!problem}>
+      {problem && (
+        <SidebarCard
+          role="status"
+          title={problem.message}
+          action={
+            problem.settings && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void openNotificationSettings().catch(() => undefined)}
+              >
+                Open System Settings
+              </Button>
+            )
+          }
+          onDismiss={dismiss}
+        />
+      )}
+    </SidebarCardPlace>
   );
 }
 

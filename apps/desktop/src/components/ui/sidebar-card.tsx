@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "./button";
 import { EdgeFade } from "./edge-fade";
+import { Reveal } from "./reveal";
 
 /**
  * A notice at the foot of a sidebar: glass over the end of its list, radius 16 and 12 inside, with no border.
@@ -58,6 +59,15 @@ function SidebarCard({
   );
 }
 
+/** Where a card comes and goes in the stack: it opens its room, the 8 above it with it. */
+function SidebarCardPlace({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return (
+    <Reveal show={show}>
+      <div className="pointer-events-auto pt-ds-2">{children}</div>
+    </Reveal>
+  );
+}
+
 /**
  * A sidebar's list, with its cards floating over its foot. Its rows fade out (EdgeFade) just above
  * the cards and are gone where those begin, so nothing shows through the glass; with no card they
@@ -80,10 +90,11 @@ function SidebarList({
     const [box, list, foot] = [root.current, scroller.current, stack.current];
     if (!box || !list || !foot) return;
     const measure = () => {
-      const height = foot.offsetHeight;
-      box.style.setProperty("--edge-inset-end", `${height}px`);
+      // Each card brings the 8 above it, so a card opening or closing moves all of this with it.
+      const height = foot.getBoundingClientRect().height;
+      box.style.setProperty("--edge-inset-end", `${Math.max(0, height - 8)}px`);
       // The space after the last row: 8 to the cards, or 12 to the list's end.
-      box.style.setProperty("--sidebar-space", `${height + (height ? 8 : 12)}px`);
+      box.style.setProperty("--sidebar-space", `${Math.max(12, height)}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -116,7 +127,7 @@ function SidebarList({
       <div
         ref={stack}
         data-sidebar-cards=""
-        className="absolute inset-x-2 bottom-0 z-20 flex flex-col gap-ds-2"
+        className="pointer-events-none absolute inset-x-2 bottom-0 z-20 flex flex-col"
       >
         {cards}
       </div>
@@ -124,4 +135,4 @@ function SidebarList({
   );
 }
 
-export { SidebarCard, SidebarList };
+export { SidebarCard, SidebarCardPlace, SidebarList };

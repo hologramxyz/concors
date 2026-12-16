@@ -149,7 +149,7 @@ body {
   flex-direction: column;
   min-width: 0;
   background: var(--background);
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
   touch-action: pan-y;
   padding-bottom: var(--mobile-safe-bottom);
 }
@@ -580,8 +580,8 @@ body {
   background: transparent;
   border-radius: calc(var(--mobile-workspace-radius) * var(--mobile-workspace-reveal, 0));
   transition:
-    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-radius 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move),
+    border-radius var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
   box-shadow: -4px 0 18px #00000010;
 }
 /* Only the rounded rim reveals the backdrop. Inset the opaque content with a
@@ -599,7 +599,7 @@ body {
     inset 0.5px 0.5px 0 #ffffff28,
     inset -0.5px -0.5px 0 #00000008;
   opacity: var(--mobile-workspace-reveal, 0);
-  transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mobile-workspace::before {
@@ -619,7 +619,7 @@ body {
     calc(1px * var(--mobile-workspace-reveal, 0)) round
       calc(max(0px, var(--mobile-workspace-radius) - 1px) * var(--mobile-workspace-reveal, 0))
   );
-  transition: clip-path 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: clip-path var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
 }
 .mobile-workspace[data-dragging="true"]::before,
 .mobile-workspace[data-dragging="true"] .mobile-main {

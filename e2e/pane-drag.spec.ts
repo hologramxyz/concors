@@ -27,6 +27,8 @@ test("dragging moves panes across the workspace without replacing sessions", asy
     await page.getByRole("menuitem", { name: "Split horizontally" }).click();
     await expect(page.locator(".xterm").filter({ visible: true })).toHaveCount(2);
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // The shells have been told their new size by then: one that is told while typing loses some.
+    await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
     const panes = page.locator("[data-pane-id]").filter({ visible: true });
     const sourceId = await panes.first().getAttribute("data-pane-id");
     const targetId = await panes.last().getAttribute("data-pane-id");
@@ -453,6 +455,8 @@ async function splitTab(page: Page, layout: "three" | "grid") {
     await expect(panes).toHaveCount(count);
     // The new pane takes the focus as it arrives; typing before that would lose it.
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // Both are where they stay once it has slid in.
+    await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
   };
   await splitPane(0, "Split horizontally", 2);
   // A | B over C, or A over C | B over D. Later panes first, as splitting renumbers those after.
@@ -682,6 +686,7 @@ test("a resize after the drop puts the divider where the outline showed", async 
     await expect(panes).toHaveCount(2);
     // The new pane takes the focus as it arrives; typing before that would lose it.
     await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
     const ids = await panes.evaluateAll((all) =>
       all.map((pane) => pane.getAttribute("data-pane-id")),
     );

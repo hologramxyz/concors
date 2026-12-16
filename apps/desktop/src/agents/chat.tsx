@@ -71,6 +71,7 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
+import { SidePanelPresence } from "@/components/ui/side-panel";
 import { Reveal, RevealList } from "@/components/ui/reveal";
 import { contentOpacity, duration, move } from "@/lib/motion";
 import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
@@ -1185,17 +1186,19 @@ export function Chat({
             </StartSpace>
           )}
         </div>
-        {subAgent && (
-          <SubAgentPanel
-            key={`${subAgent.item.id}:${subAgent.childId}`}
-            sessionId={sessionId}
-            target={subAgent}
-            item={subAgentRows.find((item) => item.id === subAgent.item.id)}
-            turnActive={!!active}
-            hasConversation={!!agent?.controls?.childHistory}
-            onClose={() => setSubAgent(null)}
-          />
-        )}
+        <SidePanelPresence>
+          {subAgent && (
+            <SubAgentPanel
+              key={`${subAgent.item.id}:${subAgent.childId}`}
+              sessionId={sessionId}
+              target={subAgent}
+              item={subAgentRows.find((item) => item.id === subAgent.item.id)}
+              turnActive={!!active}
+              hasConversation={!!agent?.controls?.childHistory}
+              onClose={() => setSubAgent(null)}
+            />
+          )}
+        </SidePanelPresence>
       </div>
     </SubAgentViewContext>
   );

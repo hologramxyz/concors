@@ -26,6 +26,7 @@ import {
 import { AgentLoadingIcon } from "@/agents/activity";
 import { AGENT_DOT_COLOR, type AgentDot, type AgentStatus } from "@/agents/agent-status";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { useRevealItem } from "@/components/ui/reveal";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import {
   RowMenuGroup,
@@ -149,6 +150,8 @@ export function SidebarTabRow({
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const item = useRef<HTMLLIElement>(null);
+  useRevealItem(item);
   const renameRef = useRef<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   const setRename = (value: string | null) => {
@@ -221,6 +224,7 @@ export function SidebarTabRow({
   );
   return (
     <li
+      ref={item}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}

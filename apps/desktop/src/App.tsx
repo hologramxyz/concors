@@ -10,6 +10,7 @@ import { StartupScreen } from "@/startup/startup-screen";
 import { BandTitleContext, WindowBandContext } from "@/window/band";
 import { SidePanelSlotContext, type SidePanelSlot } from "@/components/ui/side-panel";
 import { BandWindowControls } from "@/window/band-controls";
+import { RevealInline } from "@/components/ui/reveal";
 import { StandaloneWindowBar } from "@/window/controls";
 import { useWindowChrome } from "@/window/context";
 import { isTauri, pickFolder } from "@/tauri";
@@ -835,7 +836,9 @@ function AppContent() {
                               }
                               className="window-band mr-2 box-content flex h-11 shrink-0 items-center gap-2 pt-2 select-none"
                             >
-                              {titleBarToggle}
+                              <RevealInline show={!!titleBarToggle} length="slow">
+                                {titleBarToggle}
+                              </RevealInline>
                               {!(view === "projects" && activeProject) &&
                                 !(view === "teams" && (signedIn || guest)) &&
                                 view !== "pull-requests" && (

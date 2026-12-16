@@ -6,7 +6,7 @@ import { TabStrip } from "@/workspace/tab-strip";
 import { Command, CommandInput, CommandItem, CommandList } from "./command";
 import { EDGE_FADE } from "./edge-fade";
 import { ScrollArea } from "./scroll-area";
-import { SidebarCard, SidebarList } from "./sidebar-card";
+import { SidebarCard, SidebarCardPlace, SidebarList } from "./sidebar-card";
 
 const meta: Meta = { title: "UI/Edge fade", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -191,7 +191,11 @@ function Places() {
         "Sidebar, above its cards",
         <div className="flex h-64 w-[216px] flex-col bg-sidebar text-ui">
           <SidebarList
-            cards={<SidebarCard title="Sign in to Concors" onDismiss={() => undefined} />}
+            cards={
+              <SidebarCardPlace show>
+                <SidebarCard title="Sign in to Concors" onDismiss={() => undefined} />
+              </SidebarCardPlace>
+            }
           >
             {Array.from({ length: 12 }, (_, index) => (
               <button

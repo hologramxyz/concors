@@ -31,6 +31,10 @@ for (const width of [1360, 390]) {
       if (width === 390) {
         await page.setViewportSize({ width, height: 844 });
         await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+        // The chat wraps again until the sidebar has given it all its room.
+        await expect
+          .poll(() => page.locator(".sidebar-shell").evaluate((shell) => shell.clientWidth))
+          .toBe(0);
       }
       await expect(page.getByRole("button", { name: /Load (earlier|newer) messages/ })).toHaveCount(
         0,

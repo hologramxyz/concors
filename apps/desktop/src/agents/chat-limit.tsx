@@ -9,7 +9,7 @@ import {
 } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
-import { SidebarCard } from "@/components/ui/sidebar-card";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import {
   Dialog,
   DialogContent,
@@ -121,7 +121,7 @@ export function ChatLimitBanner({
   const [reviews, setReviews] = useState(0);
   const [keptAt, setKeptAt] = useState(snoozedAt);
   const near = chats.length >= AGENT_SESSION_WARNING && chats.length > keptAt;
-  if (!actions || (!near && !reviewing)) return null;
+  if (!actions) return null;
   const keepAll = () => {
     try {
       localStorage.setItem(SNOOZE_KEY, String(chats.length));
@@ -132,7 +132,7 @@ export function ChatLimitBanner({
   };
   return (
     <>
-      {near && (
+      <SidebarCardPlace show={near}>
         <SidebarCard
           role="status"
           title="Close to the chat limit"
@@ -151,7 +151,7 @@ export function ChatLimitBanner({
           }
           onDismiss={keepAll}
         />
-      )}
+      </SidebarCardPlace>
       <ReviewChatsDialog
         key={reviews}
         open={reviewing}

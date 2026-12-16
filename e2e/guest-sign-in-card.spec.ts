@@ -115,9 +115,12 @@ test("in the shortest window the list scrolls under the card, clear of it at its
     // No scroll bar, and still scrolled by the wheel, over the card as over the rows.
     expect(await list.evaluate((node) => node.offsetWidth - node.clientWidth)).toBe(0);
     await card(page).hover();
-    await page.mouse.wheel(0, 2000);
+    // The last workspace's row may still be opening its room.
     await expect
-      .poll(() => list.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
+      .poll(async () => {
+        await page.mouse.wheel(0, 2000);
+        return list.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+      })
       .toBeLessThanOrEqual(1);
     const listBox = await box(list);
     const cardBox = await box(card(page));

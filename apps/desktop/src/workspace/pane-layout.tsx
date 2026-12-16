@@ -4,6 +4,7 @@ import { neighborPane, type Direction } from "./pane-navigation";
 import { useTabVisible } from "./tab-visibility";
 import { paneHeaderClass } from "./pane-header-class";
 import { Split } from "./split";
+import { usePaneMotion } from "./pane-motion";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { paneProfiles, TAB_PROFILES } from "./tab-profiles";
@@ -381,6 +382,7 @@ export function PaneLayout(props: Props) {
     }
     return host;
   };
+  usePaneMotion(container, props.tab.nodes, hosts);
   const placed: Extract<LayoutNode, { kind: "pane" }>[] = [];
   useEffect(() => {
     const ids = new Set(props.tab.nodes.map((node) => node.id));

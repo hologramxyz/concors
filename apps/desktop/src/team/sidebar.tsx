@@ -20,6 +20,7 @@ import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
+import { RevealList } from "@/components/ui/reveal";
 
 function Row({
   label,
@@ -175,7 +176,7 @@ function ConversationRows({
 
   if (kind === "channel")
     return (
-      <>
+      <RevealList>
         {channels.map((room) => (
           <Row
             key={room.id}
@@ -194,33 +195,35 @@ function ConversationRows({
             onClick={() => go("room", room.id)}
           />
         ))}
-      </>
+      </RevealList>
     );
   return (
     <>
-      {bots.map((bot) => {
-        const room = botRoom(view, user, bot.id);
-        return (
-          <Row
-            key={bot.id}
-            shared={shared}
-            roomId={room?.id}
-            label={bot.name}
-            runtime="Managed"
-            icon={
-              <BotAvatar
-                name={bot.name}
-                appearance={bot.appearance}
-                size={24}
-                className="-mx-0.5"
-              />
-            }
-            current={!!room && on(room.id)}
-            unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-            onClick={() => void openBot(bot.id)}
-          />
-        );
-      })}
+      <RevealList>
+        {bots.map((bot) => {
+          const room = botRoom(view, user, bot.id);
+          return (
+            <Row
+              key={bot.id}
+              shared={shared}
+              roomId={room?.id}
+              label={bot.name}
+              runtime="Managed"
+              icon={
+                <BotAvatar
+                  name={bot.name}
+                  appearance={bot.appearance}
+                  size={24}
+                  className="-mx-0.5"
+                />
+              }
+              current={!!room && on(room.id)}
+              unread={!!room && !on(room.id) && isUnread(room, seen, user)}
+              onClick={() => void openBot(bot.id)}
+            />
+          );
+        })}
+      </RevealList>
       {error && (
         <p role="alert" className="px-ds-2 text-xs text-status-danger">
           {error}
@@ -377,26 +380,28 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {bots.map((agent) => (
-              <Row
-                key={agent.personalBot.id}
-                label={agent.personalBot.name}
-                runtime={agent.providerLabel ?? agent.provider}
-                icon={
-                  <BotAvatar
-                    name={agent.personalBot.name}
-                    working={agent.status === "working"}
-                    size={24}
-                    className="-mx-0.5"
-                  />
-                }
-                current={
-                  active && place.section === "agent-bot" && place.room === agent.personalBot.id
-                }
-                unread={!!agent.attention && !agent.attention.seen}
-                onClick={() => go("agent-bot", agent.personalBot.id)}
-              />
-            ))}
+            <RevealList>
+              {bots.map((agent) => (
+                <Row
+                  key={agent.personalBot.id}
+                  label={agent.personalBot.name}
+                  runtime={agent.providerLabel ?? agent.provider}
+                  icon={
+                    <BotAvatar
+                      name={agent.personalBot.name}
+                      working={agent.status === "working"}
+                      size={24}
+                      className="-mx-0.5"
+                    />
+                  }
+                  current={
+                    active && place.section === "agent-bot" && place.room === agent.personalBot.id
+                  }
+                  unread={!!agent.attention && !agent.attention.seen}
+                  onClick={() => go("agent-bot", agent.personalBot.id)}
+                />
+              ))}
+            </RevealList>
             {conversations("bot")}
             {!bots.length &&
               !views.some((v) => v?.bots.some((b) => b.canDm)) &&
@@ -418,17 +423,19 @@ export function TeamConversations({ active }: { active: boolean }) {
           }
         >
           <div className="space-y-0.5">
-            {personal.channels.map((channel) => (
-              <Row
-                key={channel.id}
-                label={channel.name}
-                icon={<UserRound aria-label="Personal" className="size-ds-icon-xs" />}
-                current={
-                  active && place.section === "personal-channel" && place.room === channel.id
-                }
-                onClick={() => go("personal-channel", channel.id)}
-              />
-            ))}
+            <RevealList>
+              {personal.channels.map((channel) => (
+                <Row
+                  key={channel.id}
+                  label={channel.name}
+                  icon={<UserRound aria-label="Personal" className="size-ds-icon-xs" />}
+                  current={
+                    active && place.section === "personal-channel" && place.room === channel.id
+                  }
+                  onClick={() => go("personal-channel", channel.id)}
+                />
+              ))}
+            </RevealList>
 
             {conversations("channel")}
             {!personal.channels.length &&

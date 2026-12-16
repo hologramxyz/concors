@@ -3,7 +3,7 @@ import { useRef, useState, type RefObject } from "react";
 import appStoreQr from "@/assets/app-store-qr.svg";
 import { openExternal } from "@/tauri";
 import { Button } from "@/components/ui/button";
-import { SidebarCard } from "@/components/ui/sidebar-card";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import {
   Dialog,
   DialogContent,
@@ -27,36 +27,37 @@ export function MobileAppCard({ onDismissed }: { onDismissed: () => void }) {
   });
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  if (dismissed) return null;
 
   return (
     <>
-      <SidebarCard
-        aria-label="Concors for iOS"
-        title="Concors for iOS"
-        description="Keep up with your agents from your phone."
-        dismissLabel="Dismiss iOS app announcement"
-        action={
-          <Button
-            ref={trigger}
-            variant="outline"
-            size="sm"
-            aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
-          >
-            Get the iOS app
-          </Button>
-        }
-        onDismiss={() => {
-          try {
-            localStorage.setItem(DISMISSED_KEY, "true");
-          } catch {
-            // Dismiss for this session even when storage is unavailable.
+      <SidebarCardPlace show={!dismissed}>
+        <SidebarCard
+          aria-label="Concors for iOS"
+          title="Concors for iOS"
+          description="Keep up with your agents from your phone."
+          dismissLabel="Dismiss iOS app announcement"
+          action={
+            <Button
+              ref={trigger}
+              variant="outline"
+              size="sm"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
+              Get the iOS app
+            </Button>
           }
-          setDismissed(true);
-          onDismissed();
-        }}
-      />
+          onDismiss={() => {
+            try {
+              localStorage.setItem(DISMISSED_KEY, "true");
+            } catch {
+              // Dismiss for this session even when storage is unavailable.
+            }
+            setDismissed(true);
+            onDismissed();
+          }}
+        />
+      </SidebarCardPlace>
       <MobileAppDialog open={open} onOpenChange={setOpen} returnFocus={trigger} />
     </>
   );

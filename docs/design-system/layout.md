@@ -23,6 +23,19 @@ The page frame every screen shares. The tokens live in `apps/desktop/src/design-
 `max-w-ds-narrow-page` is the narrow width plus a gutter each side, for a page that carries its own
 gutters. Content is centred in the area left of any side panel.
 
+## Side panels
+
+A panel that opens beside a pane (a sub-agent's details, a thread) lines up with it:
+
+- **Header:** in the same row as the pane's own, with the title and the close button level with the
+  pane's. For a page whose header is in the window band, that is the band, above the panel.
+- **First line:** as far from the top as the pane's.
+- **Foot:** its composer is the same height, with the same space under it. A read-only panel's last
+  line ends where the pane's composer does.
+
+Where there is no room for both, the panel covers the pane and carries its own header. `SidePanel`
+(`components/ui/side-panel.tsx`) does this.
+
 ## Screens, before and after
 
 Measured in the browser build at 1440 by 900. Widths are the content column; the gutter is the space
@@ -62,6 +75,5 @@ These would need a layout or behaviour change to take the tokens:
   reach").
 - **Page-level empty states** (Tasks "No matching tasks", Schedules and Webhooks "No … yet") stay
   centred in the page rather than 48 below its top.
-- **The thread side panel** keeps its own 13 edge; only its header row is 48 tall.
 - **Phone form pages** (a schedule or webhook on a phone) and the phone's Settings drawer keep their
   own widths.

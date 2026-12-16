@@ -68,14 +68,18 @@ async function startFrames(page: Page) {
       );
       state.frames.push({
         saving: document.documentElement.hasAttribute("data-quick-save"),
+        moving: !!document.querySelector("[data-panes-moving]"),
         panes: panes.map((pane) => ({
           first: pane === (window as unknown as { firstPane?: Element }).firstPane,
           height: Math.round(pane.getBoundingClientRect().height),
           // Every control drawn fainter than it is, by name, apart from an empty Send.
           dimmed: [...pane.querySelectorAll("button")]
+            // Apart from the other ways to start, on their way out after the first message.
+            .filter((button) => !button.closest("[inert]"))
             .filter((button) => button.getClientRects().length && look(button) < 0.99)
             .map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim())
-            .filter((name) => name !== "Send" && name !== "Send message"),
+            // Stop fades as it comes and goes.
+            .filter((name) => !["Send", "Send message", "Interrupt agent"].includes(name ?? "")),
         })),
         steer: steer
           ? {
@@ -103,6 +107,8 @@ async function startFrames(page: Page) {
 
 interface Frame {
   saving: boolean;
+  /** A pane is sliding in or out, and what is in it fading with it. */
+  moving: boolean;
   panes: { first: boolean; height: number; dimmed: string[] }[];
   steer: { same: boolean; opacity: number; cursor: string; disabled: boolean } | null;
   reconnect: boolean;
@@ -116,7 +122,7 @@ const stopFrames = (page: Page) =>
     return state.frames;
   });
 
-test("a split shows its two panes in one frame, the first one never drawn again, and nothing dims for its quick save", async ({
+test("a split slides its new pane in, the first one never drawn again, and nothing dims for its quick save", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -146,13 +152,19 @@ test("a split shows its two panes in one frame, the first one never drawn again,
     hold.ms = 0;
     const whole = frames[0]?.panes[0]?.height ?? 0;
     expect(frames.some((frame) => frame.saving && frame.panes.length === 2)).toBe(true);
+    let height = whole;
     for (const frame of frames) {
       // The pane that was there is the same element throughout: it was never mounted again.
       expect(frame.panes.filter((pane) => pane.first)).toHaveLength(1);
-      // One pane at its whole height, or both at their halves: never anything between.
-      const heights = frame.panes.map((pane) => pane.height);
-      if (heights.length === 1) expect(heights[0]).toBe(whole);
-      else for (const height of heights) expect(Math.abs(height - whole / 2)).toBeLessThan(2);
+      // It only ever gives room, down to its half; the new one has its half from the start.
+      const own = frame.panes.find((pane) => pane.first)?.height ?? 0;
+      expect(own).toBeLessThanOrEqual(height);
+      height = own;
+      const added = frame.panes.find((pane) => !pane.first);
+      if (!added) expect(own).toBe(whole);
+      else expect(Math.abs(added.height - whole / 2)).toBeLessThan(2);
+      if (frame.moving) continue;
+      if (added) expect(Math.abs(own - whole / 2)).toBeLessThan(2);
       // The new pane's Close, quick starts and the first pane's controls keep their look.
       expect(frame.panes.flatMap((pane) => pane.dimmed)).toEqual([]);
     }

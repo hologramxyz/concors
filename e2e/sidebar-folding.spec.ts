@@ -179,7 +179,8 @@ test("idle chats leave the sidebar and a new question brings just its chat back"
     assert(oldest);
     await list.hover();
     await send(control, oldest, "question");
-    const surfaced = list.locator(`button[data-agent-id="${oldest}"]`);
+    // Not the row of the tab it was, while that closes.
+    const surfaced = list.locator(`li:not([inert]) > button[data-agent-id="${oldest}"]`);
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await expect(closed).toHaveCount(1);
 

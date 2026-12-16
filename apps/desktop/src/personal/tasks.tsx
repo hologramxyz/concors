@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -27,6 +27,7 @@ import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { earlierCount, personalTasks, stages, type Stage } from "./work";
 import { TaskDialog, type Selection } from "./task-dialog";
 import { useBriefs } from "./use-briefs";
+import { Collapse } from "@/components/ui/collapse";
 
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
@@ -202,7 +203,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       {heading}
                       <ChevronDown
                         className={cn(
-                          "size-ds-icon-sm text-fg-secondary transition-transform",
+                          "size-ds-icon-sm text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
                           folded && "-rotate-90",
                         )}
                       />
@@ -213,11 +214,11 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                     </span>
                   )}
                 </h3>
-                {!folded && (
+                <Fold list={list} open={!folded}>
                   <div
                     className={
                       list
-                        ? "mt-ds-1 space-y-px"
+                        ? "space-y-px pt-ds-1"
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
@@ -260,7 +261,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       </Button>
                     )}
                   </div>
-                )}
+                </Fold>
               </section>
             );
           })}
@@ -286,4 +287,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
       )}
     </div>
   );
+}
+
+/** A group of the list folds; a board's column is always open and scrolls by itself. */
+function Fold({ list, open, children }: { list: boolean; open: boolean; children: ReactNode }) {
+  return list ? <Collapse open={open}>{children}</Collapse> : children;
 }

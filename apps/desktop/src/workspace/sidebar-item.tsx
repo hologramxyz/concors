@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { ChevronRight } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { useRevealItem } from "@/components/ui/reveal";
 import { ProjectActions } from "./project-actions";
 import { ProjectImage } from "./project-image";
 import { useContext, useRef, useState } from "react";
@@ -88,6 +89,8 @@ export function WorkspaceSidebarItem({
     !!connection.state.daemon.capabilities?.includes(PROJECT_RENAME_CAPABILITY);
   // Mirrors the agent rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const item = useRef<HTMLLIElement>(null);
+  useRevealItem(item);
   const renameRef = useRef<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   const setRename = (value: string | null) => {
@@ -193,7 +196,7 @@ export function WorkspaceSidebarItem({
         >
           <ChevronRight
             className={cn(
-              "size-ds-icon-md transition-transform duration-200 motion-reduce:transition-none",
+              "size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
               expanded && "rotate-90",
             )}
           />
@@ -203,6 +206,7 @@ export function WorkspaceSidebarItem({
   );
   return (
     <li
+      ref={item}
       data-drop-workspace={project.id}
       data-workspace-row={project.id}
       data-drop-target={dropTarget || undefined}
@@ -235,7 +239,7 @@ export function WorkspaceSidebarItem({
             <span className="flex size-[20px] items-center justify-center">
               <ChevronRight
                 className={cn(
-                  "size-ds-icon-md transition-transform duration-200 motion-reduce:transition-none",
+                  "size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
                   expanded && "rotate-90",
                 )}
               />

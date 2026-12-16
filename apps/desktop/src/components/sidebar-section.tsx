@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { Collapse } from "@/components/ui/collapse";
 
 export function SidebarSection({
   title,
@@ -48,7 +49,7 @@ export function SidebarSection({
                 <span aria-hidden="true">{icon}</span>
               ) : (
                 <ChevronRight
-                  className={`${label ? "size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform ${expanded ? "rotate-90" : ""}`}
+                  className={`${label ? "size-ds-icon-xs" : "size-ds-icon-sm"} transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
                 />
               )}
               <span className={compact ? "sr-only" : undefined}>{title}</span>
@@ -57,13 +58,9 @@ export function SidebarSection({
         )}
         {!compact && action}
       </div>
-      <div
-        id={id}
-        className="sidebar-collapse"
-        data-collapsed={(!expanded && !(compact && action)) || undefined}
-      >
-        <div>{children}</div>
-      </div>
+      <Collapse id={id} open={expanded || !!(compact && action)} keep>
+        {children}
+      </Collapse>
     </section>
   );
 }

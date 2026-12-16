@@ -3,7 +3,7 @@ import {
   useAccountPromptDismissed,
 } from "@/agents/dismissed-account-prompts";
 import { Button } from "@/components/ui/button";
-import { SidebarCard } from "@/components/ui/sidebar-card";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 
 const DISMISSAL_KEY = "guest-sign-in";
 
@@ -20,21 +20,22 @@ export function GuestSignInCard({
   onDismissed: () => void;
 }) {
   const dismissed = useAccountPromptDismissed(DISMISSAL_KEY);
-  if (dismissed) return null;
   return (
-    <SidebarCard
-      aria-label="Sign in to Concors"
-      title="Sign in to Concors"
-      description="Use cloud machines and Concors on your phone."
-      action={
-        <Button variant="outline" size="sm" onClick={onSignIn}>
-          Sign in
-        </Button>
-      }
-      onDismiss={() => {
-        setAccountPromptDismissed(DISMISSAL_KEY, true);
-        onDismissed();
-      }}
-    />
+    <SidebarCardPlace show={!dismissed}>
+      <SidebarCard
+        aria-label="Sign in to Concors"
+        title="Sign in to Concors"
+        description="Use cloud machines and Concors on your phone."
+        action={
+          <Button variant="outline" size="sm" onClick={onSignIn}>
+            Sign in
+          </Button>
+        }
+        onDismiss={() => {
+          setAccountPromptDismissed(DISMISSAL_KEY, true);
+          onDismissed();
+        }}
+      />
+    </SidebarCardPlace>
   );
 }

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 
 import { Button } from "./button";
-import { SidebarCard, SidebarList } from "./sidebar-card";
+import { SidebarCard, SidebarCardPlace, SidebarList } from "./sidebar-card";
 
 const meta: Meta = { title: "UI/Sidebar card", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -35,15 +35,11 @@ function Example({ shown }: { shown: typeof cards }) {
     <nav className="flex h-[640px] w-[216px] flex-col bg-canvas text-ui">
       <SidebarList
         className="space-y-0.5 pt-3"
-        cards={shown
-          .filter((card) => !gone.includes(card.title))
-          .map((card) => (
-            <SidebarCard
-              key={card.title}
-              {...card}
-              onDismiss={() => setGone((titles) => [...titles, card.title])}
-            />
-          ))}
+        cards={shown.map((card) => (
+          <SidebarCardPlace key={card.title} show={!gone.includes(card.title)}>
+            <SidebarCard {...card} onDismiss={() => setGone((titles) => [...titles, card.title])} />
+          </SidebarCardPlace>
+        ))}
       >
         {Array.from({ length: 24 }, (_, index) => (
           <button
@@ -121,7 +117,8 @@ export const OverAList: Story = {
         ?.querySelector("[aria-label]");
       if (dismiss) await userEvent.click(dismiss);
     }
-    await expect(seen()).toHaveLength(0);
+    // Each closes its room before it goes.
+    await waitFor(() => expect(seen()).toHaveLength(0));
     list.scrollTop = 0;
   },
 };
