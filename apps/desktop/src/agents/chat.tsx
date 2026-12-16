@@ -574,10 +574,10 @@ function StartSpace({
 /** Its share of the room left over, against the timeline's 1 to its 1.5. */
 const START_SPACE_SHARE = 0.6;
 const START_ROW_HEIGHT = 36;
-/** FloatingAgentHeader says how far down it reaches. */
+/** FloatingAgentHeader says how far down it reaches; what is brought into view stops clear of the fade. */
 const UNDER_AGENT_HEADER = {
   paddingTop: "var(--agent-header-height)",
-  scrollPaddingTop: "var(--agent-header-height)",
+  scrollPaddingTop: "calc(var(--agent-header-height) + var(--ds-space-8))",
 };
 
 export function Chat({

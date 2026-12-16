@@ -1134,7 +1134,12 @@ export function TeamConversation({
               data-agent-log={bot ? "" : undefined}
               // One column for every conversation (a bot, a person or a channel): the reading width,
               // centred inside the page gutters.
-              className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
+              // Under the floating Agent header, whose own 16 leads to whatever comes first.
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto px-ds-gutter",
+                bot &&
+                  "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
+              )}
               onScroll={(e) => {
                 const log = e.currentTarget;
                 nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
@@ -1158,8 +1163,7 @@ export function TeamConversation({
                 data-bubble-chat={bot ? "" : undefined}
                 className={cn(
                   "mx-auto w-full max-w-ds-reading",
-                  // Under the floating Agent header, whose own 16 leads to the first message.
-                  bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
+                  bot ? "pb-ds-group" : "py-ds-group",
                   // Nothing said yet: its empty state is in the middle.
                   !bot && !topMessages.length && "flex min-h-full flex-col",
                 )}

@@ -82,6 +82,20 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await prompt.fill("Draft the announcement.");
   await prompt.press("Enter");
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible({ timeout: 15000 });
+  // Messages fade out below the name, never behind it, and the first starts 16 under it.
+  const pill = await page.locator("[data-agent-name]").boundingBox();
+  const log = page.getByRole("log");
+  const top = (await log.boundingBox())?.y ?? 0;
+  const below = Math.round((pill?.y ?? 0) + (pill?.height ?? 0) - top);
+  const fade = log.locator("xpath=..");
+  expect(
+    await fade.evaluate((e) =>
+      Math.round(parseFloat(getComputedStyle(e).getPropertyValue("--edge-inset-start"))),
+    ),
+  ).toBe(below);
+  expect(await log.evaluate((e) => Math.round(parseFloat(getComputedStyle(e).paddingTop)))).toBe(
+    below + 16,
+  );
   await page.reload();
   await button("scribe").click();
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
