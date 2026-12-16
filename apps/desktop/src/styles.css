@@ -646,6 +646,11 @@
   }
 }
 
+/* In dark the material is as light as the raised grey, so a card's glass takes the next one up. */
+:root[data-window-inset].dark [data-slot="sidebar-card"] {
+  --ds-glass: color-mix(in srgb, var(--ds-color-dark-600) 64%, transparent);
+}
+
 /* Collapsing keeps a navigable icon rail; only its footprint changes. */
 .sidebar-shell {
   width: var(--sidebar-width);

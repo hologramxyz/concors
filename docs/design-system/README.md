@@ -107,7 +107,8 @@ puts glass only over its own interface.
 
 On the macOS desktop app the sidebar uses the system's own blur: the window is transparent with
 the sidebar material behind it, and `styles.css` lays the canvas tone over it at 55% when
-`data-window-inset` is set. Everywhere else, and with reduced transparency, the canvas is solid.
+`data-window-inset` is set. In dark that is as light as the raised grey, so the Sidebar card takes the next
+grey up there (`--ds-color-dark-600`, at the same 64%). Everywhere else, and with reduced transparency, the canvas is solid.
 To check it, run `pnpm desktop:dev` on a Mac and look at the sidebar over a busy wallpaper, in
 light and dark, with the window active and inactive.
 
