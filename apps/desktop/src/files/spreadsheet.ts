@@ -3,9 +3,22 @@ import { read, utils, type WorkSheet } from "xlsx";
 const MAX_ROWS = 250;
 const MAX_COLUMNS = 64;
 
+function csvDelimiter(text: string) {
+  let quoted = false;
+  let commas = 0;
+  let semicolons = 0;
+  for (const char of text.trimStart()) {
+    if (char === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (char === "\r" || char === "\n") break;
+    if (char === ",") commas++;
+    if (char === ";") semicolons++;
+  }
+  return semicolons > commas ? ";" : ",";
+}
+
 export function readSpreadsheet(data: Uint8Array | string, path: string) {
-  const delimiter = /\.tsv$/i.test(path) ? "\t" : /\.csv$/i.test(path) ? "," : null;
-  if (delimiter) {
+  if (/\.(csv|tsv)$/i.test(path)) {
     const encoding =
       typeof data === "string"
         ? null
@@ -21,7 +34,9 @@ export function readSpreadsheet(data: Uint8Array | string, path: string) {
     if (text.includes("\0")) throw new Error("Not delimited text");
     // Excel's separator directive makes the parser treat the file as delimited text even
     // if the first value resembles another format's signature.
-    const delimited = /^sep=.[\r\n]/.test(text) ? text : `sep=${delimiter}\n${text}`;
+    const delimited = /^sep=.[\r\n]/.test(text)
+      ? text
+      : `sep=${/\.tsv$/i.test(path) ? "\t" : csvDelimiter(text)}\n${text}`;
     return read(delimited, { type: "string", raw: true, dense: true, sheetRows: MAX_ROWS + 1 });
   }
 

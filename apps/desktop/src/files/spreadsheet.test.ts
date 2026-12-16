@@ -29,6 +29,14 @@ it("keeps quoted fields and leading zeros in CSV and supports UTF-16 TSV", () =>
   expect(sheetPreview(tsv.Sheets[tsv.SheetNames[0] ?? ""])?.rows[1]).toEqual(["Café", "5.50"]);
 });
 
+it("detects semicolon-separated Excel exports without counting delimiters inside quotes", () => {
+  const csv = readSpreadsheet('"Item, size, type";Price\n"Tea; large";1,50', "menu.csv");
+  expect(sheetPreview(csv.Sheets[csv.SheetNames[0] ?? ""])?.rows).toEqual([
+    ["Item, size, type", "Price"],
+    ["Tea; large", "1,50"],
+  ]);
+});
+
 it("bounds the visible grid and keeps blank columns and source row numbers", () => {
   const sheet = utils.aoa_to_sheet([["Note"]], { dense: true });
   sheet["!ref"] = "C5:XFD1048576";
