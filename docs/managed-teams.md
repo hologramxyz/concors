@@ -2,11 +2,11 @@
 
 ## Personal work
 
-Open **Tasks** to see your coding sessions across workspaces on the selected machine. Each conversation gets one card automatically. Switch machines to see that machine’s sessions. Choose **Board** or **List**. The phone starts in List view.
+Open **Tasks** to see your own coding sessions across connected machines. Each conversation gets one card automatically. When several machines are connected, the cards show where each session runs. Choose **Board** or **List**. The phone starts in List view.
 
-Filter by workspace or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+Filter by project or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
-Open a card or list row to go to its original workspace chat. On desktop, **Needs you** opens a review popup instead. Use the arrows to step through requests in the order shown on the board or list, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
+Open a card or list row to go to the original chat on its own machine. On desktop, **Needs you** opens a review popup instead. Use the arrows to step through requests in the order shown on the board or list, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
 
 A review can include a brief explanation and a suggested choice from the agent’s provider. Use **More actions** to inspect the command or file changes. For a suggested written answer, press Tab to fill it in, edit it if needed, then choose **Confirm**. Suggestions always wait for you to act. Older machines may show only the agent’s last message.
 
@@ -16,13 +16,13 @@ Use **+** beside **Channels** to group your own agent chats. If a menu appears, 
 
 Tasks is private and works without a team. Joining a team doesn’t change the board. Manual tasks, personal bot boards and team boards are hidden. Existing records are preserved. Opening a card or grouping chats in a personal channel keeps the conversation private.
 
-**Artifacts** always opens your machine’s previews. Any links or notes saved by personal bots appear under **From your bots**. After you create or join a team, choose its name from the **Personal** dropdown to see its shared links and notes. Opening a note from a conversation takes you to its own view. You can switch back to your previews even if the team service is unavailable.
+Choose **Personal** at the top of the sidebar and open **Artifacts**. You’ll see project previews and any previews you or an agent named, including those started outside projects. Links or notes saved by personal bots appear under **From your bots**. Choose a team in the same sidebar menu to see its shared links and notes without leaving Artifacts. Opening a note from a conversation takes you to its own view. You can switch back to your previews even if the team service is unavailable.
 
 Use **… → Share with team** on a personal note or link and choose the team. **View** opens the new copy. Future edits or deletions affect only the copy you choose. Your original stays private. Sharing a link leaves the destination’s access rules unchanged.
 
 Use **… → Edit** to change the title, text or HTTPS link, or **… → Delete** to remove it after confirmation. Everyone on a team can edit or delete its saved artifacts. Conversation cards follow edits and disappear when the artifact is deleted. Deleting a link leaves the linked page alone.
 
-To share a running workspace preview, choose **Share with team** beside the preview and enter a deployed HTTPS link your teammates can open. Concors doesn’t publish the local server or grant access to your machine. Use **Stop** to shut down a running preview.
+To share a running project preview, choose **Share with team** beside the preview and enter a deployed HTTPS link your teammates can open. Concors doesn’t publish the local server or grant access to your machine. Use **Stop** to shut down a running preview.
 
 ## Personal bots
 
@@ -45,15 +45,15 @@ The private request includes the project and session IDs. The bot can read the c
 
 Teams is available only to designated pilot admins. Sign in to Concors with the approved GitHub account. Connecting a repository or receiving an invitation cannot enable the pilot. The server setup guide in `concors-server/docs/managed-team-pilot.md` covers the GitHub sign-in list and manual credit grants.
 
-For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**, then **Bots**, **Channels** and **Workspaces**. Use the account menu to invite people or manage the team. Check personal bot credits in **Settings → Usage**. Open `/?view=teams` to get to Teams with your machine offline.
+For pilot admins, the sidebar has **Tasks**, **Pull requests** and **Artifacts**, then **Bots**, **Channels** and **Projects**. Use the account menu to invite people or manage the team. Check personal bot credits in **Settings → Usage**. Open `/?view=teams` to get to Teams with your machine offline.
 
 1. Create a team in **Settings → Team**, or with **Create a team** in the account menu. Under **Settings → Team → Members**, enter a teammate’s verified Concors email and choose **Send invite**. They must already have a pilot account. They can review the invitation in their email, sign in with GitHub and choose **Join team**, or accept inside **Settings → Team**. The sender or owner can resend or revoke a pending invitation. Resending gives them a fresh link valid for 30 days.
 2. Use **+** beside **Bots** to set up an assistant or beside **Channels** to create a team channel. Person-to-person direct messages are hidden. Existing conversations are retained. Choose private for a limited audience. Only the team owner can change visibility afterward. Human messages use no bot credits. If Maya and a bot share a name, type `@Maya` to reach the person or pick `@bot:maya` to ask the bot. Use the channel settings to choose which activity marks the room unread on this device.
 3. In a bot DM, type your request or press **Ctrl+D** to dictate. The bot’s avatar animates until text starts appearing. Leave the conversation or reload the app and reopen it to catch up on the same reply. Use the buttons below a reply to copy the answer or give feedback. **Ask again** puts a previous prompt back in the composer for you to edit before sending. Each mentioned agent has up to 12 steps, 2 minutes and its credit reservation to answer. Use the links under a reply to open notes or pull requests.
 4. For coding work, ask the bot in a DM or mention it in a channel or reply. The bot uses your connected machine and your accounts, even if someone else created the bot. Name the workspace when more than one could match. The bot can find open workspaces, look up sessions, start or follow up on coding work, and request a pull request review. With the machine disconnected, the bot can still use team tools. For a merge, choose **Confirm merge**, check the repository, pull request and commit, then choose a merge method. If the branch changes, the merge stops. If the bot specified a different commit, ask it to review the new one.
 5. Keep Concors open and connected while the bot works. You can switch screens. After 15 minutes a pending request waits for you to select **Run now**. If the app fails to claim a pending request, you can retry it manually. If an action finishes while the server is unreachable, the card shows **Waiting to sync**. Concors retries the status update when you reconnect or reopen the app with the same account. Claimed work is never replayed. Keep the window open until a read syncs. If you close it, Concors can still report completion, but the bot may need you to request the read again. The app shares workspace, tab and session names and IDs with managed inference on demand through the read-only `concors_control` tool. Only you see the action card and its **Result**. A bot can include information it reads in its reply to the room.
-6. **Artifacts** opens your own previews and personal bot notes. Open, copy, rename or stop a preview here. Choose a team from the dropdown to see shared links and notes. Anything else listening on the machine is a click away.
-7. **Pull requests** is the app’s own page, grouped by the projects in your workspaces.
+6. Open **Artifacts** in your team workspace for shared links and notes. Switch to **Personal** in the sidebar to open, copy, rename or stop your previews.
+7. **Pull requests** is the app’s own page, grouped by project and machine.
 
 Managed inference spends the prompting person’s prepaid balance. Each addressed agent reserves up to $0.25, then charges the provider-reported cost plus 10%, rounded up to a microdollar and capped at that reservation. Unused credit is returned. Local coding uses the subscription configured on the sender’s machine. New balances start at zero. Each bot needs $0.25 available, including for a follow-up. Ask the pilot operator for a grant. There is no self-service checkout.
 
