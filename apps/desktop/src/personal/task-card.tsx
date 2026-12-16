@@ -6,7 +6,6 @@ import { formatDuration } from "@/agents/duration";
 import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
-import { AskTaskBot } from "@/team/ask-task-bot";
 import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
@@ -42,7 +41,6 @@ export function TaskCard({
   canEdit,
   open,
   review,
-  ask,
 }: {
   task: PersonalTask;
   origin?:
@@ -54,7 +52,6 @@ export function TaskCard({
   canEdit: boolean;
   open: () => void;
   review: (() => void) | undefined;
-  ask: () => void;
 }) {
   const { agent, stage, project, title } = task;
   const heading = origin?.project ?? project;
@@ -99,19 +96,12 @@ export function TaskCard({
           className="relative"
           variant="outline"
           size="xs"
-          onClick={pending && review ? review : open}
+          onClick={stage === "Needs you" && review ? review : open}
         >
           {primary}
         </Button>
       )
     );
-  const bot = (
-    <AskTaskBot
-      card={{ ask }}
-      target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
-      title={title}
-    />
-  );
   const extra = [files && `${files} file${files === 1 ? "" : "s"} changed`, progress]
     .filter(Boolean)
     .join(" · ");
@@ -156,7 +146,6 @@ export function TaskCard({
           <span className="pointer-events-none text-xs text-muted-foreground">{extra}</span>
         )}
         {actions}
-        <div className="relative ml-auto empty:hidden">{bot}</div>
         <span className="pointer-events-none ml-auto text-right text-xs text-muted-foreground tabular-nums @3xl:ml-0 @3xl:min-w-16">
           {time}
         </span>
@@ -168,7 +157,7 @@ export function TaskCard({
       className="relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-ui transition-colors hover:border-foreground/30"
     >
       <button type="button" className={cn(focus, "flex flex-col gap-2")} {...trigger}>
-        <span className="flex min-h-6 min-w-0 items-center pr-16 text-xs text-muted-foreground">
+        <span className="flex min-h-6 min-w-0 items-center text-xs text-muted-foreground">
           <span className="truncate" title={project + " · " + provider}>
             {heading} · {provider}
           </span>
@@ -179,7 +168,6 @@ export function TaskCard({
         </span>
         {line}
       </button>
-      <div className="absolute top-2 right-2 empty:hidden">{bot}</div>
       {extra && <span className="pointer-events-none text-xs text-muted-foreground">{extra}</span>}
       <div className="flex flex-wrap items-center gap-2">
         {actions}

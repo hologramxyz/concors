@@ -17,7 +17,6 @@ import { cn } from "cn";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
-import { AskTaskBot } from "@/team/ask-task-bot";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
@@ -106,7 +105,7 @@ function Briefs({
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
-  const [asking, ask] = useState<{ key: string; draft: string } | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
@@ -162,7 +161,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const current = currentReview(queue, review);
   if (current !== review) setReview(current);
   const active = current && queue.find((row) => reviewKey(row) === current.key);
-  const botTask = rows.find((row) => row.key === asking?.key);
+  const inspected = rows.find((row) => row.key === detail);
   const open = (task: (typeof rows)[number]) => {
     if (fleet && task.source && task.machine !== fleet.focused)
       fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });
@@ -299,15 +298,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           list={list}
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
-                          ask={() => {
-                            const show = () => ask({ key: task.key, draft: "" });
-                            if (task.source?.indexed && fleet)
-                              fleet.visit(task.source.host, { kind: "teams", then: show });
-                            else show();
-                          }}
                           open={() => open(task)}
                           review={
-                            !compact && stage === "Needs you"
+                            !task.source?.indexed && stage === "Needs you"
                               ? () =>
                                   setReview(
                                     toggleReview(
@@ -317,7 +310,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                                       waiting.map(reviewKey),
                                     ),
                                   )
-                              : undefined
+                              : task.source?.indexed
+                                ? undefined
+                                : () => setDetail(task.key)
                           }
                         />
                       </MachineScope>
@@ -352,24 +347,21 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
           open={() => open(active)}
-          ask={(draft) => {
-            setReview(null);
-            ask({ key: active.key, draft });
-          }}
         />
       )}
-      {botTask && asking && (
-        <MachineScope source={botTask.source} key={botTask.key}>
-          <AskTaskBot
-            target={{
-              kind: "chat",
-              projectId: botTask.agent.projectId,
-              sessionId: botTask.agent.id,
-            }}
-            title={botTask.title}
-            card={{ dismiss: () => ask(null), draft: asking.draft }}
-          />
-        </MachineScope>
+      {inspected && (
+        <TaskDialog
+          key={inspected.key}
+          active={inspected}
+          keys={[reviewKey(inspected)]}
+          review={{ key: reviewKey(inspected), following: [] }}
+          setReview={() => setDetail(null)}
+          several
+          briefs={briefs.get(inspected.machine)}
+          now={now}
+          canEdit={inspected.source?.canEdit ?? props.canEdit}
+          open={() => open(inspected)}
+        />
       )}
     </div>
   );
