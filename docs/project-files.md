@@ -40,6 +40,13 @@ connection delays that module, the file's source is already visible while editin
 Markdown opens as a rendered preview with an Edit source toggle. Raw HTML does not execute;
 images are omitted, matching the existing safe chat renderer.
 
+Excel and OpenDocument spreadsheets open in a read-only grid with a switcher for workbooks
+with several sheets. CSV and TSV open in the same grid and can still be edited as source.
+The grid shows up to 250 rows and 64 columns per sheet. Word (`.docx`) previews show text
+without images or formatting. PDFs and common images open inline, and SVGs can still be
+edited as source. Audio and video use the device's player, so codec support varies by
+platform. Unrecognized binary files show their size and the first 256 bytes in hex.
+
 Agent Markdown file links and file paths in tool results open the same file tabs. Project-relative
 paths, absolute paths inside the project, local `file://` URLs, and `:line` / `#Lline` suffixes are
 supported. Markdown links resolve relative to the document. External web links stay external.
@@ -74,8 +81,8 @@ against another process deliberately changing directories during an operation.
 
 - File tabs and unsaved drafts live in this client session; they are not synchronized or restored
   after an app restart. Save before leaving. Undo/cursor history resets when an editor remounts.
-- This is a lightweight file editor, without language servers, rename/delete,
-  binary/image previews, or a full-project search index.
+- This is a lightweight file editor and viewer, without language servers, rename/delete,
+  editing of binary files, or a full-project search index.
 - Vim uses CodeMirror keybindings, not an embedded Neovim process.
 - Mobile shares this tree, document model, editor and file protocol. Its Files button opens a
   full-page view with a local open-file strip instead of the desktop resizable sidebar. Mobile

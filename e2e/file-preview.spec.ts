@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test, expect } from "@playwright/test";
 import { signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { OFFICE_WORKBOOK, WORD_DOCUMENT } from "./support/office-files.ts";
 
 /** A one-page PDF whose page is filled red, with a correct cross-reference table. */
 function redPdf() {
@@ -30,6 +31,104 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
   "base64",
 );
+
+test("workbooks, delimited text and Word documents open in the file tab", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-office-preview-"));
+  writeFileSync(join(root, "Quarterly budget.xlsx"), OFFICE_WORKBOOK);
+  writeFileSync(join(root, "report.docx"), WORD_DOCUMENT);
+  writeFileSync(join(root, "prices.csv"), 'Item,SKU\n"Chai, large",00012');
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Office preview", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = (name: string) => tree.getByRole("button", { name, exact: true }).click();
+
+    await open("Quarterly budget.xlsx");
+    const book = page.getByRole("region", { name: "File Quarterly budget.xlsx" });
+    await expect(book.getByRole("table", { name: "Budget" })).toContainText("$12,700");
+    await expect(book.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("excel-budget.png") });
+    await book.getByRole("button", { name: "Actuals" }).click();
+    await expect(book.getByRole("table", { name: "Actuals" })).toContainText("$11,850");
+    await page.screenshot({ path: test.info().outputPath("excel-actuals.png") });
+
+    await open("prices.csv");
+    const csv = page.getByRole("region", { name: "File prices.csv" });
+    await expect(csv.getByRole("cell", { name: "Chai, large" })).toBeVisible();
+    await expect(csv.getByRole("cell", { name: "00012" })).toBeVisible();
+    await csv.getByRole("button", { name: "Edit source" }).click();
+    await expect(csv.getByRole("table")).toHaveCount(0);
+    await expect(csv.getByRole("button", { name: "Preview", exact: true })).toBeVisible();
+
+    await open("report.docx");
+    const doc = page.getByRole("region", { name: "File report.docx" });
+    await expect(doc.getByText("Quarterly reporting notes")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("word.png") });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("audio and SVG render and unrecognized binary files show their first bytes", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-extra-preview-"));
+  const wav = Buffer.alloc(44 + 8000);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(8000, 40);
+  wav.fill(128, 44);
+  writeFileSync(join(root, "silence.wav"), wav);
+  writeFileSync(
+    join(root, "logo.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="lime"/></svg>',
+  );
+  writeFileSync(
+    join(root, "data.bin"),
+    Buffer.concat([Buffer.from([0, 255, 65]), Buffer.alloc(512)]),
+  );
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "More previews", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = (name: string) => tree.getByRole("button", { name, exact: true }).click();
+
+    await open("silence.wav");
+    const audio = page.getByLabel("Audio silence.wav");
+    await expect(audio).toHaveAttribute("controls");
+    await expect
+      .poll(() => audio.evaluate((element: HTMLAudioElement) => element.duration))
+      .toBe(1);
+
+    await open("logo.svg");
+    const svg = page.getByRole("img", { name: "logo.svg", exact: true });
+    await expect
+      .poll(() => svg.evaluate((element: HTMLImageElement) => element.naturalWidth))
+      .toBe(80);
+    await expect(page.getByRole("button", { name: "Edit source" })).toBeVisible();
+
+    await open("data.bin");
+    const binary = page.getByRole("region", { name: "File data.bin" });
+    await expect(binary.getByLabel("Hex preview")).toContainText("00 ff 41");
+    await expect(binary.getByText("Showing the first 256 bytes.", { exact: false })).toBeVisible();
+    await expect(binary.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 /** A fifth of a second of 16×16 VP8, which the open-source Chromium the tests run can decode. */
 const WEBM = Buffer.from(
