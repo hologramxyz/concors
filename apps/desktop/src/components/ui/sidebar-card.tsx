@@ -87,7 +87,8 @@ function SidebarList({
     <div
       ref={scroller}
       data-sidebar-list=""
-      className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col overflow-x-hidden overflow-y-auto px-2 [&::-webkit-scrollbar]:hidden"
+      // Its end is rounded around the last card, so no row peeks out at the card's corners.
+      className="flex min-h-0 flex-1 [scrollbar-width:none] flex-col overflow-x-hidden overflow-y-auto rounded-b-[calc(var(--ds-radius-lg)+var(--ds-space-3))] px-2 [&::-webkit-scrollbar]:hidden"
     >
       <div className={cn("shrink-0", className)}>{children}</div>
       <div
