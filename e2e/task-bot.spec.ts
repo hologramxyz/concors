@@ -138,7 +138,8 @@ test("a personal chat can ask a private bot without publishing the transcript or
       .filter({ hasText: "Personal studio" })
       .click();
     await composer.fill("Unsent draft");
-    await button("Ask a bot").click();
+    await button("Tasks").click();
+    await shortcut.click();
     const ask = page.getByRole("dialog", { name: "Ask a bot", exact: true });
     await expect(ask).not.toContainText("channel-only");
     const input = ask.getByLabel("Bot request");
@@ -162,6 +163,11 @@ test("a personal chat can ask a private bot without publishing the transcript or
     });
     await ask.getByRole("button", { name: "Close", exact: true }).click();
     await expect(ask).toHaveCount(0);
+    await page
+      .getByRole("region", { name: "Done", exact: true })
+      .getByRole("button")
+      .filter({ hasText: "Personal studio" })
+      .click();
     await expect(composer).toHaveValue("Unsent draft");
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -200,9 +206,11 @@ test("a private request keeps its draft when the session moves columns on anothe
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     await page.getByRole("button", { name: "Tasks", exact: true }).click();
-    await page.getByRole("button", { name: /^Ask a bot about/ }).click();
+    await page.locator("[data-session-card] button").filter({ hasText: "Drafts" }).click();
+    await page.getByLabel("Ask a bot about this").fill("@editor Check the colour contrast");
+    await page.getByRole("button", { name: "Choose a bot" }).click();
     const input = page.getByLabel("Bot request");
-    await input.fill("@editor Check the colour contrast");
+    await expect(input).toHaveValue("@editor Check the colour contrast");
 
     await setup(peer);
     await peer.goto("/?view=teams");

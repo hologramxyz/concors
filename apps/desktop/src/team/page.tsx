@@ -25,7 +25,6 @@ import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
-import { WorkScope } from "./work-scope";
 
 export function TeamPage({
   sidebarToggle,
@@ -83,7 +82,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   if (!user) return null;
   const header =
     manualBoardsEnabled && place.section === "tasks" ? (
-      <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
+      <TeamHeader title="Tasks" />
     ) : (
       <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
     );
@@ -161,23 +160,18 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { team, data, place } = useTeam();
-  const shared = team && !place.solo;
+  const { activeTeam, data } = useTeam();
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<Box className="size-4 text-muted-foreground" />}
-        title="Artifacts"
-        selector={team && <WorkScope page="artifacts" />}
-      />
-      <div key={shared ? team.id : "personal"} className="min-h-0 flex-1 overflow-y-auto">
+      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
+      <div key={activeTeam?.id ?? "personal"} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          {shared ? (
+          {activeTeam ? (
             <section aria-label="From the team">
               <h2 className="mb-2 text-ui font-semibold">From the team</h2>
               {data.data ? (
-                <ArtifactList key={team.id} artifacts={data.data.artifacts} open={open} />
+                <ArtifactList artifacts={data.data.artifacts} open={open} />
               ) : (
                 !data.error && (
                   <p role="status" className="text-ui text-muted-foreground">
@@ -197,7 +191,7 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
 }
 
 function PersonalArtifacts({ open }: { open: string | undefined }) {
-  const { solo, soloData, team, switchTeam, goSolo } = useTeam();
+  const { solo, soloData, team, switchWorkspace, goSolo } = useTeam();
   const fleet = useFleet();
   const mine = solo && soloData.data?.artifacts;
   const [sharing, setSharing] = useState<ShareSource | null>(null);
@@ -215,19 +209,21 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
         >
           <Check className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
-          <Button size="sm" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+          <Button size="sm" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
             View
           </Button>
         </div>
       )}
       {(fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
         <MachineScope key={source?.host.machineId ?? "current"} source={source}>
-          <p className="mb-4 text-ui text-muted-foreground">
-            {source && fleet && fleet.sources.length > 1
-              ? "Previews · " + source.host.label
-              : "Previews running on this machine."}
-          </p>
-          <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+          <div className="mb-5">
+            <p className="mb-3 text-ui text-muted-foreground">
+              {source && fleet && fleet.sources.length > 1
+                ? "Previews · " + source.host.label
+                : "Previews running on this machine."}
+            </p>
+            <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+          </div>
         </MachineScope>
       ))}
       {fleet?.sources.map(({ host, index }) =>

@@ -165,7 +165,7 @@ export const MobileStateSchema = z.object({
         workspace: WorkspaceSnapshotSchema,
         agents: z.array(AgentInfoSchema),
         previews: z
-          .array(z.object({ name: z.string(), port: z.number().int(), projectId: id }))
+          .array(z.object({ name: z.string(), port: z.number().int(), projectId: id.optional() }))
           .optional(),
         pulls: z
           .object({

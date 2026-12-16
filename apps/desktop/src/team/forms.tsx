@@ -1,7 +1,7 @@
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
-import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
+import { Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -15,12 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
@@ -656,29 +650,12 @@ export function TeamSettings() {
         {team ? (
           <SettingsCard className="mb-3">
             <Row
-              label="Current team"
-              {...(info.teams.length > 1 ? { hint: "Switch to another" } : {})}
+              label="Managing"
+              {...(info.teams.length > 1
+                ? { hint: "Choose a different team from the sidebar." }
+                : {})}
             >
-              {info.teams.length > 1 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
-                      {team.name}
-                      <ChevronDown className="size-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {info.teams.map((t) => (
-                      <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
-                        <Check className={cn("size-4", t.id !== team.id && "invisible")} />
-                        {t.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <span className="font-medium text-foreground">{team.name}</span>
-              )}
+              <span className="font-medium text-foreground">{team.name}</span>
             </Row>
           </SettingsCard>
         ) : (

@@ -18,10 +18,13 @@ import {
   EXPLANATIONS_KEPT,
   Explanations,
   NO_EXPLANATION,
+  QUESTION_BEFORE_WORK,
   cleanExplanation,
   explainPrompt,
   explainTrigger,
   explanationFolder,
+  pickLines,
+  pickRules,
   providerExplainer,
   repeated,
   withoutClosingQuestion,
@@ -177,8 +180,15 @@ async function setup(model: ExplainModel, timeoutMs?: number, name: string | nul
 }
 
 type Daemon = Awaited<ReturnType<typeof setup>>;
-const text = (result: Awaited<ReturnType<Daemon["explain"]>>) =>
-  result.outcome.status === "ok" ? result.outcome.explanation : undefined;
+/**
+ * The explanation part of a result. The Supervisor's safe or risky judgement rides on the same
+ * result (see "the pick and the judgement"); these tests are about the words alone.
+ */
+const text = (result: Awaited<ReturnType<Daemon["explain"]>>) => {
+  if (result.outcome.status !== "ok" || !result.outcome.explanation) return undefined;
+  const { pick: _pick, risk: _risk, why: _why, ...explanation } = result.outcome.explanation;
+  return explanation;
+};
 
 describe("a waiting item's explanation", () => {
   it("is asked for once, as the item starts waiting, saved, and reused", async () => {
@@ -303,6 +313,8 @@ describe("a waiting item's explanation", () => {
     const prompts: string[] = [];
     const daemon = await setup(
       async ({ prompt }) => {
+        // A chat's short title is asked of the same model; this test is about explanations.
+        if (prompt.startsWith("Give a chat a short title")) return { text: "", model: "m" };
         prompts.push(prompt);
         // The first breaks the rule and is asked again; the second still slips, and is fixed.
         return {
@@ -740,5 +752,166 @@ describe("repeated", () => {
       "Notes wants to write a file.",
     );
     expect(withoutClosingQuestion("May Notes write the file?")).toBe("May Notes write the file?");
+  });
+});
+
+describe("the pick and the judgement", () => {
+  it("drops a cached pick after another device has answered the question", async () => {
+    const daemon = await setup(async () => ({
+      text: "NONE\nPICK: Blue\nRISK: safe - a color choice",
+      model: "fake-small",
+    }));
+    const key = await daemon.waitForQuestion();
+    expect((await daemon.explain(key)).outcome).toMatchObject({
+      status: "ok",
+      explanation: { pick: "Blue" },
+    });
+    const pending = daemon.store.agent(daemon.chat.id).pending[0];
+    if (!pending) throw new Error("Expected an open question");
+    await daemon.request({
+      kind: "respond",
+      sessionId: daemon.chat.id,
+      pendingId: pending.id,
+      answers: { color: ["Blue"] },
+    });
+    await expect.poll(() => daemon.store.agent(daemon.chat.id).pending).toHaveLength(0);
+    const { outcome } = await daemon.explain(key);
+    expect(outcome).toMatchObject({ status: "ok", explanation: { key } });
+    expect(outcome).not.toHaveProperty("explanation.pick");
+  });
+
+  it("are read off the answer's last two lines, which the explanation leaves out", () => {
+    expect(
+      pickLines(
+        "It wants to run the tests.\nPICK: Allow once.\nRISK: safe - it only runs the tests",
+      ),
+    ).toEqual({
+      text: "It wants to run the tests.",
+      pick: "allow",
+      risk: "safe",
+      why: "It only runs the tests.",
+    });
+    expect(pickLines('NONE\nPICK: "Blue"\nRISK: risky — not sure')).toEqual({
+      text: "NONE",
+      pick: "Blue",
+      risk: "risky",
+      why: "Not sure.",
+    });
+    // An answer without them has neither.
+    expect(pickLines("It wants to run the tests.")).toEqual({ text: "It wants to run the tests." });
+  });
+  it("are asked for approvals and questions, never for a failure or a paused queue", () => {
+    const context: ExplainContext = {
+      chat: "Game QA",
+      workspace: "",
+      waiting: "Approval requested: Allow command execution?\npnpm test",
+      kind: "approval",
+      trigger: "",
+      said: "",
+    };
+    expect(explainPrompt(context)).toContain(pickRules("approval"));
+    // A question with choices: the pick among them. One with none: the answer Supervisor would give.
+    const choices = "Question for the person: Which color? (options: Blue, Red)";
+    expect(explainPrompt({ ...context, kind: "question", waiting: choices })).toContain(
+      pickRules("question"),
+    );
+    const open = {
+      ...context,
+      kind: "question" as const,
+      waiting: "Question for the person: Which branch name?",
+    };
+    expect(explainPrompt(open)).toContain(pickRules("question", true));
+    expect(explainPrompt(open)).toContain("ANSWER:");
+    expect(explainPrompt(open)).not.toContain("PICK:");
+    expect(explainPrompt({ ...context, kind: "failure" })).not.toContain("PICK:");
+    expect(explainPrompt({ ...context, kind: "paused" })).not.toContain("PICK:");
+  });
+  it("read a suggested answer off its own line, never NONE", () => {
+    expect(
+      pickLines("It needs a branch name.\nANSWER: feature/cart-total\nRISK: safe - an answer"),
+    ).toEqual({
+      text: "It needs a branch name.",
+      answer: "feature/cart-total",
+      risk: "safe",
+      why: "An answer.",
+    });
+    expect(pickLines("Hm.\nANSWER: NONE")).toEqual({ text: "Hm." });
+    expect(pickLines(`ANSWER: ${"x".repeat(400)}`).answer).toHaveLength(300);
+  });
+});
+
+describe("a question asked before any work", () => {
+  const store = () => {
+    const records = new Map<string, unknown>();
+    return {
+      supervisorRecord: (key: string) => records.get(key),
+      saveSupervisorRecord: (key: string, value: unknown) => void records.set(key, value),
+      supervisorRecordEntries: () => [],
+      deleteSupervisorRecords: () => undefined,
+    };
+  };
+  const answer = {
+    text: "This chat is paused and has not started any work yet.\nANSWER: Winter update\nRISK: safe - an answer to its question",
+    model: "m",
+  };
+  const question = {
+    chat: "Release editor",
+    workspace: "",
+    waiting: "Question for the person: What should the release be called?",
+    kind: "question" as const,
+    trigger: "",
+    said: "",
+  };
+
+  it("says plainly that it has a question before it starts, and keeps Supervisor's answer", async () => {
+    const explanations = new Explanations(store(), async () => answer);
+    explanations.start("k", "claude", () => ({ ...question, started: false }));
+    expect(await explanations.read("k")).toMatchObject({
+      status: "ready",
+      text: QUESTION_BEFORE_WORK,
+      answer: "Winter update",
+      risk: "safe",
+    });
+    expect(QUESTION_BEFORE_WORK).toBe("It has a question for you before it starts.");
+  });
+
+  it("keeps the model's words once the chat has worked, or where that is not known", async () => {
+    for (const started of [true, undefined]) {
+      const explanations = new Explanations(store(), async () => ({
+        ...answer,
+        text: "Release editor wants a name for the release.\nANSWER: Winter update\nRISK: safe - an answer to its question",
+      }));
+      explanations.start("k", "claude", () => ({ ...question, started }));
+      expect(await explanations.read("k")).toMatchObject({
+        status: "ready",
+        text: "Release editor wants a name for the release.",
+      });
+    }
+  });
+
+  it("is still left out when the model would only restate the question", async () => {
+    const explanations = new Explanations(store(), async () => ({
+      ...answer,
+      text: `${NO_EXPLANATION}\nANSWER: Winter update\nRISK: safe - an answer to its question`,
+    }));
+    explanations.start("k", "claude", () => ({ ...question, started: false }));
+    expect(await explanations.read("k")).toMatchObject({ status: "skipped" });
+  });
+
+  it("leaves approvals as the model words them", async () => {
+    const explanations = new Explanations(store(), async () => ({
+      text: "Notes wants to write a poem.",
+      model: "m",
+    }));
+    explanations.start("k", "claude", () => ({
+      ...question,
+      kind: "approval",
+      waiting: "Approval requested: Write",
+      started: false,
+    }));
+    expect(await explanations.read("k")).toMatchObject({
+      status: "ready",
+      text: "Notes wants to write a poem.",
+    });
   });
 });

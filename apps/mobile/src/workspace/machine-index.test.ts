@@ -3,7 +3,7 @@ import { PULL_REQUESTS_CAPABILITY, RESOURCES_CAPABILITY } from "@concors/protoco
 import { readMachineIndex } from "./machine-index";
 
 function fixture() {
-  const workspace = { epoch: "one", projects: [{ id: "site", directory: "/site" }] };
+  const workspace = { epoch: "one", projects: [{ id: "site", name: "Site", directory: "/site" }] };
   const state = {
     status: "ready",
     daemon: { capabilities: [PULL_REQUESTS_CAPABILITY, RESOURCES_CAPABILITY] },
@@ -34,12 +34,13 @@ function fixture() {
       workspaces: [{ projectId: "site", directory: "/site", repositories: [] }],
     },
   });
-  return { workspace, state, requestResource, requestPullRequests };
+  const previewUrl = vi.fn(() => "https://preview.example/#private");
+  return { workspace, state, requestResource, requestPullRequests, previewUrl };
 }
 const read = (machine: ReturnType<typeof fixture>) =>
   readMachineIndex(machine as unknown as Parameters<typeof readMachineIndex>[0]);
 
-it("indexes only project previews and never forwards process details or preview credentials", async () => {
+it("indexes project previews and never forwards process details or preview credentials", async () => {
   const machine = fixture();
   const result = await read(machine);
   expect(result.previews).toEqual([{ name: "Development", port: 3000, projectId: "site" }]);
@@ -61,4 +62,14 @@ it("isolates failures and makes no background requests if the connection is unav
   const result = await read(machine);
   expect(result.pulls).toBeUndefined();
   expect(result.previews).toHaveLength(1);
+});
+
+it("includes named previews without any projects and keeps private URLs on the owning machine", async () => {
+  const machine = fixture();
+  machine.workspace.projects = [];
+  const result = await read(machine);
+  expect(result.previews).toEqual([{ name: "Development", port: 3000 }]);
+  expect(machine.requestPullRequests).not.toHaveBeenCalled();
+  machine.previewUrl.mockReturnValue("");
+  expect((await read(machine)).previews).toEqual([]);
 });

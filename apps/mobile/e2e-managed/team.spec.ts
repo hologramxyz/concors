@@ -75,9 +75,15 @@ test("the phone keeps Tasks personal while team channels still work", async ({
   await expect(ui.getByRole("button", { name: /^Task board:|^New task$/ })).toHaveCount(0);
   await expect(ui.getByText("Check the build", { exact: true })).toHaveCount(0);
   await sidebar.click();
+  await ui.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await expect(ui.getByText("Previews running on this machine.")).toBeVisible();
+  await expect(ui.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
+  await sidebar.click();
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
   await ui.getByRole("option", { name: "Studio", exact: true }).click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(ui.getByRole("region", { name: "From the team" })).toBeVisible();
+  await expect(ui.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
+  await sidebar.click();
   await ui.getByRole("button", { name: "shipping", exact: true }).click();
   await ui.getByRole("textbox", { name: "Message", exact: true }).fill("Phone review complete");
   await ui.getByRole("button", { name: "Send message" }).click();

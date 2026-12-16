@@ -151,6 +151,20 @@ export const SupervisorResultSchema = z.object({
           key: z.string().max(300),
           status: z.enum(["ready", "failed", "skipped"]),
           text: z.string().max(300).optional(),
+          /**
+           * The Supervisor's pick: "allow", "decline" or one of a question's choices. Absent when
+           * the small model gave none or failed, and never "allow" for a risky request.
+           */
+          pick: z.string().max(200).optional(),
+          /** Safe or risky (see the daemon's rules); risky whenever the model step failed. */
+          risk: z.enum(["safe", "risky"]).optional(),
+          /** One line: why it is risky, or why the pick. */
+          why: z.string().max(400).optional(),
+          /**
+           * For a question with no choices, the answer Supervisor would give, which the Needs you
+           * dialog offers on Tab. Absent from older daemons and when it has none.
+           */
+          answer: z.string().max(400).optional(),
         })
         .optional(),
     }),

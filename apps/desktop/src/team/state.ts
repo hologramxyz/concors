@@ -202,9 +202,9 @@ export function useTeamState({
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
-  const switchTeam = (id: string, section: "personal" | "tasks" | "artifacts" = "personal") => {
+  const switchTeam = (id: string) => {
     choose(id);
-    setPlace({ section });
+    setPlace({ section: "personal" });
   };
   useEffect(() => {
     if (!user) return;
