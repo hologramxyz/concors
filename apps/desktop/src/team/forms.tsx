@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
+import { TeamProfile } from "./team-profile";
+import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
@@ -649,14 +650,7 @@ export function TeamSettings() {
         )}
         {team ? (
           <SettingsCard className="mb-3">
-            <Row
-              label="Managing"
-              {...(info.teams.length > 1
-                ? { hint: "Choose a different team from the sidebar." }
-                : {})}
-            >
-              <span className="font-medium text-foreground">{team.name}</span>
-            </Row>
+            <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
         ) : (
           <SettingsCard className="mb-3">{createForm}</SettingsCard>
