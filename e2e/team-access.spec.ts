@@ -141,3 +141,78 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
   await expect(page.getByLabel("Team name")).toHaveCount(0);
   await expect(button("Design")).toHaveCount(0);
 });
+
+test("an owner can rename a team, set a local image and remove it", async ({ page }) => {
+  await signedIn(page, "Morgan", undefined, { teamPilot: true });
+  const team = { id: "studio", name: "Studio", owner: "e2e-user", logo: null as string | null };
+  const writes: { name: string; logo: string | null }[] = [];
+  await page.route("**/api/v1/team/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    if (req.method() === "OPTIONS") return route.fallback();
+    if (path.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          teams: [team],
+          invitations: [],
+          models: [],
+          turnReserve: 250000,
+          micros: 0,
+          held: 0,
+          spent: 0,
+          ledger: [],
+        },
+      });
+    if (path.endsWith("/studio/commands")) {
+      const body = req.postDataJSON();
+      expect(body.kind).toBe("profile");
+      writes.push(body);
+      team.name = body.name;
+      team.logo = body.logo;
+      return route.fulfill({ json: { id: team.id } });
+    }
+    return route.fulfill({
+      json: {
+        members: [{ id: "e2e-user", name: "Morgan" }],
+        rooms: [],
+        bots: [],
+        tasks: [],
+        pulls: [],
+        artifacts: [],
+      },
+    });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/?view=teams");
+  await button("Workspace: Personal").click();
+  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
+  await button("Workspace: Studio").click();
+  await page.getByRole("menuitem", { name: "Manage teams" }).click();
+  const picture = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 150;
+    c.height = 120;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "tomato";
+    ctx.fillRect(0, 0, 150, 120);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  await page.getByLabel("Team name").fill("Design lab");
+  await page
+    .getByLabel("Team logo")
+    .setInputFiles({
+      name: "brand.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(picture!, "base64"),
+    });
+  await expect(button("Change logo")).toBeVisible();
+  await button("Save changes").click();
+  await expect(button("Save changes")).toBeDisabled();
+  await expect.poll(() => writes[0]?.logo).toMatch(/^data:image\/png;base64,iVBORw0KGgo/);
+  expect(team.logo!.length).toBeLessThanOrEqual(16384);
+  await button("Remove").click();
+  await button("Save changes").click();
+  await expect.poll(() => writes[1]?.logo).toBe(null);
+  await button("Back to app").click();
+  await expect(button("Workspace: Design lab")).toBeVisible();
+});
