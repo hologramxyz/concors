@@ -1,8 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Bot, X } from "lucide-react";
+import { Bot } from "lucide-react";
 import { SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Button } from "@/components/ui/button";
+import { SidePanel, SidePanelClose, SidePanelTitle } from "@/components/ui/side-panel";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Activity } from "./activity";
 import { formatDuration } from "./duration";
@@ -104,54 +103,49 @@ export function SubAgentPanel({
   }, [items, steps.length, showing]);
 
   return (
-    <aside
-      aria-label="Sub-agent details"
-      className="sub-agent-panel flex min-h-0 min-w-0 flex-col border-l bg-background"
+    <SidePanel
+      label="Sub-agent details"
+      className="sub-agent-panel min-h-0 min-w-0 border-l bg-background"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
           onClose();
         }
       }}
-    >
-      <header className="flex min-w-0 shrink-0 items-center gap-2.5 border-b px-3 py-2">
-        <span
-          aria-hidden="true"
-          className={`flex size-5 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm ${running ? "animate-pulse" : ""}`}
-        >
-          <Bot className="size-ds-icon-xs" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-medium">{label}</h2>
-          <p className="truncate text-xs text-muted-foreground" title={item.text}>
-            {item.text}
-          </p>
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground" role="status">
-          {running
-            ? "Working"
-            : child?.status === "failed" || item.status === "failed"
-              ? "Failed"
-              : item.status === "interrupted"
-                ? "Interrupted"
-                : "Done"}
-        </span>
-        <SidebarTooltip place="title-bar" content="Close" keys="Esc">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close sub-agent details"
-            onClick={onClose}
+      header={(place) => (
+        <>
+          <span
+            aria-hidden="true"
+            className={`flex size-5 shrink-0 items-center justify-center rounded-md ${place === "pane" ? "mx-1" : ""} bg-primary text-primary-foreground shadow-sm ${running ? "animate-pulse" : ""}`}
           >
-            <X className="size-ds-icon-sm" />
-          </Button>
-        </SidebarTooltip>
-      </header>
+            <Bot className="size-ds-icon-xs" />
+          </span>
+          <SidePanelTitle place={place} detail={item.text}>
+            {label}
+          </SidePanelTitle>
+          <span className="shrink-0 text-xs text-muted-foreground" role="status">
+            {running
+              ? "Working"
+              : child?.status === "failed" || item.status === "failed"
+                ? "Failed"
+                : item.status === "interrupted"
+                  ? "Interrupted"
+                  : "Done"}
+          </span>
+          <SidePanelClose
+            place={place}
+            label="Close sub-agent details"
+            keys="Esc"
+            onClick={onClose}
+          />
+        </>
+      )}
+    >
       {readable && (
         <div
           role="tablist"
           aria-label="Sub-agent view"
-          className="mx-3 mt-2 inline-flex shrink-0 self-start rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
+          className="mx-ds-gutter mt-(--sub-agent-top) inline-flex shrink-0 self-start rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
         >
           {(["progress", "conversation"] as const).map((option) => (
             <button
@@ -176,7 +170,7 @@ export function SubAgentPanel({
       )}
       {/* Held above the steps, which follow the newest and would scroll it out of view. */}
       {showing === "progress" && plan && (
-        <div className="max-h-[50%] shrink-0 overflow-y-auto px-3">
+        <div className="max-h-[50%] shrink-0 overflow-y-auto px-ds-gutter">
           <PlanProgress item={plan} />
         </div>
       )}
@@ -187,7 +181,7 @@ export function SubAgentPanel({
           aria-label={showing === "progress" ? "Sub-agent progress" : "Sub-agent timeline"}
           // Focusable so it scrolls with the keyboard and Escape reaches the panel from it.
           tabIndex={0}
-          className="chat-scroll selectable min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none"
+          className={`chat-scroll selectable min-h-0 flex-1 overflow-y-auto px-ds-gutter pb-ds-group outline-none ${readable ? "pt-ds-group" : "pt-(--sub-agent-top)"}`}
           onScroll={(event) => {
             const element = event.currentTarget;
             following.current =
@@ -239,9 +233,12 @@ export function SubAgentPanel({
           </SubAgentViewContext>
         </div>
       </EdgeFade>
-      <p className="shrink-0 border-t px-3 py-2 text-xs text-muted-foreground">
+      <p
+        data-sub-agent-readonly=""
+        className="shrink-0 px-ds-gutter pt-ds-2 pb-3 text-xs text-muted-foreground"
+      >
         Read-only. Sub-agents take their instructions from the agent that started them.
       </p>
-    </aside>
+    </SidePanel>
   );
 }

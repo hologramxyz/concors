@@ -4,6 +4,7 @@ import { AskTaskBot } from "@/team/ask-task-bot";
 import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
 import { Button } from "@/components/ui/button";
+import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import {
   Dialog,
   DialogContent,
@@ -153,7 +154,10 @@ export function TaskDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="mobile-pane flex min-h-0 flex-1 flex-col">
-              <Chat key={agent.id} sessionId={agent.id} canEdit={canEdit} />
+              {/* A panel opened here has its header in the dialog, not in the page behind it. */}
+              <SidePanelSlotContext value={null}>
+                <Chat key={agent.id} sessionId={agent.id} canEdit={canEdit} />
+              </SidePanelSlotContext>
             </div>
           </>
         )}

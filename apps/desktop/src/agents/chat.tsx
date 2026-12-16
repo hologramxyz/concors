@@ -656,7 +656,7 @@ export function Chat({
       const pane = root.current?.closest("[data-pane-id]");
       if (!pane?.contains(document.activeElement)) return;
       // Escape there closes the sub-agent panel; it must not also stop the turn behind it.
-      if (document.activeElement?.closest(".sub-agent-panel")) return;
+      if (document.activeElement?.closest(".sub-agent-panel, [data-side-panel-header]")) return;
       // Escape dismisses menus, dialogs and shortcut sequences before stopping a turn.
       if (
         document.querySelector(

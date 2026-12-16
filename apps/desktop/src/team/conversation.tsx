@@ -61,6 +61,7 @@ import {
   type ChannelNotif,
 } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
+import { SidePanel, SidePanelClose, SidePanelTitle } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -1314,30 +1315,27 @@ export function TeamConversation({
       </div>
 
       {activeParent && (
-        <aside
-          aria-label="Thread"
+        <SidePanel
+          label="Thread"
           data-team-thread-panel=""
-          className="flex w-full max-w-md shrink-0 flex-col border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+          className="w-full max-w-md shrink-0 border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+          header={(place) => (
+            <>
+              <SidePanelTitle place={place} detail={room.kind === "channel" ? "#" + name : name}>
+                Thread
+              </SidePanelTitle>
+              <SidePanelClose
+                place={place}
+                label="Close thread"
+                onClick={() => setActiveThreadId(null)}
+              />
+            </>
+          )}
         >
-          <header className="flex h-ds-header shrink-0 items-center gap-2 border-b px-4">
-            <h3 className="text-ui font-medium">Thread</h3>
-            <span className="truncate text-xs text-fg-secondary">
-              {room.kind === "channel" ? "#" + name : name}
-            </span>
-            <span className="flex-1" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close thread"
-              onClick={() => setActiveThreadId(null)}
-            >
-              <X />
-            </Button>
-          </header>
           <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
             <div
               ref={threadLog}
-              className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+              className="min-h-0 flex-1 overflow-y-auto px-ds-4 pt-ds-3 pb-ds-group"
               onScroll={(event) => {
                 const list = event.currentTarget;
                 nearThreadEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
@@ -1360,7 +1358,7 @@ export function TeamConversation({
               <div ref={threadEnd} />
             </div>
           </EdgeFade>
-          <div className="border-t px-3 py-3">
+          <div className="px-ds-4 pb-ds-group">
             {!bot && (
               <TypingIndicator
                 typing={thread.data?.typing}
@@ -1387,7 +1385,7 @@ export function TeamConversation({
               placeholder="Reply…"
             />
           </div>
-        </aside>
+        </SidePanel>
       )}
 
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}

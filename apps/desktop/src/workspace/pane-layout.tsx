@@ -1,4 +1,5 @@
 import { ProjectFileLinks } from "@/files/provider";
+import { SidePanelSlotContext, type SidePanelSlot } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
 import { useTabVisible } from "./tab-visibility";
 import { paneHeaderClass } from "./pane-header-class";
@@ -32,6 +33,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -634,6 +636,11 @@ function Pane({
     canEdit &&
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
+  const [headerEnd, setHeaderEnd] = useState<HTMLElement | null>(null);
+  const panelSlot = useMemo<SidePanelSlot>(
+    () => ({ element: headerEnd, place: "pane" }),
+    [headerEnd],
+  );
   const splitting = useRef(false);
   const splitPane = (axis: "horizontal" | "vertical") => {
     splitting.current = true;
@@ -726,247 +733,253 @@ function Pane({
       aria-label={`${label} pane`}
       className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden outline-none ${dragged ? "opacity-60" : ""} ${node.profile === "chat" ? "bg-background" : "bg-[var(--terminal-background)] text-[var(--terminal-foreground)]"}`}
     >
-      <header
-        tabIndex={0}
-        onPointerDown={(event) => {
-          if (movable && !(event.target as HTMLElement).closest("button, input"))
-            onHeaderPress(event);
-        }}
-        className={`${paneHeaderClass} outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
-      >
-        {node.profile === "chat" ? (
-          <AgentPaneIcon sessionId={node.sessionId} />
-        ) : terminalAgent ? (
-          // An agent CLI in a terminal is marked as its tab marks it.
-          <span className="mx-1 flex shrink-0">
-            <AgentStatusIcon
-              agent={terminalAgentStatus(terminalAgent)}
-              surface="bg-[var(--terminal-background)] ring-[var(--terminal-background)]"
+      <div className="flex shrink-0">
+        <header
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (movable && !(event.target as HTMLElement).closest("button, input"))
+              onHeaderPress(event);
+          }}
+          className={`${paneHeaderClass} min-w-0 flex-1 outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
+        >
+          {node.profile === "chat" ? (
+            <AgentPaneIcon sessionId={node.sessionId} />
+          ) : terminalAgent ? (
+            // An agent CLI in a terminal is marked as its tab marks it.
+            <span className="mx-1 flex shrink-0">
+              <AgentStatusIcon
+                agent={terminalAgentStatus(terminalAgent)}
+                surface="bg-[var(--terminal-background)] ring-[var(--terminal-background)]"
+              />
+            </span>
+          ) : (
+            <PaneIcon className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          {renaming !== null ? (
+            <input
+              ref={renameInput}
+              aria-label="Pane name"
+              autoFocus
+              value={renaming}
+              maxLength={120}
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => setRename(event.target.value)}
+              onBlur={commitRename}
+              onKeyDown={(event) => {
+                // Keep Enter, Escape and pane shortcuts away from the pane's own handlers.
+                event.stopPropagation();
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitRename();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  setRename(null);
+                }
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
             />
-          </span>
-        ) : (
-          <PaneIcon className="size-4 shrink-0 text-muted-foreground" />
-        )}
-        {renaming !== null ? (
-          <input
-            ref={renameInput}
-            aria-label="Pane name"
-            autoFocus
-            value={renaming}
-            maxLength={120}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setRename(event.target.value)}
-            onBlur={commitRename}
-            onKeyDown={(event) => {
-              // Keep Enter, Escape and pane shortcuts away from the pane's own handlers.
-              event.stopPropagation();
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commitRename();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setRename(null);
-              }
-            }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
-            className="min-w-0 flex-1 rounded bg-background px-1.5 py-0.5 text-ui text-foreground ring-1 ring-ring outline-none"
-          />
-        ) : (
-          <div className="min-w-0 flex-1" onDoubleClick={startRename}>
-            <SidebarTooltip
-              place="title-bar"
-              content={canRename ? `${title}. Double-click to rename.` : title}
-            >
-              <span className="block w-fit max-w-full truncate text-ui">{title}</span>
-            </SidebarTooltip>
-          </div>
-        )}
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
-            <DropdownMenuTrigger
-              aria-label="Pane actions"
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Ellipsis className="size-ds-icon-sm" />
-            </DropdownMenuTrigger>
-          </SidebarTooltip>
-          <DropdownMenuContent
-            align="end"
-            className="w-max max-w-[calc(100vw-16px)] min-w-[280px]"
-            onCloseAutoFocus={(event) => {
-              // A split's new pane takes the focus when it arrives, as after the shortcut.
-              if (splitting.current) {
-                splitting.current = false;
-                event.preventDefault();
-                return;
-              }
-              // The menu's focus trap outlives the input's autoFocus, so hand focus over here
-              // instead of returning it to the trigger.
-              if (renameRef.current === null) return;
-              event.preventDefault();
-              renameInput.current?.focus();
-            }}
-          >
-            <DropdownMenuItem disabled={!canRename} onSelect={startRename}>
-              <Pencil className="size-ds-icon-md" />
-              <span className="whitespace-nowrap">Rename pane</span>
-            </DropdownMenuItem>
-            {agent?.controls?.mcpStatus && (
-              <DropdownMenuItem onSelect={() => setMcpOpen(true)}>
-                <Plug className="size-ds-icon-md" />
-                <span className="whitespace-nowrap">MCP servers</span>
-              </DropdownMenuItem>
-            )}
-            {forkOffered && (
-              // The whole chat, as the sidebar row's Fork chat does; a reply's own fork button
-              // forks up to that reply.
-              <DropdownMenuItem
-                disabled={!forkable}
-                onSelect={() => {
-                  if (agent)
-                    void forkChat(agent).catch((error: unknown) =>
-                      console.error("Could not fork the chat", error),
-                    );
-                }}
+          ) : (
+            <div className="min-w-0 flex-1" onDoubleClick={startRename}>
+              <SidebarTooltip
+                place="title-bar"
+                content={canRename ? `${title}. Double-click to rename.` : title}
               >
-                <GitFork className="size-ds-icon-md" />
-                <span className="whitespace-nowrap">Fork chat</span>
-              </DropdownMenuItem>
-            )}
-            {(canTransfer || ownTab) && (
-              // Dragging has no keyboard or touch equivalent; this is the same move.
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <ArrowRightLeft className="size-ds-icon-md" />
-                  <span className="whitespace-nowrap">Move to tab</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
-                  {ownTab && (
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const move = transfer({ projectId: project.id });
-                        if (move) onCommand(move);
-                      }}
-                    >
-                      New tab
-                    </DropdownMenuItem>
-                  )}
-                  {ownTab && otherTabs.length > 0 && <DropdownMenuSeparator />}
-                  {otherTabs.map((item) => (
-                    <DropdownMenuItem
-                      key={item.id}
-                      onSelect={() =>
-                        onCommand({
-                          kind: "pane.transfer",
-                          ...target,
-                          targetTabId: item.id,
-                          splitId: crypto.randomUUID(),
-                        })
-                      }
-                    >
-                      <span className="truncate">{tabTitle(item, agents, terminals)}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            )}
-            {otherWorkspaces.length > 0 && (
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <FolderInput className="size-ds-icon-md" />
-                  <span className="whitespace-nowrap">Move to workspace</span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
-                  {otherWorkspaces.map((workspace, index) => (
-                    // One level, grouped by workspace: a submenu inside a submenu is hard to hit.
-                    <Fragment key={workspace.id}>
-                      {index > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuGroup aria-label={workspace.name}>
-                        <DropdownMenuLabel className="truncate">{workspace.name}</DropdownMenuLabel>
-                        {[
-                          { id: undefined, label: "New tab" },
-                          ...workspace.tabs.map((item) => ({
-                            id: item.id,
-                            label: tabTitle(item, agents, terminals),
-                          })),
-                        ].map((item) => (
-                          <DropdownMenuItem
-                            key={item.id ?? "new"}
-                            onSelect={() => {
-                              const move = transfer({ projectId: workspace.id, tabId: item.id });
-                              if (move) onCommand(move);
-                            }}
-                          >
-                            <span className="truncate">{item.label}</span>
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuGroup>
-                    </Fragment>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={!canEdit || tab.nodes.length >= 63}
-              onSelect={() => splitPane("horizontal")}
-            >
-              <Columns2 className="size-ds-icon-md" />
-              <span className="whitespace-nowrap">Split horizontally</span>
-              <MenuKeyChips id="split-horizontal" />
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!canEdit || tab.nodes.length >= 63}
-              onSelect={() => splitPane("vertical")}
-            >
-              <Rows2 className="size-ds-icon-md" />
-              <span className="whitespace-nowrap">Split vertically</span>
-              <MenuKeyChips id="split-vertical" />
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Pane profile</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={node.terminalProfile?.id ?? node.profile}
-              onValueChange={(id) => {
-                const option = options.find((item) => item.id === id);
-                if (option)
-                  onCommand({
-                    kind: "pane.configure",
-                    ...target,
-                    profile: option.profile,
-                    ...(profiles.supported && option.terminalProfileId
-                      ? { terminalProfileId: option.terminalProfileId }
-                      : {}),
-                  });
+                <span className="block w-fit max-w-full truncate text-ui">{title}</span>
+              </SidebarTooltip>
+            </div>
+          )}
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
+              <DropdownMenuTrigger
+                aria-label="Pane actions"
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Ellipsis className="size-ds-icon-sm" />
+              </DropdownMenuTrigger>
+            </SidebarTooltip>
+            <DropdownMenuContent
+              align="end"
+              className="w-max max-w-[calc(100vw-16px)] min-w-[280px]"
+              onCloseAutoFocus={(event) => {
+                // A split's new pane takes the focus when it arrives, as after the shortcut.
+                if (splitting.current) {
+                  splitting.current = false;
+                  event.preventDefault();
+                  return;
+                }
+                // The menu's focus trap outlives the input's autoFocus, so hand focus over here
+                // instead of returning it to the trigger.
+                if (renameRef.current === null) return;
+                event.preventDefault();
+                renameInput.current?.focus();
               }}
             >
-              {options.map(({ id, label: optionLabel, icon: Icon }) => (
-                <DropdownMenuRadioItem key={id} value={id} disabled={!canEdit}>
-                  <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                  <span className="truncate">{optionLabel}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {agent && mcpOpen && (
-          <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
-        )}
-        <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
-          <button
-            type="button"
-            aria-label="Close pane"
-            data-steady-while-creating
-            {...steadyInSave}
-            disabled={!canEdit}
-            onClick={() => onCommand({ kind: "pane.close", ...target })}
-            className="rounded p-1 hover:bg-muted disabled:opacity-40"
-          >
-            <X className="size-ds-icon-sm" />
-          </button>
-        </SidebarTooltip>
-      </header>
+              <DropdownMenuItem disabled={!canRename} onSelect={startRename}>
+                <Pencil className="size-ds-icon-md" />
+                <span className="whitespace-nowrap">Rename pane</span>
+              </DropdownMenuItem>
+              {agent?.controls?.mcpStatus && (
+                <DropdownMenuItem onSelect={() => setMcpOpen(true)}>
+                  <Plug className="size-ds-icon-md" />
+                  <span className="whitespace-nowrap">MCP servers</span>
+                </DropdownMenuItem>
+              )}
+              {forkOffered && (
+                // The whole chat, as the sidebar row's Fork chat does; a reply's own fork button
+                // forks up to that reply.
+                <DropdownMenuItem
+                  disabled={!forkable}
+                  onSelect={() => {
+                    if (agent)
+                      void forkChat(agent).catch((error: unknown) =>
+                        console.error("Could not fork the chat", error),
+                      );
+                  }}
+                >
+                  <GitFork className="size-ds-icon-md" />
+                  <span className="whitespace-nowrap">Fork chat</span>
+                </DropdownMenuItem>
+              )}
+              {(canTransfer || ownTab) && (
+                // Dragging has no keyboard or touch equivalent; this is the same move.
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <ArrowRightLeft className="size-ds-icon-md" />
+                    <span className="whitespace-nowrap">Move to tab</span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
+                    {ownTab && (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          const move = transfer({ projectId: project.id });
+                          if (move) onCommand(move);
+                        }}
+                      >
+                        New tab
+                      </DropdownMenuItem>
+                    )}
+                    {ownTab && otherTabs.length > 0 && <DropdownMenuSeparator />}
+                    {otherTabs.map((item) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        onSelect={() =>
+                          onCommand({
+                            kind: "pane.transfer",
+                            ...target,
+                            targetTabId: item.id,
+                            splitId: crypto.randomUUID(),
+                          })
+                        }
+                      >
+                        <span className="truncate">{tabTitle(item, agents, terminals)}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              {otherWorkspaces.length > 0 && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <FolderInput className="size-ds-icon-md" />
+                    <span className="whitespace-nowrap">Move to workspace</span>
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
+                    {otherWorkspaces.map((workspace, index) => (
+                      // One level, grouped by workspace: a submenu inside a submenu is hard to hit.
+                      <Fragment key={workspace.id}>
+                        {index > 0 && <DropdownMenuSeparator />}
+                        <DropdownMenuGroup aria-label={workspace.name}>
+                          <DropdownMenuLabel className="truncate">
+                            {workspace.name}
+                          </DropdownMenuLabel>
+                          {[
+                            { id: undefined, label: "New tab" },
+                            ...workspace.tabs.map((item) => ({
+                              id: item.id,
+                              label: tabTitle(item, agents, terminals),
+                            })),
+                          ].map((item) => (
+                            <DropdownMenuItem
+                              key={item.id ?? "new"}
+                              onSelect={() => {
+                                const move = transfer({ projectId: workspace.id, tabId: item.id });
+                                if (move) onCommand(move);
+                              }}
+                            >
+                              <span className="truncate">{item.label}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                      </Fragment>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canEdit || tab.nodes.length >= 63}
+                onSelect={() => splitPane("horizontal")}
+              >
+                <Columns2 className="size-ds-icon-md" />
+                <span className="whitespace-nowrap">Split horizontally</span>
+                <MenuKeyChips id="split-horizontal" />
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canEdit || tab.nodes.length >= 63}
+                onSelect={() => splitPane("vertical")}
+              >
+                <Rows2 className="size-ds-icon-md" />
+                <span className="whitespace-nowrap">Split vertically</span>
+                <MenuKeyChips id="split-vertical" />
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Pane profile</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={node.terminalProfile?.id ?? node.profile}
+                onValueChange={(id) => {
+                  const option = options.find((item) => item.id === id);
+                  if (option)
+                    onCommand({
+                      kind: "pane.configure",
+                      ...target,
+                      profile: option.profile,
+                      ...(profiles.supported && option.terminalProfileId
+                        ? { terminalProfileId: option.terminalProfileId }
+                        : {}),
+                    });
+                }}
+              >
+                {options.map(({ id, label: optionLabel, icon: Icon }) => (
+                  <DropdownMenuRadioItem key={id} value={id} disabled={!canEdit}>
+                    <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
+                    <span className="truncate">{optionLabel}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {agent && mcpOpen && (
+            <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
+          )}
+          <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
+            <button
+              type="button"
+              aria-label="Close pane"
+              data-steady-while-creating
+              {...steadyInSave}
+              disabled={!canEdit}
+              onClick={() => onCommand({ kind: "pane.close", ...target })}
+              className="rounded p-1 hover:bg-muted disabled:opacity-40"
+            >
+              <X className="size-ds-icon-sm" />
+            </button>
+          </SidebarTooltip>
+        </header>
+        {/* A panel beside the pane has its header here, level with the pane's own. */}
+        <div ref={setHeaderEnd} className="flex shrink-0 empty:hidden" />
+      </div>
       {node.profile !== "chat" ? (
         <terminalPane.Component
           key={`${node.profile}:${node.terminalProfile?.id ?? ""}:${node.terminalProfile?.version ?? ""}`}
@@ -982,28 +995,30 @@ function Pane({
             directory: agent?.directory ?? node.directory ?? project.directory,
           }}
         >
-          <ChatPane
-            project={project}
-            tab={tab}
-            node={node}
-            canEdit={canEdit}
-            start={
-              <StartOptions
-                options={options}
-                disabled={!canEdit}
-                onOpen={(option) =>
-                  onCommand({
-                    kind: "pane.configure",
-                    ...target,
-                    profile: option.profile,
-                    ...(profiles.supported && option.terminalProfileId
-                      ? { terminalProfileId: option.terminalProfileId }
-                      : {}),
-                  })
-                }
-              />
-            }
-          />
+          <SidePanelSlotContext value={panelSlot}>
+            <ChatPane
+              project={project}
+              tab={tab}
+              node={node}
+              canEdit={canEdit}
+              start={
+                <StartOptions
+                  options={options}
+                  disabled={!canEdit}
+                  onOpen={(option) =>
+                    onCommand({
+                      kind: "pane.configure",
+                      ...target,
+                      profile: option.profile,
+                      ...(profiles.supported && option.terminalProfileId
+                        ? { terminalProfileId: option.terminalProfileId }
+                        : {}),
+                    })
+                  }
+                />
+              }
+            />
+          </SidePanelSlotContext>
         </ProjectFileLinks>
       )}
     </section>
