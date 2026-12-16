@@ -1,17 +1,38 @@
 import { expect, it } from "vitest";
-import { contrastRatio } from "@/theme/color-math";
-import { resolveSemantic } from "@/design-system/tokens";
-import { attentionMarkOnLight, attentionText } from "./attention-colour";
+import { contrastRatio, perceivedContrast } from "@/theme/color-math";
+import { primitive, resolveSemantic } from "@/design-system/tokens";
+import { attentionMarkOnLight, attentionPill, PILL_LC } from "./attention-colour";
 import { BOT_PALETTES } from "./bot-palette";
 
+const { ink, white } = primitive.color;
 const hex = (rgb: readonly number[]) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
-it("reads at 4.5:1 on every bot colour but Terracotta, which neither ink nor white reaches", () => {
-  const short = BOT_PALETTES.filter(
-    ({ rgb }) => contrastRatio(attentionText(rgb), hex(rgb)) < 4.5,
-  ).map(({ label, rgb }) => [label, contrastRatio(attentionText(rgb), hex(rgb)).toFixed(2)]);
-  expect(short).toEqual([["Terracotta", "4.49"]]);
+it("measures perceived contrast as APCA does", () => {
+  // The reference pairs its authors publish.
+  for (const [text, background, lc] of [
+    ["#000000", "#ffffff", 106.04],
+    ["#ffffff", "#000000", 107.88],
+    ["#888888", "#ffffff", 63.06],
+    ["#ffffff", "#888888", 68.54],
+  ] as const)
+    expect(perceivedContrast(text, background)).toBeCloseTo(lc, 1);
+});
+
+it("puts ink or white on each bot's pill, whichever reads better, at 60 or more", () => {
+  for (const { label, rgb } of BOT_PALETTES) {
+    const { fill, text } = attentionPill(rgb);
+    const other = text === ink ? white : ink;
+    expect(perceivedContrast(text, fill), label).toBeGreaterThanOrEqual(PILL_LC);
+    expect(perceivedContrast(text, fill), label).toBeGreaterThan(perceivedContrast(other, fill));
+  }
+});
+
+it("darkens only the pills neither reaches 60 on, and only just", () => {
+  const changed = BOT_PALETTES.filter(({ rgb }) => attentionPill(rgb).fill !== hex(rgb));
+  expect(changed.map(({ label }) => label)).toEqual(["Stone", "Sky", "Pink", "Orange"]);
+  for (const { label, rgb } of changed)
+    expect(perceivedContrast(white, attentionPill(rgb).fill), label).toBeLessThan(PILL_LC + 1);
 });
 
 it("keeps the small mark at 3:1 in light and dark", () => {

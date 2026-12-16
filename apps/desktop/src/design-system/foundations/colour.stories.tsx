@@ -3,12 +3,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { contrastReport, type ContrastResult } from "../contrast";
 import { formatOklch } from "../oklch";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
-import { contrastRatio } from "@/theme/color-math";
-import { WorkLine } from "@/components/ui/work-line";
+import { contrastRatio, perceivedContrast } from "@/theme/color-math";
 import { StatusMark } from "@/components/ui/status-mark";
-import { attentionMarkOnLight, attentionText, attentionVars } from "@/team/attention-colour";
+import { attentionMarkOnLight, attentionPill, attentionVars } from "@/team/attention-colour";
 import { BOT_PALETTES } from "@/team/bot-palette";
-import { Globe } from "lucide-react";
 import { Page, Section } from "./page";
 import { scrollsToEnd } from "./scroll";
 
@@ -146,52 +144,71 @@ export const Semantic: Story = {
 const hexOf = (rgb: readonly number[]) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
-/** Every bot colour as attention: the pill with ink or white on it, and the small mark. */
+/** Every bot colour as attention: the pill with the ink or white on it, and the small mark. */
 export const BotAttentionColours: Story = {
   name: "Bot attention",
-  // Terracotta's best is white at 4.49, so axe's 4.5 rule is off here; attention-colour.test.ts holds
-  // every other colour to it.
+  // Pill text is chosen by perceived contrast (APCA), which the WCAG ratio disagrees with on white
+  // over a mid-bright colour, so axe's 4.5 rule is off here; attention-colour.test.ts holds the pills.
   parameters: { a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } } },
   render: () => (
     <Page
       title="Colour: bot attention"
-      lead="Yellow is for attention from the app. A bot's attention uses its own colour. The text is ink or white, whichever reads better. The small mark is the colour itself on dark, and on light the colour with as much ink as 3:1 takes."
+      lead="Yellow is for attention from the app. A bot's attention uses its own colour. Pill text is ink or white, whichever reads better by perceived contrast: the larger Lc, at 60 or more. Where neither reaches 60 the pill alone is a little darker. The small mark is the colour itself on dark, and on light the colour with as much ink as 3:1 takes."
     >
-      <table className="w-full text-left text-xs">
+      <table className="w-full text-left text-xs tabular-nums">
         <thead>
           <tr className="text-fg-secondary">
-            <th className="py-ds-1 font-medium">Colour</th>
-            <th className="font-medium">Attention</th>
-            <th className="font-medium">Mark</th>
-            <th className="font-medium">Text</th>
-            <th className="font-medium">Mark on light</th>
+            {[
+              "Colour",
+              "Pill",
+              "Text",
+              "Lc ink",
+              "Lc white",
+              "Pill only",
+              "Lc on the pill",
+              "WCAG",
+              "Mark",
+              "Mark on light",
+            ].map((heading) => (
+              <th key={heading} className="py-ds-1 pr-ds-3 font-medium whitespace-nowrap">
+                {heading}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {BOT_PALETTES.map(({ id, label, rgb }) => {
-            const text = attentionText(rgb);
+            const { ink, white } = primitive.color;
+            const colour = hexOf(rgb);
+            const { fill, text } = attentionPill(rgb);
             const mark = attentionMarkOnLight(rgb);
             return (
               <tr key={id} data-bot-attention="" style={attentionVars(rgb)}>
-                <td className="py-ds-1">
-                  {label} <span className="font-mono text-fg-secondary">{hexOf(rgb)}</span>
+                <td className="py-ds-1 pr-ds-3 whitespace-nowrap">
+                  <span className="flex items-center gap-ds-2">
+                    <span
+                      aria-hidden="true"
+                      className="size-ds-4 rounded-ds-xs"
+                      style={{ backgroundColor: colour }}
+                    />
+                    {label} <span className="font-mono text-fg-secondary">{colour}</span>
+                  </span>
                 </td>
-                <td>
-                  <WorkLine
-                    icon={<Globe />}
-                    label="Merge"
-                    state="Waiting for approval"
-                    tone="attention"
-                  />
+                <td className="pr-ds-3">
+                  <span className="inline-flex h-ds-5 items-center rounded-ds-pill bg-attention px-ds-2 font-medium whitespace-nowrap text-on-attention">
+                    Needs you
+                  </span>
                 </td>
+                <td>{text === ink ? "Ink" : "White"}</td>
+                <td>{perceivedContrast(ink, colour).toFixed(1)}</td>
+                <td>{perceivedContrast(white, colour).toFixed(1)}</td>
+                <td className="font-mono">{fill === colour ? "" : fill}</td>
+                <td>{perceivedContrast(text, fill).toFixed(1)}</td>
+                <td>{contrastRatio(text, fill).toFixed(2)}</td>
                 <td>
                   <StatusMark status="needs-you" label="Needs you" />
                 </td>
-                <td>
-                  {text === primitive.color.ink ? "Ink" : "White"}{" "}
-                  {contrastRatio(text, hexOf(rgb)).toFixed(2)}
-                </td>
-                <td className="font-mono">
+                <td className="font-mono whitespace-nowrap">
                   {mark} {contrastRatio(mark, resolveSemantic("light").canvas).toFixed(2)}
                 </td>
               </tr>

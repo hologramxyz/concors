@@ -1,16 +1,27 @@
 import type { CSSProperties } from "react";
 import { primitive, resolveSemantic } from "@/design-system/tokens";
-import { contrastRatio, mixColor } from "@/theme/color-math";
+import { contrastRatio, mixColor, perceivedContrast } from "@/theme/color-math";
 
 type Rgb = readonly [number, number, number];
 
 const hex = (rgb: Rgb) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
-/** Ink or white on a bot's colour, whichever reads better. */
-export function attentionText(rgb: Rgb): string {
+/** What a pill's label needs to read well: the lightness contrast Lc of APCA. */
+export const PILL_LC = 60;
+
+/**
+ * A pill in a bot's colour: its fill and the ink or white on it, whichever reads better by perceived
+ * contrast. Where neither reaches PILL_LC the pill, and only the pill, has as little ink mixed into
+ * its fill as that takes.
+ */
+export function attentionPill(rgb: Rgb): { fill: string; text: string } {
   const { ink, white } = primitive.color;
-  return contrastRatio(ink, hex(rgb)) >= contrastRatio(white, hex(rgb)) ? ink : white;
+  for (let share = 0; ; share += 0.005) {
+    const fill = mixColor(hex(rgb), ink, share);
+    const text = perceivedContrast(ink, fill) >= perceivedContrast(white, fill) ? ink : white;
+    if (perceivedContrast(text, fill) >= PILL_LC) return { fill, text };
+  }
 }
 
 /**
@@ -27,9 +38,12 @@ export function attentionMarkOnLight(rgb: Rgb): string {
 }
 
 /** What gives the attention tokens a bot's colour for everything inside (styles.css). */
-export const attentionVars = (rgb: Rgb) =>
-  ({
-    "--bot-attention": hex(rgb),
-    "--bot-attention-text": attentionText(rgb),
+export const attentionVars = (rgb: Rgb) => {
+  const { fill, text } = attentionPill(rgb);
+  return {
+    "--bot-color": hex(rgb),
+    "--bot-attention": fill,
+    "--bot-attention-text": text,
     "--bot-attention-mark": attentionMarkOnLight(rgb),
-  }) as CSSProperties;
+  } as CSSProperties;
+};

@@ -1505,7 +1505,8 @@ html[data-pane-resizing="row"] * {
   margin-top: 0;
 }
 /* Attention that belongs to a bot (team/bot-attention.tsx): the same fills and marks in its colour,
-   with ink or white on it, whichever reads. On dark the colour itself is the mark. */
+   with ink or white on it, whichever reads better by perceived contrast. On dark the colour itself is
+   the mark. */
 [data-bot-attention] {
   --ds-attention: var(--bot-attention);
   --ds-text-on-attention: var(--bot-attention-text);
@@ -1514,7 +1515,7 @@ html[data-pane-resizing="row"] * {
   --ds-on-needs-you: var(--bot-attention-text);
 }
 .dark [data-bot-attention] {
-  --ds-attention-mark: var(--bot-attention);
+  --ds-attention-mark: var(--bot-color);
 }
 /* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
    own-bubble-tint over the surface, with the ink or white text worked out for each theme. */

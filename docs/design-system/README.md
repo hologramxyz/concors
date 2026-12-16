@@ -32,7 +32,9 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
    colour. In yellow: the Needs-you count and label, needs-you marks and attention notices. In the
    bot's colour, the same shape: its Waiting for approval pill, the Needs-you pill of work it gave,
    and the dot on its sidebar row (`BotAttention`, `team/bot-attention.tsx`). It is always a fill with
-   text or an icon on it: ink on the yellow, ink or white on a bot's colour, whichever reads better.
+   text or an icon on it, ink on the yellow. Pill text is ink or white, whichever reads better by
+   perceived contrast. (APCA: the larger Lc, at 60 or more. Where neither reaches it on a bot's colour,
+   the pill alone is a little darker: `attentionPill`, `team/attention-colour.ts`.)
    Small marks on light surfaces are darker, to reach 3:1 (`--ds-attention-mark`, the amber; a bot's
    colour with ink in it); on dark they are the colour itself. Lilac is only for text selection.
    Everything else is neutral grey; dark greys have red = green = blue.
