@@ -24,10 +24,18 @@ nothing in setup works differently from Settings or the menus.
    (the daemon's `recent-folders`, read from the CLIs' own history), the newest ticked, plus Open a
    folder, Clone a repository and New empty workspace.
 4. **Take your agents with you.** The App Store QR code for the iPhone app.
-5. **Ask your first agent.** A request already written, ideas to swap in, and the chat's own
-   Agent and model picker. The new workspace's first chat starts its agent behind setup; **Start
-   agent** sends the request there, ends setup and shows the chat. The step points to **Tasks**,
-   where every agent at work, what needs an answer and what is ready for review are shown.
+5. **Start from a chat.** Three tabs, one per way to start, each with a short clip of the real app,
+   what it is for, and three steps that light up as the clip reaches them:
+   - **Your machine.** A request already written, templates to swap in, and the chat's own Agent and
+     model picker. The new workspace's first chat starts its agent behind setup; **Start agent**
+     sends the request there, ends setup and shows the chat.
+   - **Bots.** A name and responsibilities, filled in from templates. **Create bot** makes a
+     personal bot on this machine, ends setup and shows its chat.
+   - **Channels.** The same request as Your machine: a channel follows chats that already exist, and
+     a new user has none yet.
+
+   Tabs change only when chosen, and what was typed stays. With reduced motion, a clip plays only
+   when asked.
 
 Setup can be skipped from every step but the last, never by Escape or a click outside, since those
 are meant for the windows that open on top of it. **Set up Concors** in the account menu, or in
@@ -42,5 +50,6 @@ workspaces is never stopped by it.
 
 The code is in `apps/desktop/src/setup/`: `store.ts` (what is saved, and whether setup opens),
 `model.ts` (the pure decisions, tested beside it), `setup.tsx` (the window and the machine banner)
-and one file per step. `e2e/setup.spec.ts` walks it in the browser; every other spec starts with
+and one file per step. The last step's clips are in `apps/desktop/src/assets/setup/`; their text and
+step timings are in `start-options.ts`, so a new clip needs its `at` seconds checked. `e2e/setup.spec.ts` walks it in the browser; every other spec starts with
 setup already skipped (`e2e/support/setup.ts`).

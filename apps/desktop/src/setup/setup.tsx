@@ -4,6 +4,7 @@ import type { Machine } from "@concors/api-client";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { describeStatus } from "@/machines/format";
 import { useMachines } from "@/machines/use-machines";
+import { useTeam } from "@/team/state";
 import { LOCAL_HOST, machineAvailability, machineHost, type Host } from "@/workspace/machines";
 import { AgentsStep } from "./agents-step";
 import { FirstAgentStep } from "./first-agent-step";
@@ -71,7 +72,8 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
-          className="h-[min(660px,calc(100dvh-2rem))] max-w-[960px] flex-row gap-0 overflow-hidden p-0"
+          // One size for every step, wide enough to read the last step's clips beside its form.
+          className="h-[min(700px,calc(100dvh-2rem))] max-w-[1080px] flex-row gap-0 overflow-hidden p-0"
         >
           <DialogTitle className="sr-only">Set up Concors</DialogTitle>
           <DialogDescription id="setup-description" className="sr-only">
@@ -96,6 +98,7 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
   const next = () => go(record.step + 1);
   const back = () => go(Math.max(0, record.step - 1));
   const skip = () => finishSetup("skipped");
+  const team = useTeam();
   // A machine bought or connected in the first step is followed: it is selected as soon as
   // Concors can reach it, and until then the steps that need it say what it is doing.
   const banner =
@@ -155,6 +158,10 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
           onStarted={(projectId, tabId) => {
             finishSetup("finished");
             props.onShowChat(projectId, tabId);
+          }}
+          onBotCreated={(botId) => {
+            finishSetup("finished");
+            team.go("agent-bot", botId);
           }}
           onFinish={() => finishSetup("finished")}
           onBack={back}

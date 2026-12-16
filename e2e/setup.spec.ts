@@ -78,7 +78,17 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 5. The first task goes to the new workspace's chat, and setup closes on it.
-    await step(page, "Ask your first agent");
+    await step(page, "Start from a chat");
+    const tabs = setup(page).getByRole("tablist", { name: "Ways to start" });
+    await expect(tabs.getByRole("tab", { name: "Your machine" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // Each way to start plays its clip beside what it asks for.
+    const clip = setup(page).getByRole("tabpanel").locator("video:visible");
+    await expect
+      .poll(() => clip.evaluate((video: HTMLVideoElement) => video.readyState))
+      .toBeGreaterThanOrEqual(2);
     await expect(setup(page).getByRole("button", { name: "Agent and model" })).toBeVisible({
       timeout: 15_000,
     });
@@ -88,6 +98,15 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
       "Explain how this project is organised",
     );
+    await tabs.getByRole("tab", { name: "Your machine" }).press("ArrowRight");
+    await expect(tabs.getByRole("tab", { name: "Bots" })).toBeFocused();
+    await expect(primary(page)).toHaveText("Create bot");
+    await tabs.getByRole("tab", { name: "Bots" }).press("ArrowLeft");
+    // What was typed is still there after a look at another tab.
+    await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
+      "Explain how this project is organised",
+    );
+    await expect(primary(page)).toHaveText("Start agent");
     await page.screenshot({ path: testInfo.outputPath("5-first-agent.png") });
     await primary(page).click();
     await expect(setup(page)).toHaveCount(0);
@@ -110,6 +129,55 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
   } finally {
     await rm(project, { recursive: true, force: true });
   }
+});
+
+test("the last step can make a bot instead, and setup closes on its chat", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  // Straight to the last step, on this computer.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "concors.setup.v1",
+      JSON.stringify({ status: "open", step: 4, where: "local" }),
+    ),
+  );
+  await page.reload();
+  await step(page, "Start from a chat");
+  await setup(page)
+    .getByRole("tablist", { name: "Ways to start" })
+    .getByRole("tab", { name: "Bots" })
+    .click();
+  await expect(setup(page).getByRole("tabpanel")).toContainText("A bot runs the agents for you");
+  // Channels says what it is for, and marks the step its clip is on.
+  await setup(page).getByRole("tab", { name: "Channels" }).click();
+  await expect(setup(page).getByRole("tabpanel").getByRole("listitem")).toHaveCount(3);
+  await setup(page)
+    .getByRole("tabpanel")
+    .locator("video:visible")
+    .evaluate((video: HTMLVideoElement) => {
+      video.currentTime = 9;
+    });
+  await expect(setup(page).locator('[role="tabpanel"] li[aria-current="step"]')).toContainText(
+    "Watch",
+  );
+  await page.screenshot({ path: testInfo.outputPath("5-channels.png") });
+  await setup(page).getByRole("tab", { name: "Bots" }).click();
+  await setup(page).getByRole("button", { name: "Review follow-up" }).click();
+  await expect(setup(page).getByRole("textbox", { name: "Bot name" })).toHaveValue("reviewer");
+  await expect(setup(page).getByRole("textbox", { name: "Responsibilities" })).toHaveValue(
+    /review comments/,
+  );
+  await expect(primary(page)).toHaveText("Create bot");
+  await expect(primary(page)).toBeEnabled({ timeout: 15_000 });
+  await page.screenshot({ path: testInfo.outputPath("5-bot.png") });
+  await primary(page).click();
+  await expect(setup(page)).toHaveCount(0);
+  await expect(page.getByText("@reviewer").first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("6-bot-chat.png") });
 });
 
 test("setup can be skipped, comes back from the account menu, and leaves existing users alone", async ({
