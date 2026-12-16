@@ -67,7 +67,7 @@ const box = (element: Element | null | undefined) => {
 };
 
 /**
- * Rows fade out over the 24 above the cards; at the end the last one is 8 above them, clear of the
+ * Rows fade out over the 32 above the cards; at the end the last one is 8 above them, clear of the
  * fade. Every card is the same:
  * radius 16, 12 inside, 8 apart, the × in one place. Dismissing them all leaves the plain list.
  */
@@ -80,10 +80,13 @@ export const OverAList: Story = {
       ...canvasElement.querySelectorAll<HTMLElement>('[data-slot="sidebar-card"]'),
     ];
     await expect(list.offsetWidth).toBe(list.clientWidth);
-    const fade = () => parseFloat(getComputedStyle(list).getPropertyValue("--edge-blur-bottom"));
-    const blur = canvasElement.querySelector('[data-edge-blur="bottom"]');
-    await expect(fade()).toBe(24);
-    await expect([box(blur).bottom, box(blur).height]).toEqual([box(seen()[0]).top, 24]);
+    const fade = () =>
+      parseFloat(
+        getComputedStyle(list.closest(".ds-edge-fade") ?? list).getPropertyValue("--edge-end"),
+      );
+    const blur = canvasElement.querySelector('[data-edge-blur="end"]');
+    await expect(fade()).toBe(32);
+    await expect([box(blur).bottom, box(blur).height]).toEqual([box(seen()[0]).top, 32]);
     // Rows go on under the first card: nothing solid cuts the list off there.
     const under = [...list.querySelectorAll("[data-row]")].some(
       (row) => box(row).bottom > box(seen()[0]).top + 8 && box(row).top < box(seen()[0]).bottom,
@@ -111,7 +114,7 @@ export const OverAList: Story = {
     list.scrollTop = list.scrollHeight;
     const last = [...list.querySelectorAll("[data-row]")].at(-1);
     await expect(Math.round(box(seen()[0]).top - box(last).bottom)).toBe(8);
-    await waitFor(() => expect(fade()).toBeLessThanOrEqual(9));
+    await waitFor(() => expect(fade()).toBe(0));
     for (const card of cards) {
       const dismiss = seen()
         .find((item) => item.textContent.includes(card.title))

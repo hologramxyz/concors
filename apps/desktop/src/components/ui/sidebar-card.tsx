@@ -4,7 +4,7 @@ import { cn } from "cn";
 
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "./button";
-import { ScrollEdgeBlur } from "./edge-blur";
+import { EdgeFade } from "./edge-fade";
 
 /**
  * A notice at the foot of a sidebar: glass over the end of its list, radius 16 and 12 inside, with no border.
@@ -58,15 +58,11 @@ function SidebarCard({
   );
 }
 
-/** The fade above the cards, at its longest. */
-const FADE = 24;
-
 /**
- * A sidebar's list, with its cards floating over its foot. The rows fade out (and blur) over the 24
- * above the cards and are gone where those begin, so nothing shows through the glass; with no card
- * they fade at the list's own end. The list ends 8 above the cards, and the fade shortens as that
- * end comes up, so the last row is always clear of it. It scrolls by wheel (over the cards too),
- * trackpad and keyboard, with no scroll bar.
+ * A sidebar's list, with its cards floating over its foot. Its rows fade out (EdgeFade) just above
+ * the cards and are gone where those begin, so nothing shows through the glass; with no card they
+ * fade at the list's own end. The last row ends 8 above the cards, always clear of the fade. It
+ * scrolls by wheel (over the cards too), trackpad and keyboard, with no scroll bar.
  */
 function SidebarList({
   cards,
@@ -85,17 +81,13 @@ function SidebarList({
     if (!box || !list || !foot) return;
     const measure = () => {
       const height = foot.offsetHeight;
+      box.style.setProperty("--edge-inset-end", `${height}px`);
       // The space after the last row: 8 to the cards, or 12 to the list's end.
-      const space = height ? 8 : 12;
-      const left = list.scrollHeight - list.clientHeight - list.scrollTop;
-      box.style.setProperty("--sidebar-cards", `${height}px`);
-      box.style.setProperty("--sidebar-space", `${height + space}px`);
-      box.style.setProperty("--edge-blur-bottom", `${Math.min(FADE, space + Math.max(0, left))}px`);
+      box.style.setProperty("--sidebar-space", `${height + (height ? 8 : 12)}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [foot, list, ...list.children]) observer.observe(element);
-    list.addEventListener("scroll", measure, { passive: true });
+    observer.observe(foot);
     // The cards sit over the list, not in it, so it has to be told of a wheel over them.
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
@@ -107,14 +99,12 @@ function SidebarList({
     foot.addEventListener("wheel", wheel, { passive: true });
     return () => {
       observer.disconnect();
-      list.removeEventListener("scroll", measure);
       foot.removeEventListener("wheel", wheel);
     };
   }, []);
   return (
     <div ref={root} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* The fade is over the blur too, which would otherwise spread a row past the fade's end. */}
-      <div className="ds-sidebar-fade relative flex min-h-0 flex-1 flex-col">
+      <EdgeFade scroller={scroller} className="flex-1 bg-sidebar">
         <div
           ref={scroller}
           data-sidebar-list=""
@@ -122,12 +112,7 @@ function SidebarList({
         >
           <div className={className}>{children}</div>
         </div>
-        <ScrollEdgeBlur
-          scroller={scroller}
-          edges={["bottom"]}
-          bottomClassName="bottom-(--sidebar-cards)"
-        />
-      </div>
+      </EdgeFade>
       <div
         ref={stack}
         data-sidebar-cards=""

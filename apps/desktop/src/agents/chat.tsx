@@ -70,7 +70,7 @@ import { PinnedSubAgents } from "./pinned-sub-agents";
 import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
-import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
 
 export function ChatPane({
@@ -901,86 +901,87 @@ export function Chat({
             className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
             {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
-            {/* The timeline's edges blur progressively as messages scroll under them. */}
-            <ScrollEdgeBlur scroller={scroll} />
-            <div
-              ref={scroll}
-              role="log"
-              aria-label="Chat timeline"
-              aria-live="off"
-              className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
-              data-agent-log={agentHeader ? "" : undefined}
-              // Room for what floats there; a jump to a message stops below it too.
-              style={agentHeader ? UNDER_AGENT_HEADER : undefined}
-              onScroll={onScroll}
-            >
-              <ChatBotContext value={bot ?? null}>
-                <div className="mx-auto max-w-chat space-y-5">
-                  {canResume && agent && (
-                    <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
-                  )}
-                  {agent?.nativeImport &&
-                    agent.status === "starting" &&
-                    !conversation.items.length &&
-                    !conversation.loading && (
-                      // A resumed session's history arrives once its CLI has loaded it, as one page.
-                      <p className="py-6 text-center text-xs text-muted-foreground" role="status">
-                        Loading conversation…
-                      </p>
+            {/* Messages fade out at the pane's top and above the composer. */}
+            <EdgeFade scroller={scroll} size="large" className="flex-1 bg-background">
+              <div
+                ref={scroll}
+                role="log"
+                aria-label="Chat timeline"
+                aria-live="off"
+                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                data-agent-log={agentHeader ? "" : undefined}
+                // Room for what floats there; a jump to a message stops below it too.
+                style={agentHeader ? UNDER_AGENT_HEADER : undefined}
+                onScroll={onScroll}
+              >
+                <ChatBotContext value={bot ?? null}>
+                  <div className="mx-auto max-w-chat space-y-5">
+                    {canResume && agent && (
+                      <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                     )}
-                  {(conversation.hasEarlier || slowLoad) && (
-                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                      {manualPaging && conversation.hasEarlier ? (
-                        <button
-                          className="hover:underline"
-                          onClick={() => void conversation.load("earlier")}
-                        >
-                          Load earlier messages
-                        </button>
-                      ) : conversation.loading === "earlier" ? (
-                        "Loading earlier messages…"
-                      ) : slowLoad ? (
-                        "Loading messages…"
-                      ) : (
-                        ""
+                    {agent?.nativeImport &&
+                      agent.status === "starting" &&
+                      !conversation.items.length &&
+                      !conversation.loading && (
+                        // A resumed session's history arrives once its CLI has loaded it, as one page.
+                        <p className="py-6 text-center text-xs text-muted-foreground" role="status">
+                          Loading conversation…
+                        </p>
                       )}
-                    </div>
-                  )}
-                  {conversation.error && conversation.error.direction !== "newer" && (
-                    <HistoryError
-                      message={conversation.error.message}
-                      onRetry={() =>
-                        void conversation.load(conversation.error?.direction ?? "latest")
-                      }
-                    />
-                  )}
-                  {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
-                  {conversation.hasNewer && (
-                    <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                      {manualPaging ? (
-                        <button
-                          className="hover:underline"
-                          onClick={() => void conversation.load("newer")}
-                        >
-                          Load newer messages
-                        </button>
-                      ) : conversation.loading === "newer" ? (
-                        "Loading newer messages…"
-                      ) : (
-                        ""
-                      )}
-                    </div>
-                  )}
-                  {conversation.error?.direction === "newer" && (
-                    <HistoryError
-                      message={conversation.error.message}
-                      onRetry={() => void conversation.load("newer")}
-                    />
-                  )}
-                  {compact && feedback}
-                </div>
-              </ChatBotContext>
-            </div>
+                    {(conversation.hasEarlier || slowLoad) && (
+                      <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                        {manualPaging && conversation.hasEarlier ? (
+                          <button
+                            className="hover:underline"
+                            onClick={() => void conversation.load("earlier")}
+                          >
+                            Load earlier messages
+                          </button>
+                        ) : conversation.loading === "earlier" ? (
+                          "Loading earlier messages…"
+                        ) : slowLoad ? (
+                          "Loading messages…"
+                        ) : (
+                          ""
+                        )}
+                      </div>
+                    )}
+                    {conversation.error && conversation.error.direction !== "newer" && (
+                      <HistoryError
+                        message={conversation.error.message}
+                        onRetry={() =>
+                          void conversation.load(conversation.error?.direction ?? "latest")
+                        }
+                      />
+                    )}
+                    {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
+                    {conversation.hasNewer && (
+                      <div className="h-5 text-center text-xs text-muted-foreground" role="status">
+                        {manualPaging ? (
+                          <button
+                            className="hover:underline"
+                            onClick={() => void conversation.load("newer")}
+                          >
+                            Load newer messages
+                          </button>
+                        ) : conversation.loading === "newer" ? (
+                          "Loading newer messages…"
+                        ) : (
+                          ""
+                        )}
+                      </div>
+                    )}
+                    {conversation.error?.direction === "newer" && (
+                      <HistoryError
+                        message={conversation.error.message}
+                        onRetry={() => void conversation.load("newer")}
+                      />
+                    )}
+                    {compact && feedback}
+                  </div>
+                </ChatBotContext>
+              </div>
+            </EdgeFade>
             {/* Its thumb floats over the edge, so the chat never moves when it starts to scroll. */}
             <OverlayScrollbar target={scroll} />
             <MessageNavigation

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { SearchIcon, CheckIcon } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { EdgeFade } from "./edge-fade";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
@@ -78,15 +79,19 @@ function CommandInput({
 }
 
 function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  const scroller = React.useRef<HTMLDivElement>(null);
   return (
-    <CommandPrimitive.List
-      data-slot="command-list"
-      className={cn(
-        "chat-scroll max-h-[min(60dvh,32rem)] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
-        className,
-      )}
-      {...props}
-    />
+    <EdgeFade scroller={scroller}>
+      <CommandPrimitive.List
+        ref={scroller}
+        data-slot="command-list"
+        className={cn(
+          "chat-scroll max-h-[min(60dvh,32rem)] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
+          className,
+        )}
+        {...props}
+      />
+    </EdgeFade>
   );
 }
 

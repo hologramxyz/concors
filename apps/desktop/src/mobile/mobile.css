@@ -1970,38 +1970,11 @@ body {
   scroll-padding-top: 56px;
 }
 
-/* The glass controls already blur what is behind them, but a row still reads sharply in the gaps
-   between them and behind the status bar. Pages keep their content below the header, and a notice
-   pushes the chat below it, so only an uninterrupted chat scrolls under. Stays below the messages
-   button and the controls. The chat scrolls in the page, not in a native scroll view, so iPhone
-   has no system edge effect to use and takes this fade too, under its native glass. */
-.mobile-main:has(> .mobile-pane[data-pane-profile="chat"]):not(:has(.mobile-notice))
-  > .mobile-header::before {
-  content: "";
-  position: absolute;
-  z-index: 5;
-  inset: 0 0 auto;
-  height: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 12px);
-  background: linear-gradient(
-    to bottom,
-    var(--background),
-    color-mix(in srgb, var(--background) 85%, transparent) calc(100% - 24px),
-    transparent
-  );
-}
-/* The strip's tabs are not glass, so nothing may read through behind their names or in the gap
-   above them: the fade is solid from the control row's bottom edge down to the strip's, and eases
-   out below it. */
-.mobile-main:has(> .mobile-pane[data-pane-profile="chat"]):not(:has(.mobile-notice))
-  > .mobile-header:has(.mobile-tab-strip)::before {
-  background: linear-gradient(
-    to bottom,
-    var(--background),
-    color-mix(in srgb, var(--background) 85%, transparent) calc(var(--mobile-header-height) - 28px),
-    var(--background) calc(var(--mobile-header-height) - 12px),
-    var(--background) calc(100% - 20px),
-    transparent
-  );
+/* Nothing reads through in the gaps between the glass controls, behind the strip's names or behind
+   the status bar: an uninterrupted chat, which is the page that scrolls under them, fades out just
+   below (Edge fade) and is gone from there up. A notice pushes the chat below it instead. */
+.mobile-main:not(:has(.mobile-notice)) .mobile-pane .chat-timeline-shell {
+  --edge-inset-start: calc(var(--mobile-header-height) + var(--mobile-strip-height));
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */

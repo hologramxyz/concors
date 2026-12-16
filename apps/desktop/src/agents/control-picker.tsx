@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover } from "radix-ui";
 import { ArrowLeft, Check, ChevronRight, Search } from "lucide-react";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 export interface ControlOption {
   id: string;
@@ -210,62 +211,68 @@ export function ControlPicker({
           />
         </div>
       )}
-      <div
-        ref={list}
-        id={id}
-        role="listbox"
-        aria-label={searchLabel}
-        // A phone opens without raising its keyboard; search takes focus only when tapped.
-        tabIndex={drawer || !searching ? -1 : undefined}
-        aria-activedescendant={
-          (drawer || !searching) && visible[active] ? `${id}-${active}` : undefined
-        }
-        className={`chat-scroll min-h-0 overflow-auto outline-none ${drawer ? "max-h-[50dvh]" : "max-h-72"} ${searching ? "py-1" : ""}`}
-      >
-        {visible.map((option, index) => (
-          <Fragment key={option.id}>
-            {option.older && !visible[index - 1]?.older && index > 0 && (
-              // Current models and older ones are two groups, so the menus' divider sets them apart.
-              <div role="none" data-older-models className="my-ds-1 h-px bg-border-default" />
-            )}
-            <button
-              type="button"
-              role="option"
-              id={`${id}-${index}`}
-              aria-selected={
-                choosingProvider
-                  ? selectedGroupId === option.id
-                  : (!groups || selectedGroupId === groupId) && value === option.id
-              }
-              onMouseMove={() => setActive(index)}
-              onClick={() => select(option.id)}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm ${drawer ? "min-h-11" : ""} ${active === index ? "bg-accent" : "hover:bg-accent"}`}
-            >
-              {option.icon}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{option.label}</span>
-                {option.description && (
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {option.description}
-                  </span>
-                )}
-              </span>
-              {choosingProvider ? (
-                <>
-                  {selectedGroupId === option.id && <Check className="size-ds-icon-sm shrink-0" />}
-                  <ChevronRight className="size-ds-icon-sm shrink-0 text-fg-secondary" />
-                </>
-              ) : (
-                (!groups || selectedGroupId === groupId) &&
-                value === option.id && <Check className="size-ds-icon-sm shrink-0" />
+      <EdgeFade scroller={list}>
+        <div
+          ref={list}
+          id={id}
+          role="listbox"
+          aria-label={searchLabel}
+          // A phone opens without raising its keyboard; search takes focus only when tapped.
+          tabIndex={drawer || !searching ? -1 : undefined}
+          aria-activedescendant={
+            (drawer || !searching) && visible[active] ? `${id}-${active}` : undefined
+          }
+          className={`chat-scroll min-h-0 overflow-auto outline-none ${drawer ? "max-h-[50dvh]" : "max-h-72"} ${searching ? "py-1" : ""}`}
+        >
+          {visible.map((option, index) => (
+            <Fragment key={option.id}>
+              {option.older && !visible[index - 1]?.older && index > 0 && (
+                // Current models and older ones are two groups, so the menus' divider sets them apart.
+                <div role="none" data-older-models className="my-ds-1 h-px bg-border-default" />
               )}
-            </button>
-          </Fragment>
-        ))}
-        {!visible.length && (
-          <p className="p-3 text-sm text-muted-foreground">{group?.emptyMessage ?? "No matches"}</p>
-        )}
-      </div>
+              <button
+                type="button"
+                role="option"
+                id={`${id}-${index}`}
+                aria-selected={
+                  choosingProvider
+                    ? selectedGroupId === option.id
+                    : (!groups || selectedGroupId === groupId) && value === option.id
+                }
+                onMouseMove={() => setActive(index)}
+                onClick={() => select(option.id)}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm ${drawer ? "min-h-11" : ""} ${active === index ? "bg-accent" : "hover:bg-accent"}`}
+              >
+                {option.icon}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{option.label}</span>
+                  {option.description && (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {option.description}
+                    </span>
+                  )}
+                </span>
+                {choosingProvider ? (
+                  <>
+                    {selectedGroupId === option.id && (
+                      <Check className="size-ds-icon-sm shrink-0" />
+                    )}
+                    <ChevronRight className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+                  </>
+                ) : (
+                  (!groups || selectedGroupId === groupId) &&
+                  value === option.id && <Check className="size-ds-icon-sm shrink-0" />
+                )}
+              </button>
+            </Fragment>
+          ))}
+          {!visible.length && (
+            <p className="p-3 text-sm text-muted-foreground">
+              {group?.emptyMessage ?? "No matches"}
+            </p>
+          )}
+        </div>
+      </EdgeFade>
       {group?.footer}
       {statusText && (
         <p role="status" className="border-t px-2 py-2 text-xs text-muted-foreground">

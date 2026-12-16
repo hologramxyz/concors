@@ -5,8 +5,8 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
  * header row is in the window's band on desktop. A phone has the row in the page, sharing the
  * avatar's band: there the avatar stays 12 from the top only when it and its name clear the row's
  * title side and its actions by 8; otherwise it sits 12 under the row. It tells its parent how much
- * room to leave (--agent-header-height, the log's top padding) and how far the top edge blur
- * reaches (the header and 32 more), so messages scroll under the avatar and the pill. Only the
+ * room to leave (--agent-header-height, the log's top padding), so messages scroll under the avatar
+ * and the pill, fading out at the panel's top (EdgeFade). Only the
  * avatar and the pills take the pointer. `band` is false while something (search) sits between the
  * row and the log: then it is simply 12 below the log's top.
  */
@@ -59,7 +59,6 @@ export function FloatingAgentHeader({
       element.style.top = below ? "calc(var(--spacing-ds-header) + 12px)" : "12px";
       const bottom = element.getBoundingClientRect().bottom - parent.getBoundingClientRect().top;
       parent.style.setProperty("--agent-header-height", `${bottom}px`);
-      parent.style.setProperty("--edge-blur-top", `calc(${bottom}px + var(--ds-size-edge-blur))`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -69,7 +68,6 @@ export function FloatingAgentHeader({
     return () => {
       observer.disconnect();
       parent.style.removeProperty("--agent-header-height");
-      parent.style.removeProperty("--edge-blur-top");
     };
   }, [band]);
   return (

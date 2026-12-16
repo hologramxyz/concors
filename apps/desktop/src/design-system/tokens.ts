@@ -138,10 +138,32 @@ export const primitive = {
       out: "cubic-bezier(0, 0, 0.2, 1)",
     },
   },
-  blur: { none: "0px", glass: "32px" },
+  // edge-1 to edge-4: the Edge fade's progressive blur, stronger toward the edge.
+  blur: {
+    none: "0px",
+    glass: "32px",
+    "edge-1": "1px",
+    "edge-2": "2px",
+    "edge-3": "4px",
+    "edge-4": "8px",
+  },
   // The light lift in colour that glass gives what shows through it.
   saturate: { glass: "150%" },
-  opacity: { 4: "4%", 6: "6%", 10: "10%", 12: "12%", 16: "16%", 40: "40%", 50: "50%" },
+  // edge-25, -50, -75: the Edge fade's curve, how much of the content shows a quarter, half and
+  // three quarters of the way in from the edge (nothing at the edge, all of it at the zone's start).
+  // It drops early, so something dark (the selected row in light) dissolves and never reads as a bar.
+  opacity: {
+    4: "4%",
+    6: "6%",
+    10: "10%",
+    12: "12%",
+    16: "16%",
+    40: "40%",
+    50: "50%",
+    "edge-25": "6%",
+    "edge-50": "24%",
+    "edge-75": "58%",
+  },
   z: {
     base: 0,
     raised: 10,
@@ -183,10 +205,10 @@ export const primitive = {
     row: "36px",
     avatar: "36px",
     "row-avatar": "52px",
-    "edge-fade": "12px",
-    // The progressive blur over a scroll area's edge: four layers (1, 2, 4, 8px) stronger toward
-    // the edge, over this height.
-    "edge-blur": "32px",
+    // The Edge fade's two lengths: small for lists, menus, popovers and the sidebars, large for
+    // conversations (under the Agent header and the page band, and above the composer).
+    "edge-fade-small": "32px",
+    "edge-fade-large": "48px",
   },
 } as const satisfies Tree;
 
@@ -357,7 +379,6 @@ export const semantic = {
   scrim: { light: "rgb(0 0 0 / 0.16)", dark: "rgb(0 0 0 / 0.5)" },
   // Menus, popovers, toasts, the composer and dialogs. Cards and rows have no shadow.
   "shadow-floating": { light: "{shadow.floating-light}", dark: "{shadow.floating-dark}" },
-  "edge-fade": both("{size.edge-fade}"),
   selection: { light: "{color.lilac.500}", dark: "{color.dark.600}" },
 } as const satisfies Record<string, Pair>;
 

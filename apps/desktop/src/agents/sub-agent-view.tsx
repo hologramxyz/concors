@@ -12,6 +12,7 @@ import { Report, Steps } from "./sub-agent-card";
 import { LIVE_SUB_AGENT, SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { TimelineItem } from "./timeline-item";
 import { useElapsed } from "./use-elapsed";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 /** How often a working sub-agent's conversation is read again. */
 const REFRESH_MS = 2000;
@@ -179,62 +180,65 @@ export function SubAgentPanel({
           <PlanProgress item={plan} />
         </div>
       )}
-      <div
-        ref={log}
-        role="log"
-        aria-label={showing === "progress" ? "Sub-agent progress" : "Sub-agent timeline"}
-        // Focusable so it scrolls with the keyboard and Escape reaches the panel from it.
-        tabIndex={0}
-        className="chat-scroll selectable min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
-        }}
-      >
-        {/* Its own sub-agents belong to its conversation, which this chat cannot open. */}
-        <SubAgentViewContext value={null}>
-          {showing === "progress" ? (
-            <div className="mx-auto max-w-3xl space-y-3">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {[stepCount(steps), running && elapsed > 0 ? formatDuration(elapsed) : null]
-                  .filter(Boolean)
-                  .join(", ") || (running ? "Starting…" : "No steps reported.")}
-              </p>
-              <Steps steps={steps} />
-              {steps.length >= SUB_AGENT_STEPS && (
-                <p className="text-xs text-muted-foreground">
-                  Only its latest {steps.length} steps are listed.
+      <EdgeFade scroller={log} size="large" className="flex-1 bg-background">
+        <div
+          ref={log}
+          role="log"
+          aria-label={showing === "progress" ? "Sub-agent progress" : "Sub-agent timeline"}
+          // Focusable so it scrolls with the keyboard and Escape reaches the panel from it.
+          tabIndex={0}
+          className="chat-scroll selectable min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            following.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+          }}
+        >
+          {/* Its own sub-agents belong to its conversation, which this chat cannot open. */}
+          <SubAgentViewContext value={null}>
+            {showing === "progress" ? (
+              <div className="mx-auto max-w-3xl space-y-3">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {[stepCount(steps), running && elapsed > 0 ? formatDuration(elapsed) : null]
+                    .filter(Boolean)
+                    .join(", ") || (running ? "Starting…" : "No steps reported.")}
                 </p>
-              )}
-              <Report item={item} childId={undefined} message={child?.message} done={!running} />
-            </div>
-          ) : (
-            <div className="mx-auto max-w-3xl space-y-5">
-              {items === null && !error && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Reading conversation…
-                </p>
-              )}
-              {items?.map((entry) => (
-                <TimelineItem
-                  key={`${entry.turnId}:${entry.id}`}
-                  item={entry}
-                  live={running && entry.status === "running"}
-                />
-              ))}
-              {items?.length === 0 && !running && (
-                <p className="text-sm text-muted-foreground">No messages were recorded.</p>
-              )}
-              {error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              )}
-              {running && <Activity startedAt={item.createdAt}>Working…</Activity>}
-            </div>
-          )}
-        </SubAgentViewContext>
-      </div>
+                <Steps steps={steps} />
+                {steps.length >= SUB_AGENT_STEPS && (
+                  <p className="text-xs text-muted-foreground">
+                    Only its latest {steps.length} steps are listed.
+                  </p>
+                )}
+                <Report item={item} childId={undefined} message={child?.message} done={!running} />
+              </div>
+            ) : (
+              <div className="mx-auto max-w-3xl space-y-5">
+                {items === null && !error && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Reading conversation…
+                  </p>
+                )}
+                {items?.map((entry) => (
+                  <TimelineItem
+                    key={`${entry.turnId}:${entry.id}`}
+                    item={entry}
+                    live={running && entry.status === "running"}
+                  />
+                ))}
+                {items?.length === 0 && !running && (
+                  <p className="text-sm text-muted-foreground">No messages were recorded.</p>
+                )}
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                {running && <Activity startedAt={item.createdAt}>Working…</Activity>}
+              </div>
+            )}
+          </SubAgentViewContext>
+        </div>
+      </EdgeFade>
       <p className="shrink-0 border-t px-3 py-2 text-xs text-muted-foreground">
         Read-only. Sub-agents take their instructions from the agent that started them.
       </p>

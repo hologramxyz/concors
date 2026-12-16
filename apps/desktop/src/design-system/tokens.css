@@ -98,6 +98,10 @@
   --ds-motion-easing-out: cubic-bezier(0, 0, 0.2, 1);
   --ds-blur-none: 0px;
   --ds-blur-glass: 32px;
+  --ds-blur-edge-1: 1px;
+  --ds-blur-edge-2: 2px;
+  --ds-blur-edge-3: 4px;
+  --ds-blur-edge-4: 8px;
   --ds-saturate-glass: 150%;
   --ds-opacity-4: 4%;
   --ds-opacity-6: 6%;
@@ -106,6 +110,9 @@
   --ds-opacity-16: 16%;
   --ds-opacity-40: 40%;
   --ds-opacity-50: 50%;
+  --ds-opacity-edge-25: 6%;
+  --ds-opacity-edge-50: 24%;
+  --ds-opacity-edge-75: 58%;
   --ds-z-base: 0;
   --ds-z-raised: 10;
   --ds-z-sticky: 20;
@@ -133,8 +140,8 @@
   --ds-size-row: 36px;
   --ds-size-avatar: 36px;
   --ds-size-row-avatar: 52px;
-  --ds-size-edge-fade: 12px;
-  --ds-size-edge-blur: 32px;
+  --ds-size-edge-fade-small: 32px;
+  --ds-size-edge-fade-large: 48px;
 }
 
 /* Layout tokens; the gutter narrows on a narrow window. */
@@ -214,7 +221,6 @@
   --ds-status-neutral: var(--ds-color-light-600);
   --ds-scrim: rgb(0 0 0 / 0.16);
   --ds-shadow-floating: var(--ds-shadow-floating-light);
-  --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-lilac-500);
   --ds-page-title-size: var(--ds-font-size-16);
   --ds-page-title-leading: var(--ds-font-leading-16);
@@ -298,7 +304,6 @@
   --ds-status-neutral: var(--ds-color-dark-400);
   --ds-scrim: rgb(0 0 0 / 0.5);
   --ds-shadow-floating: var(--ds-shadow-floating-dark);
-  --ds-edge-fade: var(--ds-size-edge-fade);
   --ds-selection: var(--ds-color-dark-600);
   --ds-page-title-size: var(--ds-font-size-16);
   --ds-page-title-leading: var(--ds-font-leading-16);

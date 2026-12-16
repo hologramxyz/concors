@@ -1718,8 +1718,8 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const ui = workspace(page);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   const list = ui.locator(".mobile-tab-strip .tab-strip");
-  await expect(list).toHaveAttribute("data-fade-start", "false");
-  await expect(list).toHaveAttribute("data-fade-end", "true");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-start", "false");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-end", "true");
   // "+" stays put outside the scrolling part.
   const plus = tabStrip(ui).getByRole("button", { name: "New tab", exact: true });
   const before = await plus.boundingBox();
@@ -1729,7 +1729,7 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const [left, right] = [bounds.x + 20, bounds.x + bounds.width - 20];
   await touchSwipe(page, { x: right, y }, { x: left, y });
   await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  await expect(list).toHaveAttribute("data-fade-start", "true");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-start", "true");
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
   await touchSwipe(page, { x: left, y }, { x: right, y });
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
@@ -1832,8 +1832,11 @@ test("the tab strip slides away while typing and returns when the keyboard close
     ui
       .locator("html")
       .evaluate((el) => getComputedStyle(el).getPropertyValue("--mobile-strip-height").trim());
+  // The chat is gone from here up, and fades out just below.
   const fade = () =>
-    ui.locator(".mobile-header").evaluate((el) => getComputedStyle(el, "::before").height);
+    ui
+      .locator('[data-edge-fade]:has(> [aria-label="Chat timeline"])')
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start"));
   await expect(strip).toBeVisible();
   await expect.poll(stripHeight).toBe("44px");
   const open = await fade();
@@ -1842,7 +1845,7 @@ test("the tab strip slides away while typing and returns when the keyboard close
   await expect(ui.locator(".mobile-composer")).toHaveAttribute("data-expanded", "true");
   await expect(strip).toBeHidden();
   await expect.poll(stripHeight).toBe("0px");
-  // The header's controls stay, and its fade shrinks by the strip's height.
+  // The header's controls stay, and the chat's fade moves up by the strip's height.
   for (const name of ["Open sidebar", "Project files"])
     await expect(ui.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: /^Workspace: / })).toBeVisible();

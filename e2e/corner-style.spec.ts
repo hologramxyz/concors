@@ -53,7 +53,8 @@ test("corner styles update the live workspace and portaled controls, sync, and p
         .getByRole("button", { name: "Corner styles", exact: true })
         .locator(".."),
       model,
-      modelOptions.locator(".."),
+      // The popover itself: around the list is its edge fade.
+      modelOptions.locator("../.."),
       modelOptions.getByRole("option").first(),
       page.getByRole("button", { name: "Pane actions", exact: true }),
       second.getByRole("button", { name: "Theme", exact: true }),

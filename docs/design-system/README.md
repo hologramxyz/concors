@@ -45,7 +45,7 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
 
 ### The ban list
 
-- Gradients and colour washes. The one exception is the 12px edge fade mask on scrolling chat.
+- Gradients and colour washes. The one exception is the Edge fade, where a scroll area's content ends (Foundations → Edge fade).
 - Big or hard shadows, and glows.
 - Serif fonts, or any font other than Geist and Geist Mono.
 - Cards inside cards.
@@ -191,7 +191,8 @@ included.
 | Empty state, Skeleton              | Nothing yet; loading                                                                                                                                                                                                                                                                                          |
 | Sidebar card                       | A notice floating on glass at the foot of a sidebar's list: radius 16, 12 inside, no border, one small button, the × in its top right corner                                                                                                                                                                  |
 | Composer shell                     | The soft hero: raised surface, 24px corners, 16px inner gaps measured to what is seen (99 tall empty, its text area two lines and 8; the send circle 10 from the right and the bottom), one faint edge, no shadow and no focus edge (the caret shows focus); 28px round tool buttons and a filled send button |
-| Scroll area                        | Scrolling with the 12px edge fade                                                                                                                                                                                                                                                                             |
+| Edge fade                          | The one way a scroll area fades at an edge: the content goes to nothing over 32 (lists, menus, popovers, tabs, sidebars) or 48 (conversations) on one curve, with a 1, 2, 4 and 8px blur; only while there is content past that edge; without the blur under reduced transparency or motion                   |
+| Scroll area                        | Scrolling with the Edge fade                                                                                                                                                                                                                                                                                  |
 
 ## How to add a token
 

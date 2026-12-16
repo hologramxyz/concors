@@ -5,23 +5,10 @@ import {
   overlapsStrip,
   revealedScrollLeft,
   tabDragEdgeScroll,
-  tabStripFades,
   wheelScrollDelta,
 } from "./tab-strip-scroll";
 
 const view = (scrollLeft: number) => ({ scrollLeft, clientWidth: 500, scrollWidth: 1500 });
-
-it("fades only the edges with tabs past them", () => {
-  expect(tabStripFades(view(0))).toEqual({ start: false, end: true });
-  expect(tabStripFades(view(400))).toEqual({ start: true, end: true });
-  expect(tabStripFades(view(1000))).toEqual({ start: true, end: false });
-  expect(tabStripFades({ scrollLeft: 0, clientWidth: 500, scrollWidth: 500 })).toEqual({
-    start: false,
-    end: false,
-  });
-  // Retina scroll positions stop just short of the end.
-  expect(tabStripFades(view(999.5)).end).toBe(false);
-});
 
 it("reveals a tab clear of the fades, and leaves one already clear where it is", () => {
   expect(revealedScrollLeft(view(400), { left: 500, right: 600 })).toBe(400);

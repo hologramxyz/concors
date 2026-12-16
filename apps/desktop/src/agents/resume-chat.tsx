@@ -29,6 +29,7 @@ import { ProviderIcon } from "./provider-icon";
 import { closedChats, RESUMABLE_ENGINES, type ResumableEngine } from "./closed-chats";
 import { useDiskSessions, type PlacedSession, type SessionPlace } from "./disk-sessions";
 import { forgetPendingResume, resumeInPane } from "./pending-resume";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 /**
  * One list of what can come back, newest first: chats closed here, which return as they were
@@ -446,71 +447,73 @@ function ResumeChatContent({
           </Button>
         </div>
       ))}
-      <div
-        ref={list}
-        id={listId}
-        role="listbox"
-        aria-label="Chats"
-        className="chat-scroll -mx-1 max-h-[50dvh] min-h-0 space-y-1 overflow-y-auto overscroll-contain px-1"
-      >
-        {results.map((row, index) => (
-          <div
-            key={row.key}
-            id={option(index)}
-            role="option"
-            aria-selected={index === selected}
-            aria-disabled={row.busy || undefined}
-            title={row.busy ? "Working in another client" : undefined}
-            data-index={index}
-            data-resume-row={row.key}
-            data-provider={row.provider}
-            onPointerMove={() => setActive(row.key)}
-            onClick={() => pick(row)}
-            className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left aria-disabled:cursor-default aria-disabled:opacity-50 aria-selected:bg-accent"
-          >
-            <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
-              <ProviderIcon provider={row.provider} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm">{row.title}</span>
-              {scope === "all" && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {workspaceName(row.projectId)}
-                </span>
-              )}
-            </span>
-            <time
-              dateTime={row.updatedAt}
-              title={new Date(row.updatedAt).toLocaleString()}
-              className="shrink-0 text-xs text-muted-foreground"
+      <EdgeFade scroller={list} className="-mx-1">
+        <div
+          ref={list}
+          id={listId}
+          role="listbox"
+          aria-label="Chats"
+          className="chat-scroll max-h-[50dvh] min-h-0 space-y-1 overflow-y-auto overscroll-contain px-1"
+        >
+          {results.map((row, index) => (
+            <div
+              key={row.key}
+              id={option(index)}
+              role="option"
+              aria-selected={index === selected}
+              aria-disabled={row.busy || undefined}
+              title={row.busy ? "Working in another client" : undefined}
+              data-index={index}
+              data-resume-row={row.key}
+              data-provider={row.provider}
+              onPointerMove={() => setActive(row.key)}
+              onClick={() => pick(row)}
+              className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left aria-disabled:cursor-default aria-disabled:opacity-50 aria-selected:bg-accent"
             >
-              {shortAge(row.updatedAt)}
-            </time>
-          </div>
-        ))}
-        {/* Older pages load on their own while there is room, so it waits for the last of them. */}
-        {!results.length && !loading && !more && (
-          <EmptyState
-            raised
-            icon={<MessageSquare />}
-            title={query.trim() ? "No matching chats" : "No closed chats here"}
-            action={
-              scope !== "all" && (
-                <Button
-                  size="lg"
-                  onClick={() => {
-                    setScope("all");
-                    setActive(null);
-                  }}
-                >
-                  Show all workspaces
-                </Button>
-              )
-            }
-          />
-        )}
-        <div ref={sentinel} aria-hidden="true" className="h-px" />
-      </div>
+              <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
+                <ProviderIcon provider={row.provider} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm">{row.title}</span>
+                {scope === "all" && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {workspaceName(row.projectId)}
+                  </span>
+                )}
+              </span>
+              <time
+                dateTime={row.updatedAt}
+                title={new Date(row.updatedAt).toLocaleString()}
+                className="shrink-0 text-xs text-muted-foreground"
+              >
+                {shortAge(row.updatedAt)}
+              </time>
+            </div>
+          ))}
+          {/* Older pages load on their own while there is room, so it waits for the last of them. */}
+          {!results.length && !loading && !more && (
+            <EmptyState
+              raised
+              icon={<MessageSquare />}
+              title={query.trim() ? "No matching chats" : "No closed chats here"}
+              action={
+                scope !== "all" && (
+                  <Button
+                    size="lg"
+                    onClick={() => {
+                      setScope("all");
+                      setActive(null);
+                    }}
+                  >
+                    Show all workspaces
+                  </Button>
+                )
+              }
+            />
+          )}
+          <div ref={sentinel} aria-hidden="true" className="h-px" />
+        </div>
+      </EdgeFade>
     </>
   );
 }

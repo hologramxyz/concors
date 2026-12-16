@@ -24,7 +24,7 @@ import { skipSetup } from "../support/setup.ts";
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer, marks, split, activity, headers, badge, models, empty, edge, cards); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity, headers, badge, models, empty, edge, cards, fades); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -1515,9 +1515,11 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
       const selected = sidebar.locator(".ds-row-selected").last();
       for (const [name, under] of [
-        // The selected row right under the first card; half into the fade; and the list's end.
+        // The selected row right under the first card; halfway into the fade; with its top where the
+        // cards begin; and the list's end.
         ["58-sidebar-cards", 36],
-        ["58-sidebar-cards-fade", -24],
+        ["58-sidebar-cards-fade", -18],
+        ["58-sidebar-cards-fade-edge", 0],
         ["58-sidebar-cards-end", null],
       ] as const) {
         const [row, card] = [await selected.boundingBox(), await cards.first().boundingBox()];
@@ -1594,7 +1596,7 @@ test("design system latest capture: the top edge of bot conversations", async ({
       // The log and its blur start on the panel's very edge, with no line of its own above them.
       const top = (await panel.boundingBox())?.y;
       expect((await log.boundingBox())?.y).toBe(top);
-      expect((await panel.locator('[data-edge-blur="top"]').boundingBox())?.y).toBe(top);
+      expect((await panel.locator('[data-edge-blur="start"]').boundingBox())?.y).toBe(top);
       await page.screenshot({
         path: join(shots, `59-bot-top-edge-${name}-${theme}.png`),
         clip: { x: 216, y: 0, width: 1224, height: 360 },
@@ -1624,6 +1626,57 @@ test("design system latest capture: the top edge of bot conversations", async ({
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
+});
+
+/** Edge fades up close: the stories (both lengths, both edges, the fallback), then real places. */
+test("design system latest capture: edge fades in the app", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fades");
+  test.setTimeout(4 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-fades-"));
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await seedProject(page, "app", root);
+    const input = page.getByRole("textbox", { name: "Message Codex" }).filter({ visible: true });
+    const log = page.getByRole("log", { name: "Chat timeline" }).filter({ visible: true });
+    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await chooseProvider(page);
+    for (const turn of [1, 2, 3]) {
+      await input.fill(
+        Array.from({ length: 14 }, (_, line) => `Line ${line + 1} of message ${turn}`).join("\n"),
+      );
+      await page.getByRole("button", { name: "Send message", exact: true }).click();
+      await expect(log.getByText("Hello from Codex", { exact: true })).toHaveCount(turn);
+    }
+    for (let tab = 0; tab < 9; tab++)
+      await page.getByRole("button", { name: "New tab", exact: true }).click();
+    const strip = page.locator("[data-workspace-tab-row] .tab-strip");
+    for (const theme of themes) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
+      await page.locator("[data-window-band] [data-tab-id]").nth(1).click();
+      await expect(log).toBeVisible();
+      await log.hover();
+      await page.mouse.wheel(0, -260);
+      await strip.evaluate((node) => (node.scrollLeft = 140));
+      await page.mouse.move(1430, 890);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: join(shots, `62-edge-fade-places-chat-${theme}.png`) });
+      await page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("button", { name: "Search", exact: true })
+        .click();
+      const palette = page.getByRole("dialog", { name: "Search", exact: true });
+      const list = palette.locator("[data-slot=command-list]");
+      await expect(list).toBeVisible();
+      await list.evaluate((node) => (node.scrollTop = 90));
+      await page.waitForTimeout(500);
+      await takeArea(page, `62-edge-fade-places-palette-${theme}`, [await palette.boundingBox()]);
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("design system latest capture: the provider badge", async ({ page }) => {

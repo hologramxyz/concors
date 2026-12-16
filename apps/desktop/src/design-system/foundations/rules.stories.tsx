@@ -63,7 +63,7 @@ export const GlassAndElevation: Story = {
 };
 
 const BANNED = [
-  "Gradients and colour washes. The one exception: the 12px edge fade mask on scrolling chat (ScrollArea).",
+  "Gradients and colour washes. The one exception: the Edge fade, where a scroll area's content ends (Foundations → Edge fade).",
   "Big or hard shadows and glows. Only the floating elevation (two faint layers, 6% or less) under floating layers; none on cards or rows.",
   "Serif fonts or any font other than Geist and Geist Mono.",
   "Cards inside cards: no filled box, strip or panel inside a card or row.",

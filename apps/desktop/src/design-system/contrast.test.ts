@@ -31,7 +31,6 @@ describe("semantic token contrast", () => {
       "border-hover",
       "scrim",
       "shadow-floating",
-      "edge-fade",
       "selection",
     ]);
     for (const token of ALL_SEMANTIC)

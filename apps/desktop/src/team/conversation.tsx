@@ -60,7 +60,7 @@ import {
   writeChannelNotif,
   type ChannelNotif,
 } from "./state";
-import { ScrollEdgeBlur } from "@/components/ui/edge-blur";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -205,6 +205,7 @@ export function TeamConversation({
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
+  const threadLog = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveThreadId(null);
@@ -1118,143 +1119,144 @@ export function TeamConversation({
               />
             </FloatingAgentHeader>
           )}
-          {/* The log's edges blur progressively as messages scroll under them. */}
-          <ScrollEdgeBlur scroller={log} />
-          <div
-            ref={log}
-            role="log"
-            aria-label="Conversation"
-            data-agent-log={bot ? "" : undefined}
-            // One column for every conversation (a bot, a person or a channel): the reading width,
-            // centred inside the page gutters.
-            className="ds-edge-fade min-h-0 flex-1 overflow-y-auto px-ds-gutter"
-            onScroll={(e) => {
-              const log = e.currentTarget;
-              nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
-              setAway(!nearEnd.current);
-              if (nearEnd.current) setNewBelow(false);
-            }}
-          >
-            {before && (
-              <div className="flex justify-center py-2">
-                <Button
-                  size="md"
-                  variant="ghost"
-                  disabled={loadingHistory}
-                  onClick={() => void loadEarlier()}
-                >
-                  {loadingHistory ? "Loading…" : "Load earlier messages"}
-                </Button>
-              </div>
-            )}
+          {/* Messages fade out at the panel's top and above the composer. */}
+          <EdgeFade scroller={log} size="large" className="flex-1 bg-surface">
             <div
-              data-bubble-chat={bot ? "" : undefined}
-              className={cn(
-                "mx-auto w-full max-w-ds-reading",
-                // Under the floating Agent header, whose own 16 leads to the first message.
-                bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
-                // Nothing said yet: its empty state is in the middle.
-                !bot && !topMessages.length && "flex min-h-full flex-col",
-              )}
+              ref={log}
+              role="log"
+              aria-label="Conversation"
+              data-agent-log={bot ? "" : undefined}
+              // One column for every conversation (a bot, a person or a channel): the reading width,
+              // centred inside the page gutters.
+              className="min-h-0 flex-1 overflow-y-auto px-ds-gutter"
+              onScroll={(e) => {
+                const log = e.currentTarget;
+                nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
+                setAway(!nearEnd.current);
+                if (nearEnd.current) setNewBelow(false);
+              }}
             >
-              {bot && !thread.data && !thread.error && !sending && (
-                <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
-                  <span className="sr-only">Loading conversation</span>
-                  <div className="ml-auto h-10 w-2/5 rounded-full bg-muted" />
-                  <div className="h-3 w-3/4 rounded-full bg-muted" />
-                  <div className="h-3 w-1/2 rounded-full bg-muted" />
+              {before && (
+                <div className="flex justify-center py-2">
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    disabled={loadingHistory}
+                    onClick={() => void loadEarlier()}
+                  >
+                    {loadingHistory ? "Loading…" : "Load earlier messages"}
+                  </Button>
                 </div>
               )}
-              {bot && thread.data && !topMessages.length && !sending && (
-                // The avatar and name are in the Agent header above.
-                <div className="flex flex-col items-center gap-2 pb-6 text-center">
-                  {bot.role && (
-                    <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
-                  )}
-                  <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary">
-                    {bot.instructions}
-                  </p>
-                  {!draft && (
-                    <div
-                      aria-label="Suggested messages"
-                      role="group"
-                      className="mt-3 flex max-w-md flex-wrap justify-center gap-2"
-                    >
-                      {[
-                        "What’s in review?",
-                        place.solo
-                          ? "Summarize my latest notes"
-                          : "Summarize the latest team notes",
-                        "Help me plan my next task",
-                      ].map((prompt) => (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="md"
-                          key={prompt}
-                          onClick={() => setDraft(prompt)}
-                        >
-                          {prompt}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              {!topMessages.length && !bot && (
-                <EmptyState
-                  icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
-                  title={
-                    room.kind === "channel"
-                      ? "This is the start of #" + name
-                      : "Your chat with " + name + " starts here"
-                  }
-                  description={
-                    room.kind !== "channel"
-                      ? undefined
-                      : room.description ||
-                        (place.solo
-                          ? "Type @ to mention your bots."
-                          : "Type @ to mention teammates or bots.")
-                  }
-                />
-              )}
-              {topMessages.map((m, i) => {
-                const previous = topMessages[i - 1];
-                const date = day(m.createdAt);
-                return (
-                  <Fragment key={m.id}>
-                    {bot
-                      ? // Bubble chat: a time divider where a new stretch starts, no day pill.
-                        startsStretch(previous?.createdAt, m.createdAt) && (
-                          <TimeDivider at={m.createdAt} first={!previous} />
-                        )
-                      : (!previous || day(previous.createdAt) !== date) && (
-                          <div className="my-3 flex items-center">
-                            <span className="h-px flex-1 bg-border" />
-                            <span className="rounded-ds-pill bg-fill-control px-ds-3 py-ds-1 text-xs font-medium">
-                              {date}
-                            </span>
-                            <span className="h-px flex-1 bg-border" />
-                          </div>
-                        )}
-                    {firstNew === m.id && (
-                      <div className="mt-ds-2 flex items-center gap-ds-2 text-xs font-medium text-fg-primary">
-                        <span className="h-px flex-1 bg-current" />
-                        New
+              <div
+                data-bubble-chat={bot ? "" : undefined}
+                className={cn(
+                  "mx-auto w-full max-w-ds-reading",
+                  // Under the floating Agent header, whose own 16 leads to the first message.
+                  bot ? "pt-(--agent-header-height) pb-ds-group" : "py-ds-group",
+                  // Nothing said yet: its empty state is in the middle.
+                  !bot && !topMessages.length && "flex min-h-full flex-col",
+                )}
+              >
+                {bot && !thread.data && !thread.error && !sending && (
+                  <div role="status" className="space-y-6 py-3 motion-safe:animate-pulse">
+                    <span className="sr-only">Loading conversation</span>
+                    <div className="ml-auto h-10 w-2/5 rounded-full bg-muted" />
+                    <div className="h-3 w-3/4 rounded-full bg-muted" />
+                    <div className="h-3 w-1/2 rounded-full bg-muted" />
+                  </div>
+                )}
+                {bot && thread.data && !topMessages.length && !sending && (
+                  // The avatar and name are in the Agent header above.
+                  <div className="flex flex-col items-center gap-2 pb-6 text-center">
+                    {bot.role && (
+                      <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
+                    )}
+                    <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary">
+                      {bot.instructions}
+                    </p>
+                    {!draft && (
+                      <div
+                        aria-label="Suggested messages"
+                        role="group"
+                        className="mt-3 flex max-w-md flex-wrap justify-center gap-2"
+                      >
+                        {[
+                          "What’s in review?",
+                          place.solo
+                            ? "Summarize my latest notes"
+                            : "Summarize the latest team notes",
+                          "Help me plan my next task",
+                        ].map((prompt) => (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="md"
+                            key={prompt}
+                            onClick={() => setDraft(prompt)}
+                          >
+                            {prompt}
+                          </Button>
+                        ))}
                       </div>
                     )}
-                    {renderMessage(m, firstNew === m.id ? undefined : previous, {
-                      allowReply: true,
-                      next: firstNew === topMessages[i + 1]?.id ? undefined : topMessages[i + 1],
-                    })}
-                  </Fragment>
-                );
-              })}
-              {renderWorking(false)}
-              <div ref={end} />
+                  </div>
+                )}
+                {!topMessages.length && !bot && (
+                  <EmptyState
+                    icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
+                    title={
+                      room.kind === "channel"
+                        ? "This is the start of #" + name
+                        : "Your chat with " + name + " starts here"
+                    }
+                    description={
+                      room.kind !== "channel"
+                        ? undefined
+                        : room.description ||
+                          (place.solo
+                            ? "Type @ to mention your bots."
+                            : "Type @ to mention teammates or bots.")
+                    }
+                  />
+                )}
+                {topMessages.map((m, i) => {
+                  const previous = topMessages[i - 1];
+                  const date = day(m.createdAt);
+                  return (
+                    <Fragment key={m.id}>
+                      {bot
+                        ? // Bubble chat: a time divider where a new stretch starts, no day pill.
+                          startsStretch(previous?.createdAt, m.createdAt) && (
+                            <TimeDivider at={m.createdAt} first={!previous} />
+                          )
+                        : (!previous || day(previous.createdAt) !== date) && (
+                            <div className="my-3 flex items-center">
+                              <span className="h-px flex-1 bg-border" />
+                              <span className="rounded-ds-pill bg-fill-control px-ds-3 py-ds-1 text-xs font-medium">
+                                {date}
+                              </span>
+                              <span className="h-px flex-1 bg-border" />
+                            </div>
+                          )}
+                      {firstNew === m.id && (
+                        <div className="mt-ds-2 flex items-center gap-ds-2 text-xs font-medium text-fg-primary">
+                          <span className="h-px flex-1 bg-current" />
+                          New
+                        </div>
+                      )}
+                      {renderMessage(m, firstNew === m.id ? undefined : previous, {
+                        allowReply: true,
+                        next: firstNew === topMessages[i + 1]?.id ? undefined : topMessages[i + 1],
+                      })}
+                    </Fragment>
+                  );
+                })}
+                {renderWorking(false)}
+                <div ref={end} />
+              </div>
             </div>
-          </div>
+          </EdgeFade>
           {away && (
             <Button
               variant={newBelow ? "default" : "outline"}
@@ -1332,29 +1334,32 @@ export function TeamConversation({
               <X />
             </Button>
           </header>
-          <div
-            className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
-            onScroll={(event) => {
-              const list = event.currentTarget;
-              nearThreadEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
-            }}
-          >
-            {renderMessage(activeParent, undefined, { allowReply: false })}
-            <div className="my-3 flex items-center gap-3 px-2">
-              <span className="text-xs font-medium text-fg-secondary">
-                {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-              </span>
-              <span className="h-px flex-1 bg-border/70" />
+          <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
+            <div
+              ref={threadLog}
+              className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
+              onScroll={(event) => {
+                const list = event.currentTarget;
+                nearThreadEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 56;
+              }}
+            >
+              {renderMessage(activeParent, undefined, { allowReply: false })}
+              <div className="my-3 flex items-center gap-3 px-2">
+                <span className="text-xs font-medium text-fg-secondary">
+                  {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                </span>
+                <span className="h-px flex-1 bg-border/70" />
+              </div>
+              {activeReplies.map((r, i) =>
+                renderMessage(r, activeReplies[i - 1], {
+                  allowReply: false,
+                  next: activeReplies[i + 1],
+                }),
+              )}
+              {renderWorking(true)}
+              <div ref={threadEnd} />
             </div>
-            {activeReplies.map((r, i) =>
-              renderMessage(r, activeReplies[i - 1], {
-                allowReply: false,
-                next: activeReplies[i + 1],
-              }),
-            )}
-            {renderWorking(true)}
-            <div ref={threadEnd} />
-          </div>
+          </EdgeFade>
           <div className="border-t px-3 py-3">
             {!bot && (
               <TypingIndicator

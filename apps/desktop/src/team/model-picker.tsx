@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 const price = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -221,74 +222,80 @@ function ModelChoices({
             <span className="w-16 text-right">Input</span>
             <span className="w-16 text-right">Output</span>
           </div>
-          <div
-            ref={list}
-            data-model-list=""
+          <EdgeFade
+            // Each search and provider is a new list, from its top.
             key={JSON.stringify([query, provider])}
-            className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-              event.preventDefault();
-              const buttons = [...event.currentTarget.querySelectorAll("button")];
-              const next =
-                buttons.indexOf(event.target as HTMLButtonElement) +
-                (event.key === "ArrowDown" ? 1 : -1);
-              buttons[next]?.focus();
-            }}
+            scroller={list}
+            className="flex-1"
           >
-            {matches.map(({ title, rows }) => (
-              <section key={title} aria-label={title} className="mb-2">
-                <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
-                </h3>
-                {rows.map(({ id, name, details }) => (
-                  <button
-                    type="button"
-                    key={id}
-                    disabled={busy}
-                    aria-pressed={id === current}
-                    className="flex min-h-[36px] w-full items-center gap-ds-1 rounded-ds-md px-ds-3 py-ds-2 text-left text-ui transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none aria-pressed:bg-fill-active"
-                    onClick={() => void pick(id)}
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
-                      <span className="min-w-0 wrap-anywhere">{name}</span>
-                      {id === current && <Check className="size-ds-icon-sm shrink-0" />}
-                    </span>
-                    <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
-                      {details ? context.format(details.contextWindow) : "—"}
-                    </span>
-                    <span className="w-16 text-right text-xs tabular-nums">
-                      {details ? price.format(details.inputPerMillion) : "—"}
-                    </span>
-                    <span className="w-16 text-right text-xs tabular-nums">
-                      {details ? price.format(details.outputPerMillion) : "—"}
-                    </span>
-                  </button>
-                ))}
-              </section>
-            ))}
-            {!matches.length && (
-              <EmptyState
-                raised
-                role="status"
-                className="h-full"
-                icon={<Search />}
-                title="No matching models"
-                action={
-                  <Button
-                    type="button"
-                    size="lg"
-                    onClick={() => {
-                      setProvider("");
-                      setSearch("");
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                }
-              />
-            )}
-          </div>
+            <div
+              ref={list}
+              data-model-list=""
+              className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                const buttons = [...event.currentTarget.querySelectorAll("button")];
+                const next =
+                  buttons.indexOf(event.target as HTMLButtonElement) +
+                  (event.key === "ArrowDown" ? 1 : -1);
+                buttons[next]?.focus();
+              }}
+            >
+              {matches.map(({ title, rows }) => (
+                <section key={title} aria-label={title} className="mb-2">
+                  <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
+                    <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
+                  </h3>
+                  {rows.map(({ id, name, details }) => (
+                    <button
+                      type="button"
+                      key={id}
+                      disabled={busy}
+                      aria-pressed={id === current}
+                      className="flex min-h-[36px] w-full items-center gap-ds-1 rounded-ds-md px-ds-3 py-ds-2 text-left text-ui transition-colors duration-(--ds-motion-duration-hover) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none aria-pressed:bg-fill-active"
+                      onClick={() => void pick(id)}
+                    >
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+                        <span className="min-w-0 wrap-anywhere">{name}</span>
+                        {id === current && <Check className="size-ds-icon-sm shrink-0" />}
+                      </span>
+                      <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
+                        {details ? context.format(details.contextWindow) : "—"}
+                      </span>
+                      <span className="w-16 text-right text-xs tabular-nums">
+                        {details ? price.format(details.inputPerMillion) : "—"}
+                      </span>
+                      <span className="w-16 text-right text-xs tabular-nums">
+                        {details ? price.format(details.outputPerMillion) : "—"}
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              ))}
+              {!matches.length && (
+                <EmptyState
+                  raised
+                  role="status"
+                  className="h-full"
+                  icon={<Search />}
+                  title="No matching models"
+                  action={
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={() => {
+                        setProvider("");
+                        setSearch("");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              )}
+            </div>
+          </EdgeFade>
         </div>
       </div>
       {error && (

@@ -28,8 +28,9 @@ async function expectAtEnd(page: Page) {
 }
 
 async function expectFades(page: Page, start: boolean, end: boolean) {
-  await expect(strip(page)).toHaveAttribute("data-fade-start", String(start));
-  await expect(strip(page)).toHaveAttribute("data-fade-end", String(end));
+  const fade = strip(page).locator("..");
+  await expect(fade).toHaveAttribute("data-fade-start", String(start));
+  await expect(fade).toHaveAttribute("data-fade-end", String(end));
 }
 
 /** The active tab is wholly inside the strip and its close button clears both visible fades. */
@@ -144,7 +145,7 @@ test("the tab strip scrolls without a scrollbar, fades its edges and keeps the a
     // A fade takes no clicks: the tab under it can be chosen.
     await scrollTo(page, 0);
     const box = await strip(page).boundingBox();
-    await expect(strip(page)).toHaveCSS("mask-image", /28px/);
+    await expect(strip(page).locator("..")).toHaveCSS("--edge-end", "32px");
     expect(
       await page.evaluate(
         ([x, y]) => !!document.elementFromPoint(x as number, y as number)?.closest(".tab-strip"),

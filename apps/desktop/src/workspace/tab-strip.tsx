@@ -1,18 +1,11 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   isTabReorder,
   overlapsStrip,
   revealedScrollLeft,
-  tabStripFades,
   wheelScrollDelta,
 } from "./tab-strip-scroll";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 function activeRange(content: HTMLElement) {
   // Layout offsets, not rects: an opening or sliding tab's transform says nothing about where it
@@ -33,8 +26,7 @@ function revealIfClipped(list: HTMLElement, content: HTMLElement) {
  * The part of the tab bar that scrolls, without a scrollbar: fades mark the edges with more tabs
  * past them, and it keeps the active tab in view, clear of the fades. Scrolled there by hand, the
  * active tab goes under a fade like any other. What sits around the strip, such as the new-tab
- * button, is the caller's. Fade state lives here so scrolling repaints the fades and not the
- * workspace.
+ * button, is the caller's.
  */
 export function TabStrip({
   listRef,
@@ -57,20 +49,12 @@ export function TabStrip({
   children: ReactNode;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const [fades, setFades] = useState({ start: false, end: false });
 
   useEffect(() => {
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
-    const syncFades = () => {
-      const next = tabStripFades(list);
-      setFades((shown) => (shown.start === next.start && shown.end === next.end ? shown : next));
-    };
-    const onResize = () => {
-      syncFades();
-      revealIfClipped(list, content);
-    };
+    const onResize = () => revealIfClipped(list, content);
     // Not React's onWheel, which is passive and could not stop the page taking the same event.
     const onWheel = (event: WheelEvent) => {
       const delta = wheelScrollDelta(event, list.clientWidth);
@@ -81,11 +65,9 @@ export function TabStrip({
     const observer = new ResizeObserver(onResize);
     observer.observe(list);
     observer.observe(content);
-    list.addEventListener("scroll", syncFades, { passive: true });
     list.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       observer.disconnect();
-      list.removeEventListener("scroll", syncFades);
       list.removeEventListener("wheel", onWheel);
     };
   }, [listRef]);
@@ -142,12 +124,10 @@ export function TabStrip({
 
   const region = dragRegion ? "true" : undefined;
   return (
-    <div className="relative flex min-w-0" data-tauri-drag-region={region}>
+    <EdgeFade scroller={listRef} axis="x" data-tauri-drag-region={region}>
       <div
         ref={listRef}
         className="tab-strip min-w-0 flex-auto overflow-x-auto"
-        data-fade-start={fades.start}
-        data-fade-end={fades.end}
         data-tauri-drag-region={region}
       >
         <div
@@ -158,6 +138,6 @@ export function TabStrip({
           {children}
         </div>
       </div>
-    </div>
+    </EdgeFade>
   );
 }

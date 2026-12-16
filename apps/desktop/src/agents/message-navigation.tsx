@@ -6,6 +6,7 @@ import {
   useId,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { TextSearch } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import { ControlTooltip } from "./control-tooltip";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
@@ -259,7 +261,7 @@ export function MessageNavigation({
               <p id={titleId} className="px-2 pt-1 pb-1.5 text-sm font-medium">
                 Your messages
               </p>
-              <div className="chat-scroll max-h-72 overflow-auto">{list}</div>
+              <MessageList>{list}</MessageList>
               {notes}
             </Popover.Content>
           </Popover.Portal>
@@ -274,6 +276,18 @@ export function MessageNavigation({
         </button>
       )}
     </>
+  );
+}
+
+/** The popover's list, which fades at the ends it scrolls past. */
+function MessageList({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    <EdgeFade scroller={scroller}>
+      <div ref={scroller} className="chat-scroll max-h-72 overflow-auto">
+        {children}
+      </div>
+    </EdgeFade>
   );
 }
 
