@@ -72,5 +72,15 @@
       "title": "Your chats become tasks",
       "body": "Follow work across your agent chats and answer questions directly from Tasks, even without a team."
     }
+  ],
+  "0.20.19": [
+    {
+      "title": "Review requests in Tasks",
+      "body": "Step through waiting requests, inspect commands and confirm suggested answers without leaving the board."
+    },
+    {
+      "title": "Find agent previews in Artifacts",
+      "body": "Personal Artifacts now lists and counts named previews even when your agent starts them outside a workspace."
+    }
   ]
 }
