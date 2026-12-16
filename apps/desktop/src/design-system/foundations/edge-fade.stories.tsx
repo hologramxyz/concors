@@ -14,16 +14,20 @@ export default meta;
 
 const CURVE = [
   ["At the edge", "0%", "transparent"],
-  ["A quarter in", "6%", "--ds-opacity-edge-25"],
-  ["Halfway", "24%", "--ds-opacity-edge-50"],
-  ["Three quarters in", "58%", "--ds-opacity-edge-75"],
+  ["1/8 in", "1%", "--ds-opacity-edge-1"],
+  ["2/8", "4%", "--ds-opacity-edge-2"],
+  ["3/8", "13%", "--ds-opacity-edge-3"],
+  ["Halfway", "29%", "--ds-opacity-edge-4"],
+  ["5/8", "49%", "--ds-opacity-edge-5"],
+  ["6/8", "72%", "--ds-opacity-edge-6"],
+  ["7/8", "91%", "--ds-opacity-edge-7"],
   ["Where the zone starts", "100%", "all of it"],
 ] as const;
 const BLUR = [
-  ["1px", "the whole zone", "--ds-blur-edge-1"],
-  ["2px", "three quarters of it", "--ds-blur-edge-2"],
-  ["4px", "half of it", "--ds-blur-edge-3"],
-  ["8px", "the last quarter", "--ds-blur-edge-4"],
+  ["1px", "where the zone starts", "--ds-blur-edge-1"],
+  ["2px", "from a fifth in", "--ds-blur-edge-2"],
+  ["4px", "from two fifths in", "--ds-blur-edge-3"],
+  ["8px", "from three fifths, to the edge", "--ds-blur-edge-4"],
 ] as const;
 const WHERE = {
   small: "Lists, menus, popovers, tabs, and both sidebars above their cards.",
@@ -47,11 +51,24 @@ export const EdgeFade: StoryObj = {
                 aria-label={`${size} example`}
                 className="h-56 rounded-ds-lg bg-surface-raised px-ds-4 text-sm"
                 ref={(node) => {
-                  if (node) node.scrollTop = 120;
+                  // The filled row halfway into the fade at the foot: its fill dissolves too.
+                  const row = node?.querySelector<HTMLElement>("[data-filled]");
+                  if (!node || !row) return;
+                  const middle = row.getBoundingClientRect().top + row.offsetHeight / 2;
+                  const start = node.getBoundingClientRect().bottom - EDGE_FADE[size];
+                  node.scrollTop += middle - start;
                 }}
               >
                 {Array.from({ length: 20 }, (_, index) => (
-                  <p key={index} className="py-ds-1">
+                  <p
+                    key={index}
+                    {...(index === 10 ? { "data-filled": "" } : {})}
+                    className={
+                      index === 10
+                        ? "-mx-ds-2 rounded-ds-sm ds-row-selected px-ds-2 py-ds-2"
+                        : "py-ds-1"
+                    }
+                  >
                     {index + 1}. The release notes are ready for review.
                   </p>
                 ))}
@@ -77,7 +94,7 @@ export const EdgeFade: StoryObj = {
           ))}
         </div>
       </Section>
-      <Section title="The blur: four layers, stronger toward the edge">
+      <Section title="The blur: four layers, each feathered in and out over its own slice">
         <div className="flex gap-ds-2">
           {BLUR.map(([amount, reach, name]) => (
             <div key={amount} className="flex flex-1 flex-col gap-ds-1 text-xs text-fg-secondary">
@@ -85,7 +102,7 @@ export const EdgeFade: StoryObj = {
                 Ready for review
               </span>
               <span className="text-fg-primary">{amount}</span>
-              <span>Over {reach}</span>
+              <span>{reach}</span>
               <span className="font-mono">{name}</span>
             </div>
           ))}

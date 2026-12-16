@@ -1515,13 +1515,16 @@ test("design system latest capture: sidebar cards", async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
       const selected = sidebar.locator(".ds-row-selected").last();
       for (const [name, under] of [
-        // The selected row right under the first card; halfway into the fade; with its top where the
-        // cards begin; and the list's end.
+        // The selected row right under the first card; halfway into the fade, across where it starts
+        // (an earlier row: the last has nothing after it to fade for); with its top where the cards
+        // begin; and the list's end.
         ["58-sidebar-cards", 36],
-        ["58-sidebar-cards-fade", -18],
+        ["58-sidebar-cards-fade", -50],
         ["58-sidebar-cards-fade-edge", 0],
         ["58-sidebar-cards-end", null],
       ] as const) {
+        const rows = sidebar.getByRole("button", { name: /^Terminal/ });
+        await rows.nth((await rows.count()) - (name === "58-sidebar-cards-fade" ? 4 : 1)).click();
         const [row, card] = [await selected.boundingBox(), await cards.first().boundingBox()];
         const by = under === null ? 10_000 : (row?.y ?? 0) - (card?.y ?? 0) - under;
         await list.evaluate((node, by) => (node.scrollTop += by), by);

@@ -1318,25 +1318,38 @@ html[data-pane-resizing="row"] * {
   mask-image: linear-gradient(
     var(--edge-to),
     transparent var(--edge-inset-start),
-    rgb(0 0 0 / var(--ds-opacity-edge-25)) calc(var(--edge-inset-start) + var(--edge-start) * 0.25),
-    rgb(0 0 0 / var(--ds-opacity-edge-50)) calc(var(--edge-inset-start) + var(--edge-start) * 0.5),
-    rgb(0 0 0 / var(--ds-opacity-edge-75)) calc(var(--edge-inset-start) + var(--edge-start) * 0.75),
+    rgb(0 0 0 / var(--ds-opacity-edge-1)) calc(var(--edge-inset-start) + var(--edge-start) * 0.125),
+    rgb(0 0 0 / var(--ds-opacity-edge-2)) calc(var(--edge-inset-start) + var(--edge-start) * 0.25),
+    rgb(0 0 0 / var(--ds-opacity-edge-3)) calc(var(--edge-inset-start) + var(--edge-start) * 0.375),
+    rgb(0 0 0 / var(--ds-opacity-edge-4)) calc(var(--edge-inset-start) + var(--edge-start) * 0.5),
+    rgb(0 0 0 / var(--ds-opacity-edge-5)) calc(var(--edge-inset-start) + var(--edge-start) * 0.625),
+    rgb(0 0 0 / var(--ds-opacity-edge-6)) calc(var(--edge-inset-start) + var(--edge-start) * 0.75),
+    rgb(0 0 0 / var(--ds-opacity-edge-7)) calc(var(--edge-inset-start) + var(--edge-start) * 0.875),
     #000 calc(var(--edge-inset-start) + var(--edge-start)),
     #000 calc(100% - var(--edge-inset-end) - var(--edge-end)),
-    rgb(0 0 0 / var(--ds-opacity-edge-75))
+    rgb(0 0 0 / var(--ds-opacity-edge-7))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.875),
+    rgb(0 0 0 / var(--ds-opacity-edge-6))
       calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.75),
-    rgb(0 0 0 / var(--ds-opacity-edge-50))
-      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.5),
-    rgb(0 0 0 / var(--ds-opacity-edge-25))
+    rgb(0 0 0 / var(--ds-opacity-edge-5))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.625),
+    rgb(0 0 0 / var(--ds-opacity-edge-4)) calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.5),
+    rgb(0 0 0 / var(--ds-opacity-edge-3))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.375),
+    rgb(0 0 0 / var(--ds-opacity-edge-2))
       calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.25),
+    rgb(0 0 0 / var(--ds-opacity-edge-1))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.125),
     transparent calc(100% - var(--edge-inset-end))
   );
 }
 .ds-edge-fade[data-axis="x"] {
   --edge-to: to right;
 }
-/* Its blur: four stacked layers over the same zone, each over less of it, so it grows toward the
-   edge. Inside the mask, so a blurred row never spreads past where the content has gone. */
+/* Its blur: four stacked layers, each feathered in and out over its own slice of the zone. A slice
+   is three fifths long and each starts a fifth further in, so a layer is fully on just as the one
+   before it begins to go: the blur grows from none where the zone starts to the last step at the
+   edge, with no line on the way. Inside the mask, so it goes with the content. */
 .ds-edge-fade > [data-edge-blur] {
   --edge-length: 0px;
   position: absolute;
@@ -1377,30 +1390,28 @@ html[data-pane-resizing="row"] * {
   backdrop-filter: blur(var(--edge-blur-layer));
   mask-image: linear-gradient(
     var(--edge-blur-to),
-    #000 0%,
-    #000 var(--edge-blur-solid),
-    transparent var(--edge-blur-reach)
+    transparent calc(var(--edge-blur-from) - 60%),
+    #000 calc(var(--edge-blur-from) - 40%),
+    #000 calc(var(--edge-blur-from) - 20%),
+    transparent var(--edge-blur-from)
   );
 }
 .ds-edge-fade > [data-edge-blur] > span:nth-child(1) {
   --edge-blur-layer: var(--ds-blur-edge-1);
-  --edge-blur-solid: 50%;
-  --edge-blur-reach: 100%;
+  --edge-blur-from: 100%;
 }
 .ds-edge-fade > [data-edge-blur] > span:nth-child(2) {
   --edge-blur-layer: var(--ds-blur-edge-2);
-  --edge-blur-solid: 35%;
-  --edge-blur-reach: 75%;
+  --edge-blur-from: 80%;
 }
 .ds-edge-fade > [data-edge-blur] > span:nth-child(3) {
   --edge-blur-layer: var(--ds-blur-edge-3);
-  --edge-blur-solid: 20%;
-  --edge-blur-reach: 50%;
+  --edge-blur-from: 60%;
 }
+/* The strongest stays on to the edge. */
 .ds-edge-fade > [data-edge-blur] > span:nth-child(4) {
   --edge-blur-layer: var(--ds-blur-edge-4);
-  --edge-blur-solid: 0%;
-  --edge-blur-reach: 25%;
+  --edge-blur-from: 40%;
 }
 /* An item brought into view (the arrow keys, a jump to a message) stops clear of the fade. */
 :where(.ds-edge-fade[data-edge-fade="small"][data-axis="y"] > :first-child) {

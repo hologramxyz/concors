@@ -138,7 +138,7 @@ export const primitive = {
       out: "cubic-bezier(0, 0, 0.2, 1)",
     },
   },
-  // edge-1 to edge-4: the Edge fade's progressive blur, stronger toward the edge.
+  // edge-1 to edge-4: the Edge fade's progressive blur, one step per layer, stronger toward the edge.
   blur: {
     none: "0px",
     glass: "32px",
@@ -149,9 +149,10 @@ export const primitive = {
   },
   // The light lift in colour that glass gives what shows through it.
   saturate: { glass: "150%" },
-  // edge-25, -50, -75: the Edge fade's curve, how much of the content shows a quarter, half and
-  // three quarters of the way in from the edge (nothing at the edge, all of it at the zone's start).
-  // It drops early, so something dark (the selected row in light) dissolves and never reads as a bar.
+  // edge-1 to edge-7: the Edge fade's curve, how much of the content shows at each eighth of the way
+  // in from the edge (nothing at the edge, all of it at the zone's start). It is flat at both ends,
+  // so no line shows where the zone starts, and low in between, so something dark (the selected row
+  // in light) dissolves and never reads as a bar.
   opacity: {
     4: "4%",
     6: "6%",
@@ -160,9 +161,13 @@ export const primitive = {
     16: "16%",
     40: "40%",
     50: "50%",
-    "edge-25": "6%",
-    "edge-50": "24%",
-    "edge-75": "58%",
+    "edge-1": "1%",
+    "edge-2": "4%",
+    "edge-3": "13%",
+    "edge-4": "29%",
+    "edge-5": "49%",
+    "edge-6": "72%",
+    "edge-7": "91%",
   },
   z: {
     base: 0,

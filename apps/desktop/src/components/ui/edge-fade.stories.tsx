@@ -53,13 +53,13 @@ const token = (name: string) => root().getPropertyValue(name).trim();
 /** One instance against the tokens: the mask's curve, the four blur steps, and its two lengths. */
 async function check(fade: HTMLElement) {
   const style = getComputedStyle(fade);
-  const curve = ["25", "50", "75"].map(
+  const curve = ["1", "2", "3", "4", "5", "6", "7"].map(
     (stop) => parseFloat(token(`--ds-opacity-edge-${stop}`)) / 100,
   );
   const stops = [...style.maskImage.matchAll(/rgba\(0, 0, 0, ([\d.]+)\)/g)].map((stop) =>
     Number(stop[1]),
   );
-  // Nothing, a quarter, half and three quarters of the way; then the same back at the other edge.
+  // Nothing, then each eighth of the way in; then the same back at the other edge.
   await expect(stops).toEqual([0, ...curve, ...curve.toReversed(), 0]);
   const size = fade.dataset.edgeFade as keyof typeof EDGE_FADE;
   const longest = parseFloat(token(`--ds-size-edge-fade-${size}`));
@@ -75,6 +75,19 @@ async function check(fade: HTMLElement) {
     await expect([...blur.children].map((layer) => getComputedStyle(layer).backdropFilter)).toEqual(
       [1, 2, 3, 4].map((step) => `blur(${token(`--ds-blur-edge-${step}`)})`),
     );
+    // Each feathered over its own slice, a fifth further in than the last: none is on at the start.
+    await expect(
+      [...blur.children].map((layer) =>
+        [...getComputedStyle(layer).maskImage.matchAll(/(-?[\d.]+)%/g)].map((stop) =>
+          Math.round(Number(stop[1])),
+        ),
+      ),
+    ).toEqual([
+      [40, 60, 80, 100],
+      [20, 40, 60, 80],
+      [0, 20, 40, 60],
+      [-20, 0, 20, 40],
+    ]);
   }
 }
 

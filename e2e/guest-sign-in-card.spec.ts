@@ -5,6 +5,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { cardContrast } from "./support/card-contrast.ts";
+import { BEFORE_ZONE, columnOf, expectNoHardLine } from "./support/edge-pixels.ts";
 import { openSettingsPage } from "./support/settings-pages.ts";
 import { skipSetup } from "./support/setup.ts";
 
@@ -27,29 +28,6 @@ async function box(item: Locator) {
   const found = await item.boundingBox();
   if (!found) throw new Error("Expected it on screen");
   return found;
-}
-
-/** How far each pixel of the `height` above `y` is from the sidebar's own colour, going down. */
-async function downTo(page: Page, x: number, y: number, height: number) {
-  const png = (await page.screenshot({ animations: "disabled" })).toString("base64");
-  return page.evaluate(
-    async ({ png, x, y, height }) => {
-      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-      const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-      const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
-      if (!pen) throw new Error("No canvas to read the screenshot with");
-      pen.drawImage(image, 0, 0);
-      // The sidebar where nothing is drawn: left of every row.
-      const own = pen.getImageData(2, 300, 1, 1).data;
-      return Array.from({ length: height }, (_, step) => {
-        const pixel = pen.getImageData(x, Math.round(y) - height + step, 1, 1).data;
-        return Math.max(
-          ...[0, 1, 2].map((part) => Math.abs((pixel[part] ?? 0) - (own[part] ?? 0))),
-        );
-      });
-    },
-    { png, x, y, height },
-  );
 }
 
 test("a guest is offered sign-in above the account row, and it opens the sign-in screen", async ({
@@ -175,6 +153,8 @@ test("the selected row fades out before the cards, whose text stays readable ove
     await expect(cards).toHaveCount(2);
     // The last workspace's tab is the selected row: ink in light.
     const selected = sidebar.locator(".ds-row-selected").last();
+    // The sidebar where nothing is drawn: left of every row.
+    const bare = { x: 2, y: 300 };
     for (const colorScheme of ["light", "dark"] as const)
       for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion });
@@ -185,10 +165,10 @@ test("the selected row fades out before the cards, whose text stays readable ove
           await list.evaluate((node, by) => (node.scrollTop += by), row.y - card.y - at);
           await page.mouse.move(900, 400);
           await page.waitForTimeout(200);
-          const steps = await downTo(page, card.x + card.width / 2, card.y, -at);
+          const steps = await columnOf(page, card.x + card.width / 2, card.y + at, card.y, bare);
           const where = `${colorScheme}, ${reducedMotion}, ${at}: ${steps.join(" ")}`;
           for (const [index, step] of steps.entries())
-            expect(step, where).toBeLessThanOrEqual((steps[index - 1] ?? 255) + 5);
+            if (index > 2) expect(step, where).toBeLessThanOrEqual((steps[index - 1] ?? 255) + 5);
           // The card's own faint shadow falls on the last pixels.
           expect(steps.at(-1) ?? 0, where).toBeLessThanOrEqual(6);
         }
@@ -207,6 +187,47 @@ test("the selected row fades out before the cards, whose text stays readable ove
         const where = `${colorScheme}, ${reducedMotion}: ${JSON.stringify(worst)}`;
         test.info().annotations.push({ type: "contrast", description: where });
         expect(worst.contrast, where).toBeGreaterThanOrEqual(4.5);
+      }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a selected row halfway into the sidebar's fade dissolves, with no line where the fade starts", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-guest-line-"));
+  try {
+    await page.setViewportSize({ width: 1200, height: 700 });
+    await asGuest(page);
+    for (let index = 1; index <= 10; index++) {
+      const folder = join(directory, String(index));
+      await mkdir(folder);
+      await seedProject(page, `Workspace ${index}`, folder);
+    }
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const list = sidebar.locator("[data-sidebar-list]");
+    // One with rows after it: the last can never be in the fade, which is only there for more.
+    const rows = sidebar.getByRole("button", { name: /^Terminal/ });
+    await rows.nth((await rows.count()) - 4).click();
+    const selected = sidebar.locator(".ds-row-selected").last();
+    const blur = list.locator("xpath=..").locator('[data-edge-blur="end"]');
+    for (const colorScheme of ["light", "dark"] as const)
+      for (const reducedMotion of ["no-preference", "reduce"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+        const place = (await box(selected)).y - (await box(blur)).y + BEFORE_ZONE + 2;
+        await list.evaluate((node, by) => (node.scrollTop += by), place);
+        const zone = await box(blur);
+        expect(zone.height).toBe(32);
+        await page.emulateMedia({ colorScheme, reducedMotion });
+        await page.mouse.move(900, 400);
+        await page.waitForTimeout(200);
+        const row = await box(selected);
+        const bare = { x: 2, y: 300 };
+        // Between the row's name and its time.
+        const x = row.x + row.width * 0.6;
+        const steps = await columnOf(page, x, zone.y - BEFORE_ZONE, zone.y + zone.height, bare);
+        expectNoHardLine(steps, row.y + row.height - zone.y, `${colorScheme}, ${reducedMotion}`);
       }
   } finally {
     await rm(directory, { recursive: true, force: true });

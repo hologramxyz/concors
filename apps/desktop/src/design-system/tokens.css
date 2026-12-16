@@ -110,9 +110,13 @@
   --ds-opacity-16: 16%;
   --ds-opacity-40: 40%;
   --ds-opacity-50: 50%;
-  --ds-opacity-edge-25: 6%;
-  --ds-opacity-edge-50: 24%;
-  --ds-opacity-edge-75: 58%;
+  --ds-opacity-edge-1: 1%;
+  --ds-opacity-edge-2: 4%;
+  --ds-opacity-edge-3: 13%;
+  --ds-opacity-edge-4: 29%;
+  --ds-opacity-edge-5: 49%;
+  --ds-opacity-edge-6: 72%;
+  --ds-opacity-edge-7: 91%;
   --ds-z-base: 0;
   --ds-z-raised: 10;
   --ds-z-sticky: 20;

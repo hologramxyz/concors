@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { mockChatHistory } from "./support/chat-history.ts";
+import { BEFORE_ZONE, columnOf, expectNoHardLine } from "./support/edge-pixels.ts";
 import { chooseProvider } from "./support/agents.ts";
 
 async function openChat(page: Page, directory: string) {
@@ -200,6 +201,71 @@ test("folded activity that fits on one screen keeps the tail until the reader pa
     await timeline.getByRole("button", { name: "Load newer messages" }).click();
     await expect(tail).toBeInViewport();
     expect(history.requests).toHaveLength(4);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a message dissolves under the chat's top edge, with no line where the fade starts", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-history-fade-"));
+  // Messages taller than the fade, so one covers all of it.
+  await mockChatHistory(page, undefined, (item) => ({
+    ...item,
+    text: `${item.text}\n\n\n\n` + "Last line",
+  }));
+  try {
+    const timeline = await openChat(page, directory);
+    await expect(timeline.getByText("History 0 message 639")).toBeVisible();
+    // The bubble's fill alone, in the text's colour: the hardest thing a chat could scroll away.
+    await page.addStyleTag({
+      content:
+        ".mobile-user-bubble { background: var(--ds-text-primary) !important } " +
+        ".mobile-user-bubble * { -webkit-text-fill-color: transparent !important }",
+    });
+    const message = timeline.locator('[data-message-id="history-0-620"] .mobile-user-bubble');
+    const blur = page.locator('[data-edge-fade="large"] > [data-edge-blur="start"]').first();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await timeline.evaluate((node) => {
+      node.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+      node.scrollTop -= 400;
+    });
+    await expect(blur).toBeVisible();
+    const zone = await blur.boundingBox();
+    if (!zone) throw new Error("Expected the fade on screen");
+    expect(zone.height).toBe(48);
+    const start = zone.y + zone.height;
+    for (const colorScheme of ["light", "dark"] as const)
+      for (const reducedMotion of ["no-preference", "reduce"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion });
+        const place = async () => {
+          const bubble = await message.boundingBox();
+          if (!bubble) throw new Error("Expected the message on screen");
+          return bubble;
+        };
+        // Its foot 18 below where the fade starts, the rest of it through the zone.
+        const by = (bubble: { y: number; height: number }) =>
+          bubble.y + bubble.height - (start + BEFORE_ZONE + 2);
+        await timeline.evaluate(
+          (node, by) => {
+            node.dispatchEvent(new WheelEvent("wheel", { deltaY: by }));
+            node.scrollTop += by;
+          },
+          by(await place()),
+        );
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(300);
+        const bubble = await place();
+        expect(Math.abs(by(bubble))).toBeLessThanOrEqual(1);
+        const x = bubble.x + bubble.width / 2;
+        const steps = await columnOf(page, x, start + BEFORE_ZONE, zone.y, {
+          x: bubble.x - 40,
+          y: start + BEFORE_ZONE,
+        });
+        expectNoHardLine(steps, start - bubble.y, `${colorScheme}, ${reducedMotion}`);
+      }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
