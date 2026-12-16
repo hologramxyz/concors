@@ -221,6 +221,11 @@ test("confirming a request advances the review in place and closes it after the 
     await expect(other).toHaveValue("ab");
     await custom.press("ArrowUp");
     await expect(dialog.getByRole("radio", { name: "Blue Use blue", checked: true })).toBeFocused();
+    // Geometry must settle immediately even when a key arrives during the opening zoom.
+    await expect(dialog).toHaveCSS("transition-property", "none");
+    await dialog.evaluate(async (node) => {
+      await Promise.all(node.getAnimations().map((animation) => animation.finished));
+    });
     const top = (await button("Close review").boundingBox())?.y;
     await page.keyboard.press("Enter");
     await expect(dialog).toContainText("1 of 1");
