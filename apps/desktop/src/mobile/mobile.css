@@ -149,7 +149,8 @@ body {
   flex-direction: column;
   min-width: 0;
   background: var(--background);
-  transition: transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+  transition: transform var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
   touch-action: pan-y;
   padding-bottom: var(--mobile-safe-bottom);
 }
@@ -571,6 +572,7 @@ body {
   height: 20px;
   color: var(--muted-foreground);
 }
+/* Let go of, a swipe carries on at the finger's speed (sidebar-gesture.ts: --mobile-settle). */
 .mobile-workspace {
   position: absolute;
   z-index: 1;
@@ -580,8 +582,8 @@ body {
   background: transparent;
   border-radius: calc(var(--mobile-workspace-radius) * var(--mobile-workspace-reveal, 0));
   transition:
-    transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move),
-    border-radius var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+    transform var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move)),
+    border-radius var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move));
   box-shadow: -4px 0 18px #00000010;
 }
 /* Only the rounded rim reveals the backdrop. Inset the opaque content with a
@@ -599,7 +601,8 @@ body {
     inset 0.5px 0.5px 0 #ffffff28,
     inset -0.5px -0.5px 0 #00000008;
   opacity: var(--mobile-workspace-reveal, 0);
-  transition: opacity var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+  transition: opacity var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mobile-workspace::before {
@@ -619,7 +622,8 @@ body {
     calc(1px * var(--mobile-workspace-reveal, 0)) round
       calc(max(0px, var(--mobile-workspace-radius) - 1px) * var(--mobile-workspace-reveal, 0))
   );
-  transition: clip-path var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+  transition: clip-path var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
 }
 .mobile-workspace[data-dragging="true"]::before,
 .mobile-workspace[data-dragging="true"] .mobile-main {
@@ -1515,10 +1519,10 @@ body {
   padding: 0;
   flex-shrink: 0;
 }
-.mobile-composer-primary > button {
+.mobile-composer-primary button {
   border-radius: var(--mobile-round-radius);
 }
-.mobile-composer-primary > button svg {
+.mobile-composer-primary button svg {
   display: block;
 }
 .mobile-pane .mobile-composer {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
-import { contentOpacity, duration, move } from "@/lib/motion";
+import { contentOpacity, duration, leaveCurve, move, moveCurve } from "@/lib/motion";
 
 /**
  * A panel that opens and shuts as one (docs/design-system/motion.md): its space, its content and
@@ -81,6 +81,7 @@ export function Collapse({
         inner.style.opacity = String(contentOpacity(open, time, visible));
       },
       finish,
+      open ? moveCurve : leaveCurve,
     );
   }, [open, seen]);
   if (!seen) return null;

@@ -658,7 +658,7 @@
   transition-duration: var(--ds-motion-duration-slow-out);
 }
 /* Hidden once it has slid away, and shown again as soon as it opens. What is in it fades in over the
-   last two thirds of opening and out over the first third of closing; its first row stays, as the
+   last two thirds of opening and out with it as it closes; its first row stays, as the
    Mac's toggle is in the same place either way. */
 .sidebar-shell > nav {
   transition: visibility 0s;
@@ -673,7 +673,7 @@
 }
 .sidebar-shell[data-collapsed="true"] > nav > :not(:first-child) {
   opacity: 0;
-  transition: opacity calc(var(--ds-motion-duration-slow-out) / 3) linear;
+  transition: opacity var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
 .sidebar-shell[data-collapsed="true"] ~ .content-column {
@@ -925,7 +925,7 @@ html[data-pane-resizing="row"] * {
   :is(
     .agent-control:not(.agent-control-warning),
     .agent-control-mark,
-    .mobile-composer-primary > button
+    .mobile-composer-primary button
   )
   > svg {
   width: var(--ds-size-icon-md);
@@ -933,6 +933,18 @@ html[data-pane-resizing="row"] * {
 }
 .agent-composer-toolbar .agent-control > svg[data-context-ring] > circle {
   stroke-width: 2.25;
+}
+/* A pane growing wide enough for the controls' words again fades them in. Only once the composer has
+   settled (use-clipped-controls.ts), so they are simply there when a chat opens. */
+.agent-composer-toolbar[data-settled]
+  :is(.agent-control-value > span:not(.agent-control-mark), .agent-control-switch-label) {
+  transition: opacity var(--ds-motion-duration-quick) var(--ds-motion-easing-out);
+}
+@starting-style {
+  .agent-composer-toolbar[data-settled]
+    :is(.agent-control-value > span:not(.agent-control-mark), .agent-control-switch-label) {
+    opacity: 0;
+  }
 }
 /* Clipped with room for a focus ring, which `overflow` would cut off. */
 .agent-composer-controls {
@@ -1257,7 +1269,7 @@ html[data-pane-resizing="row"] * {
   position: relative;
   width: var(--files-sidebar-width);
   opacity: 0;
-  transition: opacity calc(var(--ds-motion-duration-slow-out) / 3) linear;
+  transition: opacity var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 .files-sidebar-shell[data-open="true"] > .files-sidebar-content {
   opacity: 1;
@@ -1454,6 +1466,10 @@ html[data-pane-resizing="row"] * {
   --edge-blur-layer: var(--ds-blur-edge-4);
   --edge-blur-from: 40%;
 }
+/* What floats over this scroller's top is not over the scrollers inside it (a wide code block). */
+.ds-edge-fade > :first-child {
+  --edge-inset-start: 0px;
+}
 /* An item brought into view (the arrow keys, a jump to a message) stops clear of the fade. */
 :where(.ds-edge-fade[data-edge-fade="small"][data-axis="y"] > :first-child) {
   scroll-padding-block: var(--ds-size-edge-fade-small);
@@ -1466,10 +1482,6 @@ html[data-pane-resizing="row"] * {
   .ds-edge-fade > [data-edge-blur] {
     display: none;
   }
-/* What floats over this scroller's top is not over the scrollers inside it (a wide code block). */
-.ds-edge-fade > :first-child {
-  --edge-inset-start: 0px;
-}
 }
 /* A sidebar's list (components/ui/sidebar-card.tsx, which measures its cards): its last row ends 8
    above them, and a row brought into view (focused, selected) stops clear of the fade. */
@@ -1487,18 +1499,6 @@ html[data-pane-resizing="row"] * {
 [data-bubble-chat] > article:first-child > [data-bubble-row] {
   margin-top: 0;
 }
-/* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
-   own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
-[data-own-bubble][data-tinted] {
-  background-color: color-mix(
-    in srgb,
-    rgb(var(--bubble-rgb)) var(--ds-own-bubble-tint),
-    var(--ds-surface)
-  );
-  color: var(--bubble-text-light);
-}
-.dark [data-own-bubble][data-tinted] {
-  color: var(--bubble-text-dark);
 /* Attention that belongs to a bot (team/bot-attention.tsx): the same fills and marks in its colour,
    with ink or white on it, whichever reads. On dark the colour itself is the mark. */
 [data-bot-attention] {
@@ -1511,6 +1511,18 @@ html[data-pane-resizing="row"] * {
 .dark [data-bot-attention] {
   --ds-attention-mark: var(--bot-attention);
 }
+/* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
+   own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
+[data-own-bubble][data-tinted] {
+  background-color: color-mix(
+    in srgb,
+    rgb(var(--bubble-rgb)) var(--ds-own-bubble-tint),
+    var(--ds-surface)
+  );
+  color: var(--bubble-text-light);
+}
+.dark [data-own-bubble][data-tinted] {
+  color: var(--bubble-text-dark);
 }
 
 /* Your messages (agents/message-navigation.tsx): one dash for each message of yours, beside the

@@ -327,7 +327,7 @@ test("composer options hold effort and permissions, with desktop wording and qui
   const gaps = await form.evaluate((element) => {
     const outer = element.getBoundingClientRect();
     const button = element
-      .querySelector(".mobile-composer-primary button")
+      .querySelector(".mobile-composer-primary button:not([inert] *)")
       ?.getBoundingClientRect();
     return button && [outer.right - button.right, outer.bottom - button.bottom];
   });
@@ -855,7 +855,7 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   const ui = await enter(page);
   const form = ui.locator(".mobile-composer");
   const input = ui.getByRole("textbox", { name: "Message Codex" });
-  const primary = form.locator(".mobile-composer-primary button");
+  const primary = form.locator(".mobile-composer-primary button:not([inert] *)");
   await expect(form).toHaveAttribute("data-expanded", "false");
   await expect(form.getByRole("button")).toHaveCount(2);
   await expect(primary).toHaveCount(1);

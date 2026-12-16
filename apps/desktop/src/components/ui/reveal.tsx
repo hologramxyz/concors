@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { contentOpacity, duration, move } from "@/lib/motion";
+import { contentOpacity, duration, leaveCurve, move, moveCurve } from "@/lib/motion";
 import { Collapse } from "./collapse";
 
 /**
@@ -170,6 +170,7 @@ function moveRow(element: HTMLElement, open: boolean, onClosed: () => void) {
       if (open) element.style.cssText = "";
       else onClosed();
     },
+    open ? moveCurve : leaveCurve,
   );
 }
 
@@ -225,6 +226,8 @@ export function RevealInline({
       return;
     }
     element.inert = !show;
+    // Cut at its edge only while it moves: at rest a small button's tap area reaches past it.
+    element.style.overflow = "clip";
     const full = inner.offsetWidth;
     const from = element.style.width ? element.getBoundingClientRect().width / full : show ? 0 : 1;
     const visible = Number(element.style.opacity || from);
@@ -239,17 +242,18 @@ export function RevealInline({
         element.style.opacity = String(contentOpacity(show, time, visible));
       },
       () => {
-        for (const name of ["width", "margin-inline-end", "opacity"])
+        for (const name of ["width", "margin-inline-end", "opacity", "overflow"])
           element.style.removeProperty(name);
         if (show) return;
         setThere(false);
         closed.current?.();
       },
+      show ? moveCurve : leaveCurve,
     );
   }, [show, there, length]);
   if (!there) return null;
   return (
-    <span ref={box} className="inline-flex shrink-0 overflow-clip">
+    <span ref={box} className="inline-flex shrink-0">
       <span className="inline-flex shrink-0">{show ? children : kept}</span>
     </span>
   );

@@ -87,7 +87,7 @@ for (const mode of ["light", "dark"] as const) {
         .toBe(controlRadius);
       await expect(input).toHaveValue("Shape changes keep this draft");
       await input.click();
-      await expect(ui.locator(".mobile-composer-primary > button")).toHaveCSS(
+      await expect(ui.locator(".mobile-composer-primary button:not([inert] *)")).toHaveCSS(
         "border-radius",
         controlRadius,
       );

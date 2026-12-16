@@ -907,6 +907,7 @@ function MobileWorkspaceContent({
                         data-dragging={gesture.dragging}
                         style={
                           {
+                            "--mobile-settle": gesture.settle,
                             "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
                             transform: `translateX(${gesture.offset}px)`,
                             transition: gesture.dragging ? "none" : undefined,
@@ -1205,6 +1206,7 @@ function MobileWorkspaceContent({
                         demo={host.demo}
                         offset={filesGesture.offset}
                         dragging={filesGesture.dragging}
+                        settle={filesGesture.settle}
                       />
                     </div>
                     <Dialog open={resourcesOpen} onOpenChange={setResourcesOpen}>

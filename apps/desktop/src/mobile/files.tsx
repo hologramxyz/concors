@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import { ArrowLeft, FolderOpen } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -134,6 +135,7 @@ export function MobileFiles({
   demo,
   offset,
   dragging,
+  settle,
 }: {
   project: WorkspaceProject | null;
   workspace: WorkspaceSnapshot | null;
@@ -142,6 +144,8 @@ export function MobileFiles({
   demo: boolean;
   offset: number;
   dragging: boolean;
+  /** The curve a swipe just let go of settles on. */
+  settle: string | undefined;
 }) {
   const files = useFiles();
   const open = files.sidebar.open;
@@ -177,10 +181,13 @@ export function MobileFiles({
       inert={!open}
       className="mobile-files"
       data-open={open}
-      style={{
-        transform: `translateX(calc(100% - ${offset}px))`,
-        transition: dragging ? "none" : undefined,
-      }}
+      style={
+        {
+          "--mobile-settle": settle,
+          transform: `translateX(calc(100% - ${offset}px))`,
+          transition: dragging ? "none" : undefined,
+        } as CSSProperties
+      }
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation();

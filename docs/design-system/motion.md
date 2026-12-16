@@ -1,6 +1,6 @@
 # Motion
 
-How things move in Concors: four lengths, three curves and seven rules. The tokens live in
+How things move in Concors: four lengths, three curves and eight rules. The tokens live in
 `apps/desktop/src/design-system/tokens.ts` (`motion`) and are generated into `tokens.css`. They are
 drawn, with three working examples, in Storybook under **Foundations → Motion**. What moved before
 these rules, entry by entry, is in [motion-audit.md](motion-audit.md).
@@ -22,23 +22,26 @@ class, `duration-(--ds-motion-duration-base)`. In code: `duration("base")` and
 
 | Token  | Value                          | For                        | Class          |
 | ------ | ------------------------------ | -------------------------- | -------------- |
-| `move` | `cubic-bezier(0.4, 0, 0.2, 1)` | Size and place, either way | `ease-ds-move` |
+| `move` | `cubic-bezier(0.4, 0, 0.2, 1)` | Size and place             | `ease-ds-move` |
 | `out`  | `cubic-bezier(0, 0, 0.2, 1)`   | Appearing                  | `ease-ds-out`  |
-| `in`   | `cubic-bezier(0.4, 0, 1, 1)`   | Leaving                    | `ease-ds-in`   |
+| `in`   | `cubic-bezier(0.4, 0, 1, 1)`   | Leaving, and folds closing | `ease-ds-in`   |
 
 ## Rules
 
 1. **A size change moves as one.** The space, the content and everything below move together. Nothing
    snaps first and glides after.
-2. **Content fades inside the move.** In during the last two thirds of an opening, out during the
-   first third of a closing.
+2. **Content fades inside the move.** In during the last two thirds of an opening. When something
+   closes, the fade and the collapse run together over the whole exit duration. A fold, a card or a
+   row closes on `in`, which spreads so short a closing over all of its frames.
 3. **A chat that sits at its foot glides.** The content above an opening item moves with it; the
    scroll is made up for a little each frame, never all in one.
 4. **A panel's content keeps its final width** while the panel opens or closes, so the text inside
    does not wrap again on every frame.
 5. **Reversing halfway carries on** from where it is, never from the end.
-6. **A drag follows the pointer** with no animation. Letting go settles with `base` and `move`.
+6. **A drag follows the pointer** with no animation. Letting go settles with `base` and `move`. A
+   swiped phone panel carries on at the finger's speed and settles on `out`, at `slow`.
 7. **Reduced motion:** size and place change at once. Fades stay, at `fast`.
+8. **Selection is always instant.** The highlight, and the page or tab it opens, change at once.
 
 ## What to use
 

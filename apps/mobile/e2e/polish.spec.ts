@@ -216,7 +216,7 @@ test("idle primary action records, text and attachments send, and active turns s
   page,
 }) => {
   const ui = await enter(page);
-  const primary = ui.locator(".mobile-composer-primary button");
+  const primary = ui.locator(".mobile-composer-primary button:not([inert] *)");
   await expect(primary).toHaveAttribute("aria-label", "Interrupt agent");
   await ui.getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(primary).toHaveAttribute("aria-label", "Start dictation");

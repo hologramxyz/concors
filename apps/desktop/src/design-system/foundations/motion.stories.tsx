@@ -37,18 +37,19 @@ const LENGTHS = [
 const CURVES = [
   ["move", "Size and place"],
   ["out", "Appearing"],
-  ["in", "Leaving"],
+  ["in", "Leaving, and folds, cards and rows closing"],
 ] as const;
 
 /** The words of docs/design-system/motion.md. */
 const RULES = [
   "A size change moves as one: the space, the content and everything below move together. Nothing snaps first and glides after.",
-  "Content fades in during the last two thirds of an opening and fades out during the first third of a closing.",
+  "Content fades in during the last two thirds of an opening. When something closes, the fade and the collapse run together over the whole exit duration.",
   "In a chat that sits at its foot, the content above an opening item glides; the scroll is made up for a little each frame, never all in one.",
   "A panel’s content keeps its final width while the panel opens or closes, so the text inside never wraps again on the way.",
   "Reversing halfway carries on from where it is, never from the end.",
-  "A drag follows the pointer with no animation; letting go settles with base and move.",
+  "A drag follows the pointer with no animation; letting go settles with base and move. A swiped phone panel carries on at the finger’s speed and settles on out, at slow.",
   "Reduced motion: size and place change at once; fades stay, at fast.",
+  "Selection is always instant: the highlight, and the page or tab it opens, change at once.",
 ];
 
 /** Each bar crosses on its token: the length it arrives in, and the shorter one it leaves in. */

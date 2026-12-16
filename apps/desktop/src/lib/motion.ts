@@ -14,6 +14,12 @@ export function duration(length: Length, leaving = false) {
 /** Size and place move on this curve, either way. */
 export const moveCurve = curveOf(primitive.motion.easing.move);
 
+/**
+ * A fold, card or row closing leaves on this one: on the move curve nearly all of so short a closing
+ * would fall in its middle three or four frames.
+ */
+export const leaveCurve = curveOf(primitive.motion.easing.in);
+
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -25,6 +31,7 @@ export function move(
   milliseconds: number,
   frame: (progress: number, time: number) => void,
   done?: () => void,
+  curve = moveCurve,
 ) {
   if (reducedMotion()) {
     frame(1, 1);
@@ -35,7 +42,7 @@ export function move(
   const start = performance.now();
   let request = requestAnimationFrame(function step(now) {
     const time = Math.min(1, Math.max(0, (now - start) / milliseconds));
-    frame(moveCurve(time), time);
+    frame(curve(time), time);
     if (time < 1) request = requestAnimationFrame(step);
     else done?.();
   });
@@ -43,15 +50,14 @@ export function move(
 }
 
 const outCurve = curveOf(primitive.motion.easing.out);
-const inCurve = curveOf(primitive.motion.easing.in);
 
 /**
- * How visible what is inside a moving size is: it fades in over the last two thirds of an opening
- * and out over the first third of a closing, from `from`, which is where it was. Opening, it is
+ * How visible what is inside a moving size is: it fades in over the last two thirds of an opening,
+ * and out with the size over the whole of a closing, from `from`, which is where it was. Opening, it is
  * never quite gone, so the browser draws it before the move rather than in the middle of it.
  */
 export function contentOpacity(opening: boolean, time: number, from: number) {
-  if (!opening) return from * (1 - inCurve(Math.min(1, time * 3)));
+  if (!opening) return from * (1 - time ** 1.25);
   return Math.max(0.01, from + (1 - from) * outCurve(Math.max(0, (time - 1 / 3) * 1.5)));
 }
 

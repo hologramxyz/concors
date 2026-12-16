@@ -67,5 +67,7 @@ export const KeepAll: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Review" }));
     await userEvent.click(await screen.findByRole("button", { name: "Keep all" }));
     await kept(canvasElement);
+    // The review has gone too, so its colours are not measured halfway through its fade.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

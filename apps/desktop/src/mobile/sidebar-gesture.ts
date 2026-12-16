@@ -1,7 +1,23 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { duration } from "@/lib/motion";
 
 /** Cancels a claimed drag sends to the element it started on, which the gestures ignore. */
 const handoffs = new WeakSet<Event>();
+
+/** The finger's speed is read over this much of its way, in milliseconds. */
+const SPEED_OVER = 80;
+
+/**
+ * The curve a swipe settles on once let go of: it starts at the finger's speed and ends as `out` does, so
+ * the panel neither stops nor jumps under the finger. `speed` is in lengths of the settle per length
+ * of its time; a finger already at rest still starts the panel moving at once.
+ */
+export function settleCurve(speed: number) {
+  const start = Math.max(1, speed);
+  // The first handle points along the starting speed, no further than the curve's top.
+  const x = Math.min(0.2, 1 / start);
+  return `cubic-bezier(${x.toFixed(3)}, ${(x * start).toFixed(3)}, 0.2, 1)`;
+}
 
 export function useSidebarGesture(
   open: boolean,
@@ -21,7 +37,16 @@ export function useSidebarGesture(
     moved: boolean;
     time: number;
     target: HTMLElement;
+    /** Where the finger was lately, for its speed as it lets go. */
+    trail: { x: number; time: number }[];
   } | null>(null);
+  const [settle, setSettle] = useState<string>();
+  // Only this swipe's own settle: opened from a button, the panel moves as everything does.
+  useEffect(() => {
+    if (!settle) return;
+    const timer = setTimeout(() => setSettle(undefined), duration("slow"));
+    return () => clearTimeout(timer);
+  }, [settle]);
   const [offset, setOffset] = useState<number | null>(null);
   const suppressClickUntil = useRef(0);
   const finish = (event: PointerEvent, cancelled = false) => {
@@ -34,6 +59,15 @@ export function useSidebarGesture(
       const velocity = travel / Math.max(1, performance.now() - current.time);
       const committed = travel > width * 0.25 || (travel > 40 && velocity > 0.5);
       onChange(committed ? !open : open);
+      const at = Math.min(width, Math.max(0, current.start + delta));
+      const end = committed !== open ? width : 0;
+      const now = performance.now();
+      const from = current.trail.find((point) => now - point.time <= SPEED_OVER);
+      const speed = from
+        ? ((event.clientX - from.x) * direction) / Math.max(1, now - from.time)
+        : 0;
+      const left = end - at;
+      if (left) setSettle(settleCurve((speed / left) * duration("slow")));
     }
     gesture.current = null;
     setOffset(null);
@@ -41,6 +75,8 @@ export function useSidebarGesture(
   return {
     offset: offset ?? (open ? width : 0),
     dragging: offset !== null,
+    /** The curve of the swipe just let go of, until it has settled (--mobile-settle). */
+    settle,
     handlers: {
       onPointerDown(event: PointerEvent) {
         // A new deliberate tap is not the synthetic click following the last drag.
@@ -88,6 +124,7 @@ export function useSidebarGesture(
           moved: false,
           time: performance.now(),
           target,
+          trail: [],
         };
       },
       onPointerMove(event: PointerEvent) {
@@ -122,6 +159,11 @@ export function useSidebarGesture(
         event.preventDefault();
         event.stopPropagation();
         event.currentTarget.setPointerCapture(event.pointerId);
+        const now = performance.now();
+        current.trail = [
+          ...current.trail.filter((point) => now - point.time <= SPEED_OVER),
+          { x: event.clientX, time: now },
+        ];
         setOffset(Math.min(width, Math.max(0, current.start + x)));
       },
       onPointerUp: finish,

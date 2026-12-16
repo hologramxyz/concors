@@ -38,7 +38,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(input).toBeVisible();
     await capture("chat-approval");
     await ui.getByRole("button", { name: "Allow once", exact: true }).click();
-    await expect(ui.locator(".mobile-composer-primary button")).toHaveAttribute(
+    await expect(ui.locator(".mobile-composer-primary button:not([inert] *)")).toHaveAttribute(
       "aria-label",
       "Start dictation",
     );
