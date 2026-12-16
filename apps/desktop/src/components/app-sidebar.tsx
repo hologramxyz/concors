@@ -6,7 +6,8 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
 import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
 import {
   DropdownMenu,
@@ -69,11 +70,11 @@ interface AppSidebarProps {
 export function AppSidebar(props: AppSidebarProps) {
   const fleet = useFleet();
   const multiple = (fleet?.sources.length ?? 0) > 1;
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
-  const foldKey = (id: string) => JSON.stringify([props.auth?.user.id, id]);
-  const collapsed = (id: string) => multiple && !!folded[foldKey(id)];
-  const fold = (id: string, value: boolean) =>
-    setFolded((prev) => ({ ...prev, [foldKey(id)]: value }));
+  const folded = useCollapsedWorkspaces();
+  // Machine preferences live alongside project expansion, scoped to the signed-in account.
+  const foldKey = (id: string) => JSON.stringify(["machine", props.auth?.user.id, id]);
+  const collapsed = (id: string) => multiple && folded.has(foldKey(id));
+  const fold = (id: string, value: boolean) => setWorkspaceExpanded(foldKey(id), !value);
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
   const switcher = (

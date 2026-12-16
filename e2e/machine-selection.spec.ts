@@ -25,8 +25,16 @@ test("projects on both machines stay visible when opening and searching across h
   await expect(search).toContainText("Second machine");
   await search.getByText("Local test studio", { exact: false }).first().click();
   await expect(search).toHaveCount(0);
+  const create = page.getByRole("button", { name: "Open project menu" });
+  await expect(create).toHaveCount(1);
+  await create.click();
+  await expect(page.getByRole("menuitem", { name: "Second machine" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Collapse Second machine" }).click();
+  await expect(cloud).not.toContainText("Remote test studio");
   await page.reload();
   await expect(local).toContainText("Local test studio");
+  await page.getByRole("button", { name: "Expand Second machine" }).click();
   await expect(cloud).toContainText("Remote test studio");
 });
 
