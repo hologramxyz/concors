@@ -772,7 +772,11 @@ export function TeamConversation({
         data-team-message={m.id}
         className={cn(
           "selectable group/msg relative rounded-ds-sm transition-colors duration-(--ds-motion-duration-fast)",
-          "grid grid-cols-[36px_minmax(0,1fr)_auto] items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
+          // Its avatar and its content are on the column's edges, as the composer's are; the fill
+          // under the pointer reaches past them.
+          "-mx-ds-3 grid items-start gap-x-ds-2 px-ds-3 hover:bg-fill-hover",
+          // A phone has its actions at the end.
+          compact ? "grid-cols-[36px_minmax(0,1fr)_auto]" : "grid-cols-[36px_minmax(0,1fr)]",
           // The hover toolbar is over the gap (useToolbarPlace).
           grouped ? "py-px" : "mt-ds-4 py-ds-1",
           m.pinnedAt && "bg-fill-control",
@@ -1361,7 +1365,7 @@ export function TeamConversation({
                   }}
                 >
                   {renderMessage(activeParent, undefined, { allowReply: false })}
-                  <div className="my-3 flex items-center gap-3 px-2">
+                  <div className="my-3 flex items-center gap-3">
                     <span className="text-xs font-medium text-fg-secondary">
                       {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
                     </span>

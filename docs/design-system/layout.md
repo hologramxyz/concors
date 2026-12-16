@@ -23,6 +23,10 @@ The page frame every screen shares. The tokens live in `apps/desktop/src/design-
 `max-w-ds-narrow-page` is the narrow width plus a gutter each side, for a page that carries its own
 gutters. Content is centred in the area left of any side panel.
 
+A conversation lines up with its composer: avatars start at the composer's left edge, and text, cards and
+your own bubbles end at its right one, in channels, direct messages, bot and agent chats, and threads. A
+row's fill under the pointer reaches past both.
+
 ## Side panels
 
 The band is the page's header. Side panels are part of the page and use the split-pane header at the top

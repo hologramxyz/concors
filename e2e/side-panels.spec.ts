@@ -95,3 +95,43 @@ test("a thread's header is a split pane's, at the same height, and the page's ac
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("messages start and end where their composer does, in a channel, a bot chat and their threads", async ({
+  page,
+}) => {
+  const text = "The first pass is up, and the tests are green. ".repeat(12);
+  await openMockTeam(page, {
+    design: [
+      mockMessage("m1", sam, text, 20),
+      mockMessage("m2", scout, text, 12),
+      mockMessage("m3", me, text, 10, "m2"),
+    ],
+    scout: [
+      mockMessage("d1", me, text, 9),
+      mockMessage("d2", scout, text, 8),
+      mockMessage("d3", me, text, 7, "d2"),
+    ],
+  });
+  for (const room of ["design", "scout"] as const) {
+    await openRoom(page, room);
+    await page.locator("[data-team-thread-summary]").press("Enter");
+    const thread = page.locator("[data-team-thread-panel]");
+    await expect(thread).not.toHaveAttribute("style", /width/);
+    for (const chat of [page.locator("[data-team-conversation] > div").first(), thread]) {
+      const edges = await chat.evaluate((element) => {
+        const boxes = (selector: string) =>
+          [...element.querySelectorAll(selector)].map((part) => part.getBoundingClientRect());
+        const composer = boxes("[data-team-composer]")[0];
+        return {
+          composer: [composer?.left, composer?.right],
+          messages: [
+            Math.min(...boxes("[data-team-message] [data-bot-avatar]").map((box) => box.left)),
+            Math.max(...boxes("[data-team-text]").map((box) => box.right)),
+          ],
+        };
+      });
+      expect(edges.messages, room).toEqual(edges.composer);
+    }
+    await page.getByRole("button", { name: "Close thread" }).click();
+  }
+});

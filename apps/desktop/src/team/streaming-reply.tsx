@@ -154,7 +154,7 @@ export function StreamingReply({
       className="selectable mb-5 min-w-0 wrap-anywhere"
     >
       {
-        <div className="mt-3 flex items-start gap-2 px-3 py-1">
+        <div className="mt-3 flex items-start gap-ds-2 py-1">
           <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
           <div className="min-w-0 text-ui leading-[24px]">
             <div className="font-semibold">{bot?.name}</div>
