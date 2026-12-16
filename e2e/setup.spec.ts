@@ -138,6 +138,24 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
   }
 });
 
+test("setup opens on the recommended machine, with no focus ring until a key is pressed", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  const cloud = setup(page).getByRole("radio", { name: /A Concors cloud machine/ });
+  await expect(cloud).toHaveAttribute("aria-checked", "true");
+  await expect(primary(page)).toHaveText("Continue to payment");
+  await expect(cloud).toBeFocused();
+  // What the ring leaves out (lib/pointer-focus.ts).
+  await expect(cloud).toHaveAttribute("data-pointer-focus");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(cloud).toBeFocused();
+  await expect(cloud).not.toHaveAttribute("data-pointer-focus");
+});
+
 test("someone already on a cloud machine carries on with it rather than buying another", async ({
   page,
 }) => {

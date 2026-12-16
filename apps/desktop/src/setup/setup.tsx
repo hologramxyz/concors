@@ -68,6 +68,17 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
           size="wide"
           showCloseButton={false}
           aria-describedby="setup-description"
+          // It opens on the option already selected. The app put the focus there, not the person, so
+          // there is no ring until a key is pressed (lib/pointer-focus.ts).
+          onOpenAutoFocus={(event) => {
+            const selected =
+              event.currentTarget instanceof HTMLElement &&
+              event.currentTarget.querySelector<HTMLElement>('[data-option][aria-checked="true"]');
+            if (!selected) return;
+            event.preventDefault();
+            selected.setAttribute("data-pointer-focus", "");
+            selected.focus();
+          }}
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
