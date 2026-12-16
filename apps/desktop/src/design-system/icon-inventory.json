@@ -72,7 +72,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 5
   },
   {
     "name": "ArrowRightLeft",
@@ -1555,15 +1555,13 @@
   {
     "name": "Smartphone",
     "sizes": [
-      "14",
       "16",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-primary"
+      "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "Smile",
@@ -1855,7 +1853,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 33
+    "uses": 31
   },
   {
     "name": "Zap",

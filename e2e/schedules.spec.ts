@@ -192,7 +192,7 @@ test("Pull requests and Artifacts share one header row in the window's band", as
     const panel = await page.locator(".workspace-surface").boundingBox();
     expect(box?.x).toBe(panel?.x);
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(panel?.y);
-    expect((await main.boundingBox())?.y).toBe((panel?.y ?? 0) + 1);
+    expect((await main.boundingBox())?.y).toBe(panel?.y);
     positions.push([box?.y, box?.height]);
   }
   expect(positions[1]).toEqual(positions[0]);
