@@ -373,8 +373,8 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         <TaskDialog
           key={inspected.key}
           active={inspected}
-          keys={[reviewKey(inspected)]}
-          review={{ key: reviewKey(inspected), following: [] }}
+          keys={[inspected.key]}
+          review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}
           several
           briefs={briefs.get(inspected.machine)}

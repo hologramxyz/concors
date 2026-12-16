@@ -65,7 +65,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toHaveCount(0);
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
-    const next = page.locator("[data-session-card]").filter({ hasText: "hello again" });
+    const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
     await next.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("log")).toContainText("hello again");
     await button("Tasks").click();
