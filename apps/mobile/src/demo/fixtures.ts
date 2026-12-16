@@ -165,7 +165,7 @@ export const demoItems = [
     revision: 0,
     kind: "assistant",
     title: "Codex",
-    text: "The mobile workspace is connected. You can review my progress, respond to a request, or open the terminal—all from here.",
+    text: "The mobile project is connected. You can review my progress, respond to a request, or open the terminal—all from here.",
     detail: "",
     status: "completed",
     createdAt: date,
@@ -183,7 +183,7 @@ demoItems.push(
     {
       kind: "plan",
       title: "Mobile plan",
-      text: "Bring the workspace to mobile.",
+      text: "Bring the project to mobile.",
       detail: "",
       presentation: {
         type: "plan",
@@ -219,7 +219,7 @@ demoItems.push(
     {
       kind: "tool",
       title: "mcp.workspace.inspect",
-      text: "Inspect workspace",
+      text: "Inspect project",
       detail: "Two panes found",
       presentation: {
         type: "mcp",
@@ -381,7 +381,7 @@ const treeItems = (agent: AgentInfo) =>
   );
 export function sidebarTreeDemo() {
   const [concors] = demoWorkspace.projects;
-  if (!concors) throw new Error("The demo has no workspace");
+  if (!concors) throw new Error("The demo has no project");
   const workspace = WorkspaceSnapshotSchema.parse({
     ...demoWorkspace,
     projects: [

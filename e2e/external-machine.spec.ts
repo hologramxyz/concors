@@ -95,7 +95,7 @@ async function machinesApi(page: Page, initial: Record<string, unknown>[] = []) 
 
 async function openMachines(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch machine", exact: true }).click();
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Manage machines", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Machines", exact: true }).first()).toBeVisible();
 }

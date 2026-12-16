@@ -21,7 +21,7 @@ export function WorkspaceFilter({
   filter: string;
   onFilter: (filter: string) => void;
 }) {
-  const name = workspaces.find((workspace) => workspace.id === filter)?.name ?? "All workspaces";
+  const name = workspaces.find((workspace) => workspace.id === filter)?.name ?? "All projects";
   return (
     <div data-tauri-drag-region="false" className="flex min-w-0 items-center">
       <DropdownMenu>
@@ -29,7 +29,7 @@ export function WorkspaceFilter({
           <Button
             variant="outline"
             size="sm"
-            aria-label={`Workspaces shown: ${name}`}
+            aria-label={`Projects shown: ${name}`}
             className="min-w-0 shrink"
           >
             <Folder aria-hidden="true" />
@@ -39,7 +39,7 @@ export function WorkspaceFilter({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-max max-w-[calc(100vw-16px)] min-w-48">
           <DropdownMenuRadioGroup value={filter} onValueChange={onFilter}>
-            <DropdownMenuRadioItem value={ALL_WORKSPACES}>All workspaces</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value={ALL_WORKSPACES}>All projects</DropdownMenuRadioItem>
             {workspaces.length > 0 && <DropdownMenuSeparator />}
             {workspaces.map((workspace) => (
               <DropdownMenuRadioItem key={workspace.id} value={workspace.id}>

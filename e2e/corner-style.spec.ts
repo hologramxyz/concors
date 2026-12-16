@@ -103,7 +103,7 @@ test("corner styles update the live workspace and portaled controls, sync, and p
     await expect(second.getByRole("radio", { name: "Square", exact: true })).toBeChecked();
     await page.reload();
     await expect(page.locator(".workspace-surface")).toHaveCSS("border-radius", "0px");
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCSS("border-radius", "0px");
     await page.getByRole("button", { name: "Type a path", exact: true }).click();

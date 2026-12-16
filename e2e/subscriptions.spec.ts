@@ -211,7 +211,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const restoredSecond = restored.getByRole("group", { name: "Second machine assignments" });
     await expect(restoredSecond.getByText("Online", { exact: true })).toBeVisible();
     await page.evaluate(() => new Promise(requestAnimationFrame));
-    await expect(restored.getByText("Workspace is disconnected", { exact: true })).toHaveCount(0);
+    await expect(restored.getByText("Project is disconnected", { exact: true })).toHaveCount(0);
     // Cached limits render with the page; reconnecting only refreshes them in the background.
     expect(await restored.getByRole("progressbar").count()).toBeGreaterThanOrEqual(2);
 

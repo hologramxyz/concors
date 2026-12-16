@@ -150,7 +150,7 @@ export function SchedulesPage({
           </Button>
           {!canCreate && (
             <p className="text-ui text-muted-foreground">
-              Open a workspace folder to create your first schedule.
+              Open a project folder to create your first schedule.
             </p>
           )}
         </div>
@@ -196,7 +196,7 @@ export function SchedulesPage({
                       )}
                     </div>
                     <p className="mt-1 flex flex-wrap gap-x-3 break-words text-muted-foreground">
-                      <span className="min-w-0">{project?.name ?? "Workspace unavailable"}</span>
+                      <span className="min-w-0">{project?.name ?? "Project unavailable"}</span>
                       <span>
                         {agent?.providerLabel ??
                           (schedule.target.kind === "agent"

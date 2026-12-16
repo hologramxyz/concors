@@ -102,7 +102,7 @@ test("a closed chat moves from its menu, and opens in the workspace it moved to"
 
     await closed.hover();
     await closed.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Move to workspace" }).click();
+    await page.getByRole("menuitem", { name: "Move to project" }).click();
     await page.getByRole("menuitem", { name: "Destination", exact: true }).click();
     const moved = rows(page, "Destination").locator('li[data-sidebar-row^="closed:"]');
     await expect(moved).toHaveCount(1);
@@ -137,7 +137,7 @@ test("a terminal's row stays put: it has no drag and no move in its menu", async
     await row.hover();
     await row.getByRole("button", { name: /^Actions for / }).click();
     await expect(page.getByRole("menuitem", { name: "Rename tab" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Move to workspace" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Move to project" })).toHaveCount(0);
   } finally {
     await rm(from, { recursive: true, force: true });
     await rm(to, { recursive: true, force: true });
@@ -243,7 +243,7 @@ test("dropped on a workspace, or sent from its menu, a chat opens in a tab of it
 
     // And back, from the pane's menu, into Origin's tab it came from, beside the pane it left.
     await chat.getByRole("button", { name: "Pane actions" }).click();
-    await page.getByRole("menuitem", { name: "Move to workspace" }).click();
+    await page.getByRole("menuitem", { name: "Move to project" }).click();
     const originTabs = page
       .getByRole("group", { name: "Origin", exact: true })
       .getByRole("menuitem");
@@ -330,7 +330,7 @@ test("a chat beside a terminal, or with a schedule, still moves, and its schedul
     const row = chatRow(page, "Origin");
     await row.hover();
     await row.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Move to workspace" }).click();
+    await page.getByRole("menuitem", { name: "Move to project" }).click();
     await page.getByRole("menuitem", { name: "Destination", exact: true }).click();
 
     // The chat has a tab of its own there; the terminal stayed, in the tab it was in.

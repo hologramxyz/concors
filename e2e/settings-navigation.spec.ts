@@ -20,7 +20,7 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   await expect(primaryNavigation).toHaveCount(0);
   await expect(settingsNavigation.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(settingsNavigation.getByRole("region", { name: "Personal" })).toBeVisible();
-  await expect(settingsNavigation.getByRole("region", { name: "Workspace" })).toBeVisible();
+  await expect(settingsNavigation.getByRole("region", { name: "Project" })).toBeVisible();
   await expect(settingsNavigation.getByRole("region", { name: "App" })).toBeVisible();
 
   const account = settingsNavigation.getByRole("button", { name: "Account", exact: true });

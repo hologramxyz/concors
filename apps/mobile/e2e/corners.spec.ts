@@ -51,7 +51,7 @@ for (const mode of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Explore demo" }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     const input = ui.getByRole("textbox", { name: "Message Codex" });
     await expect(input).toBeVisible();
     await input.fill("Shape changes keep this draft");
@@ -98,9 +98,9 @@ for (const mode of ["light", "dark"] as const) {
       );
       if (square) await assertSquare(ui.locator("body"));
 
-      await ui.getByRole("button", { name: /^Workspace: / }).click();
+      await ui.getByRole("button", { name: /^Project: / }).click();
       if (square) await assertSquare(ui.locator("body"));
-      const workspaces = ui.getByRole("dialog", { name: "Workspaces", exact: true });
+      const workspaces = ui.getByRole("dialog", { name: "Projects", exact: true });
       await expect(workspaces.getByRole("button", { name: "Close", exact: true })).toHaveCSS(
         "border-radius",
         controlRadius,
@@ -130,7 +130,7 @@ for (const mode of ["light", "dark"] as const) {
         "border-radius",
         controlRadius,
       );
-      await expect(ui.getByRole("button", { name: "Search workspace", exact: true })).toHaveCSS(
+      await expect(ui.getByRole("button", { name: "Search project", exact: true })).toHaveCSS(
         "border-radius",
         controlRadius,
       );
@@ -143,13 +143,13 @@ for (const mode of ["light", "dark"] as const) {
           path: test.info().outputPath(`sidebar-${shape.toLowerCase()}.png`),
         });
       }
-      await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
+      await ui.getByRole("button", { name: "Search project", exact: true }).click();
       if (square) await assertSquare(ui.locator("body"));
       await page.keyboard.press("Escape");
-      await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
+      await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
       if (square) await assertSquare(ui.locator("body"));
       await ui
-        .getByRole("dialog", { name: "Machine", exact: true })
+        .getByRole("dialog", { name: "Workspace", exact: true })
         .getByRole("button", { name: "Close", exact: true })
         .click();
 
@@ -161,7 +161,7 @@ for (const mode of ["light", "dark"] as const) {
       );
       if (square) await assertSquare(ui.locator("body"));
       await account.getByRole("button", { name: "Close", exact: true }).click();
-      await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+      await ui.getByRole("button", { name: "Return to project", exact: true }).click();
     }
     // A host screen must retain the shape after the workspace unmounts.
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();

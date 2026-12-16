@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
-import { newRequestId } from "@concors/client-core";
+import { newRequestId, type DiscoveredPreview } from "@concors/client-core";
 import {
   PREVIEW_NAME_MAX,
   PREVIEW_NAMES_CAPABILITY,
@@ -10,7 +10,7 @@ import {
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { openPreview } from "@/tauri/open-external";
-import { previewUsage, type DiscoveredPreview } from "./discovered-previews";
+import { previewAddress, previewUsage } from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { useRunningPreviews } from "./use-running-previews";
 
@@ -76,6 +76,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         <ul className="@container divide-y overflow-hidden rounded-xl border">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
+            const address = previewAddress(preview.url);
             return (
               <li
                 key={preview.id}
@@ -130,7 +131,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                         {preview.projectName && (
                           <span className="font-sans">{preview.projectName} · </span>
                         )}
-                        <span className="font-mono">{preview.url}</span>
+                        <span className="font-mono">{address ?? "Port " + preview.port}</span>
                       </span>
                     </button>
                   </SidebarTooltip>
@@ -149,20 +150,22 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                   </SidebarTooltip>
                 )}
                 <span className="flex max-w-full flex-wrap items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(preview.url);
-                      setCopied(preview.id);
-                      setTimeout(() => setCopied(null), 1500);
-                    }}
-                  >
-                    {copied === preview.id ? <Check /> : <Link />}
-                    <span className="sr-only @min-[480px]:not-sr-only">
-                      {copied === preview.id ? "Copied" : "Copy link"}
-                    </span>
-                  </Button>
+                  {address && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(address);
+                        setCopied(preview.id);
+                        setTimeout(() => setCopied(null), 1500);
+                      }}
+                    >
+                      {copied === preview.id ? <Check /> : <Link />}
+                      <span className="sr-only @min-[480px]:not-sr-only">
+                        {copied === preview.id ? "Copied" : "Copy link"}
+                      </span>
+                    </Button>
+                  )}
                   {onShare && preview.personal && (
                     <Button
                       size="icon-sm"

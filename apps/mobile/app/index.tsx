@@ -32,7 +32,7 @@ export default function SignInScreen() {
     );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-      <Screen title="Concors" subtitle="Your workspace, wherever you are.">
+      <Screen title="Concors" subtitle="Your project, wherever you are.">
         <DeletionReceipt />
         <View style={{ paddingVertical: 28, gap: 20 }}>
           <Image
@@ -135,7 +135,7 @@ export default function SignInScreen() {
         )}
         <Copy muted size={13}>
           By continuing, you agree to the Terms of use. Our privacy policy explains account and
-          workspace data handling.
+          project data handling.
         </Copy>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
           <Button

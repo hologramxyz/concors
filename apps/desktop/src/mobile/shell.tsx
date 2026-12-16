@@ -1,3 +1,7 @@
+import { MachineIcon } from "@/machines/machine-icon";
+import { MobileFleet, IndexedProjects } from "./fleet";
+import type { Destination } from "@/machines/fleet-context";
+import type { Host } from "@/workspace/machines";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
@@ -13,6 +17,7 @@ import { machineAvailability } from "@concors/client-core";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -70,7 +75,7 @@ import { fileScope, useFiles } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { preloadCodeEditor } from "@/files/editor-loader";
 import { TabVisibility } from "@/workspace/tab-visibility";
-import { MobileMachinePicker } from "./machine-picker";
+import { MobileWorkspacePicker } from "./workspace-picker";
 import { MobileOrganizationPicker } from "./organization-picker";
 import type { SettingsPage } from "@/settings/navigation";
 import { NativeSurfaces } from "./native-surfaces";
@@ -133,7 +138,7 @@ export function MobileApp() {
     </CompactLayoutContext>
   ) : (
     <p role="status" className="p-6 text-sm">
-      Opening your workspace…
+      Opening your project…
     </p>
   );
 }
@@ -231,11 +236,19 @@ function MobileWorkspaceContent({
     };
   }, [reconnecting]);
   const draftScope = useMemo(() => ({ machineId: host.machineId }), [host.machineId]);
-  const openPullRequests = (projectId?: string, repository?: string) => {
+  const openPullRequests = (projectId?: string, repository?: string, number?: number) => {
     setPage({
       kind: "pull-requests",
       view: projectId
-        ? { projectId, repository: repository ?? null, state: "open", pullRequest: null }
+        ? {
+            projectId,
+            repository: repository ?? null,
+            state: "open",
+            pullRequest:
+              repository && number
+                ? { projectId, repository, number, machine: host.machineId ?? undefined }
+                : null,
+          }
         : allPullRequests,
     });
     setSidebarOpen(false);
@@ -331,7 +344,7 @@ function MobileWorkspaceContent({
       if (current) refresh((value) => value + 1);
     });
     void connection.connect().catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : "Could not open workspace");
+      if (current) setError(cause instanceof Error ? cause.message : "Could not open project");
     });
     return () => {
       current = false;
@@ -377,15 +390,15 @@ function MobileWorkspaceContent({
     )
       setPage(null);
   }, [targetKey, host.machines, host.machineId, host.direct]);
-  // One available machine can connect automatically; choosing another always remains explicit.
+  // An initial project editor needs one foreground relay. Others stay indexed.
   useEffect(() => {
     if (
       !host.machineId &&
-      host.machines.length === 1 &&
+      host.machines.length > 0 &&
       host.capabilities.remoteAccess &&
       !host.target.machineId
     ) {
-      const machine = host.machines[0];
+      const machine = host.machines.find((m) => machineAvailability(m) === "connectable");
       if (machine && machineAvailability(machine) === "connectable")
         void hostAction({ kind: "select-machine", machineId: machine.id }).catch(() => undefined);
     }
@@ -485,7 +498,7 @@ function MobileWorkspaceContent({
     // A selection shows at once and is not version-checked, so it never holds up the next action.
     const selecting = operation.kind === "selection.set";
     if (!connection?.workspace || !ready || (mutating.current && !selecting))
-      throw new Error("Wait for the workspace to be ready");
+      throw new Error("Wait for the project to be ready");
     if (!selecting) {
       mutating.current = true;
       // The controls this save disables keep their look while it is quick (see `steady-save.ts`).
@@ -525,7 +538,7 @@ function MobileWorkspaceContent({
   const command = (operation: WorkspaceOperation) => {
     setError(null);
     void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update workspace"),
+      setError(cause instanceof Error ? cause.message : "Could not update project"),
     );
   };
   // The header's New tab sheet, for a workspace row's "New tab": that workspace is shown first, so
@@ -596,6 +609,50 @@ function MobileWorkspaceContent({
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
   useCommand("shortcuts", commandsAvailable, () => openSettings("shortcuts"));
+  const [pendingVisit, queueVisit] = useState<{ machine: string; target: Destination } | null>(
+    null,
+  );
+  function arrive(target: Destination) {
+    switch (target.kind) {
+      case "teams":
+        return target.then();
+      case "project":
+        return target.tab
+          ? select({ projectId: target.id, tabId: target.tab })
+          : selectProject(target.id);
+      case "agent":
+        return openAgent(target.id);
+      case "pane":
+        return select(target.pane);
+      case "open":
+      case "clone":
+        return setAddingProject(target.kind);
+      case "new":
+        return newWorkspace.start();
+      case "pull-requests":
+        return openPullRequests(target.projectId, target.repository, target.number);
+      case "resources":
+        return setResourcesOpen(true);
+    }
+  }
+  const finishVisit = useEffectEvent((target: Destination) => {
+    queueVisit(null);
+    arrive(target);
+  });
+  useEffect(() => {
+    if (!pendingVisit || pendingVisit.machine !== host.machineId || !ready) return;
+    // Let the new machine mount its providers before opening a pane or dialog.
+    const frame = requestAnimationFrame(() => finishVisit(pendingVisit.target));
+    return () => cancelAnimationFrame(frame);
+  }, [pendingVisit, host.machineId, ready]);
+  function visit({ machineId }: Host, target: Destination) {
+    if (machineId === host.machineId) return arrive(target);
+    queueVisit({ machine: machineId, target });
+    void hostAction({ kind: "select-machine", machineId }).catch((reason: unknown) => {
+      queueVisit(null);
+      setError(reason instanceof Error ? reason.message : "Could not open project");
+    });
+  }
   useCommand("new-project", commandsAvailable && canEdit, newWorkspace.start);
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
@@ -648,567 +705,593 @@ function MobileWorkspaceContent({
               sidebar={false}
             >
               <AgentsProvider connection={connection} onStarted={openAgent}>
-                <ChatMenuProvider
+                <MobileFleet
+                  host={host}
+                  workspace={workspace}
                   canEdit={canEdit}
                   execute={execute}
-                  isSelected={(id) => pane?.sessionId === id}
-                  onReopenSelected={openAgent}
+                  visit={visit}
+                  report={(reason) =>
+                    setError(reason instanceof Error ? reason.message : "Could not open project")
+                  }
                 >
-                  <div
-                    className="mobile-shell"
-                    data-sidebar-open={sidebarOpen}
-                    data-files-open={files.sidebar.open}
-                    onPointerDownCapture={(event) => {
-                      gesture.handlers.onPointerDown(event);
-                      filesGesture.handlers.onPointerDown(event);
-                    }}
-                    onPointerMoveCapture={(event) => {
-                      gesture.handlers.onPointerMove(event);
-                      filesGesture.handlers.onPointerMove(event);
-                    }}
-                    onPointerUpCapture={(event) => {
-                      gesture.handlers.onPointerUp(event);
-                      filesGesture.handlers.onPointerUp(event);
-                    }}
-                    onPointerCancelCapture={(event) => {
-                      gesture.handlers.onPointerCancel(event);
-                      filesGesture.handlers.onPointerCancel(event);
-                    }}
-                    onLostPointerCapture={(event) => {
-                      gesture.handlers.onLostPointerCapture(event);
-                      filesGesture.handlers.onLostPointerCapture(event);
-                    }}
-                    onClickCapture={(event) => {
-                      gesture.handlers.onClickCapture(event);
-                      filesGesture.handlers.onClickCapture(event);
-                    }}
+                  <ChatMenuProvider
+                    canEdit={canEdit}
+                    execute={execute}
+                    isSelected={(id) => pane?.sessionId === id}
+                    onReopenSelected={openAgent}
                   >
-                    <aside
-                      ref={sidebar}
-                      id="mobile-sidebar"
-                      role={sidebarOpen ? "dialog" : undefined}
-                      aria-label="Workspace sidebar"
-                      aria-modal={sidebarOpen || undefined}
-                      aria-hidden={!sidebarOpen}
-                      inert={!sidebarOpen}
-                      className="mobile-sidebar"
-                      style={{ width }}
+                    <div
+                      className="mobile-shell"
+                      data-sidebar-open={sidebarOpen}
+                      data-files-open={files.sidebar.open}
+                      onPointerDownCapture={(event) => {
+                        gesture.handlers.onPointerDown(event);
+                        filesGesture.handlers.onPointerDown(event);
+                      }}
+                      onPointerMoveCapture={(event) => {
+                        gesture.handlers.onPointerMove(event);
+                        filesGesture.handlers.onPointerMove(event);
+                      }}
+                      onPointerUpCapture={(event) => {
+                        gesture.handlers.onPointerUp(event);
+                        filesGesture.handlers.onPointerUp(event);
+                      }}
+                      onPointerCancelCapture={(event) => {
+                        gesture.handlers.onPointerCancel(event);
+                        filesGesture.handlers.onPointerCancel(event);
+                      }}
+                      onLostPointerCapture={(event) => {
+                        gesture.handlers.onLostPointerCapture(event);
+                        filesGesture.handlers.onLostPointerCapture(event);
+                      }}
+                      onClickCapture={(event) => {
+                        gesture.handlers.onClickCapture(event);
+                        filesGesture.handlers.onClickCapture(event);
+                      }}
                     >
-                      <div className="mobile-sidebar-head">
-                        <div className="mobile-sidebar-machine">
-                          <MobileMachinePicker
-                            host={host}
-                            onManageMachines={() => openSettings("machines")}
+                      <aside
+                        ref={sidebar}
+                        id="mobile-sidebar"
+                        role={sidebarOpen ? "dialog" : undefined}
+                        aria-label="Workspace sidebar"
+                        aria-modal={sidebarOpen || undefined}
+                        aria-hidden={!sidebarOpen}
+                        inert={!sidebarOpen}
+                        className="mobile-sidebar"
+                        style={{ width }}
+                      >
+                        <div className="mobile-sidebar-head">
+                          <div className="mobile-sidebar-machine">
+                            <MobileWorkspacePicker
+                              onManageMachines={() => openSettings("machines")}
+                              onOpenResources={() => {
+                                setSidebarOpen(false);
+                                setResourcesOpen(true);
+                              }}
+                            />
+                          </div>
+                          <NativeHeaderButton
+                            icon="search"
+                            className="mobile-icon mobile-glass"
+                            aria-label="Search project"
+                            onClick={() => setSearchOpen(true)}
+                          >
+                            <Search />
+                          </NativeHeaderButton>
+                        </div>
+                        <div className="mobile-sidebar-usage">
+                          <ResourceStatus
+                            compact
                             onOpenResources={() => {
                               setSidebarOpen(false);
                               setResourcesOpen(true);
                             }}
-                            onSelect={(machineId) => {
-                              setLocal({ machineId, target: {} });
-                              runHost({ kind: "select-machine", machineId });
-                            }}
+                            connection={connection}
+                            state={connection?.state ?? { status: "disconnected" }}
+                            machine={
+                              host.machines.find((machine) => machine.id === host.machineId)
+                                ?.name ?? "Desktop daemon"
+                            }
                           />
                         </div>
-                        <NativeHeaderButton
-                          icon="search"
-                          className="mobile-icon mobile-glass"
-                          aria-label="Search workspace"
-                          onClick={() => setSearchOpen(true)}
-                        >
-                          <Search />
-                        </NativeHeaderButton>
-                      </div>
-                      <div className="mobile-sidebar-usage">
-                        <ResourceStatus
-                          compact
-                          onOpenResources={() => {
-                            setSidebarOpen(false);
-                            setResourcesOpen(true);
-                          }}
-                          connection={connection}
-                          state={connection?.state ?? { status: "disconnected" }}
-                          machine={
-                            host.machines.find((machine) => machine.id === host.machineId)?.name ??
-                            "Desktop daemon"
-                          }
-                        />
-                      </div>
-                      <nav aria-label="Primary" className="mobile-sidebar-content">
-                        <div className="space-y-0.5">
-                          <TeamNav section="tasks" active={page?.kind === "teams"} />
-                          <PullRequestsNav
-                            workspace={workspace}
-                            selected={page?.kind === "pull-requests"}
-                            onClick={() => openPullRequests()}
-                          />
-                          <TeamNav section="artifacts" active={page?.kind === "teams"} />
-                        </div>
-                        <TeamConversations active={page?.kind === "teams"} />
-                        <SidebarSection
-                          title="Workspaces"
-                          action={
-                            <NewWorkspaceMenu
-                              disabled={!canEdit || newWorkspace.busy}
-                              onNew={newWorkspace.start}
-                              onOpen={setAddingProject}
-                              closed={recentlyClosed(workspace)}
-                              onReopen={(projectId) =>
-                                command({ kind: "project.reopen", projectId })
-                              }
-                              open={workspaceMenuOpen}
-                              onOpenChange={setWorkspaceMenuOpen}
-                            />
-                          }
-                        >
-                          <BackgroundTerminalsContext value={backgroundActions}>
-                            <MobileWorkspaceTree
+                        <nav aria-label="Primary" className="mobile-sidebar-content">
+                          <div className="space-y-0.5">
+                            <TeamNav section="tasks" active={page?.kind === "teams"} />
+                            <PullRequestsNav
                               workspace={workspace}
-                              canEdit={canEdit}
-                              collapsed={false}
-                              selection={
-                                page || !project
-                                  ? null
-                                  : { projectId: project.id, tabId: tab?.id ?? null }
-                              }
-                              onSelectAgent={openAgent}
-                              onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
-                              onSelectProject={selectProject}
-                              onOpenPullRequests={openPullRequests}
-                              onNewTab={(projectId) => {
-                                selectProject(projectId);
-                                newTabIn.current = projectId;
-                              }}
-                              execute={execute}
-                              onCommand={command}
+                              selected={page?.kind === "pull-requests"}
+                              onClick={() => openPullRequests()}
                             />
-                            <ManageTerminalsDialog
-                              open={background.managing}
-                              onOpenChange={background.setManaging}
-                              workspace={workspace}
-                            />
-                          </BackgroundTerminalsContext>
-                          {!workspace?.projects.length && (
-                            <SidebarEmpty>No workspaces yet.</SidebarEmpty>
-                          )}
-                        </SidebarSection>
-                      </nav>
-                      <div className="mobile-sidebar-footer">
-                        <MobileAccountMenu
-                          profile={host.profile ?? null}
-                          {...(host.direct
-                            ? { onOpenProfile: () => runHost({ kind: "open-profile" }) }
-                            : {})}
-                          auth={
-                            host.me
-                              ? {
-                                  status: "signed-in",
-                                  ...host.me,
-                                  organizations: host.organizations,
-                                }
-                              : null
-                          }
-                          organizationPicker={
-                            host.me && !host.direct ? (
-                              <MobileOrganizationPicker
-                                auth={{
-                                  status: "signed-in",
-                                  ...host.me,
-                                  organizations: host.organizations,
-                                }}
-                                onSelect={(organizationId) =>
-                                  hostAction({ kind: "switch-organization", organizationId })
-                                }
-                              />
-                            ) : undefined
-                          }
-                          onOpenSettings={() => openSettings()}
-                          onSignOut={() => runHost({ kind: "sign-out" })}
-                        />
-                      </div>
-                    </aside>
-                    <div
-                      className="mobile-workspace"
-                      data-testid="mobile-workspace"
-                      data-dragging={gesture.dragging}
-                      style={
-                        {
-                          "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
-                          transform: `translateX(${gesture.offset}px)`,
-                          transition: gesture.dragging ? "none" : undefined,
-                        } as CSSProperties
-                      }
-                    >
-                      <div
-                        className="mobile-main"
-                        inert={sidebarOpen || files.sidebar.open}
-                        aria-hidden={sidebarOpen || files.sidebar.open || undefined}
-                      >
-                        <header className="mobile-header">
-                          <div className="mobile-header-row">
-                            <NativeHeaderButton
-                              icon="menu"
-                              id="mobile-sidebar-toggle"
-                              className="mobile-icon mobile-glass"
-                              aria-label="Open sidebar"
-                              aria-controls="mobile-sidebar"
-                              aria-expanded={sidebarOpen}
-                              onClick={() => setSidebarOpen(true)}
-                            >
-                              <Menu />
-                            </NativeHeaderButton>
-                            {page ? (
-                              <h1 className="min-w-0 flex-1 truncate text-base font-medium">
-                                {page.kind === "teams" ? (
-                                  <TeamTitle />
-                                ) : page.kind === "schedules" ? (
-                                  "Schedules"
-                                ) : page.kind === "webhooks" ? (
-                                  "Webhooks"
-                                ) : (
-                                  "Pull requests"
-                                )}
-                              </h1>
-                            ) : project && workspace ? (
-                              <WorkspaceSwitcher
-                                workspace={workspace}
-                                project={project}
-                                onSelectProject={selectProject}
-                                onOpenWorkspace={() => setWorkspaceMenuOpen(true)}
-                                canOpenWorkspace={canEdit && !newWorkspace.busy}
-                              />
-                            ) : (
-                              <h1 className="min-w-0 flex-1 truncate text-base font-medium">
-                                Workspace
-                              </h1>
-                            )}
-                            <NativeHeaderButton
-                              icon="files"
-                              id="mobile-files-toggle"
-                              className="mobile-icon mobile-glass"
-                              hidden={!!page}
-                              aria-label="Project files"
-                              aria-controls="mobile-project-files"
-                              aria-expanded={files.sidebar.open}
-                              onPointerEnter={preloadCodeEditor}
-                              onFocus={preloadCodeEditor}
-                              onClick={() => {
-                                preloadCodeEditor();
-                                files.select(scope, null);
-                                files.sidebar.setOpen(true);
-                              }}
-                            >
-                              <FolderOpen />
-                            </NativeHeaderButton>
+                            <TeamNav section="artifacts" active={page?.kind === "teams"} />
                           </div>
-                          {!page && project && (
-                            <NewTabMenu
-                              keyboard={commandsAvailable}
-                              disabled={!canEdit}
-                              tabLimitReached={project.tabs.length >= 32}
-                              onCreate={createTab}
-                              onResume={() => setResumeOpen(true)}
-                              renderTrigger={(open) => {
-                                openNewTab.current = open;
-                                return (
-                                  <MobileTabStrip
-                                    project={project}
-                                    tab={tab}
-                                    pane={pane}
-                                    canEdit={canEdit}
-                                    keyboard={commandsAvailable}
-                                    execute={execute}
-                                    command={command}
-                                    onSelect={select}
-                                    onNewTab={open}
-                                  />
-                                );
-                              }}
-                            />
-                          )}
-                        </header>
-                        {(error || host.message) && (
-                          <div role="alert" className="mobile-notice">
-                            <span>{error ?? host.message}</span>
-                            <button
-                              onClick={() => {
-                                setError(null);
-                                runHost({ kind: "retry" });
-                                runHost({ kind: "refresh" });
-                              }}
-                            >
-                              Retry
-                            </button>
-                            <button onClick={() => setError(null)} aria-label="Dismiss error">
-                              ×
-                            </button>
-                          </div>
-                        )}
-                        {workspace && !ready && reconnectNotice && (
-                          <p role="status" className="mobile-notice">
-                            Reconnecting… Saved workspace is read-only.
-                          </p>
-                        )}
-                        <TabVisibility value={!files.sidebar.open}>
-                          <PaneVisibilityContext value={unobscured}>
-                            <main
-                              className="mobile-pane"
-                              data-pane-id={pane?.id}
-                              // A page shows instead of the pane, so it must not get a chat's layout.
-                              data-pane-profile={page ? undefined : pane?.profile}
-                            >
-                              {page?.kind === "teams" ? (
-                                <div className="h-full overflow-y-auto">
-                                  <TeamPage
-                                    machine={host.machineId ?? ""}
-                                    machineName={
-                                      host.machines.find((m) => m.id === host.machineId)?.name
-                                    }
-                                    workspace={workspace}
-                                    canEdit={canEdit}
-                                    onStartChat={() =>
-                                      project ? createTab("chat") : setAddingProject("open")
-                                    }
-                                  />
-                                </div>
-                              ) : page?.kind === "schedules" ? (
-                                <div className="h-full overflow-y-auto">
-                                  <SchedulesPage
-                                    key={host.machineId}
-                                    workspace={workspace}
-                                    connected={!!ready}
-                                    connectionFailed={connectionFailed}
-                                    onOpenAgent={openAgent}
-                                  />
-                                </div>
-                              ) : page?.kind === "webhooks" ? (
-                                <div className="h-full overflow-y-auto">
-                                  <WebhooksPage
-                                    key={host.machineId}
-                                    workspace={workspace}
-                                    connected={!!ready}
-                                    hostname={
-                                      host.machines.find((m) => m.id === host.machineId)
-                                        ?.hostname ?? null
-                                    }
-                                    onOpenAgent={openAgent}
-                                  />
-                                </div>
-                              ) : page?.kind === "pull-requests" ? (
-                                <div ref={pullRequestsScroll} className="h-full overflow-y-auto">
-                                  <PullRequestsPage
-                                    key={host.machineId}
-                                    workspace={workspace}
-                                    connected={!!ready}
-                                    connectionFailed={connectionFailed}
-                                    canOpenFolder={canEdit}
-                                    onOpenFolder={setAddingProject}
-                                    view={page.view}
-                                    scrollContainer={pullRequestsScroll}
-                                    onNavigate={(view) => setPage({ kind: "pull-requests", view })}
-                                  />
-                                </div>
-                              ) : project && tab && pane ? (
-                                <ProjectFileLinks
-                                  // A chat stays where it started; the workspace may follow a terminal.
-                                  project={
-                                    pane.profile === "chat" && pane.directory
-                                      ? { ...project, directory: pane.directory }
-                                      : project
-                                  }
+                          <TeamConversations active={page?.kind === "teams"} />
+                          <SidebarSection
+                            title="Projects"
+                            action={
+                              <NewWorkspaceMenu
+                                disabled={!canEdit || newWorkspace.busy}
+                                onNew={newWorkspace.start}
+                                onOpen={setAddingProject}
+                                closed={recentlyClosed(workspace)}
+                                onReopen={(projectId) =>
+                                  command({ kind: "project.reopen", projectId })
+                                }
+                                open={workspaceMenuOpen}
+                                onOpenChange={setWorkspaceMenuOpen}
+                              />
+                            }
+                          >
+                            <BackgroundTerminalsContext value={backgroundActions}>
+                              {!host.direct && host.machineId && (
+                                <p
+                                  data-machine-label=""
+                                  className="flex items-center gap-2 truncate px-2 py-1 text-xs text-muted-foreground"
                                 >
-                                  {pane.profile === "chat" ? (
-                                    <ChatPane
-                                      key={`${host.machineId}:${pane.id}`}
-                                      project={project}
-                                      tab={tab}
-                                      node={pane}
-                                      canEdit={canEdit}
-                                    />
-                                  ) : (
-                                    <TerminalPane
-                                      key={`${host.machineId}:${pane.id}:${pane.profile}:${pane.terminalProfile?.id}:${pane.terminalProfile?.version}`}
-                                      project={project}
-                                      tab={tab}
-                                      node={pane}
-                                      canEdit={canEdit}
-                                    />
-                                  )}
-                                </ProjectFileLinks>
-                              ) : host.capabilities.remoteAccess && host.machineId && !workspace ? (
-                                // Loading, not empty: no folder, no call to action, until the projects arrive.
-                                <div className="mobile-empty" role="status">
-                                  <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
-                                  <p>
-                                    Connecting to{" "}
-                                    {host.machines.find((machine) => machine.id === host.machineId)
-                                      ?.name ?? "your machine"}
-                                    …
-                                  </p>
-                                </div>
-                              ) : (
-                                <div className="mobile-empty">
-                                  <FolderOpen className="size-8 text-muted-foreground" />
-                                  <h1>
-                                    {local.target.sessionId && workspace
-                                      ? "Session unavailable"
-                                      : project
-                                        ? "Start a conversation"
-                                        : !host.direct && !host.machines.length
-                                          ? "Connect a machine to get started"
-                                          : "Open a workspace"}
-                                  </h1>
-                                  {!host.capabilities.remoteAccess && (
-                                    <p>
-                                      Remote access is not available on this Concors server yet.
-                                    </p>
-                                  )}
-                                  {project ? (
-                                    <NewTabMenu
-                                      empty
-                                      disabled={!canEdit}
-                                      onCreate={createTab}
-                                      onResume={() => setResumeOpen(true)}
-                                    />
-                                  ) : (
-                                    <div className="mobile-empty-actions">
-                                      {ready && (
-                                        <Button onClick={() => setAddingProject("open")}>
-                                          Open folder
-                                        </Button>
-                                      )}
-                                      {!host.direct && !host.machines.length ? (
-                                        <Button onClick={() => openSettings("machines")}>
-                                          Manage machines
-                                        </Button>
-                                      ) : (
-                                        <Button
-                                          variant="outline"
-                                          onClick={() => setSidebarOpen(true)}
-                                        >
-                                          Open workspace sidebar
-                                        </Button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
+                                  <MachineIcon
+                                    icon={host.machines.find((m) => m.id === host.machineId)?.icon}
+                                  />
+                                  {host.machines.find((m) => m.id === host.machineId)?.name}
+                                </p>
                               )}
-                            </main>
-                          </PaneVisibilityContext>
-                        </TabVisibility>
-                      </div>
-                      {sidebarOpen && (
-                        <button
-                          className="mobile-scrim"
-                          aria-label="Return to workspace"
-                          onClick={() => setSidebarOpen(false)}
-                          tabIndex={-1}
-                        />
-                      )}
-                    </div>
-                    <MobileFiles
-                      project={project}
-                      workspace={workspace}
-                      available={filesAvailable}
-                      connected={ready}
-                      demo={host.demo}
-                      offset={filesGesture.offset}
-                      dragging={filesGesture.dragging}
-                    />
-                  </div>
-                  <Dialog open={resourcesOpen} onOpenChange={setResourcesOpen}>
-                    <DialogContent size="wide" className="mobile-settings-drawer">
-                      <DialogHeader>
-                        <DialogTitle>Resources</DialogTitle>
-                        <DialogDescription>
-                          Process CPU and RAM usage on the selected machine.
-                        </DialogDescription>
-                      </DialogHeader>
-                      {/* The sheet clips; its list scrolls here, under filter and sort. */}
-                      {resourcesOpen && (
-                        <div className="mobile-resources-body">
-                          <ResourcesView />
+                              <MobileWorkspaceTree
+                                workspace={workspace}
+                                canEdit={canEdit}
+                                collapsed={false}
+                                selection={
+                                  page || !project
+                                    ? null
+                                    : { projectId: project.id, tabId: tab?.id ?? null }
+                                }
+                                onSelectAgent={openAgent}
+                                onSelectTab={(projectId, tabId) => select({ projectId, tabId })}
+                                onSelectProject={selectProject}
+                                onOpenPullRequests={openPullRequests}
+                                onNewTab={(projectId) => {
+                                  selectProject(projectId);
+                                  newTabIn.current = projectId;
+                                }}
+                                execute={execute}
+                                onCommand={command}
+                              />
+                              <IndexedProjects />
+                              <ManageTerminalsDialog
+                                open={background.managing}
+                                onOpenChange={background.setManaging}
+                                workspace={workspace}
+                              />
+                            </BackgroundTerminalsContext>
+                            {!workspace?.projects.length && (
+                              <SidebarEmpty>No projects yet.</SidebarEmpty>
+                            )}
+                          </SidebarSection>
+                        </nav>
+                        <div className="mobile-sidebar-footer">
+                          <MobileAccountMenu
+                            profile={host.profile ?? null}
+                            {...(host.direct
+                              ? { onOpenProfile: () => runHost({ kind: "open-profile" }) }
+                              : {})}
+                            auth={
+                              host.me
+                                ? {
+                                    status: "signed-in",
+                                    ...host.me,
+                                    organizations: host.organizations,
+                                  }
+                                : null
+                            }
+                            organizationPicker={
+                              host.me && !host.direct ? (
+                                <MobileOrganizationPicker
+                                  auth={{
+                                    status: "signed-in",
+                                    ...host.me,
+                                    organizations: host.organizations,
+                                  }}
+                                  onSelect={(organizationId) =>
+                                    hostAction({ kind: "switch-organization", organizationId })
+                                  }
+                                />
+                              ) : undefined
+                            }
+                            onOpenSettings={() => openSettings()}
+                            onSignOut={() => runHost({ kind: "sign-out" })}
+                          />
                         </div>
-                      )}
-                    </DialogContent>
-                  </Dialog>
-                  <SettingsDrawer
-                    key={host.machineId}
-                    open={settingsOpen}
-                    onOpenChange={setSettingsOpen}
-                    host={host}
-                    connectionState={connection?.state ?? { status: "disconnected" }}
-                    page={settingsPage}
-                    onPageChange={openSettings}
-                  />
-                  {addingProject && (
-                    <ProjectSetupDialog
+                      </aside>
+                      <div
+                        className="mobile-workspace"
+                        data-testid="mobile-workspace"
+                        data-dragging={gesture.dragging}
+                        style={
+                          {
+                            "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
+                            transform: `translateX(${gesture.offset}px)`,
+                            transition: gesture.dragging ? "none" : undefined,
+                          } as CSSProperties
+                        }
+                      >
+                        <div
+                          className="mobile-main"
+                          inert={sidebarOpen || files.sidebar.open}
+                          aria-hidden={sidebarOpen || files.sidebar.open || undefined}
+                        >
+                          <header className="mobile-header">
+                            <div className="mobile-header-row">
+                              <NativeHeaderButton
+                                icon="menu"
+                                id="mobile-sidebar-toggle"
+                                className="mobile-icon mobile-glass"
+                                aria-label="Open sidebar"
+                                aria-controls="mobile-sidebar"
+                                aria-expanded={sidebarOpen}
+                                onClick={() => setSidebarOpen(true)}
+                              >
+                                <Menu />
+                              </NativeHeaderButton>
+                              {page ? (
+                                <h1 className="min-w-0 flex-1 truncate text-base font-medium">
+                                  {page.kind === "teams" ? (
+                                    <TeamTitle />
+                                  ) : page.kind === "schedules" ? (
+                                    "Schedules"
+                                  ) : page.kind === "webhooks" ? (
+                                    "Webhooks"
+                                  ) : (
+                                    "Pull requests"
+                                  )}
+                                </h1>
+                              ) : project && workspace ? (
+                                <WorkspaceSwitcher
+                                  workspace={workspace}
+                                  project={project}
+                                  onSelectProject={selectProject}
+                                  onOpenWorkspace={() => setWorkspaceMenuOpen(true)}
+                                  canOpenWorkspace={canEdit && !newWorkspace.busy}
+                                />
+                              ) : (
+                                <h1 className="min-w-0 flex-1 truncate text-base font-medium">
+                                  Project
+                                </h1>
+                              )}
+                              <NativeHeaderButton
+                                icon="files"
+                                id="mobile-files-toggle"
+                                className="mobile-icon mobile-glass"
+                                hidden={!!page}
+                                aria-label="Project files"
+                                aria-controls="mobile-project-files"
+                                aria-expanded={files.sidebar.open}
+                                onPointerEnter={preloadCodeEditor}
+                                onFocus={preloadCodeEditor}
+                                onClick={() => {
+                                  preloadCodeEditor();
+                                  files.select(scope, null);
+                                  files.sidebar.setOpen(true);
+                                }}
+                              >
+                                <FolderOpen />
+                              </NativeHeaderButton>
+                            </div>
+                            {!page && project && (
+                              <NewTabMenu
+                                keyboard={commandsAvailable}
+                                disabled={!canEdit}
+                                tabLimitReached={project.tabs.length >= 32}
+                                onCreate={createTab}
+                                onResume={() => setResumeOpen(true)}
+                                renderTrigger={(open) => {
+                                  openNewTab.current = open;
+                                  return (
+                                    <MobileTabStrip
+                                      project={project}
+                                      tab={tab}
+                                      pane={pane}
+                                      canEdit={canEdit}
+                                      keyboard={commandsAvailable}
+                                      execute={execute}
+                                      command={command}
+                                      onSelect={select}
+                                      onNewTab={open}
+                                    />
+                                  );
+                                }}
+                              />
+                            )}
+                          </header>
+                          {(error || host.message) && (
+                            <div role="alert" className="mobile-notice">
+                              <span>{error ?? host.message}</span>
+                              <button
+                                onClick={() => {
+                                  setError(null);
+                                  runHost({ kind: "retry" });
+                                  runHost({ kind: "refresh" });
+                                }}
+                              >
+                                Retry
+                              </button>
+                              <button onClick={() => setError(null)} aria-label="Dismiss error">
+                                ×
+                              </button>
+                            </div>
+                          )}
+                          {workspace && !ready && reconnectNotice && (
+                            <p role="status" className="mobile-notice">
+                              Reconnecting… Saved project is read-only.
+                            </p>
+                          )}
+                          <TabVisibility value={!files.sidebar.open}>
+                            <PaneVisibilityContext value={unobscured}>
+                              <main
+                                className="mobile-pane"
+                                data-pane-id={pane?.id}
+                                // A page shows instead of the pane, so it must not get a chat's layout.
+                                data-pane-profile={page ? undefined : pane?.profile}
+                              >
+                                {page?.kind === "teams" ? (
+                                  <div className="h-full overflow-y-auto">
+                                    <TeamPage
+                                      machine={host.machineId ?? ""}
+                                      machineName={
+                                        host.machines.find((m) => m.id === host.machineId)?.name
+                                      }
+                                      workspace={workspace}
+                                      canEdit={canEdit}
+                                      onStartChat={() =>
+                                        project ? createTab("chat") : setAddingProject("open")
+                                      }
+                                    />
+                                  </div>
+                                ) : page?.kind === "schedules" ? (
+                                  <div className="h-full overflow-y-auto">
+                                    <SchedulesPage
+                                      key={host.machineId}
+                                      workspace={workspace}
+                                      connected={!!ready}
+                                      connectionFailed={connectionFailed}
+                                      onOpenAgent={openAgent}
+                                    />
+                                  </div>
+                                ) : page?.kind === "webhooks" ? (
+                                  <div className="h-full overflow-y-auto">
+                                    <WebhooksPage
+                                      key={host.machineId}
+                                      workspace={workspace}
+                                      connected={!!ready}
+                                      hostname={
+                                        host.machines.find((m) => m.id === host.machineId)
+                                          ?.hostname ?? null
+                                      }
+                                      onOpenAgent={openAgent}
+                                    />
+                                  </div>
+                                ) : page?.kind === "pull-requests" ? (
+                                  <div ref={pullRequestsScroll} className="h-full overflow-y-auto">
+                                    <PullRequestsPage
+                                      key={host.machineId}
+                                      workspace={workspace}
+                                      connected={!!ready}
+                                      connectionFailed={connectionFailed}
+                                      canOpenFolder={canEdit}
+                                      onOpenFolder={setAddingProject}
+                                      view={page.view}
+                                      scrollContainer={pullRequestsScroll}
+                                      onNavigate={(view) =>
+                                        setPage({ kind: "pull-requests", view })
+                                      }
+                                    />
+                                  </div>
+                                ) : project && tab && pane ? (
+                                  <ProjectFileLinks
+                                    // A chat stays where it started; the workspace may follow a terminal.
+                                    project={
+                                      pane.profile === "chat" && pane.directory
+                                        ? { ...project, directory: pane.directory }
+                                        : project
+                                    }
+                                  >
+                                    {pane.profile === "chat" ? (
+                                      <ChatPane
+                                        key={`${host.machineId}:${pane.id}`}
+                                        project={project}
+                                        tab={tab}
+                                        node={pane}
+                                        canEdit={canEdit}
+                                      />
+                                    ) : (
+                                      <TerminalPane
+                                        key={`${host.machineId}:${pane.id}:${pane.profile}:${pane.terminalProfile?.id}:${pane.terminalProfile?.version}`}
+                                        project={project}
+                                        tab={tab}
+                                        node={pane}
+                                        canEdit={canEdit}
+                                      />
+                                    )}
+                                  </ProjectFileLinks>
+                                ) : host.capabilities.remoteAccess &&
+                                  host.machineId &&
+                                  !workspace ? (
+                                  // Loading, not empty: no folder, no call to action, until the projects arrive.
+                                  <div className="mobile-empty" role="status">
+                                    <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
+                                    <p>
+                                      Connecting to{" "}
+                                      {host.machines.find(
+                                        (machine) => machine.id === host.machineId,
+                                      )?.name ?? "your machine"}
+                                      …
+                                    </p>
+                                  </div>
+                                ) : (
+                                  <div className="mobile-empty">
+                                    <FolderOpen className="size-8 text-muted-foreground" />
+                                    <h1>
+                                      {local.target.sessionId && workspace
+                                        ? "Session unavailable"
+                                        : project
+                                          ? "Start a conversation"
+                                          : !host.direct && !host.machines.length
+                                            ? "Connect a machine to get started"
+                                            : "Open a project"}
+                                    </h1>
+                                    {!host.capabilities.remoteAccess && (
+                                      <p>
+                                        Remote access is not available on this Concors server yet.
+                                      </p>
+                                    )}
+                                    {project ? (
+                                      <NewTabMenu
+                                        empty
+                                        disabled={!canEdit}
+                                        onCreate={createTab}
+                                        onResume={() => setResumeOpen(true)}
+                                      />
+                                    ) : (
+                                      <div className="mobile-empty-actions">
+                                        {ready && (
+                                          <Button onClick={() => setAddingProject("open")}>
+                                            Open folder
+                                          </Button>
+                                        )}
+                                        {!host.direct && !host.machines.length ? (
+                                          <Button onClick={() => openSettings("machines")}>
+                                            Manage machines
+                                          </Button>
+                                        ) : (
+                                          <Button
+                                            variant="outline"
+                                            onClick={() => setSidebarOpen(true)}
+                                          >
+                                            Open workspace sidebar
+                                          </Button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </main>
+                            </PaneVisibilityContext>
+                          </TabVisibility>
+                        </div>
+                        {sidebarOpen && (
+                          <button
+                            className="mobile-scrim"
+                            aria-label="Return to project"
+                            onClick={() => setSidebarOpen(false)}
+                            tabIndex={-1}
+                          />
+                        )}
+                      </div>
+                      <MobileFiles
+                        project={project}
+                        workspace={workspace}
+                        available={filesAvailable}
+                        connected={ready}
+                        demo={host.demo}
+                        offset={filesGesture.offset}
+                        dragging={filesGesture.dragging}
+                      />
+                    </div>
+                    <Dialog open={resourcesOpen} onOpenChange={setResourcesOpen}>
+                      <DialogContent size="wide" className="mobile-settings-drawer">
+                        <DialogHeader>
+                          <DialogTitle>Resources</DialogTitle>
+                          <DialogDescription>
+                            Process CPU and RAM usage on the selected machine.
+                          </DialogDescription>
+                        </DialogHeader>
+                        {/* The sheet clips; its list scrolls here, under filter and sort. */}
+                        {resourcesOpen && (
+                          <div className="mobile-resources-body">
+                            <ResourcesView />
+                          </div>
+                        )}
+                      </DialogContent>
+                    </Dialog>
+                    <SettingsDrawer
                       key={host.machineId}
-                      machineId={host.direct ? "local" : (host.machineId ?? "local")}
-                      machineName={
-                        !host.direct &&
-                        host.machines.filter((machine) => machine.status !== "deleted").length > 1
-                          ? host.machines.find((machine) => machine.id === host.machineId)?.name
-                          : undefined
-                      }
-                      githubEnabled={!host.direct}
-                      mode={addingProject}
-                      onClose={() => setAddingProject(null)}
-                      onAdded={() => {
-                        setAddingProject(null);
-                        setSidebarOpen(false);
-                        if (connection?.workspace?.selection)
-                          select({
-                            projectId: connection.workspace.selection.projectId,
-                            tabId: connection.workspace.selection.tabId ?? undefined,
-                          });
-                      }}
+                      open={settingsOpen}
+                      onOpenChange={setSettingsOpen}
+                      host={host}
+                      connectionState={connection?.state ?? { status: "disconnected" }}
+                      page={settingsPage}
+                      onPageChange={openSettings}
                     />
-                  )}
-                  {newWorkspace.error && (
-                    <p role="alert" className="p-3 text-sm text-destructive">
-                      {newWorkspace.error}
-                    </p>
-                  )}
-                  <ResumeChatDialog
-                    open={resumeOpen && canEdit}
-                    onOpenChange={setResumeOpen}
-                    workspace={workspace}
-                    projectId={project?.id}
-                    execute={execute}
-                    onTabCreated={select}
-                  />
-                  <WorkspaceSearch
-                    key={`${host.machineId}:${workspace?.epoch}`}
-                    activeProjectId={project?.id}
-                    projects={workspace?.projects ?? []}
-                    canSelectProject={!!workspace}
-                    onSelectProject={selectProject}
-                    onSelectPane={select}
-                    open={searchOpen}
-                    onOpenChange={setSearchOpen}
-                    onNavigate={(view) => {
-                      if (view === "settings") openSettings();
-                      else if (view === "schedules") {
-                        setPage({ kind: "schedules" });
-                        setSidebarOpen(false);
-                      } else if (view === "webhooks") {
-                        setPage({ kind: "webhooks" });
-                        setSidebarOpen(false);
-                      } else if (view === "pull-requests") openPullRequests();
-                      else if (view === "resources") {
-                        setSidebarOpen(false);
-                        setResourcesOpen(true);
-                      } else setSidebarOpen(true);
-                    }}
-                    onManageMachines={() => openSettings("machines")}
-                    onReconnect={() => runHost({ kind: "retry" })}
-                    canReconnect={!ready}
-                    onSetTheme={(theme) =>
-                      runHost({ kind: "preferences", preferences: { ...host.preferences, theme } })
-                    }
-                    onSignOut={() => runHost({ kind: "sign-out" })}
-                  />
-                </ChatMenuProvider>
+                    {addingProject && (
+                      <ProjectSetupDialog
+                        key={host.machineId}
+                        machineId={host.direct ? "local" : (host.machineId ?? "local")}
+                        machineName={
+                          !host.direct &&
+                          host.machines.filter((machine) => machine.status !== "deleted").length > 1
+                            ? host.machines.find((machine) => machine.id === host.machineId)?.name
+                            : undefined
+                        }
+                        githubEnabled={!host.direct}
+                        mode={addingProject}
+                        onClose={() => setAddingProject(null)}
+                        onAdded={() => {
+                          setAddingProject(null);
+                          setSidebarOpen(false);
+                          if (connection?.workspace?.selection)
+                            select({
+                              projectId: connection.workspace.selection.projectId,
+                              tabId: connection.workspace.selection.tabId ?? undefined,
+                            });
+                        }}
+                      />
+                    )}
+                    {newWorkspace.error && (
+                      <p role="alert" className="p-3 text-sm text-destructive">
+                        {newWorkspace.error}
+                      </p>
+                    )}
+                    <ResumeChatDialog
+                      open={resumeOpen && canEdit}
+                      onOpenChange={setResumeOpen}
+                      workspace={workspace}
+                      projectId={project?.id}
+                      execute={execute}
+                      onTabCreated={select}
+                    />
+                    <WorkspaceSearch
+                      key={`${host.machineId}:${workspace?.epoch}`}
+                      activeProjectId={project?.id}
+                      projects={workspace?.projects ?? []}
+                      canSelectProject={!!workspace}
+                      onSelectProject={selectProject}
+                      onSelectPane={select}
+                      open={searchOpen}
+                      onOpenChange={setSearchOpen}
+                      onNavigate={(view) => {
+                        if (view === "settings") openSettings();
+                        else if (view === "schedules") {
+                          setPage({ kind: "schedules" });
+                          setSidebarOpen(false);
+                        } else if (view === "webhooks") {
+                          setPage({ kind: "webhooks" });
+                          setSidebarOpen(false);
+                        } else if (view === "pull-requests") openPullRequests();
+                        else if (view === "resources") {
+                          setSidebarOpen(false);
+                          setResourcesOpen(true);
+                        } else setSidebarOpen(true);
+                      }}
+                      onManageMachines={() => openSettings("machines")}
+                      onReconnect={() => runHost({ kind: "retry" })}
+                      canReconnect={!ready}
+                      onSetTheme={(theme) =>
+                        runHost({
+                          kind: "preferences",
+                          preferences: { ...host.preferences, theme },
+                        })
+                      }
+                      onSignOut={() => runHost({ kind: "sign-out" })}
+                    />
+                  </ChatMenuProvider>
+                </MobileFleet>
               </AgentsProvider>
             </NotificationProvider>
           </AgentDraftScopeContext>

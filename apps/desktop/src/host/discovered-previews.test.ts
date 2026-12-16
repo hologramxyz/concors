@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { MachineProcess, ProcessPreview } from "@concors/protocol";
-import { discoveredPreviews, previewUsage } from "./discovered-previews";
+import { discoveredPreviews } from "@concors/client-core";
+import { previewAddress, previewUsage } from "./discovered-previews";
 
 const process: MachineProcess = {
   id: "10:20",
@@ -129,4 +130,15 @@ it("flags a preview left running for days or holding a lot of memory, and says w
       now,
     ).warning,
   ).toBe("Running for 22 days and holding 2.0 GiB of memory. Stop it if you no longer need it.");
+});
+
+it("shows and copies only the server address, never login details or the native placeholder", () => {
+  expect(
+    previewAddress("https://5173.example.test/__concors/preview-auth#access_token=private"),
+  ).toBe("https://5173.example.test/");
+  expect(previewAddress("https://5173.example.test/#access_token=private")).toBe(
+    "https://5173.example.test/",
+  );
+  expect(previewAddress("http://127.0.0.1:5173/")).toBe("http://127.0.0.1:5173/");
+  expect(previewAddress("https://preview.invalid/http/5173")).toBeNull();
 });

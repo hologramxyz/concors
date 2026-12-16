@@ -179,7 +179,7 @@ test("a pilot with existing private and shared work sees only coding sessions in
 }) => {
   const sends = await setup(page);
   await page.goto("/?view=teams");
-  await expect(page.getByRole("button", { name: "editor", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "editor", exact: true })).toHaveCount(1);
   await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Task board:|New task|Bot tasks)/ })).toHaveCount(
     0,

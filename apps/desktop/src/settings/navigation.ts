@@ -64,7 +64,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     ],
   },
   {
-    label: "Workspace",
+    label: "Project",
     items: [
       { page: "machines", label: "Machines", icon: Cloud },
       { page: "team", label: "Team", icon: UsersRound },

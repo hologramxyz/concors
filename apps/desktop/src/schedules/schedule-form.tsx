@@ -204,7 +204,7 @@ export function ScheduleForm({
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <ScheduleSelect
-          label="Workspace"
+          label="Project"
           value={projectId}
           placeholder={projects[0]?.name}
           options={projects.map((p) => ({

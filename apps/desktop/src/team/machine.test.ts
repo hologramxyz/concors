@@ -102,7 +102,7 @@ it("sends what a read returned to the agent, and rejects sessions outside the wo
     instruction: "hello",
   });
   await expect(runPersonalAction(wrong.action, "mine", wrong.connection)).rejects.toThrow(
-    "selected workspace",
+    "selected project",
   );
   expect(wrong.requestAgent).not.toHaveBeenCalled();
 });

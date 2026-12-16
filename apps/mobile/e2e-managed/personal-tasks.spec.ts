@@ -21,8 +21,6 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     await signedIn(desktop);
     await managedHost(desktop);
     await desktop.goto("/");
-    await desktop.getByRole("button", { name: "Switch machine" }).click();
-    await desktop.getByRole("menuitem", { name: /Second machine Online/i }).click();
     await seedProject(desktop, "Phone review", directory, {
       url: "ws://127.0.0.1:7430/ws",
       initialPane: "default",
@@ -35,7 +33,7 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     await signedIn(phone);
     await managedHost(phone);
     await phone.goto("http://localhost:8088/?view=workspaces");
-    const ui = phone.frameLocator('iframe[title="Concors workspace"]');
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     await ui.getByRole("button", { name: "Tasks", exact: true }).click();
     await expect(ui.getByRole("button", { name: "List", exact: true })).toHaveAttribute(

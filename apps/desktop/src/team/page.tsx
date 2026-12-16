@@ -1,3 +1,5 @@
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
 import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState, type ReactNode } from "react";
 import type { TeamView } from "@concors/api-client";
@@ -23,7 +25,6 @@ import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
-import { WorkScope } from "./work-scope";
 
 export function TeamPage({
   sidebarToggle,
@@ -43,16 +44,16 @@ export function TeamPage({
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
         <div data-team-page className="h-full">
           {place.section === "personal" ? (
-            <PersonalTasks key={props.machine} {...props} />
+            <PersonalTasks {...props} />
           ) : place.section === "bot" && place.solo ? (
             <>
-              <PersonalTasks key={props.machine} {...props} />
+              <PersonalTasks {...props} />
               <PersonalSpace>
                 <PersonalCreation key={props.machine} {...props} />
               </PersonalSpace>
             </>
           ) : place.section === "agent-bot" ? (
-            <AgentBotPage key={place.room} {...props} />
+            <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "personal-channel" ? (
             <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "artifacts" ? (
@@ -81,7 +82,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
   if (!user) return null;
   const header =
     manualBoardsEnabled && place.section === "tasks" ? (
-      <TeamHeader title="Tasks" selector={<WorkScope page="tasks" />} />
+      <TeamHeader title="Tasks" />
     ) : (
       <TeamHeader title={place.solo ? "Personal" : (team?.name ?? "Teams")} />
     );
@@ -159,23 +160,18 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { team, data, place } = useTeam();
-  const shared = team && !place.solo;
+  const { activeTeam, data } = useTeam();
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<Box className="size-4 text-muted-foreground" />}
-        title="Artifacts"
-        selector={team && <WorkScope page="artifacts" />}
-      />
-      <div key={shared ? team.id : "personal"} className="min-h-0 flex-1 overflow-y-auto">
+      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
+      <div key={activeTeam?.id ?? "personal"} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          {shared ? (
+          {activeTeam ? (
             <section aria-label="From the team">
               <h2 className="mb-2 text-ui font-semibold">From the team</h2>
               {data.data ? (
-                <ArtifactList key={team.id} artifacts={data.data.artifacts} open={open} />
+                <ArtifactList artifacts={data.data.artifacts} open={open} />
               ) : (
                 !data.error && (
                   <p role="status" className="text-ui text-muted-foreground">
@@ -195,7 +191,8 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
 }
 
 function PersonalArtifacts({ open }: { open: string | undefined }) {
-  const { solo, soloData, team, switchTeam } = useTeam();
+  const { solo, soloData, team, switchWorkspace, goSolo } = useTeam();
+  const fleet = useFleet();
   const mine = solo && soloData.data?.artifacts;
   const [sharing, setSharing] = useState<ShareSource | null>(null);
   const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
@@ -212,13 +209,42 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
         >
           <Check className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
-          <Button size="sm" variant="ghost" onClick={() => switchTeam(shared.id, "artifacts")}>
+          <Button size="sm" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
             View
           </Button>
         </div>
       )}
-      <p className="mb-4 text-ui text-muted-foreground">Previews running on this machine.</p>
-      <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+      {(fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
+        <MachineScope key={source?.host.machineId ?? "current"} source={source}>
+          <div className="mb-5">
+            <p className="mb-3 text-ui text-muted-foreground">
+              {source && fleet && fleet.sources.length > 1
+                ? "Previews · " + source.host.label
+                : "Previews running on this machine."}
+            </p>
+            <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
+          </div>
+        </MachineScope>
+      ))}
+      {fleet?.sources.map(({ host, index }) =>
+        index?.previews?.length ? (
+          <section key={host.machineId} className="mt-5">
+            <h3 className="mb-2 text-ui text-muted-foreground">Previews · {host.label}</h3>
+            <button
+              type="button"
+              className="w-full rounded-lg border p-3 text-left text-ui hover:bg-muted"
+              onClick={() => fleet.visit(host, { kind: "teams", then: () => goSolo("artifacts") })}
+            >
+              {index.previews.map((preview) => (
+                <span className="block truncate" key={preview.port}>
+                  {preview.name} · {preview.port}
+                </span>
+              ))}
+              <span className="text-xs text-muted-foreground">Manage on {host.label}</span>
+            </button>
+          </section>
+        ) : null,
+      )}
       {mine && mine.length > 0 && (
         <>
           <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>

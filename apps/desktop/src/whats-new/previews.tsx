@@ -40,7 +40,7 @@ function SplitPanes() {
           </div>
           <div className="p-2 text-muted-foreground">
             <Prompt>Check the desktop build.</Prompt>
-            The workspace tests pass. You can inspect the output beside this chat.
+            The project tests pass. You can inspect the output beside this chat.
           </div>
         </div>
         <div className="min-w-0 ring-1 ring-[color:var(--link)]/25 ring-inset">
@@ -53,7 +53,7 @@ function SplitPanes() {
               <span className="text-success">❯</span> pnpm test
             </p>
             <p className="text-muted-foreground">
-              <span className="text-success">✓</span> Workspace tests passed
+              <span className="text-success">✓</span> Project tests passed
             </p>
           </div>
         </div>
@@ -103,7 +103,7 @@ function QuietSteps() {
           />
         </div>
         <p className="flex items-center gap-1">
-          <Check className="size-3 text-success" aria-hidden="true" /> Open it once the workspace is
+          <Check className="size-3 text-success" aria-hidden="true" /> Open it once the project is
           ready.
         </p>
       </div>

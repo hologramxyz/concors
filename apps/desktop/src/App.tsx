@@ -1,3 +1,5 @@
+import { FleetProvider } from "@/machines/fleet";
+import { type Destination } from "@/machines/fleet-context";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
@@ -35,6 +37,7 @@ import {
   Suspense,
   useCallback,
   useDeferredValue,
+  useEffectEvent,
   useEffect,
   useRef,
   useState,
@@ -258,6 +261,18 @@ function AppContent() {
   const selectedMachineId = selectedHost.machineId;
   // The same list the machine switcher reads, from its cache: whether there is more than one machine.
   const machineList = useMachineList(organizationId, !!organizationId);
+  useEffect(() => {
+    if (!organizationId) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void machineList.resource.load(SETTLING_POLL_MS);
+    };
+    const timer = setInterval(refresh, SETTLING_POLL_MS);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [organizationId, machineList.resource]);
   const otherMachines = !!machineList.data?.some((machine) => machine.status !== "deleted");
   const endpoint = useMemo(
     () => resolveHostEndpoint(selectedHost, localEndpoint),
@@ -609,6 +624,23 @@ function AppContent() {
 
   // The same splash remains mounted through auth, machine restoration, and the first snapshot.
   // All hooks run above this line, so the connection can finish while the shell stays hidden.
+  const [destination, queue] = useState<{
+    scope: string;
+    machine: string;
+    target: Destination;
+  } | null>(null);
+  const arrive = useEffectEvent(() => {
+    queue(null);
+    if (destination?.scope === hostScope && destination.machine === selectedMachineId)
+      visitHere(destination.target);
+  });
+  useEffect(() => {
+    if (!destination || starting || !usable || signingIn) return;
+    // Let the new machine mount its providers before opening a pane or dialog.
+    const frame = requestAnimationFrame(() => arrive());
+    return () => cancelAnimationFrame(frame);
+  }, [destination, hostScope, selectedMachineId, usable, signingIn, starting]);
+
   if (starting || !usable || signingIn) {
     return (
       <ColorThemeProvider
@@ -670,7 +702,7 @@ function AppContent() {
   const command = (operation: WorkspaceOperation) => {
     setError(null);
     void execute(operation).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Could not update workspace"),
+      setError(cause instanceof Error ? cause.message : "Could not update project"),
     );
   };
   const selectProject = (projectId: string) => {
@@ -708,6 +740,43 @@ function AppContent() {
     setView(destination);
     setError(null);
     setAddingProject(null);
+  };
+  function visitHere(target: Destination) {
+    switch (target.kind) {
+      case "agent":
+        return openAgent(target.id);
+      case "pane":
+        return openPane(target.pane);
+      case "project":
+        return target.tab ? selectTab(target.id, target.tab) : selectProject(target.id);
+      case "new":
+        return startWorkspace();
+      case "open":
+      case "clone":
+        return openProjectDialog(target.kind);
+      case "teams":
+        return target.then();
+      case "resources":
+        return setView("resources");
+      case "pull-requests":
+        setPullRequestsView({
+          projectId: target.projectId ?? null,
+          repository: target.repository ?? null,
+          state: "open",
+          pullRequest: null,
+        });
+        return setView("pull-requests");
+    }
+  }
+  const visit = async (host: Host, target: Destination) => {
+    if (host.machineId === selectedMachineId) return visitHere(target);
+    if ((await beforeLeaveFiles.current?.()) === false) return;
+    saveHost(hostScope, host);
+    saveSelectedMachineId(hostScope, host.machineId);
+    setSelectionHost({ scope: hostScope, host });
+    setAddingProject(null);
+    setError(null);
+    queue({ scope: hostScope, machine: host.machineId, target });
   };
   const activeProject = workspace?.projects.find(
     (project) => project.id === workspace.selection?.projectId,
@@ -756,426 +825,440 @@ function AppContent() {
               >
                 <NotificationProvider connection={connection.transport} onOpen={openAgent}>
                   <AgentsProvider connection={connection.transport} onStarted={openAgent}>
-                    <TooltipProvider>
-                      <div
-                        // The gaps around the content card are part of the macOS title bar too.
-                        data-tauri-drag-region={windowChrome.inset ? "true" : undefined}
-                        className="app-frame flex h-dvh w-full overflow-hidden bg-sidebar"
-                      >
-                        {view === "settings" ? (
-                          <SettingsSidebar
-                            page={settingsPage}
-                            onBack={() => setView(settingsReturnView.current)}
-                            onNavigate={setSettingsPage}
-                            hidden={hiddenSettings}
-                          />
-                        ) : (
-                          <AppSidebar
-                            collapsed={sidebarCollapsed}
-                            onCollapse={() => toggleSidebar(!sidebarCollapsed)}
-                            execute={execute}
-                            onCommand={command}
-                            onSelectAgent={openAgent}
-                            onSelectTab={selectTab}
-                            view={view}
-                            onOpenSettings={() => openSettings("account")}
-                            onOpenPullRequests={(projectId, repository) => {
-                              setPullRequestsView({
-                                projectId: projectId ?? null,
-                                repository: repository ?? null,
-                                state: "open",
-                                pullRequest: null,
-                              });
-                              setView("pull-requests");
-                            }}
-                            onOpenSearch={openSearch}
-                            onOpenResources={() => setView("resources")}
-                            workspace={workspace}
-                            canEdit={canEdit && !newWorkspace.busy}
-                            onSelectProject={selectProject}
-                            onAddProject={startWorkspace}
-                            onOpenFolder={openProjectDialog}
-                            hostScope={hostScope}
-                            selectedHost={selectedHost}
-                            machineConnected={connection.link === "connected"}
-                            onSelectMachine={selectMachine}
-                            onViewCloud={manageMachines}
-                            auth={account}
-                            guest={guest}
-                            canSetup={connection.workspaceReady && !!workspace}
-                            whatsNew={
-                              whatsNewReady && hasWhatsNew
-                                ? { unread: whatsNew.unread, open: openWhatsNew }
-                                : undefined
-                            }
-                            onSignOut={signOut}
-                            onSignIn={signIn}
-                          />
-                        )}
-                        {windowChrome.inset && collapsedToggle && (
-                          <div
-                            data-tauri-drag-region
-                            className="title-bar-start fixed top-0 left-0 z-20 box-content flex h-11 items-center pt-2"
-                          >
-                            {collapsedToggle}
-                          </div>
-                        )}
-                        <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
-                          {!(view === "projects" && activeProject) &&
-                            !(view === "teams" && (signedIn || guest)) &&
-                            view !== "pull-requests" && (
-                              <header
-                                data-tauri-drag-region={
-                                  windowChrome.enabled || windowChrome.inset ? "deep" : undefined
-                                }
-                                className={cn(
-                                  "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
-                                  "border-transparent pr-2 pl-4",
-                                  windowChrome.inset ? "h-11" : "min-h-9 py-1",
-                                )}
-                              >
-                                {titleBarToggle}
-                                {/* Match the tab bar's height on pages that title themselves. */}
-                                <span
-                                  aria-hidden="true"
-                                  className="invisible border py-0.5 text-ui"
-                                >
-                                  &nbsp;
-                                </span>
-                                <h1 className="sr-only">
-                                  {view === "settings"
-                                    ? settingsNavItemFor(settingsPage).label
-                                    : navItemFor(view).label}
-                                </h1>
-                                <span className="flex-1" aria-hidden="true" />
-                                <WindowControls />
-                              </header>
-                            )}
-                          {(error || localStartupError) && (
+                    <FleetProvider
+                      key={hostScope}
+                      scope={hostScope}
+                      account={account?.user.id ?? null}
+                      current={selectedHost}
+                      local={localEndpoint}
+                      machines={machineList.data}
+                      fetchedAt={machineList.fetchedAt}
+                      connection={connection}
+                      canEdit={canEdit && !newWorkspace.busy}
+                      visit={visit}
+                      report={(reason) =>
+                        setError(
+                          reason instanceof Error ? reason.message : "Could not update project",
+                        )
+                      }
+                    >
+                      <TooltipProvider>
+                        <div
+                          // The gaps around the content card are part of the macOS title bar too.
+                          data-tauri-drag-region={windowChrome.inset ? "true" : undefined}
+                          className="app-frame flex h-dvh w-full overflow-hidden bg-sidebar"
+                        >
+                          {view === "settings" ? (
+                            <SettingsSidebar
+                              page={settingsPage}
+                              onBack={() => setView(settingsReturnView.current)}
+                              onNavigate={setSettingsPage}
+                              hidden={hiddenSettings}
+                            />
+                          ) : (
+                            <AppSidebar
+                              canEdit={canEdit && !newWorkspace.busy}
+                              onAddProject={startWorkspace}
+                              collapsed={sidebarCollapsed}
+                              onCollapse={() => toggleSidebar(!sidebarCollapsed)}
+                              execute={execute}
+                              onCommand={command}
+                              view={view}
+                              onOpenSettings={() => openSettings("account")}
+                              onOpenPullRequests={(projectId, repository) => {
+                                setPullRequestsView({
+                                  projectId: projectId ?? null,
+                                  repository: repository ?? null,
+                                  state: "open",
+                                  pullRequest: null,
+                                });
+                                setView("pull-requests");
+                              }}
+                              onOpenSearch={openSearch}
+                              onOpenResources={() => setView("resources")}
+                              workspace={workspace}
+                              onOpenFolder={openProjectDialog}
+                              onViewCloud={manageMachines}
+                              auth={account}
+                              guest={guest}
+                              canSetup={connection.workspaceReady && !!workspace}
+                              whatsNew={
+                                whatsNewReady && hasWhatsNew
+                                  ? { unread: whatsNew.unread, open: openWhatsNew }
+                                  : undefined
+                              }
+                              onSignOut={signOut}
+                              onSignIn={signIn}
+                            />
+                          )}
+                          {windowChrome.inset && collapsedToggle && (
                             <div
-                              role="alert"
-                              className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                              data-tauri-drag-region
+                              className="title-bar-start fixed top-0 left-0 z-20 box-content flex h-11 items-center pt-2"
                             >
-                              <span>{error ?? localStartupError}</span>
-                              <Button
-                                variant="ghost"
-                                type="button"
-                                onClick={() => {
-                                  setError(null);
-                                  setLocalStartupError(null);
-                                }}
-                              >
-                                Dismiss
-                              </Button>
+                              {collapsedToggle}
                             </div>
                           )}
-                          {connection.error && (
-                            <div
-                              role="alert"
-                              className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
-                            >
-                              <span className="min-w-0 flex-1">
-                                {connection.error === "Access revoked"
-                                  ? connection.error
-                                  : `Can't reach ${selectedHost.label}. Concors keeps retrying.`}
-                              </span>
-                              {connection.error !== "Access revoked" && (
+                          <div className="workspace-surface my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs">
+                            {!(view === "projects" && activeProject) &&
+                              !(view === "teams" && (signedIn || guest)) &&
+                              view !== "pull-requests" && (
+                                <header
+                                  data-tauri-drag-region={
+                                    windowChrome.enabled || windowChrome.inset ? "deep" : undefined
+                                  }
+                                  className={cn(
+                                    "title-bar-row flex shrink-0 items-center gap-2 border-b select-none",
+                                    "border-transparent pr-2 pl-4",
+                                    windowChrome.inset ? "h-11" : "min-h-9 py-1",
+                                  )}
+                                >
+                                  {titleBarToggle}
+                                  {/* Match the tab bar's height on pages that title themselves. */}
+                                  <span
+                                    aria-hidden="true"
+                                    className="invisible border py-0.5 text-ui"
+                                  >
+                                    &nbsp;
+                                  </span>
+                                  <h1 className="sr-only">
+                                    {view === "settings"
+                                      ? settingsNavItemFor(settingsPage).label
+                                      : navItemFor(view).label}
+                                  </h1>
+                                  <span className="flex-1" aria-hidden="true" />
+                                  <WindowControls />
+                                </header>
+                              )}
+                            {(error || localStartupError) && (
+                              <div
+                                role="alert"
+                                className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                              >
+                                <span>{error ?? localStartupError}</span>
+                                <Button
+                                  variant="ghost"
+                                  type="button"
+                                  onClick={() => {
+                                    setError(null);
+                                    setLocalStartupError(null);
+                                  }}
+                                >
+                                  Dismiss
+                                </Button>
+                              </div>
+                            )}
+                            {connection.error && (
+                              <div
+                                role="alert"
+                                className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive"
+                              >
+                                <span className="min-w-0 flex-1">
+                                  {connection.error === "Access revoked"
+                                    ? connection.error
+                                    : `Can't reach ${selectedHost.label}. Concors keeps retrying.`}
+                                </span>
+                                {connection.error !== "Access revoked" && (
+                                  <UnreachableHelpButton
+                                    host={selectedHost}
+                                    organizationId={organizationId}
+                                    onRetry={connection.reconnectNow}
+                                  />
+                                )}
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={connection.reconnectNow}
+                                >
+                                  Retry connection
+                                </Button>
+                              </div>
+                            )}
+                            {connection.link === "reconnecting" && (
+                              <div
+                                role="status"
+                                className="flex items-center gap-2 border-b bg-muted px-4 py-1 text-xs text-muted-foreground"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="size-[5px] shrink-0 animate-pulse rounded-full bg-warning"
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  Reconnecting to {selectedHost.label}…
+                                </span>
                                 <UnreachableHelpButton
                                   host={selectedHost}
                                   organizationId={organizationId}
                                   onRetry={connection.reconnectNow}
                                 />
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={connection.reconnectNow}
+                                >
+                                  Retry now
+                                </Button>
+                              </div>
+                            )}
+                            <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
+                              {mainView === "settings" ? (
+                                <settings.Component
+                                  key={workspace?.machineId ?? endpoint?.url}
+                                  page={settingsPage}
+                                  machines={{
+                                    onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                    localSelected: selectedHost.machineId === "local",
+                                    focusedMachineId: focusedCloudMachineId,
+                                    selectedMachineId,
+                                    connection: { endpoint, state: connection.state },
+                                  }}
+                                  subscriptions={{
+                                    localEndpoint,
+                                    hostScope,
+                                  }}
+                                  theme={theme.preference}
+                                  onSetTheme={theme.setPreference}
+                                  cornerStyle={corners.preference}
+                                  onSetCornerStyle={corners.setPreference}
+                                  auth={account}
+                                  onSignIn={signIn}
+                                  onSetActiveOrganization={(organizationId) => {
+                                    setError(null);
+                                    void auth
+                                      .setActiveOrganization(organizationId)
+                                      .catch((cause: unknown) =>
+                                        setError(describeAuthError(cause)),
+                                      );
+                                  }}
+                                />
+                              ) : view === "teams" && (signedIn || guest) ? (
+                                <teamPage.Component
+                                  key={
+                                    auth.state.status === "signed-in" ? auth.state.user.id : "guest"
+                                  }
+                                  machine={selectedMachineId}
+                                  machineName={selectedHost.label}
+                                  workspace={workspace}
+                                  canEdit={canEdit && !newWorkspace.busy}
+                                  onStartChat={() => {
+                                    const project = activeProject ?? workspace?.projects[0];
+                                    if (!project) return startWorkspace();
+                                    void newChat(project.id).catch((cause: unknown) =>
+                                      setError(
+                                        cause instanceof Error
+                                          ? cause.message
+                                          : "Could not start chat",
+                                      ),
+                                    );
+                                  }}
+                                  sidebarToggle={titleBarToggle}
+                                />
+                              ) : mainView === "schedules" ? (
+                                <schedules.Component
+                                  key={workspace?.machineId ?? endpoint?.url}
+                                  workspace={workspace}
+                                  connected={
+                                    connection.workspaceReady && connection.state.status === "ready"
+                                  }
+                                  connectionFailed={connection.failed}
+                                  onOpenAgent={openAgent}
+                                />
+                              ) : mainView === "webhooks" ? (
+                                <webhooks.Component
+                                  key={selectedMachineId}
+                                  workspace={workspace}
+                                  connected={
+                                    connection.workspaceReady && connection.state.status === "ready"
+                                  }
+                                  hostname={webhookHostname(selectedHost)}
+                                  onOpenAgent={openAgent}
+                                />
+                              ) : view === "pull-requests" ? (
+                                <pullRequests.Component
+                                  key={workspace?.machineId ?? endpoint?.url}
+                                  workspace={workspace}
+                                  connected={
+                                    connection.workspaceReady && connection.state.status === "ready"
+                                  }
+                                  connectionFailed={connection.failed}
+                                  canOpenFolder={canEdit && !newWorkspace.busy}
+                                  onOpenFolder={openProjectDialog}
+                                  view={pullRequestsView}
+                                  scrollContainer={mainScroll}
+                                  onNavigate={setPullRequestsView}
+                                  sidebarToggle={titleBarToggle}
+                                />
+                              ) : view === "projects" ? (
+                                workspace ? (
+                                  <ProjectWorkspace
+                                    onPaneFocus={(paneId) => {
+                                      if (selection?.tabId)
+                                        lastPanes.current.set(
+                                          `${memoryKey}:${selection.tabId}`,
+                                          paneId,
+                                        );
+                                    }}
+                                    focusRequest={paneFocus}
+                                    workspace={workspace}
+                                    connected={
+                                      connection.state.status === "ready" &&
+                                      connection.workspaceReady
+                                    }
+                                    canEdit={canEdit && !newWorkspace.busy}
+                                    onCommand={command}
+                                    execute={execute}
+                                    onAddProject={startWorkspace}
+                                    onOpenFolder={openProjectDialog}
+                                    sidebarToggle={titleBarToggle}
+                                  />
+                                ) : (
+                                  <StartupScreen embedded onOpenSettings={connectionSettings} />
+                                )
+                              ) : (
+                                <ResourcesView />
                               )}
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={connection.reconnectNow}
-                              >
-                                Retry connection
-                              </Button>
-                            </div>
-                          )}
-                          {connection.link === "reconnecting" && (
-                            <div
-                              role="status"
-                              className="flex items-center gap-2 border-b bg-muted px-4 py-1 text-xs text-muted-foreground"
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="size-[5px] shrink-0 animate-pulse rounded-full bg-warning"
+                            </main>
+                            {view !== "settings" && (
+                              <ResourceStatus
+                                connection={connection.transport}
+                                state={connection.state}
+                                reconnecting={connection.link === "reconnecting"}
+                                machine={selectedHost.label}
+                                onOpenResources={() => setView("resources")}
                               />
-                              <span className="min-w-0 flex-1 truncate">
-                                Reconnecting to {selectedHost.label}…
-                              </span>
-                              <UnreachableHelpButton
-                                host={selectedHost}
-                                organizationId={organizationId}
-                                onRetry={connection.reconnectNow}
-                              />
+                            )}
+                          </div>
+                          <FilesSidebar project={view === "projects" ? activeProject : undefined} />
+                        </div>
+                        {openingFolder && selectedHost.machineId === "local" && (
+                          // The in-app dialog's own words while a project sets up, in the notice a new
+                          // workspace's error uses, from the system window closing to the workspace.
+                          <div
+                            role="status"
+                            className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+                          >
+                            <LoaderCircle
+                              aria-hidden="true"
+                              className="size-4 animate-spin motion-reduce:animate-none"
+                            />
+                            <span>Setting up your project…</span>
+                          </div>
+                        )}
+                        {newWorkspace.error && (
+                          <div
+                            role="alert"
+                            className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+                          >
+                            <span>{newWorkspace.error}</span>
+                            <SidebarTooltip place="title-bar" content="Dismiss">
                               <Button
                                 type="button"
                                 variant="ghost"
-                                onClick={connection.reconnectNow}
+                                size="icon-sm"
+                                aria-label="Dismiss"
+                                className="text-muted-foreground"
+                                onClick={newWorkspace.dismiss}
                               >
-                                Retry now
+                                <X />
                               </Button>
-                            </div>
-                          )}
-                          <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
-                            {mainView === "settings" ? (
-                              <settings.Component
-                                key={workspace?.machineId ?? endpoint?.url}
-                                page={settingsPage}
-                                machines={{
-                                  onSelectLocal: () => selectMachine(LOCAL_HOST),
-                                  localSelected: selectedHost.machineId === "local",
-                                  focusedMachineId: focusedCloudMachineId,
-                                  selectedMachineId,
-                                  connection: { endpoint, state: connection.state },
-                                }}
-                                subscriptions={{
-                                  localEndpoint,
-                                  hostScope,
-                                }}
-                                theme={theme.preference}
-                                onSetTheme={theme.setPreference}
-                                cornerStyle={corners.preference}
-                                onSetCornerStyle={corners.setPreference}
-                                auth={account}
-                                onSignIn={signIn}
-                                onSetActiveOrganization={(organizationId) => {
-                                  setError(null);
-                                  void auth
-                                    .setActiveOrganization(organizationId)
-                                    .catch((cause: unknown) => setError(describeAuthError(cause)));
-                                }}
-                              />
-                            ) : view === "teams" && (signedIn || guest) ? (
-                              <teamPage.Component
-                                key={
-                                  auth.state.status === "signed-in" ? auth.state.user.id : "guest"
-                                }
-                                machine={selectedMachineId}
-                                machineName={selectedHost.label}
-                                workspace={workspace}
-                                canEdit={canEdit && !newWorkspace.busy}
-                                onStartChat={() => {
-                                  const project = activeProject ?? workspace?.projects[0];
-                                  if (!project) return startWorkspace();
-                                  void newChat(project.id).catch((cause: unknown) =>
-                                    setError(
-                                      cause instanceof Error
-                                        ? cause.message
-                                        : "Could not start chat",
-                                    ),
-                                  );
-                                }}
-                                sidebarToggle={titleBarToggle}
-                              />
-                            ) : mainView === "schedules" ? (
-                              <schedules.Component
-                                key={workspace?.machineId ?? endpoint?.url}
-                                workspace={workspace}
-                                connected={
-                                  connection.workspaceReady && connection.state.status === "ready"
-                                }
-                                connectionFailed={connection.failed}
-                                onOpenAgent={openAgent}
-                              />
-                            ) : mainView === "webhooks" ? (
-                              <webhooks.Component
-                                key={selectedMachineId}
-                                workspace={workspace}
-                                connected={
-                                  connection.workspaceReady && connection.state.status === "ready"
-                                }
-                                hostname={webhookHostname(selectedHost)}
-                                onOpenAgent={openAgent}
-                              />
-                            ) : view === "pull-requests" ? (
-                              <pullRequests.Component
-                                key={workspace?.machineId ?? endpoint?.url}
-                                workspace={workspace}
-                                connected={
-                                  connection.workspaceReady && connection.state.status === "ready"
-                                }
-                                connectionFailed={connection.failed}
-                                canOpenFolder={canEdit && !newWorkspace.busy}
-                                onOpenFolder={openProjectDialog}
-                                view={pullRequestsView}
-                                scrollContainer={mainScroll}
-                                onNavigate={setPullRequestsView}
-                                sidebarToggle={titleBarToggle}
-                              />
-                            ) : view === "projects" ? (
-                              workspace ? (
-                                <ProjectWorkspace
-                                  onPaneFocus={(paneId) => {
-                                    if (selection?.tabId)
-                                      lastPanes.current.set(
-                                        `${memoryKey}:${selection.tabId}`,
-                                        paneId,
-                                      );
-                                  }}
-                                  focusRequest={paneFocus}
-                                  workspace={workspace}
-                                  connected={
-                                    connection.state.status === "ready" && connection.workspaceReady
-                                  }
-                                  canEdit={canEdit && !newWorkspace.busy}
-                                  onCommand={command}
-                                  execute={execute}
-                                  onAddProject={startWorkspace}
-                                  onOpenFolder={openProjectDialog}
-                                  sidebarToggle={titleBarToggle}
-                                />
-                              ) : (
-                                <StartupScreen embedded onOpenSettings={connectionSettings} />
-                              )
-                            ) : (
-                              <ResourcesView />
-                            )}
-                          </main>
-                          {view !== "settings" && (
-                            <ResourceStatus
-                              connection={connection.transport}
-                              state={connection.state}
-                              reconnecting={connection.link === "reconnecting"}
-                              machine={selectedHost.label}
-                              onOpenResources={() => setView("resources")}
-                            />
-                          )}
-                        </div>
-                        <FilesSidebar project={view === "projects" ? activeProject : undefined} />
-                      </div>
-                      {openingFolder && selectedHost.machineId === "local" && (
-                        // The in-app dialog's own words while a project sets up, in the notice a new
-                        // workspace's error uses, from the system window closing to the workspace.
-                        <div
-                          role="status"
-                          className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
-                        >
-                          <LoaderCircle
-                            aria-hidden="true"
-                            className="size-4 animate-spin motion-reduce:animate-none"
+                            </SidebarTooltip>
+                          </div>
+                        )}
+                        {background.closed && (
+                          <ClosedTerminalNotice
+                            key={background.closed.id}
+                            terminal={background.closed}
+                            workspace={workspace}
+                            onDismiss={background.dismissClosed}
                           />
-                          <span>Setting up your project…</span>
-                        </div>
-                      )}
-                      {newWorkspace.error && (
-                        <div
-                          role="alert"
-                          className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
-                        >
-                          <span>{newWorkspace.error}</span>
-                          <SidebarTooltip place="title-bar" content="Dismiss">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label="Dismiss"
-                              className="text-muted-foreground"
-                              onClick={newWorkspace.dismiss}
-                            >
-                              <X />
-                            </Button>
-                          </SidebarTooltip>
-                        </div>
-                      )}
-                      {background.closed && (
-                        <ClosedTerminalNotice
-                          key={background.closed.id}
-                          terminal={background.closed}
+                        )}
+                        <RetiredChatsNotice workspace={workspace} />
+                        <ManageTerminalsDialog
+                          open={background.managing}
+                          onOpenChange={background.setManaging}
                           workspace={workspace}
-                          onDismiss={background.dismissClosed}
                         />
-                      )}
-                      <RetiredChatsNotice workspace={workspace} />
-                      <ManageTerminalsDialog
-                        open={background.managing}
-                        onOpenChange={background.setManaging}
-                        workspace={workspace}
-                      />
-                      {addingProject && (
-                        <ProjectSetupDialog
-                          // Connecting GitHub belongs to an account; without one, clone by URL.
-                          githubEnabled={!!account}
-                          machineId={selectedMachineId}
-                          // Named only when there are other machines it could be confused with.
-                          machineName={
-                            otherMachines
-                              ? selectedHost.machineId === "local"
-                                ? // Inside the title's sentence: "Open folder on this computer".
-                                  "this computer"
-                                : selectedHost.label
-                              : undefined
-                          }
-                          mode={addingProject}
-                          start={addingProject === "open" ? folderStart : null}
-                          onClose={cancelProjectDialog}
-                          onAdded={() => {
-                            setAddingProject(null);
-                            setView("projects");
+                        {addingProject && (
+                          <ProjectSetupDialog
+                            // Connecting GitHub belongs to an account; without one, clone by URL.
+                            githubEnabled={!!account}
+                            machineId={selectedMachineId}
+                            // Named only when there are other machines it could be confused with.
+                            machineName={
+                              otherMachines
+                                ? selectedHost.machineId === "local"
+                                  ? // Inside the title's sentence: "Open folder on this computer".
+                                    "this computer"
+                                  : selectedHost.label
+                                : undefined
+                            }
+                            mode={addingProject}
+                            start={addingProject === "open" ? folderStart : null}
+                            onClose={cancelProjectDialog}
+                            onAdded={() => {
+                              setAddingProject(null);
+                              setView("projects");
+                            }}
+                          />
+                        )}
+                        <FirstRunSetup
+                          ready={connection.workspaceReady && !!workspace}
+                          hasWorkspace={!!workspace?.projects.length}
+                          organization={setupOrganization}
+                          selectedHost={selectedHost}
+                          onSelectMachine={selectMachine}
+                          onSignIn={signIn}
+                          onOpenFolder={() => openProjectDialog("open")}
+                          onClone={() => openProjectDialog("clone")}
+                          onNewWorkspace={startWorkspace}
+                          newWorkspaceBusy={newWorkspace.busy}
+                          onSelectProject={selectProject}
+                          onNewChat={newChat}
+                          onShowChat={(projectId, tabId) => {
+                            if (projectId && tabId) selectTab(projectId, tabId);
                           }}
                         />
-                      )}
-                      <FirstRunSetup
-                        ready={connection.workspaceReady && !!workspace}
-                        hasWorkspace={!!workspace?.projects.length}
-                        organization={setupOrganization}
-                        selectedHost={selectedHost}
-                        onSelectMachine={selectMachine}
-                        onSignIn={signIn}
-                        onOpenFolder={() => openProjectDialog("open")}
-                        onClone={() => openProjectDialog("clone")}
-                        onNewWorkspace={startWorkspace}
-                        newWorkspaceBusy={newWorkspace.busy}
-                        onSelectProject={selectProject}
-                        onNewChat={newChat}
-                        onShowChat={(projectId, tabId) => {
-                          if (projectId && tabId) selectTab(projectId, tabId);
-                        }}
-                      />
-                      {whatsNewReady &&
-                        (hasWhatsNew && (replayingWhatsNew || whatsNew.mode === "walkthrough") ? (
-                          <Walkthrough
-                            version={APP_VERSION}
-                            cards={whatsNew.cards}
-                            onClose={() => {
-                              dismissWhatsNew(true);
-                              setReplayingWhatsNew(false);
-                            }}
-                            returnFocus={() =>
-                              whatsNewTrigger.current ??
-                              document.querySelector<HTMLElement>("[data-whats-new-account]")
-                            }
-                          />
-                        ) : whatsNew.mode === "toast" ? (
-                          <UpdatedToast
-                            version={APP_VERSION}
-                            onDismiss={() => dismissWhatsNew(false)}
-                          />
-                        ) : null)}
-                      <WorkspaceSearch
-                        key={`${hostScope}:${memoryKey}`}
-                        activeProjectId={selection?.projectId}
-                        canSelectProject={canEdit}
-                        projects={workspace?.projects ?? []}
-                        onSelectProject={selectProject}
-                        onSelectPane={openPane}
-                        open={searchOpen}
-                        onOpenChange={setSearchOpen}
-                        onNavigate={navigate}
-                        onManageMachines={manageMachines}
-                        onReconnect={connection.reconnectNow}
-                        canReconnect={
-                          connection.state.status === "disconnected" ||
-                          connection.state.status === "error"
-                        }
-                        onSetTheme={theme.setPreference}
-                        onSignOut={signOut}
-                      />
-                    </TooltipProvider>
+                        {whatsNewReady &&
+                          (hasWhatsNew && (replayingWhatsNew || whatsNew.mode === "walkthrough") ? (
+                            <Walkthrough
+                              version={APP_VERSION}
+                              cards={whatsNew.cards}
+                              onClose={() => {
+                                dismissWhatsNew(true);
+                                setReplayingWhatsNew(false);
+                              }}
+                              returnFocus={() =>
+                                whatsNewTrigger.current ??
+                                document.querySelector<HTMLElement>("[data-whats-new-account]")
+                              }
+                            />
+                          ) : whatsNew.mode === "toast" ? (
+                            <UpdatedToast
+                              version={APP_VERSION}
+                              onDismiss={() => dismissWhatsNew(false)}
+                            />
+                          ) : null)}
+                        <WorkspaceSearch
+                          key={`${hostScope}:${memoryKey}`}
+                          activeProjectId={selection?.projectId}
+                          canSelectProject={canEdit}
+                          projects={workspace?.projects ?? []}
+                          onSelectProject={selectProject}
+                          onSelectPane={openPane}
+                          open={searchOpen}
+                          onOpenChange={setSearchOpen}
+                          onNavigate={navigate}
+                          onManageMachines={manageMachines}
+                          onReconnect={connection.reconnectNow}
+                          canReconnect={
+                            connection.state.status === "disconnected" ||
+                            connection.state.status === "error"
+                          }
+                          onSetTheme={theme.setPreference}
+                          onSignOut={signOut}
+                        />
+                      </TooltipProvider>
+                    </FleetProvider>
                   </AgentsProvider>
                 </NotificationProvider>
               </FilesProvider>

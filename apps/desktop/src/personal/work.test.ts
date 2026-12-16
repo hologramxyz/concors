@@ -194,3 +194,20 @@ it("keeps the current review through reordering, then skips resolved items and w
   expect(currentReview([middle], next)?.key).toBe(reviewKey(middle));
   expect(currentReview([], next)).toBeNull();
 });
+
+it("distinguishes identical requests restored on different machines", () => {
+  const local = {
+    machine: "local",
+    agent: session,
+    stage: "Needs you" as const,
+    title: "Chat",
+    project: "Studio",
+  };
+  const remote = { ...local, machine: "remote" };
+  const order = [local, remote].map(reviewKey);
+  const queue = orderedRows([remote, local], order);
+  expect(queue).toEqual([local, remote]);
+  const selected = toggleReview(null, queue, reviewKey(local), order);
+  expect(currentReview([remote], selected)?.key).toBe(reviewKey(remote));
+  expect(reviewKey(local)).not.toBe(reviewKey(remote));
+});

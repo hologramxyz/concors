@@ -1,18 +1,21 @@
-import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
 import { AskTaskBot } from "@/team/ask-task-bot";
-import { AgentStartedContext } from "@/agents/context";
+import { MachineScope } from "@/machines/fleet";
+import type { Source } from "@/machines/fleet-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
 import { currentBrief, type PersonalTask } from "./work";
-import { reviewKey, type ReviewState } from "./task-review";
+import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
- * through it. Opening the linked chat always takes you back to its workspace. */
+ * through it. Opening the linked chat always takes you back to its project and machine. */
 export function TaskDialog({
-  queue,
+  active,
+  keys,
+  open,
   review,
   setReview,
   briefs,
@@ -21,19 +24,18 @@ export function TaskDialog({
   canEdit,
   ask,
 }: {
-  queue: PersonalTask[];
+  active: PersonalTask & { source: Source | undefined };
+  keys: string[];
+  open: () => void;
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
   several: boolean;
   now: number;
   canEdit: boolean;
-  ask: (sessionId: string, draft: string) => void;
+  ask: (draft: string) => void;
 }) {
-  const open = useContext(AgentStartedContext);
-  const keys = queue.map(reviewKey);
   const position = keys.indexOf(review.key);
-  const active = queue[position];
   const opener = useRef<HTMLElement | null>(null);
   const close = () => setReview(null);
   // Measure the opening item over the workspace, then keep the arrows in place
@@ -87,7 +89,6 @@ export function TaskDialog({
     for (const child of body.children) observer.observe(child);
     return () => observer.disconnect();
   }, [centred, place]);
-  if (!active) return null;
   const { agent, title } = active;
   const age = shortAge(agent.updatedAt, now);
   const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
@@ -122,48 +123,51 @@ export function TaskDialog({
         className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0"
       >
         <DialogTitle className="sr-only">Review Needs you item</DialogTitle>
-        <div
-          data-needs-you-popup=""
-          className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-5 text-popover-foreground ring-1 ring-foreground/10"
-        >
-          <OverviewReview
-            row={active}
-            workspace={several ? active.project : ""}
-            reply={reply}
-            canEdit={canEdit}
-            waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
-            index={position}
-            count={keys.length}
-            onMove={(offset) => {
-              const key = keys[position + offset];
-              if (!key) return;
-              setReview({
-                key,
-                following: keys.slice(position + offset + 1),
-                direction: offset > 0 ? "next" : "previous",
-                order: review.order,
-              });
-            }}
-            step={review}
-            onClose={close}
-            onOpen={() => {
-              opener.current = null;
-              close();
-              open?.(agent.id);
+        {/* Keep the measured dialog mounted when a step switches the responding daemon. */}
+        <MachineScope source={active.source}>
+          <div
+            data-needs-you-popup=""
+            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-5 text-popover-foreground ring-1 ring-foreground/10"
+          >
+            <OverviewReview
+              row={active}
+              workspace={several ? active.project : ""}
+              reply={reply}
+              canEdit={canEdit}
+              waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+              index={position}
+              count={keys.length}
+              onMove={(offset) => {
+                const key = keys[position + offset];
+                if (!key) return;
+                setReview({
+                  key,
+                  following: keys.slice(position + offset + 1),
+                  direction: offset > 0 ? "next" : "previous",
+                  order: review.order,
+                });
+              }}
+              step={review}
+              onClose={close}
+              onOpen={() => {
+                opener.current = null;
+                close();
+                open();
+              }}
+            />
+          </div>
+          <AskTaskBot
+            key={review.key}
+            target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
+            title={title}
+            card={{
+              review: (draft) => {
+                opener.current = null;
+                ask(draft);
+              },
             }}
           />
-        </div>
-        <AskTaskBot
-          key={review.key}
-          target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
-          title={title}
-          card={{
-            review: (draft) => {
-              opener.current = null;
-              ask(agent.id, draft);
-            },
-          }}
-        />
+        </MachineScope>
       </DialogContent>
     </Dialog>
   );

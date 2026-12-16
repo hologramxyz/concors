@@ -5,7 +5,7 @@ import { mobileDirectSocket } from "../../../e2e/support/mobile-direct-ports.cjs
 async function connect(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.getByRole("button", { name: "Open sidebar", exact: true })).toBeVisible();
   return ui;
 }
@@ -42,10 +42,10 @@ test("live CPU and RAM are ready before the sidebar opens and retain their subsc
     await page.setViewportSize({ width, height: 700 });
     expect(await usage.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const pickerBox = await sidebar
-      .getByRole("combobox", { name: "Machine", exact: true })
+      .getByRole("combobox", { name: "Workspace", exact: true })
       .boundingBox();
     const usageBox = await usage.boundingBox();
-    if (!pickerBox || !usageBox) throw new Error("Machine picker or usage is missing");
+    if (!pickerBox || !usageBox) throw new Error("Workspace picker or usage is missing");
     expect(usageBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
     expect(usageBox.height).toBe(44);
   }
@@ -53,7 +53,7 @@ test("live CPU and RAM are ready before the sidebar opens and retain their subsc
     path: "apps/mobile/test-results/direct/mobile-sidebar-usage.png",
     animations: "disabled",
   });
-  await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   await expect(usage).toHaveCount(0);
   expect(subscriptions).toEqual([true]);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
@@ -164,6 +164,6 @@ test("older mobile daemons keep working without unsupported resource subscriptio
   await expect(
     ui.getByRole("group", { name: "Machine resource usage", exact: true }),
   ).toContainText("Update daemon for usage");
-  await expect(ui.getByRole("combobox", { name: "Machine", exact: true })).toBeEnabled();
+  await expect(ui.getByRole("combobox", { name: "Workspace", exact: true })).toBeEnabled();
   expect(subscriptions).toEqual([]);
 });

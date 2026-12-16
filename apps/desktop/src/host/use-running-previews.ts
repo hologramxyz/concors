@@ -1,4 +1,4 @@
-import { discoveredPreviews } from "./discovered-previews";
+import { discoveredPreviews } from "@concors/client-core";
 import { useProcesses } from "./use-processes";
 
 /** The sidebar counts the same previews that Personal Artifacts shows before expanding the list. */

@@ -1,6 +1,7 @@
 import { test, expect, signedIn } from "./signed-in.ts";
+import { managedHost } from "./support/managed-host.ts";
 import type { Page } from "@playwright/test";
-import type { MachineProcess, ResourceOperation } from "@concors/protocol";
+import type { MachineProcess, ResourceOperation } from "../packages/protocol/src/index.ts";
 
 /** Expand the list to include unnamed listeners outside any workspace. */
 async function previewList(page: Page) {
@@ -12,7 +13,7 @@ async function previewList(page: Page) {
   return page.getByRole("region", { name: "Previews" });
 }
 
-async function resources(page: Page, supported = true) {
+async function resources(page: Page, { supported = true, withSecondMachine = false } = {}) {
   await signedIn(page);
   const operations: ResourceOperation[] = [];
   const template: MachineProcess = {
@@ -29,6 +30,16 @@ async function resources(page: Page, supported = true) {
     previews: [],
     stopBlocked: null,
   };
+  if (withSecondMachine) {
+    const second = await managedHost(page);
+    second.setProcesses([
+      {
+        ...template,
+        ports: [5173],
+        previews: [{ port: 5173, protocol: "http", name: "Agent dashboard" }],
+      },
+    ]);
+  }
   let processes: MachineProcess[] = [
     template,
     {
@@ -125,7 +136,7 @@ test("detected previews stay separate from the process inventory and Resources o
   await expect(sidebar.getByRole("button", { name: "Processes", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("button", { name: "View all processes" })).toHaveCount(0);
   expect(operations.some((operation) => operation.kind === "processes")).toBe(true);
-  await sidebar.getByRole("button", { name: "Switch machine" }).click();
+  await sidebar.getByRole("button", { name: "Workspace: Personal" }).click();
   await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   const main = page.getByRole("main");
   const rows = main.getByRole("list", { name: "Running processes" });
@@ -227,7 +238,7 @@ test("Resources opens the same automatically detected preview without an editor"
 });
 
 test("older daemons show an upgrade state without unsupported requests", async ({ page }) => {
-  const operations = await resources(page, false);
+  const operations = await resources(page, { supported: false });
   await page.getByRole("button", { name: "Open resources" }).click();
   await expect(page.getByRole("alert")).toContainText("Update the machine daemon");
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
@@ -311,4 +322,32 @@ test("Resources uses the page header, and a machine without process inspection s
   await expect(main.getByRole("textbox", { name: "Filter resources" })).toBeVisible();
   await expect(main.getByRole("combobox", { name: "Sort processes" })).toBeVisible();
   await expect(main.getByRole("list", { name: "Running processes" })).toBeVisible();
+});
+
+test("Personal Artifacts counts the same named port separately on each machine", async ({
+  page,
+}, info) => {
+  await resources(page, { withSecondMachine: true });
+  const nav = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(nav).toHaveText("Artifacts2");
+  await nav.click();
+  await expect(page.getByText("Previews · This computer", { exact: true })).toBeVisible();
+  await expect(page.getByText("Previews · Second machine", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
+  const remote = page.getByRole("listitem").filter({ hasText: "Agent dashboard" });
+  await expect(remote).toContainText("https://5173.second.example/");
+  await expect(remote).not.toContainText("access_token");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await remote.getByRole("button", { name: "Copy link" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("https://5173.second.example/");
+  const stop = page.getByRole("button", { name: "Stop Vite preview", exact: true });
+  await expect(stop).toBeVisible();
+  await page.screenshot({ path: info.outputPath("previews.png"), animations: "disabled" });
+  await stop.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop process", exact: true }).click();
+  await expect(nav).toHaveText("Artifacts1");
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
 });

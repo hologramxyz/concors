@@ -35,9 +35,9 @@ test("new workspaces follow the original shell, inherit folders and preserve ope
     await second.goto(test.info().project.use.baseURL ?? "http://localhost:1420");
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("button", { name: "Open workspace menu", exact: true })
+      .getByRole("button", { name: "Open project menu", exact: true })
       .click();
-    await page.getByRole("menuitem", { name: "New workspace", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New project", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // A new workspace opens to the start screen; its terminal then sets the workspace's folder.
     await page
@@ -110,9 +110,9 @@ test("a renamed workspace keeps its name when the shell changes folder", async (
     await page.goto("/");
     await page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("button", { name: "Open workspace menu", exact: true })
+      .getByRole("button", { name: "Open project menu", exact: true })
       .click();
-    await page.getByRole("menuitem", { name: "New workspace", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New project", exact: true }).click();
     await page
       .getByRole("group", { name: "Start with" })
       .getByRole("button", { name: "Terminal", exact: true })
@@ -124,24 +124,24 @@ test("a renamed workspace keeps its name when the shell changes folder", async (
     await expect(heading("first-folder")).toBeVisible();
 
     await page.getByRole("button", { name: "Actions for first-folder", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Rename workspace", exact: true }).click();
-    const editor = page.getByRole("textbox", { name: "Workspace name", exact: true });
+    await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
+    const editor = page.getByRole("textbox", { name: "Project name", exact: true });
     await expect(editor).toBeFocused();
     await expect(editor).toHaveValue("first-folder");
-    await editor.fill("My workspace");
+    await editor.fill("My project");
     await editor.press("Enter");
-    await expect(heading("My workspace")).toBeVisible();
+    await expect(heading("My project")).toBeVisible();
 
     await cd(page, panes.first(), other);
     await expect(panes.first().getByLabel("Terminal output")).toContainText(other);
     await page.waitForTimeout(650);
-    await expect(heading("My workspace")).toBeVisible();
+    await expect(heading("My project")).toBeVisible();
     await page.reload();
-    await expect(heading("My workspace")).toBeVisible();
+    await expect(heading("My project")).toBeVisible();
 
     // Clearing the name hands it back to the shell's folder.
-    await page.getByRole("button", { name: "Actions for My workspace", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Rename workspace", exact: true }).click();
+    await page.getByRole("button", { name: "Actions for My project", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
     await editor.fill("");
     await editor.press("Enter");
     await expect(heading("other-folder")).toBeVisible();

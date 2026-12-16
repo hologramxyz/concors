@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 async function workspace(page: Page) {
   const directory = await mkdtemp(join(tmpdir(), "concors-dictation-"));
-  await seedProject(page, "Dictation workspace", directory);
+  await seedProject(page, "Dictation project", directory);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);

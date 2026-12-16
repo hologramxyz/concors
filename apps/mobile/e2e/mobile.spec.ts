@@ -6,7 +6,7 @@ import { openStepRuns } from "../../../e2e/support/agents.ts";
 import { BINDINGS, isCompactCommand } from "../../desktop/src/shortcuts/bindings";
 import { defaultKeymap, mainBinding, strokeLabel } from "../../desktop/src/shortcuts/keymap";
 import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
-const workspace = (page: Page) => page.frameLocator('iframe[title="Concors workspace"]');
+const workspace = (page: Page) => page.frameLocator('iframe[title="Concors project"]');
 const activeChat = `${ids.tab}:${ids.pane}`;
 /** A tab's row under its workspace in the sidebar, which opens the tab. */
 const tabRow = (ui: FrameLocator, title: string, workspaceName = "Concors") =>
@@ -22,7 +22,7 @@ const tabStrip = (ui: FrameLocator) => ui.getByRole("group", { name: "Tabs", exa
 const stripTab = (ui: FrameLocator, value: string) =>
   ui.locator(`.mobile-tab-strip [data-pane-choice][data-value="${value}"]`);
 /** The header's workspace name, which opens the workspace switcher. */
-const switcher = (ui: FrameLocator) => ui.getByRole("button", { name: /^Workspace: / });
+const switcher = (ui: FrameLocator) => ui.getByRole("button", { name: /^Project: / });
 const currentTab = (ui: FrameLocator) =>
   ui.locator('.mobile-tab-strip [data-pane-choice][aria-pressed="true"]');
 async function box(locator: Locator) {
@@ -193,9 +193,7 @@ test("mobile header, terminal and host share one background across palettes and 
   const ui = await enter(page);
   const header = ui.locator(".mobile-header");
   await expect(header.getByRole("button", { name: "Project files", exact: true })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Workspace actions", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(header.getByRole("button", { name: "Project actions", exact: true })).toHaveCount(0);
   await choose(ui, "Tabs", activeTerminal);
   const terminal = ui.getByLabel("Terminal output", { exact: true });
   await expect(terminal).toBeVisible();
@@ -241,7 +239,7 @@ test("mobile header, terminal and host share one background across palettes and 
     ).toHaveCSS("color", cyan);
     if (palette !== "Concors") expect(cyan).not.toBe("rgb(121, 199, 212)");
     await expect(ui.locator(".mobile-terminal-controls")).toHaveCSS("background-color", color);
-    await expect(page.locator('iframe[title="Concors workspace"]')).toHaveCSS(
+    await expect(page.locator('iframe[title="Concors project"]')).toHaveCSS(
       "background-color",
       color,
     );
@@ -523,7 +521,7 @@ test("Files responds in the demo and terminal swipes keep both panels reachable"
   await expect(ui.getByRole("menu")).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
 });
-test("flat tab changes use the authoritative workspace operations", async ({ page }) => {
+test("flat tab changes use the authoritative project operations", async ({ page }) => {
   const ui = await enter(page);
   await newTab(ui);
   await ui.getByRole("button", { name: "New chat", exact: true }).click();
@@ -541,7 +539,7 @@ test("flat tab changes use the authoritative workspace operations", async ({ pag
   await ui.getByRole("button", { name: "Close tab", exact: true }).click();
   await paneCount(ui, 2);
 });
-test("sidebar pushes the workspace and settings opens as a drawer over the same draft", async ({
+test("sidebar pushes the project and settings opens as a drawer over the same draft", async ({
   page,
 }) => {
   const ui = await enter(page);
@@ -549,7 +547,7 @@ test("sidebar pushes the workspace and settings opens as a drawer over the same 
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   const sidebar = ui.getByRole("dialog", { name: "Workspace sidebar" });
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByText("Workspaces", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Projects", { exact: true })).toBeVisible();
   // Chats are listed under their workspace, as on desktop, not in a section of their own.
   await expect(sidebar.getByText("Agents", { exact: true })).toHaveCount(0);
   await expect(tabRow(ui, "Mobile launch")).toBeVisible();
@@ -557,7 +555,7 @@ test("sidebar pushes the workspace and settings opens as a drawer over the same 
   await expect
     .poll(() => ui.getByTestId("mobile-workspace").evaluate((el) => el.getBoundingClientRect().x))
     .toBeGreaterThan(250);
-  await ui.getByRole("button", { name: "Return to workspace" }).click();
+  await ui.getByRole("button", { name: "Return to project" }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue("Keep this draft");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await openSettings(ui);
@@ -639,12 +637,10 @@ test("desktop tool cards, diffs, MCP results, subagents and markdown fit a phone
     await ui.locator("body").evaluate(() => document.documentElement.scrollWidth > innerWidth),
   ).toBe(false);
 });
-test("folder workspaces and shared settings remain available from the sidebar", async ({
-  page,
-}) => {
+test("folder projects and shared settings remain available from the sidebar", async ({ page }) => {
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await ui.getByRole("button", { name: "Open project menu", exact: true }).click();
   await ui.getByRole("button", { name: "Open folder", exact: true }).click();
   await ui.getByRole("button", { name: "Type a path", exact: true }).click();
   await ui
@@ -672,21 +668,21 @@ test("folder workspaces and shared settings remain available from the sidebar", 
   await choose(ui, "Settings section", "about");
   await expect(ui.getByText("Version", { exact: true })).toBeVisible();
 });
-test("new workspace completion opens its own project and closes the sidebar", async ({ page }) => {
+test("new project completion opens its own project and closes the sidebar", async ({ page }) => {
   const ui = await enter(page);
   await ui.getByRole("textbox", { name: "Message Codex" }).fill("Keep my original draft");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
-  await ui.getByRole("button", { name: "New workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Open project menu", exact: true }).click();
+  await ui.getByRole("button", { name: "New project", exact: true }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
-  await expect(switcher(ui)).toContainText("New workspace");
+  await expect(switcher(ui)).toContainText("New project");
   // An empty workspace starts its first tab from its row's menu.
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Actions for New workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Actions for New project", exact: true }).click();
   await ui.getByRole("menuitem", { name: "New tab", exact: true }).click();
   await ui.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
-  await expect(ui.locator('[aria-label="New workspace tabs"] > li')).toHaveCount(1);
+  await expect(ui.locator('[aria-label="New project tabs"] > li')).toHaveCount(1);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await tabRow(ui, "Mobile launch").click();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
@@ -705,7 +701,7 @@ test("returning to the app keeps the connection and an unsent draft", async ({ p
   await visibility("visible");
   // The connection stays open in the background, so coming back needs no reconnect.
   await page.waitForTimeout(2_500);
-  await expect(ui.getByText("Reconnecting… Saved workspace is read-only.")).toHaveCount(0);
+  await expect(ui.getByText("Reconnecting… Saved project is read-only.")).toHaveCount(0);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toHaveValue(
     "Do not lose this draft",
@@ -817,7 +813,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   const shell = ui.locator(".mobile-shell");
-  await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Search project", exact: true }).click();
   const search = ui.getByRole("dialog", { name: "Search", exact: true });
   await expect(search).toHaveAttribute("data-mobile-drawer", "true");
   await expect(search).toHaveCSS("animation-name", "mobile-drawer-in");
@@ -829,8 +825,8 @@ test("search and project sheets animate above the open sidebar and restore focus
   await search.getByRole("button", { name: "Close", exact: true }).click();
   await expect(search).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
-  await expect(ui.getByRole("button", { name: "Search workspace", exact: true })).toBeFocused();
-  await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Search project", exact: true })).toBeFocused();
+  await ui.getByRole("button", { name: "Open project menu", exact: true }).click();
   await ui.getByRole("button", { name: "Clone repository", exact: true }).click();
   const project = ui.getByRole("dialog", { name: "Clone repository", exact: true });
   await expect(project).toHaveAttribute("data-mobile-drawer", "true");
@@ -841,7 +837,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   await project.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(project).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await ui.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await ui.getByRole("button", { name: "Open project menu", exact: true }).click();
   await ui.getByRole("button", { name: "Clone repository", exact: true }).click();
   await expect(project).toHaveCSS("animation-name", "none");
   await project.getByRole("button", { name: "Paste a URL", exact: true }).click();
@@ -883,7 +879,7 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   await expect(primary).toHaveAttribute("aria-label", "Queue message");
   await switcher(ui).tap();
   await expect(form).toHaveAttribute("data-expanded", "false");
-  await closePickerSheet(ui, "Workspaces");
+  await closePickerSheet(ui, "Projects");
   await input.click();
   await page.setViewportSize({ width: 393, height: 420 });
   await expect(form).toHaveAttribute("data-expanded", "true");
@@ -915,12 +911,12 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   expect(centered).toBe(true);
 });
 
-test("the workspace switcher opens from its text and padding and dismisses without reopening", async ({
+test("the project switcher opens from its text and padding and dismisses without reopening", async ({
   page,
 }) => {
   const ui = await enter(page);
   const picker = switcher(ui);
-  const list = ui.getByRole("dialog", { name: "Workspaces", exact: true });
+  const list = ui.getByRole("dialog", { name: "Projects", exact: true });
   // Android/web use this DOM button; exercise its text, padding and the chevron.
   for (const [x, y] of [
     [0.2, 0.3],
@@ -931,7 +927,7 @@ test("the workspace switcher opens from its text and padding and dismisses witho
     [0.95, 0.5],
   ] as const) {
     const trigger = await picker.boundingBox();
-    if (!trigger) throw new Error("Workspace switcher is not visible");
+    if (!trigger) throw new Error("Project switcher is not visible");
     await picker.tap({ position: { x: trigger.width * x, y: trigger.height * y } });
     await expect(list).toBeVisible();
     await expect(list).toHaveAttribute("data-mobile-drawer", "true");
@@ -999,7 +995,7 @@ test("flat tab actions configure and close inactive leaves without changing the 
   await expect(
     ui.locator(".mobile-header").getByRole("button", { name: "Project files" }),
   ).toBeEnabled();
-  await expect(ui.getByRole("button", { name: "Workspace actions", exact: true })).toHaveCount(0);
+  await expect(ui.getByRole("button", { name: "Project actions", exact: true })).toHaveCount(0);
   await newTab(ui);
   await ui
     .getByRole("dialog", { name: "New tab", exact: true })
@@ -1168,14 +1164,14 @@ test("glass controls retain their shape and composer height animates with reduce
   await expect(coveredPicker).toHaveCSS("border-radius", normal.radius);
   await expect(coveredPicker).toHaveCSS("background-color", normal.background);
   await expect(ui.locator(".mobile-picker-help")).toHaveCount(0);
-  const list = ui.getByRole("dialog", { name: "Workspaces", exact: true });
+  const list = ui.getByRole("dialog", { name: "Projects", exact: true });
   expect(
     await list
       .locator("[data-workspace-choice]")
       .first()
       .evaluate((el) => getComputedStyle(el, "::before").content),
   ).toBe("none");
-  await closePickerSheet(ui, "Workspaces");
+  await closePickerSheet(ui, "Projects");
   await expect(form).toHaveAttribute("data-expanded", "false");
   await form.evaluate(async (el) =>
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
@@ -1206,7 +1202,7 @@ test("account opens a bottom drawer with settings, sign out and focus restoratio
   await expect(drawer.locator('[data-slot="dialog-description"]')).toHaveClass(/sr-only/);
   await expect(drawer.getByText("Alex Morgan", { exact: true })).toBeVisible();
   await expect(drawer.getByText("demo@concors.dev", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+  await expect(drawer.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: /Add machine|Manage machines/ })).toHaveCount(0);
   const bounds = await drawer.evaluate((el) => ({
     width: el.getBoundingClientRect().width,
@@ -1232,7 +1228,7 @@ test("account opens a bottom drawer with settings, sign out and focus restoratio
   await expect(page.getByRole("button", { name: "Explore demo" })).toBeVisible();
 });
 
-test("sidebar has no logo or duplicate menu, with glass search behind the rounded glass workspace", async ({
+test("sidebar has no logo or duplicate menu, with glass search behind the rounded glass project", async ({
   page,
 }) => {
   const ui = await enter(page);
@@ -1294,22 +1290,22 @@ test("sidebar has no logo or duplicate menu, with glass search behind the rounde
     reducedMotion: "no-preference",
     forcedColors: "none",
   });
-  const search = ui.getByRole("button", { name: "Search workspace", exact: true });
+  const search = ui.getByRole("button", { name: "Search project", exact: true });
   await expect(search).toHaveClass(/mobile-glass/);
   await expect(search).toHaveCSS("backdrop-filter", glass.blur);
   await expect(search).toHaveCSS("border-radius", glass.radius);
   await expect(search).toHaveCSS("box-shadow", glass.shadow);
-  await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
-  await expect(ui.getByPlaceholder("Search workspaces and tabs…")).toBeVisible();
+  await ui.getByRole("button", { name: "Search project", exact: true }).click();
+  await expect(ui.getByPlaceholder("Search projects and tabs…")).toBeVisible();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
   await page.keyboard.press("Escape");
-  await expect(ui.getByRole("button", { name: "Search workspace", exact: true })).toBeFocused();
-  await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Search project", exact: true })).toBeFocused();
+  await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   await expect(workspace).toHaveCSS("border-top-left-radius", "0px");
   await expect(main).toHaveCSS("clip-path", "inset(0px)");
   await expect.poll(async () => (await rim()).opacity).toBe("0");
   await expect(sidebar).toHaveAttribute("inert", "");
-  await expect(ui.getByRole("button", { name: "Search workspace", exact: true })).toHaveCount(0);
+  await expect(ui.getByRole("button", { name: "Search project", exact: true })).toHaveCount(0);
 });
 
 test("mobile Shortcuts settings preserve supported commands and all entry points", async ({
@@ -1326,14 +1322,14 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
     "Settings",
     "Follow-ups",
     "Keyboard shortcuts",
-    "Workspace",
+    "Project",
     "Agent chat",
     "Tabs",
   ]);
   // Phone messaging preferences come first; external-keyboard commands remain available.
   await expect(settings).toContainText("For an external keyboard connected to your phone.");
   await expect(settings).not.toContainText("Escape cancels a sequence");
-  await expect(settings).toContainText("Switch between tabs and organize your workspace.");
+  await expect(settings).toContainText("Switch between tabs and organize your project.");
   await expect(settings.getByRole("textbox", { name: "Filter shortcuts" })).toHaveAttribute(
     "placeholder",
     "Search shortcuts",
@@ -1348,7 +1344,7 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
     await expect(row.locator("kbd")).toHaveText(main.keys.map((stroke) => strokeLabel(stroke)));
   }
   await expect(
-    settings.locator("dt").filter({ hasText: "Search workspaces and tabs" }).locator(".."),
+    settings.locator("dt").filter({ hasText: "Search projects and tabs" }).locator(".."),
   ).toContainText("outside terminals");
   for (const button of [
     settings.getByRole("button", { name: "Edit New tab shortcuts", exact: true }),
@@ -1367,7 +1363,7 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
   );
   await settings.getByRole("button", { name: "Close", exact: true }).click();
   await input.press("Control+Shift+k");
-  await ui.getByPlaceholder("Search workspaces and tabs…").fill("Shortcuts");
+  await ui.getByPlaceholder("Search projects and tabs…").fill("Shortcuts");
   await ui.getByRole("option", { name: /Shortcuts/ }).click();
   await expect(settings.getByRole("combobox", { name: "Settings section" })).toHaveAttribute(
     "data-value",
@@ -1384,10 +1380,10 @@ test("compact account footer and machine management live in settings", async ({ 
     .locator(".mobile-sidebar-footer")
     .evaluate((footer) => footer.getBoundingClientRect().height);
   expect(height).toBeLessThanOrEqual(64);
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("option", { name: /Development/ })).toBeVisible();
-  const bounds = await ui.getByRole("option", { name: /Development/ }).boundingBox();
-  if (!bounds) throw new Error("Machine option is not visible");
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await expect(ui.getByRole("option", { name: /Personal/ })).toBeVisible();
+  const bounds = await ui.getByRole("option", { name: /Personal/ }).boundingBox();
+  if (!bounds) throw new Error("Workspace option is not visible");
   const client = await page.context().newCDPSession(page);
   const x = bounds.x + bounds.width * 0.8,
     y = bounds.y + bounds.height / 2;
@@ -1426,8 +1422,8 @@ test("compact account footer and machine management live in settings", async ({ 
   await ui.getByRole("option", { name: "Machines", exact: true }).click();
   await settings.getByRole("button", { name: "Close", exact: true }).click();
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
-  await ui.getByPlaceholder("Search workspaces and tabs…").fill("Go to Machines");
+  await ui.getByRole("button", { name: "Search project", exact: true }).click();
+  await ui.getByPlaceholder("Search projects and tabs…").fill("Go to Machines");
   await ui.getByRole("option", { name: "Go to Machines", exact: true }).click();
   await expect(settings.getByRole("combobox", { name: "Settings section" })).toHaveAttribute(
     "data-value",
@@ -1457,18 +1453,16 @@ test("focus that follows a tap shows no ring until a key is pressed", async ({ p
   await expect(picker).toHaveCSS("outline-style", "solid");
 });
 
-test("machine sheet preserves the sidebar, selected status, and focus", async ({ page }) => {
+test("workspace sheet preserves the sidebar, selected status, and focus", async ({ page }) => {
   const ui = await enter(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  const picker = ui.getByRole("combobox", { name: "Machine", exact: true });
+  const picker = ui.getByRole("combobox", { name: "Workspace", exact: true });
   await picker.click();
-  const sheet = ui.getByRole("dialog", { name: "Machine", exact: true });
+  const sheet = ui.getByRole("dialog", { name: "Workspace", exact: true });
   await expect(sheet).toHaveAttribute("data-mobile-drawer", "true");
   await expect(sheet).toHaveCSS("animation-name", "mobile-drawer-in");
-  // The status is only spoken: a check mark on this row, a dot on the others.
-  const selected = sheet.getByRole("option", { name: "Development Connected", exact: true });
+  const selected = sheet.getByRole("option", { name: "Personal", exact: true });
   await expect(selected).toHaveAttribute("aria-selected", "true");
-  await expect(selected).not.toContainText("Connected");
   await selected.click();
   await expect(sheet).toHaveCount(0);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
@@ -1480,7 +1474,7 @@ test("machine sheet preserves the sidebar, selected status, and focus", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await picker.click();
   await expect(sheet).toHaveCSS("animation-name", "none");
-  await closePickerSheet(ui, "Machine");
+  await closePickerSheet(ui, "Workspace");
 });
 
 test("sidebar, chat and files share header spacing at narrow phone widths", async ({ page }) => {
@@ -1530,8 +1524,8 @@ test("sidebar, chat and files share header spacing at narrow phone widths", asyn
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     expect(await geometry(".mobile-sidebar-head")).toEqual(main);
     const head = ui.locator(".mobile-sidebar-head");
-    const machine = head.getByRole("combobox", { name: "Machine", exact: true });
-    const search = head.getByRole("button", { name: "Search workspace", exact: true });
+    const machine = head.getByRole("combobox", { name: "Workspace", exact: true });
+    const search = head.getByRole("button", { name: "Search project", exact: true });
     await expect(machine).toBeVisible();
     await expect(search).toBeVisible();
     const left = await machine.boundingBox();
@@ -1544,14 +1538,14 @@ test("sidebar, chat and files share header spacing at narrow phone widths", asyn
     expect(right.width).toBeGreaterThanOrEqual(44);
     expect(await head.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`sidebar-spacing-${width}.png`) });
-    await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+    await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   }
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-  await expect(ui.getByRole("dialog", { name: "Machine", exact: true })).toBeVisible();
-  await closePickerSheet(ui, "Machine");
-  await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
-  await expect(ui.getByPlaceholder("Search workspaces and tabs…")).toBeVisible();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await expect(ui.getByRole("dialog", { name: "Workspace", exact: true })).toBeVisible();
+  await closePickerSheet(ui, "Workspace");
+  await ui.getByRole("button", { name: "Search project", exact: true }).click();
+  await expect(ui.getByPlaceholder("Search projects and tabs…")).toBeVisible();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "true");
 });
 
@@ -1566,10 +1560,10 @@ test("custom shortcuts persist through the mobile preference bridge and renderer
   await openSettings(ui);
   await choose(ui, "Settings section", "shortcuts");
   await ui
-    .getByRole("button", { name: "Edit Search workspaces and tabs shortcuts", exact: true })
+    .getByRole("button", { name: "Edit Search projects and tabs shortcuts", exact: true })
     .click();
   const editor = ui.getByRole("dialog", {
-    name: "Edit shortcut: Search workspaces and tabs",
+    name: "Edit shortcut: Search projects and tabs",
     exact: true,
   });
   await editor.getByRole("button", { name: "Type combinations instead" }).click();
@@ -1587,7 +1581,7 @@ test("custom shortcuts persist through the mobile preference bridge and renderer
   await expect(
     settings
       .locator("dt")
-      .filter({ hasText: "Search workspaces and tabs" })
+      .filter({ hasText: "Search projects and tabs" })
       .locator("..")
       .locator("kbd"),
   ).toHaveText(["Ctrl+Alt+S"]);
@@ -1632,7 +1626,7 @@ test("an image on the phone's clipboard can be pasted into the composer", async 
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
   });
   // Checked again when the app comes back to the foreground, as after copying elsewhere.
-  const renderer = await page.locator('iframe[title="Concors workspace"]').elementHandle();
+  const renderer = await page.locator('iframe[title="Concors project"]').elementHandle();
   await (
     await renderer?.contentFrame()
   )?.evaluate(() => window.dispatchEvent(new Event("concors-foreground")));
@@ -1777,7 +1771,7 @@ test("holding a strip tab opens its menu sheet, which a screen reader reaches to
   await stripTab(ui, activeChat).press("Shift+F10");
   await expect(ui.getByRole("dialog", { name: "Mobile launch 1", exact: true })).toBeVisible();
 });
-test("the workspace switcher lists open workspaces and returns to each one's last tab", async ({
+test("the project switcher lists open projects and returns to each one's last tab", async ({
   page,
 }) => {
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
@@ -1786,7 +1780,7 @@ test("the workspace switcher lists open workspaces and returns to each one's las
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   await choose(ui, "Tabs", activeTerminal);
   await switcher(ui).click();
-  const sheet = ui.getByRole("dialog", { name: "Workspaces", exact: true });
+  const sheet = ui.getByRole("dialog", { name: "Projects", exact: true });
   const rows = sheet.locator("[data-workspace-choice]");
   // Two workspaces share a name, so each shows its parent folder, as the sidebar does.
   await expect(rows).toHaveCount(2);
@@ -1806,8 +1800,8 @@ test("the workspace switcher lists open workspaces and returns to each one's las
   await expect(currentTab(ui)).toHaveAttribute("data-value", activeTerminal);
   // "Open workspace" closes this sheet and opens the sidebar's "+" sheet on its own.
   await switcher(ui).click();
-  await sheet.getByRole("button", { name: "Open workspace", exact: true }).click();
-  const open = ui.getByRole("dialog", { name: "Open workspace", exact: true });
+  await sheet.getByRole("button", { name: "Open project", exact: true }).click();
+  const open = ui.getByRole("dialog", { name: "Open project", exact: true });
   await expect(open).toBeVisible();
   await expect(open.getByRole("button", { name: "Open folder", exact: true })).toBeVisible();
   await expect(ui.getByRole("dialog")).toHaveCount(1);
@@ -1843,7 +1837,7 @@ test("the tab strip slides away while typing and returns when the keyboard close
   // The header's controls stay, and its fade shrinks by the strip's height.
   for (const name of ["Open sidebar", "Project files"])
     await expect(ui.getByRole("button", { name, exact: true })).toBeVisible();
-  await expect(ui.getByRole("button", { name: /^Workspace: / })).toBeVisible();
+  await expect(ui.getByRole("button", { name: /^Project: / })).toBeVisible();
   await expect.poll(fade).toBe(`${parseFloat(open) - 44}px`);
   await page.screenshot({ path: test.info().outputPath("mobile-typing-strip-hidden.png") });
   // The keyboard closing brings it back.
@@ -1894,7 +1888,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
       .click();
   };
   for (const [name, summary] of [
-    ["Pull requests", /^Pull requests in your workspaces/],
+    ["Pull requests", /^Pull requests in your projects/],
     ["Schedules", /^Run your agents on a cadence/],
   ] as const) {
     // Schedules is listed in Settings; Pull requests in the sidebar.
@@ -1962,7 +1956,7 @@ test("the app reopens the tab last opened on this machine", async ({ page }) => 
   await enter(page);
   await expect(tabs).toHaveAttribute("data-value", activeChat);
 });
-test("the sidebar lists each workspace's tabs under it, as desktop does", async ({ page }) => {
+test("the sidebar lists each project's tabs under it, as desktop does", async ({ page }) => {
   const enterTree = async () => {
     await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
     await page.getByRole("button", { name: "Explore demo" }).click();
@@ -2033,7 +2027,7 @@ test("the sidebar lists each workspace's tabs under it, as desktop does", async 
   await ui.getByRole("menuitem", { name: "Background terminals" }).click();
   await expect(ui.getByRole("dialog", { name: "Background terminals" })).toContainText("pnpm dev");
 });
-test("workspace rows show their fold chevron, and their menu starts a tab there", async ({
+test("project rows show their fold chevron, and their menu starts a tab there", async ({
   page,
 }) => {
   await page.goto(`/?view=workspaces&${SIDEBAR_TREE_FLAG}`);
@@ -2066,8 +2060,8 @@ test("workspace rows show their fold chevron, and their menu starts a tab there"
   const menu = ui.getByRole("menu", { name: "Concors" });
   await expect(menu.getByRole("menuitem")).toHaveText([
     "New tab",
-    "Rename workspace",
-    "Close workspace",
+    "Rename project",
+    "Close project",
   ]);
   await menu.getByRole("menuitem", { name: "New tab" }).click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");

@@ -1,57 +1,13 @@
-import type { DaemonConnection } from "@concors/daemon-client";
-import type { MachineProcess, ProcessPreview, WorkspaceProject } from "@concors/protocol";
+import type { MachineProcess } from "@concors/protocol";
 import { formatMemory } from "./usage-display";
 
-export interface DiscoveredPreview {
-  id: string;
-  name: string;
-  projectName: string | undefined;
-  personal: boolean;
-  port: number;
-  preview: ProcessPreview;
-  url: string;
-  /** The listener, which stopping the preview stops. */
-  process: MachineProcess;
-}
-
-type PreviewConnection = Pick<DaemonConnection, "previewUrl">;
-
-// A parent and its worker can report the same port. Prefer the explicit preview name,
-// then a known workspace, before falling back to an unrelated listener on the machine.
-function priority(preview: ProcessPreview, projectName: string | undefined) {
-  return preview.name?.trim() ? 2 : projectName !== undefined ? 1 : 0;
-}
-
-export function discoveredPreviews(
-  processes: readonly MachineProcess[],
-  connection: PreviewConnection,
-  projects: readonly Pick<WorkspaceProject, "id" | "name">[],
-): DiscoveredPreview[] {
-  const names = new Map(projects.map((project) => [project.id, project.name]));
-  const items = new Map<number, DiscoveredPreview>();
-  for (const process of processes) {
-    const projectName = process.projectId ? names.get(process.projectId) : undefined;
-    for (const preview of process.previews) {
-      const existing = items.get(preview.port);
-      const rank = priority(preview, projectName);
-      if (existing && priority(existing.preview, existing.projectName) >= rank) continue;
-      const url = connection.previewUrl(preview);
-      if (!url) continue;
-      items.set(preview.port, {
-        id: `${process.id}:${preview.port}`,
-        projectName,
-        personal: rank > 0,
-        name:
-          preview.name?.trim() ||
-          (process.previews.length > 1 ? `${process.name} :${preview.port}` : process.name),
-        port: preview.port,
-        preview,
-        url,
-        process,
-      });
-    }
-  }
-  return [...items.values()].sort((a, b) => a.port - b.port || a.name.localeCompare(b.name));
+// The router may append a login path and a bearer fragment. Only Open needs the
+// authenticated URL. On a phone the renderer has a placeholder and native opens it.
+export function previewAddress(url: string) {
+  const { protocol, hostname, origin } = new URL(url);
+  if (hostname === "preview.invalid" || (protocol !== "https:" && protocol !== "http:"))
+    return null;
+  return origin + "/";
 }
 
 const DAY = 86_400_000;

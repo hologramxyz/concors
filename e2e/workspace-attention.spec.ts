@@ -14,7 +14,7 @@ test("a workspace shows what its agents want while another workspace is open", a
   const second = await mkdtemp(join(tmpdir(), "concors-attention-b-"));
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
-    client: { kind: "test", name: "workspace attention", version: "0.0.0" },
+    client: { kind: "test", name: "project attention", version: "0.0.0" },
   });
   try {
     control.subscribeWorkspace(() => undefined);

@@ -138,7 +138,7 @@ test("controls stay accessible alongside tabs and the narrow Files panel", async
     await page.goto("/");
     await expect(page.getByRole("group", { name: "Window controls" })).toHaveCount(1);
     // The local desktop uses the system folder dialog. Browser and remote projects use the in-app picker.
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     await expect(page.getByRole("heading", { name: basename(folder), exact: true })).toBeVisible();
     await expect(page.getByLabel("Project tabs", { exact: true })).toBeVisible();

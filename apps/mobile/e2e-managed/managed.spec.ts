@@ -23,8 +23,6 @@ test("phone and desktop discover a managed machine and share one real terminal",
       route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, json: {} }),
     );
     await desktop.goto("/");
-    await desktop.getByRole("button", { name: "Switch machine", exact: true }).click();
-    await desktop.getByRole("menuitem", { name: /Second machine Online/i }).click();
     await seedProject(desktop, "Managed companion acceptance", "/tmp", {
       url: "ws://127.0.0.1:7430/ws",
     });
@@ -35,21 +33,11 @@ test("phone and desktop discover a managed machine and share one real terminal",
     await expect(desktopTerminal).toBeVisible();
     // The preview starts with a session (see playwright.managed.config.mts).
     await phone.goto("http://localhost:8088/?view=workspaces");
-    const ui = phone.frameLocator('iframe[title="Concors workspace"]');
+    const ui = phone.frameLocator('iframe[title="Concors project"]');
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-    await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-    await expect(
-      ui.getByRole("option", { name: /Provisioning machine Provisioning/ }),
-    ).toBeDisabled();
-    await expect(ui.getByRole("option", { name: /Offline machine Offline/ })).toBeDisabled();
-    await ui.getByRole("option", { name: /Second machine Online/ }).click();
-    await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
-    await expect(ui.getByRole("option", { name: /Second machine Connected/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await ui.getByRole("dialog", { name: "Machine", exact: true }).press("Escape");
-    await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+    await expect(ui.locator("[data-machine-label]")).toContainText("Second machine");
+    await expect(ui.getByRole("button", { name: "Open project menu", exact: true })).toBeEnabled();
+    await ui.getByRole("button", { name: "Return to project", exact: true }).click();
     const phoneTerminal = ui.getByLabel("Terminal output", { exact: true });
     await expect(phoneTerminal).toBeVisible();
     await phoneTerminal.click();

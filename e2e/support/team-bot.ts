@@ -139,6 +139,8 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
     return route.fallback();
   });
   await page.goto("/?view=teams");
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Design", exact: true }).click();
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("chief").click();
   return button;

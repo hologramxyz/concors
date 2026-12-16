@@ -17,7 +17,7 @@ test("palettes persist and agent-written themes reload without replacing termina
   );
   await signedIn(page);
   await page.goto("/");
-  await seedProject(page, "Theme workspace", process.cwd());
+  await seedProject(page, "Theme project", process.cwd());
   const terminal = page.getByLabel("Terminal output").filter({ visible: true });
   await expect(terminal).toHaveAttribute("aria-busy", "false");
   await terminal.click();

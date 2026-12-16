@@ -261,7 +261,7 @@ export function ProjectWorkspace({
         <h2 className="text-lg font-medium">Start working on this machine</h2>
         <Button onClick={onAddProject} disabled={!canEdit}>
           <Plus />
-          New workspace
+          New project
         </Button>
         <Button
           variant="ghost"

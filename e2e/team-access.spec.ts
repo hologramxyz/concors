@@ -9,7 +9,7 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   });
   await page.goto("/?view=teams");
   await expect(
-    page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+    page.getByRole("button", { name: "Open project menu", exact: true }).first(),
   ).toBeEnabled();
   await expect(page.getByRole("button", { name: "Pull requests", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
@@ -102,27 +102,42 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
       return route.fulfill({ status: 503, json: { message: "Offline" } });
     return route.fallback();
   });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const workspace = page.getByRole("button", { name: /^Workspace: / });
+  const chooseWorkspace = async (name: string) => {
+    await expect(workspace).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^(Artifacts|Task board):/ })).toHaveCount(0);
+    await workspace.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    await expect(workspace).toHaveAccessibleName("Workspace: " + name);
+  };
   await page.goto("/?view=teams");
-  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await button("Artifacts").click();
   await expect(page.getByText("Previews running on this machine.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From the team" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Artifacts: Personal" }).click();
-  await expect(page.getByRole("menuitemradio", { name: /^Personal/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await page.getByRole("menuitemradio", { name: /^Studio/ }).click();
+  await chooseWorkspace("Studio");
   await expect(page.getByRole("heading", { name: "Private review" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "From the team" })).toContainText(
     "Couldn’t load shared artifacts.",
   );
-  await page.getByRole("button", { name: "Artifacts: Studio" }).click();
-  await page.getByRole("menuitemradio", { name: /^Design/ }).click();
+  await chooseWorkspace("Design");
   await expect(page.getByRole("heading", { name: "Design review" })).toBeVisible();
-  await page.getByRole("button", { name: "Artifacts: Design" }).click();
-  await page.getByRole("menuitemradio", { name: /^Personal/ }).click();
+  await chooseWorkspace("Personal");
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await page.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByText(/Check the mobile layout/)).toBeVisible();
+
+  await chooseWorkspace("Design");
+  await button("Tasks").click();
+  await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Task board:/ })).toHaveCount(0);
+  await button("Pull requests").click();
+  await expect(page.getByRole("heading", { name: "Pull requests", exact: true })).toBeVisible();
+  await expect(workspace).toHaveAccessibleName("Workspace: Design");
+  await workspace.click();
+  await page.getByRole("menuitem", { name: "Manage teams" }).click();
+  await expect(page.getByText("Managing", { exact: true })).toBeVisible();
+  await expect(page.getByText("Design", { exact: true })).toBeVisible();
+  await expect(button("Design")).toHaveCount(0);
 });

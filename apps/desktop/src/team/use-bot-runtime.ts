@@ -1,3 +1,6 @@
+import { useFleet } from "@/machines/fleet-context";
+import { PERSONAL_BOTS_CAPABILITY } from "@concors/protocol";
+import type { AgentBot } from "./agent-bots";
 import { useEffect, useState } from "react";
 import type { PersonalBotProfile, ProviderStatus, WorkspaceSnapshot } from "@concors/protocol";
 import { defaultProvider } from "@/agents/default-provider";
@@ -11,18 +14,33 @@ export interface BotMachine {
 /** A live provider list can change while the dialog is open. Never switch billing modes
  * or silently substitute a different agent after the person chooses one. */
 export function useBotRuntime(personal: BotMachine | undefined, managed: boolean) {
-  const { connection, available, bots } = useAgentBots();
-  const workspace = personal?.workspace;
+  const fleet = useFleet();
+  const [machine, pick] = useState(fleet?.focused);
+  const local = useAgentBots();
+  const source = fleet?.sources.find((s) => s.host.machineId === machine);
+  const connection = fleet ? source?.connection.transport : local.connection;
+  const available =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(PERSONAL_BOTS_CAPABILITY);
+  const bots = fleet
+    ? (source?.agents.filter((a): a is AgentBot => !!a.personalBot && !a.supervisor) ?? [])
+    : local.bots;
+  const workspace = fleet ? source?.connection.workspace : personal?.workspace;
+  const editable = fleet ? source?.canEdit : personal?.canEdit;
   const [own, setOwn] = useState(
-    !!personal && (!managed || (available && personal.canEdit && !!workspace)),
+    !!personal && (!managed || (available && editable && !!workspace)),
   );
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState("");
-  const [catalog, setCatalog] = useState<ProviderStatus[] | null>(null);
+  const [providers, setCatalog] = useState<{
+    connection: typeof connection;
+    list: ProviderStatus[];
+  }>();
+  const catalog = providers?.connection === connection ? providers?.list : null;
   const [failure, setFailure] = useState("");
   const epoch = workspace?.epoch;
   const connected =
-    available && !!personal?.canEdit && !!workspace && connection?.workspace?.epoch === epoch;
+    !!personal && available && !!editable && !!workspace && connection?.workspace?.epoch === epoch;
   useEffect(() => {
     if (!connected || !connection) return;
     let current = true;
@@ -32,7 +50,7 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
         if (!current) return;
         if (outcome.status === "error") throw new Error(outcome.message);
         const list = outcome.providers.filter((p) => p.enabled && p.installed && !p.subscription);
-        setCatalog(outcome.providers);
+        setCatalog({ connection, list: outcome.providers });
         setFailure("");
         setProvider(
           (previous) =>
@@ -82,6 +100,18 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
     return bot.id;
   };
   return {
+    source,
+    machine,
+    machines: fleet?.sources,
+    pick: (id: string) => {
+      const origin = fleet?.sources.find((m) => m.host.machineId === id);
+      if (origin?.indexed) fleet?.visit(origin.host, { kind: "teams", then: () => pick(id) });
+      else pick(id);
+      setCatalog(undefined);
+      setFailure("");
+      setProvider("");
+      setModel("");
+    },
     own,
     setOwn,
     managed,

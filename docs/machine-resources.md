@@ -1,14 +1,17 @@
 # Previews and Resources
 
-Open **Artifacts → Personal** to see running previews on the selected machine.
-This includes servers in your workspaces and previews you or an agent named,
+Choose **Personal** at the top of the sidebar and open **Artifacts** to see
+running previews across your connected machines.
+This includes servers in your projects and previews you or an agent named,
 even when an agent runs a server from a temporary folder. Agents set
 `CONCORS_PREVIEW_NAME` when starting the server. Use **Show more** to find
-unnamed servers outside your workspaces. You can rename one to include it in
+unnamed servers outside your projects. You can rename one to include it in
 the default list.
 
-The sidebar counts each port in the default list once, plus saved personal
-artifacts. Stopping a server removes its preview from the list and count.
+The sidebar counts each port once per machine, plus saved personal artifacts.
+Stopping a server removes its preview from the list and count.
+Use **Open** in Concors to sign in to a remote preview. **Copy link** copies
+only its address, so it works in a browser that already has access.
 Sharing a preview with a team requires a separate deployed HTTPS link.
 
 The daemon checks listening ports with a bounded `HEAD /` probe and promotes only
@@ -29,7 +32,7 @@ Mobile uses the same automatic inventory and its existing external-link confirma
 
 ## On-demand process monitoring
 
-Open Resources from the computer menu, CPU/RAM indicator, or workspace search.
+Open Resources from the workspace menu, CPU/RAM indicator, or search.
 Desktop uses a centered page and mobile uses the same view in a drawer. Resources and
 Artifacts share one process snapshot and polling loop per connection.
 

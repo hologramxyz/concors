@@ -223,7 +223,7 @@ describe("the options sheet", () => {
     expect(control(controls, "mode")?.title).toBe("Permission mode");
     expect(rows(controls, "mode")).toEqual(["Default permissions", "✓ Auto-review", "Full access"]);
     expect(control(controls, "mode")?.options?.map((option) => option.description)).toEqual([
-      "Workspace access; asks when approval is needed.",
+      "Project access; asks when approval is needed.",
       "Same sandbox; eligible requests go to the reviewer agent.",
       "File and network access without approval prompts.",
     ]);

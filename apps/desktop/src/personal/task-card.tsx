@@ -1,3 +1,4 @@
+import { MachineIcon } from "@/machines/machine-icon";
 import { Clock3 } from "lucide-react";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
@@ -34,6 +35,7 @@ function nextStep({ agent, stage }: PersonalTask) {
 /** The session and its actions are sibling buttons. A quick answer never opens the chat. */
 export function TaskCard({
   task,
+  origin,
   brief,
   list,
   now,
@@ -43,6 +45,9 @@ export function TaskCard({
   ask,
 }: {
   task: PersonalTask;
+  origin?:
+    | { label: string; local: boolean; icon?: string | null | undefined; project: string }
+    | undefined;
   brief: SupervisorBrief | undefined;
   list: boolean;
   now: number;
@@ -52,6 +57,15 @@ export function TaskCard({
   ask: () => void;
 }) {
   const { agent, stage, project, title } = task;
+  const heading = origin?.project ?? project;
+  const machine = origin && (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <MachineIcon local={origin.local} icon={origin.icon} className="size-3.5" />
+      <span className="truncate" title={origin.label}>
+        {origin.label}
+      </span>
+    </span>
+  );
   const pending = agent.pending[0];
   const choices = pending && canEdit ? quickResponses(pending) : [];
   const command = choices.length && pending?.kind === "approval" ? quickCommand(pending) : null;
@@ -132,8 +146,9 @@ export function TaskCard({
           )}
         >
           <span className="min-w-0 wrap-anywhere" title={provider}>
-            <span className="text-muted-foreground">{project} / </span>
+            <span className="text-muted-foreground">{heading} / </span>
             <span className="font-medium">{title}</span>
+            {machine}
           </span>
           {line}
         </button>
@@ -155,9 +170,10 @@ export function TaskCard({
       <button type="button" className={cn(focus, "flex flex-col gap-2")} {...trigger}>
         <span className="flex min-h-6 min-w-0 items-center pr-16 text-xs text-muted-foreground">
           <span className="truncate" title={project + " · " + provider}>
-            {project} · {provider}
+            {heading} · {provider}
           </span>
         </span>
+        {machine}
         <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
           {title}
         </span>

@@ -2,7 +2,7 @@ import type { ApiClient } from "@concors/api-client";
 import type { MobileApiCall } from "@concors/client-core";
 
 export const teamSharingDisclosure =
-  "Team bots send your prompt, recent conversation and participant names, board items, links and requested workspace results through OpenRouter to the selected AI providers. Bots can also send search terms to web search services.\n\nAllow for this session? You can withdraw in Settings → Account. Saved schedules and webhooks continue on the server until you pause or delete them.";
+  "Team bots send your prompt, recent conversation and participant names, board items, links and requested project results through OpenRouter to the selected AI providers. Bots can also send search terms to web search services.\n\nAllow for this session? You can withdraw in Settings → Account. Saved schedules and webhooks continue on the server until you pause or delete them.";
 
 // The host decides which calls can start inference. A renderer-supplied binding is
 // optional even in bot DMs, so it cannot distinguish a bot from a human recipient.

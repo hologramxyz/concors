@@ -177,7 +177,7 @@ export function OverviewReview({
           )}
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
             {workspace && (
-              <span data-overview-review-workspace="" className="-mr-1 shrink-0">
+              <span data-overview-review-workspace="" className="-mr-1 min-w-0 wrap-anywhere">
                 {workspace}
                 <span aria-hidden="true" className="pl-1">
                   /

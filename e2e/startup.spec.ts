@@ -253,7 +253,7 @@ test("one branded splash stays mounted through auth, saved machine restoration a
     ).toBe(true);
     await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
     await expect(
-      page.getByText(/Restoring your session|Connect to your workspace|Sign in to Concors/),
+      page.getByText(/Restoring your session|Connect to your project|Sign in to Concors/),
     ).toHaveCount(0);
   };
   await quiet();
@@ -274,11 +274,9 @@ test("one branded splash stays mounted through auth, saved machine restoration a
   await quiet();
   await page.screenshot({ path: test.info().outputPath("startup-splash.png") });
   snapshot.release();
-  await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
-    "Second machine",
-  );
+  await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
   await expect(splash).toHaveCount(0);
-  expect(connections.some((url) => url.includes(":7429/ws"))).toBe(false);
+  await expect.poll(() => connections.some((url) => url.includes(":7429/ws"))).toBe(true);
 });
 
 test("the first HTML paint already has the mark and saved dark appearance before React downloads", async ({
@@ -368,9 +366,7 @@ test("a removed saved machine resolves directly to this computer", async ({ page
     localStorage.setItem("concors.selected-machine.v1:e2e-user:e2e-org", "removed-machine"),
   );
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
-    "This computer",
-  );
+  await expect(page.getByRole("region", { name: "This computer", exact: true })).toBeVisible();
   await expect(page.locator("[data-startup-screen]")).toHaveCount(0);
 });
 

@@ -229,9 +229,9 @@ it("turns each folder's stranded chats into a closed workspace on every start", 
 
 it("numbers a one-click workspace past the closed ones' names", async () => {
   const first = project(await openFolder(null))!;
-  expect(first.name).toBe("Workspace 1");
+  expect(first.name).toBe("Project 1");
   execute({ kind: "project.close", projectId: first.id, expectedVersion: first.version });
-  expect(project(await openFolder(null))!.name).toBe("Workspace 2");
+  expect(project(await openFolder(null))!.name).toBe("Project 2");
 });
 
 it("leaves chats of a closed workspace where they are when its folder opens again", () => {

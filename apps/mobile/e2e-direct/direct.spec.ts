@@ -88,7 +88,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
   const agents = () => desktop.agents.filter((agent) => agent.projectId === projectId);
   const snapshot = () => {
     const current = desktop.workspace;
-    if (!current) throw new Error("Desktop control client has no workspace snapshot");
+    if (!current) throw new Error("Desktop control client has no project snapshot");
     return current;
   };
   const execute = async (operation: WorkspaceOperation) => {
@@ -124,7 +124,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     await expect(page.getByText("Before you connect", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Allow AI data sharing" })).toHaveCount(0);
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     await chooseProvider(ui);
     const input = ui.getByRole("textbox", { name: "Message Codex" });
     await expect(input).toBeEnabled();
@@ -255,7 +255,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await ui.getByRole("button", { name: "Account: Your profile", exact: true }).click();
     const account = ui.getByRole("dialog", { name: "Account", exact: true });
     await expect(ui.getByRole("dialog", { name: "Settings", exact: true })).toHaveCount(0);
-    await expect(account.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+    await expect(account.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
     await expect(account.getByRole("button", { name: /Add machine|Manage machines/ })).toHaveCount(
       0,
     );
@@ -279,14 +279,14 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
       "https://github.com/mobile-profile-fixture.png?size=96",
     );
     await expect(account).toContainText("demo@concors.dev");
-    await expect(account.getByRole("combobox", { name: "Machine", exact: true })).toHaveCount(0);
+    await expect(account.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
     await account.getByRole("button", { name: "Your profile", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your profile", exact: true })).toHaveCSS(
       "font-size",
       "16px",
     );
     await page.getByRole("button", { name: "Sign out of profile", exact: true }).click();
-    await page.getByRole("button", { name: "Back to workspace", exact: true }).click();
+    await page.getByRole("button", { name: "Back to project", exact: true }).click();
     expect(workspaceSockets).toHaveLength(socketsBeforeProfile);
     expect(desktop.terminals[0]?.id).toBe(terminalId);
     expect(profileRequests).toEqual([
@@ -359,7 +359,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await expect(
       page.getByRole("button", { name: "Connect to desktop", exact: true }),
     ).toBeVisible();
-    await expect(page.locator('iframe[title="Concors workspace"]')).toHaveCount(0);
+    await expect(page.locator('iframe[title="Concors project"]')).toHaveCount(0);
     expect(desktop.terminals[0]?.status).toBe("running");
     expect(cloudRequests).toEqual([]);
     expect(errors).toEqual([]);

@@ -1,7 +1,9 @@
 import type { PersonalTask } from "./work";
 
-export function reviewKey({ agent }: PersonalTask) {
+// Separate machines can restore identical session, turn and pending request IDs.
+export function reviewKey({ agent, machine }: PersonalTask & { machine?: string }) {
   return JSON.stringify([
+    machine,
     agent.id,
     agent.pending[0]?.id ?? null,
     agent.turnId,
@@ -26,10 +28,10 @@ export interface ReviewState {
  * What waits, in the order of the list on screen: the keys given first, in their order, then any
  * other waiting item in its own order. Keys no longer waiting are left out.
  */
-export function orderedRows(
-  rows: readonly PersonalTask[],
+export function orderedRows<T extends PersonalTask>(
+  rows: readonly T[],
   order?: readonly string[],
-): PersonalTask[] {
+): T[] {
   if (!order?.length) return [...rows];
   const byKey = new Map(rows.map((row) => [reviewKey(row), row]));
   const listed = order.flatMap((key) => byKey.get(key) ?? []);

@@ -120,7 +120,7 @@ export function ManageTerminalsDialog({
     })),
     {
       key: "unavailable",
-      name: "Unavailable workspace",
+      name: "Unavailable project",
       available: false,
       terminals: running.filter(
         (terminal) => !projects.some((project) => project.id === terminal.projectId),

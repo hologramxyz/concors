@@ -1,6 +1,6 @@
 export const BINDINGS = [
-  { id: "search", label: "Search workspaces and tabs", key: "k" },
-  { id: "new-project", label: "New workspace", key: "n" },
+  { id: "search", label: "Search projects and tabs", key: "k" },
+  { id: "new-project", label: "New project", key: "n" },
   { id: "new-tab", label: "New tab", key: "t", then: "Enter" },
   { id: "resume-chat", label: "Resume a chat", key: "t", then: "r" },
   { id: "previous-tab", label: "Previous tab", key: "t", then: "ArrowLeft" },
