@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
-import { useAgents } from "@/agents/context";
+import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { AskTaskBot } from "@/team/ask-task-bot";
@@ -24,7 +24,14 @@ import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { earlierCount, personalTasks, stages, type Stage } from "./work";
-import { TaskDialog, type Selection } from "./task-dialog";
+import { TaskDialog } from "./task-dialog";
+import {
+  currentReview,
+  orderedRows,
+  toggleReview,
+  reviewKey,
+  type ReviewState,
+} from "./task-review";
 import { useBriefs } from "./use-briefs";
 
 export interface PersonalWorkspace {
@@ -71,8 +78,9 @@ const empty = {
 };
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
-  const [selected, select] = useState<Selection | null>(null);
-  const [asking, ask] = useState<string | null>(null);
+  const openAgent = useContext(AgentStartedContext);
+  const [review, setReview] = useState<ReviewState | null>(null);
+  const [asking, ask] = useState<{ sessionId: string; draft: string } | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
@@ -97,8 +105,11 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const rows =
     filter === ALL_WORKSPACES ? all : all.filter((row) => row.agent.projectId === filter);
   const briefs = useBriefs(rows);
-  const active = rows.find((row) => row.agent.id === selected?.sessionId);
-  const botTask = rows.find((row) => row.agent.id === asking);
+  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const queue = orderedRows(waiting, review?.order);
+  const current = currentReview(queue, review);
+  if (current !== review) setReview(current);
+  const botTask = rows.find((row) => row.agent.id === asking?.sessionId);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -234,14 +245,21 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         list={list}
                         now={now}
                         canEdit={props.canEdit}
-                        ask={() => ask(task.agent.id)}
-                        open={() => {
-                          const pending = task.agent.pending[0];
-                          select({
-                            sessionId: task.agent.id,
-                            ...(pending && { pendingId: pending.id }),
-                          });
-                        }}
+                        ask={() => ask({ sessionId: task.agent.id, draft: "" })}
+                        open={() => openAgent?.(task.agent.id)}
+                        review={
+                          !compact && stage === "Needs you"
+                            ? () =>
+                                setReview(
+                                  toggleReview(
+                                    review,
+                                    waiting,
+                                    reviewKey(task),
+                                    waiting.map(reviewKey),
+                                  ),
+                                )
+                            : undefined
+                        }
                       />
                     ))}
                     {earlier > 0 && (
@@ -263,22 +281,27 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           })}
         </div>
       )}
-      {active && selected && (
+      {current && (
         <TaskDialog
-          task={active}
-          rows={rows}
-          selection={selected}
-          select={select}
+          queue={queue}
+          review={current}
+          setReview={setReview}
+          several={filter === ALL_WORKSPACES && workspaces.length > 1}
+          briefs={briefs}
+          now={now}
           canEdit={props.canEdit}
-          onClose={() => select(null)}
+          ask={(sessionId, draft) => {
+            setReview(null);
+            ask({ sessionId, draft });
+          }}
         />
       )}
-      {botTask && (
+      {botTask && asking && (
         <AskTaskBot
           key={botTask.agent.id}
           target={{ kind: "chat", projectId: botTask.agent.projectId, sessionId: botTask.agent.id }}
           title={botTask.title}
-          card={{ dismiss: () => ask(null) }}
+          card={{ dismiss: () => ask(null), draft: asking.draft }}
         />
       )}
     </div>
