@@ -4,6 +4,7 @@ import type { TeamCommand, TeamView } from "@concors/api-client";
 import { Archive, ArchiveRestore, ArrowUp, Plus, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { PaneHeader, PaneHeaderButton } from "@/components/ui/pane-header";
 import { fieldBoxEdge } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -169,8 +170,8 @@ export function TaskPanel({
       aria-label="Task"
       className="flex w-[min(420px,45%)] shrink-0 flex-col border-l border-border-subtle bg-surface-raised text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
     >
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
-        <span className="flex flex-1 gap-ds-2 text-xs font-medium text-fg-secondary">
+      <PaneHeader>
+        <span className="flex flex-1 gap-ds-2 px-ds-1 text-ui text-fg-secondary">
           {taskKey(task)}
           {task.archivedAt && <span>Archived</span>}
         </span>
@@ -180,22 +181,20 @@ export function TaskPanel({
             title={task.title}
           />
         )}
-        <Button variant="ghost" size="md" onClick={() => setModal("edit")}>
+        <Button variant="ghost" size="sm" onClick={() => setModal("edit")}>
           Edit task
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <PaneHeaderButton
           title={archive}
           aria-label={archive}
           onClick={() => change({ kind: "update_task", id: task.id, archived: !task.archivedAt })}
         >
           {task.archivedAt ? <ArchiveRestore /> : <Archive />}
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close task" onClick={() => go("tasks")}>
+        </PaneHeaderButton>
+        <PaneHeaderButton aria-label="Close task" onClick={() => go("tasks")}>
           <X />
-        </Button>
-      </div>
+        </PaneHeaderButton>
+      </PaneHeader>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
         <div>
           {parent && (

@@ -13,23 +13,15 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "cn";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Button } from "@/components/ui/button";
+import { PaneHeader, PaneHeaderButton, PaneHeaderIcon } from "@/components/ui/pane-header";
 import { contentOpacity, duration, move } from "@/lib/motion";
 
-/** Where a panel's header is drawn: the window's band, the row of the pane beside it, or itself. */
-export type SidePanelPlace = "band" | "pane" | "panel";
-
-export interface SidePanelSlot {
-  element: HTMLElement | null;
-  place: Exclude<SidePanelPlace, "panel">;
-}
-
 /**
- * The end of the header row a panel opens under. A row with an end to share puts a SidePanelSlot
- * element there, so the panel's header sits level with the one beside it. Null in a dialog or on a
- * phone, where the panel carries its own.
+ * The end of the header row of the pane a panel opens in. The panel's header goes there, so it is at
+ * the top of the panel and level with the pane's own. Null on a page (whose header is the window's
+ * band) and on a phone, where the panel's top is the top of its own content.
  */
-export const SidePanelSlotContext = createContext<SidePanelSlot | null>(null);
+export const SidePanelSlotContext = createContext<HTMLElement | null>(null);
 
 interface PanelMotion {
   open: boolean;
@@ -60,10 +52,11 @@ export function SidePanelPresence({ children }: { children: ReactNode }) {
 const DIVIDER = "border-border-subtle";
 
 /**
- * A panel that opens at the right of a pane (a sub-agent's details, a thread). Beside the pane its
- * header shares the pane's own header row; over it, where there is no room for both (styles.css
- * makes it absolute), the header is the panel's first row and there is no line. Its content keeps its final width while
- * the panel opens and shuts, so its text never wraps again on the way.
+ * A panel that opens at the right of a page or a pane (a thread, a sub-agent's details). It starts
+ * with a split pane's header (PaneHeader), at the very top of the content area, and a line divides it
+ * from what is beside it, from top to foot. Where there is no room for both (styles.css makes it
+ * absolute) it covers the pane and has no line. Its content keeps its final width while the panel
+ * opens and shuts, so its text never wraps again on the way.
  */
 export function SidePanel({
   label,
@@ -73,7 +66,8 @@ export function SidePanel({
   ...props
 }: Omit<ComponentProps<"aside">, "ref"> & {
   label: string;
-  header: (place: SidePanelPlace) => ReactNode;
+  /** Its icon, title and controls: PaneHeaderIcon, SidePanelTitle, SidePanelClose. */
+  header: ReactNode;
 }) {
   const slot = useContext(SidePanelSlotContext);
   const motion = useContext(PanelMotionContext);
@@ -81,31 +75,23 @@ export function SidePanel({
   const content = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const rowContent = useRef<HTMLDivElement>(null);
-  const [beside, setBeside] = useState(!!slot);
-  const target = beside ? slot?.element : null;
+  const [beside, setBeside] = useState(true);
+  const target = beside ? slot : null;
   useLayoutEffect(() => {
     const element = panel.current;
-    if (!element || !slot) return;
+    if (!element) return;
     const measure = () => {
       setBeside(getComputedStyle(element).position !== "absolute");
-      const end = row.current?.parentElement;
       const full = content.current?.getBoundingClientRect().width;
-      if (!row.current || !rowContent.current || !end?.parentElement || !full) return;
-      // The row can end in something of its own (the window's buttons), which the panel is under.
-      const after =
-        end.parentElement.getBoundingClientRect().right - end.getBoundingClientRect().right;
-      const width = element.getBoundingClientRect().width;
-      row.current.style.width = `${Math.max(0, width - after)}px`;
-      rowContent.current.style.width = `${full - after}px`;
-      // The gap the row adds before it opens with it.
-      const gap = Number.parseFloat(getComputedStyle(end.parentElement).columnGap) || 0;
-      row.current.style.marginLeft = `${gap * (Math.min(1, width / full) - 1)}px`;
+      if (!row.current || !rowContent.current || !full) return;
+      row.current.style.width = `${element.getBoundingClientRect().width}px`;
+      rowContent.current.style.width = `${full}px`;
     };
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(element);
     return () => resized.disconnect();
-  }, [slot, target]);
+  }, [target]);
   useLayoutEffect(() => {
     const element = panel.current;
     const inner = content.current;
@@ -150,38 +136,21 @@ export function SidePanel({
       {...props}
     >
       <div ref={content} className="flex min-h-0 flex-1 flex-col">
-        {!target && (
-          <header
-            data-side-panel-header=""
-            className="flex h-ds-header shrink-0 items-center gap-ds-2 px-ds-4"
-          >
-            {header("panel")}
-          </header>
-        )}
+        {!target && <PaneHeader data-side-panel-header="">{header}</PaneHeader>}
         {children}
       </div>
       {target &&
-        slot &&
         createPortal(
           <div
             ref={row}
             role="group"
             aria-label={label}
             data-side-panel-header=""
-            // In the pane's own row the line goes on to the top; the band is above the pane.
-            className={cn(
-              "h-full overflow-clip border-l",
-              slot.place === "pane" ? DIVIDER : "border-transparent",
-            )}
+            // The line goes on to the top.
+            className={cn("overflow-clip border-l", DIVIDER)}
           >
-            <div
-              ref={rowContent}
-              className={cn(
-                "flex h-full items-center",
-                slot.place === "band" ? "gap-ds-2 pl-ds-4" : "gap-1 px-ds-2",
-              )}
-            >
-              {header(slot.place)}
+            <div ref={rowContent}>
+              <PaneHeader>{header}</PaneHeader>
             </div>
           </div>,
           target,
@@ -190,57 +159,46 @@ export function SidePanel({
   );
 }
 
-/** The panel's title, and what it is about beside it, on the baseline of the title next to it. */
+/** The panel's title, as a pane's, and what it is about beside it, all on one line. */
 export function SidePanelTitle({
-  place,
+  icon,
   detail,
   children,
 }: {
-  place: SidePanelPlace;
+  icon: ReactNode;
   detail?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 items-baseline gap-ds-2">
-      <h2 className={cn("shrink-0", place === "band" ? "ds-page-title" : "text-ui font-medium")}>
-        {children}
-      </h2>
-      {detail && (
-        <span className="min-w-0 truncate text-ui text-fg-secondary" title={detail}>
-          {detail}
-        </span>
-      )}
-    </div>
+    <>
+      <PaneHeaderIcon aria-hidden="true">{icon}</PaneHeaderIcon>
+      <div className="flex min-w-0 flex-1 items-baseline gap-ds-2 text-ui">
+        <h2 className="shrink-0">{children}</h2>
+        {detail && (
+          <span className="min-w-0 truncate text-fg-secondary" title={detail}>
+            {detail}
+          </span>
+        )}
+      </div>
+    </>
   );
 }
 
-/** Closes the panel, sized as the actions of the row it is in. `keys` says the key that does too. */
+/** Closes the panel, as a pane's Close does. `keys` says the key that does too. */
 export function SidePanelClose({
-  place,
   label,
   keys,
   onClick,
 }: {
-  place: SidePanelPlace;
   label: string;
   keys?: string;
   onClick: () => void;
 }) {
-  const button =
-    place === "pane" ? (
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="rounded p-1 hover:bg-muted"
-      >
-        <X className="size-ds-icon-sm" />
-      </button>
-    ) : (
-      <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
-        <X />
-      </Button>
-    );
+  const button = (
+    <PaneHeaderButton aria-label={label} onClick={onClick}>
+      <X />
+    </PaneHeaderButton>
+  );
   return keys ? (
     <SidebarTooltip place="title-bar" content="Close" keys={keys}>
       {button}

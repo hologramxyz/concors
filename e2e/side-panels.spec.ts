@@ -1,0 +1,97 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./signed-in.ts";
+import { mockMessage, openMockTeam, openRoom } from "./support/mock-team.ts";
+import { seedProject } from "./support/projects.ts";
+
+const me = { userId: "e2e-user" };
+const sam = { userId: "sam" };
+const scout = { botId: "scout" };
+
+/** Where a header and what is in it sit, from the header's left edge and the window's top. */
+async function shape(header: Locator) {
+  return header.evaluate((element) => {
+    const from = element.getBoundingClientRect();
+    const place = (part: Element | null | undefined) => {
+      if (!part) throw new Error("Part of the header is missing");
+      const box = part.getBoundingClientRect();
+      return [box.top, box.height].map((value) => Math.round(value * 10) / 10);
+    };
+    const title = element.querySelector("h2, span.truncate");
+    const close = [...element.querySelectorAll("button")].at(-1);
+    if (!title || !close) throw new Error("No title or close button");
+    const { fontSize, fontWeight } = getComputedStyle(title);
+    return {
+      row: place(element),
+      title: place(title),
+      titleLeft: Math.round(title.getBoundingClientRect().left - from.left),
+      close: place(close),
+      closeRight: Math.round(from.right - close.getBoundingClientRect().right),
+      type: [fontSize, fontWeight],
+    };
+  });
+}
+
+const actions = (page: Page) =>
+  page
+    .locator("[data-page-header] button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().left));
+
+test("a thread's header is a split pane's, at the same height, and the page's actions stay put", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-side-panels-"));
+  try {
+    await openMockTeam(page, {
+      design: [
+        mockMessage("m1", sam, "Can someone take the checklist?", 20),
+        mockMessage("m2", me, "I can.", 12, "m1"),
+      ],
+      scout: [
+        mockMessage("d1", me, "What is in review?", 9),
+        mockMessage("d2", scout, "One task.", 8),
+        mockMessage("d3", me, "Thanks.", 7, "d2"),
+      ],
+    });
+    const thread = page.locator("[data-side-panel-header]");
+    const shapes = [];
+    for (const room of ["design", "scout"] as const) {
+      await openRoom(page, room);
+      const summary = page.locator("[data-team-thread-summary]");
+      await expect(summary).toBeVisible();
+      const before = await actions(page);
+      await summary.press("Enter");
+      await expect(thread.getByRole("heading", { name: "Thread" })).toBeVisible();
+      await expect(page.locator("[data-team-thread-panel]")).not.toHaveAttribute("style", /width/);
+      expect(await actions(page)).toEqual(before);
+      shapes.push(await shape(thread));
+      // The line runs the full height of the content area.
+      const [panel, surface] = [
+        await page.locator("[data-team-thread-panel]").boundingBox(),
+        await page.locator(".workspace-surface").boundingBox(),
+      ];
+      expect([panel?.y, panel?.height]).toEqual([surface?.y, surface?.height]);
+      // The two composers are level.
+      const composers = await page
+        .locator("[data-team-composer]")
+        .evaluateAll((boxes) =>
+          boxes.map((box) => box.getBoundingClientRect().toJSON() as DOMRect),
+        );
+      expect(composers.map((box) => [box.top, box.bottom])[1]).toEqual(
+        composers.map((box) => [box.top, box.bottom])[0],
+      );
+      await page.getByRole("button", { name: "Close thread" }).click();
+      await expect(thread).toHaveCount(0);
+    }
+    await page.getByRole("button", { name: "Workspace: Northwind" }).click();
+    await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+    await seedProject(page, "Headers", directory);
+    const pane = page.locator("[data-pane-id] header").filter({ visible: true }).first();
+    const { titleLeft: _, ...split } = await shape(pane);
+    for (const { titleLeft: __, ...own } of shapes) expect(own).toEqual(split);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

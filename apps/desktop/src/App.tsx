@@ -10,7 +10,6 @@ import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { StartupScreen } from "@/startup/startup-screen";
 
 import { BandTitleContext, WindowBandContext } from "@/window/band";
-import { SidePanelSlotContext, type SidePanelSlot } from "@/components/ui/side-panel";
 import { BandWindowControls } from "@/window/band-controls";
 import { RevealInline } from "@/components/ui/reveal";
 import { StandaloneWindowBar } from "@/window/controls";
@@ -165,8 +164,6 @@ export function App() {
 function AppContent() {
   const windowChrome = useWindowChrome();
   const [band, setBand] = useState<HTMLElement | null>(null);
-  const [bandEnd, setBandEnd] = useState<HTMLElement | null>(null);
-  const panelSlot = useMemo<SidePanelSlot>(() => ({ element: bandEnd, place: "band" }), [bandEnd]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
@@ -942,11 +939,6 @@ function AppContent() {
                                   }
                                   className="flex h-full min-w-0 flex-1 items-center"
                                 />
-                                {/* A panel beside the page has its header here, above it. */}
-                                <div
-                                  ref={setBandEnd}
-                                  className="flex h-full shrink-0 empty:hidden"
-                                />
                                 <BandWindowControls
                                   filesShown={view === "projects" && !!activeProject}
                                 />
@@ -1022,135 +1014,130 @@ function AppContent() {
                                     </Button>
                                   </div>
                                 )}
-                                <SidePanelSlotContext value={panelSlot}>
-                                  <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
-                                    {mainView === "settings" ? (
-                                      <BandTitleContext
-                                        value={settingsNavItemFor(settingsPage).label}
-                                      >
-                                        <settings.Component
-                                          key={workspace?.machineId ?? endpoint?.url}
-                                          page={settingsPage}
-                                          machines={{
-                                            onSelectLocal: () => selectMachine(LOCAL_HOST),
-                                            localSelected: selectedHost.machineId === "local",
-                                            focusedMachineId: focusedCloudMachineId,
-                                            selectedMachineId,
-                                            connection: { endpoint, state: connection.state },
-                                          }}
-                                          subscriptions={{
-                                            localEndpoint,
-                                            hostScope,
-                                          }}
-                                          theme={theme.preference}
-                                          onSetTheme={theme.setPreference}
-                                          cornerStyle={corners.preference}
-                                          onSetCornerStyle={corners.setPreference}
-                                          auth={account}
-                                          onSignIn={signIn}
-                                          onSetActiveOrganization={(organizationId) => {
-                                            setError(null);
-                                            void auth
-                                              .setActiveOrganization(organizationId)
-                                              .catch((cause: unknown) =>
-                                                setError(describeAuthError(cause)),
-                                              );
-                                          }}
-                                        />
-                                      </BandTitleContext>
-                                    ) : view === "teams" && (signedIn || guest) ? (
-                                      <teamPage.Component
-                                        key={
-                                          auth.state.status === "signed-in"
-                                            ? auth.state.user.id
-                                            : "guest"
-                                        }
-                                        machine={selectedMachineId}
-                                        machineName={selectedHost.label}
-                                        workspace={workspace}
-                                        canEdit={canEdit && !newWorkspace.busy}
-                                        onStartChat={() => {
-                                          const project = activeProject ?? workspace?.projects[0];
-                                          if (!project) return startWorkspace();
-                                          void newChat(project.id).catch((cause: unknown) =>
-                                            setError(
-                                              cause instanceof Error
-                                                ? cause.message
-                                                : "Could not start chat",
-                                            ),
-                                          );
+                                <main ref={mainScroll} className="min-h-0 flex-1 overflow-auto">
+                                  {mainView === "settings" ? (
+                                    <BandTitleContext
+                                      value={settingsNavItemFor(settingsPage).label}
+                                    >
+                                      <settings.Component
+                                        key={workspace?.machineId ?? endpoint?.url}
+                                        page={settingsPage}
+                                        machines={{
+                                          onSelectLocal: () => selectMachine(LOCAL_HOST),
+                                          localSelected: selectedHost.machineId === "local",
+                                          focusedMachineId: focusedCloudMachineId,
+                                          selectedMachineId,
+                                          connection: { endpoint, state: connection.state },
+                                        }}
+                                        subscriptions={{
+                                          localEndpoint,
+                                          hostScope,
+                                        }}
+                                        theme={theme.preference}
+                                        onSetTheme={theme.setPreference}
+                                        cornerStyle={corners.preference}
+                                        onSetCornerStyle={corners.setPreference}
+                                        auth={account}
+                                        onSignIn={signIn}
+                                        onSetActiveOrganization={(organizationId) => {
+                                          setError(null);
+                                          void auth
+                                            .setActiveOrganization(organizationId)
+                                            .catch((cause: unknown) =>
+                                              setError(describeAuthError(cause)),
+                                            );
                                         }}
                                       />
-                                    ) : mainView === "schedules" ? (
-                                      <schedules.Component
-                                        key={workspace?.machineId ?? endpoint?.url}
+                                    </BandTitleContext>
+                                  ) : view === "teams" && (signedIn || guest) ? (
+                                    <teamPage.Component
+                                      key={
+                                        auth.state.status === "signed-in"
+                                          ? auth.state.user.id
+                                          : "guest"
+                                      }
+                                      machine={selectedMachineId}
+                                      machineName={selectedHost.label}
+                                      workspace={workspace}
+                                      canEdit={canEdit && !newWorkspace.busy}
+                                      onStartChat={() => {
+                                        const project = activeProject ?? workspace?.projects[0];
+                                        if (!project) return startWorkspace();
+                                        void newChat(project.id).catch((cause: unknown) =>
+                                          setError(
+                                            cause instanceof Error
+                                              ? cause.message
+                                              : "Could not start chat",
+                                          ),
+                                        );
+                                      }}
+                                    />
+                                  ) : mainView === "schedules" ? (
+                                    <schedules.Component
+                                      key={workspace?.machineId ?? endpoint?.url}
+                                      workspace={workspace}
+                                      connected={
+                                        connection.workspaceReady &&
+                                        connection.state.status === "ready"
+                                      }
+                                      connectionFailed={connection.failed}
+                                      onOpenAgent={openAgent}
+                                    />
+                                  ) : mainView === "webhooks" ? (
+                                    <webhooks.Component
+                                      key={selectedMachineId}
+                                      workspace={workspace}
+                                      connected={
+                                        connection.workspaceReady &&
+                                        connection.state.status === "ready"
+                                      }
+                                      hostname={webhookHostname(selectedHost)}
+                                      onOpenAgent={openAgent}
+                                    />
+                                  ) : view === "pull-requests" ? (
+                                    <pullRequests.Component
+                                      key={workspace?.machineId ?? endpoint?.url}
+                                      workspace={workspace}
+                                      connected={
+                                        connection.workspaceReady &&
+                                        connection.state.status === "ready"
+                                      }
+                                      connectionFailed={connection.failed}
+                                      canOpenFolder={canEdit && !newWorkspace.busy}
+                                      onOpenFolder={openProjectDialog}
+                                      view={pullRequestsView}
+                                      scrollContainer={mainScroll}
+                                      onNavigate={setPullRequestsView}
+                                    />
+                                  ) : view === "projects" ? (
+                                    workspace ? (
+                                      <ProjectWorkspace
+                                        onPaneFocus={(paneId) => {
+                                          if (selection?.tabId)
+                                            lastPanes.current.set(
+                                              `${memoryKey}:${selection.tabId}`,
+                                              paneId,
+                                            );
+                                        }}
+                                        focusRequest={paneFocus}
                                         workspace={workspace}
                                         connected={
-                                          connection.workspaceReady &&
-                                          connection.state.status === "ready"
+                                          connection.state.status === "ready" &&
+                                          connection.workspaceReady
                                         }
-                                        connectionFailed={connection.failed}
-                                        onOpenAgent={openAgent}
-                                      />
-                                    ) : mainView === "webhooks" ? (
-                                      <webhooks.Component
-                                        key={selectedMachineId}
-                                        workspace={workspace}
-                                        connected={
-                                          connection.workspaceReady &&
-                                          connection.state.status === "ready"
-                                        }
-                                        hostname={webhookHostname(selectedHost)}
-                                        onOpenAgent={openAgent}
-                                      />
-                                    ) : view === "pull-requests" ? (
-                                      <pullRequests.Component
-                                        key={workspace?.machineId ?? endpoint?.url}
-                                        workspace={workspace}
-                                        connected={
-                                          connection.workspaceReady &&
-                                          connection.state.status === "ready"
-                                        }
-                                        connectionFailed={connection.failed}
-                                        canOpenFolder={canEdit && !newWorkspace.busy}
+                                        canEdit={canEdit && !newWorkspace.busy}
+                                        onCommand={command}
+                                        execute={execute}
+                                        onAddProject={startWorkspace}
                                         onOpenFolder={openProjectDialog}
-                                        view={pullRequestsView}
-                                        scrollContainer={mainScroll}
-                                        onNavigate={setPullRequestsView}
                                       />
-                                    ) : view === "projects" ? (
-                                      workspace ? (
-                                        <ProjectWorkspace
-                                          onPaneFocus={(paneId) => {
-                                            if (selection?.tabId)
-                                              lastPanes.current.set(
-                                                `${memoryKey}:${selection.tabId}`,
-                                                paneId,
-                                              );
-                                          }}
-                                          focusRequest={paneFocus}
-                                          workspace={workspace}
-                                          connected={
-                                            connection.state.status === "ready" &&
-                                            connection.workspaceReady
-                                          }
-                                          canEdit={canEdit && !newWorkspace.busy}
-                                          onCommand={command}
-                                          execute={execute}
-                                          onAddProject={startWorkspace}
-                                          onOpenFolder={openProjectDialog}
-                                        />
-                                      ) : (
-                                        <StartupScreen
-                                          embedded
-                                          onOpenSettings={connectionSettings}
-                                        />
-                                      )
                                     ) : (
-                                      <ResourcesView />
-                                    )}
-                                  </main>
-                                </SidePanelSlotContext>
+                                      <StartupScreen embedded onOpenSettings={connectionSettings} />
+                                    )
+                                  ) : (
+                                    <ResourcesView />
+                                  )}
+                                </main>
                               </div>
                               {view !== "settings" && (
                                 <ResourceStatus

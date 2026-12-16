@@ -25,17 +25,21 @@ gutters. Content is centred in the area left of any side panel.
 
 ## Side panels
 
-A panel that opens beside a pane (a sub-agent's details, a thread) lines up with it:
+The band is the page's header. Side panels are part of the page and use the split-pane header at the top
+of the panel. The page's actions stay at the far right of the band, whether or not a panel is open.
 
-- **Header:** in the same row as the pane's own, with the title and the close button level with the
-  pane's. For a page whose header is in the window band, that is the band, above the panel.
-- **First line:** as far from the top as the pane's.
+A panel that opens beside a page or a pane (a thread, a sub-agent's details):
+
+- **Header:** a split pane's (`PaneHeader`, `components/ui/pane-header.tsx`): an icon, the title and
+  what it is about on one line, then a "…" if it has a menu, and close. It is at the very top of the
+  content area, so it is level with any split pane's header.
+- **First line:** 16 below its header, or level with the pane's when the pane has a header too.
 - **Foot:** its composer is the same height, with the same space under it. A read-only panel's last
   line ends where the pane's composer does.
-- **Divider:** the split panes' line (`--ds-border-subtle`) between the two, from the top of the pane to
-  its foot, through the header when that is the pane's own row. It is not a handle.
+- **Divider:** the split panes' line (`--ds-border-subtle`) between the two, the full height of the
+  content area. It is not a handle.
 
-Where there is no room for both, the panel covers the pane, carries its own header and has no line. `SidePanel`
+Where there is no room for both, the panel covers the page or the pane and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.
 
 ## Screens, before and after

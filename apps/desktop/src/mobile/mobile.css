@@ -432,6 +432,13 @@ body {
 [data-team-thread-panel] [data-side-panel-header] {
   min-height: 48px;
 }
+[data-side-panel-header] button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 [data-team-conversation] > div > header button > svg,
 [data-team-composer] button:has(> svg:only-child) > svg {
   width: 18px;

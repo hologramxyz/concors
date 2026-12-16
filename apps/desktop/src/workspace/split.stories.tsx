@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
 
-import { paneHeaderClass } from "./pane-header-class";
+import { PaneHeader } from "@/components/ui/pane-header";
 import { Split } from "./split";
 
 const meta = {
@@ -16,9 +16,9 @@ type Story = StoryObj<typeof meta>;
 function Pane({ title }: { title: string }) {
   return (
     <section aria-label={title} className="flex h-full min-h-0 flex-col bg-surface">
-      <header className={paneHeaderClass}>
+      <PaneHeader>
         <span className="truncate px-ds-1 text-ui">{title}</span>
-      </header>
+      </PaneHeader>
       <p className="px-ds-3 py-ds-2 text-sm text-fg-secondary">The pane’s chat or terminal.</p>
     </section>
   );

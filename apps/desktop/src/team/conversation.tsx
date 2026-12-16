@@ -1337,23 +1337,22 @@ export function TeamConversation({
             label="Thread"
             data-team-thread-panel=""
             className="w-full max-w-md shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
-            header={(place) => (
+            header={
               <>
-                <SidePanelTitle place={place} detail={room.kind === "channel" ? "#" + name : name}>
+                <SidePanelTitle
+                  icon={<MessageSquare />}
+                  detail={room.kind === "channel" ? "#" + name : name}
+                >
                   Thread
                 </SidePanelTitle>
-                <SidePanelClose
-                  place={place}
-                  label="Close thread"
-                  onClick={() => setActiveThreadId(null)}
-                />
+                <SidePanelClose label="Close thread" onClick={() => setActiveThreadId(null)} />
               </>
-            )}
+            }
           >
             <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
               <div
                 ref={threadLog}
-                className="min-h-0 flex-1 overflow-y-auto px-ds-4 pt-ds-3 pb-ds-group"
+                className="min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
                 onScroll={(event) => {
                   const list = event.currentTarget;
                   nearThreadEnd.current =

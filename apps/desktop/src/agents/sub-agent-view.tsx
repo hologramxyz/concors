@@ -112,15 +112,12 @@ export function SubAgentPanel({
           onClose();
         }
       }}
-      header={(place) => (
+      header={
         <>
-          <span
-            aria-hidden="true"
-            className={`flex size-5 shrink-0 items-center justify-center rounded-md ${place === "pane" ? "mx-1" : ""} bg-primary text-primary-foreground shadow-sm ${running ? "animate-pulse" : ""}`}
+          <SidePanelTitle
+            icon={<Bot className={running ? "animate-pulse" : undefined} />}
+            detail={item.text}
           >
-            <Bot className="size-ds-icon-xs" />
-          </span>
-          <SidePanelTitle place={place} detail={item.text}>
             {label}
           </SidePanelTitle>
           <span className="shrink-0 text-xs text-muted-foreground" role="status">
@@ -132,14 +129,9 @@ export function SubAgentPanel({
                   ? "Interrupted"
                   : "Done"}
           </span>
-          <SidePanelClose
-            place={place}
-            label="Close sub-agent details"
-            keys="Esc"
-            onClick={onClose}
-          />
+          <SidePanelClose label="Close sub-agent details" keys="Esc" onClick={onClose} />
         </>
-      )}
+      }
     >
       {readable && (
         <div

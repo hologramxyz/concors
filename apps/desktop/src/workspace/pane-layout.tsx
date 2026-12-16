@@ -1,8 +1,8 @@
 import { ProjectFileLinks } from "@/files/provider";
-import { SidePanelSlotContext, type SidePanelSlot } from "@/components/ui/side-panel";
+import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
 import { useTabVisible } from "./tab-visibility";
-import { paneHeaderClass } from "./pane-header-class";
+import { PaneHeader, PaneHeaderButton } from "@/components/ui/pane-header";
 import { Split } from "./split";
 import { usePaneMotion } from "./pane-motion";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -34,7 +34,6 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -639,10 +638,6 @@ function Pane({
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PANE_RENAME_CAPABILITY);
   const [headerEnd, setHeaderEnd] = useState<HTMLElement | null>(null);
-  const panelSlot = useMemo<SidePanelSlot>(
-    () => ({ element: headerEnd, place: "pane" }),
-    [headerEnd],
-  );
   const splitting = useRef(false);
   const splitPane = (axis: "horizontal" | "vertical") => {
     splitting.current = true;
@@ -736,13 +731,13 @@ function Pane({
       className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden outline-none ${dragged ? "opacity-60" : ""} ${node.profile === "chat" ? "bg-background" : "bg-[var(--terminal-background)] text-[var(--terminal-foreground)]"}`}
     >
       <div className="flex shrink-0">
-        <header
+        <PaneHeader
           tabIndex={0}
           onPointerDown={(event) => {
             if (movable && !(event.target as HTMLElement).closest("button, input"))
               onHeaderPress(event);
           }}
-          className={`${paneHeaderClass} min-w-0 flex-1 outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
+          className={`min-w-0 flex-1 outline-none ${movable ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
         >
           {node.profile === "chat" ? (
             <AgentPaneIcon sessionId={node.sessionId} />
@@ -794,11 +789,13 @@ function Pane({
           )}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
-              <DropdownMenuTrigger
-                aria-label="Pane actions"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Ellipsis className="size-ds-icon-sm" />
+              <DropdownMenuTrigger asChild>
+                <PaneHeaderButton
+                  aria-label="Pane actions"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Ellipsis />
+                </PaneHeaderButton>
               </DropdownMenuTrigger>
             </SidebarTooltip>
             <DropdownMenuContent
@@ -966,19 +963,17 @@ function Pane({
             <McpStatusDialog agent={agent} open={mcpOpen} onOpenChange={setMcpOpen} />
           )}
           <SidebarTooltip place="title-bar" content="Close pane" shortcut="close-pane">
-            <button
-              type="button"
+            <PaneHeaderButton
               aria-label="Close pane"
               data-steady-while-creating
               {...steadyInSave}
               disabled={!canEdit}
               onClick={() => onCommand({ kind: "pane.close", ...target })}
-              className="rounded p-1 hover:bg-muted disabled:opacity-40"
             >
-              <X className="size-ds-icon-sm" />
-            </button>
+              <X />
+            </PaneHeaderButton>
           </SidebarTooltip>
-        </header>
+        </PaneHeader>
         {/* A panel beside the pane has its header here, level with the pane's own. */}
         <div ref={setHeaderEnd} className="flex shrink-0 empty:hidden" />
       </div>
@@ -997,7 +992,7 @@ function Pane({
             directory: agent?.directory ?? node.directory ?? project.directory,
           }}
         >
-          <SidePanelSlotContext value={panelSlot}>
+          <SidePanelSlotContext value={headerEnd}>
             <ChatPane
               project={project}
               tab={tab}

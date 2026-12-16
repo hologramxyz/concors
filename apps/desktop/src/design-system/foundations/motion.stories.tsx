@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
+import { PanelRightOpen } from "lucide-react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
@@ -166,16 +167,12 @@ function Panel() {
             <SidePanel
               label="Details"
               className="w-72 shrink-0 bg-fill-control"
-              header={(place) => (
+              header={
                 <>
-                  <SidePanelTitle place={place}>Details</SidePanelTitle>
-                  <SidePanelClose
-                    place={place}
-                    label="Close details"
-                    onClick={() => setOpen(false)}
-                  />
+                  <SidePanelTitle icon={<PanelRightOpen />}>Details</SidePanelTitle>
+                  <SidePanelClose label="Close details" onClick={() => setOpen(false)} />
                 </>
-              )}
+              }
             >
               <p className="px-ds-4 text-fg-secondary">
                 Its text is laid out at its final width, so no line wraps again while it opens.
