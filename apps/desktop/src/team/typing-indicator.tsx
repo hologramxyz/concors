@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 
+/** Its height (h-5), kept above the composer whether or not anyone types. */
+export const TYPING_LINE = "1.25rem";
+
 export function TypingIndicator({
   typing,
   members,

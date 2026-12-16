@@ -33,7 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowDown, ArrowUp, Bot, Brain, MessageSquare, Mic, Plus } from "lucide-react";
+import { ArrowUp, Bot, Brain, MessageSquare, Mic, Plus } from "lucide-react";
 import {
   findAgentModel,
   type AgentInfo,
@@ -71,6 +71,7 @@ import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 import { EdgeFade } from "@/components/ui/edge-fade";
+import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { SidePanelPresence } from "@/components/ui/side-panel";
 import { Reveal, RevealList } from "@/components/ui/reveal";
 import { contentOpacity, duration, move } from "@/lib/motion";
@@ -1125,26 +1126,7 @@ export function Chat({
               }
               hasNewer={conversation.hasNewer}
             />
-            {/*
-             * Floats over the timeline's faded foot, just above the prompts and composer, so
-             * showing it never takes room from the timeline or moves what the reader is on.
-             */}
-            {!atBottom && (
-              <div
-                data-chat-latest
-                className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center ${compact ? "px-3" : "px-[24px]"}`}
-              >
-                {/* The tooltip's glass: translucent, so the blur behind the label shows. */}
-                <Button
-                  variant="outline"
-                  className="pointer-events-auto bg-popover/60 text-popover-foreground shadow-md backdrop-blur-md hover:bg-raised-opaque dark:bg-popover/60 dark:hover:bg-none"
-                  onClick={latest}
-                >
-                  <ArrowDown className="size-ds-icon-xs" />
-                  Latest
-                </Button>
-              </div>
-            )}
+            <JumpToLatest show={!atBottom} label="Latest" onClick={latest} />
           </div>
           {start && agent && (fresh || landing) && (
             <StartHeading provider={agent.provider} leaving={landing} />

@@ -1,11 +1,11 @@
 import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
   Star,
-  ArrowDown,
   Bookmark,
   Pin,
   BellOff,
@@ -41,7 +41,7 @@ import { BotSettings } from "./bot-settings";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
-import { TypingIndicator } from "./typing-indicator";
+import { TYPING_LINE, TypingIndicator } from "./typing-indicator";
 import { addressedBots } from "./credits";
 import { TeamComposer } from "./composer";
 
@@ -206,6 +206,8 @@ export function TeamConversation({
   const [wasSeen] = useState(() => seen[id]);
   const [away, setAway] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
+  // The thread that is scrolled up from its end.
+  const [awayInThread, setAwayInThread] = useState<string | null>(null);
   const nearEnd = useRef(true);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
@@ -1276,17 +1278,13 @@ export function TeamConversation({
               </div>
             </div>
           </EdgeFade>
-          {away && (
-            <Button
-              variant={newBelow ? "default" : "outline"}
-              size="md"
-              className="absolute right-5 bottom-3 z-10 shadow-(--ds-shadow-floating)"
-              onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
-            >
-              <ArrowDown />
-              {newBelow ? "New messages" : "Jump to latest"}
-            </Button>
-          )}
+          <JumpToLatest
+            show={away}
+            room={bot ? undefined : TYPING_LINE}
+            label={newBelow ? "New messages" : "Jump to latest"}
+            fresh={newBelow}
+            onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
+          />
         </div>
         <div className="w-full px-ds-gutter pb-ds-group">
           <div className="mx-auto w-full max-w-ds-reading">
@@ -1350,33 +1348,41 @@ export function TeamConversation({
               </>
             }
           >
-            <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
-              <div
-                ref={threadLog}
-                className="min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
-                onScroll={(event) => {
-                  const list = event.currentTarget;
-                  nearThreadEnd.current =
-                    list.scrollHeight - list.scrollTop - list.clientHeight < 56;
-                }}
-              >
-                {renderMessage(activeParent, undefined, { allowReply: false })}
-                <div className="my-3 flex items-center gap-3 px-2">
-                  <span className="text-xs font-medium text-fg-secondary">
-                    {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
-                  </span>
-                  <span className="h-px flex-1 bg-border/70" />
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
+                <div
+                  ref={threadLog}
+                  className="min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
+                  onScroll={(event) => {
+                    const list = event.currentTarget;
+                    nearThreadEnd.current =
+                      list.scrollHeight - list.scrollTop - list.clientHeight < 56;
+                    setAwayInThread(nearThreadEnd.current ? null : activeParent.id);
+                  }}
+                >
+                  {renderMessage(activeParent, undefined, { allowReply: false })}
+                  <div className="my-3 flex items-center gap-3 px-2">
+                    <span className="text-xs font-medium text-fg-secondary">
+                      {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
+                    </span>
+                    <span className="h-px flex-1 bg-border/70" />
+                  </div>
+                  {activeReplies.map((r, i) =>
+                    renderMessage(r, activeReplies[i - 1], {
+                      allowReply: false,
+                      next: activeReplies[i + 1],
+                    }),
+                  )}
+                  {renderWorking(true)}
+                  <div ref={threadEnd} />
                 </div>
-                {activeReplies.map((r, i) =>
-                  renderMessage(r, activeReplies[i - 1], {
-                    allowReply: false,
-                    next: activeReplies[i + 1],
-                  }),
-                )}
-                {renderWorking(true)}
-                <div ref={threadEnd} />
-              </div>
-            </EdgeFade>
+              </EdgeFade>
+              <JumpToLatest
+                show={awayInThread === activeParent.id}
+                room={bot ? undefined : TYPING_LINE}
+                onClick={() => threadEnd.current?.scrollIntoView({ block: "nearest" })}
+              />
+            </div>
             <div className="px-ds-4 pb-ds-group">
               {!bot && (
                 <TypingIndicator
