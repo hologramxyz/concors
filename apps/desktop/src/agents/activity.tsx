@@ -86,7 +86,7 @@ export function AgentPaneIcon({ sessionId }: { sessionId: string | null }) {
 export function AgentStatusIcon({
   agent,
   label = `Agent status: ${agent.status}`,
-  surface = "bg-sidebar ring-sidebar",
+  surface = "band-badge-surface",
   runningTestId,
 }: {
   agent: Pick<AgentStatus, "provider" | "status" | "running" | "dot">;

@@ -640,9 +640,14 @@
 
 /* A badge is cut out of its row or tab by painting what is behind it: there, the material's own grey
    in dark, near enough, as it cannot be painted itself. */
-@media (prefers-reduced-transparency: no-preference) {
+:root[data-window-inset].dark {
+  --badge-base: var(--ds-color-dark-700);
+}
+/* Asked for, never assumed: the Mac app's WebKit does not know this query, so a rule that waits for
+   it to say "no preference" never applies there. */
+@media (prefers-reduced-transparency: reduce) {
   :root[data-window-inset].dark {
-    --badge-base: var(--ds-color-dark-700);
+    --badge-base: initial;
   }
 }
 
@@ -1696,6 +1701,10 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
 }
 [data-workspace-row][data-selected] {
   --badge-overlay: var(--ds-sidebar-row-selected);
+}
+/* A status badge on a tab at rest: the window's band behind it, the Mac's material included. */
+.band-badge-surface {
+  background: var(--badge-base, var(--sidebar));
 }
 /* A status badge on the selected tab: opaque enough to cut into the logo, in the tab's exact color. */
 .tab-badge-surface {

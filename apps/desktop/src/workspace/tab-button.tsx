@@ -81,7 +81,7 @@ export function TabButton({
           <AgentStatusIcon
             agent={status}
             label={`${status.providerName}: ${status.status}`}
-            surface={selected ? "tab-badge-surface" : "bg-sidebar ring-sidebar"}
+            surface={selected ? "tab-badge-surface" : "band-badge-surface"}
           />
         ) : (
           <PaneMark pane={pane} />
