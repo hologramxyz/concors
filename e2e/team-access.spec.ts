@@ -192,7 +192,8 @@ test("an owner can rename a team, set a local image and remove it", async ({ pag
     const c = document.createElement("canvas");
     c.width = 150;
     c.height = 120;
-    const ctx = c.getContext("2d")!;
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("Missing canvas context");
     ctx.fillStyle = "tomato";
     ctx.fillRect(0, 0, 150, 120);
     return c.toDataURL("image/jpeg").split(",")[1];
@@ -201,13 +202,13 @@ test("an owner can rename a team, set a local image and remove it", async ({ pag
   await page.getByLabel("Team logo").setInputFiles({
     name: "brand.jpg",
     mimeType: "image/jpeg",
-    buffer: Buffer.from(picture!, "base64"),
+    buffer: Buffer.from(picture ?? "", "base64"),
   });
   await expect(button("Change logo")).toBeVisible();
   await button("Save changes").click();
   await expect(button("Save changes")).toBeDisabled();
   await expect.poll(() => writes[0]?.logo).toMatch(/^data:image\/png;base64,iVBORw0KGgo/);
-  expect(team.logo!.length).toBeLessThanOrEqual(16384);
+  expect(writes[0]?.logo?.length).toBeLessThanOrEqual(16384);
   await button("Remove").click();
   await button("Save changes").click();
   await expect.poll(() => writes[1]?.logo).toBe(null);
