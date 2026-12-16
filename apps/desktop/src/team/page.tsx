@@ -308,10 +308,12 @@ function Previews({
                   key={key}
                   size="lg"
                   variant="ghost"
+                  // Whose previews they are, when there is more than one machine.
+                  title={several ? source?.host.label : undefined}
                   aria-expanded={false}
                   onClick={() => setExpanded((current) => ({ ...current, [key]: true }))}
                 >
-                  {`Show ${at.more} more running on ${(several && source?.host.label) || "this machine"}`}
+                  {`Show ${at.more} more`}
                 </Button>
               ),
           )}

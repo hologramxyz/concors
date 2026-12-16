@@ -247,7 +247,7 @@ export function RunningPreviews({
           onClick={() => onShowAll(!showAll)}
           className="mt-ds-2 text-fg-secondary"
         >
-          {showAll ? "Show only personal previews" : `Show ${more} more running on this machine`}
+          {showAll ? "Show only personal previews" : `Show ${more} more`}
         </Button>
       )}
       {error && (

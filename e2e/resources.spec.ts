@@ -9,7 +9,7 @@ async function previewList(page: Page) {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Artifacts", exact: true })
     .click();
-  await page.getByRole("button", { name: /more running on this machine/ }).click();
+  await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
   return page.getByRole("region", { name: "Previews" });
 }
 
@@ -172,7 +172,7 @@ test("Personal Artifacts counts a named preview outside workspaces and hides oth
   const previews = page.getByRole("region", { name: "Previews" });
   await expect(previews.getByRole("button", { name: "Open preview: Vite preview" })).toBeVisible();
   await expect(previews.getByRole("listitem")).toHaveCount(1);
-  await previews.getByRole("button", { name: "Show 1 more running on this machine" }).click();
+  await previews.getByRole("button", { name: "Show 1 more" }).click();
   await expect(previews.getByRole("button", { name: "Open preview: next-server" })).toBeVisible();
   await expect(nav).toHaveText("Artifacts1");
   await previews.getByRole("button", { name: "Show only personal previews" }).click();

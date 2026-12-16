@@ -201,8 +201,18 @@ test("confirming a request advances the review in place and closes it after the 
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
     await button("Tasks").click();
-    await page.locator("[data-session-card] button").filter({ hasText: "Which color?" }).click();
+    // The card and its popup wear one pill.
+    const looks = (pill: Locator) =>
+      pill.evaluate((element) => {
+        const { backgroundColor, color, borderRadius, height, fontSize } =
+          getComputedStyle(element);
+        return [element.textContent, backgroundColor, color, borderRadius, height, fontSize];
+      });
+    const card = page.locator("[data-session-card]").filter({ hasText: "Which color?" });
+    const onCard = await looks(card.locator("[data-needs-you-pill]"));
+    await card.getByRole("button").filter({ hasText: "Which color?" }).click();
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    expect(await looks(dialog.locator("[data-needs-you-pill]"))).toEqual(onCard);
     await expect(dialog).toContainText("1 of 2");
     await expect(button("Confirm")).toBeDisabled();
     // The project opens the chat, over the title; 24 in from the card's edges, 24 over the answer.
