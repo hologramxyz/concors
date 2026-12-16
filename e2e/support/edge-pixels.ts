@@ -41,10 +41,14 @@ export const BEFORE_ZONE = 16;
  * `inside` the zone, and as a share of its own contrast, so the same for a black row and a faint
  * grey one, plus one level of rounding.
  */
-export function expectNoHardLine(steps: number[], inside: number, where: string) {
+export function expectNoHardLine(
+  steps: number[],
+  inside: number,
+  where: string,
+  // A longer zone takes smaller steps. Given where the column stops short of the edge.
+  zone = steps.length - BEFORE_ZONE,
+) {
   const full = steps[0] ?? 0;
-  // A longer zone takes smaller steps.
-  const zone = steps.length - BEFORE_ZONE;
   const said = `${where}: ${steps.join(" ")}`;
   expect(full, `${said} (the row is there to begin with)`).toBeGreaterThan(8);
   expect(inside, `${said} (the row reaches into the zone)`).toBeGreaterThanOrEqual(12);

@@ -56,6 +56,10 @@ class, `duration-(--ds-motion-duration-base)`. In code: `duration("base")` and
 Keep the gap to the next item inside what opens (padding, not a margin on the neighbour), so it opens
 and closes with it.
 
+A glass card over a list (a Sidebar card) keeps its blur and its shadow while it comes and goes: the
+card itself fades, in its place and over the whole move, as the cards above it make room (`glass` on
+`Reveal`).
+
 ## Where the old tokens went
 
 | Was                                         | Now                                           |

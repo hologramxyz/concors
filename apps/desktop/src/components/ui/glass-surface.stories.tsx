@@ -114,7 +114,7 @@ export const OverContent: Story = {
     const style = getComputedStyle(glass);
     const dark = document.documentElement.classList.contains("dark");
     await expect(style.backgroundColor).toBe(
-      dark ? "rgba(18, 18, 18, 0.64)" : "rgba(255, 255, 255, 0.48)",
+      dark ? "rgba(38, 38, 38, 0.64)" : "rgba(255, 255, 255, 0.48)",
     );
     await expect(style.backdropFilter).toBe("blur(32px) saturate(1.5)");
     await expect(style.boxShadow).toContain(

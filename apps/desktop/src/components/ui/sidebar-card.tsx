@@ -4,11 +4,13 @@ import { cn } from "cn";
 
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "./button";
-import { EdgeFade } from "./edge-fade";
+import { EDGE_FADE, EdgeFade } from "./edge-fade";
 import { Reveal } from "./reveal";
 
 /**
- * A notice at the foot of a sidebar: glass over the end of its list, radius 16 and 12 inside, with no border.
+ * A notice at the foot of a sidebar: glass over the end of its list, which shows through it blurred,
+ * with the floating shadow, radius 16 and 12 inside. Its edge is one hairline, the same all round: on
+ * the dark sidebar the shadow alone does not draw its sides.
  * The title is 14 medium, the text under it 12 secondary, then one small button, and the × is in
  * the top right corner of every card, centred on the title's first line.
  */
@@ -31,7 +33,10 @@ function SidebarCard({
   return (
     <section
       data-slot="sidebar-card"
-      className={cn("relative rounded-ds-lg ds-glass p-ds-3", className)}
+      className={cn(
+        "relative rounded-ds-lg ds-glass p-ds-3 [--ds-glass-edge:inset_0_0_0_1px_var(--ds-border-subtle)]",
+        className,
+      )}
       {...props}
     >
       <p className="pr-ds-6 text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) font-medium text-fg-primary">
@@ -62,17 +67,20 @@ function SidebarCard({
 /** Where a card comes and goes in the stack: it opens its room, the 8 above it with it. */
 function SidebarCardPlace({ show, children }: { show: boolean; children: React.ReactNode }) {
   return (
-    <Reveal show={show}>
+    <Reveal show={show} glass>
       <div className="pointer-events-auto pt-ds-2">{children}</div>
     </Reveal>
   );
 }
 
+/** How far the rows go on under the cards. */
+const UNDER_CARDS = EDGE_FADE.large * 2;
+
 /**
- * A sidebar's list, with its cards floating over its foot. Its rows fade out (EdgeFade) just above
- * the cards and are gone where those begin, so nothing shows through the glass; with no card they
- * fade at the list's own end. The last row ends 8 above the cards, always clear of the fade. It
- * scrolls by wheel (over the cards too), trackpad and keyboard, with no scroll bar.
+ * A sidebar's list, with its cards floating over its foot. Its rows start to fade 32 above the cards
+ * and go on under the glass, blurred, until they are gone 96 in (EdgeFade), so the text on a card stays
+ * at 4.5:1 even over the selected row; with no card they fade at the list's own end. The last row
+ * ends 8 above the cards, clear of the fade. It scrolls by wheel (over the cards too), trackpad and keyboard, with no scroll bar.
  */
 function SidebarList({
   cards,
@@ -92,7 +100,10 @@ function SidebarList({
     const measure = () => {
       // Each card brings the 8 above it, so a card opening or closing moves all of this with it.
       const height = foot.getBoundingClientRect().height;
-      box.style.setProperty("--edge-inset-end", `${Math.max(0, height - 8)}px`);
+      const tall = Math.max(0, height - 8);
+      const under = Math.min(tall, UNDER_CARDS);
+      box.style.setProperty("--edge-inset-end", `${tall - under}px`);
+      box.style.setProperty("--edge-zone-end", `${EDGE_FADE.small + under}px`);
       // The space after the last row: 8 to the cards, or 12 to the list's end.
       box.style.setProperty("--sidebar-space", `${Math.max(12, height)}px`);
     };
@@ -114,7 +125,7 @@ function SidebarList({
     };
   }, []);
   return (
-    <div ref={root} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={root} className="relative flex min-h-0 flex-1 flex-col">
       <EdgeFade scroller={scroller} className="flex-1 bg-sidebar">
         <div
           ref={scroller}

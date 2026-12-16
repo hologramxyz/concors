@@ -66,7 +66,9 @@ async function check(fade: HTMLElement) {
   await expect(longest).toBe(EDGE_FADE[size]);
   for (const edge of ["start", "end"] as const) {
     const length = parseFloat(style.getPropertyValue(`--edge-${edge}`));
-    await expect(length).toBeLessThanOrEqual(longest);
+    // Longer where a sidebar's goes on under its cards.
+    const longer = edge === "end" ? parseFloat(style.getPropertyValue("--edge-zone-end")) : 0;
+    await expect(length).toBeLessThanOrEqual(longer || longest);
     const blur = fade.querySelector<HTMLElement>(`:scope > [data-edge-blur="${edge}"]`);
     if (!blur) continue;
     await expect(getComputedStyle(blur).display).toBe(length ? "block" : "none");
@@ -188,7 +190,7 @@ function Places() {
     <div className="flex flex-wrap gap-ds-6 bg-canvas p-ds-6 text-fg-primary">
       {place("Conversation", <Area size="large" at={122} />)}
       {place(
-        "Sidebar, above its cards",
+        "Sidebar, under its cards",
         <div className="flex h-64 w-[216px] flex-col bg-sidebar text-ui">
           <SidebarList
             cards={

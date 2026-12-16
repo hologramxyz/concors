@@ -15,6 +15,7 @@ export function Collapse({
   open,
   appear = false,
   keep = false,
+  glass = false,
   onClosed,
   as: Panel = "div",
   className = "",
@@ -26,6 +27,11 @@ export function Collapse({
   appear?: boolean;
   /** Mounts what is in it even while it has never been open, for a list others read. */
   keep?: boolean;
+  /**
+   * What is in it is glass, floating: nothing cuts off its shadow while it moves, and it fades
+   * itself, since glass in something faded has nothing behind it to blur.
+   */
+  glass?: boolean;
   /** Called once it has shut. */
   onClosed?: () => void;
   /** In a list, its item; in a button, a span. */
@@ -48,7 +54,9 @@ export function Collapse({
     const inner = content.current;
     if (!element || !inner) return;
     const from = element.getBoundingClientRect().height;
-    const visible = Number(inner.style.opacity || (from > 0 ? 1 : 0));
+    const card = glass ? inner.querySelector<HTMLElement>(".ds-glass") : null;
+    const faded = card ?? inner;
+    const visible = Number(faded.style.opacity || (from > 0 ? 1 : 0));
     // While it moves, the content keeps its full height: it slides rather than squeezes.
     inner.style.flexShrink = "0";
     // On its way out nothing in it takes another press.
@@ -60,7 +68,7 @@ export function Collapse({
       element.style.height = open ? "" : "0px";
       delete element.dataset.moving;
       inner.style.flexShrink = "";
-      inner.style.opacity = "";
+      faded.style.opacity = "";
       if (!open) closed.current?.();
     };
     const height = () => inner.getBoundingClientRect().height;
@@ -78,12 +86,17 @@ export function Collapse({
         // How far the content sits above its resting place, in whole device pixels.
         const lift = Math.round((full - from - (to - from) * progress) / pixel) * pixel;
         element.style.height = `${Math.max(0, full - lift)}px`;
-        inner.style.opacity = String(contentOpacity(open, time, visible));
+        // Glass floats in its place, so it has no room to wait for: it comes in over the whole of it.
+        faded.style.opacity = String(
+          glass && open
+            ? Math.max(0.01, visible + (1 - visible) * time)
+            : contentOpacity(open, time, visible),
+        );
       },
       finish,
       open ? moveCurve : leaveCurve,
     );
-  }, [open, seen]);
+  }, [open, seen, glass]);
   if (!seen) return null;
   return (
     // A restored disclosure starts at full height so chat can measure its anchor on mount.
@@ -94,7 +107,7 @@ export function Collapse({
         panel.current = element;
       }}
       data-collapsed={initiallyOpen ? undefined : "true"}
-      data-collapse-panel=""
+      data-collapse-panel={glass ? "glass" : ""}
       style={initiallyOpen ? undefined : { height: 0 }}
       className={`flex min-w-0 flex-col justify-end ${className}`}
     >

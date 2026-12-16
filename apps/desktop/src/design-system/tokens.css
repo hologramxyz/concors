@@ -125,7 +125,7 @@
   --ds-z-tooltip: 80;
   --ds-shadow-none: 0 0 #0000;
   --ds-shadow-floating-light: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06);
-  --ds-shadow-floating-dark: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04);
+  --ds-shadow-floating-dark: 0 1px 2px rgb(0 0 0 / 0.24), 0 12px 32px rgb(0 0 0 / 0.32);
   --ds-size-touch: 44px;
   --ds-size-control-sm: 24px;
   --ds-size-control: 28px;
@@ -259,7 +259,7 @@
   --ds-surface-raised: var(--ds-color-dark-800);
   --ds-surface-sunken: var(--ds-color-dark-950);
   --ds-surface-disabled: var(--ds-color-dark-700);
-  --ds-glass: rgb(18 18 18 / 0.64);
+  --ds-glass: rgb(38 38 38 / 0.64);
   --ds-glass-solid: var(--ds-color-dark-750);
   --ds-glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
   --ds-glass-blur: var(--ds-blur-glass);

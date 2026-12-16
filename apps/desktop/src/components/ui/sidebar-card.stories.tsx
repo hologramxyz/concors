@@ -63,8 +63,8 @@ const box = (element: Element | null | undefined) => {
 };
 
 /**
- * Rows fade out over the 32 above the cards; at the end the last one is 8 above them, clear of the
- * fade. Every card is the same:
+ * Rows start to fade 32 above the cards and go on under the glass, blurred, until they are gone 96 in;
+ * at the end the last row is 8 above them. Every card is the same glass, with one hairline all round:
  * radius 16, 12 inside, 8 apart, the × in one place. Dismissing them all leaves the plain list.
  */
 export const OverAList: Story = {
@@ -81,8 +81,12 @@ export const OverAList: Story = {
         getComputedStyle(list.closest(".ds-edge-fade") ?? list).getPropertyValue("--edge-end"),
       );
     const blur = canvasElement.querySelector('[data-edge-blur="end"]');
-    await expect(fade()).toBe(32);
-    await expect([box(blur).bottom, box(blur).height]).toEqual([box(seen()[0]).top, 32]);
+    // From 32 above the first card to 96 under its top.
+    await waitFor(() => {
+      const top = box(seen()[0]).top;
+      return expect([box(blur).top, box(blur).bottom]).toEqual([top - 32, top + 96]);
+    });
+    await expect(fade()).toBe(128);
     // Rows go on under the first card: nothing solid cuts the list off there.
     const under = [...list.querySelectorAll("[data-row]")].some(
       (row) => box(row).bottom > box(seen()[0]).top + 8 && box(row).top < box(seen()[0]).bottom,
@@ -104,6 +108,9 @@ export const OverAList: Story = {
         box(card).right - box(dismiss).right,
       ]).toEqual([10, 10]);
       await expect(box(action).height).toBe(24);
+      await expect(style.backdropFilter).toContain("blur(32px)");
+      // The hairline, inside the card and the same on every side, then the two layers of shadow.
+      await expect(style.boxShadow).toMatch(/0px 0px 0px 1px inset.*0px 12px 32px 0px$/);
       const next = seen()[index + 1];
       if (next) await expect(box(next).top - box(card).bottom).toBe(8);
     }

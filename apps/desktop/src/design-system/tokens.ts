@@ -184,12 +184,12 @@ export const primitive = {
     toast: 70,
     tooltip: 80,
   },
-  // One elevation for floating layers: a tight layer and a wide one, both very faint, no hard edge.
-  // Dark leans on surface tone and keeps nearly none.
+  // One elevation for floating layers: a tight layer and a wide one, both faint, no hard edge. Dark
+  // takes more black for the same lift: on near-black a few percent is nothing at all.
   shadow: {
     none: "0 0 #0000",
     "floating-light": "0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06)",
-    "floating-dark": "0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.04)",
+    "floating-dark": "0 1px 2px rgb(0 0 0 / 0.24), 0 12px 32px rgb(0 0 0 / 0.32)",
   },
   // Density: menu items 32, tabs 28, nav and sidebar rows 36, list rows with an avatar 52
   // (the avatar 36), and 44 under a coarse pointer.
@@ -304,9 +304,10 @@ export const semantic = {
   "surface-sunken": { light: "{color.light.100}", dark: "{color.dark.950}" },
   // A control that cannot be used: neutral grey with text-disabled on it, never a faded brand.
   "surface-disabled": { light: "{color.light.100}", dark: "{color.dark.700}" },
+  // The raised white and grey (glass-solid) let through: lighter than every surface it floats over.
   // Translucent enough to read as glass, opaque enough that tertiary text keeps 4.5:1 over busy
   // content (contrast.ts measures it over the surface with 25% of the text colour on it).
-  glass: { light: "rgb(255 255 255 / 0.48)", dark: "rgb(18 18 18 / 0.64)" },
+  glass: { light: "rgb(255 255 255 / 0.48)", dark: "rgb(38 38 38 / 0.64)" },
   "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
   // A 1px highlight along the glass's top edge, inside it.
   "glass-edge": {

@@ -1487,7 +1487,7 @@ html[data-pane-resizing="row"] * {
    above them, and a row brought into view (focused, selected) stops clear of the fade. */
 [data-sidebar-list] {
   padding-bottom: var(--sidebar-space, 12px);
-  scroll-padding-bottom: calc(var(--edge-inset-end) + var(--ds-size-edge-fade-small));
+  scroll-padding-bottom: calc(var(--sidebar-space, 12px) + var(--ds-size-edge-fade-small));
 }
 /* The Mac's sidebar is see-through: the system's material is behind it, not a colour. */
 :root[data-window-inset] .sidebar-shell .ds-edge-fade {
@@ -1741,7 +1741,7 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
 }
 
 /* A fold (components/ui/collapse.tsx): cut at its edge while it moves, and out of reach once shut. */
-[data-collapse-panel]:is([data-moving], [data-collapsed]) {
+[data-collapse-panel]:is([data-moving], [data-collapsed]):not([data-collapse-panel="glass"]) {
   overflow: clip;
 }
 [data-collapse-panel][data-collapsed]:not([data-moving]) {

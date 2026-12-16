@@ -135,7 +135,7 @@ test("in the shortest window the list scrolls under the card, clear of it at its
   }
 });
 
-test("the selected row fades out before the cards, whose text stays readable over it", async ({
+test("the selected row goes under the cards, blurred, and their text stays readable over it", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -161,20 +161,25 @@ test("the selected row fades out before the cards, whose text stays readable ove
     for (const colorScheme of ["light", "dark"] as const)
       for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion });
-        // Entering the fade, halfway through it and with its top at the cards' edge, the row only
-        // gets closer to the sidebar's colour on the way down (its blurred top edge aside), and has reached it at the cards.
-        for (const at of [-31, -24, -16, -8]) {
-          const [row, card] = [await box(selected), await box(cards.first())];
-          await list.evaluate((node, by) => (node.scrollTop += by), row.y - card.y - at);
-          await page.mouse.move(900, 400);
-          await page.waitForTimeout(200);
-          const steps = await columnOf(page, card.x + card.width / 2, card.y + at, card.y, bare);
-          const where = `${colorScheme}, ${reducedMotion}, ${at}: ${steps.join(" ")}`;
-          for (const [index, step] of steps.entries())
-            if (index > 2) expect(step, where).toBeLessThanOrEqual((steps[index - 1] ?? 255) + 5);
-          // The card's own faint shadow falls on the last pixels.
-          expect(steps.at(-1) ?? 0, where).toBeLessThanOrEqual(6);
-        }
+        // Behind the glass the row is seen but has no edge: no step from one pixel to the next is
+        // as much as a tenth of the row's own.
+        const card = await box(cards.first());
+        await expect
+          .poll(async () => {
+            const away = (await box(selected)).y - card.y - 4;
+            await list.evaluate((node, by) => (node.scrollTop += by), away);
+            return Math.abs(away);
+          })
+          .toBeLessThan(1);
+        await page.mouse.move(900, 400);
+        await page.waitForTimeout(200);
+        // Right of the words, left of the dismiss button.
+        const x = card.x + card.width * 0.78;
+        const steps = await columnOf(page, x, card.y + 4, card.y + card.height - 4, bare);
+        const where = `${colorScheme}, ${reducedMotion}: ${steps.join(" ")}`;
+        expect(Math.max(...steps) - Math.min(...steps), where).toBeGreaterThan(1);
+        for (const [index, step] of steps.entries())
+          if (index) expect(Math.abs(step - (steps[index - 1] ?? 0)), where).toBeLessThan(12);
         let worst = { text: "", contrast: 21, at: 0 };
         // From just above the fade to the far end of the second card.
         for (let at = -40; at <= 200; at += 20) {
@@ -187,9 +192,9 @@ test("the selected row fades out before the cards, whose text stays readable ove
               if (found.contrast < worst.contrast)
                 worst = { text: found.text, contrast: found.contrast, at };
         }
-        const where = `${colorScheme}, ${reducedMotion}: ${JSON.stringify(worst)}`;
-        test.info().annotations.push({ type: "contrast", description: where });
-        expect(worst.contrast, where).toBeGreaterThanOrEqual(4.5);
+        const read = `${colorScheme}, ${reducedMotion}: ${JSON.stringify(worst)}`;
+        test.info().annotations.push({ type: "contrast", description: read });
+        expect(worst.contrast, read).toBeGreaterThanOrEqual(4.5);
       }
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -221,16 +226,19 @@ test("a selected row halfway into the sidebar's fade dissolves, with no line whe
         const place = (await box(selected)).y - (await box(blur)).y + BEFORE_ZONE + 2;
         await list.evaluate((node, by) => (node.scrollTop += by), place);
         const zone = await box(blur);
-        expect(zone.height).toBe(32);
+        // From 32 above the cards to 96 under their top.
+        expect(zone.height).toBe(128);
         await page.emulateMedia({ colorScheme, reducedMotion });
         await page.mouse.move(900, 400);
         await page.waitForTimeout(200);
         const row = await box(selected);
         const bare = { x: 2, y: 300 };
-        // Between the row's name and its time.
+        // Between the row's name and its time, down to the cards: under them it is glass.
         const x = row.x + row.width * 0.6;
-        const steps = await columnOf(page, x, zone.y - BEFORE_ZONE, zone.y + zone.height, bare);
-        expectNoHardLine(steps, row.y + row.height - zone.y, `${colorScheme}, ${reducedMotion}`);
+        const steps = await columnOf(page, x, zone.y - BEFORE_ZONE, zone.y + 32, bare);
+        const where = `${colorScheme}, ${reducedMotion}`;
+        // The blur there softens the row's own last pixels.
+        expectNoHardLine(steps, row.y + row.height - zone.y - 3, where, zone.height);
       }
   } finally {
     await rm(directory, { recursive: true, force: true });

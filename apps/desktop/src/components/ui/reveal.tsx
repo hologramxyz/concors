@@ -19,11 +19,14 @@ import { Collapse } from "./collapse";
 export function Reveal({
   as = "div",
   show,
+  glass = false,
   className,
   children,
 }: {
   /** A span inside a button. */
   as?: "div" | "span";
+  /** It is glass, floating over something (Collapse). */
+  glass?: boolean;
   show: boolean;
   className?: string;
   children: ReactNode;
@@ -38,6 +41,7 @@ export function Reveal({
     <Collapse
       as={as}
       open={show}
+      glass={glass}
       appear={arrives}
       onClosed={() => {
         setThere(false);
