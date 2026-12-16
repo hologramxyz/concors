@@ -8,22 +8,36 @@ const TEXT_ENTRY = "input:not([type=radio], [type=checkbox]), textarea, [content
  */
 export function markPointerFocus() {
   let pointer = false;
-  window.addEventListener("pointerdown", () => (pointer = true), true);
+  // Whether the last key was Tab, so a text field it lands in was reached from the keyboard.
+  let tabbed = false;
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      pointer = true;
+      tabbed = false;
+    },
+    true,
+  );
   window.addEventListener(
     "keydown",
     (event) => {
       if (["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
       pointer = false;
+      tabbed = event.key === "Tab";
       document.activeElement?.removeAttribute("data-pointer-focus");
     },
     true,
   );
   document.addEventListener("focusin", (event) => {
     const target = event.target;
-    if (pointer && target instanceof HTMLElement && !target.matches(TEXT_ENTRY))
-      target.setAttribute("data-pointer-focus", "");
+    if (!(target instanceof HTMLElement)) return;
+    if (pointer && !target.matches(TEXT_ENTRY)) target.setAttribute("data-pointer-focus", "");
+    // A text field Tab moved to, for fields that show keyboard focus only (`data-tab-focus`).
+    if (tabbed && target.matches(TEXT_ENTRY)) target.setAttribute("data-tab-focus", "");
   });
   document.addEventListener("focusout", (event) => {
-    if (event.target instanceof HTMLElement) event.target.removeAttribute("data-pointer-focus");
+    if (!(event.target instanceof HTMLElement)) return;
+    event.target.removeAttribute("data-pointer-focus");
+    event.target.removeAttribute("data-tab-focus");
   });
 }

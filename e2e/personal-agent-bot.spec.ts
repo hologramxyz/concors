@@ -96,8 +96,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
-  await done.getByRole("button").filter({ hasText: "Website" }).click();
-  await button("Ask a bot").click();
+  await done
+    .locator("[data-session-card]")
+    .filter({ hasText: "Website" })
+    .getByRole("button", { name: /^Ask a bot about / })
+    .click();
   await page.getByLabel("Bot request").fill("@scribe Shorten this draft");
   await expect(page.getByText(/Your agent can read this chat/)).toBeVisible();
   await button("Send to @scribe").click();
