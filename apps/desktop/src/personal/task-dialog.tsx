@@ -19,7 +19,6 @@ export function TaskDialog({
   review,
   setReview,
   briefs,
-  several,
   machine,
   now,
   canEdit,
@@ -31,7 +30,6 @@ export function TaskDialog({
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
-  several: boolean;
   /** The machine the item is on, when there is more than one. */
   machine: string | undefined;
   now: number;
@@ -130,11 +128,11 @@ export function TaskDialog({
         <MachineScope source={active.source}>
           <div
             data-needs-you-popup=""
-            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating px-ds-5 pt-ds-5 text-fg-primary"
+            className="chat-scroll relative min-h-0 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating px-ds-6 pt-ds-6 text-fg-primary"
           >
             <OverviewReview
               row={active}
-              workspace={several ? active.project : ""}
+              workspace={active.project}
               machine={machine}
               reply={reply}
               canEdit={canEdit}

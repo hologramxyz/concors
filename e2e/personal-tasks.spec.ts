@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
@@ -204,6 +205,24 @@ test("confirming a request advances the review in place and closes it after the 
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
     await expect(dialog).toContainText("1 of 2");
     await expect(button("Confirm")).toBeDisabled();
+    // The project opens the chat, over the title; 24 in from the card's edges, 24 over the answer.
+    const place = async (item: Locator) => {
+      const box = await item.boundingBox();
+      if (!box) throw new Error("Not in the popup");
+      return { top: box.y, bottom: box.y + box.height, left: box.x, right: box.x + box.width };
+    };
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished)));
+    const popup = await place(dialog.locator("[data-needs-you-popup]"));
+    const link = await place(dialog.getByRole("link", { name: "Review", exact: true }));
+    const title = await place(dialog.getByRole("heading", { name: "Which color?" }));
+    const rows = dialog.getByRole("radio");
+    const confirm = await place(button("Confirm"));
+    expect(Math.round(title.top - link.bottom)).toBe(8);
+    expect(Math.round(link.left - popup.left)).toBe(24);
+    expect(Math.round((await place(rows.nth(1))).top - (await place(rows.nth(0))).bottom)).toBe(8);
+    expect(Math.round(confirm.top - (await place(rows.last())).bottom)).toBe(24);
+    expect(Math.round(popup.right - confirm.right)).toBe(24);
+    expect(Math.round(popup.bottom - confirm.bottom)).toBe(24);
     await page.keyboard.press("b");
     const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
     const custom = dialog.getByRole("radio", { name: "Something else" });
@@ -223,7 +242,9 @@ test("confirming a request advances the review in place and closes it after the 
     await page.keyboard.press("Enter");
     await expect(dialog).toContainText("1 of 1");
     await expect(dialog).toContainText("It wants to check the desktop build");
-    await expect(dialog).toContainText("My pick: allow");
+    // The suggested answer is marked on its button, with no line of its own.
+    await expect(dialog.getByRole("button", { name: "Allow once Recommended" })).toBeEnabled();
+    await expect(dialog).not.toContainText("My pick");
     await expect(dialog).not.toContainText("pnpm test");
     await button("More actions").click();
     await page.getByRole("menuitem", { name: "Show command" }).click();

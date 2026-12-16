@@ -375,7 +375,6 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           review={current}
           setReview={setReview}
           machine={active.origin?.label}
-          several={multiple || (filter === ALL_WORKSPACES && workspaces.length > 1)}
           briefs={briefs.get(active.machine)}
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}

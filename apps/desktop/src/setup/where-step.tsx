@@ -8,6 +8,7 @@ import { formatMonthly, isSoldOut, sizeName } from "@/machines/format";
 import { describeMachinesError, useMachines } from "@/machines/use-machines";
 import type { Host } from "@/workspace/machines";
 import { cn } from "cn";
+import { optionCard } from "@/components/ui/option-card";
 import { StepFrame } from "./frame";
 import { currentMachine } from "./model";
 import type { SetupRecord, SetupWhere } from "./store";
@@ -208,17 +209,6 @@ function SignedInWhere({
         />
       )}
     </StepFrame>
-  );
-}
-
-/**
- * An option card's surface: a soft fill and no edge at rest, a step lighter under the pointer, and
- * the 1px ink edge once it is the one selected. The edge's width is always there, so nothing moves.
- */
-function optionCard(selected: boolean) {
-  return cn(
-    "border bg-fill-control",
-    selected ? "border-fg-primary" : "border-transparent hover:bg-fill-active",
   );
 }
 

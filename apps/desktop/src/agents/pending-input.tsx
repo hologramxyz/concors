@@ -13,6 +13,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
+import { optionCard } from "@/components/ui/option-card";
 export function PendingInput({
   pending,
   item,
@@ -666,8 +667,8 @@ function pickRow(row: HTMLElement) {
 /**
  * A question's choices in the Needs you dialog, as plain rows: a small letter key, the label, the
  * Supervisor's pick marked "Recommended", and a choice's description muted under its label, on
- * as many lines as it needs. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
- * at full contrast; nothing is drawn as a line. "Something else" is the last row,
+ * as many lines as it needs. Each row is an option card, as setup's are: a soft fill, and the 1px ink
+ * edge once chosen, with its letter key in the primary colour. "Something else" is the last row,
  * with its own letter; chosen, the answer box opens under the rows (a secret answer is typed in
  * the row itself). Up and Down move the choice and
  * Enter confirms it.
@@ -700,7 +701,7 @@ function PlainChoices({
 }) {
   const options = q.options ?? [];
   const row =
-    "flex w-full min-w-0 items-start gap-ds-2 rounded-ds-sm p-ds-2 text-left outline-none transition-colors duration-(--ds-motion-duration-fast) focus-visible:ring-1 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-(--ds-opacity-40)";
+    "flex w-full min-w-0 items-start gap-ds-3 rounded-ds-sm p-ds-3 text-left outline-none transition-colors duration-(--ds-motion-duration-fast) focus-visible:border-focus disabled:pointer-events-none disabled:opacity-(--ds-opacity-40)";
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
@@ -714,7 +715,7 @@ function PlainChoices({
       role={q.multiSelect ? "group" : "radiogroup"}
       aria-label={q.question}
       data-plain-choices=""
-      className="flex flex-col gap-ds-1"
+      className="flex flex-col gap-ds-2"
       onKeyDown={(event) => {
         const target = event.target as HTMLElement;
         if (event.key === "Enter" && target.matches('[role="radio"], [role="checkbox"]')) {
@@ -746,7 +747,7 @@ function PlainChoices({
             data-choice-row=""
             tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
             disabled={disabled}
-            className={`${row} ${selected ? "bg-fill-active" : "hover:bg-fill-hover"}`}
+            className={`${row} ${optionCard(selected)}`}
             onClick={() => onChoose(option.label)}
           >
             {key(index, selected)}
@@ -777,7 +778,7 @@ function PlainChoices({
           <div
             data-choice-row=""
             data-other-row=""
-            className={`${row} items-center bg-fill-active`}
+            className={`${row} items-center ${optionCard(true)}`}
           >
             {key(options.length, true)}
             <input
@@ -799,7 +800,7 @@ function PlainChoices({
             data-other-row={otherOpen ? "" : undefined}
             tabIndex={q.multiSelect || otherOpen ? 0 : -1}
             disabled={disabled}
-            className={`${row} ${otherOpen ? "bg-fill-active" : "hover:bg-fill-hover"}`}
+            className={`${row} ${optionCard(otherOpen)}`}
             onClick={(event) => onOther(event.detail > 0)}
           >
             {key(options.length, otherOpen)}

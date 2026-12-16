@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
-import { quickChoices } from "@concors/protocol";
+import { agentProviderName, quickChoices } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -16,11 +16,12 @@ import {
 import { BotAttention } from "@/team/bot-attention";
 import { useAskingBot } from "./asking-bot";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
+import { useStepMotion, type LastStep } from "./use-step-motion";
 import { quickCommand } from "./quick-responses";
 import { reviewTitle } from "./review-title";
 import type { PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
-import { ReviewRequest, TryAgain } from "./task-responses";
+import { ReviewActions, ReviewRequest, TryAgain } from "./task-responses";
 
 /** The body of Dekid's Needs you popup. Keep the request details separate
  * from the explanation, with the decision always at the foot of the review. */
@@ -116,6 +117,11 @@ export function OverviewReview({
   const itemKey = step.key;
   const [shownFor, setShownFor] = useState<string | null>(null);
   const shown = shownFor === itemKey;
+  const last = useRef<LastStep | null>(null);
+  // An approval's suggested answer is marked on its button, as a question's is on its choice.
+  const decided = !!choices && !!pick && /^(allow|decline)$/i.test(pick);
+  const provider =
+    agent.personalBot?.name ?? agent.providerLabel ?? agentProviderName(agent.provider);
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
       <div className="flex shrink-0 items-center gap-ds-1">
@@ -148,7 +154,7 @@ export function OverviewReview({
         >
           <ChevronDown />
         </Button>
-        {/* Only the raw request: the chat's name under the title already opens the chat. */}
+        {/* Only the raw request: the project above the title already opens the chat. */}
         {hasDetails && !alwaysShow && (
           <DropdownMenu key={itemKey}>
             <DropdownMenuTrigger asChild>
@@ -167,41 +173,34 @@ export function OverviewReview({
           <X />
         </Button>
       </div>
-      <div
-        key={step.key}
-        data-overview-review-step={step.direction ?? "none"}
-        className={cn(
-          "flex min-h-0 min-w-0 flex-col gap-ds-4 ease-ds-out",
-          step.direction &&
-            "duration-(--ds-motion-duration-base) motion-safe:animate-in motion-safe:fade-in-0",
-          step.direction === "next" && "motion-safe:slide-in-from-bottom-2",
-          step.direction === "previous" && "motion-safe:slide-in-from-top-2",
-        )}
-      >
-        <div className="flex shrink-0 flex-col gap-ds-1">
-          {/* The most prominent words in the popup: the dialog title's. */}
-          {title && <h3 className="ds-page-title break-words text-fg-primary">{title}</h3>}
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-ds-2 text-xs text-fg-secondary">
-            {workspace && (
-              <span data-overview-review-workspace="" className="min-w-0 wrap-anywhere">
-                {workspace}
-              </span>
-            )}
-            {machine && <span className="min-w-0 wrap-anywhere">{machine}</span>}
+      <Step key={step.key} direction={step.direction} last={last}>
+        <div className="flex shrink-0 flex-col gap-ds-2">
+          <p className="flex min-w-0 flex-wrap items-baseline gap-x-ds-3 text-xs text-fg-secondary">
+            {/* The project opens the chat, which its tooltip names. */}
             <button
               type="button"
               role="link"
+              title={row.title}
+              data-overview-review-workspace=""
               onClick={onOpen}
-              className="text-link min-w-0 rounded-ds-sm text-left break-words underline underline-offset-2 outline-none focus-visible:ring-1 focus-visible:ring-focus"
+              className="min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
             >
-              {row.title}
+              {workspace || provider}
             </button>
+            {workspace && <span className="min-w-0 wrap-anywhere">{provider}</span>}
+            {machine && <span className="min-w-0 wrap-anywhere">{machine}</span>}
             {waited && (
               <span data-overview-review-waited="" className="shrink-0">
                 {waited}
               </span>
             )}
           </p>
+          {/* The most prominent words in the popup. */}
+          {title && (
+            <h3 className="text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium break-words text-fg-primary">
+              {title}
+            </h3>
+          )}
         </div>{" "}
         <div data-overview-review-body="" className="flex shrink-0 flex-col gap-ds-2 empty:hidden">
           {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
@@ -261,7 +260,7 @@ export function OverviewReview({
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
-        {pick && !marked && (
+        {pick && !marked && !decided && (
           <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-fg-primary">
             <span className="text-fg-secondary">My pick:</span>{" "}
             {pickLine(pick).replace(/^My pick: /, "")}
@@ -276,22 +275,47 @@ export function OverviewReview({
             recommended={recommended}
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
             choices={choices}
+            pick={decided ? pick : undefined}
           />
         ) : (
-          <div
-            data-overview-review-actions=""
-            className="sticky bottom-0 -mx-ds-5 -mt-ds-2 flex shrink-0 flex-wrap items-center justify-end gap-ds-2 bg-(--ds-glass-solid) px-ds-5 pt-ds-2 pb-ds-5"
-          >
+          <ReviewActions>
             {failed ? (
               <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
             ) : (
-              <Button variant="outline" onClick={onOpen}>
-                {paused ? "Review queue" : "Open chat"}
-              </Button>
+              <Button onClick={onOpen}>{paused ? "Review queue" : "Open chat"}</Button>
             )}
-          </div>
+          </ReviewActions>
         )}
-      </div>
+      </Step>
+    </div>
+  );
+}
+
+/** One item: it fades in from the way it came, as the popup takes its height (useStepMotion). */
+function Step({
+  direction,
+  last,
+  children,
+}: {
+  direction: ReviewState["direction"];
+  last: RefObject<LastStep | null>;
+  children: ReactNode;
+}) {
+  const step = useRef<HTMLDivElement>(null);
+  useStepMotion(step, last);
+  return (
+    <div
+      ref={step}
+      data-overview-review-step={direction ?? "none"}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col gap-ds-4 ease-ds-move",
+        direction &&
+          "duration-(--ds-motion-duration-base) motion-safe:animate-in motion-safe:fade-in-0",
+        direction === "next" && "motion-safe:slide-in-from-bottom-2",
+        direction === "previous" && "motion-safe:slide-in-from-top-2",
+      )}
+    >
+      {children}
     </div>
   );
 }
