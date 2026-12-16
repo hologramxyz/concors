@@ -1,3 +1,4 @@
+import { undotted } from "@concors/client-core";
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "@concors/client-core";
 import type { DaemonConnection } from "@concors/daemon-client";
@@ -83,7 +84,7 @@ export function StopProcessDialog({
         </DialogHeader>
         {process && (
           <p className="text-sm break-all">
-            {process.name}, PID {process.pid}
+            {undotted(process.name)}, PID {process.pid}
             <br />
             {process.directory}
           </p>

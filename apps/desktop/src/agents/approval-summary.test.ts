@@ -20,14 +20,14 @@ it("leads with the command, keeping its reason", () => {
 
 it("names a file request by its tool and path, not the raw payload", () => {
   expect(approvalSummary(approval('{"file_path":"/work/src/a.ts","content":"x"}\nWrite'))).toBe(
-    "Write · /work/src/a.ts",
+    "Write /work/src/a.ts",
   );
   expect(approvalSummary(approval('{"command":"git push"}\nBash'))).toBe("git push");
 });
 
 it("holds a file request's tool and path apart, for a card to lay out without a separator", () => {
   expect(approvalParts(approval('{"file_path":"/w/a.ts"}\nEdit\nFolder: /w'))).toEqual({
-    lead: "Edit · /w/a.ts",
+    lead: "Edit /w/a.ts",
     tool: "Edit",
     target: "/w/a.ts",
     path: true,
@@ -56,7 +56,7 @@ it("always shows the folder and network access an approval would grant", () => {
     "Requests network access",
   );
   expect(approvalSummary(approval('{"file_path":"/w/a.ts"}\nEdit\nFolder: /w'))).toBe(
-    "Edit · /w/a.ts\nFolder: /w",
+    "Edit /w/a.ts\nFolder: /w",
   );
 });
 
@@ -69,7 +69,7 @@ it("names a request whose input was too long for the summary", () => {
     null,
     2,
   );
-  expect(approvalSummary({ ...approval(summary), detail })).toBe("Write · /w/index.html");
+  expect(approvalSummary({ ...approval(summary), detail })).toBe("Write /w/index.html");
   const command = approvalSummary(approval(`{"command":"npm test && ${content}`.slice(0, 4000)));
   expect(command).toMatch(/^npm test && x+/);
   expect(command.length).toBeLessThanOrEqual(600);
@@ -78,7 +78,7 @@ it("names a request whose input was too long for the summary", () => {
 it("says what other tools act on, and at the least names the tool", () => {
   expect(
     approvalSummary(approval('{"url":"https://example.com","prompt":"Read it"}\nWebFetch')),
-  ).toBe("WebFetch · https://example.com");
+  ).toBe("WebFetch https://example.com");
   expect(approvalSummary(approval('{"todos":[]}\nTodoWrite'))).toBe("TodoWrite");
   expect(
     approvalSummary({

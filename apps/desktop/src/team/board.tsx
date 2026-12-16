@@ -37,7 +37,6 @@ import {
 import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
-import { WorkScope } from "./work-scope";
 import { TaskEditor } from "./task-editor";
 import { TaskCardButton } from "./task-card";
 import { taskCardClass } from "./task-card-class";
@@ -374,7 +373,6 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
         <TeamHeader
           icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
           title={archived ? "Archived tasks" : "Tasks"}
-          selector={<WorkScope page="tasks" />}
           detail={filtered.length.toString()}
         >
           <div

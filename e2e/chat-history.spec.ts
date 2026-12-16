@@ -274,3 +274,73 @@ test("a message dissolves under the chat's top edge, with no line where the fade
     await rm(directory, { recursive: true, force: true });
   }
 });
+for (const singleRun of [false, true]) {
+  test(`one upward wheel gesture stops after one page of ${singleRun ? "merged" : "short"} activity`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const directory = await mkdtemp(join(tmpdir(), "concors-folded-scroll-"));
+    try {
+      // The page starts midway through a turn. Prepending earlier calls changes the
+      // first activity's ID, and may add very little (or no) height to the timeline.
+      const history = await mockChatHistory(page, undefined, (item) =>
+        item.position >= 617 || (!singleRun && item.position % 25 === 0)
+          ? item
+          : {
+              ...item,
+              turnId: singleRun ? "long-turn" : `turn-${Math.floor(item.position / 25)}`,
+              kind: "tool",
+              title: "Run command",
+              presentation: { type: "shell", command: `echo step ${item.position}` },
+            },
+      );
+      const timeline = await openChat(page, directory);
+      await expect(timeline.getByText("History 0 message 639", { exact: true })).toBeInViewport();
+      const release = history.pauseNext("earlier");
+      await timeline.hover();
+      await page.mouse.wheel(0, -2000);
+      await expect(timeline.getByText("Loading earlier messages…")).toBeVisible();
+      await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBe(0);
+      const message = timeline.locator(`[data-message-position="${singleRun ? 617 : 575}"]`);
+      const top = () => message.evaluate((el) => el.getBoundingClientRect().top);
+      await expect(message).toBeInViewport();
+      const before = await top();
+      release();
+      await expect(timeline.locator('[data-message-position="480"]')).toBeAttached();
+      // Let scroll events from restoring the anchor and the resize observer run.
+      await timeline.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      expect(history.requests).toHaveLength(2);
+      await expect(message).toBeInViewport();
+      expect(Math.abs((await top()) - before)).toBeLessThan(2);
+      if (singleRun) {
+        // The page folded into one header. At scrollTop 0 no more upward
+        // scroll events are possible, so another page must be reachable by hand.
+        await timeline.getByRole("button", { name: "Load earlier messages" }).click();
+      } else {
+        await timeline.hover();
+        await page.mouse.wheel(0, -2000);
+      }
+      await expect(timeline.locator('[data-message-position="400"]')).toBeAttached();
+      expect(history.requests).toHaveLength(3);
+      if (singleRun) {
+        // Even with some scroll range, the full window's only messages are in
+        // the page a third prepend would evict. A small reversal must keep them.
+        await timeline.hover();
+        await page.mouse.wheel(0, 80);
+        await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        await page.mouse.wheel(0, -160);
+        await expect.poll(() => timeline.evaluate((el) => el.scrollTop)).toBe(0);
+        await expect(timeline.getByRole("button", { name: "Load earlier messages" })).toBeVisible();
+        expect(history.requests).toHaveLength(3);
+        await expect(message).toBeInViewport();
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}

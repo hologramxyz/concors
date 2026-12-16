@@ -104,7 +104,6 @@ provides.
 - `sidebar-item.tsx` and `sidebar-tabs.tsx`: their own row, selected fill and tabs. → SidebarItem,
   Tabs.
 - `tab-strip.tsx`: its own fade (`bg-linear-to`). → ScrollArea.
-- `machine-switcher.tsx`: `min-h-[32px]` rows and an arbitrary 2px ring. → SidebarItem.
 - `new-workspace-menu.tsx`, `new-tab-menu.tsx`: raw buttons. → DropdownMenu items.
 - `account-menu.tsx` and `connection-status.tsx`: their own status dots. → StatusMark.
 
@@ -250,7 +249,6 @@ fields follow it. These screens still draw their own 2px (or 3px) focus ring wit
 - `supervisor/overview-review.tsx`
 - `supervisor/overview.tsx`
 - `window/controls.tsx`
-- `workspace/machine-switcher.tsx`
 - `workspace/sidebar-tabs.tsx`
 
 ### Watch list: text sizes (Tailwind `text-base`, `text-lg` and `text-xl` are all 15px now)

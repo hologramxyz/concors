@@ -53,12 +53,12 @@ export function NewWorkspaceMenu({
   if (compact)
     return (
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger className="mobile-icon" aria-label="Open workspace menu" disabled={disabled}>
+        <DialogTrigger className="mobile-icon" aria-label="Open project menu" disabled={disabled}>
           <Plus />
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Open workspace</DialogTitle>
+            <DialogTitle>Open project</DialogTitle>
             <DialogDescription className="sr-only">
               Work with folders on the selected machine.
             </DialogDescription>
@@ -72,7 +72,7 @@ export function NewWorkspaceMenu({
               }}
             >
               <Plus />
-              New workspace
+              New project
             </button>
             <button
               type="button"
@@ -122,10 +122,10 @@ export function NewWorkspaceMenu({
   return (
     <div className="flex items-center">
       <DropdownMenu>
-        <SidebarTooltip content="New workspace or open folder">
+        <SidebarTooltip content="New project or open folder">
           <DropdownMenuTrigger
             ref={trigger}
-            aria-label="Open workspace menu"
+            aria-label="Open project menu"
             data-steady-while-creating
             disabled={disabled}
             className={`rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground disabled:opacity-40 ${rail ? "sidebar-rail-control" : "p-1"}`}
@@ -140,7 +140,7 @@ export function NewWorkspaceMenu({
         >
           <DropdownMenuItem onSelect={onNew}>
             <Plus />
-            <span className="whitespace-nowrap">New workspace</span>
+            <span className="whitespace-nowrap">New project</span>
             <MenuKeyChips id="new-project" />
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onOpen("open", trigger.current)}>

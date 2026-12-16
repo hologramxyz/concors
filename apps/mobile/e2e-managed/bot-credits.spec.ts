@@ -75,12 +75,15 @@ test("the phone shows bot costs before sending and leaves room to choose a model
     return route.fulfill({ status: 404, headers });
   });
   await page.goto("http://localhost:8088/?view=workspaces");
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await button("Open sidebar").tap();
   const add = button("New bot");
   await expect(add).toBeVisible();
   expect((await add.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByRole("option", { name: "Studio", exact: true }).click();
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await button("chief").tap();
   const balance = button("View bot usage");
   await expect(balance).toContainText("$0.125 available · $0.25 required");

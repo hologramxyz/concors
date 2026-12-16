@@ -376,7 +376,7 @@ function ResumeChatContent({
         />
         <div className="-ml-2 flex min-w-0 items-center gap-1">
           <FilterMenu
-            label="Workspace"
+            label="Project"
             value={scope}
             onChange={(id) => {
               setScope(id);
@@ -387,12 +387,12 @@ function ResumeChatContent({
                 ? [
                     {
                       id: "this",
-                      label: "This workspace",
+                      label: "This project",
                       directory: projects.find((item) => item.id === projectId)?.directory,
                     },
                   ]
                 : []),
-              { id: "all", label: "All workspaces" },
+              { id: "all", label: "All projects" },
               ...(others.length ? [null] : []),
               ...others.map((item) => ({
                 id: item.id,
@@ -505,7 +505,7 @@ function ResumeChatContent({
                       setActive(null);
                     }}
                   >
-                    Show all workspaces
+                    Show all projects
                   </Button>
                 )
               }

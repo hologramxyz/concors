@@ -1,20 +1,25 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
-import { cn } from "cn";
-import { newRequestId } from "@concors/client-core";
+import { newRequestId, type DiscoveredPreview } from "@concors/client-core";
 import {
   PREVIEW_NAME_MAX,
   PREVIEW_NAMES_CAPABILITY,
   RESOURCES_CAPABILITY,
   type MachineProcess,
 } from "@concors/protocol";
-import { EmptyState } from "@/components/ui/empty-state";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { openPreview } from "@/tauri/open-external";
-import { discoveredPreviews, previewUsage, type DiscoveredPreview } from "./discovered-previews";
+import { previewAddress, previewUsage } from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
-import { useProcesses } from "./use-processes";
+import { useRunningPreviews } from "./use-running-previews";
+
+/** One machine's previews: how many its list shows, and how many more run that are not personal. */
+export interface PreviewsFound {
+  loading: boolean;
+  shown: number;
+  more: number;
+}
 
 /**
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
@@ -22,13 +27,21 @@ import { useProcesses } from "./use-processes";
  */
 export function RunningPreviews({
   alone = false,
+  showAll,
+  onShowAll,
+  onFound,
   onShare,
 }: {
-  /** The page has nothing else, so with no previews it is an empty page. */
+  /** No machine has any: the page shows one empty page, and nothing for each machine. */
   alone?: boolean;
+  /** The previews that are not this person's show too. */
+  showAll: boolean;
+  onShowAll: (all: boolean) => void;
+  /** What this machine has, for the page to know when there is nothing on any. */
+  onFound: (found: PreviewsFound | null) => void;
   onShare?: ((name: string) => void) | undefined;
 }) {
-  const { connection, snapshot, loading, refresh } = useProcesses();
+  const { connection, all, personal, loading, refresh } = useRunningPreviews();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -43,15 +56,7 @@ export function RunningPreviews({
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : [];
   const supported = !!capabilities?.includes(RESOURCES_CAPABILITY);
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
-  const all = connection ? discoveredPreviews(snapshot?.processes ?? [], connection) : [];
-  // What your workspaces started comes first; anything else listening on the machine waits
-  // behind a line, as a shared server can be running plenty that is not yours.
-  const projects = connection?.workspace?.projects ?? [];
-  const projectOf = (preview: DiscoveredPreview) =>
-    projects.find((p) => p.id === preview.process.projectId);
-  const mine = all.filter((preview) => projectOf(preview));
-  const [showAll, setShowAll] = useState(false);
-  const items = showAll ? all : mine;
+  const items = showAll ? all : personal;
   const open = (preview: DiscoveredPreview) => {
     setError(null);
     void openPreview(preview.preview, preview.url).catch((cause: unknown) => {
@@ -79,24 +84,13 @@ export function RunningPreviews({
         setError(cause instanceof Error ? cause.message : "Could not rename preview.");
       });
   };
-  const empty = alone && !loading && !items.length;
-  const more = all.length > mine.length && (
-    <Button
-      variant="ghost"
-      size={empty ? "lg" : "sm"}
-      aria-expanded={showAll}
-      onClick={() => setShowAll(!showAll)}
-      className={cn(!empty && "mt-ds-2 text-fg-secondary")}
-    >
-      {showAll
-        ? "Show only your workspaces’ previews"
-        : "Show " +
-          (all.length - mine.length) +
-          " more running on this machine outside your workspaces"}
-    </Button>
-  );
+  const more = all.length - personal.length;
+  const found = useEffectEvent(onFound);
+  useEffect(() => found({ loading, shown: items.length, more }), [loading, items.length, more]);
+  useEffect(() => () => found(null), []);
+  if (alone) return null;
   return (
-    <section aria-label="Previews" className={cn(empty && "flex flex-1 flex-col")}>
+    <section aria-label="Previews">
       <StopProcessDialog
         connection={connection}
         process={stopping}
@@ -108,6 +102,7 @@ export function RunningPreviews({
         <ul className="@container space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
+            const address = previewAddress(preview.url);
             return (
               <li
                 key={preview.id}
@@ -159,10 +154,10 @@ export function RunningPreviews({
                     >
                       <span className="block truncate font-medium">{preview.name}</span>
                       <span className="block truncate text-xs text-fg-secondary">
-                        {projectOf(preview) && (
-                          <span className="mr-ds-2 font-sans">{projectOf(preview)?.name}</span>
+                        {preview.projectName && (
+                          <span className="mr-ds-2 font-sans">{preview.projectName}</span>
                         )}
-                        <span className="font-mono">{preview.url}</span>
+                        <span className="font-mono">{address ?? "Port " + preview.port}</span>
                       </span>
                     </button>
                   </SidebarTooltip>
@@ -181,21 +176,23 @@ export function RunningPreviews({
                   </SidebarTooltip>
                 )}
                 <span className="flex max-w-full flex-wrap items-center gap-1">
-                  <Button
-                    size="md"
-                    variant="ghost"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(preview.url);
-                      setCopied(preview.id);
-                      setTimeout(() => setCopied(null), 1500);
-                    }}
-                  >
-                    {copied === preview.id ? <Check /> : <Link />}
-                    <span className="sr-only @min-[480px]:not-sr-only">
-                      {copied === preview.id ? "Copied" : "Copy link"}
-                    </span>
-                  </Button>
-                  {onShare && projectOf(preview) && (
+                  {address && (
+                    <Button
+                      size="md"
+                      variant="ghost"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(address);
+                        setCopied(preview.id);
+                        setTimeout(() => setCopied(null), 1500);
+                      }}
+                    >
+                      {copied === preview.id ? <Check /> : <Link />}
+                      <span className="sr-only @min-[480px]:not-sr-only">
+                        {copied === preview.id ? "Copied" : "Copy link"}
+                      </span>
+                    </Button>
+                  )}
+                  {onShare && preview.personal && (
                     <Button
                       size="icon-sm"
                       variant="ghost"
@@ -238,23 +235,20 @@ export function RunningPreviews({
           })}
         </ul>
       ) : (
-        !empty && (
-          <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
-            {loading
-              ? "Discovering previews…"
-              : "Nothing your workspaces started is serving a page right now."}
-          </p>
-        )
+        <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
+          {loading ? "Discovering previews…" : "No previews running."}
+        </p>
       )}
-      {empty ? (
-        <EmptyState
-          icon={<Globe />}
-          title="No previews running"
-          description="Pages your workspaces serve show up here."
-          secondary={more}
-        />
-      ) : (
-        more
+      {more > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={showAll}
+          onClick={() => onShowAll(!showAll)}
+          className="mt-ds-2 text-fg-secondary"
+        >
+          {showAll ? "Show only personal previews" : `Show ${more} more running on this machine`}
+        </Button>
       )}
       {error && (
         <p role="alert" className="mt-ds-2 text-ui text-status-danger">

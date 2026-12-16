@@ -10,7 +10,7 @@ type Story = StoryObj;
 export const Default: Story = {
   render: () => (
     <div className="flex w-64 flex-col gap-2 bg-surface p-3 text-[length:var(--text-ui)]">
-      <SectionLabel>Workspaces</SectionLabel>
+      <SectionLabel>Projects</SectionLabel>
       <p className="px-2">Star Catcher</p>
       <p className="px-2">Release Notes</p>
     </div>

@@ -43,7 +43,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await expect(dialog.getByRole("heading", { name: "Command palette" })).toHaveCount(0);
     await expect(dialog).not.toContainText("not messages or file contents");
     await expect(dialog).not.toContainText("·");
-    await expect(dialog).not.toContainText("Workspaces, agents and tabs on");
+    await expect(dialog).not.toContainText("Projects, agents and tabs on");
     await expect(dialog.locator('[data-search-result="pane"]').first()).toContainText(
       "Search Hologram",
     );
@@ -57,7 +57,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await expect(dialog.getByRole("status")).toHaveText("No results");
     expect((await dialog.boundingBox())?.y).toBe(top);
     await input.fill("Search Hologram");
-    await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
+    await dialog.getByRole("button", { name: "Projects", exact: true }).click();
     const workspaces = dialog.locator('[data-search-result="workspace"]');
     await expect(workspaces).toHaveCount(2);
     // Same name, so only the hover tells them apart: the rows themselves show no folder.
@@ -72,7 +72,7 @@ test("Search finds duplicate workspaces, ranks tabs and focuses the exact agent 
     await expect(dialog).toHaveCount(0);
     await opener.click();
     await input.fill("Search Hologram");
-    await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
+    await dialog.getByRole("button", { name: "Projects", exact: true }).click();
     await expect(workspaces).toHaveCount(2);
     await input.fill("no-such-search-result");
     await expect(dialog.getByRole("status")).toHaveText("No results");

@@ -301,7 +301,7 @@ export function SidebarTabRow({
             </RowMenuItem>
           )}
           {canMove && (
-            <RowMenuGroup label="Move to workspace">
+            <RowMenuGroup label="Move to project">
               {moveTargets.map((target) => (
                 <RowMenuItem
                   key={target.id}
@@ -386,7 +386,7 @@ export function SidebarTabRow({
               // Dragging has no keyboard or touch equivalent; this is the same move.
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <ArrowRightLeft /> Move to workspace
+                  <ArrowRightLeft /> Move to project
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {moveTargets.map((target) => (
@@ -430,7 +430,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
   return (
     <li>
       <p className="flex h-(--ds-sidebar-row-height) items-center px-ds-2 text-ui text-muted-foreground">
-        Unavailable workspace
+        Unavailable project
       </p>
       <ul className="space-y-0.5">
         {chats.map((chat) => (

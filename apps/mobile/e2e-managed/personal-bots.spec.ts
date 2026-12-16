@@ -102,7 +102,7 @@ test("the phone provisions a private space once for a first bot and its channel"
     return route.fulfill({ headers, status: 404, json: { message: "Unexpected request" } });
   });
   await page.goto("http://localhost:8088/?view=workspaces");
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await button("Open sidebar").click();
   await button("New bot").click();

@@ -48,7 +48,7 @@ function Example({ shown }: { shown: typeof cards }) {
             data-row=""
             className="flex h-9 w-full items-center rounded-ds-sm px-ds-2 text-left text-fg-primary"
           >
-            Workspace {index + 1}
+            Project {index + 1}
           </button>
         ))}
       </SidebarList>

@@ -1,3 +1,4 @@
+import { undotted } from "@concors/client-core";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleOff, Pencil, Plus, Trash2, Users, X } from "lucide-react";
@@ -1504,7 +1505,7 @@ function SelectedUsageSummary({ usage }: { usage: AgentPlanUsage }) {
   return (
     <span className="hidden w-36 shrink-0 md:block">
       <span className="flex items-baseline justify-between gap-1 text-[10px] text-muted-foreground">
-        <span className="truncate">{window.label}</span>
+        <span className="truncate">{undotted(window.label)}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums">
           {percentLabel(window.usedPercent)}
         </span>
@@ -1562,7 +1563,7 @@ function PickerUsage({ usage: state }: { usage: SubscriptionUsageState | undefin
         return (
           <span key={window.id} className="min-w-0">
             <span className="flex items-baseline justify-between gap-1 text-[10px]">
-              <span className="truncate text-muted-foreground">{window.label}</span>
+              <span className="truncate text-muted-foreground">{undotted(window.label)}</span>
               <span className="shrink-0 tabular-nums">{percentLabel(window.usedPercent)}</span>
             </span>
             <Progress
@@ -1831,13 +1832,13 @@ function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | u
         return (
           <li key={window.id} className="w-44 max-w-full">
             <p className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="min-w-0 truncate font-medium">{window.label}</span>
+              <span className="min-w-0 truncate font-medium">{undotted(window.label)}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
                 {percentLabel(window.usedPercent)}
               </span>
             </p>
             <Progress
-              aria-label={window.label}
+              aria-label={undotted(window.label)}
               aria-valuenow={window.usedPercent ?? undefined}
               className="mt-ds-1"
               value={window.usedPercent ?? 0}

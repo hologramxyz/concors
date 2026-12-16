@@ -31,7 +31,7 @@ export const Sheet: Story = {
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Move to workspace</DialogTitle>
+            <DialogTitle>Move to project</DialogTitle>
             <DialogDescription>Pick where this chat lives.</DialogDescription>
           </DialogHeader>
         </DialogContent>

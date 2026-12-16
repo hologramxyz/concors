@@ -268,7 +268,7 @@ export function ProjectWorkspace({
           action={
             <Button size="lg" onClick={onAddProject} disabled={!canEdit}>
               <Plus />
-              New workspace
+              New project
             </Button>
           }
           secondary={

@@ -79,7 +79,7 @@ function ChannelEditor({
             </DialogTitle>
             <DialogDescription>
               {removing
-                ? "Your agent chats will stay in their workspaces."
+                ? "Your agent chats will stay in their projects."
                 : "Group your own agent chats on this device. Each agent sees only its own conversation."}
             </DialogDescription>
           </DialogHeader>
@@ -100,7 +100,7 @@ function ChannelEditor({
                 <legend className="mb-2 text-ui font-medium">Agent chats</legend>
                 {!rows.length && (
                   <p className="text-ui text-fg-secondary">
-                    Start a chat in a workspace, then add it here.
+                    Start a chat in a project, then add it here.
                   </p>
                 )}
                 {rows.map(({ agent, title, project }) => (

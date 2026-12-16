@@ -54,7 +54,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toContainText(
     /Codex|Claude|OpenCode/,
   );
-  await expect(page.getByRole("combobox", { name: "Workspace", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Project", exact: true })).toHaveCount(0);
   await page.getByLabel("Bot name").fill("scribe");
   await page.getByRole("textbox", { name: "Role", exact: true }).fill("Editor");
   await page
@@ -74,7 +74,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(row).toContainText("Your agentCodex");
   // Its avatar and name float at the panel's top.
   await expect(page.locator("[data-agent-header] [data-agent-name]")).toHaveText("scribe");
-  await expect(button("Open in workspace")).toHaveCount(0);
+  await expect(button("Open in project")).toHaveCount(0);
   const prompt = page.getByPlaceholder("Message @scribe");
   await expect(prompt).toBeInViewport();
   await expect(page.getByText(/Uses your Codex account/)).toBeInViewport();
@@ -100,8 +100,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
-  await done.getByRole("button").filter({ hasText: "Website" }).click();
-  await button("Ask a bot").click();
+  await done
+    .locator("[data-session-card]")
+    .filter({ hasText: "Website" })
+    .getByRole("button", { name: /^Ask a bot about / })
+    .click();
   await page.getByLabel("Bot request").fill("@scribe Shorten this draft");
   await expect(page.getByText(/Your agent can read this chat/)).toBeVisible();
   await button("Send to @scribe").click();
@@ -112,6 +115,8 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(page.getByText(/Concors Managed runs team bots/)).toBeVisible();
   await expect(own).toHaveCount(0);
   await button("Cancel").click();
+  await button("Workspace: Studio").click();
+  await item("Personal").click();
   await button("scribe").click();
   await button("Bot settings").click();
   await button("Remove bot").click();

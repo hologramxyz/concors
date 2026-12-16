@@ -295,7 +295,7 @@ test("tooltips come from hover and Tab only, and follow the pointer along a row"
     await expect(tooltip).toHaveCount(0);
 
     // So does a sidebar menu, closed by a key or by a click elsewhere.
-    const plus = page.getByRole("button", { name: "Open workspace menu", exact: true });
+    const plus = page.getByRole("button", { name: "Open project menu", exact: true });
     await plus.click();
     await page.mouse.move(700, 300);
     await page.keyboard.press("Escape");
@@ -310,12 +310,12 @@ test("tooltips come from hover and Tab only, and follow the pointer along a row"
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(plus).toBeFocused();
-    await expect(tooltip).toContainText("New workspace or open folder");
+    await expect(tooltip).toContainText("New project or open folder");
     await shots(page, "tooltip-tab-focus");
     await page.keyboard.press("Escape");
     await page.mouse.move(700, 300);
     await plus.hover();
-    await expect(tooltip).toContainText("New workspace or open folder");
+    await expect(tooltip).toContainText("New project or open folder");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -524,7 +524,7 @@ test("Recently closed heads the closed workspaces, and only when there are some"
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Soon closed", directory);
-    const plus = page.getByRole("button", { name: "Open workspace menu", exact: true });
+    const plus = page.getByRole("button", { name: "Open project menu", exact: true });
     const heading = page.getByText("Recently closed", { exact: true });
     await expect.poll(() => control.workspace?.projects.length).toBeGreaterThan(0);
     const reopenable = control.workspace?.closedProjects?.length ?? 0;
@@ -537,8 +537,8 @@ test("Recently closed heads the closed workspaces, and only when there are some"
       .filter({ has: page.getByRole("button", { name: "Soon closed", exact: true }) });
     await row.hover();
     await row.getByRole("button", { name: "Actions for Soon closed", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Close workspace" }).click();
-    await page.getByRole("button", { name: "Close workspace", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Close project" }).click();
+    await page.getByRole("button", { name: "Close project", exact: true }).click();
     await expect(page.getByRole("button", { name: "Soon closed", exact: true })).toHaveCount(0);
 
     await plus.click();

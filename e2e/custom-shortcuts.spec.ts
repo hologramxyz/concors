@@ -4,16 +4,14 @@ import { chooseProvider } from "./support/agents.ts";
 import { tab } from "./support/tabs.ts";
 import { reportNonMac } from "./support/platform.ts";
 const KEY = "concors.shortcuts.v1";
-const search = "Search workspaces and tabs";
+const search = "Search projects and tabs";
 // A collapsed sidebar stays mounted, inert, beside the title bar's copy of its search button.
 const searchButton = (page: Page) =>
   page.getByRole("button", { name: "Search", exact: true }).and(page.locator(":not([inert] *)"));
 async function openSettings(page: Page) {
   await signedIn(page);
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Open workspace menu", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Open project menu", exact: true })).toBeEnabled();
   await page.keyboard.press("Control+Shift+Slash");
   await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
 }

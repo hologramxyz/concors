@@ -1,5 +1,7 @@
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
-import { Check, ChevronDown, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
+import { Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -13,13 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
@@ -268,6 +265,7 @@ export function ConversationDialog({
 }) {
   const { user, team, data, home, go } = useTeam();
   const solo = !!personalBot || (!!team && team.id === home.data?.personalSpaceId);
+  const fleet = useFleet();
   const runtime = useBotRuntime(personalBot, !!user && home.data?.personalSpaceId !== undefined);
   const view = data.data;
   const models = home.data?.models ?? [];
@@ -287,7 +285,9 @@ export function ConversationDialog({
       if (runtime.own) {
         const id = await runtime.create(profile);
         onClose();
-        go("agent-bot", id);
+        if (fleet && runtime.source)
+          fleet.visit(runtime.source.host, { kind: "teams", then: () => go("agent-bot", id) });
+        else go("agent-bot", id);
         return;
       }
       if (!runtime.managed || !effectiveModel)
@@ -389,7 +389,35 @@ export function ConversationDialog({
             <>
               {personalBot && <BotRuntimeChoice runtime={runtime} />}
               {runtime.own ? (
-                <AgentBotSetup runtime={runtime} />
+                <MachineScope source={runtime.source}>
+                  {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
+                    <label className={field}>
+                      Machine
+                      <Select
+                        aria-label="Machine"
+                        value={runtime.machine ?? ""}
+                        onValueChange={runtime.pick}
+                        disabled={busy}
+                      >
+                        {!runtime.source && (
+                          <SelectOption value={runtime.machine ?? ""} disabled>
+                            Disconnected
+                          </SelectOption>
+                        )}
+                        {runtime.machines.map(({ host, canEdit, indexed }) => (
+                          <SelectOption
+                            key={host.machineId}
+                            value={host.machineId}
+                            disabled={!canEdit && !indexed}
+                          >
+                            {host.label}
+                          </SelectOption>
+                        ))}
+                      </Select>
+                    </label>
+                  )}
+                  <AgentBotSetup runtime={runtime} />
+                </MachineScope>
               ) : (
                 <div className={field}>
                   <span className="text-ui">Model</span>
@@ -650,29 +678,12 @@ export function TeamSettings() {
         {team ? (
           <SettingsCard className="mb-3">
             <Row
-              label="Current team"
-              {...(info.teams.length > 1 ? { hint: "Switch to another" } : {})}
+              label="Managing"
+              {...(info.teams.length > 1
+                ? { hint: "Choose a different team from the sidebar." }
+                : {})}
             >
-              {info.teams.length > 1 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="md">
-                      {team.name}
-                      <ChevronDown className="size-ds-icon-xs" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {info.teams.map((t) => (
-                      <DropdownMenuItem key={t.id} onSelect={() => switchTeam(t.id)}>
-                        <Check className={cn("size-ds-icon-sm", t.id !== team.id && "invisible")} />
-                        {t.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <span className="font-medium text-foreground">{team.name}</span>
-              )}
+              <span className="font-medium text-foreground">{team.name}</span>
             </Row>
           </SettingsCard>
         ) : (

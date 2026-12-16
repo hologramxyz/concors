@@ -48,7 +48,7 @@ describe("mobile demo protocol fixture", () => {
     await api.removeSshKey(key.id);
     expect(await api.listSshKeys()).toEqual([]);
   });
-  it("supports real workspace operations, new agents, and idempotent retries", async () => {
+  it("supports real project operations, new agents, and idempotent retries", async () => {
     const server = createDemoServer();
     const connection = new DaemonConnection({
       endpoint: describeDaemonEndpoint("wss://demo.invalid/ws"),

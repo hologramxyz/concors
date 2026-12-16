@@ -18,7 +18,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await signedIn(page);
     await page.goto("/");
     await expect(
-      page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+      page.getByRole("button", { name: "Open project menu", exact: true }).first(),
     ).toBeEnabled();
     await expect(page.getByRole("button", { name: "Shortcuts", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: /^Account:/ }).click();
@@ -46,7 +46,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
       .getByRole("button", { name: "Terminal", exact: true })
       .click();
     await expect(page.locator(".concors-terminal .xterm").filter({ visible: true })).toHaveCount(1);
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     await page.getByRole("button", { name: "Paste a URL", exact: true }).click();
     await page.getByLabel("Repository URL or local path").focus();
@@ -71,7 +71,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Let the closing dialog restore focus before moving it into the terminal.
     await expect(
-      page.getByRole("button", { name: "Open workspace menu", exact: true }),
+      page.getByRole("button", { name: "Open project menu", exact: true }),
     ).toBeFocused();
     await page.locator(".concors-terminal textarea").filter({ visible: true }).focus();
     await page.keyboard.type(`cd '${directory}'`);
@@ -100,7 +100,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("Control+Shift+k");
     await expect(page.getByRole("dialog")).toBeVisible();
-    await page.getByPlaceholder("Search workspaces and tabs…").fill("Shortcuts");
+    await page.getByPlaceholder("Search projects and tabs…").fill("Shortcuts");
     await page.getByRole("option", { name: /Shortcuts/ }).click();
     await expect(page.getByRole("heading", { name: "Shortcuts", exact: true })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("Ctrl+Shift+P then Backspace");
@@ -198,7 +198,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
     await expect(panes).toHaveCount(0);
     await expect(tab).toHaveCount(0);
     await page.keyboard.press("Control+Shift+k");
-    await page.getByPlaceholder("Search workspaces and tabs…").fill(basename(directory));
+    await page.getByPlaceholder("Search projects and tabs…").fill(basename(directory));
     await page
       .locator('[data-search-result="workspace"]')
       .filter({ hasText: basename(directory) })
@@ -207,7 +207,7 @@ test("workspace shortcuts create, search, split and close the active pane withou
       page.getByRole("heading", { name: basename(directory), exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Control+Shift+k");
-    await page.getByPlaceholder("Search workspaces and tabs…").fill("New tab");
+    await page.getByPlaceholder("Search projects and tabs…").fill("New tab");
     await page.getByRole("option", { name: /New tab/ }).click();
     await expect(
       page.getByRole("group", { name: "Start with", exact: true }).filter({ visible: true }),
@@ -253,7 +253,7 @@ test("shortcuts have a dedicated settings page and stay out of the account menu"
   await expect(main.getByRole("heading", { level: 2 })).toHaveText([
     "Keyboard shortcuts",
     "Follow-ups",
-    "Workspace",
+    "Project",
     "Agent chat",
     "Tabs",
     "Panes",
@@ -299,7 +299,7 @@ test("Mac workspace shortcuts use physical Control and display matching hints", 
     await signedIn(page);
     await page.goto("/");
     await expect(
-      page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+      page.getByRole("button", { name: "Open project menu", exact: true }).first(),
     ).toBeEnabled();
     await page.keyboard.press("Control+Shift+n");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -361,12 +361,12 @@ test("Mac workspace shortcuts use physical Control and display matching hints", 
 test("menus, Search and the sequence panel draw shortcuts as key chips", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
-  const workspaceMenu = page.getByRole("button", { name: "Open workspace menu", exact: true });
+  const workspaceMenu = page.getByRole("button", { name: "Open project menu", exact: true });
   await expect(workspaceMenu.first()).toBeEnabled();
 
   await workspaceMenu.first().click();
   await expect(
-    page.getByRole("menuitem", { name: "New workspace", exact: true }).locator("kbd"),
+    page.getByRole("menuitem", { name: "New project", exact: true }).locator("kbd"),
   ).toHaveText("Ctrl+Shift+N");
   await page.keyboard.press("Escape");
 
@@ -405,7 +405,7 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
   await page.keyboard.press("Escape");
 
   await page.keyboard.press("Control+Shift+k");
-  await page.getByPlaceholder("Search workspaces and tabs…").fill("Resume a chat");
+  await page.getByPlaceholder("Search projects and tabs…").fill("Resume a chat");
   await expect(page.getByRole("option", { name: /^Resume a chat/ }).locator("kbd")).toHaveText([
     "Ctrl+Shift+T",
     "R",
@@ -419,7 +419,7 @@ test("menus, Search and the sequence panel draw shortcuts as key chips", async (
   await expect(tab(page, 0)).not.toHaveAttribute("title");
 
   await page.keyboard.press("Control+Shift+k");
-  await page.getByPlaceholder("Search workspaces and tabs…").fill("New pane to the right");
+  await page.getByPlaceholder("Search projects and tabs…").fill("New pane to the right");
   await page.getByRole("option", { name: /^New pane to the right/ }).click();
   await expect(page.locator(".concors-terminal .xterm").filter({ visible: true })).toHaveCount(2);
 });
@@ -433,7 +433,7 @@ test("each app teaches its own main shortcut, and Settings lists the rest beside
   await signedIn(page);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "Open workspace menu", exact: true }).first(),
+    page.getByRole("button", { name: "Open project menu", exact: true }).first(),
   ).toBeEnabled();
   const row = (label: string) =>
     page.getByRole("main").getByText(label, { exact: true }).locator("..");
@@ -444,9 +444,9 @@ test("each app teaches its own main shortcut, and Settings lists the rest beside
   await expect(row("New tab")).not.toContainText("also");
   await expect(row("New tab").getByRole("img", { name: "Command" })).toHaveCount(0);
   await expect(row("Next tab")).not.toContainText("also");
-  await expect(row("Search workspaces and tabs").locator("kbd")).toHaveCount(1);
-  await expect(row("Search workspaces and tabs")).toContainText("also");
-  await expect(row("Search workspaces and tabs")).toContainText("outside terminals");
+  await expect(row("Search projects and tabs").locator("kbd")).toHaveCount(1);
+  await expect(row("Search projects and tabs")).toContainText("also");
+  await expect(row("Search projects and tabs")).toContainText("outside terminals");
   await expect(row("Rename tab")).toContainText("focused tab");
   await expect(page.getByRole("main")).not.toContainText("Desktop app only");
   await expect(page.getByRole("main")).not.toContainText("release the first combination");

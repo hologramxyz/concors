@@ -153,7 +153,7 @@ export function ProjectStep({
               onClick={onNewWorkspace}
             >
               <Plus aria-hidden="true" />
-              New empty workspace
+              New empty project
             </Button>
           </div>
         </div>

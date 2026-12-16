@@ -40,7 +40,7 @@ async function discover(
       c.state.status !== "ready" ||
       c.workspace?.machineId !== action.project
     )
-      throw new Error("The workspace connection changed.");
+      throw new Error("The project connection changed.");
     if (c.state.daemon.capabilities?.includes(TEAM_DISCOVERY_CAPABILITY)) {
       const { outcome } = await c.requestSupervisor(
         { kind: "team-discovery", operation: op.operation },
@@ -112,12 +112,12 @@ export async function runPersonalAction(
   checkApproval(action.operation, approval);
   if (action.operation.kind === "concors_control") return discover(action, machine, c, onClaim);
   const project = workspace.projects.find((p) => p.id === action.project);
-  if (!project) throw new Error("Open the workspace for this request.");
+  if (!project) throw new Error("Open the project for this request.");
   const epoch = workspace.epoch;
   const current = () => {
     const p = c.workspace?.projects.find((p) => p.id === project.id);
     if (!p || c.workspace?.epoch !== epoch || c.state.status !== "ready")
-      throw new Error("The workspace connection changed.");
+      throw new Error("The project connection changed.");
     return p;
   };
   const edit = async (operation: WorkspaceOperation) => {
@@ -227,7 +227,7 @@ export async function runPersonalAction(
           !a.supervisor &&
           !isPersonalBotChat(a),
       );
-      if (!session) throw new Error("This chat does not belong to the selected workspace.");
+      if (!session) throw new Error("This chat does not belong to the selected project.");
       if (op.kind === "follow_up")
         await agent({ kind: "queue-add", sessionId: session.id, text: op.instruction });
       else if (op.kind === "read_session") {

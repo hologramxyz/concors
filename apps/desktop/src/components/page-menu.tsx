@@ -38,14 +38,19 @@ export function PageMenu({
           variant="outline"
           size="md"
           className="max-w-56 min-w-0 shrink"
-          aria-label={label + ": " + current.label}
-          title={current.label}
+          aria-label={[label + ": " + current.label, current.description]
+            .filter(Boolean)
+            .join(", ")}
+          title={[current.label, current.description].filter(Boolean).join("\n")}
           data-tauri-drag-region="false"
         >
           <span className="flex shrink-0 text-fg-secondary [&_svg]:size-ds-icon-sm">
             {current.icon}
           </span>
           <span className="min-w-0 truncate">{current.label}</span>
+          {current.description && (
+            <span className="min-w-0 truncate text-fg-secondary">{current.description}</span>
+          )}
           <ChevronDown className="size-ds-icon-xs text-fg-secondary" />
         </Button>
       </DropdownMenuTrigger>

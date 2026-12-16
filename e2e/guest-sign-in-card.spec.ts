@@ -103,10 +103,10 @@ test("in the shortest window the list scrolls under the card, clear of it at its
     for (let index = 1; index <= 10; index++) {
       const folder = join(directory, String(index));
       await mkdir(folder);
-      await seedProject(page, `Workspace ${index}`, folder);
+      await seedProject(page, `Project ${index}`, folder);
     }
     const sidebar = page.getByRole("navigation", { name: "Primary" });
-    const last = sidebar.getByText("Workspace 10");
+    const last = sidebar.getByText("Project 10");
     await expect(last).toBeAttached();
 
     const account = page.getByRole("button", { name: "Using this computer without an account" });

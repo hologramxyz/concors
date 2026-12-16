@@ -1824,3 +1824,55 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     animation: none;
   }
 }
+
+/* Needs you opens over the workspace, with only a fade for reduced motion. */
+@keyframes needs-you-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes needs-you-zoom-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes needs-you-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes needs-you-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+[data-needs-you-dialog] {
+  /* The dialog's shared duration would tween each new top and left as the first
+     request loads. Keep the controls at their measured position during the zoom. */
+  transition-property: none;
+  animation-duration: var(--ds-motion-duration-slow);
+  animation-timing-function: var(--ds-motion-easing-out);
+  animation-fill-mode: forwards;
+}
+[data-needs-you-dialog][data-state="closed"] {
+  animation-duration: var(--ds-motion-duration-slow-out);
+  animation-timing-function: var(--ds-motion-easing-in);
+  pointer-events: none;
+}
+/* A dialog's open time and its 95% zoom. */
+[data-needs-you-dialog="centre"][data-state="open"] {
+  animation-name: needs-you-zoom-in;
+}
+[data-needs-you-dialog="centre"][data-state="closed"] {
+  animation-name: needs-you-zoom-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-needs-you-dialog][data-state="open"] {
+    animation-name: needs-you-fade-in;
+  }
+  [data-needs-you-dialog][data-state="closed"] {
+    animation-name: needs-you-fade-out;
+  }
+}

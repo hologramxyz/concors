@@ -28,7 +28,7 @@ export async function searchWorkspace(socket: string) {
     otherTabId = crypto.randomUUID(),
     otherPaneId = crypto.randomUUID();
   const snapshot = () => {
-    if (!connection.workspace) throw new Error("Missing search fixture workspace");
+    if (!connection.workspace) throw new Error("Missing search fixture project");
     return connection.workspace;
   };
   const project = () => {

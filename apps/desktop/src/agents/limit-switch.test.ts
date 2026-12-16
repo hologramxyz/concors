@@ -83,7 +83,7 @@ it("summarises the two windows nearest their limit", () => {
         ["Weekly · Fable", 71.6, null],
       ]),
     ),
-  ).toBe("Weekly · Fable 72%, Weekly 40%");
+  ).toBe("Weekly Fable 72%, Weekly 40%");
   expect(usageGlance(usage([["Session", null, null]]))).toBeNull();
 });
 

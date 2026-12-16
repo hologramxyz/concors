@@ -203,7 +203,7 @@ function Places() {
                 type="button"
                 className="flex h-9 w-full items-center rounded-ds-sm px-ds-2 text-fg-primary"
               >
-                Workspace {index + 1}
+                Project {index + 1}
               </button>
             ))}
           </SidebarList>

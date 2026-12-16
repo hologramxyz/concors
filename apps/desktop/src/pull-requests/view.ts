@@ -6,6 +6,7 @@ import type { PullRequestState } from "@concors/protocol";
  * the page at any of these.
  */
 export interface PullRequestTarget {
+  readonly machine?: string | undefined;
   readonly projectId: string;
   /** `owner/name`. */
   readonly repository: string;

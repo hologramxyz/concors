@@ -1,3 +1,4 @@
+import { undotted } from "@concors/client-core";
 import { Activity, ChevronRight, ExternalLink, Square } from "lucide-react";
 import type { MachineProcess } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
@@ -27,11 +28,11 @@ export function ResourceProcessRow({
     <li className="flex min-w-0 items-start gap-1 rounded-md hover:bg-muted/70">
       <Details className="group/process min-w-0 flex-1">
         <summary
-          aria-label={`Details for ${item.name} (PID ${item.pid})`}
+          aria-label={`Details for ${undotted(item.name)} (PID ${item.pid})`}
           className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-1 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
         >
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+          <span className="min-w-0 flex-1 truncate text-sm">{undotted(item.name)}</span>
           <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:flex sm:gap-3">
             <span className="block">
               {item.memoryBytes === null ? "—" : formatMemory(item.memoryBytes)} RAM
@@ -68,7 +69,7 @@ export function ResourceProcessRow({
             <Button
               variant="ghost"
               size="md"
-              aria-label={`Stop ${item.name} (PID ${item.pid})`}
+              aria-label={`Stop ${undotted(item.name)} (PID ${item.pid})`}
               disabled={!!item.stopBlocked || !canStop}
               onClick={onStop}
             >

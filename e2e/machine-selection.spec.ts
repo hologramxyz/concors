@@ -1,40 +1,83 @@
+import { chooseProvider } from "./support/agents.ts";
 import { managedHost } from "./support/managed-host.ts";
+import { seedProject } from "./support/projects.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
-test("the selected machine is highlighted and survives a reload", async ({ page }) => {
+test("projects on both machines stay visible when opening and searching across hosts", async ({
+  page,
+}) => {
   await signedIn(page);
   await managedHost(page);
   await page.goto("/");
-  const switcher = page.getByRole("button", { name: "Switch machine", exact: true });
-  await expect(switcher).toContainText("This computer");
-
-  await switcher.click();
-  const localItem = page.getByRole("menuitem", { name: /This computer/ });
-  await expect(localItem).toHaveAccessibleName(/Connected|Selected/);
-  await expect(localItem.locator(".lucide-check")).toBeVisible();
-  await page.getByRole("menuitem", { name: /Second machine Online/i }).click();
-  await expect(switcher).toContainText("Second machine");
-
-  await switcher.click();
-  const remoteItem = page.getByRole("menuitem", { name: /Second machine/ });
-  await expect(remoteItem).toHaveAccessibleName(/Connected|Selected/);
-  await expect(remoteItem.locator(".lucide-check")).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "This computer", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-
+  await seedProject(page, "Local test studio", process.cwd());
+  await seedProject(page, "Remote test studio", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const local = page.getByRole("region", { name: "This computer", exact: true });
+  const cloud = page.getByRole("region", { name: "Second machine", exact: true });
+  await expect(page.getByRole("button", { name: "Workspace: Personal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch machine" })).toHaveCount(0);
+  await expect(local).toContainText("Local test studio");
+  await expect(cloud).toContainText("Remote test studio");
+  await cloud.getByText("Remote test studio", { exact: true }).first().click();
+  await expect(local).toContainText("Local test studio");
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Search" });
+  await expect(search).toContainText("This computer");
+  await expect(search).toContainText("Second machine");
+  await search.getByText("Local test studio", { exact: false }).first().click();
+  await expect(search).toHaveCount(0);
   await page.reload();
-  await expect(switcher).toContainText("Second machine");
-  await switcher.click();
-  await expect(page.getByRole("menuitem", { name: /Second machine/ })).toHaveAccessibleName(
-    /Connected/,
-  );
-  await page.getByRole("menuitem", { name: "This computer", exact: true }).click();
-  await expect(switcher).toContainText("This computer");
+  await expect(local).toContainText("Local test studio");
+  await expect(cloud).toContainText("Remote test studio");
+});
 
-  await page.reload();
-  await expect(switcher).toContainText("This computer");
-  await switcher.click();
-  await expect(page.getByRole("menuitem", { name: /This computer/ })).toHaveAccessibleName(
-    /Connected|Selected/,
-  );
+test("the same project name on two machines keeps tasks and responses separate", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const project = "Two copies";
+  for (const options of [{}, { url: "ws://127.0.0.1:7430/ws" }]) {
+    await seedProject(page, project, process.cwd(), options);
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+  }
+  await button("Tasks").click();
+  const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+  const card = (host: string) =>
+    waiting.locator("[data-session-card]").filter({ hasText: project }).filter({ hasText: host });
+  await expect(card("This computer")).toContainText("Which color?");
+  await expect(card("Second machine")).toContainText("Which color?");
+  await page.screenshot({ path: info.outputPath("both-machines.png"), animations: "disabled" });
+  await card("This computer").getByRole("button").filter({ hasText: project }).click();
+  const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+  await expect(dialog).toContainText("This computer");
+  await expect(dialog).toContainText("2 of 2");
+  await dialog.evaluate(async (node) => {
+    await Promise.all(node.getAnimations().map((animation) => animation.finished));
+  });
+  const top = (await button("Close review").boundingBox())?.y;
+  await button("Previous item").click();
+  await expect(dialog).toContainText("Second machine");
+  await button("Next item").click();
+  await expect(dialog).toContainText("This computer");
+  await dialog.getByRole("radio", { name: "Blue Use blue" }).click();
+  await page.screenshot({ path: info.outputPath("review-machines.png"), animations: "disabled" });
+  await button("Confirm").click();
+  await expect(dialog).toContainText("1 of 1");
+  await expect(dialog).toContainText("Second machine");
+  await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).not.toBeChecked();
+  await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
+  await button("Close review").click();
+  await expect(card("This computer")).toHaveCount(0);
+  await expect(card("Second machine")).toContainText("Which color?");
+  await card("Second machine").getByRole("button").filter({ hasText: project }).click();
+  await dialog.getByRole("link").click();
+  await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
 });

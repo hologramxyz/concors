@@ -25,7 +25,7 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { view: "schedules", label: "Schedules", icon: Clock },
   { view: "webhooks", label: "Webhooks", icon: Webhook },
   { view: "pull-requests", label: "Pull requests", icon: GitPullRequest },
-  { view: "projects", label: "Workspaces", icon: FolderKanban },
+  { view: "projects", label: "Projects", icon: FolderKanban },
   { view: "resources", label: "Resources", icon: Activity },
 ];
 

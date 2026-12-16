@@ -43,7 +43,7 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     const heading = page.locator("[data-page-header] h2");
     for (const name of ["Artifacts", "Pull requests"] as const) {
       await open(name);
-      const add = page.getByRole("button", { name: "Open workspace menu", exact: true });
+      const add = page.getByRole("button", { name: "Open project menu", exact: true });
       await add.click();
       await expect(page.getByRole("menu")).toBeVisible();
       await expect(heading).toHaveText(name);

@@ -29,7 +29,7 @@ test("the composer keeps taking typing while the machine reconnects, and sends o
   try {
     await signedIn(page);
     await page.goto("/");
-    await seedProject(page, "Reconnect workspace", directory);
+    await seedProject(page, "Reconnect project", directory);
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await chooseProvider(page);

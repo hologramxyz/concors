@@ -220,7 +220,7 @@ test("the schedule form keeps to its labels and to the window", async ({ page })
       })
       .toBe(true);
 
-    await dialog.getByRole("combobox", { name: "Workspace", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Project", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Form project", exact: true }).hover();
     await expect(page.getByRole("tooltip")).toContainText(basename(directory));
     await page.keyboard.press("Escape");

@@ -23,9 +23,12 @@ export const EXPLANATION_WORDS = 25;
 export const EXPLANATION_MAX_WORDS = EXPLANATION_WORDS + 5;
 /**
  * Which instructions a saved explanation was written under. One saved under other instructions is
- * written again the next time its item is asked for.
+ * written again the next time its item is asked for. Above both 2 (main's, without a pick) and 8
+ * (the Overview prototype's), so neither is reused. 11: a question before any work says so plainly.
  */
-export const EXPLANATION_VERSION = 2;
+export const EXPLANATION_VERSION = 11;
+/** How long Supervisor's suggested answer to a question with no choices may be. */
+export const ANSWER_LIMIT = 300;
 /** How long one may take before the card shows what it shows without one. */
 export const EXPLAIN_TIMEOUT_MS = 20_000;
 
@@ -77,7 +80,19 @@ export interface ExplainContext {
   trigger: string;
   /** The chat's last message before it asked, failed or stopped. */
   said: string;
+  /**
+   * Whether the turn had done any work before it waited: a tool call, a plan or words of its own.
+   * Unset where it is not known, which reads as started.
+   */
+  started?: boolean | undefined;
 }
+
+/** A question asked before the chat did any work, in place of the model's sentence. */
+export const QUESTION_BEFORE_WORK = "It has a question for you before it starts.";
+
+/** Whether the item is a question asked before the chat did any work this turn. */
+export const questionBeforeWork = (context: Pick<ExplainContext, "kind" | "started">) =>
+  context.kind === "question" && context.started === false;
 
 /** Who wrote the message that started the turn. */
 export type TriggerSource = { kind: "person" } | { kind: "supervisor" };
@@ -193,6 +208,9 @@ export function explainPrompt(context: ExplainContext): string {
           `For a paused queue, say that ${within}'s queued messages are on hold and were not sent, and how its last turn ended only if the facts say it. Never quote or restate the queued messages: the card lists them.`,
         ]
       : []),
+    ...(context.kind === "approval" || context.kind === "question"
+      ? [pickRules(context.kind, openQuestion(context))]
+      : []),
     "",
     unnamed ? `Chat: no name of its own; call it "This chat"` : `Chat: ${name}`,
     ...(context.workspace ? [`Workspace: ${context.workspace}`] : []),
@@ -200,6 +218,73 @@ export function explainPrompt(context: ExplainContext): string {
     `Trigger: ${context.trigger || "none given"}`,
     ...(context.said ? [`The chat's last message: ${cut(context.said, 600)}`] : []),
   ].join("\n");
+}
+
+/** Whether a question offers no choices: the person types the answer, which Supervisor suggests. */
+export const openQuestion = (context: Pick<ExplainContext, "kind" | "waiting">) =>
+  context.kind === "question" && !context.waiting.includes("(options:");
+
+/**
+ * The two lines an approval's or a question's answer ends with: the pick (for a question with no
+ * choices, the answer Supervisor would give), and safe or risky.
+ */
+export function pickRules(kind: "approval" | "question", open = false): string {
+  return [
+    "After your sentences, add exactly two lines, and nothing after them:",
+    kind === "approval"
+      ? "PICK: allow or decline, whichever you would choose"
+      : open
+        ? `ANSWER: the answer you would give, in the person's own words and at most ${ANSWER_LIMIT} characters, or NONE if the facts don't tell you`
+        : "PICK: the exact label of the choice you would pick",
+    "RISK: safe or risky, then a dash and why in under 15 words",
+    "Risky means it deletes files or folders, reaches anything outside the chat's workspace, goes online, downloads or installs anything, merges, pushes, force-pushes or resets in git or deletes a branch, changes credentials, settings or permissions, or you are not sure. Safe means running tests, linters, type-checks or builds in the workspace, reading files, editing files in the workspace, or answering with one of the choices offered. When in doubt, risky.",
+  ].join("\n");
+}
+
+/** An answer's sentences, with its PICK and RISK lines taken off and read. */
+export function pickLines(raw: string): {
+  text: string;
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+  answer?: string;
+} {
+  const pickLine = /^\s*\**PICK\**\s*:\s*(.+?)\s*$/im.exec(raw);
+  const answerLine = /^\s*\**ANSWER\**\s*:\s*(.+?)\s*$/im.exec(raw);
+  const riskLine = /^\s*\**RISK\**\s*:\s*(safe|risky)\b\s*[-–—:,.]?\s*(.*?)\s*$/im.exec(raw);
+  const text = raw
+    .split("\n")
+    .filter((line) => !/^\s*\**(?:PICK|RISK|ANSWER)\**\s*:/i.test(line))
+    .join("\n")
+    .trim();
+  const said = pickLine?.[1]?.replace(/^["'“`]+|["'”`.]+$/g, "").trim();
+  const pick = !said
+    ? undefined
+    : /^allow\b/i.test(said)
+      ? "allow"
+      : /^(?:decline|deny|reject)\b/i.test(said)
+        ? "decline"
+        : said.slice(0, 200);
+  const reason = riskLine?.[2]
+    ?.replace(/^["'“]+|["'”]+$/g, "")
+    .replace(/[*_`]+/g, "")
+    .trim();
+  const why = reason
+    ? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`
+        .replace(/([^.!?])$/, "$1.")
+        .slice(0, 200)
+    : undefined;
+  const answer = answerLine?.[1]
+    ?.replace(/^["'“`]+|["'”`]+$/g, "")
+    .trim()
+    .slice(0, ANSWER_LIMIT);
+  return {
+    text,
+    ...(pick ? { pick } : {}),
+    ...(riskLine?.[1] ? { risk: riskLine[1].toLowerCase() as "safe" | "risky" } : {}),
+    ...(why ? { why } : {}),
+    ...(answer && !/^none$/i.test(answer) ? { answer } : {}),
+  };
 }
 
 /** A stop ends a sentence only before a space ("haiku.txt" is one word), a closing quote included. */
@@ -458,6 +543,17 @@ async function codexExplain(model: string, prompt: string, signal: AbortSignal) 
   }
 }
 
+/** An explanation as `read` gives it: none to show when failed, with the model's pick when it gave one. */
+export interface ExplanationRead {
+  status: "ready" | "failed" | "skipped";
+  text?: string;
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+  /** For a question with no choices, the answer Supervisor would give (see `pickRules`). */
+  answer?: string;
+}
+
 /** An explanation as the daemon keeps it, under `explanation:<key>`. */
 export interface ExplanationRecord {
   /** "skipped": a question's, which would only have restated the question. */
@@ -474,6 +570,12 @@ export interface ExplanationRecord {
   version?: number;
   /** Whether the first answer broke a rule and the model was asked once more. */
   retried?: boolean;
+  /** The small model's pick and its safe or risky judgement (see `pickLines`), from version 9. */
+  pick?: string;
+  risk?: "safe" | "risky";
+  why?: string;
+  /** For a question with no choices, the answer Supervisor would give, from version 10. */
+  answer?: string;
   at: string;
 }
 
@@ -585,22 +687,35 @@ export class Explanations {
         };
         let out = await ask(prompt);
         let costUsd = out.costUsd;
+        // The pick and the judgement ride on the answer's last two lines; a retry may restate them.
+        let judged = pickLines(out.text);
+        const judgement = () => ({
+          ...(judged.pick ? { pick: judged.pick } : {}),
+          ...(judged.risk ? { risk: judged.risk } : {}),
+          ...(judged.why ? { why: judged.why } : {}),
+          ...(judged.answer ? { answer: judged.answer } : {}),
+        });
         // Checked as the model wrote it: the provider's name is a rule broken, which the final
         // clean-up below only papers over.
         const plain = (text: string) => plainExplanation(text, facts.chat);
-        const first = plain(out.text);
+        const first = plain(judged.text);
         // A question's that would only restate it is none: the question is the card's title.
         const restates = (text: string) =>
           facts.kind === "question" &&
           (new RegExp(`^${NO_EXPLANATION}\\.?$`, "i").test(text.trim()) ||
             repeated(text, facts).includes("the question"));
         const meta = (retried: boolean) => ({
+          ...judgement(),
           model: out.model,
           ...(costUsd === undefined ? {} : { costUsd }),
           ms: Date.now() - started,
           ...(retried ? { retried } : {}),
         });
         if (first && restates(first)) return save({ status: "skipped", ...meta(false) });
+        // Asked before any work, a question's line says only that: the model's guess at why tends
+        // to read as the chat being stuck. Its pick and its suggested answer still stand.
+        if (first && questionBeforeWork(facts))
+          return save({ status: "ready", text: QUESTION_BEFORE_WORK, ...meta(false) });
         // Over the limit, or breaking a rule: asked once more with the limit restated and what
         // to leave out, then cut at a whole sentence.
         const repeats = first ? repeated(first, facts) : [];
@@ -608,10 +723,12 @@ export class Explanations {
         if (retried) {
           out = await ask(shorterPrompt(prompt, first, repeats));
           if (out.costUsd !== undefined) costUsd = (costUsd ?? 0) + out.costUsd;
-          if (restates(plain(out.text))) return save({ status: "skipped", ...meta(true) });
+          const again = pickLines(out.text);
+          judged = { ...judged, ...again };
+          if (restates(plain(again.text))) return save({ status: "skipped", ...meta(true) });
         }
         const text = withoutClosingQuestion(
-          cleanExplanation(out.text, facts.chat, facts.providers),
+          cleanExplanation(judged.text, facts.chat, facts.providers),
         );
         if (!text) throw new Error("Empty explanation");
         save({ status: "ready", text, ...meta(retried) });
@@ -646,12 +763,18 @@ export class Explanations {
   }
 
   /** The item's explanation once it is written, skipped or has failed; failed when never asked. */
-  async read(key: string): Promise<{ status: "ready" | "failed" | "skipped"; text?: string }> {
+  async read(key: string): Promise<ExplanationRead> {
     await this.running.get(key);
     const record = this.record(key);
-    if (record?.status === "skipped") return { status: "skipped" };
+    const judged = {
+      ...(record?.pick ? { pick: record.pick } : {}),
+      ...(record?.risk ? { risk: record.risk } : {}),
+      ...(record?.why ? { why: record.why } : {}),
+      ...(record?.answer ? { answer: record.answer } : {}),
+    };
+    if (record?.status === "skipped") return { status: "skipped", ...judged };
     return record?.status === "ready" && record.text
-      ? { status: "ready", text: record.text }
+      ? { status: "ready", text: record.text, ...judged }
       : { status: "failed" };
   }
 }

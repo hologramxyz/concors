@@ -252,7 +252,7 @@ export function WorkspaceSidebarItem({
           {image}
           <input
             ref={renameInput}
-            aria-label="Workspace name"
+            aria-label="Project name"
             autoFocus
             value={renaming}
             maxLength={120}

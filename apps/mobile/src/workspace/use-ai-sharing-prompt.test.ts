@@ -59,7 +59,7 @@ it("denies an abandoned connection and ignores its late reply after reconnecting
   await expect(next).resolves.toBe(false);
 });
 
-it("denies a pending request when its workspace unmounts", async () => {
+it("denies a pending request when its project unmounts", async () => {
   await mount("first");
   let reply!: Promise<boolean>;
   await act(async () => {

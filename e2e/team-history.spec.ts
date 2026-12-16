@@ -102,6 +102,8 @@ test("a room keeps loaded history and retries a merge claim and its final report
       });
     });
     await page.goto("/");
+    await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
     const channel = page.getByRole("button", { name: "shipping", exact: true });
     await expect(channel).toBeVisible();
     await seedProject(page, "App", directory);

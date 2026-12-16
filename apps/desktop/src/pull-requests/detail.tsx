@@ -91,7 +91,7 @@ export function PullRequestView({
             </>
           ) : (
             <p role="status" className="text-muted-foreground">
-              {project ? "Loading pull request…" : "This workspace is no longer open."}
+              {project ? "Loading pull request…" : "This project is no longer open."}
             </p>
           )}
         </div>

@@ -88,6 +88,9 @@ for (const size of sizes) {
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const account = sidebar.getByRole("button", { name: /^Account: / });
     // Person DMs became private channels on main: the last channel stands in for one.
+    // The team's bots and channels show once it is the workspace chosen at the sidebar's top.
+    await sidebar.getByRole("button", { name: "Workspace: Personal" }).click();
+    await page.getByRole("menuitem", { name: "Design", exact: true }).click();
     for (const view of ["Tasks", "chief", "channel-24"]) {
       await sidebar.getByRole("button", { name: view, exact: true }).click();
       await expect(account).toBeVisible();

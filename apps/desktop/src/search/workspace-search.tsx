@@ -1,3 +1,4 @@
+import { resourceKey, useFleet, type Source } from "@/machines/fleet-context";
 import { Folder, Search } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
@@ -53,7 +54,7 @@ interface Action {
 }
 const CATEGORIES = [
   { id: "all", label: "All" },
-  { id: "workspaces", label: "Workspaces" },
+  { id: "workspaces", label: "Projects" },
   { id: "tabs", label: "Tabs" },
   { id: "commands", label: "Commands" },
 ] as const;
@@ -143,7 +144,26 @@ function SearchContent({
   const [category, setCategory] = useState<SearchCategory>("all");
   const [limit, setLimit] = useState(30);
   const input = useRef<HTMLInputElement>(null);
-  const entries = useMemo(() => workspaceEntries(props.projects, agents), [props.projects, agents]);
+  const fleet = useFleet();
+  const entries = useMemo(
+    () =>
+      fleet && fleet.sources.length > 1
+        ? fleet.sources.flatMap((source) =>
+            workspaceEntries(source.connection.workspace?.projects ?? [], source.agents).map(
+              (entry) => ({
+                ...entry,
+                source,
+                id: resourceKey(source.host.machineId, entry.id),
+                keywords: entry.keywords + " " + source.host.label,
+              }),
+            ),
+          )
+        : workspaceEntries(props.projects, agents).map((entry) => ({
+            ...entry,
+            source: undefined as Source | undefined,
+          })),
+    [props.projects, agents, fleet],
+  );
   const results = useMemo(
     () => searchEntries(entries, query, category, props.activeProjectId),
     [entries, query, category, props.activeProjectId],
@@ -237,8 +257,8 @@ function SearchContent({
       <CommandInput
         ref={input}
         maxLength={200}
-        aria-label="Search workspaces and tabs"
-        placeholder="Search workspaces and tabs…"
+        aria-label="Search projects and tabs"
+        placeholder="Search projects and tabs…"
         value={query}
         onValueChange={(value) => {
           setQuery(value);
@@ -271,10 +291,10 @@ function SearchContent({
           <CommandGroup
             heading={
               category === "workspaces"
-                ? "Workspaces"
+                ? "Projects"
                 : category === "tabs"
                   ? "Agents and terminals"
-                  : "Workspaces and tabs"
+                  : "Projects and tabs"
             }
           >
             {results.slice(0, limit).map((entry) => (
@@ -291,14 +311,25 @@ function SearchContent({
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
                     {...steadyInSave}
-                    disabled={!props.canSelectProject}
+                    disabled={
+                      !entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)
+                    }
                     onSelect={() =>
                       run(() =>
-                        entry.target
-                          ? props.onSelectPane(entry.target)
-                          : entry.kind === "closed-chat" && entry.agent && openAgent
-                            ? openAgent(entry.agent.id)
-                            : props.onSelectProject(entry.projectId),
+                        entry.source && fleet
+                          ? fleet.visit(
+                              entry.source.host,
+                              entry.target
+                                ? { kind: "pane", pane: entry.target }
+                                : entry.kind === "closed-chat" && entry.agent
+                                  ? { kind: "agent", id: entry.agent.id }
+                                  : { kind: "project", id: entry.projectId },
+                            )
+                          : entry.target
+                            ? props.onSelectPane(entry.target)
+                            : entry.kind === "closed-chat" && entry.agent && openAgent
+                              ? openAgent(entry.agent.id)
+                              : props.onSelectProject(entry.projectId),
                       )
                     }
                     className="flex-nowrap gap-3"
@@ -311,7 +342,14 @@ function SearchContent({
                       <PaneProfileIcon profile={entry.profile} />
                     ) : null}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{entry.title}</span>
+                      <span className="block truncate font-medium">
+                        {entry.title}
+                        {entry.source && (
+                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
+                            {entry.source.host.label}
+                          </span>
+                        )}
+                      </span>
                       {(compact || entry.kind !== "workspace") && entry.detail !== entry.title && (
                         <span
                           className="block truncate text-xs text-muted-foreground"
@@ -365,11 +403,11 @@ function SearchContent({
                   ? "No results"
                   : category === "tabs"
                     ? "No tabs yet"
-                    : "No workspaces yet"
+                    : "No projects yet"
             }
             description={
               !props.projects.length && !props.canSelectProject
-                ? "Connect a machine to search its workspaces and tabs."
+                ? "Connect a machine to search its projects and tabs."
                 : undefined
             }
           />
@@ -377,7 +415,7 @@ function SearchContent({
       </CommandList>
       {reconnect && (
         <p className="shrink-0 px-2 pt-3 text-xs text-muted-foreground">
-          Reconnect to open workspace results.
+          Reconnect to open project results.
         </p>
       )}
     </Command>

@@ -155,7 +155,7 @@ export function createDemoServer({
   /** Opens the chat in a new tab of its workspace, unless a tab shows it already. */
   const showInTab = (agent: AgentInfo) => {
     const project = workspace.projects.find((item) => item.id === agent.projectId);
-    if (!project) throw new Error("The agent's workspace is unavailable");
+    if (!project) throw new Error("The agent's project is unavailable");
     if (
       project.tabs.some((tab) =>
         tab.nodes.some((node) => node.kind === "pane" && node.sessionId === agent.id),
@@ -195,7 +195,7 @@ export function createDemoServer({
       const prior = pane.sessionId ? conversations.get(pane.sessionId) : undefined;
       if (prior) return prior;
       if (project.version !== operation.expectedVersion || workspace.epoch !== operation.epoch)
-        throw new Error("Workspace changed. Retry with its current version.");
+        throw new Error("Project changed. Retry with its current version.");
       const id = newRequestId(),
         now = new Date().toISOString();
       const conversation: Conversation = {
@@ -590,7 +590,7 @@ export function createDemoServer({
               break;
             case "workspace.command":
               if (message.epoch !== workspace.epoch)
-                throw new Error("Workspace was reset. Refresh before retrying.");
+                throw new Error("Project was reset. Refresh before retrying.");
               workspace = applyWorkspaceOperation(workspace, message.operation);
               snapshot();
               reply({
@@ -743,7 +743,7 @@ export function createDemoServer({
             case "project.request": {
               const op = message.operation;
               if (op.kind === "browse") {
-                if (op.epoch !== workspace.epoch) throw new Error("Workspace was reset");
+                if (op.epoch !== workspace.epoch) throw new Error("Project was reset");
                 const directory =
                   (op.directory || "~").replace(/^~/, "/home/demo").replace(/\/$/, "") || "/";
                 reply({
@@ -770,13 +770,13 @@ export function createDemoServer({
                 const setup = setups.get(op.id);
                 if (setup) setup.status = "cancelled";
               } else {
-                if (op.epoch !== workspace.epoch) throw new Error("Workspace was reset");
+                if (op.epoch !== workspace.epoch) throw new Error("Project was reset");
                 const setup: ProjectSetup = {
                   id: op.id,
                   name:
                     op.kind === "workspace"
-                      ? "New workspace"
-                      : op.directory.split("/").filter(Boolean).at(-1) || "Workspace",
+                      ? "New project"
+                      : op.directory.split("/").filter(Boolean).at(-1) || "Project",
                   directory:
                     op.kind === "workspace" ? `/home/demo/workspaces/${op.id}` : op.directory,
                   repository: op.kind === "workspace" ? "" : op.repository,
@@ -873,7 +873,7 @@ export function createDemoServer({
           organizations: [
             {
               id: "demo-org",
-              name: "Personal workspace",
+              name: "Personal project",
               slug: "demo",
               logo: null,
               isPersonal: true,
@@ -917,7 +917,7 @@ export function createDemoServer({
             size: String(body.size),
             status: "provisioning" as const,
             statusMessage:
-              "Simulated provisioning. Use the original demo machine for workspace testing.",
+              "Simulated provisioning. Use the original demo machine for project testing.",
           };
           machines.push(machine);
           return response({ machine });

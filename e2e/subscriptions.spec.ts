@@ -120,7 +120,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(claudeAccount).toContainText(/resets in/);
     await expect(
       claudeAccount
-        .getByRole("progressbar", { name: "Weekly · Fable" })
+        .getByRole("progressbar", { name: "Weekly Fable" })
         .locator('[data-usage-tone="danger"]'),
     ).toBeVisible();
 
@@ -131,13 +131,13 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const localClaudeOption = page.getByRole("menuitemradio", {
       name: "Use fixture-account@example.test",
     });
-    await expect(localClaudeOption).toContainText("Weekly · Fable");
+    await expect(localClaudeOption).toContainText("Weekly Fable");
     await expect(localClaudeOption).toContainText("91%");
     await localClaudeOption.click();
     await saveAssignments();
     // A signed-in assignment needs no status line; only a missing sign-in is called out.
     await expect(local.getByText("Needs sign-in", { exact: true })).toHaveCount(0);
-    await expect(localClaude).toContainText("Weekly · Fable");
+    await expect(localClaude).toContainText("Weekly Fable");
     await expect(localClaude).toContainText("91%");
 
     const assignmentSummary = claudeAccount.getByRole("button", {
@@ -211,7 +211,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const restoredSecond = restored.getByRole("group", { name: "Second machine assignments" });
     await expect(restoredSecond.getByText("Online", { exact: true })).toBeVisible();
     await page.evaluate(() => new Promise(requestAnimationFrame));
-    await expect(restored.getByText("Workspace is disconnected", { exact: true })).toHaveCount(0);
+    await expect(restored.getByText("Project is disconnected", { exact: true })).toHaveCount(0);
     // Cached limits render with the page; reconnecting only refreshes them in the background.
     expect(await restored.getByRole("progressbar").count()).toBeGreaterThanOrEqual(2);
 

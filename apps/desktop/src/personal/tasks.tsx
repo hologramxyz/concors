@@ -1,4 +1,7 @@
-import { useContext, useState, type ReactNode } from "react";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
+import type { PersonalTask } from "./work";
+import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -13,19 +16,25 @@ import {
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useAgents } from "@/agents/context";
+import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { AskTaskBot } from "@/team/ask-task-bot";
-import { WorkScope } from "@/team/work-scope";
 import { TeamHeader } from "@/team/parts";
-import { manualBoardsEnabled } from "@/team/state";
+import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { earlierCount, personalTasks, stages, type Stage } from "./work";
-import { TaskDialog, type Selection } from "./task-dialog";
+import { TaskDialog } from "./task-dialog";
+import {
+  currentReview,
+  orderedRows,
+  toggleReview,
+  reviewKey,
+  type ReviewState,
+} from "./task-review";
 import { useBriefs } from "./use-briefs";
 import { Collapse } from "@/components/ui/collapse";
 
@@ -52,7 +61,7 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
       action={
         workspace && (
           <Button size="lg" disabled={!canEdit} onClick={onStartChat}>
-            {workspace.projects.length ? "Start a chat" : "Open a workspace"}
+            {workspace.projects.length ? "Start a chat" : "Open a project"}
           </Button>
         )
       }
@@ -67,21 +76,80 @@ const empty = {
   Done: "No finished chats.",
 };
 
+type BriefMap = ReturnType<typeof useBriefs>;
+
+// One batched subscription per daemon, even when cards from many machines interleave.
+function Briefs({
+  rows,
+  machine,
+  record,
+}: {
+  rows: PersonalTask[];
+  machine: string;
+  record: React.Dispatch<React.SetStateAction<Map<string, BriefMap>>>;
+}) {
+  const briefs = useBriefs(rows);
+  useEffect(() => {
+    record((old) => new Map(old).set(machine, briefs));
+    return () =>
+      record((old) => {
+        const next = new Map(old);
+        next.delete(machine);
+        return next;
+      });
+  }, [machine, briefs, record]);
+  return null;
+}
+
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
-  const [selected, select] = useState<Selection | null>(null);
-  const [asking, ask] = useState<string | null>(null);
+  const openAgent = useContext(AgentStartedContext);
+  const [review, setReview] = useState<ReviewState | null>(null);
+  const [asking, ask] = useState<{ key: string; draft: string } | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
-  const all = personalTasks(useAgents(), props.workspace);
+  const fleet = useFleet();
+  const { activeTeam, user } = useTeam();
+  const agents = useAgents();
+  const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
+  const multiple = sources.length > 1;
+  const all = sources
+    .flatMap((source) => {
+      const machine = source?.host.machineId ?? props.machine;
+      return personalTasks(
+        source?.agents ?? agents,
+        source ? source.connection.workspace : props.workspace,
+      ).map((task) => ({
+        ...task,
+        source,
+        machine,
+        key: resourceKey(machine, task.agent.id),
+        projectKey: resourceKey(machine, task.agent.projectId),
+        origin:
+          multiple && source
+            ? {
+                label: source.host.label,
+                icon: source.icon,
+                local: machine === "local",
+                project: task.project,
+              }
+            : undefined,
+      }));
+    })
+    .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
   const workspaces = [
     ...new Map(
-      all.map(({ agent, project }) => [agent.projectId, { id: agent.projectId, name: project }]),
+      all.map((t) => [
+        t.projectKey,
+        { id: t.projectKey, name: t.project, machine: t.origin?.label },
+      ]),
     ).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name));
+  ].sort(
+    (a, b) => a.name.localeCompare(b.name) || (a.machine ?? "").localeCompare(b.machine ?? ""),
+  );
   const [filter, setFilter] = usePref(
-    "concors.tasks.workspace." + props.machine,
+    "concors.tasks.project." + (user ?? "offline"),
     [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
     ALL_WORKSPACES,
   );
@@ -91,33 +159,52 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
     compact ? "list" : "board",
   );
   const list = view === "list";
-  const rows =
-    filter === ALL_WORKSPACES ? all : all.filter((row) => row.agent.projectId === filter);
-  const briefs = useBriefs(rows);
-  const active = rows.find((row) => row.agent.id === selected?.sessionId);
-  const botTask = rows.find((row) => row.agent.id === asking);
+  const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const [briefs, record] = useState(new Map<string, BriefMap>());
+  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const queue = orderedRows(waiting, review?.order);
+  const current = currentReview(queue, review);
+  if (current !== review) setReview(current);
+  const active = current && queue.find((row) => reviewKey(row) === current.key);
+  const botTask = rows.find((row) => row.key === asking?.key);
+  const open = (task: (typeof rows)[number]) => {
+    if (fleet && task.source && task.machine !== fleet.focused)
+      fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });
+    else openAgent?.(task.agent.id);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {sources.map((source) => {
+        const machine = source?.host.machineId ?? props.machine;
+        return (
+          <MachineScope source={source} key={machine}>
+            <Briefs
+              rows={rows.filter((row) => row.machine === machine)}
+              machine={machine}
+              record={record}
+            />
+          </MachineScope>
+        );
+      })}
       <TeamHeader
         icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
         title="Tasks"
         selector={
-          manualBoardsEnabled ? (
-            <WorkScope page="tasks" />
-          ) : (
-            <>
-              {props.machineName && (!compact || workspaces.length < 2) && (
-                <span className="flex min-w-0 items-center gap-ds-2 text-ui text-fg-secondary">
-                  <Monitor className="size-ds-icon-sm shrink-0" />
-                  <span className="max-w-48 truncate">{props.machineName}</span>
-                </span>
-              )}
-              {workspaces.length > 1 && (
-                <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
-              )}
-            </>
-          )
+          <>
+            {activeTeam && (
+              <span className="text-xs whitespace-nowrap text-fg-secondary">Only you</span>
+            )}
+            {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
+              <span className="flex min-w-0 items-center gap-ds-2 text-ui text-fg-secondary">
+                <Monitor className="size-ds-icon-sm shrink-0" />
+                <span className="max-w-48 truncate">{props.machineName}</span>
+              </span>
+            )}
+            {workspaces.length > 1 && (
+              <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+            )}
+          </>
         }
       >
         <div
@@ -226,22 +313,36 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">{empty[stage]}</p>
                     )}
                     {visible.map((task) => (
-                      <TaskCard
-                        key={task.agent.id}
-                        task={task}
-                        brief={briefs?.get(task.agent.id)}
-                        list={list}
-                        now={now}
-                        canEdit={props.canEdit}
-                        ask={() => ask(task.agent.id)}
-                        open={() => {
-                          const pending = task.agent.pending[0];
-                          select({
-                            sessionId: task.agent.id,
-                            ...(pending && { pendingId: pending.id }),
-                          });
-                        }}
-                      />
+                      <MachineScope source={task.source} key={task.key}>
+                        <TaskCard
+                          task={task}
+                          origin={task.origin}
+                          brief={briefs.get(task.machine)?.get(task.agent.id)}
+                          list={list}
+                          now={now}
+                          canEdit={task.source?.canEdit ?? props.canEdit}
+                          ask={() => {
+                            const show = () => ask({ key: task.key, draft: "" });
+                            if (task.source?.indexed && fleet)
+                              fleet.visit(task.source.host, { kind: "teams", then: show });
+                            else show();
+                          }}
+                          open={() => open(task)}
+                          review={
+                            !compact && stage === "Needs you"
+                              ? () =>
+                                  setReview(
+                                    toggleReview(
+                                      review,
+                                      waiting,
+                                      reviewKey(task),
+                                      waiting.map(reviewKey),
+                                    ),
+                                  )
+                              : undefined
+                          }
+                        />
+                      </MachineScope>
                     ))}
                     {earlier > 0 && (
                       <Button
@@ -267,23 +368,36 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           })}
         </div>
       )}
-      {active && selected && (
+      {current && active && (
         <TaskDialog
-          task={active}
-          rows={rows}
-          selection={selected}
-          select={select}
-          canEdit={props.canEdit}
-          onClose={() => select(null)}
+          active={active}
+          keys={queue.map(reviewKey)}
+          review={current}
+          setReview={setReview}
+          machine={active.origin?.label}
+          several={multiple || (filter === ALL_WORKSPACES && workspaces.length > 1)}
+          briefs={briefs.get(active.machine)}
+          now={now}
+          canEdit={active.source?.canEdit ?? props.canEdit}
+          open={() => open(active)}
+          ask={(draft) => {
+            setReview(null);
+            ask({ key: active.key, draft });
+          }}
         />
       )}
-      {botTask && (
-        <AskTaskBot
-          key={botTask.agent.id}
-          target={{ kind: "chat", projectId: botTask.agent.projectId, sessionId: botTask.agent.id }}
-          title={botTask.title}
-          card={{ dismiss: () => ask(null) }}
-        />
+      {botTask && asking && (
+        <MachineScope source={botTask.source} key={botTask.key}>
+          <AskTaskBot
+            target={{
+              kind: "chat",
+              projectId: botTask.agent.projectId,
+              sessionId: botTask.agent.id,
+            }}
+            title={botTask.title}
+            card={{ dismiss: () => ask(null), draft: asking.draft }}
+          />
+        </MachineScope>
       )}
     </div>
   );

@@ -239,7 +239,7 @@ export function MachinesView({
               </div>
             </div>
             <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
-              {localSelected ? "Open workspace" : "Use this computer"}
+              {localSelected ? "Open project" : "Use this computer"}
             </Button>
           </div>
           <AdvancedDetails>

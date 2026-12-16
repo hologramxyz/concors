@@ -167,7 +167,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     // The managed bot creates the checklist itself. Its coding agent must also be
     // able to update that same private board, before a team has ever been selected.
     await mkdir(join(dir, "private"));
-    await seedProject(page, "Private workspace", join(dir, "private"));
+    await seedProject(page, "Private project", join(dir, "private"));
     await button(page, "editor").click();
     await page
       .getByPlaceholder("Message @editor")
@@ -180,7 +180,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const personalCard = page
       .locator("[data-team-page]")
       .getByRole("button")
-      .filter({ hasText: "Private workspace" });
+      .filter({ hasText: "Private project" });
     await expect(personalCard).toContainText("Team QA");
     await expect(button(page, "Task board: Personal")).toHaveCount(0);
     await expect(page.getByText("Release checklist", { exact: true })).toHaveCount(0);
@@ -230,8 +230,14 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await button(page, "Back to app").click();
     await expect(button(other, "editor")).toHaveCount(0);
     await expect(button(other, "drafts")).toHaveCount(0);
+    await expect(button(other, "Workspace: Hologram")).toBeVisible();
+    await expect(button(page, "editor")).toHaveCount(0);
+    await button(page, "Workspace: Hologram").click();
+    await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await expect(button(page, "editor")).toBeVisible();
     await expect(button(page, "drafts")).toBeVisible();
+    await button(page, "Workspace: Personal").click();
+    await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
     await button(page, "New bot").click();
     await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
@@ -309,7 +315,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(button(page, "New direct message")).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toBeVisible();
     await button(other, "shipping").click();
-    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(other.getByLabel("Bot project")).toHaveCount(0);
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -445,7 +451,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
-    await expect(sessions).not.toContainText("Private workspace");
+    await expect(sessions).not.toContainText("Private project");
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);
     await button(page, "Tasks").click();
@@ -453,13 +459,12 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(page.locator("[data-team-page]")).not.toContainText("Personal QA");
     await checkStoredTasks(other, fixture, caller, false);
     await button(other, "Artifacts").click();
-    await expect(other.getByText("QA notes", { exact: true })).toHaveCount(0);
-    await button(other, "Artifacts: Personal").click();
-    await other.getByRole("menuitemradio", { name: /^Hologram/ }).click();
     await expect(other.getByText("From the team", { exact: true })).toBeVisible();
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Publish the personal bot's note from before the owner joined the team.
     await button(page, "Artifacts").click();
+    await button(page, "Workspace: Hologram").click();
+    await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await button(page, "Actions for QA notes").click();
     await page.getByRole("menuitem", { name: "Edit…" }).click();
     await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("Onboarding draft");
@@ -494,7 +499,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create channel").click();
     const compose = page.getByLabel("Message", { exact: true });
-    await expect(page.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(page.getByLabel("Bot project")).toHaveCount(0);
     await compose.fill("Have you tried the latest build?");
     let release!: () => void;
     const delay = new Promise<void>((resolve) => {
@@ -552,7 +557,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(page.getByRole("log")).toContainText("Message deleted", { timeout: 10000 });
     await expect(page.getByRole("log")).not.toContainText("Ready to ship!");
     await button(other, "chief").click();
-    await expect(other.getByLabel("Bot workspace")).toHaveCount(0);
+    await expect(other.getByLabel("Bot project")).toHaveCount(0);
     await button(other, "What’s in review?").click();
     await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
     await other.getByPlaceholder("Message @chief").fill("What is ready for review?");
@@ -581,8 +586,11 @@ test("two teammates have separate session boards and can ask a bot from their ow
     // teammates have sessions with the same name.
     await button(other, "Back to app").click();
     await button(other, "Tasks").click();
-    await session.click();
-    await button(other, "Ask a bot").click();
+    await sessions
+      .locator("[data-session-card]")
+      .filter({ hasText: "Personal QA" })
+      .getByRole("button", { name: /^Ask a bot about / })
+      .click();
     await other.getByLabel("Bot request").fill("@chief Start a QA session for this task");
     const request = other.waitForRequest(
       (req) => req.method() === "POST" && req.url().includes("/rooms/"),

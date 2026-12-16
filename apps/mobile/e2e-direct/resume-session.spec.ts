@@ -28,7 +28,7 @@ for (const native of [false, true]) {
       paneId = crypto.randomUUID();
     const execute = async (operation: WorkspaceOperation) => {
       const workspace = desktop.workspace;
-      if (!workspace) throw new Error("Missing desktop workspace");
+      if (!workspace) throw new Error("Missing desktop project");
       const result = await desktop.executeWorkspace({
         type: "workspace.command",
         commandId: crypto.randomUUID(),
@@ -70,7 +70,7 @@ for (const native of [false, true]) {
       await expect(
         page.getByRole("button", { name: "Allow AI data sharing", exact: true }),
       ).toHaveCount(0);
-      const ui = page.frameLocator('iframe[title="Concors workspace"]');
+      const ui = page.frameLocator('iframe[title="Concors project"]');
       await chooseProvider(ui);
       // The New tab sheet opens the one Resume a chat list, closed chats and CLI sessions alike.
       // The strip's "+" is the page's own button, in native chrome too.

@@ -45,7 +45,7 @@ test("switching chats leaves an unconfirmed send available to edit and retry", a
   try {
     await signedIn(page);
     await page.goto("/");
-    for (const workspace of ["Draft workspace", "Other workspace"]) {
+    for (const workspace of ["Draft project", "Other project"]) {
       const folder = await mkdtemp(join(directory, "workspace-"));
       await seedProject(page, workspace, folder);
       await page.getByRole("button", { name: "New tab options", exact: true }).click();
@@ -55,7 +55,7 @@ test("switching chats leaves an unconfirmed send available to edit and retry", a
     }
 
     await composer.fill("Unsent in the second chat");
-    await openChat("Draft workspace");
+    await openChat("Draft project");
     await composer.fill("Keep the draft");
     await footer.getByLabel("Upload files").setInputFiles({
       name: "notes.txt",
@@ -64,10 +64,10 @@ test("switching chats leaves an unconfirmed send available to edit and retry", a
     });
     await expect(attachment).toHaveAttribute("data-upload", "uploaded");
 
-    await openChat("Other workspace");
+    await openChat("Other project");
     await expect(composer).toHaveValue("Unsent in the second chat");
     await expect(attachment).toHaveCount(0);
-    await openChat("Draft workspace");
+    await openChat("Draft project");
     await expect(composer).toHaveValue("Keep the draft");
     await expect(attachment).toHaveAttribute("data-upload", "uploaded");
 
@@ -90,9 +90,9 @@ test("switching chats leaves an unconfirmed send available to edit and retry", a
     await composer.press("Enter");
     await expect.poll(() => sends.length).toBe(2);
     await expect(footer.getByText("Your message may not have arrived.")).toBeVisible();
-    await openChat("Other workspace");
+    await openChat("Other project");
     delivery = "accept";
-    await openChat("Draft workspace");
+    await openChat("Draft project");
 
     await footer.getByRole("button", { name: "Edit message", exact: true }).click();
     expect(sends).toHaveLength(2);

@@ -16,7 +16,7 @@ describe("billing", () => {
       warning: true,
     });
     expect(billingView({ kind: "api", plan: null, source: "Amazon Bedrock" })).toMatchObject({
-      label: "API · Amazon Bedrock",
+      label: "Amazon Bedrock API",
       detail: "Charged per token to Amazon Bedrock, not a subscription.",
       warning: true,
     });

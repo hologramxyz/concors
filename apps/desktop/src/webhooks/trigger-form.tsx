@@ -153,9 +153,9 @@ export function TriggerForm({
       />
       {target === "agent" && (
         <ScheduleSelect
-          label="Workspace"
+          label="Project"
           value={projectId}
-          placeholder="Choose a workspace folder"
+          placeholder="Choose a project folder"
           options={workspace.projects
             .filter((p) => p.directory)
             .map((p) => ({ value: p.id, label: p.name }))}

@@ -80,7 +80,7 @@ function lead(
   if (!target) return { lead: tool };
   // The joined form stays for plain-text uses.
   return {
-    lead: [tool, target].filter(Boolean).join(" · ").slice(0, 600),
+    lead: [tool, target].filter(Boolean).join(" ").slice(0, 600),
     ...(tool ? { tool } : {}),
     target: target.slice(0, 600),
     path: PATHS.has(key),

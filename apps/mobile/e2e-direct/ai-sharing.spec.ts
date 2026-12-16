@@ -7,7 +7,7 @@ import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cj
 import { chooseProvider } from "../../../e2e/support/agents.ts";
 import { expect, test } from "./fixtures";
 
-test("browser workspaces send AI requests without the iOS consent prompt", async ({ page }) => {
+test("browser projects send AI requests without the iOS consent prompt", async ({ page }) => {
   const dialogs: string[] = [];
   page.on("dialog", async (dialog) => {
     dialogs.push(dialog.message());
@@ -22,7 +22,7 @@ test("browser workspaces send AI requests without the iOS consent prompt", async
   const projectId = crypto.randomUUID();
   const execute = async (operation: WorkspaceOperation) => {
     const workspace = desktop.workspace;
-    if (!workspace) throw new Error("Missing fixture workspace");
+    if (!workspace) throw new Error("Missing fixture project");
     expect(
       (
         await desktop.executeWorkspace({
@@ -49,7 +49,7 @@ test("browser workspaces send AI requests without the iOS consent prompt", async
     });
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     const composer = ui.getByRole("textbox", { name: "Message Codex", exact: true });
     const send = ui.getByRole("button", { name: "Send message", exact: true });
     await chooseProvider(ui);

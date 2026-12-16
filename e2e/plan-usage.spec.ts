@@ -48,7 +48,7 @@ test("the context ring shows the conversation's window and the plan's usage bars
     await expect(plan.getByRole("listitem").nth(1)).toContainText(
       /Weekly13%, resets in 2d 2\dh|Weekly13%, resets in 3d/,
     );
-    await expect(plan.getByRole("listitem").nth(2)).toContainText("Weekly · Fable91%");
+    await expect(plan.getByRole("listitem").nth(2)).toContainText("Weekly Fable91%");
     await expect(bars.nth(0)).toHaveAttribute("aria-valuenow", "42");
     // A nearly used-up window stands out.
     await expect(bars.nth(2).locator("[data-usage-tone]")).toHaveAttribute(

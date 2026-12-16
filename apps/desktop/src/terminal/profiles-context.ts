@@ -8,6 +8,6 @@ export interface TerminalProfilesContextValue {
 export const TerminalProfilesContext = createContext<TerminalProfilesContextValue | null>(null);
 export function useTerminalProfiles() {
   const value = useContext(TerminalProfilesContext);
-  if (!value) throw new Error("Terminal profiles need a workspace provider");
+  if (!value) throw new Error("Terminal profiles need a project provider");
   return value;
 }

@@ -70,7 +70,7 @@ export const WorkspaceRenderer = forwardRef<WorkspaceRendererHandle, WorkspaceRe
           onError={onError}
           onContentProcessDidTerminate={onError}
           onRenderProcessGone={onError}
-          accessibilityLabel="Concors workspace"
+          accessibilityLabel="Concors project"
         />
         <NativeChrome host={host} snapshot={snapshot} send={send} />
       </View>

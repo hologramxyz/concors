@@ -167,7 +167,7 @@ export function SchedulesPage({
           icon={<Clock />}
           title="No schedules yet"
           description={
-            !canCreate ? "Open a workspace folder to create your first schedule." : undefined
+            !canCreate ? "Open a project folder to create your first schedule." : undefined
           }
           action={
             <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
@@ -224,7 +224,7 @@ export function SchedulesPage({
                       )}
                     </div>
                     <p className="mt-1 flex flex-wrap gap-x-3 break-words text-muted-foreground">
-                      <span className="min-w-0">{project?.name ?? "Workspace unavailable"}</span>
+                      <span className="min-w-0">{project?.name ?? "Project unavailable"}</span>
                       <span>
                         {agent?.providerLabel ??
                           (schedule.target.kind === "agent"

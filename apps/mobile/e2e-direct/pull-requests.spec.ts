@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 
-test("mobile shows workspace pull request counts and opens a workspace's pull requests", async ({
+test("mobile shows project pull request counts and opens a project's pull requests", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-pull-requests-"));
@@ -26,7 +26,7 @@ test("mobile shows workspace pull request counts and opens a workspace's pull re
     await desktop.connect();
     await expect.poll(() => desktop.workspace).not.toBeNull();
     const workspace = desktop.workspace;
-    if (!workspace) throw new Error("Missing workspace");
+    if (!workspace) throw new Error("Missing project");
     await desktop.executeWorkspace({
       type: "workspace.command",
       commandId: crypto.randomUUID(),
@@ -40,7 +40,7 @@ test("mobile shows workspace pull request counts and opens a workspace's pull re
     });
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
     await expect(ui.getByRole("button", { name: "Pull requests", exact: true })).toContainText("3");
     const count = ui.getByRole("button", { name: "3 open pull requests in Hologram" });

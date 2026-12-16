@@ -20,7 +20,7 @@ test("browse and clone folders on the machine, derive names, and focus an existi
     await second.goto(test.info().project.use.baseURL ?? "http://localhost:1420");
     await openFolder(page, folder);
     await expect(second.getByRole("heading", { name: "my-project", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     await page.getByRole("button", { name: "Paste a URL", exact: true }).click();
     await page.getByLabel("Repository URL or local path").fill(process.cwd());
@@ -45,7 +45,7 @@ test("browse and clone folders on the machine, derive names, and focus an existi
     await second.reload();
     await expect(second.getByRole("heading", { name: "my-project", exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     await page.getByRole("button", { name: "Type a path", exact: true }).click();
     await page.getByLabel("Folder path", { exact: true }).fill(root);
@@ -102,7 +102,7 @@ test("Open folder names the folder it opens, never the one it left, and says whe
   try {
     await signedIn(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Open folder" });
     const field = dialog.getByRole("textbox", { name: "Folder path", exact: true });
@@ -147,7 +147,7 @@ test("Open folder's breadcrumb types a path on a click or ⌘L, and Escape leave
 }) => {
   await signedIn(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page.getByRole("button", { name: "Open project menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^Open folder/ });
   // Home is a place, and the folders shown are under it.
@@ -179,7 +179,7 @@ test("Open folder picks a folder with a click, goes in with a double click or En
   try {
     await signedIn(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open project menu", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /^Open folder/ });
     await dialog.getByRole("button", { name: "Type a path", exact: true }).click();
