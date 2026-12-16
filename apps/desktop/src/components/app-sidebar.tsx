@@ -18,6 +18,7 @@ import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileAppCard } from "@/components/mobile-app";
 import { GuestSignInCard } from "@/auth/guest-sign-in-card";
+import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { MachineSwitcher } from "@/workspace/machine-switcher";
@@ -111,7 +112,22 @@ export function AppSidebar(props: AppSidebarProps) {
             </div>
           </div>
         )}
-        <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+        <SidebarList
+          className="space-y-4 pt-3"
+          cards={
+            <>
+              <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
+              <SidebarNotice />
+              {props.guest && (
+                <GuestSignInCard
+                  onSignIn={props.onSignIn}
+                  onDismissed={() => footer.current?.querySelector("button")?.focus()}
+                />
+              )}
+              <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
+            </>
+          }
+        >
           {/* The team's layer first, as the agreed layout has it, then this person's workspaces. */}
           <div className="space-y-0.5">
             <TeamNav section="tasks" active={props.view === "teams"} />
@@ -161,16 +177,7 @@ export function AppSidebar(props: AppSidebarProps) {
               </SidebarSection>
             </div>
           </>
-        </div>
-        <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
-        <SidebarNotice />
-        {props.guest && (
-          <GuestSignInCard
-            onSignIn={props.onSignIn}
-            onDismissed={() => footer.current?.querySelector("button")?.focus()}
-          />
-        )}
-        <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
+        </SidebarList>
         <div ref={footer} className="shrink-0 space-y-1 p-2">
           <UpdateBadge collapsed={false} />
           <AccountMenu
@@ -189,7 +196,7 @@ export function AppSidebar(props: AppSidebarProps) {
   );
 }
 
-/** The near-limit line, apart from the sidebar so chat updates repaint only it. */
+/** The near-limit card, apart from the sidebar so chat updates repaint only it. */
 function SidebarChatLimit({ workspace, execute }: Pick<AppSidebarProps, "workspace" | "execute">) {
   const chats = useAgents();
   const actions = useChatActions(execute);

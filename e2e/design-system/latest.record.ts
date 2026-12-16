@@ -10,6 +10,7 @@ import { seedProject } from "../support/projects.ts";
 import { openBot } from "../support/team-bot.ts";
 import { openSettingsPage } from "../support/settings-pages.ts";
 import { inkGaps } from "../support/composer.ts";
+import { skipSetup } from "../support/setup.ts";
 
 /**
  * The design system on main's team screens: the signed-in sidebar, Tasks (the board, the list and
@@ -23,7 +24,7 @@ import { inkGaps } from "../support/composer.ts";
  * served by page routes; nothing reaches a server. Run with DS_CAPTURE=latest.record.ts and
  * playwright.config.ts (--project=light: each test takes both themes itself). DS_ONLY names one
  * test (tasks, schedule, rows, footer, picker, new, bubbles, fields,
- * panes, tabs, composer, marks, split, activity, headers, badge, models, empty); DS_SHOTS (an absolute path, or
+ * panes, tabs, composer, marks, split, activity, headers, badge, models, empty, edge, cards); DS_SHOTS (an absolute path, or
  * relative to the repository) changes the folder.
  */
 const folder = process.env["DS_SHOTS"] ?? "screens/design-system-latest";
@@ -1475,6 +1476,136 @@ test("design system latest capture: page headers in the window band", async ({ p
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("design system latest capture: sidebar cards", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "cards");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  const root = await mkdtemp(join(tmpdir(), "concors-design-system-cards-"));
+  try {
+    // A guest, who meets two cards; the window is short enough for the rows to run under them.
+    await page.setViewportSize({ width: 1280, height: 760 });
+    await skipSetup(page);
+    await page.route("**/api/**", (route) =>
+      route.fulfill({ status: 401, json: { message: "Authentication required" } }),
+    );
+    await page.goto("/");
+    for (const name of [
+      "Website",
+      "Billing",
+      "Release notes",
+      "Mobile app",
+      "Design tokens",
+      "Docs",
+      "Search",
+      "Analytics",
+    ]) {
+      const directory = join(root, name);
+      mkdirSync(directory);
+      await seedProject(page, name, directory);
+    }
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    const list = sidebar.locator("[data-sidebar-list]");
+    const cards = sidebar.locator('[data-slot="sidebar-card"]');
+    for (const theme of themes) {
+      await inTheme(page, theme);
+      await expect(cards).toHaveCount(2);
+      for (const [name, end] of [
+        ["58-sidebar-cards", false],
+        ["58-sidebar-cards-end", true],
+      ] as const) {
+        await list.evaluate((node, end) => {
+          node.scrollTop = end ? node.scrollHeight : (node.scrollHeight - node.clientHeight) / 2;
+        }, end);
+        await page.mouse.move(1270, 750);
+        await page.waitForTimeout(500);
+        await page.screenshot({
+          path: join(shots, `${name}-${theme}.png`),
+          clip: { x: 0, y: 0, width: 480, height: 760 },
+        });
+      }
+      await page.getByRole("button", { name: "Using this computer without an account" }).click();
+      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+      await page
+        .getByRole("navigation", { name: "Settings" })
+        .getByRole("button", { name: "Account", exact: true })
+        .click();
+      await page.mouse.move(1270, 750);
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: join(shots, `60-settings-account-${theme}.png`) });
+      await page.getByRole("button", { name: "Back to app", exact: true }).click();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("design system latest capture: the top edge of bot conversations", async ({ page }) => {
+  test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "edge");
+  test.setTimeout(3 * 60_000);
+  mkdirSync(shots, { recursive: true });
+  await prepare(page);
+  await personalSpace(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const panel = page.locator(".workspace-surface");
+  await button("New bot").click();
+  await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
+  await page.getByLabel("Bot name").fill("edge");
+  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
+  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
+  await button("Create bot").click();
+  const prompt = page.getByPlaceholder("Message @edge");
+  for (const turn of [1, 2, 3, 4]) {
+    await prompt.fill(
+      Array.from({ length: 12 }, (_, line) => `Line ${line + 1} of the plan to check`).join("\n"),
+    );
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByText("Hello from Codex", { exact: true })).toHaveCount(turn);
+    await expect(page.getByLabel("Agent status: Working")).toHaveCount(0);
+  }
+  for (const theme of themes) {
+    for (const [bot, name] of [
+      ["edge", "personal-bot"],
+      ["scout", "team-bot"],
+    ] as const) {
+      await sidebar.getByRole("button", { name: bot, exact: true }).click();
+      await characters(page);
+      // The blur is part of it, so motion stays on.
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
+      const log = panel.getByRole("log");
+      // Your last bubble but one runs under the top edge.
+      await log.evaluate((element) => {
+        const own = [...element.querySelectorAll("[data-own-bubble]")];
+        const bubble = own.filter((item) => item.clientHeight > 60).at(-1) ?? own.at(-1);
+        if (!bubble) throw new Error("No message to scroll to");
+        const by = bubble.getBoundingClientRect().top - element.getBoundingClientRect().top;
+        element.scrollBy({ top: by + 24, behavior: "instant" });
+      });
+      await page.waitForTimeout(700);
+      const tops = await page.evaluate(() =>
+        [
+          ".workspace-surface",
+          '.workspace-surface [data-edge-blur="top"]',
+          '.workspace-surface [role="log"]',
+        ].map((selector) => {
+          const element = document.querySelector(selector);
+          return element ? element.getBoundingClientRect().top + element.clientTop : null;
+        }),
+      );
+      await page.screenshot({
+        path: join(shots, `59-bot-top-edge-${name}-${theme}.png`),
+        clip: { x: 216, y: 0, width: 1224, height: 360 },
+      });
+    }
+  }
+  await sidebar.getByRole("button", { name: "edge", exact: true }).click();
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
 });
 
 test("design system latest capture: the provider badge", async ({ page }) => {

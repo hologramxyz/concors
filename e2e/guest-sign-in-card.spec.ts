@@ -90,7 +90,7 @@ test("the card goes away with the sidebar and comes back with it", async ({ page
   await expect(card(page)).toBeVisible();
 });
 
-test("in the shortest window the list scrolls above the card and the account row stays", async ({
+test("in the shortest window the list scrolls under the card, clear of it at its end, and the account row stays", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-guest-card-"));
@@ -107,15 +107,20 @@ test("in the shortest window the list scrolls above the card and the account row
     await expect(last).toBeAttached();
 
     const account = page.getByRole("button", { name: "Using this computer without an account" });
-    const list = sidebar.locator(".overflow-y-auto").first();
+    const list = sidebar.locator("[data-sidebar-list]");
     expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
-
-    await last.scrollIntoViewIfNeeded();
+    // No scroll bar, and still scrolled by the wheel, over the card as over the rows.
+    expect(await list.evaluate((node) => node.offsetWidth - node.clientWidth)).toBe(0);
+    await card(page).hover();
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() => list.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
+      .toBeLessThanOrEqual(1);
     const listBox = await box(list);
     const cardBox = await box(card(page));
     const accountBox = await box(account);
     const lastBox = await box(last);
-    expect(listBox.y + listBox.height).toBeLessThanOrEqual(cardBox.y);
+    expect(listBox.y + listBox.height).toBeGreaterThan(cardBox.y + cardBox.height - 1);
     expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(cardBox.y);
     expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(accountBox.y);
     expect(accountBox.y + accountBox.height).toBeLessThanOrEqual(600);

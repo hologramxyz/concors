@@ -9,6 +9,7 @@ import {
 } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
+import { SidebarCard } from "@/components/ui/sidebar-card";
 import {
   Dialog,
   DialogContent,
@@ -104,8 +105,8 @@ function snoozedAt(): number {
 }
 
 /**
- * A quiet line at the bottom of the sidebar once the machine holds AGENT_SESSION_WARNING chats.
- * "Keep all" in the review hides it until another chat is saved.
+ * A card at the foot of the sidebar once the machine holds AGENT_SESSION_WARNING chats. Its × and
+ * "Keep all" in the review hide it until another chat is saved.
  */
 export function ChatLimitBanner({
   workspace,
@@ -121,26 +122,35 @@ export function ChatLimitBanner({
   const [keptAt, setKeptAt] = useState(snoozedAt);
   const near = chats.length >= AGENT_SESSION_WARNING && chats.length > keptAt;
   if (!actions || (!near && !reviewing)) return null;
+  const keepAll = () => {
+    try {
+      localStorage.setItem(SNOOZE_KEY, String(chats.length));
+    } catch {
+      // Hidden for this window only.
+    }
+    setKeptAt(chats.length);
+  };
   return (
     <>
       {near && (
-        <div
+        <SidebarCard
           role="status"
-          className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground"
-        >
-          <span className="min-w-0 flex-1 truncate">Close to the chat limit</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setReviews((count) => count + 1);
-              setReviewing(true);
-            }}
-          >
-            Review
-          </Button>
-        </div>
+          title="Close to the chat limit"
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setReviews((count) => count + 1);
+                setReviewing(true);
+              }}
+            >
+              Review
+            </Button>
+          }
+          onDismiss={keepAll}
+        />
       )}
       <ReviewChatsDialog
         key={reviews}
@@ -150,12 +160,7 @@ export function ChatLimitBanner({
         chats={chats}
         actions={actions}
         onKeepAll={() => {
-          try {
-            localStorage.setItem(SNOOZE_KEY, String(chats.length));
-          } catch {
-            // Hidden for this window only.
-          }
-          setKeptAt(chats.length);
+          keepAll();
           setReviewing(false);
         }}
       />

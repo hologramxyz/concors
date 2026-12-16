@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { cn } from "cn";
 import { NAV_ROW } from "@/components/ui/nav-row";
 import { useWindowChrome } from "@/window/context";
+import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 
 import { SETTINGS_NAV_GROUPS, type SettingsPage } from "./navigation";
@@ -41,7 +42,7 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
           <h1 className="text-sm font-semibold text-sidebar-accent-foreground">Settings</h1>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 py-2">
+        <SidebarList className="space-y-5 pt-2" cards={<SidebarNotice />}>
           {SETTINGS_NAV_GROUPS.map((group) => ({
             ...group,
             items: group.items.filter((item) => !hidden?.has(item.page)),
@@ -80,10 +81,7 @@ export function SettingsSidebar({ page, onBack, onNavigate, hidden }: SettingsSi
               </ul>
             </section>
           ))}
-        </div>
-        <div className="shrink-0 pb-1">
-          <SidebarNotice />
-        </div>
+        </SidebarList>
       </nav>
     </div>
   );
