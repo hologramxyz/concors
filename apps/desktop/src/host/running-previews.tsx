@@ -10,16 +10,16 @@ import {
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { openPreview } from "@/tauri/open-external";
-import { discoveredPreviews, previewUsage, type DiscoveredPreview } from "./discovered-previews";
+import { previewUsage, type DiscoveredPreview } from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
-import { useProcesses } from "./use-processes";
+import { useRunningPreviews } from "./use-running-previews";
 
 /**
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
  * share a deployed link, give it a name, or stop it.
  */
 export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void) | undefined }) {
-  const { connection, snapshot, loading, refresh } = useProcesses();
+  const { connection, all, personal, loading, refresh } = useRunningPreviews();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -34,15 +34,8 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : [];
   const supported = !!capabilities?.includes(RESOURCES_CAPABILITY);
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
-  const all = connection ? discoveredPreviews(snapshot?.processes ?? [], connection) : [];
-  // What your workspaces started comes first; anything else listening on the machine waits
-  // behind a line, as a shared server can be running plenty that is not yours.
-  const projects = connection?.workspace?.projects ?? [];
-  const projectOf = (preview: DiscoveredPreview) =>
-    projects.find((p) => p.id === preview.process.projectId);
-  const mine = all.filter((preview) => projectOf(preview));
   const [showAll, setShowAll] = useState(false);
-  const items = showAll ? all : mine;
+  const items = showAll ? all : personal;
   const open = (preview: DiscoveredPreview) => {
     setError(null);
     void openPreview(preview.preview, preview.url).catch((cause: unknown) => {
@@ -134,8 +127,8 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                     >
                       <span className="block truncate font-medium">{preview.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {projectOf(preview) && (
-                          <span className="font-sans">{projectOf(preview)?.name} · </span>
+                        {preview.projectName && (
+                          <span className="font-sans">{preview.projectName} · </span>
                         )}
                         <span className="font-mono">{preview.url}</span>
                       </span>
@@ -170,7 +163,7 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                       {copied === preview.id ? "Copied" : "Copy link"}
                     </span>
                   </Button>
-                  {onShare && projectOf(preview) && (
+                  {onShare && preview.personal && (
                     <Button
                       size="icon-sm"
                       variant="ghost"
@@ -214,12 +207,10 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         </ul>
       ) : (
         <p className="rounded-xl border px-4 py-3 text-ui text-muted-foreground">
-          {loading
-            ? "Discovering previews…"
-            : "Nothing your projects started is serving a page right now."}
+          {loading ? "Discovering previews…" : "No personal previews are running on this machine."}
         </p>
       )}
-      {all.length > mine.length && (
+      {all.length > personal.length && (
         <button
           type="button"
           aria-expanded={showAll}
@@ -227,10 +218,8 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
           className="mt-2 text-xs text-muted-foreground hover:text-foreground"
         >
           {showAll
-            ? "Show only your projects’ previews"
-            : "Show " +
-              (all.length - mine.length) +
-              " more running on this machine outside your projects"}
+            ? "Show only personal previews"
+            : `Show ${all.length - personal.length} more running on this machine`}
         </button>
       )}
       {error && (

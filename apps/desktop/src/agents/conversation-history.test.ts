@@ -176,6 +176,22 @@ it("reuses adjacent pages in both directions, including streamed revisions and a
   expect(history.getSnapshot().items.at(-1)?.position).toBe(800);
   expect(history.getSnapshot().hasNewer).toBe(false);
 });
+it("reserves a full page for an unknown read and only the actual rows for a cached reversal", async () => {
+  const { history } = fixture(245);
+  await history.load("latest");
+  await history.load("earlier");
+  expect(history.evictionBoundary("earlier")).toBeUndefined();
+  await history.load("earlier");
+  // The window holds 5..244. Up to 80 rows could leave, starting with 165.
+  expect(history.evictionBoundary("earlier")).toBe(165);
+  await history.load("earlier");
+  // Only five older items existed. Both directions can now use the short page.
+  expect(history.evictionBoundary("newer")).toBe(4);
+  await history.load("newer");
+  expect(history.evictionBoundary("earlier")).toBe(240);
+  history.cancel();
+  expect(history.evictionBoundary("earlier")).toBe(165);
+});
 it("returns to a cached page without waiting for an opposite read", async () => {
   const { history, read, page } = fixture();
   await history.load("latest");
@@ -265,6 +281,7 @@ it("retains loaded history with legacy daemons instead of issuing unsupported fo
   await history.load("latest");
   while (history.getSnapshot().hasEarlier) await history.load("earlier");
   expect(history.getSnapshot().items).toHaveLength(800);
+  expect(history.evictionBoundary("earlier")).toBeUndefined();
   await history.load("newer");
   expect(read.mock.calls.every(([cursor]) => cursor.after === undefined)).toBe(true);
 });

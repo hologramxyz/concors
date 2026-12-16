@@ -137,9 +137,7 @@ test("personal artifacts can be edited, copied to one team and deleted independe
   await expect(button("Actions for Release plan")).toBeVisible();
 });
 
-test("sharing a workspace preview only sends a separately supplied HTTPS link", async ({
-  page,
-}) => {
+test("sharing a personal preview only sends a separately supplied HTTPS link", async ({ page }) => {
   const items = await setup(page);
   let projectId: string | null = null;
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
@@ -174,6 +172,20 @@ test("sharing a workspace preview only sends a separately supplied HTTPS link", 
                   previews: [{ port: 5173, protocol: "http" }],
                   stopBlocked: null,
                 },
+                {
+                  id: "12:100",
+                  pid: 12,
+                  parentPid: 1,
+                  name: "python3",
+                  directory: null,
+                  projectId: null,
+                  memoryBytes: 100,
+                  cpuPercent: 1,
+                  state: "running",
+                  ports: [5174],
+                  previews: [{ port: 5174, protocol: "http", name: "Agent demo" }],
+                  stopBlocked: null,
+                },
               ],
             },
           },
@@ -187,13 +199,17 @@ test("sharing a workspace preview only sends a separately supplied HTTPS link", 
     .locator("button[data-workspace-id]")
     .first()
     .getAttribute("data-workspace-id");
-  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await page.getByRole("button", { name: "Share Demo site with team" }).click();
+  const artifacts = page.getByRole("button", { name: "Artifacts", exact: true });
+  await artifacts.click();
+  // Two saved artifacts, one workspace preview and one named preview outside any workspace.
+  await expect(artifacts).toHaveText("Artifacts4");
+  await expect(page.getByRole("button", { name: "Share Demo site with team" })).toBeVisible();
+  await page.getByRole("button", { name: "Share Agent demo with team" }).click();
   const dialog = page.getByRole("dialog");
   const url = dialog.getByLabel("HTTPS link");
   await expect(url).toHaveValue("");
   await dialog.getByRole("combobox").selectOption({ label: "Design" });
-  await url.fill("https://localhost:5173/");
+  await url.fill("https://localhost:5174/");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   expect(items.design).toEqual([]);
@@ -201,6 +217,11 @@ test("sharing a workspace preview only sends a separately supplied HTTPS link", 
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByText("Shared with Design")).toBeVisible();
   expect(items.design).toEqual([
-    { id: expect.any(String), title: "Demo site", url: "https://example.com/deployed", body: null },
+    {
+      id: expect.any(String),
+      title: "Agent demo",
+      url: "https://example.com/deployed",
+      body: null,
+    },
   ]);
 });

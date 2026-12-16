@@ -1,4 +1,4 @@
-import { useRunningPreviewCount } from "@/host/use-running-previews";
+import { useRunningPreviews } from "@/host/use-running-previews";
 import { FleetContext, useFleet, type Source, type Fleet } from "./fleet-context";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Machine } from "@concors/api-client";
@@ -45,7 +45,7 @@ function Observe({
   publish: Publish;
 }) {
   const agents = useAgents();
-  const previewCount = useRunningPreviewCount();
+  const previewCount = useRunningPreviews().personal.length;
   const { workspace, state, workspaceReady } = connection;
   const { channels } = usePersonalChannels(
     workspace ? channelKey(account, workspace.machineId) : null,

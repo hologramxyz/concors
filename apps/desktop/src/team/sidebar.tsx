@@ -14,7 +14,7 @@ import {
 import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
-import { useRunningPreviewCount } from "@/host/use-running-previews";
+import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
@@ -97,10 +97,11 @@ function Row({
 export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; active: boolean }) {
   const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const fleet = useFleet();
-  const previews =
-    useRunningPreviewCount() +
-    (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
   const shared = !!activeTeam;
+  const { personal } = useRunningPreviews(section === "artifacts" && !shared);
+  const previews =
+    personal.length +
+    (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
   const current =
     active && (place.section === section || (section === "tasks" && place.section === "personal"));
   if (section === "tasks")
