@@ -105,7 +105,8 @@ export function MobileAppDialog({
           running sessions.
         </p>
         <Button
-          className="w-full"
+          size="lg"
+          className="justify-self-start"
           onClick={() => {
             setError(null);
             void openExternal(IOS_APP_STORE_URL).catch(() =>

@@ -247,7 +247,10 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         variant="ghost"
                         size="md"
                         aria-expanded={showEarlier}
-                        className="w-full text-fg-secondary"
+                        className={cn(
+                          "text-fg-secondary",
+                          compact ? "w-full" : "w-fit justify-self-start",
+                        )}
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
                         {showEarlier ? "Show fewer" : `Earlier (${earlier})`}

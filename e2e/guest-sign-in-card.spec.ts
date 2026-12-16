@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 import { skipSetup } from "./support/setup.ts";
 
 /** No saved session, and a control plane that knows nobody. */
@@ -127,6 +128,19 @@ test("in the shortest window the list scrolls under the card, clear of it at its
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("Settings → Account offers a sign-in button as wide as its label, under its text", async ({
+  page,
+}) => {
+  await asGuest(page);
+  await openSettingsPage(page, "Account");
+  const section = page.getByRole("region", { name: "Account" });
+  const text = await box(section.getByText(/without an account/));
+  const button = await box(section.getByRole("button", { name: "Sign in", exact: true }));
+  expect(button.height).toBe(32);
+  expect(button.width).toBeLessThan(100);
+  expect(Math.abs(button.x - text.x)).toBeLessThanOrEqual(1);
 });
 
 test("someone signed in never sees the card, nor does anyone while their session is checked", async ({

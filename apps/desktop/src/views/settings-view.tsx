@@ -55,7 +55,9 @@ function SignInRequired({
 }) {
   return (
     <Section title={title} description={description}>
-      <Button onClick={onSignIn}>Sign in</Button>
+      <Button size="lg" className="self-start" onClick={onSignIn}>
+        Sign in
+      </Button>
     </Section>
   );
 }

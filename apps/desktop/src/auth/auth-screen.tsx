@@ -132,28 +132,37 @@ export function AuthScreen({
           </div>
         ) : (
           <div className="mt-6 grid gap-2.5">
-            {appleAvailable && (
-              <Button className="min-h-9 w-full" onClick={() => signIn({ method: "apple" })}>
-                <AppleIcon className="size-4" />
-                Continue with Apple
+            {/* As wide as the longest of them; a phone's fill its width. */}
+            <div className="grid gap-2.5 sm:mx-auto sm:w-fit">
+              {appleAvailable && (
+                <Button
+                  size="lg"
+                  className="max-sm:min-h-9 max-sm:w-full"
+                  onClick={() => signIn({ method: "apple" })}
+                >
+                  <AppleIcon className="size-4" />
+                  Continue with Apple
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="lg"
+                className="max-sm:min-h-9 max-sm:w-full"
+                onClick={() => signIn({ method: "github" })}
+              >
+                <GitHubIcon className="size-4" />
+                Continue with GitHub
               </Button>
-            )}
-            <Button
-              variant="outline"
-              className="min-h-9 w-full"
-              onClick={() => signIn({ method: "github" })}
-            >
-              <GitHubIcon className="size-4" />
-              Continue with GitHub
-            </Button>
-            <Button
-              variant="outline"
-              className="min-h-9 w-full"
-              onClick={() => signIn({ method: "google" })}
-            >
-              <GoogleIcon className="size-4" />
-              Continue with Google
-            </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                className="max-sm:min-h-9 max-sm:w-full"
+                onClick={() => signIn({ method: "google" })}
+              >
+                <GoogleIcon className="size-4" />
+                Continue with Google
+              </Button>
+            </div>
 
             <div className="my-1.5 flex items-center gap-3 text-xs text-muted-foreground">
               <span className="h-px flex-1 bg-border" />
@@ -171,7 +180,11 @@ export function AuthScreen({
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
-              <Button type="submit" className="min-h-9 w-full">
+              <Button
+                type="submit"
+                size="lg"
+                className="max-sm:min-h-9 max-sm:w-full sm:justify-self-center"
+              >
                 <Mail aria-hidden="true" />
                 Continue with email
               </Button>
@@ -191,7 +204,12 @@ export function AuthScreen({
               Your workspaces move to your account if it&rsquo;s new to this computer, which
               restarts running terminals and agents.
             </p>
-            <Button variant="ghost" className="mt-2 min-h-9 w-full" onClick={onBack}>
+            <Button
+              variant="ghost"
+              size="lg"
+              className="mt-2 max-sm:min-h-9 max-sm:w-full"
+              onClick={onBack}
+            >
               Not now
             </Button>
           </>

@@ -266,7 +266,8 @@ export function TeamBotCustomizeDialog({
 }) {
   // The side-by-side layout needs a 400px control column plus room for the avatar.
   const narrow = useMediaQuery("(max-width: 719px)");
-  const stacked = useContext(CompactLayoutContext) || narrow;
+  const compact = useContext(CompactLayoutContext);
+  const stacked = compact || narrow;
   const glyphSize = stacked ? 44 : 40;
   const initialAppearance = useMemo(() => resolveBotAppearance(botName, stored), [botName, stored]);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
@@ -327,7 +328,7 @@ export function TeamBotCustomizeDialog({
       type="submit"
       size={stacked ? "lg" : "xl"}
       disabled={!ready}
-      className={stacked ? "w-full" : "w-full max-w-[280px]"}
+      className={cn(compact && "w-full")}
     >
       {pending ? "Saving…" : "Save character"}
     </Button>
