@@ -90,11 +90,16 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
 }
 
 /** A provider switch rebinds this bot in place. Never open a workspace tab for it. */
-export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
+export function AgentBotPage({
+  workspace,
+  canEdit,
+  botId,
+  docked = false,
+}: PersonalWorkspace & { botId?: string; docked?: boolean }) {
   const { place, go } = useTeam();
   const { bots, available } = useAgentBots();
   const [editing, setEditing] = useState(false);
-  const agent = bots.find((a) => a.personalBot.id === place.room);
+  const agent = bots.find((a) => a.personalBot.id === (botId ?? place.room));
   if (!agent || !workspace || !available)
     return (
       <div className="flex h-full flex-col">
@@ -110,21 +115,23 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
   const bot = agent.personalBot;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        icon={<BotAvatar name={bot.name} size={24} working={agent.status === "working"} />}
-        title={bot.name}
-      >
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Bot settings"
-          title="Bot settings"
-          disabled={!canEdit}
-          onClick={() => setEditing(true)}
+      {!docked && (
+        <TeamHeader
+          icon={<BotAvatar name={bot.name} size={24} working={agent.status === "working"} />}
+          title={bot.name}
         >
-          <Settings />
-        </Button>
-      </TeamHeader>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Bot settings"
+            title="Bot settings"
+            disabled={!canEdit}
+            onClick={() => setEditing(true)}
+          >
+            <Settings />
+          </Button>
+        </TeamHeader>
+      )}
       <div className="flex min-h-0 flex-1">
         <AgentStartedContext value={undefined}>
           <Chat

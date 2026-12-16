@@ -21,6 +21,7 @@ import {
   useTeam,
 } from "./state";
 
+import { BotDock } from "./bot-dock";
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
@@ -42,9 +43,12 @@ export function TeamPage({
   return (
     <TeamBindingContext value={binding}>
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
-        <div data-team-page className="h-full">
+        <div data-team-page className="relative h-full">
           {place.section === "personal" ? (
-            <PersonalTasks {...props} />
+            <>
+              <PersonalTasks {...props} />
+              <BotDock {...props} />
+            </>
           ) : place.section === "bot" && place.solo ? (
             <>
               <PersonalTasks {...props} />

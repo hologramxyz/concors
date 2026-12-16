@@ -125,6 +125,7 @@ function ReactionBar({
 }
 
 export function TeamConversation({
+  docked = false,
   id,
   teamId,
   view,
@@ -132,6 +133,7 @@ export function TeamConversation({
   workspace,
 }: {
   id: string;
+  docked?: boolean;
   teamId: string;
   view: TeamView;
   machine: string;
@@ -893,7 +895,7 @@ export function TeamConversation({
   return (
     <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
-        {header}
+        {!docked && header}
         {searchOpen && (
           <div className="border-b bg-muted/25 px-3 py-2 sm:px-4" data-team-search="">
             <div className="w-full">
