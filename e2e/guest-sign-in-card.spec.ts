@@ -29,6 +29,29 @@ async function box(item: Locator) {
   return found;
 }
 
+/** How far each pixel of the `height` above `y` is from the sidebar's own colour, going down. */
+async function downTo(page: Page, x: number, y: number, height: number) {
+  const png = (await page.screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(
+    async ({ png, x, y, height }) => {
+      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      if (!pen) throw new Error("No canvas to read the screenshot with");
+      pen.drawImage(image, 0, 0);
+      // The sidebar where nothing is drawn: left of every row.
+      const own = pen.getImageData(2, 300, 1, 1).data;
+      return Array.from({ length: height }, (_, step) => {
+        const pixel = pen.getImageData(x, Math.round(y) - height + step, 1, 1).data;
+        return Math.max(
+          ...[0, 1, 2].map((part) => Math.abs((pixel[part] ?? 0) - (own[part] ?? 0))),
+        );
+      });
+    },
+    { png, x, y, height },
+  );
+}
+
 test("a guest is offered sign-in above the account row, and it opens the sign-in screen", async ({
   page,
 }) => {
@@ -138,6 +161,8 @@ test("the selected row fades out before the cards, whose text stays readable ove
   const directory = await mkdtemp(join(tmpdir(), "concors-guest-fade-"));
   try {
     await page.setViewportSize({ width: 1200, height: 700 });
+    // Only the two cards a guest meets: after a whole suite the machine is also near its chat limit.
+    await page.addInitScript(() => localStorage.setItem("concors.chatLimitKeptAt", "9999"));
     await asGuest(page);
     for (let index = 1; index <= 10; index++) {
       const folder = join(directory, String(index));
@@ -153,6 +178,20 @@ test("the selected row fades out before the cards, whose text stays readable ove
     for (const colorScheme of ["light", "dark"] as const)
       for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await page.emulateMedia({ colorScheme, reducedMotion });
+        // Entering the fade, halfway through it and with its top at the cards' edge, the row only
+        // gets closer to the sidebar's colour on the way down (its blurred top edge aside), and has reached it at the cards.
+        for (const at of [-31, -24, -16, -8]) {
+          const [row, card] = [await box(selected), await box(cards.first())];
+          await list.evaluate((node, by) => (node.scrollTop += by), row.y - card.y - at);
+          await page.mouse.move(900, 400);
+          await page.waitForTimeout(200);
+          const steps = await downTo(page, card.x + card.width / 2, card.y, -at);
+          const where = `${colorScheme}, ${reducedMotion}, ${at}: ${steps.join(" ")}`;
+          for (const [index, step] of steps.entries())
+            expect(step, where).toBeLessThanOrEqual((steps[index - 1] ?? 255) + 5);
+          // The card's own faint shadow falls on the last pixels.
+          expect(steps.at(-1) ?? 0, where).toBeLessThanOrEqual(6);
+        }
         let worst = { text: "", contrast: 21, at: 0 };
         // From just above the fade to the far end of the second card.
         for (let at = -40; at <= 200; at += 20) {
