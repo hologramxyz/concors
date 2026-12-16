@@ -108,14 +108,16 @@ test("personal artifacts can be edited, copied to one team and deleted independe
     .filter({ hasText: "Shared with Studio" })
     .getByRole("button", { name: "View" })
     .click();
-  await button("Read").click();
+  const shared = page.getByRole("region", { name: "From the team" });
+  await shared.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByText(/Review on mobile/)).toBeVisible();
-  await button("Actions for Release plan").click();
+  await shared.getByRole("button", { name: "Actions for Release plan" }).click();
   await expect(page.getByRole("menuitem", { name: /Share with team/ })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   await expect(dialog).toContainText("everyone in Studio");
   await button("Cancel").click();
-  await action("Release plan", "Delete…");
+  await shared.getByRole("button", { name: "Actions for Release plan" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
   await button("Delete").click();
   await expect(page.getByText(/Nothing shared yet/)).toBeVisible();
   await button("Workspace: Studio").click();
