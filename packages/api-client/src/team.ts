@@ -64,6 +64,18 @@ export const teamAutomations = z.object({
       lastCallbackAt: z.string().nullable().optional(),
       lastCallbackStatus: z.int().nullable().optional(),
       lastCallbackError: z.string().nullable().optional(),
+      runs: z
+        .array(
+          z.object({
+            id: z.string(),
+            at: z.string(),
+            status: z.enum(["running", "done", "failed"]),
+            error: z.string().nullable(),
+            callbackStatus: z.number().nullish(),
+            callbackError: z.string().nullish(),
+          }),
+        )
+        .optional(),
     }),
   ),
 });

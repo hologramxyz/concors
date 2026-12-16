@@ -453,6 +453,47 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       </div>
                     )}
                   </div>
+                  {!!item.runs?.length && (
+                    <details className="min-w-0 rounded-lg border px-3 py-2 text-xs">
+                      <summary className="cursor-pointer font-medium">
+                        Recent runs ({item.runs.length})
+                      </summary>
+                      <ol className="mt-2 max-h-52 divide-y overflow-auto">
+                        {item.runs.map((run) => (
+                          <li key={run.id} className="grid gap-1 py-2">
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <span className={run.error ? "text-destructive" : ""}>
+                                {run.status === "done"
+                                  ? "Completed"
+                                  : run.status === "failed"
+                                    ? "Failed"
+                                    : "Running"}
+                              </span>
+                              <time dateTime={run.at} title={new Date(run.at).toLocaleString()}>
+                                {dateLabel(run.at)}
+                              </time>
+                            </div>
+                            {run.error && (
+                              <p className="wrap-anywhere text-destructive">{run.error}</p>
+                            )}
+                            {run.callbackError ? (
+                              <p className="text-destructive">{run.callbackError}</p>
+                            ) : (
+                              run.callbackStatus != null && (
+                                <p className="text-muted-foreground">
+                                  Callback delivered · HTTP {run.callbackStatus}
+                                </p>
+                              )
+                            )}
+                            {run.status === "running" &&
+                              Date.now() - Date.parse(run.at) > 15 * 60_000 && (
+                                <span>Completion unconfirmed. Check the bot chat.</span>
+                              )}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                   {item.trigger.kind === "webhook" && (
                     <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
                   )}
