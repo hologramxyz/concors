@@ -1507,7 +1507,7 @@ export function AgentComposer({
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }
                 }}
-                className={`agent-composer-input relative ${compact ? "max-h-48 min-h-16 px-3 py-3" : "max-h-[min(40cqh,26rem)] min-h-[20px]"} block w-full resize-none bg-transparent outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
+                className={`agent-composer-input relative ${compact ? "max-h-48 min-h-16 px-3 py-3" : "max-h-[min(40cqh,26rem)] ds-composer-text"} block w-full resize-none bg-transparent outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
               />
               <div
                 ref={toolbar}

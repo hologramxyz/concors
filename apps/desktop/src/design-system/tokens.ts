@@ -375,6 +375,8 @@ export const component = {
   // Measured to what is seen: the text's capitals and first letter, the first tool's glyph and the
   // send button's circle (styles.css: ds-composer-pad takes off what is around them).
   "composer-padding": both("{space.4}"),
+  // The text area when empty: two 20px lines and 8, which makes the whole composer 99 tall.
+  "composer-text-height": both("{space.12}"),
   // Every button is a pill. The square corner preference still squares them (styles.css).
   "button-radius": both("{radius.pill}"),
   "sidebar-row-height": both("{size.row}"),

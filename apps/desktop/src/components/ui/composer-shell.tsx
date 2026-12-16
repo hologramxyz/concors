@@ -9,7 +9,8 @@ import { Button } from "./button";
  * shows focus. Its inner gaps are 16 to the ink, read off a screenshot's pixels
  * (composer-gaps.ts): the capitals' top, the first letter and the first tool's glyph, and the lowest
  * row of the tools' glyphs. The send button's circle is centred on them, 10 from the right and the
- * bottom. Empty it is 71 tall. Tool buttons are 28px, round and unfilled in the secondary text
+ * bottom. Empty it is 99 tall: its text area has
+ * ds-composer-text, two lines and a little. Tool buttons are 28px, round and unfilled in the secondary text
  * colour; the send button is 28px, round and filled in ink (white in dark), neutral grey and
  * disabled until `canSend`.
  */

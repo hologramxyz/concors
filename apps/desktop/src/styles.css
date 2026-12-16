@@ -394,6 +394,12 @@
     calc(var(--composer-inset) - 1px);
 }
 
+/* A composer's text area: room for two lines and a little before it grows (the composer is then 99
+   tall), with the text at its top. */
+@utility ds-composer-text {
+  min-height: var(--composer-text-height, var(--ds-composer-text-height));
+}
+
 /* A composer's row of 28px tools: their 16px icons sit 8 under the text, so the buttons' unseen
    edges start 2 under it, and the first glyph (6 into its button and 3 into its icon) lines up with
    the first letter. Under them the buttons' unseen 6 hang over the padding, so it is the icons that
@@ -1017,6 +1023,13 @@ html[data-pane-resizing="row"] * {
 .agent-conversation {
   container: agent-conversation / size;
   overflow: hidden auto;
+}
+/* A pane too short for the start screen and the composer's two lines keeps the composer at one line
+   (71 tall): 28 above where the start screen first gives something up. */
+@container agent-conversation (max-height: 348px) {
+  .agent-composer-form {
+    --composer-text-height: 20px;
+  }
 }
 @container agent-conversation (max-height: 320px) {
   .start-space {

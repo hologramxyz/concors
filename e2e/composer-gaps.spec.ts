@@ -19,7 +19,7 @@ async function expectEven(page: Page, form: Locator, where: string) {
       const read = `${where}, ${colorScheme}: ${JSON.stringify(gaps)}`;
       expect(Math.max(...sides) - Math.min(...sides), read).toBeLessThanOrEqual(1);
       expect(gaps.between, read).toBeGreaterThanOrEqual(8);
-      expect(gaps.height, read).toBe(71);
+      expect(gaps.height, read).toBe(99);
       // The send button's circle sits round the corner: as far from the right as from the bottom.
       expect(Math.abs(gaps.sendRight - gaps.sendBottom), read).toBeLessThanOrEqual(0.5);
     }).toPass({ timeout: 10_000 });
@@ -47,6 +47,49 @@ test("an agent chat's composer has even gaps to its ink, before and after a mess
     await expect(composer).toHaveValue("");
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
     await expectEven(page, form, "agent chat");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("an empty composer is two lines tall, and one in a pane too short for that", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-composer-height-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Composer height", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    const composer = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composer).toBeEnabled();
+    const form = page.locator("form.agent-composer-form");
+    const height = () => form.evaluate((element) => element.getBoundingClientRect().height);
+    const room = () =>
+      page.locator(".agent-conversation").evaluate((element) => element.clientHeight);
+    // Two lines fit as they are; the third is what grows it.
+    for (const [draft, tall] of [
+      ["", 99],
+      ["one\ntwo", 99],
+      ["one\ntwo\nthree", 111],
+    ] as const) {
+      await composer.fill(draft);
+      await expect.poll(height).toBe(tall);
+    }
+    await composer.fill("");
+    // However narrow the pane, the height is the same.
+    await page.setViewportSize({ width: 560, height: 850 });
+    await expect.poll(height).toBe(99);
+    const rest = 850 - (await room());
+    for (const [space, tall] of [
+      [349, 99],
+      [348, 71],
+      [200, 71],
+    ] as const) {
+      await page.setViewportSize({ width: 1360, height: rest + space });
+      await expect.poll(room).toBe(space);
+      await expect.poll(height).toBe(tall);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

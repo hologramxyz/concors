@@ -11,12 +11,17 @@ export async function inkGaps(form: Locator) {
   await form.page().mouse.move(0, 0);
   await form.evaluate((element: HTMLElement) => {
     const { left, top } = element.getBoundingClientRect();
-    element.style.translate = `${Math.round(left) - left}px ${Math.round(top) - top}px`;
+    // By layout, not a transform, so what is inside it lands on whole pixels too.
+    element.style.left = `${Math.round(left) - left}px`;
+    element.style.top = `${Math.round(top) - top}px`;
   });
   try {
     const png = await form.page().screenshot({ scale: "device", animations: "disabled" });
     return await form.evaluate(composerGaps, png.toString("base64"));
   } finally {
-    await form.evaluate((element: HTMLElement) => element.style.removeProperty("translate"));
+    await form.evaluate((element: HTMLElement) => {
+      element.style.removeProperty("left");
+      element.style.removeProperty("top");
+    });
   }
 }

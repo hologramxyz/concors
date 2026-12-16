@@ -1158,7 +1158,7 @@ test.describe("at device scale 2", () => {
         await expect(input).toBeEnabled();
         // The start screen, under the ChatGPT notice: one width, one inner padding.
         await expect(notice).toBeVisible();
-        await expectEvenGaps(agent, 71);
+        await expectEvenGaps(agent, 99);
         const [over, under] = [await notice.boundingBox(), await agent.boundingBox()];
         expect([over?.x, over?.width]).toEqual([under?.x, under?.width]);
         expect(
@@ -1186,7 +1186,7 @@ test.describe("at device scale 2", () => {
         const team = page.locator("[data-team-composer]");
         const usage = team.getByRole("button", { name: "View bot usage" });
         await expect(usage).toContainText("$18.40 available $0.25 hold");
-        await expectEvenGaps(team, 71);
+        await expectEvenGaps(team, 99);
         const mic = await team.getByRole("button", { name: "Start dictation" }).boundingBox();
         const group = await usage.boundingBox();
         expect((mic?.x ?? 0) - (group?.x ?? 0) - (group?.width ?? 0)).toBeGreaterThanOrEqual(0);
@@ -1198,7 +1198,7 @@ test.describe("at device scale 2", () => {
         await expect(team).toBeVisible();
         await expect(formatting).toHaveCount(0);
         await expect(toggle).toHaveAttribute("aria-pressed", "false");
-        await expectEvenGaps(team, 71);
+        await expectEvenGaps(team, 99);
         await shot(`47-composer-channel-${theme}`, [team]);
         await toggle.click();
         await expect(formatting).toBeVisible();

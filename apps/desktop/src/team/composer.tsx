@@ -561,7 +561,7 @@ export function TeamComposer({
         className={cn(
           "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
           !mobile
-            ? "min-h-[20px]"
+            ? "ds-composer-text"
             : compact
               ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
               : "min-h-[48px] px-4 pt-3 pb-1.5",

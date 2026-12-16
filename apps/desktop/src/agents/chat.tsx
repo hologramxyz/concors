@@ -282,7 +282,7 @@ export function ChatPane({
               placeholder={start || compact ? START_PLACEHOLDER : "Reply…"}
               disabled
               rows={1}
-              className={`agent-composer-input block w-full resize-none bg-transparent outline-none ${compact ? "min-h-16 px-3 py-3" : "min-h-[20px]"} ${start ? "max-h-[min(40cqh,26rem)]" : ""}`}
+              className={`agent-composer-input block w-full resize-none bg-transparent outline-none ${compact ? "min-h-16 px-3 py-3" : "ds-composer-text"} ${start ? "max-h-[min(40cqh,26rem)]" : ""}`}
             />
             {start && !asking && (
               <StartToolbar

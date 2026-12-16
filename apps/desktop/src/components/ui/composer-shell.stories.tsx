@@ -42,7 +42,7 @@ function Example({ onSend, initial = "" }: { onSend: () => void; initial?: strin
           value={text}
           onChange={(event) => setText(event.target.value)}
           rows={1}
-          className="block min-h-[20px] w-full resize-none bg-transparent text-sm outline-none placeholder:text-fg-tertiary"
+          className="block ds-composer-text w-full resize-none bg-transparent text-sm outline-none placeholder:text-fg-tertiary"
         />
       </ComposerShell>
     </div>
@@ -84,7 +84,7 @@ export const EvenGaps: Story = {
       const sides = [gaps.top, gaps.text, gaps.glyph, gaps.bottom];
       await expect(Math.max(...sides) - Math.min(...sides)).toBeLessThanOrEqual(1);
       await expect(gaps.between).toBeGreaterThanOrEqual(8);
-      await expect(gaps.height).toBe(71);
+      await expect(gaps.height).toBe(99);
       await expect(Math.abs(gaps.sendRight - gaps.sendBottom)).toBeLessThanOrEqual(0.5);
     }
   },
