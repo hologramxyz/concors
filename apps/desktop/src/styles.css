@@ -1373,6 +1373,9 @@ html[data-pane-resizing="row"] * {
   }
 }
 [data-needs-you-dialog] {
+  /* The dialog's shared duration would tween each new top and left as the first
+     request loads. Keep the controls at their measured position during the zoom. */
+  transition-property: none;
   animation-duration: 200ms;
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
   animation-fill-mode: forwards;
