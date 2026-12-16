@@ -56,10 +56,13 @@ export function SidePanelPresence({ children }: { children: ReactNode }) {
   return <PanelMotionContext value={motion}>{open ? children : kept}</PanelMotionContext>;
 }
 
+/** The line between the pane and the panel: the split line's, to look at only, not to drag. */
+const DIVIDER = "border-border-subtle";
+
 /**
  * A panel that opens at the right of a pane (a sub-agent's details, a thread). Beside the pane its
  * header shares the pane's own header row; over it, where there is no room for both (styles.css
- * makes it absolute), the header is the panel's first row. Its content keeps its final width while
+ * makes it absolute), the header is the panel's first row and there is no line. Its content keeps its final width while
  * the panel opens and shuts, so its text never wraps again on the way.
  */
 export function SidePanel({
@@ -140,7 +143,12 @@ export function SidePanel({
     );
   }, [motion]);
   return (
-    <aside ref={panel} aria-label={label} className={cn("flex flex-col", className)} {...props}>
+    <aside
+      ref={panel}
+      aria-label={label}
+      className={cn("flex flex-col border-l", beside ? DIVIDER : "border-transparent", className)}
+      {...props}
+    >
       <div ref={content} className="flex min-h-0 flex-1 flex-col">
         {!target && (
           <header
@@ -160,7 +168,11 @@ export function SidePanel({
             role="group"
             aria-label={label}
             data-side-panel-header=""
-            className="h-full overflow-clip"
+            // In the pane's own row the line goes on to the top; the band is above the pane.
+            className={cn(
+              "h-full overflow-clip border-l",
+              slot.place === "pane" ? DIVIDER : "border-transparent",
+            )}
           >
             <div
               ref={rowContent}

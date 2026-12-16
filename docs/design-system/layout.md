@@ -32,8 +32,10 @@ A panel that opens beside a pane (a sub-agent's details, a thread) lines up with
 - **First line:** as far from the top as the pane's.
 - **Foot:** its composer is the same height, with the same space under it. A read-only panel's last
   line ends where the pane's composer does.
+- **Divider:** the split panes' line (`--ds-border-subtle`) between the two, from the top of the pane to
+  its foot, through the header when that is the pane's own row. It is not a handle.
 
-Where there is no room for both, the panel covers the pane and carries its own header. `SidePanel`
+Where there is no room for both, the panel covers the pane, carries its own header and has no line. `SidePanel`
 (`components/ui/side-panel.tsx`) does this.
 
 ## Screens, before and after

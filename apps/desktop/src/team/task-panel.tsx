@@ -167,7 +167,7 @@ export function TaskPanel({
   return (
     <aside
       aria-label="Task"
-      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l bg-surface-raised text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
+      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l border-border-subtle bg-surface-raised text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
         <span className="flex flex-1 gap-ds-2 text-xs font-medium text-fg-secondary">

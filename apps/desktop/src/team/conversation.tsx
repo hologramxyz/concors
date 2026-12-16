@@ -1324,7 +1324,7 @@ export function TeamConversation({
           <SidePanel
             label="Thread"
             data-team-thread-panel=""
-            className="w-full max-w-md shrink-0 border-l bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
+            className="w-full max-w-md shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none max-sm:border-l-0 lg:w-[400px]"
             header={(place) => (
               <>
                 <SidePanelTitle place={place} detail={room.kind === "channel" ? "#" + name : name}>

@@ -105,7 +105,7 @@ export function SubAgentPanel({
   return (
     <SidePanel
       label="Sub-agent details"
-      className="sub-agent-panel min-h-0 min-w-0 border-l bg-background"
+      className="sub-agent-panel min-h-0 min-w-0 bg-background"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
