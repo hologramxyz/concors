@@ -41,13 +41,13 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
   const [removing, setRemoving] = useState<string | null>(null);
   const device = useDeviceSsh(organizationId);
   const setUp = device.supported && !device.registered && (
-    <Button size="md" disabled={device.settingUp} onClick={device.setUp}>
+    <Button size={keys?.length ? "md" : "lg"} disabled={device.settingUp} onClick={device.setUp}>
       <KeyRound data-icon="inline-start" aria-hidden="true" />
       {device.settingUp ? "Setting up…" : "Set up SSH on this computer"}
     </Button>
   );
   const add = (variant: "default" | "outline" | "ghost") => (
-    <Button variant={variant} size="md" onClick={() => setAdding(true)}>
+    <Button variant={variant} size={keys?.length ? "md" : "lg"} onClick={() => setAdding(true)}>
       {variant !== "ghost" && <Plus data-icon="inline-start" aria-hidden="true" />}
       Add your own key
     </Button>

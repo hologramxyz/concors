@@ -259,7 +259,7 @@ export function MachinesView({
           description="Create one to run agents and keep your work in one place."
           action={
             <NewMachineMenu
-              size="md"
+              size="lg"
               disabled={state.catalog === null || !organization}
               onNewVps={newVps}
               onConnectServer={connectServer}
@@ -269,7 +269,7 @@ export function MachinesView({
       ) : empty ? (
         <MachinesEmptyState
           action={
-            <Button size="md" disabled={state.loading} onClick={state.reload}>
+            <Button size="lg" disabled={state.loading} onClick={state.reload}>
               Refresh
             </Button>
           }
@@ -944,7 +944,7 @@ function NewMachineMenu({
   onConnectServer,
 }: {
   readonly variant?: "outline";
-  readonly size?: "md";
+  readonly size?: "md" | "lg";
   readonly disabled: boolean;
   readonly onNewVps: () => void;
   readonly onConnectServer: () => void;

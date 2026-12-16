@@ -497,7 +497,7 @@ function ResumeChatContent({
             action={
               scope !== "all" && (
                 <Button
-                  size="md"
+                  size="lg"
                   onClick={() => {
                     setScope("all");
                     setActive(null);

@@ -169,7 +169,7 @@ export function SchedulesPage({
             !canCreate ? "Open a workspace folder to create your first schedule." : undefined
           }
           action={
-            <Button size="md" disabled={!canCreate} onClick={() => setEditing("new")}>
+            <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
               <Plus />
               New schedule
             </Button>

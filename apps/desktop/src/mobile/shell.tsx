@@ -1072,15 +1072,15 @@ function MobileWorkspaceContent({
                                         onResume={() => setResumeOpen(true)}
                                       />
                                     ) : ready ? (
-                                      <Button size="md" onClick={() => setAddingProject("open")}>
+                                      <Button size="lg" onClick={() => setAddingProject("open")}>
                                         Open folder
                                       </Button>
                                     ) : !host.direct && !host.machines.length ? (
-                                      <Button size="md" onClick={() => openSettings("machines")}>
+                                      <Button size="lg" onClick={() => openSettings("machines")}>
                                         Manage machines
                                       </Button>
                                     ) : (
-                                      <Button size="md" onClick={() => setSidebarOpen(true)}>
+                                      <Button size="lg" onClick={() => setSidebarOpen(true)}>
                                         Open workspace sidebar
                                       </Button>
                                     )
@@ -1089,7 +1089,7 @@ function MobileWorkspaceContent({
                                     !project &&
                                     ready && (
                                       <Button
-                                        size="md"
+                                        size="lg"
                                         variant="ghost"
                                         onClick={() =>
                                           !host.direct && !host.machines.length

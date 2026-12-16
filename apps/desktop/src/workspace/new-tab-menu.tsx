@@ -167,7 +167,7 @@ export function NewTabMenu({
               onClick={() => create("chat")}
               className={
                 empty
-                  ? "flex h-(--ds-size-control) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-3 text-ui font-medium hover:bg-action-hover disabled:opacity-40"
+                  ? "flex h-(--ds-size-control-lg) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-3 text-ui font-medium hover:bg-action-hover disabled:opacity-40"
                   : "rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               }
             >

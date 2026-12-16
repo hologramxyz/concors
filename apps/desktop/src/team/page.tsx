@@ -109,7 +109,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
           title={home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           description="A team shares artifacts, channels and bots."
           action={
-            <Button size="md" onClick={openSettings}>
+            <Button size="lg" onClick={openSettings}>
               {home.data.invitations.length ? "See invitation" : "Create a team"}
             </Button>
           }

@@ -113,7 +113,7 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
           title="This bot’s machine isn’t connected"
           description="Connect the machine where you created this bot."
           action={
-            <Button size="md" onClick={() => go("personal")}>
+            <Button size="lg" onClick={() => go("personal")}>
               Back to Tasks
             </Button>
           }

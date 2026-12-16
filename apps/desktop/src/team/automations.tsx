@@ -288,7 +288,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
   };
   const create = list.data && (
     <Button
-      size="md"
+      size={list.data.items.length ? "md" : "lg"}
       disabled={busy}
       onClick={() => {
         setEdit("new");

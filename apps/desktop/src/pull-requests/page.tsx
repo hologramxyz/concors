@@ -377,7 +377,7 @@ export function PullRequestsPage({
                   </span>
                 }
                 action={
-                  <Button size="md" onClick={state.refresh}>
+                  <Button size="lg" onClick={state.refresh}>
                     Try again
                   </Button>
                 }
@@ -387,7 +387,7 @@ export function PullRequestsPage({
                 title="Could not load pull requests"
                 description={state.message ?? undefined}
                 action={
-                  <Button size="md" onClick={state.refresh}>
+                  <Button size="lg" onClick={state.refresh}>
                     Try again
                   </Button>
                 }
@@ -405,7 +405,7 @@ export function PullRequestsPage({
                 action={
                   !filtered && (
                     <Button
-                      size="md"
+                      size="lg"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("open", event.currentTarget)}
                     >
@@ -416,7 +416,7 @@ export function PullRequestsPage({
                 secondary={
                   !filtered && (
                     <Button
-                      size="md"
+                      size="lg"
                       variant="ghost"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("clone", event.currentTarget)}

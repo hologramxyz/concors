@@ -148,7 +148,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
             github.status?.configured && (
               <Button
                 type="button"
-                size="md"
+                size="lg"
                 disabled={github.busy}
                 onClick={() => void github.connect()}
               >

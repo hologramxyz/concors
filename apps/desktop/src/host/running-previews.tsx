@@ -81,18 +81,19 @@ export function RunningPreviews({
   };
   const empty = alone && !loading && !items.length;
   const more = all.length > mine.length && (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size={empty ? "lg" : "sm"}
       aria-expanded={showAll}
       onClick={() => setShowAll(!showAll)}
-      className="mt-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+      className={cn(!empty && "mt-ds-2 text-fg-secondary")}
     >
       {showAll
         ? "Show only your workspaces’ previews"
         : "Show " +
           (all.length - mine.length) +
           " more running on this machine outside your workspaces"}
-    </button>
+    </Button>
   );
   return (
     <section aria-label="Previews" className={cn(empty && "flex flex-1 flex-col")}>
