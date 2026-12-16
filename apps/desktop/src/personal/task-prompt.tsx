@@ -1,29 +1,10 @@
-import { useContext, useState, useRef } from "react";
+import { useEffect, useContext, useState, useRef } from "react";
 import { ArrowUp } from "lucide-react";
-import type { AgentInfo, AgentOperation } from "@concors/protocol";
+import type { AgentInfo } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
-// A follow-up must never grant a permission or answer a different pending question.
-export function taskOperation(agent: AgentInfo, text: string): AgentOperation {
-  const sessionId = agent.id;
-  if (
-    agent.status === "working" &&
-    agent.turnId &&
-    agent.controls?.steer &&
-    !agent.turnId.startsWith("pending:") &&
-    !agent.pending.length &&
-    !text.startsWith("/")
-  )
-    return { kind: "steer", turnId: agent.turnId, sessionId, text };
-  if (
-    agent.pending.length ||
-    ["starting", "working", "needs_input"].includes(agent.status) ||
-    agent.queue?.length
-  )
-    return { kind: "queue-add", sessionId, text };
-  return { kind: "send", sessionId, text };
-}
+import { taskOperation } from "./task-operation";
 export function TaskPrompt({
   agent,
   canEdit,
@@ -37,6 +18,13 @@ export function TaskPrompt({
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const sending = useRef(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const text = draft.trim();
@@ -58,7 +46,7 @@ export function TaskPrompt({
         attempt.current = null;
         throw new Error(outcome.message);
       }
-      close();
+      if (mounted.current) close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Message not sent. Try again.");
     } finally {
