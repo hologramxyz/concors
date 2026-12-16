@@ -113,12 +113,21 @@ function AutomationForm({
         : kind === "interval"
           ? { kind, minutes: Number(form.get("minutes")) }
           : { kind };
+    const callbackUrl = String(form.get("callbackUrl")).trim() || null;
+    const callbackSecret = String(form.get("callbackSecret")).trim();
+    const clearCallback = !callbackUrl && !!initial?.callbackUrl;
     save({
       kind: "save",
       ...(initial ? { id: initial.id } : {}),
       name: String(form.get("name")),
       prompt: String(form.get("prompt")),
       trigger,
+      ...(callbackUrl !== (initial?.callbackUrl ?? null) ? { callbackUrl } : {}),
+      ...(clearCallback || form.has("clearCallbackSecret")
+        ? { callbackSecret: null }
+        : callbackSecret
+          ? { callbackSecret }
+          : {}),
     });
   };
   return (
@@ -236,6 +245,40 @@ function AutomationForm({
       {rule?.kind === "webhook" && kind !== "webhook" && (
         <p>Saving will revoke the current webhook token.</p>
       )}
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5">Callback webhook</legend>
+        <p className="text-xs text-muted-foreground">
+          Send the bot’s reply and run status to an HTTPS endpoint.
+        </p>
+        <label className="grid gap-1.5">
+          Callback URL
+          <Input
+            name="callbackUrl"
+            type="url"
+            maxLength={2000}
+            defaultValue={initial?.callbackUrl ?? ""}
+            placeholder="https://..."
+          />
+        </label>
+        <label className="grid gap-1.5">
+          Callback secret
+          <Input
+            name="callbackSecret"
+            type="password"
+            autoComplete="new-password"
+            maxLength={500}
+            placeholder={
+              initial?.hasCallbackSecret ? "Leave blank to keep current secret" : undefined
+            }
+          />
+        </label>
+        {initial?.hasCallbackSecret && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" name="clearCallbackSecret" />
+            Clear saved secret
+          </label>
+        )}
+      </fieldset>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
           Cancel
@@ -388,6 +431,26 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       >
                         {status} · {dateLabel(item.lastAt)}
                       </span>
+                    )}
+                    {item.callbackUrl && (
+                      <div
+                        className={
+                          item.lastCallbackError && item.lastCallbackAt
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {!item.lastCallbackAt
+                          ? "Callback configured"
+                          : item.lastCallbackError
+                            ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError}) · ${dateLabel(item.lastCallbackAt)}`
+                            : `Callback delivered (${item.lastCallbackStatus ?? "OK"}) · ${dateLabel(item.lastCallbackAt)}`}
+                        {item.lastCallbackAt &&
+                          item.lastCallbackError &&
+                          item.lastCallbackStatus != null && (
+                            <p className="break-words">{item.lastCallbackError}</p>
+                          )}
+                      </div>
                     )}
                   </div>
                   {item.trigger.kind === "webhook" && (

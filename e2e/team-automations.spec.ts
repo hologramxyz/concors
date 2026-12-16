@@ -1,6 +1,6 @@
 import { expect, test } from "./signed-in";
 import { openBot } from "./support/team-bot";
-import type { TeamAutomation } from "../packages/api-client/src/team";
+import type { TeamAutomation, TeamAutomationCommand } from "../packages/api-client/src/team";
 
 test("bot owners can schedule, pause, edit and remove private automations", async ({ page }) => {
   const button = await openBot(page);
@@ -76,6 +76,86 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await button("Delete automation").click();
   await expect(page.getByText("No automations yet")).toBeVisible();
 });
+test("bot owners can configure callbacks and see delivery receipts", async ({ page }) => {
+  const button = await openBot(page);
+  const webhookBase = "https://example.test/api/v1/team/hooks/";
+  const callbackUrl = "https://example.test/receive";
+  let item: TeamAutomation | undefined;
+  const saves: TeamAutomationCommand[] = [];
+  const callbackAt = "2026-12-16T20:00:00.000Z";
+  let receipt: Pick<TeamAutomation, "lastCallbackAt" | "lastCallbackStatus" | "lastCallbackError"> =
+    {};
+  await page.route("**/rooms/chat/automations", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: item ? [{ ...item, ...receipt }] : [], webhookBase } });
+    const command = route.request().postDataJSON() as TeamAutomationCommand;
+    if (command.kind === "save") {
+      saves.push(command);
+      item = {
+        id: "report",
+        name: command.name,
+        prompt: command.prompt,
+        trigger: command.trigger,
+        enabled: true,
+        nextAt: null,
+        lastError: null,
+        lastAt: null,
+        status: null,
+        callbackUrl:
+          command.callbackUrl === undefined ? (item?.callbackUrl ?? null) : command.callbackUrl,
+        hasCallbackSecret:
+          command.callbackSecret === undefined
+            ? (item?.hasCallbackSecret ?? false)
+            : !!command.callbackSecret,
+      };
+    }
+    return route.fulfill({ json: { id: "report" } });
+  });
+  await button("Bot settings").click();
+  await page.getByRole("tab", { name: "Automations" }).click();
+  await button("New automation").click();
+  await page.getByLabel("Name", { exact: true }).fill("Briefing");
+  await page.getByLabel("Prompt", { exact: true }).fill("Summarize the board.");
+  const urlInput = page.getByLabel("Callback URL", { exact: true });
+  const secretInput = page.getByLabel("Callback secret", { exact: true });
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("fixture-callback-key");
+  await button("Create automation").click();
+  await expect(page.getByText("Callback configured", { exact: true })).toBeVisible();
+  expect(saves[0]).toMatchObject({ callbackUrl, callbackSecret: "fixture-callback-key" });
+
+  receipt = { lastCallbackAt: callbackAt, lastCallbackStatus: 204, lastCallbackError: null };
+  await button("Edit").click();
+  await expect(urlInput).toHaveValue(callbackUrl);
+  await expect(secretInput).toHaveValue("");
+  await expect(secretInput).toHaveAttribute("placeholder", "Leave blank to keep current secret");
+  await button("Save changes").click();
+  await expect(page.getByText(/^Callback delivered \(204\) · /)).toHaveClass(
+    /text-muted-foreground/,
+  );
+  expect(saves[1]).not.toHaveProperty("callbackSecret");
+
+  receipt = {
+    lastCallbackAt: callbackAt,
+    lastCallbackStatus: 503,
+    lastCallbackError: "Callback returned HTTP 503",
+  };
+  await button("Edit").click();
+  await page.getByRole("checkbox", { name: "Clear saved secret" }).check();
+  await button("Save changes").click();
+  await expect(page.getByText(/^Callback failed \(503\) · /)).toHaveClass(/text-destructive/);
+  await expect(page.getByText("Callback returned HTTP 503", { exact: true })).toBeVisible();
+  expect(saves[2]).toHaveProperty("callbackSecret", null);
+
+  await button("Edit").click();
+  await urlInput.clear();
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  await expect(page.getByText(/^Callback failed/)).toHaveCount(0);
+  expect(saves[3]).toMatchObject({ callbackUrl: null, callbackSecret: null });
+});
+
 test("a shared bot does not expose owner controls", async ({ page }) => {
   const button = await openBot(page, false);
   await expect(page.getByPlaceholder("Message @chief")).toBeVisible();
