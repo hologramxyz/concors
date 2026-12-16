@@ -23,7 +23,7 @@ import { TaskCard } from "./task-card";
 import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { earlierCount, personalTasks, stages, type Stage } from "./work";
+import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
 import { TaskDialog } from "./task-dialog";
 import {
   currentReview,
@@ -106,7 +106,8 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
-  const [showEarlier, setShowEarlier] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
+  const [showDone, setShowDone] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
@@ -156,7 +157,11 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const list = view === "list";
   const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
   const [briefs, record] = useState(new Map<string, BriefMap>());
-  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const waiting = rows.filter(
+    (task) =>
+      task.stage === "Needs you" &&
+      (showInactive || !inactiveReminder(task, now) || review?.key === reviewKey(task)),
+  );
   const queue = orderedRows(waiting, review?.order);
   const current = currentReview(queue, review);
   if (current !== review) setReview(current);
@@ -195,6 +200,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
             <button
               type="button"
               key={mode}
+              aria-label={mode === "list" ? "List" : "Board"}
               aria-pressed={view === mode}
               onClick={() => setView(mode)}
               className={cn(
@@ -205,12 +211,12 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               {mode === "list" ? (
                 <>
                   <List className="size-3.5" />
-                  List
+                  <span className="max-sm:sr-only">List</span>
                 </>
               ) : (
                 <>
                   <SquareKanban className="size-3.5" />
-                  Board
+                  <span className="max-sm:sr-only">Board</span>
                 </>
               )}
             </button>
@@ -222,14 +228,24 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
       ) : (
         <div
           className={cn(
-            "@container min-h-0 flex-1 overflow-auto p-4",
+            "@container min-h-0 flex-1 overflow-auto p-4 sm:pb-12",
             list ? "space-y-4" : "flex gap-3",
           )}
         >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
-            const earlier = earlierCount(tasks, now);
-            const visible = earlier && !showEarlier ? tasks.slice(0, -earlier) : tasks;
+            const reminders = stage === "Needs you";
+            const earlier = reminders
+              ? tasks.filter((t) => inactiveReminder(t, now)).length
+              : earlierCount(tasks, now);
+            const [showEarlier, setShowEarlier] = reminders
+              ? ([showInactive, setShowInactive] as const)
+              : ([showDone, setShowDone] as const);
+            const visible = reminders
+              ? waiting
+              : earlier && !showEarlier
+                ? tasks.slice(0, -earlier)
+                : tasks;
             const folded = list && !!collapsed[stage];
             const heading = (
               <>
@@ -243,7 +259,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       : "text-muted-foreground",
                   )}
                 >
-                  {tasks.length}
+                  {reminders ? waiting.length : tasks.length}
                 </span>
               </>
             );
@@ -325,7 +341,11 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         className="w-full text-muted-foreground"
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
-                        {showEarlier ? "Show fewer" : `Earlier (${earlier})`}
+                        {showEarlier
+                          ? "Show fewer"
+                          : reminders
+                            ? `Inactive for 7+ days (${earlier})`
+                            : `Earlier (${earlier})`}
                         <ChevronDown className={cn("size-3.5", showEarlier && "rotate-180")} />
                       </Button>
                     )}

@@ -3,7 +3,14 @@ import { taskOperation } from "./task-operation";
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
-import { earlierCount, personalTasks, stageFor, taskProgress, taskSummary } from "./work";
+import {
+  inactiveReminder,
+  earlierCount,
+  personalTasks,
+  stageFor,
+  taskProgress,
+  taskSummary,
+} from "./work";
 
 const session: AgentInfo = {
   id: "chat",
@@ -52,6 +59,19 @@ it("routes a prompt to the session without responding to permissions or a provis
     });
   }
   expect(taskOperation(working, "/review").kind).toBe("queue-add");
+});
+
+it("only folds idle reminders and brings them back after activity", () => {
+  const task = { stage: "Needs you" as const, agent: session, title: "Review", project: "Studio" };
+  const now = Date.parse(session.updatedAt) + 7 * 86400000;
+  expect(inactiveReminder(task, now)).toBe(true);
+  expect(
+    inactiveReminder(
+      { ...task, agent: { ...session, updatedAt: new Date(now).toISOString() } },
+      now,
+    ),
+  ).toBe(false);
+  expect(inactiveReminder({ ...task, stage: "Working" }, now)).toBe(false);
 });
 
 const workspace: WorkspaceSnapshot = {
