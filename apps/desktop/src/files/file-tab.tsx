@@ -133,9 +133,13 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const save = () => {
     if (available) void file.document.save(request);
   };
+  const binary = /^(This is not a UTF-8 text file|Binary files cannot be edited)/.test(
+    state.error ?? "",
+  );
+  // The daemon checks size before decoding, so large unclassified files never get a binary error.
   if (
     !state.base &&
-    /^(This is not a UTF-8 text file|Binary files cannot be edited)/.test(state.error ?? "")
+    (binary || (tooLarge && (kind === "table" || (!kind && !isHtmlPath(file.path)))))
   )
     return <BinaryFileTab file={file} kind={kind === "table" ? "spreadsheet" : "binary"} />;
   return (

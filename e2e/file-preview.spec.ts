@@ -71,6 +71,46 @@ test("workbooks, delimited text and Word documents open in the file tab", async 
   }
 });
 
+test("large delimited files and binaries fall back to a preview when the editor refuses them", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-large-preview-"));
+  const overEditorLimit = 4 * 1024 * 1024 + 1;
+  writeFileSync(
+    join(root, "large.csv"),
+    "Item,Qty\nTea,2\n" + "Coffee,3\n".repeat(Math.ceil(overEditorLimit / 9)),
+  );
+  writeFileSync(
+    join(root, "large.tsv"),
+    "Item\tQty\nTea\t2\n" + "Coffee\t3\n".repeat(Math.ceil(overEditorLimit / 9)),
+  );
+  const binary = Buffer.alloc(overEditorLimit);
+  binary.set([0, 255, 65]);
+  writeFileSync(join(root, "large.bin"), binary);
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Large previews", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = async (name: string) => {
+      await tree.getByRole("button", { name, exact: true }).click();
+      return page.getByRole("region", { name: `File ${name}` });
+    };
+
+    for (const name of ["large.csv", "large.tsv"]) {
+      const tab = await open(name);
+      await expect(tab.getByRole("cell", { name: "Tea", exact: true })).toBeVisible();
+      await expect(tab.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    }
+    const tab = await open("large.bin");
+    await expect(tab.getByLabel("Hex preview")).toContainText("00 ff 41");
+    await expect(tab.getByText("Showing the first 256 bytes.", { exact: false })).toBeVisible();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("audio and SVG render and unrecognized binary files show their first bytes", async ({
   page,
 }) => {
