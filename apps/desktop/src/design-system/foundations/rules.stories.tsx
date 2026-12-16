@@ -86,16 +86,15 @@ export const BanList: Story = {
   ),
 };
 
-/** Yellow is always a fill with ink on it. */
 /**
- * Yellow means "this needs you", nothing else: the Needs-you count and label, needs-you marks and
- * attention notices. Always a fill with ink on it; small marks on light are the amber (3:1).
+ * Yellow is for attention from the app, nothing else: the Needs-you count and label, needs-you marks
+ * and attention notices. A bot's attention uses its own colour. Always a fill with ink on it; small marks on light are the amber (3:1).
  */
 export const Attention: Story = {
   render: () => (
     <Page
       title="Attention"
-      lead="Yellow means this needs you, nothing else. It is always a fill with ink text or an ink icon on it. Small marks (dots, squares) on light surfaces are a darker amber that reaches 3:1; on dark they are the yellow itself. Lilac is only for text selection."
+      lead="Yellow is for attention from the app. A bot's attention uses its own colour. It is always a fill with ink text or an ink icon on it. Small marks (dots, squares) on light surfaces are a darker amber that reaches 3:1; on dark they are the yellow itself. Lilac is only for text selection."
     >
       <Section title="Do">
         <div className="flex flex-wrap items-center gap-ds-4">
@@ -112,7 +111,7 @@ export const Attention: Story = {
         </div>
         <div className="flex w-64 flex-col gap-ds-1 bg-canvas p-ds-2">
           <SidebarItem
-            label="Supervisor"
+            label="Tasks"
             selected
             trailing={<CountMark count={3} tone="needs-you" label="need you" />}
           />
@@ -122,9 +121,9 @@ export const Attention: Story = {
           />
         </div>
         <ul className="list-disc pl-ds-5 text-[length:var(--text-ui)] text-fg-secondary">
-          <li>The Needs-you count and the Needs-you label under the Supervisor.</li>
+          <li>The Needs-you count and the Needs-you label.</li>
           <li>Needs-you marks, and notices that ask for the user's answer.</li>
-          <li>The Supervisor character keeps its own colour and animation.</li>
+          <li>What a bot waits for, in the bot's colour (Foundations, Colour, Bot attention).</li>
         </ul>
       </Section>
       <Section title="Don't">

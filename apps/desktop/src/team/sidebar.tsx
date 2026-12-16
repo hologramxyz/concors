@@ -20,6 +20,7 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
+import { BotAttention } from "./bot-attention";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
@@ -33,6 +34,7 @@ function Row({
   current,
   count,
   unread,
+  needsYou,
   onClick,
 }: {
   label: string;
@@ -43,6 +45,8 @@ function Row({
   current: boolean;
   count?: number;
   unread?: boolean;
+  /** What is unread waits for an answer: the attention mark in the bot's colour. */
+  needsYou?: boolean;
   onClick: () => void;
 }) {
   const { drafts, team, starred } = useTeam();
@@ -83,7 +87,13 @@ function Row({
               title="Unread"
               className="flex size-4 items-center justify-center"
             >
-              <SidebarDot dot="done" />
+              {needsYou ? (
+                <BotAttention name={label}>
+                  <SidebarDot dot="attention" />
+                </BotAttention>
+              ) : (
+                <SidebarDot dot="done" />
+              )}
             </span>
           ) : count ? (
             <span
@@ -440,6 +450,7 @@ export function TeamConversations({ active }: { active: boolean }) {
                     place.room === agent.personalBot.id
                   }
                   unread={!!agent.attention && !agent.attention.seen}
+                  needsYou={agent.attention?.kind === "needs_input"}
                   onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
                 />
               ))}

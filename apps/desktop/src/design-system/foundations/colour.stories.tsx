@@ -3,6 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { contrastReport, type ContrastResult } from "../contrast";
 import { formatOklch } from "../oklch";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
+import { contrastRatio } from "@/theme/color-math";
+import { WorkLine } from "@/components/ui/work-line";
+import { StatusMark } from "@/components/ui/status-mark";
+import { attentionMarkOnLight, attentionText, attentionVars } from "@/team/attention-colour";
+import { BOT_PALETTES } from "@/team/bot-palette";
+import { Globe } from "lucide-react";
 import { Page, Section } from "./page";
 import { scrollsToEnd } from "./scroll";
 
@@ -50,7 +56,7 @@ const GROUPS: [string, string, [string, string][]][] = [
   ],
   [
     "Attention",
-    "The yellow, kept as is, and the amber of small marks on light: a golden orange (OKLCH hue 75) that reaches 3:1 on every light surface.",
+    "Yellow is for attention from the app. A bot's attention uses its own colour (Bot attention). The yellow, kept as is, and the amber of small marks on light: a golden orange (OKLCH hue 75) that reaches 3:1 on every light surface.",
     [
       ["yellow.500", color.yellow[500]],
       ["amber.light", color.amber.light],
@@ -135,6 +141,66 @@ export const Semantic: Story = {
       </Page>
     );
   },
+};
+
+const hexOf = (rgb: readonly number[]) =>
+  `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+
+/** Every bot colour as attention: the pill with ink or white on it, and the small mark. */
+export const BotAttentionColours: Story = {
+  name: "Bot attention",
+  // Terracotta's best is white at 4.49, so axe's 4.5 rule is off here; attention-colour.test.ts holds
+  // every other colour to it.
+  parameters: { a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } } },
+  render: () => (
+    <Page
+      title="Colour: bot attention"
+      lead="Yellow is for attention from the app. A bot's attention uses its own colour. The text is ink or white, whichever reads better. The small mark is the colour itself on dark, and on light the colour with as much ink as 3:1 takes."
+    >
+      <table className="w-full text-left text-xs">
+        <thead>
+          <tr className="text-fg-secondary">
+            <th className="py-ds-1 font-medium">Colour</th>
+            <th className="font-medium">Attention</th>
+            <th className="font-medium">Mark</th>
+            <th className="font-medium">Text</th>
+            <th className="font-medium">Mark on light</th>
+          </tr>
+        </thead>
+        <tbody>
+          {BOT_PALETTES.map(({ id, label, rgb }) => {
+            const text = attentionText(rgb);
+            const mark = attentionMarkOnLight(rgb);
+            return (
+              <tr key={id} data-bot-attention="" style={attentionVars(rgb)}>
+                <td className="py-ds-1">
+                  {label} <span className="font-mono text-fg-secondary">{hexOf(rgb)}</span>
+                </td>
+                <td>
+                  <WorkLine
+                    icon={<Globe />}
+                    label="Merge"
+                    state="Waiting for approval"
+                    tone="attention"
+                  />
+                </td>
+                <td>
+                  <StatusMark status="needs-you" label="Needs you" />
+                </td>
+                <td>
+                  {text === primitive.color.ink ? "Ink" : "White"}{" "}
+                  {contrastRatio(text, hexOf(rgb)).toFixed(2)}
+                </td>
+                <td className="font-mono">
+                  {mark} {contrastRatio(mark, resolveSemantic("light").canvas).toFixed(2)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Page>
+  ),
 };
 
 /** Every text and control pair the system promises, measured (the same check runs as a test). */

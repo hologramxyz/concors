@@ -28,10 +28,13 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
    inside a faint 1px edge (`--ds-border-default`, `--ds-border-hover` under the pointer); the edge
    that reaches 3:1 is the full-ink focus edge (`--ds-focus-ring`). Checks and radios keep a 3:1
    outline (`--ds-border-field`); cards, rows and panels have no outline.
-4. **Yellow means attention.** Yellow is only for what needs the user: the Needs-you count, the
-   Needs-you label under the Supervisor, needs-you marks and attention notices. It is always a
-   fill with ink text or an ink icon on it. Small marks on light surfaces are a darker amber
-   (`--ds-attention-mark`, 3:1); on dark they are the yellow. Lilac is only for text selection.
+4. **Yellow means attention.** Yellow is for attention from the app. A bot's attention uses its own
+   colour. In yellow: the Needs-you count and label, needs-you marks and attention notices. In the
+   bot's colour, the same shape: its Waiting for approval pill, the Needs-you pill of work it gave,
+   and the dot on its sidebar row (`BotAttention`, `team/bot-attention.tsx`). It is always a fill with
+   text or an icon on it: ink on the yellow, ink or white on a bot's colour, whichever reads better.
+   Small marks on light surfaces are darker, to reach 3:1 (`--ds-attention-mark`, the amber; a bot's
+   colour with ink in it); on dark they are the colour itself. Lilac is only for text selection.
    Everything else is neutral grey; dark greys have red = green = blue.
 5. **A monochrome primary, one per view.** The primary action is ink with white text in light and
    white with ink text in dark; the send button, the List/Board thumb and the focus ring follow
@@ -216,20 +219,20 @@ included.
 
 ## Do and don't
 
-| Do                                                                                         | Don't                                                                             |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Put ink text on a yellow fill; use the amber for small marks on light.                     | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1).     |
-| Show the selected sidebar row as an ink pill, or a lighter grey pill in dark.              | Make it, or any button, switch or focus ring, yellow.                             |
-| Give a view one primary action; make row and card actions secondary.                       | Put a primary button on every row or card, or two in one dialog.                  |
-| Show the Needs-you count, needs-you marks and attention notices in yellow, with ink on it. | Use yellow on a button, link, focus ring, switch or selection.                    |
-| Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).          | Fade or dim the primary.                                                          |
-| Give a card one surface and group its contents by space and a label.                       | Put a filled box or a strip inside a card.                                        |
-| Separate groups with 16px of space, sections with 32.                                      | Draw a line between list rows or settings rows.                                   |
-| Use glass on menus, popovers, tooltips, toasts and the cards at a sidebar's foot.          | Use glass on cards in a page, rows, the reading area, or inside a scrolling list. |
-| Read timing from `--ds-motion-*`, and let reduced motion make it instant.                  | Hard-code `duration-200` or a `cubic-bezier`.                                     |
-| Use the status colours as marks and text.                                                  | Fill a row or card with a status colour.                                          |
-| Use Geist, at 12, 14, 16, 20 or 24px.                                                      | Add a size or a typeface.                                                         |
-| Size a desktop button to its label, lined up with the text above it.                       | Stretch a button to the full width on desktop (a phone's may fill it).            |
+| Do                                                                                                    | Don't                                                                             |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Put ink text on a yellow fill; use the amber for small marks on light.                                | Use yellow text, a yellow icon or a thin yellow line on light paper (1.01:1).     |
+| Show the selected sidebar row as an ink pill, or a lighter grey pill in dark.                         | Make it, or any button, switch or focus ring, yellow.                             |
+| Give a view one primary action; make row and card actions secondary.                                  | Put a primary button on every row or card, or two in one dialog.                  |
+| Show the Needs-you count, needs-you marks and attention notices in yellow, a bot's in its own colour. | Use yellow on a button, link, focus ring, switch or selection.                    |
+| Show a disabled primary in neutral grey (`bg-surface-disabled text-fg-disabled`).                     | Fade or dim the primary.                                                          |
+| Give a card one surface and group its contents by space and a label.                                  | Put a filled box or a strip inside a card.                                        |
+| Separate groups with 16px of space, sections with 32.                                                 | Draw a line between list rows or settings rows.                                   |
+| Use glass on menus, popovers, tooltips, toasts and the cards at a sidebar's foot.                     | Use glass on cards in a page, rows, the reading area, or inside a scrolling list. |
+| Read timing from `--ds-motion-*`, and let reduced motion make it instant.                             | Hard-code `duration-200` or a `cubic-bezier`.                                     |
+| Use the status colours as marks and text.                                                             | Fill a row or card with a status colour.                                          |
+| Use Geist, at 12, 14, 16, 20 or 24px.                                                                 | Add a size or a typeface.                                                         |
+| Size a desktop button to its label, lined up with the text above it.                                  | Stretch a button to the full width on desktop (a phone's may fill it).            |
 
 ## Where things are
 

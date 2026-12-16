@@ -13,6 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { BotAttention } from "@/team/bot-attention";
+import { useAskingBot } from "./asking-bot";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
 import { quickCommand } from "./quick-responses";
 import { reviewTitle } from "./review-title";
@@ -52,6 +54,7 @@ export function OverviewReview({
   const short = useShortPath();
   const { title, rest: lead } = reviewTitle(row);
   const { agent } = row;
+  const asking = useAskingBot(agent);
   const pending = agent.pending[0];
   const approval = pending?.kind === "approval" ? pending : undefined;
   const details = approval ? approvalDetails(approval)?.view : null;
@@ -116,10 +119,14 @@ export function OverviewReview({
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
       <div className="flex shrink-0 items-center gap-ds-1">
-        {/* A label, at the body's size: the item's title under it leads. */}
-        <span role="status" className="mr-auto text-ui font-medium text-fg-primary">
-          Needs you{" "}
-          <span className="font-normal text-fg-secondary tabular-nums">
+        {/* The attention pill: yellow, or the colour of the bot whose work it is. */}
+        <span role="status" className="mr-auto flex items-center gap-ds-2 text-ui">
+          <BotAttention name={asking}>
+            <span className="inline-flex h-ds-5 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention">
+              Needs you
+            </span>
+          </BotAttention>{" "}
+          <span className="text-fg-secondary tabular-nums">
             {index + 1} of {count}
           </span>
         </span>

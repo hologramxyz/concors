@@ -7,7 +7,7 @@ const STATE: Record<WorkState, string> = {
   neutral: "text-fg-secondary",
   success: "text-status-success",
   danger: "text-status-danger",
-  // Waiting for someone's approval needs them: the yellow pill, the row's own height.
+  // Waiting for someone's approval needs them: the attention pill (a bot's own colour, team/bot-attention.tsx), the row's height.
   attention:
     "inline-flex h-ds-5 items-center rounded-ds-pill bg-attention px-ds-2 font-medium text-on-attention",
 };
@@ -16,7 +16,7 @@ const STATE: Record<WorkState, string> = {
  * One line of work a bot asked for, under its message: a 16px icon slot (the icon 14, the same
  * for each kind of work everywhere) aligned with the left edge of the bot's cards, 8 to the text;
  * the label (12/16, secondary) with its subject in the primary colour; then the state, plain 12px
- * text in its status colour, or the yellow pill only for Waiting for approval, at the row's 20px
+ * text in its status colour, or the attention pill only for Waiting for approval, at the row's 20px
  * height so nothing shifts. Lines sit 4 apart.
  */
 export function WorkLine({

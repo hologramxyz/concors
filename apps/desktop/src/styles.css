@@ -1499,6 +1499,18 @@ html[data-pane-resizing="row"] * {
 }
 .dark [data-own-bubble][data-tinted] {
   color: var(--bubble-text-dark);
+/* Attention that belongs to a bot (team/bot-attention.tsx): the same fills and marks in its colour,
+   with ink or white on it, whichever reads. On dark the colour itself is the mark. */
+[data-bot-attention] {
+  --ds-attention: var(--bot-attention);
+  --ds-text-on-attention: var(--bot-attention-text);
+  --ds-attention-mark: var(--bot-attention-mark);
+  --ds-needs-you: var(--bot-attention);
+  --ds-on-needs-you: var(--bot-attention-text);
+}
+.dark [data-bot-attention] {
+  --ds-attention-mark: var(--bot-attention);
+}
 }
 
 /* Your messages (agents/message-navigation.tsx): one dash for each message of yours, beside the

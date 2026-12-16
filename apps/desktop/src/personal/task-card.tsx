@@ -1,11 +1,14 @@
 import { MachineIcon } from "@/machines/machine-icon";
 import { Clock3 } from "lucide-react";
-import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
+import type { ReactNode } from "react";
+import { agentProviderName, type AgentInfo, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { formatDuration } from "@/agents/duration";
 import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
+import { BotAttention } from "@/team/bot-attention";
+import { useAskingBot } from "./asking-bot";
 import { AskTaskBot } from "@/team/ask-task-bot";
 import { taskCardClass } from "@/team/task-card-class";
 import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
@@ -31,6 +34,11 @@ function nextStep({ agent, stage }: PersonalTask) {
   if (agent.queuePaused && agent.queue?.length) return "Review queue";
   if (agent.status === "interrupted") return "Continue chat";
   return "Answer";
+}
+
+/** Its attention pill is in the colour of the bot whose work it is. */
+function AskedBy({ agent, children }: { agent: AgentInfo; children: ReactNode }) {
+  return <BotAttention name={useAskingBot(agent)}>{children}</BotAttention>;
 }
 
 /** The session and its actions are sibling buttons. A quick answer never opens the chat. */
@@ -85,7 +93,7 @@ export function TaskCard({
     ) : (
       <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
     );
-  const actions =
+  const controls =
     pending && choices.length ? (
       <QuickResponses
         key={pending.id}
@@ -97,7 +105,7 @@ export function TaskCard({
     ) : (
       primary && (
         <Button
-          // The agent's next step: the yellow attention pill while it needs the person.
+          // The agent's next step: the attention pill while it needs the person.
           className={cn(
             "relative",
             stage === "Needs you" && "bg-attention text-on-attention hover:bg-attention",
@@ -110,6 +118,8 @@ export function TaskCard({
         </Button>
       )
     );
+  const actions =
+    stage === "Needs you" && controls ? <AskedBy agent={agent}>{controls}</AskedBy> : controls;
   const bot = (
     <AskTaskBot
       card={{ ask }}

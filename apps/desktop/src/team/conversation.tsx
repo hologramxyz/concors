@@ -740,7 +740,11 @@ export function TeamConversation({
             toolbar={actions}
             below={
               <>
-                <MessageCards cards={cardsOf(m)} {...cardProps} />
+                <MessageCards
+                  cards={cardsOf(m)}
+                  bot={view.bots.find((b) => b.id === m.botId)}
+                  {...cardProps}
+                />
                 {m.followUpNeedsCredits && (
                   <p className="mt-ds-1 text-xs text-fg-secondary">
                     Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -843,7 +847,11 @@ export function TeamConversation({
               </div>
             )
           )}
-          <MessageCards cards={cardsOf(m)} {...cardProps} />
+          <MessageCards
+            cards={cardsOf(m)}
+            bot={view.bots.find((b) => b.id === m.botId)}
+            {...cardProps}
+          />
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
