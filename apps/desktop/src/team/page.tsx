@@ -167,8 +167,8 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
       <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
       <div key={activeTeam?.id ?? "personal"} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          {activeTeam ? (
-            <section aria-label="From the team">
+          {activeTeam && (
+            <section className="mb-6 border-b pb-6" aria-label="From the team">
               <h2 className="mb-2 text-ui font-semibold">From the team</h2>
               {data.data ? (
                 <ArtifactList artifacts={data.data.artifacts} open={open} />
@@ -181,9 +181,14 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
               )}
               {data.error != null && <ArtifactError retry={data.refresh} />}
             </section>
-          ) : (
-            <PersonalArtifacts open={open} />
           )}
+          {activeTeam && (
+            <h2 className="mb-3 text-ui font-semibold">
+              My artifacts{" "}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">Private</span>
+            </h2>
+          )}
+          <PersonalArtifacts open={open} />
         </div>
       </div>
     </div>

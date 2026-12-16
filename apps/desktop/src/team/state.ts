@@ -190,13 +190,11 @@ export function useTeamState({
     [user],
   );
   const go = (section: TeamSection, room?: string, item?: string) => {
-    if (section === "agent-bot" || section === "personal-channel") choose(null);
-    else if (team && section !== "personal") choose(team.id);
+    if (team && !["personal", "agent-bot", "personal-channel"].includes(section)) choose(team.id);
     setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
   const goSolo = (section: TeamSection, room?: string, item?: string) => {
-    choose(null);
     if (section === "personal" || section === "agent-bot" || section === "personal-channel")
       return go(section, room, item);
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });
