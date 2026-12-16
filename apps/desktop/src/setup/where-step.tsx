@@ -139,8 +139,8 @@ function SignedInWhere({
                     aria-checked={candidate.id === size}
                     onClick={() => onChoose("cloud", candidate.id)}
                     className={cn(
-                      "rounded-lg border px-3 py-2.5 text-left text-xs",
-                      candidate.id === size ? "border-foreground" : "hover:bg-muted/50",
+                      "rounded-lg px-3 py-2.5 text-left text-xs outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      optionCard(candidate.id === size),
                     )}
                   >
                     <span className="block text-sm font-semibold">{sizeName(candidate.id)}</span>
@@ -208,6 +208,17 @@ function SignedInWhere({
         />
       )}
     </StepFrame>
+  );
+}
+
+/**
+ * An option card's surface: a soft fill and no edge at rest, a step lighter under the pointer, and
+ * the 1px ink edge once it is the one selected. The edge's width is always there, so nothing moves.
+ */
+function optionCard(selected: boolean) {
+  return cn(
+    "border bg-fill-control",
+    selected ? "border-fg-primary" : "border-transparent hover:bg-fill-active",
   );
 }
 
@@ -280,13 +291,14 @@ function Choice({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-card px-4 py-3.5 has-[[role=radio]:focus-visible]:ring-1 has-[[role=radio]:focus-visible]:ring-focus",
-        selected && "border-foreground",
+        "rounded-xl px-4 py-3.5 has-[[data-option]:focus-visible:not([data-pointer-focus])]:ring-1 has-[[data-option]:focus-visible:not([data-pointer-focus])]:ring-focus",
+        optionCard(selected),
       )}
     >
       <button
         type="button"
         role="radio"
+        data-option=""
         aria-checked={selected}
         onClick={() => onChoose(value)}
         className="flex w-full items-start gap-3.5 text-left outline-none"
