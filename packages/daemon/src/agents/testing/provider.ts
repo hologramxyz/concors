@@ -4,7 +4,8 @@ import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
 
 /** The command a fixture asks to run: one short, one long enough to wrap, any other a stand-in. */
 const approvalCommand = (text: string) =>
-  text === "Please approve the test command"
+  text === "Please approve the test command" ||
+  text === "Please approve the test command EXPLAIN-PICK"
     ? "pnpm test"
     : text === "Please approve the long command"
       ? 'cd "/tmp/concors-fixture/star-catcher" && for i in $(seq 1 60); do if [ -s haiku.txt ]; then echo READY; exit 0; fi; sleep 10; done; echo TIMEOUT'
@@ -570,6 +571,22 @@ export class TestAgentProvider implements AgentProvider {
             this.reply(this.turnId, "The fixture test suite finished. All checks passed.");
           } else this.finish();
         })
+        .catch(() => undefined);
+    } else if (text === "primitive-open-question") {
+      // A question with no choices: the person types the answer.
+      void this.onRequest(
+        "item/tool/requestUserInput",
+        {
+          threadId: this.threadId,
+          turnId: this.turnId,
+          itemId: "open-question",
+          questions: [
+            { id: "name", header: "Name", question: "What should the release be called?" },
+          ],
+        },
+        "open-question-1",
+      )
+        .then(() => this.finish())
         .catch(() => undefined);
     } else if (text.includes("question")) {
       void this.onRequest(

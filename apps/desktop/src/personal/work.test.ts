@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
+import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
 import { earlierCount, personalTasks, stageFor, taskProgress, taskSummary } from "./work";
 
 const session: AgentInfo = {
@@ -168,4 +169,28 @@ it("folds older history while keeping unread results and the latest finishes vis
   expect(earlierCount([done], now)).toBe(0);
   expect(earlierCount(Array(8).fill(recent), now)).toBe(3);
   expect(earlierCount(Array(8).fill({ ...done, stage: "Ready for review" }), now)).toBe(0);
+});
+
+it("keeps the current review through reordering, then skips resolved items and wraps to the first remaining request", () => {
+  const row = (id: string) => ({
+    agent: { ...session, id, status: "failed" as const },
+    stage: "Needs you" as const,
+    title: id,
+    project: "Studio",
+  });
+  const first = row("first"),
+    middle = row("middle"),
+    last = row("last");
+  const order = [first, middle, last].map(reviewKey);
+  const queue = orderedRows([last, middle, first], order);
+  expect(queue).toEqual([first, middle, last]);
+  const selected = toggleReview(null, queue, reviewKey(first), order);
+  expect(orderedRows([last, row("new"), first], selected?.order).map(reviewKey)).toEqual(
+    [first, last, row("new")].map(reviewKey),
+  );
+  expect(currentReview([middle, last, first], selected)).toBe(selected);
+  const next = currentReview([row("new"), last], selected);
+  expect(next?.key).toBe(reviewKey(last));
+  expect(currentReview([middle], next)?.key).toBe(reviewKey(middle));
+  expect(currentReview([], next)).toBeNull();
 });

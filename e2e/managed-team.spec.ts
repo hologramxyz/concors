@@ -579,8 +579,11 @@ test("two teammates have separate session boards and can ask a bot from their ow
     // teammates have sessions with the same name.
     await button(other, "Back to app").click();
     await button(other, "Tasks").click();
-    await session.click();
-    await button(other, "Ask a bot").click();
+    await sessions
+      .locator("[data-session-card]")
+      .filter({ hasText: "Personal QA" })
+      .getByRole("button", { name: /^Ask a bot about / })
+      .click();
     await other.getByLabel("Bot request").fill("@chief Start a QA session for this task");
     const request = other.waitForRequest(
       (req) => req.method() === "POST" && req.url().includes("/rooms/"),
