@@ -337,10 +337,11 @@ export function TeamConversation({
       : null;
 
   const latestTopId = topMessages.at(-1)?.id;
-  const firstNew = wasSeen
-    ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
-        ?.id
-    : null;
+  const firstNew =
+    !bot && wasSeen
+      ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
+          ?.id
+      : null;
   const latestAuthor = topMessages.at(-1)?.userId;
   useEffect(() => {
     if (!away) markSeen(id, lastAt);
@@ -763,13 +764,17 @@ export function TeamConversation({
             <Hash className="size-4 shrink-0 text-muted-foreground" />
           )
         ) : bot ? (
-          <BotAvatar name={bot.name} appearance={bot.appearance} size={20} />
+          <BotAvatar
+            name={bot.name}
+            appearance={bot.appearance}
+            size={24}
+            working={mainWorking.length > 0}
+          />
         ) : (
           <PersonAvatar id={peer?.id ?? id} name={name} image={peer?.image} size={20} />
         )
       }
       title={name}
-      detail={bot ? "Concors Managed" : undefined}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff

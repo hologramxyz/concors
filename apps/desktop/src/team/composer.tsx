@@ -327,7 +327,7 @@ export function TeamComposer({
         mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
       )}
     >
-      {hold > 0 && balance !== undefined && (
+      {short && balance !== undefined && (
         <button
           type="button"
           aria-label="View bot usage"

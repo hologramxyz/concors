@@ -49,9 +49,14 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
               {remove ? "Remove @" + agent.personalBot.name + " from Bots?" : "Bot settings"}
             </DialogTitle>
             <DialogDescription>
-              {remove
-                ? "This bot will disappear from Bots. Its private history stays on this machine."
-                : "This bot uses your agent on this machine. Changes apply to future messages in this chat."}
+              {remove ? (
+                "This bot will disappear from Bots. Its private history stays on this machine."
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <ProviderIcon provider={agent.provider} size={14} />
+                  Your agent · {agent.providerLabel ?? agent.provider} · No Concors credits
+                </span>
+              )}
             </DialogDescription>
           </DialogHeader>
           {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
@@ -103,18 +108,11 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
       </div>
     );
   const bot = agent.personalBot;
-  const provider = agent.providerLabel ?? agent.provider;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TeamHeader
         icon={<BotAvatar name={bot.name} size={24} working={agent.status === "working"} />}
         title={bot.name}
-        selector={
-          <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs">
-            <ProviderIcon provider={agent.provider} size={14} />
-            <span className="truncate">Your agent · {provider}</span>
-          </span>
-        }
       >
         <Button
           size="icon-sm"
@@ -140,9 +138,6 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
                 {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
                 <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
                   {bot.instructions}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Uses your {provider} account · No Concors credits
                 </p>
               </div>
             }
