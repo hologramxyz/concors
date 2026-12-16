@@ -1446,7 +1446,7 @@ test("design system latest capture: page headers in the window band", async ({ p
       expect(await level("chief")).toBe(0);
       const floating = page.locator("[data-floating-agent-header] [data-bot-avatar]");
       const top = (await floating.boundingBox())?.y ?? 0;
-      expect(Math.round(top - ((await panel.boundingBox())?.y ?? 0) - 1)).toBe(12);
+      expect(Math.round(top - ((await panel.boundingBox())?.y ?? 0))).toBe(12);
       await characters(page);
       await take(page, `49-header-in-band-personal-bot-${theme}`);
       await personalBotWork(page, theme);
@@ -1586,18 +1586,19 @@ test("design system latest capture: the top edge of bot conversations", async ({
         element.scrollBy({ top: by + 24, behavior: "instant" });
       });
       await page.waitForTimeout(700);
-      const tops = await page.evaluate(() =>
-        [
-          ".workspace-surface",
-          '.workspace-surface [data-edge-blur="top"]',
-          '.workspace-surface [role="log"]',
-        ].map((selector) => {
-          const element = document.querySelector(selector);
-          return element ? element.getBoundingClientRect().top + element.clientTop : null;
-        }),
-      );
+      // The log and its blur start on the panel's very edge, with no line of its own above them.
+      const top = (await panel.boundingBox())?.y;
+      expect((await log.boundingBox())?.y).toBe(top);
+      expect((await panel.locator('[data-edge-blur="top"]').boundingBox())?.y).toBe(top);
       await page.screenshot({
         path: join(shots, `59-bot-top-edge-${name}-${theme}.png`),
+        clip: { x: 216, y: 0, width: 1224, height: 360 },
+      });
+      // Without the blur, the plain fade starts at the same edge.
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: join(shots, `59-bot-top-edge-${name}-reduced-${theme}.png`),
         clip: { x: 216, y: 0, width: 1224, height: 360 },
       });
     }

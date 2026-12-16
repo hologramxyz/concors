@@ -55,6 +55,10 @@ export const EdgeFade: Story = {
     await waitFor(() => expect(top.hasAttribute("data-shown")).toBe(true));
     await expect(bottom.hasAttribute("data-shown")).toBe(true);
     await expect(top.getBoundingClientRect().height).toBe(32);
+    // From the area's very edge, with no gap above it.
+    const area = top.parentElement;
+    await expect(top.getBoundingClientRect().top).toBe(area?.getBoundingClientRect().top);
+    await expect(bottom.getBoundingClientRect().bottom).toBe(area?.getBoundingClientRect().bottom);
     const layers = [...top.querySelectorAll("span")].map(
       (layer) => getComputedStyle(layer).backdropFilter,
     );

@@ -6,7 +6,7 @@ import { useScrollEdges } from "./scroll-edges";
 /**
  * A progressive blur over one edge of a scroll area: four stacked backdrop blurs (1, 2, 4, 8px)
  * getting stronger toward the edge over 32px (styles.css: .ds-edge-blur). `sticky` places it inside
- * the scroller, taking no room; otherwise it sits over the scroller from a positioned parent.
+ * the scroller, over its edge-fade padding and taking no room; otherwise it sits over the scroller from a positioned parent.
  */
 export function EdgeBlur({
   edge,
@@ -28,8 +28,8 @@ export function EdgeBlur({
         "ds-edge-blur",
         sticky
           ? edge === "top"
-            ? "sticky top-0 -mb-(--ds-size-edge-blur)"
-            : "sticky bottom-0 -mt-(--ds-size-edge-blur)"
+            ? "sticky -top-(--ds-edge-fade) -mb-(--ds-size-edge-blur)"
+            : "sticky -bottom-(--ds-edge-fade) -mt-(--ds-size-edge-blur)"
           : edge === "top"
             ? "absolute inset-x-0 top-0"
             : "absolute inset-x-0 bottom-0",

@@ -861,7 +861,7 @@ function AppContent() {
                                 filesShown={view === "projects" && !!activeProject}
                               />
                             </header>
-                            <div className="workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-xs last:mb-2">
+                            <div className="workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2">
                               {(error || localStartupError) && (
                                 <div
                                   role="alert"

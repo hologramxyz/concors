@@ -1301,15 +1301,15 @@ html[data-pane-resizing="row"] * {
     transparent
   );
 }
-/* Without the edge blur (reduced transparency or motion), a bot conversation fades out over the
-   32px before the Agent header's band ends, so nothing shows sharp under the avatar and its name. */
+/* Without the edge blur (reduced transparency or motion), a bot conversation fades from the panel's
+   very top edge to the end of the Agent header's band, so nothing shows sharp under the avatar. */
 @media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
   [data-agent-log],
   .chat-timeline-shell > .chat-scroll[data-agent-log] {
     mask-image: linear-gradient(
       to bottom,
-      transparent calc(var(--agent-header-height, 0px) - var(--ds-size-edge-blur)),
-      #000 var(--agent-header-height, 0px),
+      transparent,
+      #000 var(--agent-header-height, var(--ds-edge-fade)),
       #000 calc(100% - var(--ds-edge-fade)),
       transparent
     );
