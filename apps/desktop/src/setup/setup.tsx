@@ -69,6 +69,12 @@ export function FirstRunSetup(props: FirstRunSetupProps) {
           size="wide"
           showCloseButton={false}
           aria-describedby="setup-description"
+          // The window takes focus, not its first choice, whose focus ring would look like a second
+          // selected one.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+          }}
           // Leaving is "Skip setup", never a stray click or Escape meant for a dialog on top.
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
@@ -165,6 +171,7 @@ function Steps(props: FirstRunSetupProps & { record: Open }) {
           }}
           onFinish={() => finishSetup("finished")}
           onBack={back}
+          onSkip={skip}
         />
       );
   }

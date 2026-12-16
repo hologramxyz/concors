@@ -30,6 +30,7 @@ export function FirstAgentStep({
   onBotCreated,
   onFinish,
   onBack,
+  onSkip,
 }: {
   banner?: React.ReactNode;
   /** Shows the project, so its chat pane mounts and starts its agent. */
@@ -42,6 +43,7 @@ export function FirstAgentStep({
   /** Ends setup without a first agent, when there is no project to start one in. */
   onFinish: () => void;
   onBack: () => void;
+  onSkip: () => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const ready = connection?.state.status === "ready" ? connection : null;
@@ -298,6 +300,7 @@ export function FirstAgentStep({
       banner={banner}
       primary={primary}
       onBack={onBack}
+      onSkip={onSkip}
     >
       <StartTabs selected={tab} onSelect={chooseTab}>
         {panels[tab]}

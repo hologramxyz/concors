@@ -38,6 +38,8 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await expect(
       setup(page).getByRole("radio", { name: /A Concors cloud machine/ }),
     ).toHaveAttribute("aria-checked", "true");
+    // Only the chosen one is outlined: opening does not focus another.
+    await expect(setup(page)).toBeFocused();
     await setup(page)
       .getByRole("radio", { name: /This computer/ })
       .click();

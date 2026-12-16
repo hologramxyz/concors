@@ -37,7 +37,7 @@ nothing in setup works differently from Settings or the menus.
    Tabs change only when chosen, and what was typed stays. With reduced motion, a clip plays only
    when asked.
 
-Setup can be skipped from every step but the last, never by Escape or a click outside, since those
+Setup can be skipped from every step, never by Escape or a click outside, since those
 are meant for the windows that open on top of it. **Set up Concors** in the account menu, or in
 Search as a command, opens it again.
 
