@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
-import { newRequestId } from "@concors/client-core";
+import { newRequestId, type DiscoveredPreview } from "@concors/client-core";
 import {
   PREVIEW_NAME_MAX,
   PREVIEW_NAMES_CAPABILITY,
@@ -10,7 +10,7 @@ import {
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { openPreview } from "@/tauri/open-external";
-import { previewUsage, type DiscoveredPreview } from "./discovered-previews";
+import { previewUsage } from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { useRunningPreviews } from "./use-running-previews";
 

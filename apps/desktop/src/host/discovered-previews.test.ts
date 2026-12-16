@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { MachineProcess, ProcessPreview } from "@concors/protocol";
-import { discoveredPreviews, previewUsage } from "./discovered-previews";
+import { discoveredPreviews } from "@concors/client-core";
+import { previewUsage } from "./discovered-previews";
 
 const process: MachineProcess = {
   id: "10:20",
