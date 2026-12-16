@@ -35,7 +35,6 @@ export function readSpreadsheet(data: Uint8Array | string, path: string) {
   const book = read(data, {
     type: "array",
     dense: true,
-    sheetRows: MAX_ROWS + 1,
     cellHTML: false,
     cellFormula: false,
   });

@@ -40,6 +40,22 @@ it("bounds the visible grid and keeps blank columns and source row numbers", () 
   expect(preview?.truncated).toBe(true);
 });
 
+it("previews a workbook whose used range starts well below the first row", () => {
+  const book = utils.book_new();
+  const sheet = utils.aoa_to_sheet([]);
+  utils.sheet_add_aoa(sheet, [["Category"], ["Research"]], { origin: "C300" });
+  sheet["!ref"] = "C300:C301";
+  utils.book_append_sheet(book, sheet, "Late start");
+  const data = new Uint8Array(write(book, { type: "array", bookType: "xlsx" }));
+  const preview = sheetPreview(readSpreadsheet(data, "late.xlsx").Sheets["Late start"]);
+  expect(preview).toMatchObject({
+    rows: [["Category"], ["Research"]],
+    firstRow: 300,
+    columns: ["C"],
+    truncated: false,
+  });
+});
+
 it("rejects a text file named as an Excel workbook", () => {
   expect(() => readSpreadsheet(new TextEncoder().encode("not Excel"), "fake.xlsx")).toThrow();
 });
