@@ -728,10 +728,15 @@ export function AgentComposer({
     if (files.length) void addFiles(files);
     else if (folders) setError("Folders cannot be attached. Drop the files inside instead.");
   });
-  const pathArea = useFileDrop(form, canInsert, (data) => {
-    const dragged = readDraggedFiles(data);
-    if (dragged) insertPaths(dragged.directory, dragged.paths);
-  }, "paths");
+  const pathArea = useFileDrop(
+    form,
+    canInsert,
+    (data) => {
+      const dragged = readDraggedFiles(data);
+      if (dragged) insertPaths(dragged.directory, dragged.paths);
+    },
+    "paths",
+  );
   // One value for the textarea, collapsed or expanded, and the native composer.
   const prompt = looksActive
     ? followUps === "steer" && canSteer("steer", 0)
@@ -1335,11 +1340,16 @@ export function AgentComposer({
           className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
         >
           {pathArea && (
-            <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary">Drop to add the path</div>
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
+            >
+              Drop to add the path
+            </div>
           )}
           {dropArea &&
             createPortal(
-              // Out of the pointer's way: appearing under it would restart the drag on the hint.
+              // Keep the original drop target under the pointer even on an immediate release.
               <div
                 aria-hidden
                 data-chat-drop

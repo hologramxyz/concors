@@ -1,8 +1,6 @@
+import { carriesProjectFiles } from "@/files/dropped-files";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import { carriesFiles } from "./file-drops";
-
-/** Longer than the 350 ms a browser may leave between two dragovers of a still pointer. */
-const STILL_HERE_MS = 500;
 
 /**
  * Takes files dropped anywhere on the pane around `inside`, so a chat accepts them over its
@@ -14,54 +12,70 @@ export function useFileDrop(
   inside: RefObject<HTMLElement | null>,
   enabled: boolean,
   onDrop: (data: DataTransfer) => void,
+  kind: "files" | "paths" = "files",
 ) {
   const [over, setOver] = useState<HTMLElement | null>(null);
-  const accepts = useEffectEvent((event: DragEvent) => enabled && carriesFiles(event.dataTransfer));
+  const accepts = useEffectEvent(
+    (event: DragEvent) =>
+      enabled &&
+      (kind === "paths"
+        ? carriesProjectFiles(event.dataTransfer)
+        : carriesFiles(event.dataTransfer) && !carriesProjectFiles(event.dataTransfer)),
+  );
   const take = useEffectEvent(onDrop);
   useEffect(() => {
-    const area = inside.current?.closest<HTMLElement>("[data-pane-id]") ?? inside.current;
+    // File tree drags insert text at the composer. External files attach anywhere on this pane.
+    const area =
+      kind === "paths"
+        ? inside.current
+        : (inside.current?.closest<HTMLElement>("[data-pane-id]") ?? inside.current);
     if (!area) return;
-    let leaving: ReturnType<typeof setTimeout> | undefined;
-    const clear = () => {
-      clearTimeout(leaving);
-      setOver(null);
+    const reset = () => setOver(null);
+    const contains = (target: EventTarget | null) =>
+      target instanceof Node && area.contains(target);
+    const leave = (event: DragEvent) => {
+      if (!contains(event.relatedTarget)) reset();
     };
-    // Entering has to be accepted too: a file let go before the next dragover is otherwise the
-    // browser's, which opens it.
     const hover = (event: DragEvent) => {
       if (!accepts(event)) return;
+      // A file can be released before the browser dispatches its first dragover.
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-      clearTimeout(leaving);
       setOver(area);
     };
-    // Fires for every child the pointer crosses, and never for one removed under it, so these are
-    // not counted. Where the pointer went is missing in WebKit and for a cancelled drag; a drag
-    // still here says so again well within the wait.
-    const leave = (event: DragEvent) => {
-      const to = event.relatedTarget;
-      if (to instanceof Node && area.contains(to)) return;
-      clearTimeout(leaving);
-      if (to) clear();
-      else leaving = setTimeout(clear, STILL_HERE_MS);
+    const outside = (event: DragEvent) => {
+      if (!contains(event.target)) reset();
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") reset();
     };
     const drop = (event: DragEvent) => {
-      clear();
+      reset();
       if (!accepts(event) || !event.dataTransfer) return;
       event.preventDefault();
       take(event.dataTransfer);
     };
+    // A stream update can remove a hovered node before it dispatches dragleave.
+    window.addEventListener("dragover", outside, true);
+    window.addEventListener("dragend", reset, true);
+    window.addEventListener("drop", reset, true);
+    window.addEventListener("blur", reset);
+    window.addEventListener("keydown", cancel, true);
     area.addEventListener("dragenter", hover);
     area.addEventListener("dragleave", leave);
     area.addEventListener("dragover", hover);
     area.addEventListener("drop", drop);
     return () => {
-      clearTimeout(leaving);
+      window.removeEventListener("dragover", outside, true);
+      window.removeEventListener("dragend", reset, true);
+      window.removeEventListener("drop", reset, true);
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("keydown", cancel, true);
       area.removeEventListener("dragenter", hover);
       area.removeEventListener("dragleave", leave);
       area.removeEventListener("dragover", hover);
       area.removeEventListener("drop", drop);
     };
-  }, [inside]);
-  return over;
+  }, [inside, kind]);
+  return enabled ? over : null;
 }

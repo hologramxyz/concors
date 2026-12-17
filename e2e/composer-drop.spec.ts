@@ -42,6 +42,12 @@ test("documents dropped on the composer attach and are sent with the message", a
     await composer.dispatchEvent("dragleave", { dataTransfer: files });
     await expect(form).not.toHaveAttribute("data-dropping");
 
+    await composer.dispatchEvent("dragenter", { dataTransfer: files });
+    await page.keyboard.press("Escape");
+    await expect(hint).toHaveCount(0);
+    await composer.dispatchEvent("dragenter", { dataTransfer: files });
+    await expect(hint).toBeVisible();
+
     // A file dropped outside the chat is refused instead of opening in the window.
     const elsewhere = await page.evaluate(() => {
       const transfer = new DataTransfer();
@@ -64,6 +70,7 @@ test("documents dropped on the composer attach and are sent with the message", a
         drop: drop.defaultPrevented,
       };
     });
+    await expect(hint).toHaveCount(0);
     expect(elsewhere).toEqual({ over: true, effect: "none", drop: true });
     await expect(page.getByRole("button", { name: "Remove stray.txt" })).toHaveCount(0);
 
@@ -103,6 +110,29 @@ test("a chat takes files dropped anywhere on its pane, and only that chat", asyn
       await expect(pane.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
 
     const hint = page.getByText("Drop files to attach", { exact: true });
+    // Ask Chromium to drag a disk file over the title. Releasing as soon as
+    // the hint appears must still hit the title underneath it, with no extra motion.
+    const diskFile = join(directory, "quick.txt");
+    await writeFile(diskFile, "Quick release");
+    const title = left.getByRole("button", { name: "Pane actions" });
+    const bounds = await title.boundingBox();
+    if (!bounds) throw new Error("Missing pane title");
+    const drag = {
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+      data: { items: [], files: [diskFile], dragOperationsMask: 1 },
+    };
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchDragEvent", { type: "dragEnter", ...drag });
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveCSS("pointer-events", "none");
+    await session.send("Input.dispatchDragEvent", { type: "drop", ...drag });
+    await session.detach();
+    await expect(hint).toHaveCount(0);
+    await expect(left.getByRole("button", { name: "Remove quick.txt" })).toBeVisible();
+    await expect(right.getByRole("button", { name: "Remove quick.txt" })).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+
     // The messages, then the title bar: everything the pane shows takes the file.
     for (const [pane, other, place, name] of [
       [left, right, left.getByRole("log", { name: "Chat timeline" }), "timeline.md"],
