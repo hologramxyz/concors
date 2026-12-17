@@ -209,9 +209,16 @@ export function SidebarTabRow({
           aria-label="Scheduled agent"
         />
       )}
-      {/* The time (or the working mark) gives its place to the "…" button whenever that shows:
-          hovered, focused, with its menu open, or on a touch screen. */}
-      <span className="flex shrink-0 items-center group-focus-within/row:hidden group-hover/row:hidden group-has-[[aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
+      {/* The time (or the working mark) gives its place to the "…" button while that shows:
+          hovered, focused or with its menu open. A touch screen always shows the button, so the
+          time stays away there, but the working mark sits beside it: it is the row's only sign
+          that the agent is at work. */}
+      <span
+        className={cn(
+          "flex shrink-0 items-center [@media(hover:hover)]:group-focus-within/row:hidden [@media(hover:hover)]:group-hover/row:hidden [@media(hover:hover)]:group-has-[[aria-expanded=true]]/row:hidden",
+          !working && "[@media(hover:none)]:hidden",
+        )}
+      >
         {working ? (
           <RowWorking />
         ) : (
