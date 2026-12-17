@@ -5,7 +5,7 @@ import {
   type LayoutNode,
   type WorkspaceTab,
 } from "@concors/protocol";
-import { Terminal, MessageSquare } from "lucide-react";
+import { Terminal } from "lucide-react";
 import { AgentStatusIcon, StartingChatIcon } from "@/agents/activity";
 import { ProviderIcon } from "@/agents/provider-icon";
 import {
@@ -58,7 +58,12 @@ export function TabButton({
     ) ??
     mainPane(tab);
   const status = pane ? paneAgentStatus(pane, sessions, terminals) : null;
-  const paneCount = only ? 1 : tab.nodes.filter((node) => node.kind === "pane").length;
+  const multipleAgents =
+    !only &&
+    (agents.length > 1 ||
+      tab.nodes.filter((n) => n.kind === "pane" && n.profile === "chat").length > 1);
+  const paneCount =
+    only || multipleAgents ? 1 : tab.nodes.filter((node) => node.kind === "pane").length;
   return (
     <button
       type="button"
@@ -72,25 +77,23 @@ export function TabButton({
       className="flex max-w-72 min-w-0 items-center gap-1.5 px-2 py-0.5 text-ui"
       {...props}
     >
-      <span
-        aria-hidden="true"
-        data-tab-icon-for={pane?.id}
-        className="flex size-5 shrink-0 items-center justify-center"
-      >
-        {!only &&
-        (agents.length > 1 ||
-          tab.nodes.filter((n) => n.kind === "pane" && n.profile === "chat").length > 1) ? (
-          <MessageSquare className="size-4" />
-        ) : status ? (
-          <AgentStatusIcon
-            agent={status}
-            label={`${status.providerName}: ${status.status}`}
-            surface={selected ? "tab-badge-surface" : "bg-sidebar ring-sidebar"}
-          />
-        ) : (
-          <PaneMark pane={pane} />
-        )}
-      </span>
+      {!multipleAgents && (
+        <span
+          aria-hidden="true"
+          data-tab-icon-for={pane?.id}
+          className="flex size-5 shrink-0 items-center justify-center"
+        >
+          {status ? (
+            <AgentStatusIcon
+              agent={status}
+              label={`${status.providerName}: ${status.status}`}
+              surface={selected ? "tab-badge-surface" : "bg-sidebar ring-sidebar"}
+            />
+          ) : (
+            <PaneMark pane={pane} />
+          )}
+        </span>
+      )}
       <span className="max-w-44 truncate">{label ?? tabTitle(tab, sessions, terminals)}</span>
       {paneCount > 1 && (
         <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground tabular-nums">
