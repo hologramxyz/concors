@@ -210,7 +210,7 @@ class PreviewLauncher {
           if (inode)
             await writeFile(listenerPath(this.#directory, port), `${inode}:${randomUUID()}`, {
               mode: 0o600,
-            }).catch(() => {});
+            }).catch(() => undefined);
           if (this.#starting.get(port) !== starting) return;
           starting.ready = true;
           this.#starting.delete(port);

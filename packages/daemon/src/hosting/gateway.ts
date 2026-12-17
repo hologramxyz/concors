@@ -187,7 +187,7 @@ export function createPersistentGateway(
         // Check page visits, without scanning the socket table for every image or script.
         const destination = req.headers["sec-fetch-dest"];
         if (!destination || destination === "document" || destination === "iframe")
-          await observePreviewListener(directory, preview.port).catch(() => {});
+          await observePreviewListener(directory, preview.port).catch(() => undefined);
         proxyPreviewHttp(req, res, preview, () => hasPreviewRecipe(directory, preview));
         return;
       }
