@@ -206,4 +206,9 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   await expect(question).toBeVisible();
   await button("Stop response").click();
   await expect(question).toHaveCount(0);
+  // This bot lives outside projects, so the shared daemon's project cleanup cannot remove it.
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("writer")).toHaveCount(0);
 });
