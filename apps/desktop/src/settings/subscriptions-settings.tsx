@@ -455,10 +455,7 @@ export function SubscriptionsSettings({
   const visibleError = pageError ?? libraryError ?? local.error;
   if (compact && libraryUnavailable)
     return (
-      <Section
-        title="Subscriptions"
-        description="Choose which account your machine uses for each agent."
-      >
+      <Section title="Subscriptions">
         <EmptyState
           role="status"
           icon={<Users />}
@@ -468,10 +465,7 @@ export function SubscriptionsSettings({
       </Section>
     );
   return (
-    <Section
-      title="Subscriptions"
-      description="Add your accounts, then choose which one each machine uses."
-    >
+    <Section title="Subscriptions">
       {visibleError && (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {visibleError}

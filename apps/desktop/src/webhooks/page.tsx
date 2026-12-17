@@ -8,6 +8,7 @@ import {
   type WorkspaceSnapshot,
 } from "@concors/protocol";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -122,29 +123,19 @@ export function WebhooksPage({
     <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
       {compact ? (
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 data-page-title className="ds-page-title">
-              Webhooks
-            </h2>
-            <p className="mt-1 text-ui text-muted-foreground">
-              Turn external events into work in your chats.
-            </p>
-          </div>
+          <h2 data-page-title className="ds-page-title">
+            Webhooks
+          </h2>
           {!!triggers?.length && create}
         </div>
       ) : (
-        <>
-          <TeamHeader title="Webhooks">{!!triggers?.length && create}</TeamHeader>
-          <p className="text-ui text-muted-foreground">
-            Turn external events into work in your chats.
-          </p>
-        </>
+        <TeamHeader title="Webhooks">{!!triggers?.length && create}</TeamHeader>
       )}
-      {!hostname && (
-        <p className="mt-5 rounded-ds-lg bg-surface-raised p-ds-4 text-ui text-fg-secondary">
+      {!hostname && !!triggers?.length && (
+        <Notice>
           Webhooks need a cloud machine to receive external events. You can still create and manage
           triggers on this machine.
-        </p>
+        </Notice>
       )}
       {error && (
         <p role="alert" className="mt-4 text-ui text-status-danger">
@@ -171,11 +162,15 @@ export function WebhooksPage({
         <EmptyState
           icon={<Webhook />}
           title="No webhooks yet"
-          description="Connect CI, alerts or bots to a chat."
+          description={
+            hostname
+              ? "Connect CI, alerts or bots to a chat."
+              : "They need a cloud machine to receive events."
+          }
           action={create}
         />
       ) : (
-        <div className="mt-6 space-y-3">
+        <div className="mt-6 space-y-3 first:mt-0">
           {triggers.map((trigger) => (
             <article
               key={trigger.id}

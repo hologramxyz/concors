@@ -173,11 +173,6 @@ export function MachinesView({
     >
       <SettingsSectionHeader
         title="Machines"
-        description={
-          purchases
-            ? "Manage this computer and your cloud development machines."
-            : "Your development machines."
-        }
         inlineActions={!purchases}
         actions={
           (purchases || !empty) && (

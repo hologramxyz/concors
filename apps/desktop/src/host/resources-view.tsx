@@ -68,16 +68,7 @@ function ResourceContent() {
         compact ? "space-y-4 py-2" : "mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8"
       }
     >
-      {!compact && (
-        <>
-          <TeamHeader title="Resources" />
-          {!firstLoad && (
-            <p className="text-ui text-muted-foreground">
-              See what&rsquo;s using a machine&rsquo;s CPU and memory.
-            </p>
-          )}
-        </>
-      )}
+      {!compact && <TeamHeader title="Resources" />}
       {uninspected && (
         <EmptyState
           icon={<Cpu />}

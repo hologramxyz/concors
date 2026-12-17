@@ -48,14 +48,7 @@ export function BillingSection({ organization }: BillingSectionProps) {
   }
 
   return (
-    <Section
-      title="Billing"
-      description={
-        status?.waived
-          ? "What machines cost this organization."
-          : "Each machine is a monthly subscription charged in advance to this organization’s card."
-      }
-    >
+    <Section title="Billing">
       {(portal.error ??
         billing.error ??
         (invoiceQuery.error ? describeApiError(invoiceQuery.error) : null)) && (

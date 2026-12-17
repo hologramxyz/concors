@@ -1330,7 +1330,7 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
     "Tabs",
   ]);
   // Phone messaging preferences come first; external-keyboard commands remain available.
-  await expect(settings).toContainText("For an external keyboard connected to your phone.");
+  await expect(settings).toContainText("Keyboard shortcuts");
   await expect(settings).not.toContainText("Escape cancels a sequence");
   await expect(settings).toContainText("Switch between tabs and organize your project.");
   await expect(settings.getByRole("textbox", { name: "Filter shortcuts" })).toHaveAttribute(
@@ -1411,7 +1411,6 @@ test("compact account footer and machine management live in settings", async ({ 
   const settings = ui.getByRole("dialog", { name: "Settings", exact: true });
   // Desktop's Machines page, without buying, cancelling, prices or payment warnings.
   const machines = settings.getByRole("region", { name: "Machines", exact: true });
-  await expect(machines).toContainText("Your development machines.");
   await expect(machines.getByText("Development", { exact: true })).toBeVisible();
   await expect(machines.getByRole("button", { name: /^(Connect|Open)$/ })).toBeVisible();
   await expect(
@@ -1894,7 +1893,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
   };
   for (const [name, first] of [
     ["Pull requests", (pane: Locator) => pane.getByRole("tab", { name: /Open/ })],
-    ["Schedules", (pane: Locator) => pane.getByText(/^Run your agents on a cadence/)],
+    ["Schedules", (pane: Locator) => pane.getByText("Morning review")],
   ] as const) {
     // Schedules is listed in Settings; Pull requests in the sidebar.
     if (name === "Schedules") await openMobileSettingsPage(ui, name);

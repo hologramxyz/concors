@@ -124,19 +124,13 @@ export function SchedulesPage({
     <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
       {compact ? (
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 data-page-title className="ds-page-title">
-              Schedules
-            </h2>
-            <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
-          </div>
+          <h2 data-page-title className="ds-page-title">
+            Schedules
+          </h2>
           {create}
         </div>
       ) : (
-        <>
-          <TeamHeader title="Schedules">{create}</TeamHeader>
-          <p className="text-ui text-muted-foreground">Run your agents on a cadence.</p>
-        </>
+        <TeamHeader title="Schedules">{create}</TeamHeader>
       )}
       {error && (
         <p role="alert" className="mt-4 text-ui text-status-danger">
@@ -177,7 +171,7 @@ export function SchedulesPage({
           }
         />
       ) : (
-        <div className="mt-6 space-y-3">
+        <div className="mt-6 space-y-3 first:mt-0">
           {schedules.map((schedule) => {
             const project = workspace?.projects.find((p) => p.id === schedule.projectId);
             const last =

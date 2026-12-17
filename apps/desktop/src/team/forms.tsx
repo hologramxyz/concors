@@ -658,7 +658,6 @@ export function TeamSettings() {
     <>
       <SettingsSection
         title="Team"
-        description="Your team shares artifacts, channels and bots. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
             <Button variant="outline" size="md" onClick={() => setCreating(true)}>

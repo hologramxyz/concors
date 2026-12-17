@@ -81,7 +81,6 @@ export function McpSettings() {
   return (
     <Section
       title="MCP servers"
-      description="Tools every agent on this machine can use."
       actions={
         !(compact && !supported) &&
         servers?.length !== 0 && (

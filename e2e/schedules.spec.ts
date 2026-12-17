@@ -37,7 +37,7 @@ test("schedules create, run, reopen their agent, pause, edit and delete", async 
     await expect(
       page.getByRole("heading", { level: 2, name: "Schedules", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Run your agents on a cadence.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Run your agents on a cadence.", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/Set up a prompt here/)).toHaveCount(0);
     await page.reload();
     await seedProject(page, "Scheduled project", directory);

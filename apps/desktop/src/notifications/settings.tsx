@@ -66,10 +66,7 @@ export function NotificationSettings({
   };
   const hint = accessHint(access, isTauri());
   return (
-    <Section
-      title="Agent notifications"
-      description="Alerts when an agent finishes or needs your input while you aren’t looking at it."
-    >
+    <Section title="Agent notifications">
       <SettingsCard className="divide-y">
         <div className="p-4">
           <label className="mobile-tap-target flex items-center justify-between gap-6">

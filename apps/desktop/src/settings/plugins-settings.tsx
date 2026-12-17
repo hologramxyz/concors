@@ -54,10 +54,7 @@ export function PluginsSettings() {
     };
   }, [supported, connection]);
   return (
-    <Section
-      title="Plugins"
-      description="Skills, commands and tools for every chat on this machine."
-    >
+    <Section title="Plugins">
       {!supported ? (
         <EmptyState
           role="status"

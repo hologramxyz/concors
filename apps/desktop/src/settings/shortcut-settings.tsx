@@ -173,10 +173,7 @@ export function ShortcutSettings() {
   return (
     <>
       {compact && <FollowUpSettings />}
-      <Section
-        title="Keyboard shortcuts"
-        description={compact ? "For an external keyboard connected to your phone." : undefined}
-      >
+      <Section title="Keyboard shortcuts">
         <SettingsCard className="p-4">
           <div className="flex flex-wrap items-center gap-3">
             <Input

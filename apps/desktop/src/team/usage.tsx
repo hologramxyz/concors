@@ -18,7 +18,6 @@ export function UsageSettings() {
     <>
       <Section
         title="Bot credits"
-        description="Your personal balance covers managed bots across all your teams. Coding sessions use your own provider account."
         actions={
           <Button
             variant="outline"

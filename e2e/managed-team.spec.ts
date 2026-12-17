@@ -143,7 +143,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
     // Start alone and keep the same private bot and room after joining a team.
     await button(page, "Artifacts").click();
-    await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Artifacts", exact: true })).toBeVisible();
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await button(page, "New bot").click();

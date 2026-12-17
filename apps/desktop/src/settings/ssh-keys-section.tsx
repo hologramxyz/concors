@@ -54,10 +54,7 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
   );
 
   return (
-    <Section
-      title="SSH keys"
-      description="Keys for connecting to your machines from your own terminal."
-    >
+    <Section title="SSH keys">
       {error && (
         <p role="alert" className="py-2 text-sm text-destructive">
           {error}

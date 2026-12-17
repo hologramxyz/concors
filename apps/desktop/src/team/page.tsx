@@ -266,9 +266,6 @@ function Previews({
   );
   return (
     <>
-      {!several && (
-        <p className="mb-ds-6 text-ui text-fg-secondary">Previews running on this machine.</p>
-      )}
       <div className={cn("space-y-ds-section", empty && "hidden")}>
         {machines.map(({ key, source }) => (
           <MachineScope key={key} source={source}>
