@@ -91,7 +91,7 @@ export function PluginsSettings() {
             Loading plugins…
           </p>
         )
-      ) : providers.length === 0 ? (
+      ) : data.providers.length === 0 ? (
         <EmptyState
           role="status"
           icon={<Puzzle />}
