@@ -39,6 +39,7 @@ see. It has the principles, the ban list and the do and don't table. The short v
   (`pnpm --filter @concors/desktop storybook`) before drawing your own. The ones most often redrawn:
   `EmptyState`, `PaneHeader` (the pane header), `SidebarCard` and `SidebarList`, `EdgeFade`, and
   glass (`ds-glass`, `GlassSurface`), which is only for layers that float.
+- **Empty states.** Every empty state uses EmptyState (full or compact). Never draw your own.
 - **Layout.** [layout.md](docs/design-system/layout.md). The band above the content is the page's
   header. A side panel has the same pane header as a split pane. Messages and other content start
   and end where the composer does.
