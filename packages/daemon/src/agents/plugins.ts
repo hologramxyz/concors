@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import type {
-  AgentPlugin,
-  ProviderPluginList,
-  ProviderRequest,
-  ProviderResult,
+import {
+  AgentPluginSchema,
+  type AgentPlugin,
+  type ProviderPluginList,
+  type ProviderRequest,
+  type ProviderResult,
 } from "@concors/protocol";
 import { killTree } from "../host/kill-tree.ts";
 import { CodexAppServer } from "./codex/app-server.ts";
@@ -35,6 +36,7 @@ const ClaudePlugin = z.object({
   enabled: z.boolean(),
   installPath: z.string().nullish(),
 });
+const AgentPluginList = z.array(AgentPluginSchema);
 
 /** Reads `claude plugin list --json`; `describe` reads a plugin's manifest for its description. */
 export function claudePlugins(
@@ -202,8 +204,9 @@ export class AgentPlugins {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Could not load plugins in time.")), 8000);
       });
-      const plugins = await Promise.race([this.read(id), timeout]);
-      return { id, outcome: { status: "ok", plugins } };
+      const plugins = AgentPluginList.safeParse(await Promise.race([this.read(id), timeout]));
+      if (!plugins.success) throw new Error("The CLI returned invalid plugin data.");
+      return { id, outcome: { status: "ok", plugins: plugins.data } };
     } catch (cause) {
       return {
         id,

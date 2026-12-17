@@ -174,3 +174,34 @@ it("returns a combined list with errors isolated to the failing CLI", async () =
     ]),
   });
 });
+
+it("does not let invalid plugin data from one CLI invalidate the combined reply", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-plugins-"));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  const bin = installTestCodexProfile(directory);
+  installTestClaudeProfile(directory);
+  await writeFile(
+    join(bin, "claude.cjs"),
+    `process.stdout.write(JSON.stringify([{ id: "notes@" + "x".repeat(201), enabled: true }]));`,
+  );
+  vi.stubEnv("PATH", `${bin}${delimiter}${process.env["PATH"] ?? ""}`);
+  const plugins = new AgentPlugins(new ProviderRegistry(join(directory, "providers")), directory);
+  const result = await plugins.request({
+    type: "provider.request",
+    requestId: crypto.randomUUID(),
+    operation: { kind: "plugins-list" },
+  });
+  expect(ProviderResultSchema.parse(result).outcome).toMatchObject({
+    status: "ok",
+    pluginLists: expect.arrayContaining([
+      {
+        id: "claude",
+        outcome: { status: "error", message: "The CLI returned invalid plugin data." },
+      },
+      {
+        id: "codex",
+        outcome: { status: "ok", plugins: [expect.objectContaining({ name: "Deploy" })] },
+      },
+    ]),
+  });
+});
