@@ -1,3 +1,4 @@
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import {
@@ -105,6 +106,7 @@ export function PullRequestsPage({
   onNavigate: (view: PullRequestsView) => void;
   sidebarToggle?: ReactNode;
 }) {
+  const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
   const open = useInventory(workspace);
   const state = useInventory(workspace, view.state);
@@ -169,10 +171,12 @@ export function PullRequestsPage({
     return (
       <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
         <div className="flex h-full min-h-0 flex-col">
-          <TeamHeader
-            icon={<GitPullRequest className="size-4 text-muted-foreground" />}
-            title="Pull requests"
-          />
+          {!compact && (
+            <TeamHeader
+              icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+              title="Pull requests"
+            />
+          )}
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
             <MachineScope source={source}>
               <PullRequestView
@@ -233,10 +237,12 @@ export function PullRequestsPage({
   return (
     <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader
-          icon={<GitPullRequest className="size-4 text-muted-foreground" />}
-          title="Pull requests"
-        />
+        {!compact && (
+          <TeamHeader
+            icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+            title="Pull requests"
+          />
+        )}
         <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
             <div className="flex flex-wrap items-center gap-2">
