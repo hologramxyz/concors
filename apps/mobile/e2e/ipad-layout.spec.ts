@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1180, height: 820 } });
 test("iPad keeps the chat and its sheets at a readable width", async ({ page }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.locator(".mobile-shell")).toBeVisible();
 
   const shell = await ui.locator(".mobile-shell").boundingBox();
@@ -42,7 +42,7 @@ test("a phone's sheets still span the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await ui.locator(".mobile-header .mobile-picker").click();
   await expect
     .poll(async () => (await ui.locator("[data-mobile-drawer]").boundingBox())?.width)
