@@ -3,6 +3,35 @@ import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
+test("fold and reorder machine groups independently across reloads", async ({ page }, info) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Local studio", process.cwd());
+  await seedProject(page, "Remote studio", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const button = (name: string) => projects.getByRole("button", { name, exact: true });
+  const local = button("This computer");
+  const cloud = button("Second machine");
+  const remoteProject = projects.getByText("Remote studio", { exact: true }).first();
+  const headers = projects.locator("[aria-keyshortcuts='Alt+ArrowUp Alt+ArrowDown']");
+  await expect(remoteProject).toBeVisible();
+  await button("Collapse Second machine").click();
+  await expect(remoteProject).toBeHidden();
+  await expect(projects.getByText("Local studio", { exact: true }).first()).toBeVisible();
+  await cloud.dragTo(local);
+  await expect(headers.first()).toHaveAccessibleName("Second machine");
+  await page.reload();
+  await expect(button("Expand Second machine")).toHaveAttribute("aria-expanded", "false");
+  await expect(headers.first()).toHaveAccessibleName("Second machine");
+  await expect(remoteProject).toBeHidden();
+  await page.screenshot({ path: info.outputPath("machine-rows.png"), animations: "disabled" });
+  await button("Expand Second machine").click();
+  await expect(remoteProject).toBeVisible();
+  await cloud.press("Alt+ArrowDown");
+  await expect(headers.first()).toHaveAccessibleName("This computer");
+});
+
 test("projects on both machines stay visible when opening and searching across hosts", async ({
   page,
 }) => {
