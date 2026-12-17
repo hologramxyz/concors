@@ -187,6 +187,10 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   }
   await send("hold");
   await expect(button("Stop response")).toBeVisible();
+  await prompt.fill("steer this turn");
+  await prompt.press("ControlOrMeta+Enter");
+  await expect(page.getByRole("log")).toContainText("steer this turn");
+  await expect(button("Remove queued message: steer this turn")).toHaveCount(0);
   await send("discard this");
   await button("Remove queued message: discard this").click();
   await expect(button("Remove queued message: discard this")).toHaveCount(0);
