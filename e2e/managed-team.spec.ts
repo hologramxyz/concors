@@ -143,7 +143,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
     // Start alone and keep the same private bot and room after joining a team.
     await button(page, "Artifacts").click();
-    await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+    await expect(page.getByLabel("Filter artifacts")).toHaveValue("all");
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await button(page, "New bot").click();
@@ -231,13 +231,23 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(button(other, "editor")).toHaveCount(0);
     await expect(button(other, "drafts")).toHaveCount(0);
     await expect(button(other, "Workspace: Hologram")).toBeVisible();
-    await expect(button(page, "editor")).toBeVisible();
+    await expect(button(page, "editor")).toHaveCount(0);
+    await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
+    await page.getByText("Concors Managed", { exact: true }).click();
+    await page.getByLabel("Bot name").fill("private-reviewer");
+    await button(page, "Create bot").click();
+    await expect(page.getByPlaceholder("Message @private-reviewer")).toBeVisible();
+    await expect(button(page, "private-reviewer")).toBeVisible();
+    await expect(button(other, "private-reviewer")).toHaveCount(0);
     await button(page, "Workspace: Hologram").click();
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+    await expect(button(page, "private-reviewer")).toHaveCount(0);
     await expect(button(page, "editor")).toBeVisible();
     await expect(button(page, "drafts")).toBeVisible();
     await button(page, "Workspace: Personal").click();
     await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
+    await expect(button(page, "private-reviewer")).toBeVisible();
     await button(page, "New bot").click();
     await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
@@ -459,7 +469,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.locator("[data-team-page]")).not.toContainText("Personal QA");
     await checkStoredTasks(other, fixture, caller, false);
     await button(other, "Artifacts").click();
-    await expect(other.getByText("From the team", { exact: true })).toBeVisible();
+    await expect(other.getByLabel("Filter artifacts")).toHaveValue("all");
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Publish the personal bot's note from before the owner joined the team.
     await button(page, "Artifacts").click();
