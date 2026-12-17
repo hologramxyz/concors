@@ -228,19 +228,25 @@ export function AppSidebar(props: AppSidebarProps) {
                     <MachineScope source={source} key={host.machineId}>
                       <section aria-label={host.label} className="mb-1">
                         {multiple && (
-                          <div className="group/host flex items-center gap-1 px-1 pt-1">
+                          <div className="group/host flex items-center px-1 pt-1">
                             <button
                               type="button"
                               aria-expanded={!collapsed(host.machineId)}
                               aria-label={
                                 (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
                               }
-                              className="order-last rounded p-1 text-muted-foreground opacity-0 group-hover/host:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                              className="group/fold grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-sidebar-accent"
                               onClick={() => fold(host.machineId, !collapsed(host.machineId))}
                             >
+                              <MachineIcon
+                                local={host.machineId === "local"}
+                                icon={source.icon}
+                                className="size-3.5 [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
+                              />
                               <ChevronRight
+                                aria-hidden="true"
                                 className={cn(
-                                  "size-3.5 transition-transform",
+                                  "invisible size-3.5 transition-transform [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible [@media(hover:none)]:visible",
                                   !collapsed(host.machineId) && "rotate-90",
                                 )}
                               />
@@ -252,11 +258,6 @@ export function AppSidebar(props: AppSidebarProps) {
                               aria-label={host.label}
                               aria-description="Open resources"
                             >
-                              <MachineIcon
-                                local={host.machineId === "local"}
-                                icon={source.icon}
-                                className="size-3.5"
-                              />
                               <span className="truncate">{host.label}</span>
                               {connection.link !== "connected" && (
                                 <span className="text-[10px]">
