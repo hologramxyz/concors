@@ -70,7 +70,7 @@ test("chats of a closed workspace are unavailable only on a daemon that removes 
   });
   const cut = () => Promise.all([...sockets].map((socket) => socket.close({ code: 1006 })));
   const unavailable = page.getByText("Unavailable project");
-  const dot = page.locator("[data-connection]");
+  const reconnecting = page.getByRole("status").filter({ hasText: /Reconnecting to/ });
   try {
     await signedIn(page);
     await page.goto("/");
@@ -97,14 +97,14 @@ test("chats of a closed workspace are unavailable only on a daemon that removes 
     // The machine drops out: the sidebar keeps its list, and the closed workspace is still closed.
     reachable = false;
     await cut();
-    await expect(dot).toHaveAttribute("data-connection", "reconnecting", { timeout: 15_000 });
+    await expect(reconnecting).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Still open", exact: true })).toBeVisible();
     await expect(unavailable).toHaveCount(0);
 
     // A daemon that does remove workspaces has only this list to show their chats in.
     older = true;
     reachable = true;
-    await expect(dot).toHaveAttribute("data-connection", "online", { timeout: 30_000 });
+    await expect(reconnecting).toBeHidden({ timeout: 30_000 });
     await expect(unavailable).toBeVisible();
   } finally {
     await rm(directory, { recursive: true, force: true });
