@@ -1319,6 +1319,8 @@ export function AgentComposer({
           onDragEnter={(e) => {
             const kind = droppable(e.dataTransfer);
             if (!kind) return;
+            // A file let go before the next dragover is otherwise the browser's to open.
+            e.preventDefault();
             dragDepth.current++;
             setDropping(kind);
           }}

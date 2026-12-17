@@ -318,6 +318,15 @@ test("a file dropped from the computer is copied in, and asks before replacing o
       transfer.items.add(new File([text], "logo.txt", { type: "text/plain" }));
       return transfer;
     }, content);
+    // Taken on entering, or a file let go at once would open in the browser instead.
+    const taken = await row("public").evaluate(
+      (element, dataTransfer) =>
+        !element.dispatchEvent(
+          new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer }),
+        ),
+      data,
+    );
+    expect(taken).toBe(true);
     await row("public").dispatchEvent("dragover", { dataTransfer: data });
     await expect(tree.getByText("Copy 1 item to public")).toBeVisible();
     await row("public").dispatchEvent("drop", { dataTransfer: data });

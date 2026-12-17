@@ -36,7 +36,8 @@ export function PanelBar({
   const selected = [...store.selected];
   if (store.drop !== null)
     return (
-      <div className={bar}>
+      // Out of the pointer's way, or appearing under it would interrupt the drag.
+      <div className={`${bar} pointer-events-none`}>
         <span className="min-w-0 flex-1 truncate py-1">{store.dropText}</span>
       </div>
     );

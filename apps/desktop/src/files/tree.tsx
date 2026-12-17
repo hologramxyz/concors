@@ -422,7 +422,8 @@ export function FileTree({
     if (event.key === "Tab" && event.shiftKey && event.target !== view) {
       // The tree itself takes Tab so that rows need not; going back, it would take it again.
       view.tabIndex = -1;
-      setTimeout(() => (view.tabIndex = 0));
+      // Back as soon as the focus has moved, or a quick Tab would pass the tree by.
+      view.addEventListener("focusout", () => (view.tabIndex = 0), { once: true });
       return;
     }
     const all = rows();
@@ -916,6 +917,8 @@ export function FileTree({
           onKeyDown={onTreeKeyDown}
           onContextMenuCapture={onContextMenu}
           onDragStart={onDragStart}
+          // Accepted on entering a row too, or a file let go right then is the browser's to open.
+          onDragEnter={onDragOver}
           onDragOver={onDragOver}
           onDragLeave={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) endDrag();
