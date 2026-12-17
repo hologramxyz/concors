@@ -284,6 +284,12 @@ export function TeamConversations({ active }: { active: boolean }) {
       source,
     })),
   );
+  // Keep existing personal groups reachable on their original machines, without offering new ones.
+  const groups = activeTeam
+    ? []
+    : sources.flatMap((source) =>
+        (source?.channels ?? personal.channels).map((channel) => ({ channel, source })),
+      );
   function openLocal(
     source: Source | undefined,
     section: "agent-bot" | "personal-channel",
@@ -413,14 +419,34 @@ export function TeamConversations({ active }: { active: boolean }) {
           </div>
         </SidebarSection>
       )}
-      {(supportsPersonal || team) && (
+      {(supportsPersonal || team || groups.length > 0) && (
         <SidebarSection
           title="Channels"
-          action={<CreateAction choices={choices("channel")} name="New channel" busy={opening} />}
+          action={
+            supportsPersonal || team ? (
+              <CreateAction choices={choices("channel")} name="New channel" busy={opening} />
+            ) : undefined
+          }
         >
           <div className="space-y-0.5">
+            {groups.map(({ channel, source }) => (
+              <Row
+                key={resourceKey(source?.host.machineId ?? "", channel.id)}
+                runtime={multiple ? source?.host.label : undefined}
+                label={channel.name}
+                icon={<Lock aria-label="Personal" className="size-3.5" />}
+                current={
+                  active &&
+                  source?.host.machineId === fleet?.focused &&
+                  place.section === "personal-channel" &&
+                  place.room === channel.id
+                }
+                onClick={() => openLocal(source, "personal-channel", channel.id)}
+              />
+            ))}
             {conversations("channel")}
-            {!views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
+            {!groups.length &&
+              !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
               (activeTeam
                 ? hint("Start a team channel", () => go("channel"))
                 : supportsPersonal
