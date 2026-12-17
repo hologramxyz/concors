@@ -661,8 +661,10 @@ export function TeamConversation({
       <button
         type="button"
         data-team-thread-summary={m.id}
+        // The thread open in the panel: the soft fill of a selected row, at once.
+        aria-current={m.id === activeThreadId || undefined}
         onClick={() => setActiveThreadId(m.id)}
-        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+        className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
       >
         {!bot && (
           <AvatarStack>

@@ -135,3 +135,40 @@ test("messages start and end where their composer does, in a channel, a bot chat
     await page.getByRole("button", { name: "Close thread" }).click();
   }
 });
+
+test("the replies of the open thread have the soft selected fill, and a ring only from the keyboard", async ({
+  page,
+}) => {
+  await openMockTeam(page, {
+    design: [
+      mockMessage("m1", sam, "Who can review this?", 14),
+      mockMessage("m2", me, "I can.", 12, "m1"),
+    ],
+    scout: [mockMessage("d1", scout, "One task.", 8), mockMessage("d2", me, "Thanks.", 7, "d1")],
+  });
+  for (const room of ["design", "scout"] as const) {
+    await openRoom(page, room);
+    const summary = page.locator("[data-team-thread-summary]");
+    const look = () =>
+      summary.evaluate((element) => {
+        const { backgroundColor, boxShadow } = getComputedStyle(element);
+        return {
+          fill: backgroundColor !== "rgba(0, 0, 0, 0)",
+          ring: / 1px(?:,|$)/.test(boxShadow),
+        };
+      });
+    await expect.poll(look).toEqual({ fill: false, ring: false });
+    await summary.click();
+    await expect(page.locator("[data-team-thread-panel]")).not.toHaveAttribute("style", /width/);
+    await page.mouse.move(0, 0);
+    await expect.poll(look).toEqual({ fill: true, ring: false });
+    await page.getByRole("button", { name: "Close thread" }).click();
+    await page.mouse.move(0, 0);
+    await expect.poll(look).toEqual({ fill: false, ring: false });
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    for (let i = 0; i < 60 && !(await summary.evaluate((e) => e === document.activeElement)); i++)
+      await page.keyboard.press("Tab");
+    await expect.poll(look).toEqual({ fill: false, ring: true });
+  }
+});
