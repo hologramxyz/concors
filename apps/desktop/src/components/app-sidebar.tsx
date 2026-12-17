@@ -228,14 +228,14 @@ export function AppSidebar(props: AppSidebarProps) {
                     <MachineScope source={source} key={host.machineId}>
                       <section aria-label={host.label} className="mb-1">
                         {multiple && (
-                          <div className="flex items-center justify-end gap-1 px-1 pt-1">
+                          <div className="group/host flex items-center gap-1 px-1 pt-1">
                             <button
                               type="button"
                               aria-expanded={!collapsed(host.machineId)}
                               aria-label={
                                 (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
                               }
-                              className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent"
+                              className="order-last rounded p-1 text-muted-foreground opacity-0 group-hover/host:opacity-100 hover:bg-sidebar-accent focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                               onClick={() => fold(host.machineId, !collapsed(host.machineId))}
                             >
                               <ChevronRight
