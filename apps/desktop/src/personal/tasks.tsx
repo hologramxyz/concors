@@ -4,6 +4,7 @@ import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
+  ArchiveRestore,
   CheckCircle2,
   ChevronDown,
   Eye,
@@ -22,7 +23,16 @@ import { Button } from "@/components/ui/button";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
-import { usePref } from "./task-prefs";
+import { usePref, readPref, writePref } from "./task-prefs";
+import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
+import { Toast } from "@/components/ui/toast";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
@@ -103,6 +113,11 @@ function Briefs({
 }
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
+  const { user } = useTeam();
+  return <TaskBoard key={user ?? "offline"} {...props} />;
+}
+
+function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -165,7 +180,26 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
     compact ? "list" : "board",
   );
   const list = view === "list";
-  const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const preference = "concors.tasks.dismissed." + (user ?? "offline");
+  const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
+  const [undo, setUndo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 10000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+  const update = (key: string, activity: string | null) => {
+    const next = changeDismissal(dismissed, key, activity);
+    writePref(preference, JSON.stringify([...next]));
+    setDismissed(next);
+    setUndo(activity === null ? null : key);
+  };
+  const scoped = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const hidden = scoped.filter(
+    (row) => dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row),
+  );
+  const hiddenKeys = new Set(hidden.map((row) => row.key));
+  const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
   const [briefs, record] = useState(new Map<string, BriefMap>());
   const waiting = rows.filter(
     (task) =>
@@ -202,6 +236,35 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
         title="Tasks"
       >
+        {hidden.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                aria-label={`Dismissed tasks (${hidden.length})`}
+                title="Dismissed tasks"
+              >
+                <ArchiveRestore />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-80 w-72 max-w-[85vw] overflow-y-auto">
+              <DropdownMenuLabel>Restore a task</DropdownMenuLabel>
+              {hidden.map((row) => (
+                <DropdownMenuItem key={row.key} onSelect={() => update(row.key, null)}>
+                  <ArchiveRestore />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{row.title}</span>
+                    <span className="truncate text-xs text-fg-secondary">
+                      {row.project}
+                      {row.origin && ` / ${row.origin.label}`}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {workspaces.length > 1 && (
           <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
         )}
@@ -240,7 +303,24 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           ))}
         </div>
       </TeamHeader>
-      {!rows.length ? (
+      <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 -translate-x-1/2">
+        <Toast
+          open={!!undo && hiddenKeys.has(undo)}
+          title="Task dismissed"
+          description="The chat is still available."
+          action={
+            <Button size="md" variant="ghost" onClick={() => undo && update(undo, null)}>
+              Undo
+            </Button>
+          }
+        />
+      </div>
+      {!rows.length && hidden.length ? (
+        <EmptyState
+          title="All tasks dismissed"
+          description="Use Dismissed tasks to restore a chat to this board."
+        />
+      ) : !rows.length ? (
         <StartChat {...props} />
       ) : (
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
@@ -330,6 +410,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
                           open={() => open(task)}
+                          dismiss={() => update(task.key, activityKey(task))}
                           review={
                             !task.source?.indexed && stage === "Needs you"
                               ? () =>
