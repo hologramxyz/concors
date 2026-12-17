@@ -167,3 +167,39 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   await expect(button("solo")).toHaveCount(0);
   expect(requests).toEqual([]);
 });
+
+test("personal bots respect Queue, recover after Stop and can stop a pending question", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await signedIn(page);
+  await page.addInitScript(() => localStorage.setItem("concors.follow-ups", "queue"));
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await page.getByLabel("Bot name").fill("writer");
+  await button("Create bot").click();
+  const prompt = page.getByPlaceholder("Message @writer");
+  async function send(text: string) {
+    await prompt.fill(text);
+    await prompt.press("Enter");
+    await expect(prompt).toHaveValue("");
+  }
+  await send("hold");
+  await expect(button("Stop response")).toBeVisible();
+  await send("discard this");
+  await button("Remove queued message: discard this").click();
+  await expect(button("Remove queued message: discard this")).toHaveCount(0);
+  await send("do this next");
+  await expect(button("Remove queued message: do this next")).toBeVisible();
+  await button("Stop response").click();
+  await expect(page.getByText("Queue paused", { exact: true })).toBeVisible();
+  await button("Resume queue").click();
+  await expect(page.getByRole("log")).toContainText("do this next");
+  await expect(button("Stop response")).toHaveCount(0);
+  await send("primitive-form");
+  const question = page.getByRole("checkbox", { name: "Unit tests Run the focused suite" });
+  await expect(question).toBeVisible();
+  await button("Stop response").click();
+  await expect(question).toHaveCount(0);
+});
