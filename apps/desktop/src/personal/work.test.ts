@@ -36,12 +36,17 @@ it("routes a prompt to the session without responding to permissions or a provis
     status: "working" as const,
     controls: AgentControlsSchema.parse({ steer: true }),
   };
-  expect(taskOperation(session, "next")).toEqual({
+  expect(taskOperation(session, "next", "steer")).toEqual({
     kind: "send",
     sessionId: session.id,
     text: "next",
   });
-  expect(taskOperation(working, "next")).toEqual({
+  expect(taskOperation(working, "next", "queue")).toEqual({
+    kind: "queue-add",
+    sessionId: session.id,
+    text: "next",
+  });
+  expect(taskOperation(working, "next", "steer")).toEqual({
     kind: "steer",
     sessionId: session.id,
     text: "next",
@@ -52,13 +57,13 @@ it("routes a prompt to the session without responding to permissions or a provis
     { ...working, controls: undefined },
     { ...session, status: "needs_input" as const },
   ]) {
-    expect(taskOperation(agent, "next")).toEqual({
+    expect(taskOperation(agent, "next", "steer")).toEqual({
       kind: "queue-add",
       sessionId: session.id,
       text: "next",
     });
   }
-  expect(taskOperation(working, "/review").kind).toBe("queue-add");
+  expect(taskOperation(working, "/review", "steer").kind).toBe("queue-add");
 });
 
 it("only folds idle reminders and brings them back after activity", () => {

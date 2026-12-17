@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { Activity, useContext, useState } from "react";
 import { ArrowUpRight, ChevronLeft, MessagesSquare, Minus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -178,7 +178,8 @@ function Dock(props: Props) {
         </div>
         {current ? (
           <div key={current.key} className="min-h-0 flex-1">
-            {current.chat()}
+            {/* Keep the draft and scroll position, but stop marking replies seen while minimized. */}
+            <Activity mode={open ? "visible" : "hidden"}>{current.chat()}</Activity>
           </div>
         ) : (
           <div className="overflow-auto p-2">

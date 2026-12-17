@@ -1,3 +1,4 @@
+import { useFollowUpMode } from "@/agents/follow-ups";
 import { useEffect, useContext, useState, useRef } from "react";
 import { ArrowUp } from "lucide-react";
 import type { AgentInfo } from "@concors/protocol";
@@ -28,7 +29,7 @@ export function TaskPrompt({
   const sending = useRef(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const text = draft.trim();
-  const op = taskOperation(agent, text);
+  const op = taskOperation(agent, text, useFollowUpMode());
   const queue = op.kind === "queue-add";
   const ready =
     connection?.state.status === "ready" &&

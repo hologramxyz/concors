@@ -1,9 +1,12 @@
+import { machineHistory } from "./machine-history";
+import { MessageAttachments } from "@/agents/attachment-preview";
+import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
-import type { TeamRoomView, TeamView } from "@concors/api-client";
+import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
@@ -143,6 +146,7 @@ function MachineConversation({
 }) {
   const { connection } = useAgentBots();
   const { user } = useTeam();
+  const followUps = useFollowUpMode();
   const owner = user ?? "local";
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -185,28 +189,10 @@ function MachineConversation({
     invites: [],
     actions: [],
   };
-  const data = useMemo<TeamRoomView | null>(() => {
-    if (!history.ready && !history.error) return null;
-    const messages = history.items
-      .filter(
-        (item) =>
-          item.text &&
-          (item.kind === "user" ||
-            item.kind === "assistant" ||
-            item.kind === "plan" ||
-            (item.kind === "system" && item.status === "failed")),
-      )
-      .map((item) => ({
-        id: item.id,
-        userId: item.kind === "user" ? owner : null,
-        botId: item.kind === "user" ? null : bot.id,
-        text: item.text,
-        createdAt: item.createdAt,
-        threadId: null,
-        cards: [],
-      }));
-    return { messages, turns: [], actions: [], reactions: [] };
-  }, [history.items, history.ready, history.error, bot.id, owner]);
+  const { data, attachments } = useMemo(
+    () => machineHistory(history.items, owner, bot.id),
+    [history.items, owner, bot.id],
+  );
   async function perform(op: AgentOperation, id: string) {
     if (!connection || !canEdit) throw new Error("Reconnect this machine to message this bot.");
     const { outcome } = await connection.requestAgent(op, id);
@@ -233,16 +219,24 @@ function MachineConversation({
       workspace={workspace}
       docked={docked}
       local={{
-        data,
+        data: history.ready || history.error ? data : null,
+        attachments: (id) => {
+          const item = attachments.get(id);
+          return item ? <MessageAttachments item={item} className="mt-1" /> : null;
+        },
         working,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,
         earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
         newer: history.hasNewer ? () => history.load("newer") : undefined,
-        send: (text, id) => perform(taskOperation(agent, text), id),
+        send: (text, id) => perform(taskOperation(agent, text, followUps), id),
         stop:
-          working && agent.turnId && !disabled && !busy
+          (working || agent.status === "needs_input") &&
+          agent.turnId &&
+          !agent.turnId.startsWith("pending:") &&
+          !disabled &&
+          !busy
             ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
             : undefined,
         model: (
@@ -278,11 +272,39 @@ function MachineConversation({
         ),
         feedback: (
           <>
-            {agent.queue?.map((item) => (
-              <p key={item.id} className="truncate text-xs text-muted-foreground">
-                Queued · {item.text}
-              </p>
-            ))}
+            {!!agent.queue?.length && (
+              <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{agent.queuePaused ? "Queue paused" : "Queued follow-ups"}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled || busy}
+                    onClick={() =>
+                      void control({ kind: "queue-pause", sessionId, paused: !agent.queuePaused })
+                    }
+                  >
+                    {agent.queuePaused ? "Resume queue" : "Pause queue"}
+                  </Button>
+                </div>
+                {agent.queue.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{item.text || item.attachments?.[0]?.name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={disabled || busy}
+                      aria-label={`Remove queued message: ${item.text || item.attachments?.[0]?.name}`}
+                      onClick={() => void control({ kind: "queue-remove", sessionId, id: item.id })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
             {agent.pending.map((pending) => (
               <PendingInput
                 key={pending.id}
