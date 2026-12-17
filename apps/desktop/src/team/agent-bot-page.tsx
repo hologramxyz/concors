@@ -1,3 +1,4 @@
+import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
@@ -143,6 +144,7 @@ function MachineConversation({
 }) {
   const { connection } = useAgentBots();
   const { user } = useTeam();
+  const followUps = useFollowUpMode();
   const owner = user ?? "local";
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -240,7 +242,7 @@ function MachineConversation({
         loading: !!history.loading,
         earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
         newer: history.hasNewer ? () => history.load("newer") : undefined,
-        send: (text, id) => perform(taskOperation(agent, text), id),
+        send: (text, id) => perform(taskOperation(agent, text, followUps), id),
         stop:
           working && agent.turnId && !disabled && !busy
             ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
