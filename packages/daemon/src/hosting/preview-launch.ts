@@ -142,11 +142,14 @@ class PreviewLauncher {
       const recipe = await readRecipe(this.#directory, target);
       if (!recipe) return 404;
       const state = await portState(target.port);
-      if (state === "open") {
+      // A slow launch can start accepting connections before its readiness observer
+      // records the new listener. Join that launch before checking for stale recipes.
+      const starting = this.#starting.has(target.port);
+      if (state === "open" && !starting) {
         await observePreviewListener(this.#directory, target.port);
         return (await readRecipe(this.#directory, target)) ? 204 : 404;
       }
-      if (state !== "closed" || (wait && !this.#starting.has(target.port))) return 503;
+      if (state === "unknown" || (wait && !starting)) return 503;
       const launch = await this.#launch(target, recipe);
       return launch === "ready" ? 204 : launch === "starting" ? 202 : 503;
     });

@@ -736,6 +736,9 @@ it("registers and restarts a preview that is still starting after the initial wa
       .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
       .toBe(200);
     vi.useRealTimers();
+    // A browser connection alone may beat the host's readiness probe. Wait for
+    // the launch to complete before simulating a stop and a second launch.
+    expect((await restart(true)).status).toBe(204);
     const initial = await readFile(pidPath, "utf8");
     await rm(readyPath);
     await rm(pidPath);
