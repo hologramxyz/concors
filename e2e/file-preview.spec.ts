@@ -52,6 +52,9 @@ test("workbooks, delimited text and Word documents open in the file tab", async 
     await page.screenshot({ path: test.info().outputPath("excel-budget.png") });
     await book.getByRole("button", { name: "Actuals" }).click();
     await expect(book.getByRole("table", { name: "Actuals" })).toContainText("$11,850");
+    // This sheet omits its dimensions and has another value at Z400.
+    await expect(book.getByRole("table")).not.toContainText("987654");
+    await expect(book.getByText(/Preview limited to 250 rows and 64 columns/)).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("excel-actuals.png") });
 
     await open("prices.csv");

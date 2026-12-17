@@ -64,7 +64,7 @@ export const OFFICE_WORKBOOK = archive({
     ["Design", "Morgan", "$3,300"],
     ["Engineering", "Riley", "$7,500"],
     ["Total", "", "$11,850"],
-  ]),
+  ]).replace("</sheetData>", '<row r="400"><c r="Z400"><v>987654</v></c></row></sheetData>'),
 });
 
 export const WORD_DOCUMENT = archive({
