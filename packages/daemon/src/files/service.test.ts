@@ -14,6 +14,8 @@ import {
 import { WorkspaceStore } from "../workspace/store.ts";
 import { ProjectFiles, fileError } from "./service.ts";
 
+import { FileTrash, importFile } from "./manage.ts";
+
 describe("project files", () => {
   let directory: string, root: string, workspace: WorkspaceStore, files: ProjectFiles;
   let projectId: string, epoch: string;
@@ -37,6 +39,14 @@ describe("project files", () => {
     workspace.close();
     await rm(directory, { recursive: true, force: true });
   });
+  it("puts the original back if copying a replacement upload fails", async () => {
+    const trash = new FileTrash(join(directory, "trash"));
+    await expect(
+      importFile(root, "hello.ts", join(directory, "missing"), true, trash),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(root, "hello.ts"), "utf8")).toBe("export const hello = 1;\n");
+  });
+
   const request = async (operation: FileOperation) =>
     (await files.request({ type: "file.request", requestId: randomUUID(), operation })).outcome;
   const read = () => request({ kind: "read", projectId, epoch, path: "hello.ts" });

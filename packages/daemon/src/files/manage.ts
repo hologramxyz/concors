@@ -222,13 +222,21 @@ export async function importFile(
   trash: FileTrash,
 ): Promise<FileEntry | null> {
   const target = await destination(root, path, true);
+  let backup: string | undefined;
   if (await exists(target)) {
     if (!(await lstat(target)).isFile()) throw taken();
     if (!replace) return null;
-    await trash.put(root, relative(root, target));
+    backup = await trash.put(root, relative(root, target));
   }
   // Uploads are private to the daemon's user; a project file gets the usual permissions.
-  await copyFile(source, target, constants.COPYFILE_EXCL);
+  try {
+    await copyFile(source, target, constants.COPYFILE_EXCL);
+  } catch (error) {
+    // A staged upload can disappear or the disk can fill between validation and copy.
+    // Restore refuses to overwrite a file another process put here in the meantime.
+    if (backup && !(await exists(target))) await trash.restore(root, backup);
+    throw error;
+  }
   await chmod(target, 0o666 & ~process.umask());
   return entryAt(root, target);
 }
