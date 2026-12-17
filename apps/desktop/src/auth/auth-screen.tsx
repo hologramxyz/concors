@@ -87,7 +87,8 @@ export function AuthScreen({
 
   const moves = onBack && (
     <p className="text-center text-xs text-balance text-fg-secondary">
-      Projects on this computer move to your account, and running terminals and agents restart.
+      If your account is new to this computer, your projects move to it and running terminals and
+      agents restart.
     </p>
   );
   const provider = (method: "apple" | "github" | "google", name: string, icon: ReactNode) => (
