@@ -68,10 +68,9 @@ test("mobile usage clears stale, unavailable and disconnected readings while ret
   await expect(usage).toContainText("CPU 94%");
   await expect(usage).toContainText("RAM 7.5 GiB / 8.0 GiB");
   await expect(usage).toContainText("High usage");
-  await page.clock.install();
+  // Leave the real daemon heartbeat running while only the usage stream pauses.
   paused = true;
-  await page.clock.fastForward(11_000);
-  await expect(usage).toContainText("Usage stale");
+  await expect(usage).toContainText("Usage stale", { timeout: 16000 });
   await expect(usage).toContainText("CPU —");
   await expect(usage).not.toContainText("94%");
   if (!client) throw new Error("Telemetry socket is missing");
