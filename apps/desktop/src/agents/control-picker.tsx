@@ -207,7 +207,7 @@ export function ControlPicker({
               setActive(0);
             }}
             placeholder={group ? "Search models" : searchLabel}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-tertiary"
           />
         </div>
       )}
@@ -327,7 +327,7 @@ export function ControlPicker({
             side="top"
             align="start"
             sideOffset={8}
-            className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-popover p-1.5 text-popover-foreground shadow-lg"
+            className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] ds-glass p-1.5 text-popover-foreground"
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               (search.current ?? list.current)?.focus();

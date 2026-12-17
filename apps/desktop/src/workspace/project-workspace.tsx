@@ -523,7 +523,7 @@ export function ProjectWorkspace({
                       </ContextMenu.Trigger>
                       <ContextMenu.Portal>
                         <ContextMenu.Content
-                          className="z-50 min-w-40 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md"
+                          className="z-50 min-w-40 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] ds-glass p-1 text-ui text-popover-foreground"
                           onCloseAutoFocus={(event) => {
                             if (menuRenameTabId.current !== tab.id) return;
                             menuRenameTabId.current = null;

@@ -263,7 +263,7 @@ export function NotificationProvider({
           aria-label="Agent notifications"
           className="fixed top-24 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
         >
-          <div role="status" className="rounded-lg border bg-card p-3 text-xs shadow-lg">
+          <div role="status" className="rounded-lg ds-glass p-3 text-xs">
             {problem.message}
             <div className="mt-2 flex justify-end gap-2">
               {problem.settings && (

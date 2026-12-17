@@ -32,7 +32,7 @@ export function BillingBadge({ agent }: { agent: AgentInfo }) {
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          className="z-50 max-w-72 rounded-lg border bg-popover p-3 text-ui text-popover-foreground shadow-md"
+          className="z-50 max-w-72 rounded-lg ds-glass p-3 text-ui text-popover-foreground"
         >
           <p className="font-medium">Billed per token</p>
           <p className="mt-1 text-muted-foreground">{view.detail}</p>

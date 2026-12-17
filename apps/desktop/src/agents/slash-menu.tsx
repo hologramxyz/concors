@@ -57,7 +57,7 @@ export function SlashCommandMenu({
             <div
               aria-live="polite"
               data-slash-details
-              className="rounded-2xl border bg-popover px-4 py-3 text-sm shadow-lg"
+              className="rounded-2xl ds-glass px-4 py-3 text-sm"
             >
               <p className="font-medium">/{highlighted.name}</p>
               {highlighted.description && (
@@ -75,7 +75,7 @@ export function SlashCommandMenu({
             id={id}
             role="listbox"
             aria-label="Commands"
-            className="chat-scroll flex max-h-80 flex-col-reverse overflow-auto rounded-2xl border bg-popover py-1 shadow-lg"
+            className="chat-scroll flex max-h-80 flex-col-reverse overflow-auto rounded-2xl ds-glass py-1"
           >
             {commands.map((command, index) => (
               <button

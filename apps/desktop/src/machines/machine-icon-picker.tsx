@@ -102,7 +102,7 @@ export function MachineIconPicker({
           sideOffset={8}
           collisionPadding={12}
           aria-label="Customize machine icon"
-          className="z-50 w-[320px] max-w-[calc(100vw-24px)] rounded-xl border bg-popover p-4 text-popover-foreground shadow-xl outline-none"
+          className="z-50 w-[320px] max-w-[calc(100vw-24px)] rounded-xl ds-glass p-4 text-popover-foreground outline-none"
         >
           {editor}
         </Popover.Content>
