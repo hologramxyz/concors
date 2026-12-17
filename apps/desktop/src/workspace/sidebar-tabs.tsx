@@ -88,7 +88,7 @@ function RowDot({
           className={cn(
             "flex items-center justify-center",
             status &&
-              "absolute -top-px -right-px size-[10px] rounded-full bg-sidebar ring-1 ring-sidebar",
+              "absolute -right-px -bottom-px size-[10px] rounded-full bg-sidebar ring-1 ring-sidebar",
           )}
         >
           <AgentLoadingIcon className={status ? "size-[12px] shrink-0" : "size-4"} />
@@ -100,7 +100,7 @@ function RowDot({
           <span
             className={cn(
               "flex",
-              status && "absolute top-0 right-0 rounded-full ring-1 ring-sidebar",
+              status && "absolute right-0 bottom-0 rounded-full ring-1 ring-sidebar",
             )}
           >
             {status ? (
