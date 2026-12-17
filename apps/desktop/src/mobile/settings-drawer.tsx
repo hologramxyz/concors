@@ -306,7 +306,7 @@ export function SettingsDrawer({
                   <p className="py-3 text-sm text-muted-foreground">
                     {host.aiSharing === "allowed"
                       ? "You have allowed sharing with this machine’s configured services. Agents need it: withdrawing asks again right away."
-                      : "Not allowed yet. Agents on this machine need it to work from this iPhone."}{" "}
+                      : "Not allowed yet. Agents on this machine need it to work from this device."}{" "}
                     Work already running on your machine continues until you stop it there.
                   </p>
                   <div className="flex flex-wrap gap-3 pb-3">

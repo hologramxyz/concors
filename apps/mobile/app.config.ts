@@ -58,7 +58,7 @@ const config: ExpoConfig = {
         ? identifier
         : `${identifier}.preview`,
     ...(localTeam ? { appleTeamId: localTeam } : {}),
-    supportsTablet: false,
+    supportsTablet: true,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
