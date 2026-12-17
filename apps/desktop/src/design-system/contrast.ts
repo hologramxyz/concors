@@ -10,6 +10,7 @@
  */
 import { contrastRatio, mixColor } from "@/theme/color-math";
 import {
+  primitive,
   resolveComponent,
   resolveSemantic,
   semantic,
@@ -56,6 +57,15 @@ const SURFACES: SemanticToken[] = [
   "surface-sunken",
   "glass-solid",
 ];
+
+/** A colour as glass shows it through its blur: each channel times the mode's brightness. */
+const brighter = (hex: string, mode: Mode) => {
+  const by = parseFloat(primitive.brightness[`glass-${mode}`]) / 100;
+  return `#${[1, 3, 5]
+    .map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * by)))
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+};
 
 /**
  * The grey the Mac's see-through sidebar shows in dark, as measured on screen: the system material
@@ -273,7 +283,8 @@ export function measure(pair: ContrastPair, mode: Mode): ContrastResult {
   const under = pair.busy
     ? mixColor(surface, opaqueToken("text-primary", mode, surface), 0.25)
     : surface;
-  const bg = opaque(pair.bg, under);
+  // Glass brightens what is behind it, which takes contrast from light text.
+  const bg = opaque(pair.bg, pair.bg === "glass" ? brighter(under, mode) : under);
   const fg = opaqueToken(pair.fg, mode, pair.beside ? under : bg);
   const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
   const needs =

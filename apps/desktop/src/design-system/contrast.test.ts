@@ -20,8 +20,10 @@ describe("semantic token contrast", () => {
     const notMeasured = new Set([
       "glass",
       "glass-edge",
+      "floating-edge",
       "glass-blur",
       "glass-saturate",
+      "glass-brighten",
       // The ink every text strength, fill and line mixes from; the mixes are measured.
       "text-ink",
       "divider",

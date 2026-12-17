@@ -3,7 +3,7 @@ import { cn } from "cn";
 
 /**
  * A neutral frosted layer for floating and edge layers only: menus, popovers, toasts, tooltips,
- * the composer, the sidebar. Translucent with a backdrop blur, a 1px highlight along its top edge and one
+ * the composer, the sidebar. Translucent with a backdrop blur, a lit 1px rim and one
  * ambient shadow; never a coloured backdrop. Solid under prefers-reduced-transparency. Never put
  * one inside a scrolling list, and keep to three on screen at once.
  */

@@ -341,12 +341,14 @@
 /*
  * Design system surfaces (docs/design-system/README.md). Glass: a neutral frosted layer for
  * floating and edge layers only (menus, popovers, tooltips, toasts, the composer, the sidebar),
- * translucent, blurred, with a 1px highlight along its top edge and one ambient shadow. With reduced
- * transparency it is solid. Floating: the same edge and shadow on a solid surface (dialogs).
+ * translucent, blurred, what is behind it a little brighter and more vivid, with a lit 1px rim, a
+ * soft shade inside its foot and one ambient shadow. With reduced transparency it is solid.
+ * Floating: the same shadow on a solid surface, with a highlight along its top edge (dialogs).
  */
 @utility ds-glass {
   background-color: var(--ds-glass);
-  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate));
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate))
+    brightness(var(--ds-glass-brighten));
   box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--ds-glass-solid);
@@ -426,7 +428,7 @@
 
 @utility ds-floating {
   background-color: var(--ds-glass-solid);
-  box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
+  box-shadow: var(--ds-floating-edge), var(--ds-shadow-floating);
 }
 
 @layer utilities {
@@ -1516,12 +1518,14 @@ html[data-pane-resizing="row"] * {
   opacity: calc(100% - var(--selected-under, 0) * (100% - var(--selected-dim)));
 }
 /* The cards' own glass: a light blur, so the list is still there through it, and in dark a light tint
-   rather than a grey. The Mac's material is lighter to begin with, so there both are less. */
+   rather than a grey, with no brightening: the text on it would fall under 4.5:1. The Mac's
+   material is lighter to begin with, so there the tint is less. */
 [data-slot="sidebar-card"] {
   --ds-glass-blur: var(--ds-blur-edge-4);
 }
 .dark [data-slot="sidebar-card"] {
   --ds-glass: var(--ds-fill-control);
+  --ds-glass-brighten: 100%;
 }
 :root[data-window-inset].dark [data-slot="sidebar-card"] {
   --ds-glass: color-mix(in srgb, var(--ds-text-ink) var(--ds-opacity-4), transparent);

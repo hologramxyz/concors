@@ -150,8 +150,9 @@ export const primitive = {
     "edge-3": "4px",
     "edge-4": "8px",
   },
-  // The light lift in colour that glass gives what shows through it.
-  saturate: { glass: "150%" },
+  // The lift in colour and light that glass gives what shows through it.
+  saturate: { glass: "180%" },
+  brightness: { "glass-light": "106%", "glass-dark": "112%" },
   // edge-1 to edge-7: the Edge fade's curve, how much of the content shows at each eighth of the way
   // in from the edge (nothing at the edge, all of it at the zone's start). It is flat at both ends,
   // so no line shows where the zone starts, and low in between, so something dark (the selected row
@@ -293,6 +294,11 @@ export const STATUS_SCALE = {
   mark: { light: 0.578, dark: 0.76, share: [0.98, 1] },
 } as const;
 
+/** The glass's edge: how strong the white of its glint, lit sides and rim is, and the black of its shade. */
+const rim = (glint: string, lit: string, around: string, shade: string) =>
+  `inset 2.5px 2.5px 0.5px -2.5px rgb(255 255 255 / ${glint}), inset 1px 1px 0 rgb(255 255 255 / ${lit}),
+    inset 0 0 0 1px rgb(255 255 255 / ${around}), inset 0 -10px 12px -10px rgb(0 0 0 / ${shade})`;
+
 export const semantic = {
   // Surfaces, from the window's canvas up.
   canvas: { light: "{color.light.150}", dark: "{color.dark.950}" },
@@ -306,13 +312,22 @@ export const semantic = {
   // content (contrast.ts measures it over the surface with 25% of the text colour on it).
   glass: { light: "rgb(255 255 255 / 0.48)", dark: "rgb(38 38 38 / 0.64)" },
   "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
-  // A 1px highlight along the glass's top edge, inside it.
+  // The glass's lit rim and its depth, all inside it. Light falls from the top left: a glint on that
+  // corner (a shadow set off by as much as it is drawn in shows on the corner's curve alone and dies
+  // away along both sides), the top and left edges, a faint line all round, then a soft shade along
+  // the bottom.
   "glass-edge": {
+    light: rim("0.9", "0.5", "0.4", "0.05"),
+    dark: rim("0.28", "0.08", "0.07", "0.2"),
+  },
+  // A dialog is solid and its contents run to its edges, so it has one quiet line along its top.
+  "floating-edge": {
     light: "inset 0 1px 0 rgb(255 255 255 / 0.08)",
     dark: "inset 0 1px 0 rgb(255 255 255 / 0.06)",
   },
   "glass-blur": both("{blur.glass}"),
   "glass-saturate": both("{saturate.glass}"),
+  "glass-brighten": { light: "{brightness.glass-light}", dark: "{brightness.glass-dark}" },
   // Text.
   // Text is one ink (white in dark) at three strengths: primary 90%, secondary 55% (raised to 62%
   // in light, where 55% falls short of 4.5:1 on every surface), disabled 40%. Tertiary is kept as

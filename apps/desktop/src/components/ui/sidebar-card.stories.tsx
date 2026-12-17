@@ -68,7 +68,7 @@ const box = (element: Element | null | undefined) => {
 
 /**
  * Rows go on under every card to the foot of the last, blurred through the glass;
- * at the end the last row is 8 above them. Every card is the same glass, with one hairline all round:
+ * at the end the last row is 8 above them. Every card is the same glass, with its lit rim all round:
  * radius 16, 12 inside, 8 apart, the × in one place. Dismissing them all leaves the plain list.
  */
 export const OverAList: Story = {
@@ -118,7 +118,7 @@ export const OverAList: Story = {
       ]).toEqual([10, 10]);
       await expect(box(action).height).toBe(24);
       await expect(style.backdropFilter).toContain("blur(8px)");
-      // The hairline, inside the card and the same on every side, then the two layers of shadow.
+      // The rim, inside the card and on every side, then the two layers of shadow.
       await expect(style.boxShadow).toMatch(/0px 0px 0px 1px inset.*0px 12px 32px 0px$/);
       const next = seen()[index + 1];
       if (next) await expect(box(next).top - box(card).bottom).toBe(8);

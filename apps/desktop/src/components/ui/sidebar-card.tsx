@@ -9,8 +9,7 @@ import { Reveal } from "./reveal";
 
 /**
  * A notice at the foot of a sidebar: glass over the end of its list, which shows through it blurred,
- * with the floating shadow, radius 16 and 12 inside. Its edge is one hairline, the same all round: on
- * the dark sidebar the shadow alone does not draw its sides.
+ * with the floating shadow, radius 16 and 12 inside.
  * The title is 14 medium, the text under it 12 secondary, then one small button, and the × is in
  * the top right corner of every card, centred on the title's first line.
  */
@@ -33,10 +32,7 @@ function SidebarCard({
   return (
     <section
       data-slot="sidebar-card"
-      className={cn(
-        "relative rounded-ds-lg ds-glass p-ds-3 [--ds-glass-edge:inset_0_0_0_1px_var(--ds-border-subtle)]",
-        className,
-      )}
+      className={cn("relative rounded-ds-lg ds-glass p-ds-3", className)}
       {...props}
     >
       <p className="pr-ds-6 text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) font-medium text-fg-primary">

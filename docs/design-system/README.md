@@ -99,10 +99,12 @@ and up 24. Square corners set them all to 0; rounded moves each one step up (xl 
 ### Glass and the native sidebar blur
 
 Glass (`ds-glass`, `--ds-glass`) is a translucent raised surface (white at 48% in light, the raised
-grey at 64% in dark, so it is lighter than what it floats over) with a 32px backdrop blur, a 150% saturation lift and a 1px highlight along its top
-edge (white at 8% in light, 6% in dark). The Sidebar card has one `--ds-border-subtle` hairline all
-round instead, a lighter blur (8, `--ds-blur-edge-4`) and, in dark, a light tint in place of the grey
-(`--ds-fill-control`), so the list is still there through it. Glass needs something behind it: the
+grey at 64% in dark, so it is lighter than what it floats over) with a 32px backdrop blur that also lifts what is behind it: 180% saturation, and
+106% brightness in light, 112% in dark (`--ds-glass-brighten`). Its edge (`--ds-glass-edge`) is a lit
+1px rim: a glint on the top left corner that dies away along both sides, the top and left edges, and a
+fainter line all the way round; then a soft shade inside its foot. Dialogs (`ds-floating`) are
+solid and only have a faint line along their top (`--ds-floating-edge`); the Needs you popup's ask box has the rim. The Sidebar card has a lighter blur (8, `--ds-blur-edge-4`) and, in dark, a light tint in place of the grey
+(`--ds-fill-control`), so the list is still there through it, and no brightening, or the text on it would fall under 4.5:1. Glass needs something behind it: the
 list goes on under all the cards, dimmed as far as 4.5:1 for their text takes, and nothing around
 them may cut off their shadow. The
 contrast check measures text on it over busy content (the surface with 25% of the text colour on
@@ -201,7 +203,7 @@ included.
 | Section label                      | The label that replaces a dividing line                                                                                                                                                                                                                                                                       |
 | Toast                              | A glass toast with a real exit (it stays mounted while it leaves)                                                                                                                                                                                                                                             |
 | Empty state, Skeleton              | Nothing yet; loading                                                                                                                                                                                                                                                                                          |
-| Sidebar card                       | A notice floating on glass at the foot of a sidebar's list: radius 16, 12 inside, a hairline all round, one small button, the × in its top right corner                                                                                                                                                       |
+| Sidebar card                       | A notice floating on glass at the foot of a sidebar's list: radius 16, 12 inside, one small button, the × in its top right corner                                                                                                                                                                             |
 | Composer shell                     | The soft hero: raised surface, 24px corners, 16px inner gaps measured to what is seen (99 tall empty, its text area two lines and 8; the send circle 10 from the right and the bottom), one faint edge, no shadow and no focus edge (the caret shows focus); 28px round tool buttons and a filled send button |
 | Edge fade                          | The one way a scroll area fades at an edge: the content goes to nothing over 32 (lists, menus, popovers, tabs, sidebars) or 48 (conversations) on one curve, with a 1, 2, 4 and 8px blur; only while there is content past that edge; without the blur under reduced transparency or motion                   |
 | Scroll area                        | Scrolling with the Edge fade                                                                                                                                                                                                                                                                                  |
