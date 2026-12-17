@@ -82,5 +82,11 @@
       "title": "Find agent previews in Artifacts",
       "body": "Personal Artifacts now lists and counts named previews even when your agent starts them outside a workspace."
     }
+  ],
+  "0.20.20": [
+    {
+      "title": "Outbound callbacks for bot automations",
+      "body": "Managed bot automations can now POST signed completion callbacks to a webhook URL and show delivery status in Bot settings."
+    }
   ]
 }
