@@ -39,7 +39,7 @@ test("a guest can reach sign-in, is warned what it does, and can come back", asy
   await expect(page.getByRole("menuitem", { name: "Set up Concors" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
-  await expect(page.getByText(/restarts running terminals and agents/)).toBeVisible();
+  await expect(page.getByText(/running terminals and agents restart/)).toBeVisible();
   await expect(page.getByText("New here? This creates your account.")).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(sidebar).toBeVisible();
