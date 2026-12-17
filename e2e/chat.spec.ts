@@ -85,8 +85,16 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     );
     // Only the elapsed time may change, once a second.
     expect(mutations).toBeLessThanOrEqual(2);
-    // A working row spins at its end, where its age would only say "now".
-    await expect(row.locator("[data-row-working] svg")).toBeVisible();
+    // The working badge belongs to the provider logo, even in a narrow sidebar.
+    await expect(status.locator("[data-row-working] svg")).toBeVisible();
+    expect(
+      await status.evaluate((icon) => {
+        const mark = icon.getBoundingClientRect();
+        const badge = icon.querySelector("[data-row-working]")?.getBoundingClientRect();
+        if (!badge) return false;
+        return badge.left < mark.right && badge.bottom > mark.top && badge.right >= mark.right;
+      }),
+    ).toBe(true);
     await expect(row.locator(".tabular-nums")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("working-row.png") });
     // Folded, the workspace keeps showing that one of its chats is working.
