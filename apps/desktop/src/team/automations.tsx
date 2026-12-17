@@ -110,20 +110,21 @@ function AutomationForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const readField = (name: string) => String(form.get(name) ?? "");
     const trigger: Trigger =
       kind === "weekly"
-        ? { kind, days: selected, time: String(form.get("time")), timezone }
+        ? { kind, days: selected, time: readField("time"), timezone }
         : kind === "interval"
-          ? { kind, minutes: Number(form.get("minutes")) }
+          ? { kind, minutes: Number(readField("minutes")) }
           : { kind };
-    const callbackUrl = String(form.get("callbackUrl")).trim() || null;
-    const callbackSecret = String(form.get("callbackSecret")).trim();
+    const callbackUrl = readField("callbackUrl").trim() || null;
+    const callbackSecret = readField("callbackSecret").trim();
     const clearCallback = changed && (!callbackUrl || !callbackSecret);
     save({
       kind: "save",
       ...(initial ? { id: initial.id } : {}),
-      name: String(form.get("name")),
-      prompt: String(form.get("prompt")),
+      name: readField("name"),
+      prompt: readField("prompt"),
       trigger,
       ...(callbackUrl !== (initial?.callbackUrl ?? null) ? { callbackUrl } : {}),
       ...(clearCallback || form.has("clearCallbackSecret")

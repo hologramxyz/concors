@@ -5,6 +5,7 @@ import type { TeamAutomation, TeamAutomationCommand } from "../packages/api-clie
 test("bot owners can schedule, pause, edit and remove private automations", async ({ page }) => {
   const button = await openBot(page);
   let items: TeamAutomation[] = [];
+  let lastSave: TeamAutomationCommand | undefined;
   const webhookBase = "https://example.test/api/v1/team/hooks/";
   await page.route("**/rooms/chat/automations", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
@@ -12,6 +13,7 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
     const command = route.request().postDataJSON();
     const id = "report";
     if (command.kind === "save") {
+      lastSave = command as TeamAutomationCommand;
       items = [
         {
           id,
@@ -44,8 +46,11 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await expect(page.getByLabel("Prompt", { exact: true })).toHaveValue("Summarize the board.");
   await button("Fri").click();
   await page.getByLabel("Run at").fill("10:15");
+  await expect(page.getByLabel("Callback secret", { exact: true })).toBeDisabled();
   await button("Create automation").click();
   await expect(page.getByText(/Mon, Tue, Wed, Thu at 10:15/)).toBeVisible();
+  expect(lastSave).toMatchObject({ kind: "save" });
+  expect(lastSave).not.toHaveProperty("callbackSecret");
   expect(items[0]?.trigger).toMatchObject({
     kind: "weekly",
     days: [1, 2, 3, 4],
