@@ -7,7 +7,6 @@ import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChevronDown, History, Plus } from "lucide-react";
-import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaneProfile } from "@concors/protocol";
 import {
@@ -17,7 +16,22 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "@/components/ui/split-button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+/** "+" and its ⌄, as the empty project's one primary button or as quiet icons in the tab strip. */
+const CreateTab = ({ children }: { children: ReactNode }) => (
+  <SplitButton variant="default" size="xl">
+    {children}
+  </SplitButton>
+);
+const TabStripHalves = ({ children }: { children: ReactNode }) => (
+  <div className="flex shrink-0 items-center">{children}</div>
+);
+
+// Off only for the moment a tab takes to be made, so it keeps its colours and dims as the rest do
+// (styles.css holds it steady then).
+const steady = "disabled:bg-action! disabled:text-on-action! disabled:opacity-40";
 
 export function NewTabMenu({
   disabled,
@@ -64,6 +78,7 @@ export function NewTabMenu({
         )?.focus({ preventScroll: true });
     });
   };
+  const Halves = empty ? CreateTab : TabStripHalves;
   return (
     <>
       {compact ? (
@@ -153,46 +168,55 @@ export function NewTabMenu({
       ) : (
         // A split button: "+" opens a new tab on the start screen, and the ⌄ beside it lists every
         // way to start one.
-        <div
-          className={cn(
-            "flex shrink-0 items-center",
-            empty && "gap-px rounded-ds-pill text-on-action",
-          )}
-        >
+        <Halves>
           <SidebarTooltip place="title-bar" content="New tab" shortcut="new-tab">
-            <button
-              type="button"
-              aria-label={empty ? "Create a tab" : "New tab"}
-              data-steady-while-creating
-              disabled={createDisabled}
-              onClick={() => create("chat")}
-              className={
-                empty
-                  ? "flex h-(--ds-size-control-xl) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-4 text-[length:var(--ds-font-size-16)] leading-(--ds-font-leading-16) font-medium hover:bg-action-hover disabled:opacity-40"
-                  : "rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-              }
-            >
-              <Plus className={empty ? "size-ds-icon-lg" : "size-ds-icon-sm"} />
-              {empty && "Create a tab"}
-            </button>
+            {empty ? (
+              <SplitButtonAction
+                type="button"
+                data-steady-while-creating
+                disabled={createDisabled}
+                onClick={() => create("chat")}
+                className={steady}
+              >
+                <Plus />
+                Create a tab
+              </SplitButtonAction>
+            ) : (
+              <button
+                type="button"
+                aria-label="New tab"
+                data-steady-while-creating
+                disabled={createDisabled}
+                onClick={() => create("chat")}
+                className="rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+              >
+                <Plus className="size-ds-icon-sm" />
+              </button>
+            )}
           </SidebarTooltip>
           <DropdownMenu open={open} onOpenChange={setOpen}>
             <SidebarTooltip place="title-bar" content="New tab options">
-              <DropdownMenuTrigger
-                aria-label="New tab options"
-                data-steady-while-creating
-                disabled={disabled}
-                className={
-                  empty
-                    ? "self-stretch rounded-r-ds-pill bg-action px-ds-2 hover:bg-action-hover disabled:opacity-40"
-                    : "self-stretch rounded-r px-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 data-[state=open]:bg-muted"
-                }
-              >
-                <ChevronDown
-                  className={empty ? "size-ds-icon-md" : "size-ds-icon-xs"}
-                  aria-hidden="true"
-                />
-              </DropdownMenuTrigger>
+              {empty ? (
+                <DropdownMenuTrigger asChild>
+                  <SplitButtonMenu
+                    aria-label="New tab options"
+                    data-steady-while-creating
+                    disabled={disabled}
+                    className={steady}
+                  >
+                    <ChevronDown aria-hidden="true" />
+                  </SplitButtonMenu>
+                </DropdownMenuTrigger>
+              ) : (
+                <DropdownMenuTrigger
+                  aria-label="New tab options"
+                  data-steady-while-creating
+                  disabled={disabled}
+                  className="self-stretch rounded-r px-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 data-[state=open]:bg-muted"
+                >
+                  <ChevronDown className="size-ds-icon-xs" aria-hidden="true" />
+                </DropdownMenuTrigger>
+              )}
             </SidebarTooltip>
             <DropdownMenuContent
               className="w-max max-w-[min(24rem,calc(100vw-16px))] min-w-72"
@@ -241,7 +265,7 @@ export function NewTabMenu({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </Halves>
       )}
     </>
   );
