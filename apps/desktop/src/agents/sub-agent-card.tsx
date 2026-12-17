@@ -48,26 +48,26 @@ export function SubAgentCard({
       aria-busy={running}
       aria-label="Sub-agent activity"
       data-panel
-      className="overflow-hidden rounded-xl border border-transparent bg-muted/50"
+      className="overflow-hidden rounded-ds-md bg-surface-raised"
     >
       <div className="flex items-start">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left"
+          className="flex min-w-0 flex-1 items-start gap-ds-2 p-ds-3 text-left"
         >
           {/* A robot badge sets sub-agents apart from the tool calls around them. */}
           <span
             data-sub-agent-badge
             aria-hidden="true"
-            className={`flex size-5 shrink-0 items-center justify-center rounded-md shadow-sm ${
+            className={`flex size-5 shrink-0 items-center justify-center rounded-ds-xs ${
               failed ? "bg-destructive text-white" : "bg-primary text-primary-foreground"
             } ${running ? "animate-pulse" : ""}`}
           >
             <Bot className="size-ds-icon-xs" />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-1 flex-col gap-ds-1">
             <span className="flex min-w-0 items-center gap-2 text-sm">
               <span className={`shrink-0 font-medium ${running ? "agent-shimmer" : ""}`}>
                 {label}
@@ -123,7 +123,7 @@ export function SubAgentCard({
         )}
       </div>
       <Reveal show={open}>
-        <div className="space-y-3 border-t px-3 py-3">
+        <div className="space-y-ds-3 px-ds-3 pb-ds-3">
           {children.length > 1 ? (
             children.map((child, index) => (
               <section key={child.id} aria-label={`Sub-agent ${index + 1}`} className="space-y-1.5">
