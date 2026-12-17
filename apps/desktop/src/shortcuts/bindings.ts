@@ -1,5 +1,6 @@
 export const BINDINGS = [
   { id: "search", label: "Search projects and tabs", key: "k" },
+  { id: "find-file", label: "Find a file", key: "f" },
   { id: "new-project", label: "New project", key: "n" },
   { id: "new-tab", label: "New tab", key: "t", then: "Enter" },
   { id: "resume-chat", label: "Resume a chat", key: "t", then: "r" },
@@ -44,6 +45,7 @@ export const BINDINGS = [
 export type CommandId = (typeof BINDINGS)[number]["id"];
 /** Mobile exposes a flat tab list; pane shortcuts remain keyboard aliases, not extra UI. */
 export const isCompactCommand = (id: CommandId) =>
+  id !== "find-file" &&
   id !== "new-pane" &&
   id !== "close-pane" &&
   id !== "rename-tab" &&

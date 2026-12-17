@@ -54,6 +54,90 @@ describe("project files", () => {
       file: { content: "export const hello = 1;\n" },
     });
   });
+  it("creates the folders on the way only when asked", async () => {
+    const create: FileOperation = {
+      kind: "create",
+      projectId,
+      epoch,
+      path: "a/b/new.ts",
+      entryKind: "file",
+    };
+    expect((await request(create)).status).toBe("error");
+    expect(await request({ ...create, parents: true })).toMatchObject({
+      status: "created",
+      entry: { path: "a/b/new.ts" },
+    });
+    expect((await request({ ...create, path: "hello.ts/x.ts", parents: true })).status).toBe(
+      "error",
+    );
+  });
+  it("renames and copies without ever replacing a file", async () => {
+    await writeFile(join(root, "other.ts"), "other");
+    const target = { projectId, epoch, path: "hello.ts" };
+    expect((await request({ kind: "move", ...target, to: "other.ts" })).status).toBe("error");
+    expect((await request({ kind: "copy", ...target, to: "other.ts" })).status).toBe("error");
+    expect(await readFile(join(root, "other.ts"), "utf8")).toBe("other");
+    expect((await request({ kind: "copy", ...target, to: "copy.ts" })).status).toBe("created");
+    expect(await request({ kind: "move", ...target, to: "Hello.ts" })).toMatchObject({
+      status: "moved",
+      entry: { path: "Hello.ts" },
+    });
+    await expect(stat(join(root, "copy.ts"))).resolves.toBeTruthy();
+  });
+  it("keeps moves inside the project, out of git's files, and out of the folder itself", async () => {
+    await mkdir(join(root, "folder"));
+    await mkdir(join(root, ".git"));
+    await symlink(directory, join(root, "link"));
+    for (const [path, to] of [
+      ["hello.ts", "../hello.ts"],
+      ["hello.ts", "link/hello.ts"],
+      ["hello.ts", ".git/hello.ts"],
+      [".git", "git"],
+      ["folder", "folder/inner"],
+    ] as const)
+      expect((await request({ kind: "move", projectId, epoch, path, to })).status).toBe("error");
+  });
+  it("puts a deleted folder back as it was, and refuses when its name is taken", async () => {
+    await mkdir(join(root, "folder"));
+    await writeFile(join(root, "folder", "inside.ts"), "kept");
+    const remove = async () => {
+      const outcome = await request({ kind: "delete", projectId, epoch, path: "folder" });
+      if (outcome.status !== "deleted") throw Error("delete");
+      return outcome.trashId;
+    };
+    const restore = (trashId: string) =>
+      request({ kind: "restore", projectId, epoch, path: "", trashId });
+    const trashId = await remove();
+    await expect(stat(join(root, "folder"))).rejects.toThrow();
+    expect((await restore(trashId)).status).toBe("created");
+    expect(await readFile(join(root, "folder", "inside.ts"), "utf8")).toBe("kept");
+    expect((await restore(trashId)).status).toBe("error");
+    const again = await remove();
+    await writeFile(join(root, "folder"), "in the way");
+    expect((await restore(again)).status).toBe("error");
+    expect(await readFile(join(root, "folder"), "utf8")).toBe("in the way");
+  });
+  it("copies an upload in, asking before it replaces a file", async () => {
+    const uploadId = randomUUID();
+    const staged = join(workspace.attachmentsDirectory, "uploads", uploadId);
+    await mkdir(staged, { recursive: true });
+    await writeFile(join(staged, "logo.png"), "new", { mode: 0o600 });
+    const operation: FileOperation = {
+      kind: "import",
+      projectId,
+      epoch,
+      path: "public/logo.png",
+      uploadId,
+    };
+    expect((await request(operation)).status).toBe("created");
+    await writeFile(join(root, "public", "logo.png"), "old");
+    expect(await request(operation)).toEqual({ status: "exists", path: "public/logo.png" });
+    expect(await readFile(join(root, "public", "logo.png"), "utf8")).toBe("old");
+    expect((await request({ ...operation, replace: true })).status).toBe("created");
+    expect(await readFile(join(root, "public", "logo.png"), "utf8")).toBe("new");
+    await rm(staged, { recursive: true });
+    expect((await request({ ...operation, path: "again.png" })).status).toBe("error");
+  });
   it("saves atomically, preserves executable permissions, and accepts an acknowledged-lost retry", async () => {
     const initial = await read();
     if (initial.status !== "read") throw Error("read");

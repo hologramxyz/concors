@@ -17,9 +17,14 @@ export function gitEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 
-export async function git(directory: string, args: string[], maxBuffer = 4096): Promise<string> {
+export async function git(
+  directory: string,
+  args: string[],
+  maxBuffer = 4096,
+  timeout = 1500,
+): Promise<string> {
   const { stdout } = await exec("git", ["-C", directory, ...args], {
-    timeout: 1500,
+    timeout,
     maxBuffer,
     windowsHide: true,
     env: gitEnvironment(),

@@ -21,7 +21,7 @@ test("live palette changes recolor editor and cached previews without losing dra
     await seedProject(page, "Code theme test", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const files = page.getByRole("complementary", { name: "Project files" });
-    await files.getByRole("button", { name: "example.ts", exact: true }).click();
+    await files.getByRole("treeitem", { name: "example.ts", exact: true }).click();
     const editor = page.getByRole("textbox", { name: "Code editor: example.ts" });
     await expect(editor).toContainText(source.trim());
     await editor.press("ControlOrMeta+End");
@@ -65,7 +65,7 @@ test("live palette changes recolor editor and cached previews without losing dra
     await expect(editor).not.toContainText("unsaved theme draft");
     expect(await readFile(join(root, "example.ts"), "utf8")).toBe(source);
 
-    await files.getByRole("button", { name: "README.md", exact: true }).click();
+    await files.getByRole("treeitem", { name: "README.md", exact: true }).click();
     const previewKeyword = page.locator('.syntax-token[data-syntax="keyword"]').first();
     await expect(previewKeyword).toHaveCSS("color", "rgb(255, 123, 114)");
     const originalToken = await previewKeyword.elementHandle();
@@ -75,7 +75,7 @@ test("live palette changes recolor editor and cached previews without losing dra
     await expect(previewKeyword).not.toHaveCSS("color", "rgb(255, 123, 114)");
     expect(await originalToken.evaluate((node) => node.isConnected)).toBe(true);
     const previewColor = await previewKeyword.evaluate((node) => getComputedStyle(node).color);
-    await files.getByRole("button", { name: "example.ts", exact: true }).click();
+    await files.getByRole("treeitem", { name: "example.ts", exact: true }).click();
     await expect(keyword).toHaveCSS("color", previewColor);
     await page.screenshot({ path: "test-results/code-themes-cobalt.png" });
   } finally {

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -25,6 +26,12 @@ import {
 import { useFilePrompts } from "./prompts";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { DirectoryCache } from "./directory-cache";
+import { isWithin, movedPath } from "./paths";
+import { TreeStore } from "./tree-store";
+
+const MAX_RECENT = 8;
+const fileId = (scope: string, directory: string, path: string) =>
+  JSON.stringify([scope, directory, path]);
 export function FilesProvider({
   children,
   beforeLeaveRef,
@@ -63,6 +70,14 @@ export function FilesProvider({
   }, [connection, directories]);
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<Record<string, string | null>>({});
+  const [recent, setRecent] = useState<Record<string, readonly string[]>>({});
+  const trees = useRef(new Map<string, TreeStore>());
+  const tree = useCallback((scope: string, directory: string) => {
+    const key = JSON.stringify([scope, directory]);
+    const store = trees.current.get(key) ?? new TreeStore();
+    trees.current.set(key, store);
+    return store;
+  }, []);
   const currentFiles = useRef(files);
   useEffect(() => {
     currentFiles.current = files;
@@ -105,12 +120,19 @@ export function FilesProvider({
       return;
     }
     const scope = fileScope(workspace.machineId, workspace.epoch, project.id);
-    const id = JSON.stringify([scope, project.directory, location.path]);
+    const id = fileId(scope, project.directory, location.path);
     if (!files.some((file) => file.id === id) && files.length >= 32) {
       prompts.notify("Close a file tab before opening more files (32 maximum).");
       return;
     }
     commitOpen(() => {
+      setRecent((current) => ({
+        ...current,
+        [scope]: [
+          location.path,
+          ...(current[scope] ?? []).filter((path) => path !== location.path),
+        ].slice(0, MAX_RECENT),
+      }));
       setFiles((current) => {
         const existing = current.find((file) => file.id === id);
         if (existing)
@@ -152,8 +174,86 @@ export function FilesProvider({
       [file.scope]: current[file.scope] === file.id ? null : (current[file.scope] ?? null),
     }));
   };
+  const openBelow = (scope: string, directory: string, paths: readonly string[]) =>
+    currentFiles.current.filter(
+      (file) =>
+        file.scope === scope &&
+        file.directory === directory &&
+        paths.some((path) => isWithin(path, file.path)),
+    );
+  const mayRemove = async (scope: string, directory: string, paths: readonly string[]) => {
+    const below = openBelow(scope, directory, paths);
+    if (below.some((file) => file.document.getSnapshot().busy)) {
+      prompts.notify("Wait for the file to finish saving, then try again.");
+      return false;
+    }
+    const dirty = below.filter((file) => file.document.dirty);
+    return (
+      !dirty.length ||
+      prompts.confirm(
+        dirty.length === 1 && dirty[0]
+          ? `${dirty[0].path} has unsaved changes, which will be lost. Delete it anyway?`
+          : `${dirty.length} of these files have unsaved changes, which will be lost. Delete them anyway?`,
+      )
+    );
+  };
+  const moved = (scope: string, directory: string, from: string, to: string) => {
+    const ids = new Map<string, string>();
+    for (const file of openBelow(scope, directory, [from])) {
+      const path = movedPath(file.path, from, to);
+      if (path === null) continue;
+      ids.set(file.id, fileId(scope, directory, path));
+      file.document.retarget(path);
+    }
+    setFiles((current) =>
+      current
+        // A tab left over from a file that once had this name would answer to the same id.
+        .filter((file) => ids.has(file.id) || ![...ids.values()].includes(file.id))
+        .map((file) => {
+          const id = ids.get(file.id);
+          return id ? { ...file, id, path: file.document.target.path } : file;
+        }),
+    );
+    setActive((current) => {
+      const id = current[scope];
+      return id && ids.has(id) ? { ...current, [scope]: ids.get(id) ?? null } : current;
+    });
+    setRecent((current) => ({
+      ...current,
+      [scope]: (current[scope] ?? []).map((path) => movedPath(path, from, to) ?? path),
+    }));
+  };
+  const removed = (scope: string, directory: string, paths: readonly string[]) => {
+    const gone = new Set(openBelow(scope, directory, paths).map((file) => file.id));
+    setFiles((current) => current.filter((file) => !gone.has(file.id)));
+    setActive((current) => {
+      const id = current[scope];
+      return id && gone.has(id) ? { ...current, [scope]: null } : current;
+    });
+    setRecent((current) => ({
+      ...current,
+      [scope]: (current[scope] ?? []).filter(
+        (path) => !paths.some((removed) => isWithin(removed, path)),
+      ),
+    }));
+  };
   return (
-    <FilesContext value={{ files, active, open, select, close, sidebar, directories }}>
+    <FilesContext
+      value={{
+        files,
+        active,
+        open,
+        select,
+        close,
+        sidebar,
+        directories,
+        recent,
+        tree,
+        mayRemove,
+        moved,
+        removed,
+      }}
+    >
       {children}
     </FilesContext>
   );

@@ -79,6 +79,8 @@ import { clipboardHasImage, readClipboardImage } from "@/tauri";
 import { carriesFiles } from "@/window/file-drops";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./image-attachment";
 import { ImageViewer } from "./attachment-preview";
+import { carriesProjectFiles, readDraggedFiles } from "@/files/dropped-files";
+import { useChatInsert } from "./chat-insert";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
 import { useCommand } from "@/shortcuts/context";
@@ -709,9 +711,26 @@ export function AgentComposer({
     !deferred &&
     !dictation.active &&
     !native;
+  // A path named from the file tree, by its menu or by dragging a row here.
+  const canInsert = writable && !uncertain && !deferred && !dictation.active && !!agent.threadId;
+  const insertPaths = (directory: string, paths: readonly string[]) => {
+    const names = paths
+      .map((path) => (agent.directory === directory ? path : `${directory}/${path}`))
+      .map((path) => (/\s/.test(path) ? `"${path}"` : path))
+      .join(" ");
+    setDraft((prior) => `${prior}${!prior || /\s$/.test(prior) ? "" : " "}${names} `);
+    requestAnimationFrame(() => textarea.current?.focus());
+  };
+  useChatInsert(form, agent.projectId, visible, canInsert, insertPaths);
   // dragenter and dragleave fire for every child the pointer crosses, so count them.
   const dragDepth = useRef(0);
-  const [dropping, setDropping] = useState(false);
+  const [dropping, setDropping] = useState<"files" | "paths" | null>(null);
+  const droppable = (data: DataTransfer) =>
+    canDrop && carriesFiles(data)
+      ? "files"
+      : canInsert && carriesProjectFiles(data)
+        ? "paths"
+        : null;
   // One value for the textarea, collapsed or expanded, and the native composer.
   const prompt = looksActive
     ? followUps === "steer" && canSteer("steer", 0)
@@ -1312,30 +1331,39 @@ export function AgentComposer({
             }
           }}
           onDragEnter={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+            const kind = droppable(e.dataTransfer);
+            if (!kind) return;
+            // A file let go before the next dragover is otherwise the browser's to open.
+            e.preventDefault();
             dragDepth.current++;
-            setDropping(true);
+            setDropping(kind);
           }}
-          onDragLeave={(e) => {
-            if (!carriesFiles(e.dataTransfer) || dragDepth.current === 0) return;
-            if (--dragDepth.current === 0) setDropping(false);
+          onDragLeave={() => {
+            if (dragDepth.current === 0) return;
+            if (--dragDepth.current === 0) setDropping(null);
           }}
           onDragOver={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+            if (!droppable(e.dataTransfer)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
           }}
           onDrop={(e) => {
             dragDepth.current = 0;
-            setDropping(false);
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
+            setDropping(null);
+            const kind = droppable(e.dataTransfer);
+            if (!kind) return;
             e.preventDefault();
+            if (kind === "paths") {
+              const dragged = readDraggedFiles(e.dataTransfer);
+              if (dragged) insertPaths(dragged.directory, dragged.paths);
+              return;
+            }
             const { files, folders } = droppedFiles(e.dataTransfer);
             if (files.length) void addFiles(files);
             else if (folders)
               setError("Folders cannot be attached. Drop the files inside instead.");
           }}
-          data-dropping={dropping || undefined}
+          data-dropping={!!dropping || undefined}
           className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
         >
           {dropping && (
@@ -1343,7 +1371,7 @@ export function AgentComposer({
               aria-hidden
               className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
             >
-              Drop files to attach
+              {dropping === "paths" ? "Drop to add the path" : "Drop files to attach"}
             </div>
           )}
           {(attachments.length > 0 || reading > 0) && (
