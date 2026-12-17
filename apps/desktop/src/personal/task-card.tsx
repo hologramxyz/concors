@@ -6,7 +6,6 @@ import { formatDuration } from "@/agents/duration";
 import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
-import { NeedsYouPill } from "./needs-you-pill";
 import { AskTaskBot } from "@/team/ask-task-bot";
 import { taskCardClass } from "@/team/task-card-class";
 import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
@@ -99,7 +98,7 @@ export function TaskCard({
       primary && (
         <Button
           className="relative"
-          variant="outline"
+          variant={stage === "Needs you" ? "attention" : "outline"}
           size="sm"
           onClick={pending && review ? review : open}
         >
@@ -107,12 +106,6 @@ export function TaskCard({
         </Button>
       )
     );
-  const actions = (
-    <>
-      {stage === "Needs you" && <NeedsYouPill />}
-      {controls}
-    </>
-  );
   const bot = (
     <AskTaskBot
       card={{ ask }}
@@ -170,7 +163,7 @@ export function TaskCard({
             ))}
           </span>
         )}
-        {actions}
+        {controls}
         <div className="relative ml-auto empty:hidden">{bot}</div>
         <span className="pointer-events-none ml-auto text-right text-xs text-fg-secondary tabular-nums @3xl:ml-0 @3xl:min-w-16">
           {time}
@@ -208,7 +201,7 @@ export function TaskCard({
         </span>
       )}
       <div className="flex flex-wrap items-center gap-x-ds-1 gap-y-ds-2">
-        {actions}
+        {controls}
         <span className="pointer-events-none ml-auto text-xs text-fg-secondary tabular-nums">
           {time}
         </span>

@@ -11,7 +11,7 @@ const meta = {
   argTypes: {
     variant: {
       control: "select",
-      options: ["default", "outline", "secondary", "ghost", "destructive", "link"],
+      options: ["default", "outline", "secondary", "ghost", "destructive", "link", "attention"],
     },
     size: {
       control: "select",
@@ -33,13 +33,13 @@ export const Default: Story = {
 export const Variants: Story = {
   render: (args) => (
     <div className="flex flex-wrap items-center gap-2">
-      {(["default", "outline", "secondary", "ghost", "destructive", "link"] as const).map(
-        (variant) => (
-          <Button key={variant} {...args} variant={variant}>
-            {variant}
-          </Button>
-        ),
-      )}
+      {(
+        ["default", "outline", "secondary", "ghost", "destructive", "link", "attention"] as const
+      ).map((variant) => (
+        <Button key={variant} {...args} variant={variant}>
+          {variant}
+        </Button>
+      ))}
     </div>
   ),
 };
@@ -177,7 +177,15 @@ export const Sizes: Story = {
 };
 
 const SIZES = ["sm", "md", "lg", "xl", "icon-sm", "icon", "icon-lg", "icon-xl"] as const;
-const VARIANTS = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
+const VARIANTS = [
+  "default",
+  "outline",
+  "secondary",
+  "ghost",
+  "destructive",
+  "link",
+  "attention",
+] as const;
 
 /** Every button is a pill: each size in each variant has the 999px radius. */
 export const Shapes: Story = {

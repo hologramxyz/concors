@@ -201,18 +201,12 @@ test("confirming a request advances the review in place and closes it after the 
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
     await button("Tasks").click();
-    // The card and its popup wear one pill.
-    const looks = (pill: Locator) =>
-      pill.evaluate((element) => {
-        const { backgroundColor, color, borderRadius, height, fontSize } =
-          getComputedStyle(element);
-        return [element.textContent, backgroundColor, color, borderRadius, height, fontSize];
-      });
+    // The column says the card needs the person, so only the popup wears the pill.
     const card = page.locator("[data-session-card]").filter({ hasText: "Which color?" });
-    const onCard = await looks(card.locator("[data-needs-you-pill]"));
+    await expect(card.locator("[data-needs-you-pill]")).toHaveCount(0);
     await card.getByRole("button").filter({ hasText: "Which color?" }).click();
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
-    expect(await looks(dialog.locator("[data-needs-you-pill]"))).toEqual(onCard);
+    await expect(dialog.locator("[data-needs-you-pill]")).toHaveText("Needs you");
     await expect(dialog).toContainText("1 of 2");
     await expect(button("Confirm")).toBeDisabled();
     // The project opens the chat, over the title; 24 in from the card's edges, 24 over the answer.
@@ -350,5 +344,37 @@ test("a long command can be declined in the review but has no board shortcut", a
     ).toHaveCount(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the next step of a card that needs the person is in the attention colour", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-session-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Website", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Please fail this");
+    await button("Send message").click();
+    await button("Tasks").click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    const step = waiting.getByRole("button", { name: "Check error", exact: true });
+    const colours = (element: Locator) =>
+      element.evaluate((node) => {
+        const { backgroundColor, color } = getComputedStyle(node);
+        return [backgroundColor, color];
+      });
+    for (const view of ["Board", "List"]) {
+      await button(view).click();
+      // The default Supervisor's yellow, with ink on it.
+      await page.mouse.move(0, 0);
+      await expect.poll(() => colours(step)).toEqual(["rgb(254, 206, 0)", "rgb(18, 18, 18)"]);
+      await expect(waiting.locator("[data-needs-you-pill]")).toHaveCount(0);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

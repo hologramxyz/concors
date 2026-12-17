@@ -48,6 +48,10 @@ const buttonVariants = cva(
         // A faint fill of the text colour, visible on any surface; no outline (spacing over lines).
         outline:
           "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",
+        // The next step on a Needs you card, and nothing else: the attention colour with its own ink
+        // or white. A little ink under the pointer, which the text on it stays readable over.
+        attention:
+          "bg-attention text-on-attention hover:bg-[color-mix(in_srgb,var(--ds-attention)_94%,var(--ds-color-ink))]",
         secondary:
           "bg-fill-control text-fg-primary hover:bg-fill-active aria-expanded:bg-fill-active",
         ghost: "text-fg-primary hover:bg-fill-hover aria-expanded:bg-fill-hover",
