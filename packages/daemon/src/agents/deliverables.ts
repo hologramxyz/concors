@@ -1,5 +1,6 @@
 import {
   closeSync,
+  copyFileSync,
   constants,
   fstatSync,
   mkdirSync,
@@ -96,4 +97,23 @@ export function keepDeliverables(
     if (files.length >= Math.min(count, MAX_MESSAGE_IMAGES) || !remaining) break;
   }
   return files;
+}
+
+/** A fork owns its files even after the original conversation is deleted. */
+export function copyDeliverable(
+  root: string,
+  from: string,
+  to: string,
+  file: AgentUpload,
+): AgentUpload {
+  const uploadId = randomUUID();
+  const target = join(root, to, uploadId);
+  const name = safeFileName(file.name);
+  mkdirSync(target, { recursive: true, mode: 0o700 });
+  copyFileSync(
+    join(root, from, file.uploadId, name),
+    join(target, name),
+    constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE,
+  );
+  return { ...file, uploadId };
 }

@@ -13,7 +13,7 @@ import { carryOverText } from "./carry-over.ts";
 import { defaultSettings, parseModels, turnControls } from "./controls.ts";
 import { initialSettings, rememberable, supportedSettings } from "./remembered-settings.ts";
 import { claimUploads, messageInputs, readUpload } from "./attachments.ts";
-import { keepDeliverables } from "./deliverables.ts";
+import { copyDeliverable, keepDeliverables } from "./deliverables.ts";
 import { generatedImage, readMessageImages, type MessageImage } from "./images.ts";
 import type { AgentAttachment, AgentUpload } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
@@ -161,6 +161,7 @@ export class AgentManager {
   readonly #factory: AgentProviderFactory;
   readonly #runtimes = new Map<string, Runtime>();
   /** Agents replaying a whole history, whose items clients load as a page rather than one by one. */
+  readonly #forkReplies = new Map<string, AgentItem[]>();
   readonly #quiet = new Map<string, { changed: boolean }>();
   /** New chats started from remembered settings, checked once their provider reports its options. */
   readonly #remembered = new Map<string, AgentSettings>();
@@ -1616,6 +1617,7 @@ export class AgentManager {
                 ...(before ? { before } : {}),
               }),
             );
+            this.#forkReplies.set(next.id, this.#store.forkAttachmentItems(previous.id, op.turnId));
             this.update(next.id, { threadId: response.thread.id });
           }
           await this.provider(next.id);
@@ -1624,6 +1626,7 @@ export class AgentManager {
           .catch((error) => this.fail(next.id, error))
           .finally(() => {
             if (op.kind === "fork-session") {
+              this.#forkReplies.delete(next.id);
               this.mutations.delete(previous.id);
               void this.drain(previous.id).catch((error) => this.fail(previous.id, error));
             }
@@ -2563,6 +2566,40 @@ export class AgentManager {
   ): AgentItem["attachments"] {
     const previous = this.#store.agentItem(id, itemId)?.attachments;
     if (previous?.some((attachment) => attachment.source)) return previous;
+    const inherited = this.#quiet.has(id) && this.#forkReplies.get(id);
+    if (inherited) {
+      // OpenCode regenerates part IDs. Consume matching replies in order, including
+      // repeated links that captured different versions of the same file.
+      let index = inherited.findIndex((item) => item.id === itemId);
+      if (index === -1)
+        index = inherited.findIndex(
+          (item) =>
+            item.text === text ||
+            (text.length > 16000 && item.text === text.slice(0, 16000) + "\n[Display truncated]"),
+        );
+      if (index !== -1) {
+        const [source] = inherited.splice(index, 1);
+        if (!source?.attachments?.length) return undefined;
+        const copies: (AgentAttachment | AgentUpload)[] = [];
+        const metadata: NonNullable<AgentItem["attachments"]> = [];
+        for (const [position, attachment] of source.attachments.entries()) {
+          try {
+            const file = this.#store.agentAttachment(source.sessionId, source.id, position);
+            copies.push(
+              "uploadId" in file
+                ? copyDeliverable(this.#store.attachmentsDirectory, source.sessionId, id, file)
+                : file,
+            );
+            metadata.push(attachment);
+          } catch {
+            // Missing snapshots must never be replaced by today's workspace contents.
+          }
+        }
+        if (!copies.length) return undefined;
+        this.#store.saveAgentItemAttachments(id, itemId, copies);
+        return metadata;
+      }
+    }
     const directory = this.#store.agent(id).directory;
     const images = carried ?? readMessageImages(text, directory);
     const deliverables = keepDeliverables(

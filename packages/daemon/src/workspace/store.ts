@@ -1593,6 +1593,23 @@ export class WorkspaceStore {
     if (!saved) throw new Error("Agent item was not saved");
     return { ...value, position: Number(saved["position"]), revision: Number(saved["revision"]) };
   }
+  /** Match inherited replies across the entire transcript, including those outside the latest page. */
+  forkAttachmentItems(sessionId: string, throughTurn?: string): AgentItem[] {
+    const end = throughTurn
+      ? (this.agentTurnItems(sessionId, throughTurn).at(-1)?.position ?? 0)
+      : Number.MAX_SAFE_INTEGER;
+    return this.#db
+      .prepare(
+        "SELECT position, item FROM agent_items WHERE session_id = ? AND position <= ? AND json_extract(item, '$.kind') = 'assistant' AND (json_type(item, '$.attachments') = 'array' OR instr(item, 'attachment:') > 0) ORDER BY position",
+      )
+      .all(sessionId, end)
+      .map((row) =>
+        AgentItemSchema.parse({
+          ...JSON.parse(String(row["item"])),
+          position: Number(row["position"]),
+        }),
+      );
+  }
   agentTurnItems(sessionId: string, turnId: string): AgentItem[] {
     return this.#db
       .prepare(
