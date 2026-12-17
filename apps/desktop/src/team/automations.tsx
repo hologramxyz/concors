@@ -100,6 +100,9 @@ function AutomationForm({
   cancel: () => void;
 }) {
   const rule = initial?.trigger;
+  const [url, setUrl] = useState(initial?.callbackUrl ?? "");
+  const changed = (url.trim() || null) !== (initial?.callbackUrl ?? null);
+  const keepsSecret = !!initial?.hasCallbackSecret && !changed;
   const [kind, setKind] = useState<Trigger["kind"]>(rule?.kind ?? "weekly");
   const [selected, setSelected] = useState(rule?.kind === "weekly" ? rule.days : [1, 2, 3, 4, 5]);
   const timezone =
@@ -115,7 +118,7 @@ function AutomationForm({
           : { kind };
     const callbackUrl = String(form.get("callbackUrl")).trim() || null;
     const callbackSecret = String(form.get("callbackSecret")).trim();
-    const clearCallback = !callbackUrl && !!initial?.callbackUrl;
+    const clearCallback = changed && (!callbackUrl || !callbackSecret);
     save({
       kind: "save",
       ...(initial ? { id: initial.id } : {}),
@@ -256,7 +259,8 @@ function AutomationForm({
             name="callbackUrl"
             type="url"
             maxLength={2000}
-            defaultValue={initial?.callbackUrl ?? ""}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
             placeholder="https://..."
           />
         </label>
@@ -264,15 +268,21 @@ function AutomationForm({
           Callback secret
           <Input
             name="callbackSecret"
+            disabled={!url.trim()}
             type="password"
             autoComplete="new-password"
             maxLength={500}
-            placeholder={
-              initial?.hasCallbackSecret ? "Leave blank to keep current secret" : undefined
-            }
+            placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
           />
         </label>
-        {initial?.hasCallbackSecret && (
+        {initial?.hasCallbackSecret && changed && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {url.trim()
+              ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
+              : "Removing the URL also removes the saved secret."}
+          </p>
+        )}
+        {keepsSecret && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" name="clearCallbackSecret" />
             Clear saved secret
