@@ -81,7 +81,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
     const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
-    await next.getByRole("button", { name: "Open chat" }).click();
+    await next.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("log")).toContainText("hello again");
     await button("Tasks").click();
     await busy.click();
@@ -162,11 +163,8 @@ test("filter sessions, step through requests and review an unread result once", 
     await waiting.getByRole("button", { name: "Allow once" }).click();
     await expect(review.locator("[data-session-card]")).toHaveCount(2);
     await expect(dialog).toHaveCount(0);
-    await review
-      .locator("[data-session-card]")
-      .filter({ hasText: "Desktop" })
-      .getByRole("button", { name: "Open chat" })
-      .click();
+    await review.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("All checks passed.");
     await button("Tasks").click();
