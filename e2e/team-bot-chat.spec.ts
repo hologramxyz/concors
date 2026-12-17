@@ -193,7 +193,10 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(page.getByLabel("Thread reply", { exact: true })).toBeVisible();
   await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(0);
   const thread = page.getByLabel("Thread reply", { exact: true });
-  await thread.press("Control+d");
+  await expect(thread).toBeFocused();
+  await page.keyboard.press("Control+d");
+  await expect(recording).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(recording).toBeFocused();
   await page.evaluate(() => window.testDictation.result("A reply"));
   await page.getByRole("button", { name: "Edit dictated message" }).click();
