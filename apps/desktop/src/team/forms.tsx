@@ -247,10 +247,15 @@ export function ConversationDialog({
   roomId?: string;
   onClose: () => void;
 }) {
-  const { user, team, data, home, go } = useTeam();
+  const { user, team, data, home, go, activeTeam } = useTeam();
   const solo = !!personalBot || (!!team && team.id === home.data?.personalSpaceId);
   const fleet = useFleet();
-  const runtime = useBotRuntime(personalBot, !!user && home.data?.personalSpaceId !== undefined);
+  const runtime = useBotRuntime(
+    personalBot,
+    !!user &&
+      home.data?.personalSpaceId !== undefined &&
+      (!activeTeam || !!home.data?.privateBotWorkspaces),
+  );
   const view = data.data;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
@@ -293,6 +298,7 @@ export function ConversationDialog({
     if (mode === "bot")
       op = {
         kind: "bot",
+        ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
         model: effectiveModel,
         ...botProfile(f),
         people,
@@ -341,7 +347,9 @@ export function ConversationDialog({
       ? "Mention a managed bot with @ to get a reply. Bots using your own agent stay in private chats."
       : "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: solo
-      ? "Private to you, even in a team workspace."
+      ? activeTeam
+        ? "Only you can use this bot in " + activeTeam.name + "."
+        : "Only you can use this bot in Personal."
       : "Concors Managed runs team bots. Each person uses their own bot credits.",
     add: solo
       ? "Choose which of your managed bots to add."
