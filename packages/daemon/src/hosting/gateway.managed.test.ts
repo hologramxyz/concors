@@ -589,6 +589,21 @@ it("offers one-click restart only for registered stopped previews and resumes th
   const reopened = await httpFetch(pageUrl, document);
   expect(reopened.status).toBe(200);
   expect(await reopened.text()).toBe("/feature?ready=yes");
+
+  if (process.platform === "linux") {
+    process.kill((await pids())[1]!);
+    await expect.poll(async () => (await httpFetch(pageUrl, document)).status).toBe(503);
+    const other = createServer((_, res) => res.end("Different project"));
+    await new Promise<void>((resolve) => other.listen(port, "127.0.0.1", resolve));
+    try {
+      expect(await (await httpFetch(pageUrl, document)).text()).toBe("Different project");
+    } finally {
+      await new Promise<void>((resolve) => other.close(() => resolve()));
+    }
+    expect(await (await httpFetch(pageUrl, document)).text()).not.toContain("<button");
+    expect((await restart()).status).toBe(404);
+    expect(await pids()).toHaveLength(2);
+  }
 });
 
 it("times out and re-enables Restart when the preview never becomes ready", async () => {

@@ -35,7 +35,7 @@ import {
   proxyPreviewUpgrade,
   servePreviewLogin,
 } from "./preview-proxy.ts";
-import { hasPreviewRecipe } from "./preview-launch.ts";
+import { hasPreviewRecipe, observePreviewListener } from "./preview-launch.ts";
 
 export interface ManagedGatewayOptions {
   config: ManagedConfig;
@@ -184,6 +184,10 @@ export function createPersistentGateway(
           return;
         }
         if (req.headers.expect === "100-continue") res.writeContinue();
+        // Check page visits, without scanning the socket table for every image or script.
+        const destination = req.headers["sec-fetch-dest"];
+        if (!destination || destination === "document" || destination === "iframe")
+          await observePreviewListener(directory, preview.port).catch(() => {});
         proxyPreviewHttp(req, res, preview, () => hasPreviewRecipe(directory, preview));
         return;
       }

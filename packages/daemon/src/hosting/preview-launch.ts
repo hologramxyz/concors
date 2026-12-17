@@ -46,6 +46,37 @@ function recipePath(directory: string, target: PreviewTarget) {
   return join(directory, "preview-launches", `${target.port}.json`);
 }
 
+// Managed machines expose the listening socket in /proc. A PID alone is not enough:
+// package scripts can outlive their server, and a wrapper may have several children.
+async function listener(port: number) {
+  const suffix = ":" + port.toString(16).padStart(4, "0").toUpperCase();
+  for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    const sockets = await readFile(table, "utf8").catch(() => "");
+    for (const row of sockets.split("\n")) {
+      const [, address, , state, , , , , , inode] = row.trim().split(/\s+/);
+      if (state !== "0A" || !address?.endsWith(suffix) || !inode || inode === "0") continue;
+      const host = address.slice(0, -suffix.length);
+      if (/^(?:0+|0100007F|0{16}FFFF00000100007F)$/.test(host)) return inode;
+    }
+  }
+  return null;
+}
+
+function listenerPath(directory: string, port: number) {
+  return join(directory, "preview-launches", `${port}.listener`);
+}
+
+// A restart URL only names a port. Once another listener has used it, retire the
+// old registration. Mark the exact launch so a concurrent new one stays usable.
+export async function observePreviewListener(directory: string, port: number) {
+  const path = listenerPath(directory, port);
+  const saved = await readFile(path, "utf8").catch(() => null);
+  if (!saved) return;
+  const current = await listener(port);
+  if (current && saved.split(":")[0] !== current)
+    await writeFile(path + ".retired", saved, { mode: 0o600 });
+}
+
 export async function hasPreviewRecipe(directory: string, target: PreviewTarget) {
   return (await readRecipe(directory, target)) !== null;
 }
@@ -55,7 +86,11 @@ async function readRecipe(directory: string, target: PreviewTarget) {
     const result = PreviewRecipe.extend({ protocol: PreviewProtocol }).safeParse(
       JSON.parse(await readFile(recipePath(directory, target), "utf8")),
     );
-    return result.success && result.data.protocol === target.protocol ? result.data : null;
+    if (!result.success || result.data.protocol !== target.protocol) return null;
+    const path = listenerPath(directory, target.port);
+    const retired = await readFile(path + ".retired", "utf8").catch(() => null);
+    if (retired && retired === (await readFile(path, "utf8"))) return null;
+    return result.data;
   } catch {
     return null;
   }
@@ -108,8 +143,8 @@ class PreviewLauncher {
       if (!recipe) return 404;
       const state = await portState(target.port);
       if (state === "open") {
-        this.#starting.delete(target.port);
-        return 204;
+        await observePreviewListener(this.#directory, target.port);
+        return (await readRecipe(this.#directory, target)) ? 204 : 404;
       }
       if (state !== "closed" || (wait && !this.#starting.has(target.port))) return 503;
       const launch = await this.#launch(target, recipe);
@@ -170,6 +205,13 @@ class PreviewLauncher {
     while (this.#starting.get(port) === starting) {
       if ((await portState(port)) === "open") {
         if (this.#starting.get(port) === starting) {
+          const inode = await listener(port);
+          if (this.#starting.get(port) !== starting) return;
+          if (inode)
+            await writeFile(listenerPath(this.#directory, port), `${inode}:${randomUUID()}`, {
+              mode: 0o600,
+            }).catch(() => {});
+          if (this.#starting.get(port) !== starting) return;
           starting.ready = true;
           this.#starting.delete(port);
         }
