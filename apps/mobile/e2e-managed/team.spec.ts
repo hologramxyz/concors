@@ -76,7 +76,8 @@ test("the phone keeps Tasks personal while team channels still work", async ({
   await expect(ui.getByText("Check the build", { exact: true })).toHaveCount(0);
   await sidebar.click();
   await ui.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Artifacts", exact: true })).toBeVisible();
+  // Level 1 is the phone header's title; the page keeps its own for screen readers.
+  await expect(ui.getByRole("heading", { level: 1, name: "Artifacts", exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
   await sidebar.click();
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();

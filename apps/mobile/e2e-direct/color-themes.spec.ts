@@ -61,7 +61,8 @@ test("mobile applies built-in and local-file palettes through the native prefere
     await expect(ui.locator("html")).toHaveAttribute("data-color-theme", "concors", {
       timeout: 10_000,
     });
-    await expectCanvas("rgb(20, 20, 20)");
+    // The design system's dark page, as e2e/mobile.spec.ts has it.
+    await expectCanvas("rgb(26, 26, 26)");
     expect(errors).toEqual([]);
   } finally {
     await rm(file, { force: true });
