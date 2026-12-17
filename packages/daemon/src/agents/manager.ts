@@ -13,6 +13,7 @@ import { carryOverText } from "./carry-over.ts";
 import { defaultSettings, parseModels, turnControls } from "./controls.ts";
 import { initialSettings, rememberable, supportedSettings } from "./remembered-settings.ts";
 import { claimUploads, messageInputs, readUpload } from "./attachments.ts";
+import { keepDeliverables } from "./deliverables.ts";
 import { generatedImage, readMessageImages, type MessageImage } from "./images.ts";
 import type { AgentAttachment, AgentUpload } from "@concors/protocol";
 import { AGENT_USAGE_TTL_MS, unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
@@ -27,6 +28,7 @@ import { z } from "zod";
 import {
   AgentAttachmentSchema,
   AgentFileSchema,
+  MAX_MESSAGE_IMAGES,
   AgentControlsSchema,
   type AgentControls,
   SUB_AGENT_STEPS,
@@ -349,7 +351,7 @@ export class AgentManager {
     const itemId = `steer:${requestId}`;
     const attachments = messageFiles(files);
     const trigger = queued ? this.triggerLabel?.(queued.remove) : undefined;
-    if (attachments.length) this.#store.saveAgentItemImages(info.id, itemId, attachments);
+    if (attachments.length) this.#store.saveAgentItemAttachments(info.id, itemId, attachments);
     this.item(info.id, turnId, {
       id: itemId,
       kind: "user",
@@ -2529,7 +2531,7 @@ export class AgentManager {
       : undefined;
     const attachments =
       mapped.kind === "assistant" && completed
-        ? this.messageImages(
+        ? this.messageAttachments(
             id,
             mapped.id,
             mapped.text,
@@ -2545,10 +2547,10 @@ export class AgentManager {
     });
   }
   /**
-   * Copies the images an agent showed in a message once it completes, since the files are often
-   * temporary. A replayed message keeps the copy taken the first time.
+   * Copies files an agent shares once its message completes. A replayed message keeps the
+   * copies taken the first time.
    */
-  private messageImages(
+  private messageAttachments(
     id: string,
     itemId: string,
     text: string,
@@ -2557,14 +2559,22 @@ export class AgentManager {
   ): AgentItem["attachments"] {
     const previous = this.#store.agentItem(id, itemId)?.attachments;
     if (previous?.some((attachment) => attachment.source)) return previous;
-    const images = carried ?? readMessageImages(text, this.#store.agent(id).directory);
-    if (!images.length) return undefined;
-    this.#store.saveAgentItemImages(
+    const directory = this.#store.agent(id).directory;
+    const images = carried ?? readMessageImages(text, directory);
+    const deliverables = keepDeliverables(
+      text,
+      directory,
+      join(this.#store.attachmentsDirectory, id),
+      MAX_MESSAGE_IMAGES - images.length,
+    );
+    const attachments = [...images, ...deliverables];
+    if (!attachments.length) return undefined;
+    this.#store.saveAgentItemAttachments(
       id,
       itemId,
-      images.map((image) => image.attachment),
+      attachments.map(({ attachment }) => attachment),
     );
-    return images.map(({ source, attachment: { name, mime } }) => ({ name, mime, source }));
+    return attachments.map(({ source, attachment: { name, mime } }) => ({ name, mime, source }));
   }
   private notification(id: string, method: string, raw: unknown): void {
     const params = ObjectValue.parse(raw);

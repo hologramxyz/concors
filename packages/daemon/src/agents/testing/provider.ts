@@ -703,6 +703,15 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text === "Publish the demo and download") {
+        this.emit("item/completed", {
+          item: {
+            id: `deliverables-${this.turnId}`,
+            type: "agentMessage",
+            text: "[Download prototype](attachment:prototype.zip) · [Try the demo](attachment:demo.html)",
+          },
+        });
+      }
       if (text.includes("file-mentions")) {
         this.emit("item/completed", {
           item: {
