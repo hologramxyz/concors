@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -12,9 +12,8 @@ import {
   type FileOperation,
 } from "@concors/protocol";
 import { WorkspaceStore } from "../workspace/store.ts";
-import { ProjectFiles, fileError } from "./service.ts";
-
 import { FileTrash, importFile } from "./manage.ts";
+import { ProjectFiles, fileError } from "./service.ts";
 
 describe("project files", () => {
   let directory: string, root: string, workspace: WorkspaceStore, files: ProjectFiles;
@@ -42,7 +41,7 @@ describe("project files", () => {
   it("puts the original back if copying a replacement upload fails", async () => {
     const trash = new FileTrash(join(directory, "trash"));
     await expect(
-      importFile(root, "hello.ts", join(directory, "missing"), true, trash),
+      importFile(await realpath(root), "hello.ts", join(directory, "missing"), true, trash),
     ).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(root, "hello.ts"), "utf8")).toBe("export const hello = 1;\n");
   });
