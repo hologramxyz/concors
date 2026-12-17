@@ -2,7 +2,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import {
   MACHINE_PLUGINS_CAPABILITY,
+  MACHINE_PLUGINS_LIST_CAPABILITY,
   type AgentPlugin,
+  type ProviderPluginList,
   type ProviderStatus,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -24,35 +26,52 @@ const INSTALL_HINTS: Record<string, string> = {
 export function PluginsSettings() {
   const connection = useContext(TerminalConnectionContext);
   const [state, setState] = useState(connection?.state);
-  const [providers, setProviders] = useState<ProviderStatus[] | null>(null);
+  const [data, setData] = useState<{
+    requestId: string;
+    providers: ProviderStatus[];
+    pluginLists: ProviderPluginList[] | undefined;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => connection?.subscribe(setState), [connection]);
   const supported =
     state?.status === "ready" && !!state.daemon.capabilities?.includes(MACHINE_PLUGINS_CAPABILITY);
+  const canBatch =
+    state?.status === "ready" &&
+    !!state.daemon.capabilities?.includes(MACHINE_PLUGINS_LIST_CAPABILITY);
   useEffect(() => {
     if (!supported || !connection) return;
     let cancelled = false;
-    connection.requestProvider({ kind: "list" }, crypto.randomUUID()).then(
-      (result) => {
-        if (cancelled) return;
-        if (result.outcome.status === "error") setError(result.outcome.message);
-        else
-          setProviders(
-            // The machine's own Claude Code and Codex; a subscription shares their plugins' setup.
-            result.outcome.providers.filter(
-              (p) => (p.id === "claude" || p.id === "codex") && p.installed && p.enabled,
-            ),
-          );
-      },
-      (cause: unknown) => {
-        if (!cancelled)
-          setError(cause instanceof Error ? cause.message : "Could not load providers.");
-      },
-    );
+    connection
+      .requestProvider({ kind: canBatch ? "plugins-list" : "list" }, crypto.randomUUID())
+      .then(
+        ({ requestId, outcome }) => {
+          if (cancelled) return;
+          if (outcome.status === "error") {
+            setData(null);
+            setError(outcome.message);
+          } else {
+            setError(null);
+            setData({
+              requestId,
+              // The machine's own Claude Code and Codex; a subscription shares their plugins' setup.
+              providers: outcome.providers.filter(
+                (p) => (p.id === "claude" || p.id === "codex") && p.installed && p.enabled,
+              ),
+              pluginLists: outcome.pluginLists,
+            });
+          }
+        },
+        (cause: unknown) => {
+          if (!cancelled) {
+            setData(null);
+            setError(cause instanceof Error ? cause.message : "Could not load providers.");
+          }
+        },
+      );
     return () => {
       cancelled = true;
     };
-  }, [supported, connection]);
+  }, [supported, canBatch, connection]);
   return (
     <Section title="Plugins">
       {!supported ? (
@@ -66,7 +85,7 @@ export function PluginsSettings() {
               : "Connect a machine to see its plugins."
           }
         />
-      ) : !providers ? (
+      ) : !data ? (
         !error && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading plugins…
@@ -81,8 +100,12 @@ export function PluginsSettings() {
         />
       ) : (
         <div>
-          {providers.map((provider) => (
-            <ProviderPlugins key={provider.id} provider={provider} />
+          {data.providers.map((provider) => (
+            <ProviderPlugins
+              key={`${data.requestId}:${provider.id}`}
+              provider={provider}
+              initial={data.pluginLists?.find((list) => list.id === provider.id)?.outcome}
+            />
           ))}
           <p className="mt-ds-6 text-xs text-fg-secondary">
             Changes apply to new chats. Open chats keep the plugins they started with.
@@ -98,13 +121,23 @@ export function PluginsSettings() {
   );
 }
 
-function ProviderPlugins({ provider }: { provider: ProviderStatus }) {
+function ProviderPlugins({
+  provider,
+  initial,
+}: {
+  provider: ProviderStatus;
+  initial: ProviderPluginList["outcome"] | undefined;
+}) {
   const connection = useContext(TerminalConnectionContext);
-  const [plugins, setPlugins] = useState<AgentPlugin[] | null>(null);
+  const [plugins, setPlugins] = useState<AgentPlugin[] | null>(
+    initial?.status === "ok" ? initial.plugins : null,
+  );
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    initial?.status === "error" ? initial.message : null,
+  );
   useEffect(() => {
-    if (!connection) return;
+    if (!connection || initial) return;
     let cancelled = false;
     connection.requestProvider({ kind: "plugins", id: provider.id }, crypto.randomUUID()).then(
       (result) => {
@@ -120,7 +153,7 @@ function ProviderPlugins({ provider }: { provider: ProviderStatus }) {
     return () => {
       cancelled = true;
     };
-  }, [connection, provider.id]);
+  }, [connection, provider.id, initial]);
   const toggle = (plugin: AgentPlugin, enabled: boolean) => {
     if (!connection || busy) return;
     setBusy(plugin.id);

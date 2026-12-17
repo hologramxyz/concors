@@ -15,7 +15,7 @@ import { modShortcut } from "@/lib/platform";
 import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { useFiles, type OpenFile } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
-import { loadCodeEditor } from "./editor-loader";
+import { useCodeEditor } from "./editor-loader";
 import { useFilePrompts } from "./prompts";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { BinaryFileTab, ImagePreview } from "./binary-tab";
@@ -27,7 +27,6 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { canOpenPages, openPage } from "@/tauri/open-page";
 import { isHtmlPath, projectPage } from "./html-page";
-const CodeEditor = lazy(loadCodeEditor);
 const SpreadsheetView = lazy(() => import("./spreadsheet-view"));
 
 export function FileTabLabel({ file }: { file: OpenFile }) {
@@ -81,6 +80,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
     navigation: file.navigation,
   });
   const preview = file.location.line && mode.navigation !== file.navigation ? false : mode.preview;
+  const editor = useCodeEditor(!preview && state.base !== null);
   const [compare, setCompare] = useState(false);
   const [searchRequest, setSearchRequest] = useState(0);
   const [wrap, setWrap] = useState(compact);
@@ -378,30 +378,26 @@ function TextFileTab({ file }: { file: OpenFile }) {
                 <AgentMarkdown sourcePath={file.path}>{state.content}</AgentMarkdown>
               </div>
             )
+          ) : editor ? (
+            <editor.default
+              content={state.content}
+              path={file.path}
+              onChange={file.document.edit}
+              onSave={save}
+              vimEnabled={vimEnabled}
+              wrap={wrap}
+              location={file.location}
+              navigation={file.navigation}
+              searchRequest={searchRequest}
+              focusLocation={!compact}
+            />
           ) : (
-            <Suspense
-              fallback={
-                <pre
-                  aria-label={`Source of ${file.path}`}
-                  className="selectable h-full overflow-auto p-3 font-mono text-sm leading-relaxed"
-                >
-                  {state.content}
-                </pre>
-              }
+            <pre
+              aria-label={`Source of ${file.path}`}
+              className="selectable h-full overflow-auto p-3 font-mono text-sm leading-relaxed"
             >
-              <CodeEditor
-                content={state.content}
-                path={file.path}
-                onChange={file.document.edit}
-                onSave={save}
-                vimEnabled={vimEnabled}
-                wrap={wrap}
-                location={file.location}
-                navigation={file.navigation}
-                searchRequest={searchRequest}
-                focusLocation={!compact}
-              />
-            </Suspense>
+              {state.content}
+            </pre>
           )
         ) : (
           <div role="status" className="space-y-3 p-4 text-sm text-muted-foreground">

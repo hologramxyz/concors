@@ -1,10 +1,8 @@
 name: Release
 
 # The one way to release Concors: Actions → Release → Run workflow, on main. Pick what to release
-# and how far to bump it, write the notes people will read in the app, and the workflow does the
-# rest: runs the slow test suites, bumps the version in a commit on main, tags it, builds and
-# publishes the desktop app (Linux and a notarized Mac disk image) and/or the daemon, checks the
-# downloads, and rolls out.
+# and how far to bump it, then open and merge the version PR linked in the run summary.
+# Only the merged, verified version goes on to tagging, publishing and rollout.
 #
 # If a build fails after the version commit has landed, "Re-run failed jobs" retries with the same
 # version. Starting a fresh release instead just takes the next number.
@@ -102,8 +100,8 @@ jobs:
     with:
       release: true
 
-  bump:
-    name: Commit and tag the versions
+  prepare:
+    name: Prepare version PR
     needs: [plan, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -113,9 +111,12 @@ jobs:
     env:
       DESKTOP: ${{ needs.plan.outputs.desktop }}
       DAEMON: ${{ needs.plan.outputs.daemon }}
-      NOTES: ${{ inputs.notes }}
+    outputs:
+      branch: ${{ steps.propose.outputs.branch }}
+      head: ${{ steps.propose.outputs.head }}
+      tree: ${{ steps.propose.outputs.tree }}
     steps:
-      # The commit the tests ran on; if main has moved since, the push below is refused.
+      # Start from exactly the revision the release checks tested.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -153,22 +154,97 @@ jobs:
           RELEASE_HIGHLIGHTS_OPENAI_API_KEY: ${{ secrets.RELEASE_HIGHLIGHTS_OPENAI_API_KEY }}
         run: node apps/desktop/scripts/release-highlights.ts
 
-      - name: Commit, tag and push
+      # The releaser opens the PR, so normal pull_request CI runs with no bot
+      # bypass, personal token or permission for Actions to create pull requests.
+      - name: Push the version branch
+        id: propose
         run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Main changed during release checks. Start a fresh release on main."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           subject="Release${DESKTOP:+ desktop $DESKTOP}${DESKTOP:+${DAEMON:+ and}}${DAEMON:+ daemon $DAEMON}"
           git commit -qam "$subject"
+          branch="release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git push origin "HEAD:refs/heads/$branch"
+          {
+            echo "branch=$branch"
+            echo "head=$(git rev-parse HEAD)"
+            echo "tree=$(git rev-parse HEAD^{tree})"
+          } >> "$GITHUB_OUTPUT"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+          echo "::notice::Open and merge the version PR at $url"
+          {
+            echo "## $subject"
+            echo "[Open the version PR]($url) and merge it after CI passes."
+            echo "Keep main unchanged until it merges. This run resumes automatically."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  bump:
+    name: Wait for the version PR and tag the merge
+    needs: [plan, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+      EXPECTED_HEAD: ${{ needs.prepare.outputs.head }}
+      EXPECTED_TREE: ${{ needs.prepare.outputs.tree }}
+      DESKTOP: ${{ needs.plan.outputs.desktop }}
+      DAEMON: ${{ needs.plan.outputs.daemon }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify the merged PR and publish only its tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Waiting for the PR linked in the run summary."
+          deadline=$((SECONDS + 3600))
+          while true; do
+            merged=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f base=main -f state=closed -f "head=$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+              --jq '.[] | select(.merged_at != null) | [.head.sha, .merge_commit_sha] | @tsv')
+            if [[ -n "$merged" ]]; then break; fi
+            if (( SECONDS >= deadline )); then
+              echo "::error::Merge the version PR, then use Re-run failed jobs on this run."
+              exit 1
+            fi
+            sleep 30
+          done
+          read -r head commit <<< "$merged"
+          git fetch --no-tags origin refs/heads/main
+          # Squash and rebase give the reviewed files a different commit ID.
+          # Reject edits to the branch or unrelated changes merged into the release.
+          if [[ "$head" != "$EXPECTED_HEAD" || ! "$commit" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git merge-base --is-ancestor "$commit" FETCH_HEAD ||
+             [[ "$(git rev-parse "$commit^{tree}")" != "$EXPECTED_TREE" ]]; then
+            echo "::error::The merged version differs from the prepared release. No tags were pushed."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           tags=()
           if [ -n "$DESKTOP" ]; then
-            git tag -a "desktop-v$DESKTOP" -m "$NOTES"; tags+=("refs/tags/desktop-v$DESKTOP")
+            git tag -a "desktop-v$DESKTOP" -m "$NOTES" "$commit"
+            tags+=("refs/tags/desktop-v$DESKTOP")
           fi
           if [ -n "$DAEMON" ]; then
-            git tag -a "daemon-v$DAEMON" -m "Concors daemon $DAEMON"; tags+=("refs/tags/daemon-v$DAEMON")
+            git tag -a "daemon-v$DAEMON" -m "Concors daemon $DAEMON" "$commit"
+            tags+=("refs/tags/daemon-v$DAEMON")
           fi
-          git push --atomic origin HEAD:refs/heads/main "${tags[@]}" || {
-            echo "main moved while the tests ran; start the release again" >&2; exit 1; }
-          echo "$subject: $(git rev-parse --short HEAD)"
+          git push --atomic origin "${tags[@]}"
 
   desktop:
     name: Desktop

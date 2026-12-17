@@ -163,6 +163,7 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
     await expect(page.getByText("Questions: Which color?: Blue")).toBeVisible();
     await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
+    const sentAt = performance.now();
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
     // The second client can take over a second to answer. That gives the question its
@@ -173,8 +174,14 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     const replyFooter = page.getByRole("article").filter({ hasText: "Hello from Codex" }).last();
     const copy = replyFooter.getByRole("button", { name: "Copy message", exact: true });
     await expect(copy).toBeVisible();
-    // A turn under a second shows no time under its reply.
-    await expect(replyFooter.getByText(/^Worked for /)).toHaveCount(0);
+    // A loaded runner can legitimately take a second or more. Only a short round
+    // trip guarantees a zero-second turn. Longer turns still cannot show zero.
+    const elapsed = performance.now() - sentAt;
+    const duration = replyFooter.getByText(/^Worked for /);
+    if (elapsed < 1000) await expect(duration).toHaveCount(0);
+    else if (await duration.count()) {
+      await expect(duration).toHaveText(/^Worked for [1-9]\d*s$/);
+    }
     await expect(copy).not.toHaveAttribute("title");
     await copy.hover();
     await expect(page.getByRole("tooltip")).toContainText("Copy message");

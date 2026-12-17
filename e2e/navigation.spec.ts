@@ -160,12 +160,25 @@ test("directional pane sequences, tab cycling, project memory and immediate Agen
     ).toBeVisible();
     await page.keyboard.press("Control+Shift+k");
     await page.getByPlaceholder("Search projects and tabs…").fill("Navigation project");
+    // Project navigation must not depend on an exit animation completing.
+    const pausedExit = await page.addStyleTag({
+      content: '[data-state="closed"] { animation-play-state: paused !important; }',
+    });
+    const overlay = page.locator('[data-slot="dialog-overlay"]');
     await page
       .locator('[data-search-result="workspace"]')
       .filter({ hasText: /^Navigation project/ })
       .click();
+    await expect(overlay).toHaveCount(0);
     await expect.poll(() => focusedPane(page)).toBe(left);
     await expect(tab(page, 0)).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Control+Shift+k");
+    await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+    await overlay.click({ position: { x: 5, y: 550 } });
+    await expect(overlay).toHaveAttribute("data-state", "closed");
+    await pausedExit.evaluate((style) => style.remove());
+    await expect(overlay).toHaveCount(0);
+    await expect.poll(() => focusedPane(page)).toBe(left);
     expect(page.isClosed()).toBe(false);
   } finally {
     await rm(directory, { recursive: true, force: true });

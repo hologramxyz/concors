@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
 import { FILE_PREVIEW_CAPABILITY, type FilePreview } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import type { OpenFile } from "./context";
 import { formatSize } from "./file-size";
+import PdfView from "./pdf-view";
 import { useFileRequest } from "./use-file-request";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom, useZoomAnchor, useZoomGestures, zoomKey } from "./zoom";
-const PdfView = lazy(() => import("./pdf-view"));
 
 /** A read-only tab for PDFs and images, which the text editor cannot open. */
 export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "image" }) {
@@ -65,11 +65,7 @@ export function MediaFileTab({ file, kind }: { file: OpenFile; kind: "pdf" | "im
       </Message>
     );
   else if (preview && pdf)
-    body = (
-      <Suspense fallback={<Message>Opening PDF…</Message>}>
-        <PdfView key={result?.attempt} data={pdf} name={name} zoom={zoom} onZoom={setZoom} />
-      </Suspense>
-    );
+    body = <PdfView key={result?.attempt} data={pdf} name={name} zoom={zoom} onZoom={setZoom} />;
   else if (preview)
     body = (
       <ImageView

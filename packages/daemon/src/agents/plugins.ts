@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import type { AgentPlugin, ProviderRequest, ProviderResult } from "@concors/protocol";
+import {
+  AgentPluginSchema,
+  type AgentPlugin,
+  type ProviderPluginList,
+  type ProviderRequest,
+  type ProviderResult,
+} from "@concors/protocol";
 import { killTree } from "../host/kill-tree.ts";
 import { CodexAppServer } from "./codex/app-server.ts";
 import type { launch } from "./providers/launch.ts";
@@ -30,6 +36,7 @@ const ClaudePlugin = z.object({
   enabled: z.boolean(),
   installPath: z.string().nullish(),
 });
+const AgentPluginList = z.array(AgentPluginSchema);
 
 /** Reads `claude plugin list --json`; `describe` reads a plugin's manifest for its description. */
 export function claudePlugins(
@@ -152,54 +159,11 @@ export class AgentPlugins {
   async request(request: ProviderRequest): Promise<ProviderResult> {
     const op = request.operation;
     try {
+      if (op.kind === "plugins-list") return await this.list(request.requestId);
       if (op.kind !== "plugins" && op.kind !== "plugin-enable")
         throw new Error("Not a plugin request");
-      const config = this.registry.config(op.id);
-      // The configuration's own account: a subscription keeps plugins of its own.
-      const launcher = this.registry.launcher(config, false);
-      const change = op.kind === "plugin-enable" ? op : null;
-      let plugins: AgentPlugin[];
-      if (config.engine === "claude") {
-        if (change)
-          await run(
-            launcher(
-              "claude",
-              ["plugin", change.enabled ? "enable" : "disable", change.plugin, "--scope", "user"],
-              this.home,
-            ),
-          );
-        plugins = claudePlugins(
-          await run(launcher("claude", ["plugin", "list", "--json"], this.home)),
-        );
-      } else if (config.engine === "codex") {
-        const server = new CodexAppServer(
-          launcher("codex", ["app-server", "--listen", "stdio://"], this.home),
-          async () => {
-            throw new Error("Listing plugins cannot approve agent tools");
-          },
-        );
-        try {
-          await server.initialize();
-          if (change)
-            await server.request("config/batchWrite", {
-              edits: [
-                {
-                  keyPath: codexPluginKey(change.plugin),
-                  value: change.enabled,
-                  mergeStrategy: "upsert",
-                },
-              ],
-            });
-          plugins = codexPlugins(await server.request("plugin/installed", {}));
-        } finally {
-          await server.close().catch(() => undefined);
-        }
-      } else throw new Error("Only Claude Code and Codex have plugins to list here.");
-      const listed = this.registry.request({
-        type: "provider.request",
-        requestId: request.requestId,
-        operation: { kind: "list" },
-      });
+      const plugins = await this.read(op.id, op.kind === "plugin-enable" ? op : undefined);
+      const listed = this.providers(request.requestId);
       if (listed.outcome.status === "error") return listed;
       return { ...listed, outcome: { ...listed.outcome, plugins } };
     } catch (error) {
@@ -212,5 +176,92 @@ export class AgentPlugins {
         },
       };
     }
+  }
+
+  private providers(requestId: string): ProviderResult {
+    return this.registry.request({
+      type: "provider.request",
+      requestId,
+      operation: { kind: "list" },
+    });
+  }
+
+  private async list(requestId: string): Promise<ProviderResult> {
+    const listed = this.providers(requestId);
+    if (listed.outcome.status === "error") return listed;
+    const pluginLists = await Promise.all(
+      listed.outcome.providers.flatMap(({ id, installed, enabled }) =>
+        installed && enabled && (id === "claude" || id === "codex") ? [this.listProvider(id)] : [],
+      ),
+    );
+    return { ...listed, outcome: { ...listed.outcome, pluginLists } };
+  }
+
+  private async listProvider(id: ProviderPluginList["id"]): Promise<ProviderPluginList> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Leave time to send the other provider's result before the client times out at 10s.
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Could not load plugins in time.")), 8000);
+      });
+      const plugins = AgentPluginList.safeParse(await Promise.race([this.read(id), timeout]));
+      if (!plugins.success) throw new Error("The CLI returned invalid plugin data.");
+      return { id, outcome: { status: "ok", plugins: plugins.data } };
+    } catch (cause) {
+      return {
+        id,
+        outcome: {
+          status: "error",
+          message: cause instanceof Error ? cause.message : "Could not read plugins",
+        },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async read(
+    id: string,
+    change?: { plugin: string; enabled: boolean },
+  ): Promise<AgentPlugin[]> {
+    const config = this.registry.config(id);
+    // The configuration's own account: a subscription keeps plugins of its own.
+    const launcher = this.registry.launcher(config, false);
+    if (config.engine === "claude") {
+      if (change)
+        await run(
+          launcher(
+            "claude",
+            ["plugin", change.enabled ? "enable" : "disable", change.plugin, "--scope", "user"],
+            this.home,
+          ),
+        );
+      return claudePlugins(await run(launcher("claude", ["plugin", "list", "--json"], this.home)));
+    }
+    if (config.engine === "codex") {
+      const server = new CodexAppServer(
+        launcher("codex", ["app-server", "--listen", "stdio://"], this.home),
+        async () => {
+          throw new Error("Listing plugins cannot approve agent tools");
+        },
+      );
+      try {
+        await server.initialize();
+        if (change)
+          await server.request("config/batchWrite", {
+            edits: [
+              {
+                keyPath: codexPluginKey(change.plugin),
+                value: change.enabled,
+                mergeStrategy: "upsert",
+              },
+            ],
+          });
+        return codexPlugins(await server.request("plugin/installed", {}));
+      } finally {
+        await server.close().catch(() => undefined);
+      }
+    }
+    throw new Error("Only Claude Code and Codex have plugins to list here.");
   }
 }
