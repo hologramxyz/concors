@@ -9,7 +9,7 @@ const reading = {
   memory: { usedBytes: 7.5 * 1024 ** 3, totalBytes: 8 * 1024 ** 3 },
 };
 
-test("CPU and RAM stay out of settings and remain correct in the workspace", async ({ page }) => {
+test("CPU and RAM stay out of settings and appear only in machine resources", async ({ page }) => {
   await signedIn(page);
   let paused = false;
   let refuse = false;
@@ -32,6 +32,9 @@ test("CPU and RAM stay out of settings and remain correct in the workspace", asy
   });
   await page.goto("/");
   const status = page.getByRole("group", { name: "Machine resource usage" });
+  await expect(status).toHaveCount(0);
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(status).toContainText("This computer");
   await expect(status).toContainText("CPU 94%");
   await expect(status).toContainText("RAM 7.5 GiB / 8.0 GiB (94%)");
@@ -111,6 +114,9 @@ test("older daemons keep working without receiving unsupported telemetry request
   });
   await page.goto("/");
   const status = page.getByRole("group", { name: "Machine resource usage" });
+  await expect(status).toHaveCount(0);
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(status).toContainText("Update daemon for usage");
   await expect(status).toContainText("CPU —");
   await expect(
@@ -134,6 +140,9 @@ test("usage follows the selected machine and real daemon samples resume after a 
   });
   await page.goto("/");
   const status = page.getByRole("group", { name: "Machine resource usage" });
+  await expect(status).toHaveCount(0);
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(status).toContainText("CPU 94%");
   await page
     .getByRole("region", { name: "Second machine", exact: true })

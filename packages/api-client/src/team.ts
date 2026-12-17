@@ -4,6 +4,7 @@ const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
+  privateBotWorkspaces: z.boolean().optional(),
   teams: z.array(entry.extend({ owner: id.nullable(), logo: z.string().nullish() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
@@ -183,6 +184,7 @@ export const teamView = z.object({
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
       canDm: z.boolean(),
+      workspaceId: id.optional(),
       role: z.string().default(""),
       instructions: z.string().default(""),
     }),
@@ -333,6 +335,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({
     kind: z.literal("bot"),
+    workspaceId: id.optional(),
     name: botName,
     role: botRole.optional(),
     model: z.string().min(1).max(256),

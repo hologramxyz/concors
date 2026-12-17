@@ -1,10 +1,10 @@
 import { useFleet } from "@/machines/fleet-context";
-import { PERSONAL_BOTS_CAPABILITY } from "@concors/protocol";
-import type { AgentBot } from "./agent-bots";
+import { PERSONAL_BOTS_CAPABILITY, WORKSPACE_BOTS_CAPABILITY } from "@concors/protocol";
+import { useTeam } from "./state";
 import { useEffect, useState } from "react";
 import type { PersonalBotProfile, ProviderStatus, WorkspaceSnapshot } from "@concors/protocol";
 import { defaultProvider } from "@/agents/default-provider";
-import { useAgentBots } from "./agent-bots";
+import { useAgentBots, workspaceBots } from "./agent-bots";
 
 export interface BotMachine {
   workspace: WorkspaceSnapshot | null;
@@ -15,16 +15,16 @@ export interface BotMachine {
  * or silently substitute a different agent after the person chooses one. */
 export function useBotRuntime(personal: BotMachine | undefined, managed: boolean) {
   const fleet = useFleet();
+  const workspaceId = useTeam().activeTeam?.id;
   const [machine, pick] = useState(fleet?.focused);
   const local = useAgentBots();
   const source = fleet?.sources.find((s) => s.host.machineId === machine);
   const connection = fleet ? source?.connection.transport : local.connection;
   const available =
     connection?.state.status === "ready" &&
-    !!connection.state.daemon.capabilities?.includes(PERSONAL_BOTS_CAPABILITY);
-  const bots = fleet
-    ? (source?.agents.filter((a): a is AgentBot => !!a.personalBot && !a.supervisor) ?? [])
-    : local.bots;
+    !!connection.state.daemon.capabilities?.includes(PERSONAL_BOTS_CAPABILITY) &&
+    (!workspaceId || !!connection.state.daemon.capabilities.includes(WORKSPACE_BOTS_CAPABILITY));
+  const bots = fleet ? workspaceBots(source?.agents ?? [], workspaceId) : local.bots;
   const workspace = fleet ? source?.connection.workspace : personal?.workspace;
   const editable = fleet ? source?.canEdit : personal?.canEdit;
   const [own, setOwn] = useState(
@@ -87,6 +87,7 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
     const { outcome } = await connection.requestAgent(
       {
         kind: "create-personal-bot",
+        ...(workspaceId ? { workspaceId } : {}),
         epoch,
         profile,
         provider: selected.id,

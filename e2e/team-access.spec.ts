@@ -18,7 +18,7 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await expect(page.getByText("Previews running on this machine.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Filter artifacts")).toHaveValue("all");
   await expect(page.getByText("From the team")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Account:/ }).click();
@@ -113,14 +113,12 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
   };
   await page.goto("/?view=teams");
   await button("Artifacts").click();
-  await expect(page.getByText("Previews running on this machine.")).toBeVisible();
+  await expect(page.getByLabel("Filter artifacts")).toHaveValue("all");
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From the team" })).toHaveCount(0);
   await chooseWorkspace("Studio");
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "From the team" })).toContainText(
-    "Couldn’t load shared artifacts.",
-  );
+  await expect(page.getByRole("alert")).toContainText("Couldn’t load shared artifacts.");
   await chooseWorkspace("Design");
   await expect(page.getByRole("heading", { name: "Design review" })).toBeVisible();
   await chooseWorkspace("Personal");

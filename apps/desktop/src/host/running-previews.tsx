@@ -18,8 +18,14 @@ import { useRunningPreviews } from "./use-running-previews";
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
  * share a deployed link, give it a name, or stop it.
  */
-export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void) | undefined }) {
-  const { connection, all, personal, loading, refresh } = useRunningPreviews();
+export function RunningPreviews({
+  onShare,
+  machine,
+}: {
+  machine?: string | undefined;
+  onShare?: ((name: string) => void) | undefined;
+}) {
+  const { connection, all, personal, refresh } = useRunningPreviews();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -63,8 +69,9 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         setError(cause instanceof Error ? cause.message : "Could not rename preview.");
       });
   };
+  if (!all.length && !error && !stopping) return null;
   return (
-    <section aria-label="Previews">
+    <section aria-label="Previews" data-artifact="">
       <StopProcessDialog
         connection={connection}
         process={stopping}
@@ -72,8 +79,8 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
         onClose={() => setStopping(null)}
         onStopped={() => setStopping(null)}
       />
-      {items.length > 0 ? (
-        <ul className="@container divide-y overflow-hidden rounded-xl border">
+      {items.length > 0 && (
+        <ul className="@container divide-y">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
             const address = previewAddress(preview.url);
@@ -109,7 +116,12 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                     content={
                       <>
                         <p className="flex gap-2 font-medium">
-                          <span>{preview.name}</span>
+                          <span>
+                            {preview.name}
+                            {machine && (
+                              <span className="ml-2 text-xs text-muted-foreground">{machine}</span>
+                            )}
+                          </span>
                           <span className="opacity-75">:{preview.port}</span>
                         </p>
                         {usage.details.map((detail) => (
@@ -126,7 +138,14 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
                       onClick={() => open(preview)}
                       className="min-w-0 flex-1 basis-2/3 text-left @min-[360px]:basis-0"
                     >
-                      <span className="block truncate font-medium">{preview.name}</span>
+                      <span className="block truncate font-medium">
+                        {preview.name}
+                        {machine && (
+                          <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            {machine}
+                          </span>
+                        )}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {preview.projectName && (
                           <span className="font-sans">{preview.projectName} · </span>
@@ -208,10 +227,6 @@ export function RunningPreviews({ onShare }: { onShare?: ((name: string) => void
             );
           })}
         </ul>
-      ) : (
-        <p className="rounded-xl border px-4 py-3 text-ui text-muted-foreground">
-          {loading ? "Discovering previews…" : "No personal previews are running on this machine."}
-        </p>
       )}
       {all.length > personal.length && (
         <button

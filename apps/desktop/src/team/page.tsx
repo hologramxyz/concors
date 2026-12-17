@@ -31,7 +31,7 @@ export function TeamPage({
   sidebarToggle,
   ...props
 }: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
-  const { place } = useTeam();
+  const { place, activeTeam } = useTeam();
   const connection = useContext(TerminalConnectionContext);
   const binding =
     props.machine &&
@@ -61,7 +61,7 @@ export function TeamPage({
           ) : place.section === "personal-channel" ? (
             <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
           ) : place.section === "artifacts" ? (
-            <ArtifactsPage key={place.item} open={place.item} />
+            <ArtifactsPage key={JSON.stringify([activeTeam?.id, place.item])} open={place.item} />
           ) : place.solo ? (
             <PersonalSpace>
               <TeamPageBody {...props} />
@@ -164,45 +164,25 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
 }
 
 function ArtifactsPage({ open }: { open: string | undefined }) {
-  const { activeTeam, data } = useTeam();
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts" />
-      <div key={activeTeam?.id ?? "personal"} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
-          {activeTeam && (
-            <section className="mb-6 border-b pb-6" aria-label="From the team">
-              <h2 className="mb-2 text-ui font-semibold">From the team</h2>
-              {data.data ? (
-                <ArtifactList artifacts={data.data.artifacts} open={open} />
-              ) : (
-                !data.error && (
-                  <p role="status" className="text-ui text-muted-foreground">
-                    Loading shared artifacts…
-                  </p>
-                )
-              )}
-              {data.error != null && <ArtifactError retry={data.refresh} />}
-            </section>
-          )}
-          {activeTeam && (
-            <h2 className="mb-3 text-ui font-semibold">
-              My artifacts{" "}
-              <span className="ml-1 text-xs font-normal text-muted-foreground">Private</span>
-            </h2>
-          )}
-          <PersonalArtifacts open={open} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PersonalArtifacts({ open }: { open: string | undefined }) {
-  const { solo, soloData, team, switchWorkspace, goSolo } = useTeam();
+  const { activeTeam, data, solo, soloData, team, switchWorkspace, goSolo } = useTeam();
+  const [filter, setFilter] = useState("all");
+  const sharedVisible = !!activeTeam && (filter === "all" || filter === "team");
+  const mineVisible = !!solo && (filter === "all" || filter === "mine");
+  const previewsVisible = filter !== "team";
+  const artifacts = [
+    ...(mineVisible ? (soloData.data?.artifacts ?? []) : []).map((item) => ({
+      item,
+      personal: true,
+    })),
+    ...(sharedVisible ? (data.data?.artifacts ?? []) : []).map((item) => ({
+      item,
+      personal: false,
+    })),
+  ];
+  const loading =
+    (mineVisible && !soloData.data && !soloData.error) ||
+    (sharedVisible && !data.data && !data.error);
   const fleet = useFleet();
-  const mine = solo && soloData.data?.artifacts;
   const [sharing, setSharing] = useState<ShareSource | null>(null);
   const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
   const share = (source: ShareSource) => {
@@ -210,61 +190,99 @@ function PersonalArtifacts({ open }: { open: string | undefined }) {
     setSharing(source);
   };
   return (
-    <>
-      {shared && (
-        <div
-          role="status"
-          className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+    <div className="flex h-full min-h-0 flex-col">
+      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts">
+        <select
+          aria-label="Filter artifacts"
+          className="rounded-md border bg-background px-2 py-1 text-ui"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
         >
-          <Check className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
-          <Button size="sm" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
-            View
-          </Button>
-        </div>
-      )}
-      {(fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
-        <MachineScope key={source?.host.machineId ?? "current"} source={source}>
-          <div className="mb-5">
-            <p className="mb-3 text-ui text-muted-foreground">
-              {source && fleet && fleet.sources.length > 1
-                ? "Previews · " + source.host.label
-                : "Previews running on this machine."}
-            </p>
-            <RunningPreviews onShare={team ? (title) => share({ title }) : undefined} />
-          </div>
-        </MachineScope>
-      ))}
-      {fleet?.sources.map(({ host, index }) =>
-        index?.previews?.length ? (
-          <section key={host.machineId} className="mt-5">
-            <h3 className="mb-2 text-ui text-muted-foreground">Previews · {host.label}</h3>
-            <button
-              type="button"
-              className="w-full rounded-lg border p-3 text-left text-ui hover:bg-muted"
-              onClick={() => fleet.visit(host, { kind: "teams", then: () => goSolo("artifacts") })}
+          <option value="all">All</option>
+          {activeTeam && <option value="mine">Mine</option>}
+          {activeTeam && <option value="team">Team</option>}
+          <option value="previews">Previews</option>
+        </select>
+      </TeamHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
+          {shared && (
+            <div
+              role="status"
+              className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
             >
-              {index.previews.map((preview) => (
-                <span className="block truncate" key={preview.port}>
-                  {preview.name} · {preview.port}
-                </span>
+              <Check className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
+              <Button size="sm" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
+                View
+              </Button>
+            </div>
+          )}
+          <div className="group/artifacts divide-y overflow-hidden rounded-xl border">
+            {previewsVisible &&
+              (fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
+                <MachineScope key={source?.host.machineId ?? "current"} source={source}>
+                  <RunningPreviews
+                    machine={
+                      source && fleet && fleet.sources.length > 1 ? source.host.label : undefined
+                    }
+                    onShare={team ? (title) => share({ title }) : undefined}
+                  />
+                </MachineScope>
               ))}
-              <span className="text-xs text-muted-foreground">Manage on {host.label}</span>
-            </button>
-          </section>
-        ) : null,
-      )}
-      {mine && mine.length > 0 && (
-        <>
-          <h2 className="mt-7 mb-2 text-ui font-semibold">From your bots</h2>
-          <ArtifactList personal artifacts={mine} open={open} onShare={team ? share : undefined} />
-        </>
-      )}
-      {solo && soloData.error != null && <ArtifactError retry={soloData.refresh} personal />}
-      {sharing && (
-        <ShareArtifactDialog source={sharing} close={() => setSharing(null)} onShared={setShared} />
-      )}
-    </>
+            {previewsVisible &&
+              fleet?.sources.map(({ host, index }) =>
+                index?.previews?.length ? (
+                  <section data-artifact="" key={host.machineId}>
+                    <button
+                      type="button"
+                      className="w-full p-3 text-left text-ui hover:bg-muted"
+                      onClick={() =>
+                        fleet.visit(host, { kind: "teams", then: () => goSolo("artifacts") })
+                      }
+                    >
+                      {index.previews.map((preview) => (
+                        <span className="block truncate" key={preview.port}>
+                          {preview.name} · {preview.port}
+                        </span>
+                      ))}
+                      <span className="text-xs text-muted-foreground">Manage on {host.label}</span>
+                    </button>
+                  </section>
+                ) : null,
+              )}
+            {artifacts.length > 0 && (
+              <ArtifactList artifacts={artifacts} open={open} onShare={team ? share : undefined} />
+            )}
+            {!artifacts.length &&
+              !(sharedVisible && data.error) &&
+              !(mineVisible && soloData.error) && (
+                <p
+                  role="status"
+                  className="p-6 text-center text-ui text-muted-foreground group-has-[[data-artifact]]/artifacts:hidden"
+                >
+                  {loading
+                    ? "Loading artifacts…"
+                    : filter === "previews"
+                      ? "No previews running"
+                      : "No artifacts yet"}
+                </p>
+              )}
+            {sharedVisible && data.error != null && <ArtifactError retry={data.refresh} />}
+            {mineVisible && soloData.error != null && (
+              <ArtifactError retry={soloData.refresh} personal />
+            )}
+          </div>
+          {sharing && (
+            <ShareArtifactDialog
+              source={sharing}
+              close={() => setSharing(null)}
+              onShared={setShared}
+            />
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -280,25 +298,27 @@ function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => P
 }
 
 function ArtifactList({
-  personal = false,
   onShare,
   artifacts,
   open,
 }: {
-  personal?: boolean;
   onShare?: ((source: ShareSource) => void) | undefined;
-  artifacts: TeamView["artifacts"];
+  artifacts: { item: TeamView["artifacts"][number]; personal: boolean }[];
   open: string | undefined;
 }) {
   // A note opened from a conversation is already open here.
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="@container divide-y overflow-hidden rounded-xl border">
-      {artifacts.map((a) => {
+    <div className="@container divide-y">
+      {artifacts.map(({ item: a, personal }) => {
         const url = a.url;
         return (
-          <article key={a.id} className="px-2 py-3 @min-[240px]:px-4">
+          <article
+            data-artifact=""
+            key={(personal ? "mine:" : "team:") + a.id}
+            className="px-2 py-3 @min-[240px]:px-4"
+          >
             <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
               {a.url ? (
                 <Box className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
@@ -311,6 +331,7 @@ function ArtifactList({
                   {a.url ?? a.body?.split("\n")[0]}
                 </p>
               </div>
+              <span className="text-xs text-muted-foreground">{personal ? "Private" : "Team"}</span>
               {url ? (
                 <>
                   <Button
@@ -341,7 +362,11 @@ function ArtifactList({
                   {reading === a.id ? "Close" : "Read"}
                 </Button>
               )}
-              <ArtifactActions artifact={a} personal={personal} onShare={onShare} />
+              <ArtifactActions
+                artifact={a}
+                personal={personal}
+                onShare={personal ? onShare : undefined}
+              />
             </div>
             {reading === a.id && a.body && (
               <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
@@ -351,11 +376,6 @@ function ArtifactList({
           </article>
         );
       })}
-      {!artifacts.length && (
-        <p className="px-4 py-3 text-ui text-muted-foreground">
-          Nothing shared yet. Ask a bot to share a preview link or publish a note.
-        </p>
-      )}
     </div>
   );
 }

@@ -100,9 +100,13 @@ export async function seedProject(
     connection.disconnect();
   }
 }
+export async function projectMenu(page: Page, machine?: string) {
+  await page.getByRole("button", { name: "Open project menu", exact: true }).click();
+  if (machine) await page.getByRole("menuitem", { name: machine, exact: true }).click();
+}
+
 export async function openFolder(page: Page, directory: string, machine?: string) {
-  const origin = machine ? page.getByRole("region", { name: machine, exact: true }) : page;
-  await origin.getByRole("button", { name: "Open project menu", exact: true }).click();
+  await projectMenu(page, machine);
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
   // The breadcrumb's empty end turns into the path field.
   await page.getByRole("button", { name: "Type a path", exact: true }).click();

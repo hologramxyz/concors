@@ -188,7 +188,8 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(input).toHaveValue(prompt);
   await expect(input).toBeFocused();
   expect(sends).toBe(1);
-  await reply.getByRole("button", { name: "Reply in thread" }).click();
+  await reply.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Reply in thread" }).click();
   await expect(page.getByLabel("Thread reply", { exact: true })).toBeVisible();
   await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(0);
   const thread = page.getByLabel("Thread reply", { exact: true });

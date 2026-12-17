@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { botModelTrigger } from "@/components/bot-model-trigger";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 
@@ -72,8 +73,7 @@ export function ModelPicker({
           aria-label={label}
           className={cn(
             "min-w-0 gap-1.5 font-normal",
-            placement === "composer" &&
-              "h-7 max-w-56 rounded-full px-2.5 text-muted-foreground hover:text-foreground",
+            placement === "composer" && botModelTrigger,
             placement === "settings" && "h-8 max-w-52",
             placement === "field" && "h-9 w-full px-2.5",
           )}

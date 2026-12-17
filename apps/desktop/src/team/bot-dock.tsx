@@ -7,7 +7,7 @@ import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { AgentBotPage } from "./agent-bot-page";
-import { useAgentBots } from "./agent-bots";
+import { useAgentBots, workspaceBots } from "./agent-bots";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { TeamConversation } from "./conversation";
@@ -32,7 +32,7 @@ function Dock(props: Props) {
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   // Keep a machine and a private/shared space in the identity. Labels are not unique.
   const personal = sources.flatMap((source) =>
-    (source?.agents ?? local.bots).flatMap((agent) => {
+    (source ? workspaceBots(source.agents, activeTeam?.id) : local.bots).flatMap((agent) => {
       const bot = agent.personalBot;
       if (!bot || agent.supervisor || source?.indexed) return [];
       const key = JSON.stringify(["agent", source?.host.machineId, bot.id]);
@@ -40,7 +40,7 @@ function Dock(props: Props) {
         {
           key,
           name: bot.name,
-          scope: source?.host.label ?? "Only me",
+          scope: source?.host.label ?? "",
           avatar: <BotAvatar name={bot.name} size={25} working={agent.status === "working"} />,
           enter: () => Promise.resolve(),
           expand: () =>
@@ -75,7 +75,7 @@ function Dock(props: Props) {
         return {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
-          scope: privateRoom ? "Only me" : team.name,
+          scope: "",
           avatar: <BotAvatar name={bot.name} size={25} appearance={bot.appearance} />,
           enter: async () => {
             if (!room) {
@@ -132,7 +132,7 @@ function Dock(props: Props) {
         >
           {current?.avatar ?? <MessagesSquare className="size-4" />}
           {current?.name ?? "Bot chats"}
-          <span className="text-xs text-muted-foreground">{current?.scope ?? entries.length}</span>
+          <span className="text-xs text-muted-foreground">{current ? "" : entries.length}</span>
         </button>
       ) : null}
       <div className={open ? "flex h-[min(35rem,75dvh)] w-[26rem] max-w-full flex-col" : "hidden"}>
@@ -144,8 +144,7 @@ function Dock(props: Props) {
           )}
           {current?.avatar ?? <MessagesSquare className="ml-2 size-4" />}
           <span className="min-w-0 flex-1 truncate font-medium">
-            {current?.name ?? "Bot chats"}{" "}
-            <span className="text-xs text-muted-foreground">{current?.scope}</span>
+            {current?.name ?? "Bot chats"}
           </span>
           {current && (
             <Button
@@ -204,9 +203,12 @@ function Dock(props: Props) {
               >
                 {e.avatar}
                 <span className="flex-1 truncate font-medium">{e.name}</span>
-                <span className="max-w-[45%] truncate text-xs text-muted-foreground">
-                  {e.scope}
-                </span>
+                {e.scope &&
+                  entries.some((other) => other.key !== e.key && other.name === e.name) && (
+                    <span className="max-w-[45%] truncate text-xs text-muted-foreground">
+                      {e.scope}
+                    </span>
+                  )}
               </button>
             ))}
             {error && (

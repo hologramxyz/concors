@@ -1,6 +1,5 @@
 import {
   ChevronRight,
-  MessageSquare,
   ArrowRightLeft,
   Clock,
   Ellipsis,
@@ -53,6 +52,20 @@ import {
  * at work, open or closed (closed rows are told apart by their muted name), shows a spinner at the
  * row's other end instead, where its age would only say "now".
  */
+function sessionColor(status: AgentStatus) {
+  switch (status.status) {
+    case "Done":
+      return "bg-emerald-500";
+    case "Needs input":
+      return "bg-amber-500";
+    case "Failed":
+    case "Interrupted":
+      return "bg-destructive";
+    default:
+      return "bg-muted-foreground/40";
+  }
+}
+
 export function RowDot({
   state,
   status,
@@ -82,7 +95,11 @@ export function RowDot({
               status && "absolute top-0 right-0 rounded-full ring-1 ring-sidebar",
             )}
           >
-            <SidebarDot dot={state} />
+            {status ? (
+              <span className={cn("size-[6px] rounded-full", sessionColor(status))} />
+            ) : (
+              <SidebarDot dot={state} />
+            )}
           </span>
         )
       )}
@@ -201,7 +218,9 @@ export function SidebarTabRow({
       className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {split ? (
-        <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
+        <span className="sr-only">
+          {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
+        </span>
       ) : (
         <RowDot state={rowState(row)} status={status} />
       )}
@@ -246,7 +265,7 @@ export function SidebarTabRow({
       }}
       onDragEnd={onMoveDragEnd}
       className={cn(
-        "group/row flex flex-wrap items-center rounded-md hover:bg-sidebar-accent/70 has-[[aria-expanded=true]]:bg-sidebar-accent/70",
+        "group/row flex flex-wrap items-center rounded-md hover:bg-sidebar-accent/70",
         selected &&
           "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
         phone && "mobile-sidebar-tab",
@@ -258,10 +277,9 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="flex items-center rounded px-1 text-xs text-muted-foreground hover:bg-background"
+          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-background focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
-          {sessions.length}
         </button>
       )}
       {renaming !== null ? (
@@ -440,7 +458,7 @@ export function SidebarTabRow({
         <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
       {expanded && split && (
-        <ul className="mb-1 ml-3 w-full min-w-0 border-l pl-1">
+        <ul className="mb-1 w-full min-w-0 pl-4">
           {sessions.map(({ name, status }) => (
             <li key={status.id}>
               <button
@@ -453,19 +471,15 @@ export function SidebarTabRow({
               >
                 <ProviderIcon provider={status.provider} size={15} />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                {status.running || status.background > 0 ? <RowWorking /> : null}
-                <span
-                  className={cn(
-                    "shrink-0 text-[11px] text-muted-foreground",
-                    status.dot === "attention" && "text-destructive",
-                  )}
-                >
-                  {status.status === "Needs input"
-                    ? "Needs you"
-                    : status.background && !status.running
-                      ? "Working"
-                      : status.status}
-                </span>
+                {status.running || status.background > 0 ? (
+                  <RowWorking />
+                ) : (
+                  <span
+                    role="img"
+                    aria-label={"Agent status: " + status.status}
+                    className={cn("size-2 shrink-0 rounded-full", sessionColor(status))}
+                  />
+                )}
               </button>
             </li>
           ))}

@@ -13,8 +13,6 @@ import {
   Quote,
   RotateCcw,
   SmilePlus,
-  ThumbsUp,
-  ThumbsDown,
   Trash2,
 } from "lucide-react";
 import { cn } from "cn";
@@ -50,6 +48,7 @@ export function MessageActions({
   saved,
   mine,
   agentChat,
+  local,
   askAgain,
   react,
   reply,
@@ -63,6 +62,7 @@ export function MessageActions({
   saved: boolean;
   mine: boolean;
   agentChat: boolean;
+  local?: boolean;
   askAgain: (() => void) | undefined;
   react: (emoji: string) => void;
   reply: (() => void) | undefined;
@@ -98,17 +98,6 @@ export function MessageActions({
         {agentChat && (
           <>
             {m.text && <CopyButton text={m.text} />}
-            {mine && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Edit message"
-                title="Edit message"
-                onClick={edit}
-              >
-                <Pencil />
-              </Button>
-            )}
             {askAgain && (
               <Button
                 variant="ghost"
@@ -119,28 +108,6 @@ export function MessageActions({
               >
                 <RotateCcw />
               </Button>
-            )}
-            {m.botId && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="React with 👍"
-                  title="Thumbs up"
-                  onClick={() => react("👍")}
-                >
-                  <ThumbsUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="React with 👎"
-                  title="Thumbs down"
-                  onClick={() => react("👎")}
-                >
-                  <ThumbsDown />
-                </Button>
-              </>
             )}
           </>
         )}
@@ -166,10 +133,6 @@ export function MessageActions({
             >
               <SmilePlus />
             </Button>
-          </>
-        )}
-        {(!compact || agentChat) && (
-          <>
             {reply && (
               <Button
                 variant="ghost"
@@ -224,9 +187,9 @@ export function MessageActions({
             align="end"
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
-            {(compact || agentChat) && (
+            {!local && (compact || agentChat) && (
               <div className="grid grid-cols-5">
-                {quick.map((emoji) => (
+                {(agentChat ? ["👍", "👎", "🔥", "👀"] : quick).map((emoji) => (
                   <DropdownMenuItem
                     key={emoji}
                     className="justify-center text-lg"
@@ -245,7 +208,7 @@ export function MessageActions({
                 </DropdownMenuItem>
               </div>
             )}
-            {compact && !agentChat && (
+            {!local && (compact || agentChat) && (
               <>
                 {reply && (
                   <DropdownMenuItem onSelect={reply}>
@@ -263,22 +226,26 @@ export function MessageActions({
               <Quote />
               {selection ? "Quote selection" : "Quote reply"}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => void update({ kind: "pin_message", ...target, active: !m.pinnedAt })}
-            >
-              {m.pinnedAt ? (
-                <>
-                  <PinOff />
-                  Unpin message
-                </>
-              ) : (
-                <>
-                  <Pin />
-                  Pin message
-                </>
-              )}
-            </DropdownMenuItem>
-            {manualBoardsEnabled && (
+            {!local && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void update({ kind: "pin_message", ...target, active: !m.pinnedAt })
+                }
+              >
+                {m.pinnedAt ? (
+                  <>
+                    <PinOff />
+                    Unpin message
+                  </>
+                ) : (
+                  <>
+                    <Pin />
+                    Pin message
+                  </>
+                )}
+              </DropdownMenuItem>
+            )}
+            {!local && manualBoardsEnabled && (
               <DropdownMenuItem onSelect={() => setDialog("task")}>
                 <ListPlus />
                 Create task
@@ -296,7 +263,7 @@ export function MessageActions({
               <Clipboard />
               {selection ? "Copy selection" : "Copy text"}
             </DropdownMenuItem>
-            {mine && (
+            {mine && !local && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={edit}>
