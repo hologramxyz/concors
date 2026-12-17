@@ -212,11 +212,14 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
     button.addEventListener('click', async () => {
       button.disabled = true;
       status.textContent = 'Starting preview…';
+      let signal;
       try {
-        let response = await fetch('${PREVIEW_RESTART_PATH}', {method: 'POST'});
+        signal = AbortSignal.timeout(60_000);
+        const options = {method: 'POST', signal};
+        let response = await fetch('${PREVIEW_RESTART_PATH}', options);
         while (response.status === 202) {
           status.textContent = 'Still starting preview…';
-          response = await fetch('${PREVIEW_RESTART_PATH}?wait=1', {method: 'POST'});
+          response = await fetch('${PREVIEW_RESTART_PATH}?wait=1', options);
         }
         if (response.status === 204) {
           location.reload();
@@ -227,7 +230,9 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
           return;
         }
       } catch {}
-      status.textContent = 'Could not start the preview. Try again or start it from Concors.';
+      status.textContent = signal?.aborted
+        ? 'The preview took too long to start. Try again or start it from Concors.'
+        : 'Could not start the preview. Try again or start it from Concors.';
       button.disabled = false;
     });
   </script>`

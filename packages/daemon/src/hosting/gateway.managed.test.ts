@@ -1,8 +1,9 @@
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
@@ -588,6 +589,78 @@ it("offers one-click restart only for registered stopped previews and resumes th
   const reopened = await httpFetch(pageUrl, document);
   expect(reopened.status).toBe(200);
   expect(await reopened.text()).toBe("/feature?ready=yes");
+});
+
+it("times out and re-enables Restart when the preview never becomes ready", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const recipes = join(f.directory, "preview-launches");
+  await mkdir(recipes);
+  await writeFile(
+    join(recipes, `${port}.json`),
+    JSON.stringify({
+      cwd: f.directory,
+      name: "Never ready",
+      protocol: "http",
+      command: [process.execPath],
+    }),
+  );
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const response = await httpFetch(f.url + "/", { headers: { host, cookie, accept: "text/html" } });
+  const script = (await response.text()).match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("Stopped page script was not served");
+
+  const deadline = new AbortController();
+  const timeout = vi.fn(() => deadline.signal);
+  const status = { textContent: "" };
+  let onClick: (() => Promise<void>) | undefined;
+  const button = {
+    disabled: false,
+    addEventListener: (_event: string, listener: () => Promise<void>) => {
+      onClick = listener;
+    },
+  };
+  let notifyWaiting: () => void = () => undefined;
+  const waiting = new Promise<void>((resolve) => {
+    notifyWaiting = resolve;
+  });
+  const reload = vi.fn();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 202 }))
+    .mockImplementation((_url: string, { signal }: { signal?: AbortSignal }) => {
+      notifyWaiting();
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    });
+  runInNewContext(script, {
+    AbortSignal: { timeout },
+    document: { querySelector: (selector: string) => (selector === "button" ? button : status) },
+    fetch,
+    location: { reload },
+  });
+  const clicked = onClick?.();
+  await waiting;
+  expect(button.disabled).toBe(true);
+  expect(status.textContent).toContain("Still starting");
+  deadline.abort();
+  await Promise.race([clicked, new Promise<void>((resolve) => setImmediate(resolve))]);
+  expect(button.disabled).toBe(false);
+  expect(status.textContent).toContain("took too long");
+  expect(timeout).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
 });
 
 it("registers and restarts a preview that is still starting after the initial wait", async () => {
