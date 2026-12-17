@@ -179,7 +179,16 @@ test("the last step can make a bot instead, and setup closes on its chat", async
   await primary(page).click();
   await expect(setup(page)).toHaveCount(0);
   await expect(page.getByText("@reviewer").first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("6-bot-chat.png") });
+  // Personal bots outlive project cleanup on the shared test daemon.
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await page.screenshot({ path: testInfo.outputPath("6-bot-chat.png") });
+  } finally {
+    await button("Bot settings").click();
+    await button("Remove bot").click();
+    await button("Remove bot").click();
+    await expect(button("reviewer")).toHaveCount(0);
+  }
 });
 
 test("setup can be skipped, comes back from the account menu, and leaves existing users alone", async ({
