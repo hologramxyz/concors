@@ -336,23 +336,41 @@
 @utility bg-raised-opaque {
   background-color: var(--background);
   background-image: linear-gradient(var(--raised-fill), var(--raised-fill));
+  background-clip: border-box;
 }
 
 /*
  * Design system surfaces (docs/design-system/README.md). Glass: a neutral frosted layer for
  * floating and edge layers only (menus, popovers, tooltips, toasts, the composer, the sidebar),
- * translucent, blurred, what is behind it a little brighter and more vivid, with a lit 1px rim, a
+ * translucent, blurred, what is behind it a little brighter and more vivid, with a lit hairline rim, a
  * soft shade inside its foot and one ambient shadow. With reduced transparency it is solid.
  * Floating: the same shadow on a solid surface, with a highlight along its top edge (dialogs).
  */
 @utility ds-glass {
+  @apply ds-glass-rim;
   background-color: var(--ds-glass);
   backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate))
     brightness(var(--ds-glass-brighten));
-  box-shadow: var(--ds-glass-edge), var(--ds-shadow-floating);
+  box-shadow: var(--ds-glass-shade), var(--ds-shadow-floating);
   @media (prefers-reduced-transparency: reduce) {
     background-color: var(--ds-glass-solid);
     backdrop-filter: none;
+  }
+}
+/* The lit rim alone: a gradient painted on the border and nowhere else (the second, empty layer keeps
+   the surface's own colour under all of it). An engine that cannot do that has a plain hairline. */
+@utility ds-glass-rim {
+  border: var(--ds-glass-rim-width) solid transparent;
+  background-image: var(--ds-glass-rim), none;
+  background-origin: border-box;
+  background-clip: border-area, border-box;
+  @media (max-resolution: 1.4dppx) {
+    background-image: var(--ds-glass-rim-1x), none;
+  }
+  @supports not (background-clip: border-area) {
+    border-color: var(--ds-border-subtle);
+    background-image: none;
+    background-clip: border-box;
   }
 }
 /* A page or dialog title (design-system/tokens.ts: page-title-*). A utility, not a text-* size,
@@ -1662,7 +1680,6 @@ html[data-pane-resizing="row"] * {
 }
 .agent-conversation .message-list-trigger {
   @apply ds-glass;
-  border: 0;
   border-radius: var(--ds-button-radius);
   color: var(--ds-text-secondary);
 }

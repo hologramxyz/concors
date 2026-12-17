@@ -86,7 +86,7 @@ function Board({ children, toolbar }: { children?: React.ReactNode; toolbar?: Re
 /**
  * Glass over busy content (the Board's cards, a code block, an image) that scrolls under it: 48%
  * white in light, 64% near-black in dark, a 32px blur at 180% saturation, a little brighter, with a
- * lit 1px rim (brightest at the top left), a soft shade inside its foot and the floating elevation. Text on it keeps 4.5:1 over busy content (contrast.ts).
+ * lit hairline rim (brightest at the top left), a soft shade inside its foot and the floating elevation. Text on it keeps 4.5:1 over busy content (contrast.ts).
  * With reduced transparency it is the solid surface. Glass is never used over photos: over a large
  * dark area such as a dark photo, secondary text on light glass falls to about 3:1, which is
  * accepted for that reason.
@@ -119,10 +119,10 @@ export const OverContent: Story = {
     await expect(style.backdropFilter).toBe(
       `blur(32px) saturate(1.8) brightness(${dark ? 1.12 : 1.06})`,
     );
-    // The rim, all the way round.
-    await expect(style.boxShadow).toContain(
-      `rgba(255, 255, 255, ${dark ? 0.07 : 0.4}) 0px 0px 0px 1px inset`,
-    );
+    // The rim, drawn once: on the border alone, with no light line among the shadows.
+    await expect(style.backgroundClip).toBe("border-area, border-box");
+    await expect(style.backgroundImage).toContain(`rgba(255, 255, 255, ${dark ? 0.22 : 0.7})`);
+    await expect(style.boxShadow).not.toContain("rgba(255, 255, 255");
   },
 };
 

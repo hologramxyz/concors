@@ -294,10 +294,14 @@ export const STATUS_SCALE = {
   mark: { light: 0.578, dark: 0.76, share: [0.98, 1] },
 } as const;
 
-/** The glass's edge: how strong the white of its glint, lit sides and rim is, and the black of its shade. */
-const rim = (glint: string, lit: string, around: string, shade: string) =>
-  `inset 2.5px 2.5px 0.5px -2.5px rgb(255 255 255 / ${glint}), inset 1px 1px 0 rgb(255 255 255 / ${lit}),
-    inset 0 0 0 1px rgb(255 255 255 / ${around}), inset 0 -10px 12px -10px rgb(0 0 0 / ${shade})`;
+/** The glass's rim: white at the top left corner, at the two corners beside it, and at the far one. */
+const rim = (glint: string, side: string, far: string) =>
+  `linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / ${glint}),
+    rgb(255 255 255 / ${side}),
+    rgb(255 255 255 / ${far})
+  )`;
 
 export const semantic = {
   // Surfaces, from the window's canvas up.
@@ -312,13 +316,17 @@ export const semantic = {
   // content (contrast.ts measures it over the surface with 25% of the text colour on it).
   glass: { light: "rgb(255 255 255 / 0.48)", dark: "rgb(38 38 38 / 0.64)" },
   "glass-solid": { light: "{color.light.0}", dark: "{color.dark.750}" },
-  // The glass's lit rim and its depth, all inside it. Light falls from the top left: a glint on that
-  // corner (a shadow set off by as much as it is drawn in shows on the corner's curve alone and dies
-  // away along both sides), the top and left edges, a faint line all round, then a soft shade along
-  // the bottom.
-  "glass-edge": {
-    light: rim("0.9", "0.5", "0.4", "0.05"),
-    dark: rim("0.28", "0.08", "0.07", "0.2"),
+  // The glass's lit rim: one hairline, a device pixel wide on a sharp screen (half a CSS pixel, which
+  // a 1x screen draws as one), drawn once on the border. Light falls from the top left: a glint on
+  // that corner, fading along both sides to a faint line at the far one.
+  "glass-rim": { light: rim("0.7", "0.35", "0.25"), dark: rim("0.22", "0.08", "0.05") },
+  // On a 1x screen that hairline is a whole pixel, twice as wide: half the light, so it reads as thin.
+  "glass-rim-1x": { light: rim("0.35", "0.175", "0.125"), dark: rim("0.11", "0.04", "0.025") },
+  "glass-rim-width": both("0.5px"),
+  // Its depth: a soft shade inside its foot.
+  "glass-shade": {
+    light: "inset 0 -10px 12px -10px rgb(0 0 0 / 0.05)",
+    dark: "inset 0 -10px 12px -10px rgb(0 0 0 / 0.2)",
   },
   // A dialog is solid and its contents run to its edges, so it has one quiet line along its top.
   "floating-edge": {
@@ -447,7 +455,6 @@ export const component = {
   "own-bubble-tint": { light: "28%", dark: "34%" },
   // A one-line own message is a pill; square corners square it, as they square buttons.
   "own-bubble-radius": both("{radius.pill}"),
-  "toast-bg": both("var(--ds-glass)"),
   "toast-radius": both("{radius.lg}"),
 } as const satisfies Record<string, Pair>;
 
@@ -506,7 +513,9 @@ export const ds = Object.fromEntries(
 
 /** One declaration, wrapped the way Prettier wraps a long one, so the file stays format-clean. */
 const declaration = (name: string, value: string) =>
-  `  ${name}: ${value};`.length > 100 ? `  ${name}:\n    ${value};` : `  ${name}: ${value};`;
+  `  ${name}: ${value};`.length > 100 && !value.includes("\n")
+    ? `  ${name}:\n    ${value};`
+    : `  ${name}: ${value};`;
 
 /** The generated stylesheet; `tokens.css` must equal this (tokens.test.ts). */
 export function tokensCss(): string {

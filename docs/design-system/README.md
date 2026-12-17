@@ -100,10 +100,13 @@ and up 24. Square corners set them all to 0; rounded moves each one step up (xl 
 
 Glass (`ds-glass`, `--ds-glass`) is a translucent raised surface (white at 48% in light, the raised
 grey at 64% in dark, so it is lighter than what it floats over) with a 32px backdrop blur that also lifts what is behind it: 180% saturation, and
-106% brightness in light, 112% in dark (`--ds-glass-brighten`). Its edge (`--ds-glass-edge`) is a lit
-1px rim: a glint on the top left corner that dies away along both sides, the top and left edges, and a
-fainter line all the way round; then a soft shade inside its foot. Dialogs (`ds-floating`) are
-solid and only have a faint line along their top (`--ds-floating-edge`); the Needs you popup's ask box has the rim. The Sidebar card has a lighter blur (8, `--ds-blur-edge-4`) and, in dark, a light tint in place of the grey
+106% brightness in light, 112% in dark (`--ds-glass-brighten`). Its rim is one hairline, drawn once on the border:
+half a pixel (`--ds-glass-rim-width`), so one device pixel on a sharp screen, and one pixel on a 1x
+screen. It is a gradient (`--ds-glass-rim`): a glint at the top left corner (white at 70% in light, 22%
+in dark), fading along both sides to a faint line at the far one. On a 1x screen, where it is twice as
+wide, it has half the light (`--ds-glass-rim-1x`: 35% in light, 11% in dark), so it looks as thin. Inside its foot is a soft shade
+(`--ds-glass-shade`). Dialogs (`ds-floating`) are solid and only have a faint line along their top
+(`--ds-floating-edge`); the Needs you popup's ask box has the rim (`ds-glass-rim`). The Sidebar card has a lighter blur (8, `--ds-blur-edge-4`) and, in dark, a light tint in place of the grey
 (`--ds-fill-control`), so the list is still there through it, and no brightening, or the text on it would fall under 4.5:1. Glass needs something behind it: the
 list goes on under all the cards, dimmed as far as 4.5:1 for their text takes, and nothing around
 them may cut off their shadow. The

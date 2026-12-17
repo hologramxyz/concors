@@ -19,7 +19,10 @@ describe("semantic token contrast", () => {
     // design system keeps faint on purpose (spacing over lines), and the scrim.
     const notMeasured = new Set([
       "glass",
-      "glass-edge",
+      "glass-rim",
+      "glass-rim-1x",
+      "glass-rim-width",
+      "glass-shade",
       "floating-edge",
       "glass-blur",
       "glass-saturate",

@@ -178,9 +178,20 @@
   --ds-surface-disabled: var(--ds-color-light-100);
   --ds-glass: rgb(255 255 255 / 0.48);
   --ds-glass-solid: var(--ds-color-light-0);
-  --ds-glass-edge:
-    inset 2.5px 2.5px 0.5px -2.5px rgb(255 255 255 / 0.9), inset 1px 1px 0 rgb(255 255 255 / 0.5),
-    inset 0 0 0 1px rgb(255 255 255 / 0.4), inset 0 -10px 12px -10px rgb(0 0 0 / 0.05);
+  --ds-glass-rim: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.7),
+    rgb(255 255 255 / 0.35),
+    rgb(255 255 255 / 0.25)
+  );
+  --ds-glass-rim-1x: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.35),
+    rgb(255 255 255 / 0.175),
+    rgb(255 255 255 / 0.125)
+  );
+  --ds-glass-rim-width: 0.5px;
+  --ds-glass-shade: inset 0 -10px 12px -10px rgb(0 0 0 / 0.05);
   --ds-floating-edge: inset 0 1px 0 rgb(255 255 255 / 0.08);
   --ds-glass-blur: var(--ds-blur-glass);
   --ds-glass-saturate: var(--ds-saturate-glass);
@@ -254,7 +265,6 @@
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
   --ds-own-bubble-tint: 28%;
   --ds-own-bubble-radius: var(--ds-radius-pill);
-  --ds-toast-bg: var(--ds-glass);
   --ds-toast-radius: var(--ds-radius-lg);
 }
 
@@ -267,9 +277,20 @@
   --ds-surface-disabled: var(--ds-color-dark-700);
   --ds-glass: rgb(38 38 38 / 0.64);
   --ds-glass-solid: var(--ds-color-dark-750);
-  --ds-glass-edge:
-    inset 2.5px 2.5px 0.5px -2.5px rgb(255 255 255 / 0.28), inset 1px 1px 0 rgb(255 255 255 / 0.08),
-    inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 -10px 12px -10px rgb(0 0 0 / 0.2);
+  --ds-glass-rim: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.22),
+    rgb(255 255 255 / 0.08),
+    rgb(255 255 255 / 0.05)
+  );
+  --ds-glass-rim-1x: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.11),
+    rgb(255 255 255 / 0.04),
+    rgb(255 255 255 / 0.025)
+  );
+  --ds-glass-rim-width: 0.5px;
+  --ds-glass-shade: inset 0 -10px 12px -10px rgb(0 0 0 / 0.2);
   --ds-floating-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
   --ds-glass-blur: var(--ds-blur-glass);
   --ds-glass-saturate: var(--ds-saturate-glass);
@@ -343,6 +364,5 @@
   --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
   --ds-own-bubble-tint: 34%;
   --ds-own-bubble-radius: var(--ds-radius-pill);
-  --ds-toast-bg: var(--ds-glass);
   --ds-toast-radius: var(--ds-radius-lg);
 }

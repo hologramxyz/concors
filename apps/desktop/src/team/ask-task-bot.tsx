@@ -154,7 +154,7 @@ export function AskTaskBot({
       <form
         data-needs-you-reply=""
         // The popup's own surface, radius and left edge, so it reads as the foot of it.
-        className="relative flex shrink-0 items-center gap-ds-2 rounded-ds-xl border border-transparent ds-floating py-ds-2 pr-ds-2 pl-ds-6 [--ds-floating-edge:var(--ds-glass-edge)] has-data-keyboard-focus:border-focus pointer-coarse:min-h-(--ds-size-touch)"
+        className="relative flex shrink-0 items-center gap-ds-2 rounded-ds-xl ds-glass-rim ds-floating py-ds-2 pr-ds-2 pl-ds-6 outline-transparent [--ds-floating-edge:var(--ds-glass-shade)] has-data-keyboard-focus:outline-1 has-data-keyboard-focus:-outline-offset-1 has-data-keyboard-focus:outline-focus pointer-coarse:min-h-(--ds-size-touch)"
         onSubmit={(event) => {
           event.preventDefault();
           if (text.trim()) card.review(text);

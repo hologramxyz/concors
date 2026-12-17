@@ -42,7 +42,10 @@ export function JumpToLatest({
           show
             ? "pointer-events-auto animate-in duration-(--ds-motion-duration-quick) ease-ds-out fade-in-0"
             : "animate-out duration-(--ds-motion-duration-quick) ease-ds-in fade-out-0 fill-mode-forwards",
-          said.fresh ? "shadow-(--ds-shadow-floating)" : "ds-glass hover:bg-raised-opaque",
+          // The glass's rim takes the place of the button's own unseen border.
+          said.fresh
+            ? "shadow-(--ds-shadow-floating)"
+            : "border-(length:--ds-glass-rim-width) ds-glass [background-clip:border-area,border-box] hover:bg-raised-opaque",
         )}
         onAnimationEnd={() => {
           if (!show) setThere(false);

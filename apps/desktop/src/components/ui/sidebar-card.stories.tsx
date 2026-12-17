@@ -103,23 +103,23 @@ export const OverAList: Story = {
     await expect(under).toBe(true);
     for (const [index, card] of seen().entries()) {
       const style = getComputedStyle(card);
-      await expect([style.borderTopLeftRadius, style.padding, style.borderTopWidth]).toEqual([
-        "16px",
-        "12px",
-        "0px",
-      ]);
+      // The rim's hairline: half a pixel, which a 1x screen draws as one.
+      const rim = parseFloat(style.borderTopWidth);
+      await expect([0.5, 1]).toContain(rim);
+      await expect([style.borderTopLeftRadius, style.padding]).toEqual(["16px", "12px"]);
       const [dismiss, action] = [
         card.querySelector("[aria-label]"),
         card.querySelector(".flex button"),
       ];
       await expect([
-        box(dismiss).top - box(card).top,
-        box(card).right - box(dismiss).right,
+        box(dismiss).top - box(card).top - rim,
+        box(card).right - box(dismiss).right - rim,
       ]).toEqual([10, 10]);
       await expect(box(action).height).toBe(24);
       await expect(style.backdropFilter).toContain("blur(8px)");
-      // The rim, inside the card and on every side, then the two layers of shadow.
-      await expect(style.boxShadow).toMatch(/0px 0px 0px 1px inset.*0px 12px 32px 0px$/);
+      // The rim on its border, the shade inside its foot, then the two layers of shadow.
+      await expect(style.backgroundClip).toBe("border-area, border-box");
+      await expect(style.boxShadow).toMatch(/0px -10px 12px -10px inset.*0px 12px 32px 0px$/);
       const next = seen()[index + 1];
       if (next) await expect(box(next).top - box(card).bottom).toBe(8);
     }
