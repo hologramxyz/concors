@@ -10,9 +10,10 @@ test("saved agent links download and open an isolated interactive demo after sou
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
   const archive = Buffer.from("Prototype archive fixture");
-  const demo = `<!doctype html><h1>Pricing prototype</h1><button>Try the demo</button><output></output>
+  const demo = `<!doctype html><h1>Pricing prototype</h1><form><button>Try the demo</button></form><output></output>
     <script>
-      document.querySelector('button').onclick = () => {
+      document.querySelector('form').onsubmit = (event) => {
+        event.preventDefault();
         try { parent.document.body; } catch { document.querySelector('output').value = 'Demo worked in isolation'; }
       };
     </script>`;

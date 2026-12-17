@@ -6,5 +6,5 @@ export function staticDemo(data: string): string {
     `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">` +
       atob(data),
   );
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}; frame-src data:"><title>Concors demo</title><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><iframe title="Interactive demo" sandbox="allow-scripts" referrerpolicy="no-referrer" src="data:text/html;base64,${file}"></iframe>`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}; frame-src data:"><title>Concors demo</title><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style><iframe title="Interactive demo" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" src="data:text/html;base64,${file}"></iframe>`;
 }
