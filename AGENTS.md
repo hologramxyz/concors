@@ -30,7 +30,8 @@ missing export there breaks mobile releases while every test still passes. Rebui
 ## Design system
 
 Read [docs/design-system/README.md](docs/design-system/README.md) before changing anything people
-see. It has the principles, the ban list and the do and don't table. The short version:
+see. It has the principles, the ban list and the do and don't table. The reasons are in
+[decisions.md](docs/design-system/decisions.md). The short version:
 
 - **Tokens.** Values live in `apps/desktop/src/design-system/tokens.ts`. `tokens.css` is generated
   from it with `pnpm --filter @concors/desktop tokens`, and `tokens.test.ts` fails if the two differ.

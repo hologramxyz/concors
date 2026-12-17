@@ -13,6 +13,7 @@ set apart by space rather than lines, and glass only on floating layers.
 <http://localhost:6006>. Start with **Foundations** (colour, contrast, type, spacing, radii, motion,
 layout, glass, the ban list, attention and the primary action), then the **UI** components. The page
 frame (sidebar, gutters, header row, content widths, spacing roles) is in [layout.md](layout.md).
+What was settled and why is in [decisions.md](decisions.md).
 
 ## Principles
 
@@ -58,6 +59,8 @@ frame (sidebar, gutters, header row, content widths, spacing roles) is in [layou
 - Cards inside cards.
 - Tinted greys in dark mode.
 - "·" as a separator, and added helper text or labels.
+- A description under a page's header.
+- An empty state drawn by hand.
 
 ## Token layers
 
