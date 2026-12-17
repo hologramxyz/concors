@@ -46,12 +46,6 @@ import {
   type SidebarRow,
 } from "./sidebar-rows";
 
-/**
- * Sits under the workspace's icon, one indent in, so the row reads as the workspace's. A grey dot
- * while a terminal runs, its `AgentDot` until it has been opened, and nothing otherwise. An agent
- * at work, open or closed (closed rows are told apart by their muted name), shows a spinner at the
- * row's other end instead, where its age would only say "now".
- */
 function sessionColor(status: AgentStatus) {
   switch (status.status) {
     case "Done":
@@ -66,12 +60,15 @@ function sessionColor(status: AgentStatus) {
   }
 }
 
-export function RowDot({
+/** An expanded session keeps its status even after its unread marker has cleared. */
+function RowDot({
   state,
   status,
+  session = false,
 }: {
   state: ReturnType<typeof rowState>;
   status: AgentStatus | null | undefined;
+  session?: boolean;
 }) {
   const background = status?.background ?? 0;
   return (
@@ -85,10 +82,21 @@ export function RowDot({
       className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
       {status && <ProviderIcon provider={status.provider} size={15} />}
-      {state === "running" ? (
+      {state === "working" ? (
+        <span
+          data-row-working
+          className={cn(
+            "flex items-center justify-center",
+            status &&
+              "absolute -top-px -right-px size-[10px] rounded-full bg-sidebar ring-1 ring-sidebar",
+          )}
+        >
+          <AgentLoadingIcon className={status ? "size-[12px] shrink-0" : "size-4"} />
+        </span>
+      ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "done") && (
+        (session || state === "attention" || state === "done") && (
           <span
             className={cn(
               "flex",
@@ -98,20 +106,11 @@ export function RowDot({
             {status ? (
               <span className={cn("size-[6px] rounded-full", sessionColor(status))} />
             ) : (
-              <SidebarDot dot={state} />
+              state && <SidebarDot dot={state} />
             )}
           </span>
         )
       )}
-    </span>
-  );
-}
-
-/** The spinner a row shows at its end while an agent replies. */
-export function RowWorking() {
-  return (
-    <span data-row-working className="flex size-4 shrink-0 items-center justify-center">
-      <AgentLoadingIcon className="size-3.5" />
     </span>
   );
 }
@@ -200,7 +199,7 @@ export function SidebarTabRow({
       ? (row.chat.agent.providerLabel ?? agentProviderName(row.chat.agent.provider))
       : undefined);
   const statusLabel = rowStatusLabel(row);
-  const working = rowState(row) === "working";
+  const state = rowState(row);
   const pinned = rowPinned(row);
   const canMove = !!onMove && moveTargets.length > 0;
   const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
@@ -222,7 +221,7 @@ export function SidebarTabRow({
           {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
         </span>
       ) : (
-        <RowDot state={rowState(row)} status={status} />
+        <RowDot state={state} status={status} />
       )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
@@ -242,9 +241,7 @@ export function SidebarTabRow({
       {scheduled && (
         <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
       )}
-      {working ? (
-        <RowWorking />
-      ) : (
+      {state !== "working" && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {shortAge(row.time, now)}
         </span>
@@ -277,9 +274,23 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-background focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          className="group/disclosure ml-2 grid size-[20px] shrink-0 place-items-center rounded text-muted-foreground hover:bg-background [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
         >
-          <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
+          {/* The tab summarizes all its agents. It has no single provider logo. */}
+          {state && (
+            <span
+              aria-hidden="true"
+              className="[grid-area:1/1] [@media(hover:hover)]:group-hover/row:invisible [@media(hover:hover)]:group-focus-visible/disclosure:invisible [@media(hover:none)]:order-last"
+            >
+              <RowDot state={state} status={null} />
+            </span>
+          )}
+          <ChevronRight
+            className={cn(
+              "invisible size-3.5 [grid-area:1/1] group-hover/row:visible group-focus-visible/disclosure:visible [@media(hover:none)]:visible",
+              expanded && "rotate-90",
+            )}
+          />
         </button>
       )}
       {renaming !== null ? (
@@ -469,17 +480,12 @@ export function SidebarTabRow({
                 className="flex h-8 w-full min-w-0 items-center gap-2 rounded px-1.5 text-left text-ui hover:bg-sidebar-accent"
                 onClick={() => onSession(status.id)}
               >
-                <ProviderIcon provider={status.provider} size={15} />
+                <RowDot
+                  session
+                  status={status}
+                  state={status.running || status.background > 0 ? "working" : status.dot}
+                />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                {status.running || status.background > 0 ? (
-                  <RowWorking />
-                ) : (
-                  <span
-                    role="img"
-                    aria-label={"Agent status: " + status.status}
-                    className={cn("size-2 shrink-0 rounded-full", sessionColor(status))}
-                  />
-                )}
               </button>
             </li>
           ))}
