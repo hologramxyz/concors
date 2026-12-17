@@ -85,14 +85,19 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     );
     // Only the elapsed time may change, once a second.
     expect(mutations).toBeLessThanOrEqual(2);
-    // The working badge belongs to the provider logo, even in a narrow sidebar.
+    // The working badge overlaps the provider logo’s bottom-right corner.
     await expect(status.locator("[data-row-working] svg")).toBeVisible();
     expect(
       await status.evaluate((icon) => {
         const mark = icon.getBoundingClientRect();
         const badge = icon.querySelector("[data-row-working]")?.getBoundingClientRect();
         if (!badge) return false;
-        return badge.left < mark.right && badge.bottom > mark.top && badge.right >= mark.right;
+        return (
+          badge.left < mark.right &&
+          badge.right >= mark.right &&
+          badge.top < mark.bottom &&
+          badge.bottom >= mark.bottom
+        );
       }),
     ).toBe(true);
     await expect(row.locator(".tabular-nums")).toHaveCount(0);

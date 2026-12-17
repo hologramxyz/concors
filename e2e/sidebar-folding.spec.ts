@@ -225,6 +225,11 @@ test("a question keeps its amber dot after its chat is opened, until it is answe
     const folderDot = folder.locator('[data-workspace-attention="needs_input"]');
     await expect(rowDot).toBeVisible();
     await expect(tabDot).toBeVisible();
+    const mark = await row.locator('[data-row-state="attention"]').boundingBox();
+    const dot = await rowDot.boundingBox();
+    assert(mark && dot);
+    expect(dot.x + dot.width).toBeCloseTo(mark.x + mark.width);
+    expect(dot.y + dot.height).toBeCloseTo(mark.y + mark.height);
 
     // Opened, it has been seen, and is still unanswered.
     await row.click();
