@@ -13,8 +13,6 @@ import {
   Quote,
   RotateCcw,
   SmilePlus,
-  ThumbsUp,
-  ThumbsDown,
   Trash2,
 } from "lucide-react";
 import { cn } from "cn";
@@ -100,17 +98,6 @@ export function MessageActions({
         {agentChat && (
           <>
             {m.text && <CopyButton text={m.text} />}
-            {mine && !local && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Edit message"
-                title="Edit message"
-                onClick={edit}
-              >
-                <Pencil />
-              </Button>
-            )}
             {askAgain && (
               <Button
                 variant="ghost"
@@ -121,28 +108,6 @@ export function MessageActions({
               >
                 <RotateCcw />
               </Button>
-            )}
-            {m.botId && !local && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="React with 👍"
-                  title="Thumbs up"
-                  onClick={() => react("👍")}
-                >
-                  <ThumbsUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="React with 👎"
-                  title="Thumbs down"
-                  onClick={() => react("👎")}
-                >
-                  <ThumbsDown />
-                </Button>
-              </>
             )}
           </>
         )}
@@ -168,10 +133,6 @@ export function MessageActions({
             >
               <SmilePlus />
             </Button>
-          </>
-        )}
-        {!local && (!compact || agentChat) && (
-          <>
             {reply && (
               <Button
                 variant="ghost"
@@ -228,7 +189,7 @@ export function MessageActions({
           >
             {!local && (compact || agentChat) && (
               <div className="grid grid-cols-5">
-                {quick.map((emoji) => (
+                {(agentChat ? ["👍", "👎", "🔥", "👀"] : quick).map((emoji) => (
                   <DropdownMenuItem
                     key={emoji}
                     className="justify-center text-lg"
@@ -247,7 +208,7 @@ export function MessageActions({
                 </DropdownMenuItem>
               </div>
             )}
-            {compact && !agentChat && (
+            {!local && (compact || agentChat) && (
               <>
                 {reply && (
                   <DropdownMenuItem onSelect={reply}>

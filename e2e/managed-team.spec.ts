@@ -576,9 +576,11 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(other.getByRole("log")).toContainText("Moved the checklist to review");
     const botReply = other.getByRole("log").locator("[data-team-message]").last();
     await botReply.hover();
-    await botReply.getByRole("button", { name: "React with 👍" }).click();
+    await botReply.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "React with 👍" }).click();
     await expect(botReply.locator("[data-team-reactions]")).toContainText("👍");
-    await botReply.getByRole("button", { name: "Reply in thread" }).click();
+    await botReply.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "Reply in thread" }).click();
     await expect(other.getByLabel("Thread reply", { exact: true })).toBeVisible();
     await button(other, "Close thread").click();
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
