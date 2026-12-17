@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
@@ -61,6 +61,10 @@ async function readRecipe(directory: string, target: PreviewTarget) {
   }
 }
 
+interface StartingPreview {
+  ready: boolean;
+}
+
 /** Only local, explicitly registered commands are replayed. Never infer a command from /proc. */
 class PreviewLauncher {
   readonly #directory: string;
@@ -68,7 +72,7 @@ class PreviewLauncher {
     number,
     { protocol: PreviewTarget["protocol"]; result: Promise<number> }
   >();
-  readonly #starting = new Map<number, ChildProcess>();
+  readonly #starting = new Map<number, StartingPreview>();
 
   constructor(directory: string) {
     this.#directory = directory;
@@ -122,45 +126,57 @@ class PreviewLauncher {
   }
 
   async #launch(target: PreviewTarget, recipe: PreviewRecipe) {
-    let child = this.#starting.get(target.port);
-    if (!child) {
-      const directory = join(this.#directory, "preview-launches");
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      const log = await open(join(directory, `${target.port}.log`), "w", 0o600);
-      try {
-        const [file, ...args] = recipe.command;
-        child = spawn(file, args, {
-          cwd: recipe.cwd,
-          detached: true,
-          stdio: ["ignore", log.fd, log.fd],
-          env: {
-            HOME: process.env["HOME"],
-            USER: process.env["USER"],
-            PATH: recipe.path ?? process.env["PATH"],
-            [PREVIEW_NAME_VARIABLE]: recipe.name,
-          },
-        });
-        this.#starting.set(target.port, child);
-        const forget = () => {
-          if (this.#starting.get(target.port) === child) this.#starting.delete(target.port);
-        };
-        child.once("error", forget);
-        child.once("exit", forget);
-        child.unref();
-      } finally {
-        await log.close();
-      }
-    }
-    // Retain a slow child across requests to avoid starting a second copy on a retry.
     const deadline = Date.now() + PREVIEW_STARTUP_TIMEOUT;
-    while (Date.now() < deadline && this.#starting.get(target.port) === child) {
-      if ((await portState(target.port)) === "open") {
-        this.#starting.delete(target.port);
-        return "ready";
-      }
-      await delay(100);
+    const starting = this.#starting.get(target.port) ?? (await this.#spawn(target.port, recipe));
+    while (this.#starting.get(target.port) === starting && Date.now() < deadline) await delay(100);
+    if (starting.ready) return "ready";
+    return this.#starting.get(target.port) === starting ? "starting" : "failed";
+  }
+
+  async #spawn(port: number, recipe: PreviewRecipe) {
+    const directory = join(this.#directory, "preview-launches");
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const log = await open(join(directory, `${port}.log`), "w", 0o600);
+    try {
+      const [file, ...args] = recipe.command;
+      const child = spawn(file, args, {
+        cwd: recipe.cwd,
+        detached: true,
+        stdio: ["ignore", log.fd, log.fd],
+        env: {
+          HOME: process.env["HOME"],
+          USER: process.env["USER"],
+          PATH: recipe.path ?? process.env["PATH"],
+          [PREVIEW_NAME_VARIABLE]: recipe.name,
+        },
+      });
+      const starting = { ready: false };
+      this.#starting.set(port, starting);
+      const forget = () => {
+        if (this.#starting.get(port) === starting) this.#starting.delete(port);
+      };
+      child.once("error", forget);
+      child.once("exit", forget);
+      child.unref();
+      void this.#observeReadiness(port, starting);
+      return starting;
+    } finally {
+      await log.close();
     }
-    return this.#starting.get(target.port) === child ? "starting" : "failed";
+  }
+
+  async #observeReadiness(port: number, starting: StartingPreview) {
+    // Readiness is independent of any request's wait budget.
+    while (this.#starting.get(port) === starting) {
+      if ((await portState(port)) === "open") {
+        if (this.#starting.get(port) === starting) {
+          starting.ready = true;
+          this.#starting.delete(port);
+        }
+        return;
+      }
+      await delay(100, undefined, { ref: false });
+    }
   }
 }
 
