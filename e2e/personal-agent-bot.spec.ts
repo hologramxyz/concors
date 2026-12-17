@@ -21,7 +21,10 @@ test("a personal bot runs independently of coding projects while team bots stay 
       json: new URL(req.url()).pathname.endsWith("/team/")
         ? {
             personalSpaceId: null,
-            teams: [{ id: "studio", name: "Studio", owner: "e2e-user" }],
+            privateBotWorkspaces: true,
+            teams: [
+              { id: "497141d7-7756-46ad-a1f7-5af3dc35bc70", name: "Studio", owner: "e2e-user" },
+            ],
             invitations: [],
             models: ["fixture"],
             held: 0,
@@ -76,6 +79,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(button("Open in project")).toHaveCount(0);
   const prompt = page.getByPlaceholder("Message @scribe");
   await expect(prompt).toBeInViewport();
+  await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
+  await expect(button("Send message")).toBeVisible();
+  await expect(page.getByText("Only me", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Uses your Codex account/)).toHaveCount(0);
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("workspace-bot.png") });
   await prompt.fill("Draft the announcement.");
@@ -116,6 +122,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Cancel").click();
   await button("Workspace: Studio").click();
   await item("Personal").click();
+  await expect(button("scribe")).toHaveCount(0);
+  await button("Workspace: Personal").click();
+  await item("Studio").click();
   await button("scribe").click();
   await button("Bot settings").click();
   await button("Remove bot").click();

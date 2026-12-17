@@ -112,7 +112,7 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await button("Open bot chats").click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await expect(dock).not.toContainText("channel-only");
-  await dock.getByRole("button", { name: /editor Only me/ }).click();
+  await dock.getByRole("button", { name: /editor/ }).click();
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this work");
   await button("Minimize bot chats").click();
