@@ -75,7 +75,8 @@ class PreviewLauncher {
     return this.#run(target, async () => {
       if ((await portState(target.port)) !== "closed" || this.#children.has(target.port))
         return 409;
-      if (!(await this.#launch(target, recipe))) return 503;
+      const launch = await this.#launch(target, recipe);
+      if (launch === "failed") return 503;
       const path = recipePath(this.#directory, target);
       const temporary = `${path}.${randomUUID()}.tmp`;
       try {
@@ -86,7 +87,7 @@ class PreviewLauncher {
       } finally {
         await rm(temporary, { force: true });
       }
-      return 204;
+      return launch === "ready" ? 204 : 202;
     });
   }
 
@@ -100,7 +101,7 @@ class PreviewLauncher {
       const state = await portState(target.port);
       if (state === "open") return 204;
       if (state !== "closed") return 503;
-      return (await this.#launch(target, recipe)) ? 204 : 503;
+      return (await this.#launch(target, recipe)) === "ready" ? 204 : 503;
     });
   }
 
@@ -143,10 +144,10 @@ class PreviewLauncher {
     // Retain a slow child across requests to avoid starting a second copy on a retry.
     const deadline = Date.now() + PREVIEW_STARTUP_TIMEOUT;
     while (Date.now() < deadline && this.#children.get(target.port) === child) {
-      if ((await portState(target.port)) === "open") return true;
+      if ((await portState(target.port)) === "open") return "ready";
       await delay(100);
     }
-    return false;
+    return this.#children.get(target.port) === child ? "starting" : "failed";
   }
 }
 

@@ -271,6 +271,10 @@ async function previewStart(argv: readonly string[]): Promise<number> {
     process.stdout.write(`Preview running at ${protocol}://127.0.0.1:${port.data}\n`);
     return 0;
   }
+  if (status === 202) {
+    process.stdout.write(`Preview still starting at ${protocol}://127.0.0.1:${port.data}\n`);
+    return 0;
+  }
   console.error(
     status === 409
       ? `Port ${port.data} is already in use or a preview is starting there.`

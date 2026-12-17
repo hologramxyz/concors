@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -588,6 +588,58 @@ it("offers one-click restart only for registered stopped previews and resumes th
   const reopened = await httpFetch(pageUrl, document);
   expect(reopened.status).toBe(200);
   expect(await reopened.text()).toBe("/feature?ready=yes");
+});
+
+it("registers a preview that is still starting after the initial wait", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const pidPath = join(f.directory, "slow-preview-pid");
+  const readyPath = join(f.directory, "allow-preview-to-listen");
+  const privatePath = previewLaunchPath({ port, protocol: "http" });
+  const recipe = {
+    cwd: f.directory,
+    name: "Slow preview",
+    command: [
+      process.execPath,
+      "-e",
+      `
+      const fs = require("node:fs");
+      fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+      const timer = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(readyPath)})) return;
+        clearInterval(timer);
+        require("node:http").createServer((req, res) => res.end("Ready")).listen(${port}, "127.0.0.1");
+      }, 25);
+      `,
+    ],
+  };
+  const launch = fetch(new URL(privatePath, f.hostUrl), {
+    method: "POST",
+    headers: { authorization: "Bearer host-secret", "content-type": "application/json" },
+    body: JSON.stringify(recipe),
+  });
+  try {
+    await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 13_000);
+    expect((await launch).status).toBe(202);
+    expect(
+      JSON.parse(await readFile(join(f.directory, "preview-launches", `${port}.json`), "utf8")),
+    ).toMatchObject({ name: recipe.name, protocol: "http" });
+    await writeFile(readyPath, "");
+    await expect
+      .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
+      .toBe(200);
+  } finally {
+    vi.useRealTimers();
+    const pid = await readFile(pidPath, "utf8").catch(() => "");
+    if (pid) process.kill(Number(pid));
+  }
 });
 
 it("starts a heartbeat after listen using the private host's session snapshot", async () => {
