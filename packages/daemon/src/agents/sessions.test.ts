@@ -2601,6 +2601,37 @@ it("keeps only the new chat addressable as the bot after /clear", async () => {
   expect(a.agents.filter((agent) => agent.personalBot)).toHaveLength(1);
 });
 
+it("keeps private bots with the same name separate across workspaces and profile edits", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a } = await setup();
+  const profile = { name: "scribe", role: "", instructions: "Draft notes" };
+  const request = {
+    kind: "create-personal-bot" as const,
+    epoch: a.workspace!.epoch,
+    profile,
+    provider: "claude",
+  };
+  expect((await action(a, request)).outcome.status).toBe("ok");
+  const workspaceId = randomUUID();
+  const result = await action(a, { ...request, workspaceId });
+  if (result.outcome.status !== "ok") throw new Error(result.outcome.message);
+  const id = result.outcome.conversation.agent.id;
+  const current = () => a.agents.find((agent) => agent.id === id);
+  await expect.poll(() => current()?.status).toBe("idle");
+  expect((await action(a, { ...request, workspaceId })).outcome.status).toBe("error");
+  expect(
+    (
+      await action(a, {
+        kind: "edit-personal-bot",
+        sessionId: id,
+        expectedRevision: current()!.revision,
+        profile: { ...profile, role: "Editor" },
+      })
+    ).outcome.status,
+  ).toBe("ok");
+  await expect.poll(() => current()?.personalBot).toMatchObject({ workspaceId, role: "Editor" });
+});
+
 it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
   const { a } = await setup();
   vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(false);

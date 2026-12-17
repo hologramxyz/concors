@@ -17,12 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Row, Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
+import { TeamProfile } from "./team-profile";
+import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
-import { money } from "./credits";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
@@ -115,7 +115,7 @@ export function BotProfileFields({
 }) {
   return (
     <>
-      <div className={cn("grid min-w-0 gap-3", personal && "sm:grid-cols-2")}>
+      <div className="grid min-w-0 gap-3">
         <label className={field}>
           Bot name
           <div className="relative">
@@ -140,39 +140,45 @@ export function BotProfileFields({
             />
           </div>
         </label>
-        <label className={field}>
-          <span>
-            Role{" "}
-            <span aria-hidden="true" className="text-xs text-muted-foreground">
-              (optional)
-            </span>
-          </span>
-          <Input
-            name="role"
-            maxLength={80}
-            defaultValue={bot?.role}
-            placeholder="Release manager"
-          />
-        </label>
+        <details open={!!bot} className="group/profile">
+          <summary className="cursor-pointer text-ui text-muted-foreground hover:text-foreground">
+            Role and responsibilities (optional)
+          </summary>
+          <div className="mt-3 grid gap-3">
+            <label className={field}>
+              <span>
+                Role{" "}
+                <span aria-hidden="true" className="text-xs text-muted-foreground">
+                  (optional)
+                </span>
+              </span>
+              <Input
+                name="role"
+                maxLength={80}
+                defaultValue={bot?.role}
+                placeholder="Release manager"
+              />
+            </label>
+            <label className={field}>
+              Responsibilities
+              <Textarea
+                name="instructions"
+                className="min-w-0 resize-y"
+                maxLength={1800}
+                rows={personal ? 3 : 4}
+                defaultValue={bot?.instructions}
+                placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+              />
+            </label>
+            {!personal && (
+              <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
+                The bot uses this role and these instructions on every request. People who can use
+                the bot can read both.
+              </p>
+            )}
+          </div>
+        </details>
       </div>
-      <label className={field}>
-        Responsibilities
-        <Textarea
-          required
-          name="instructions"
-          className="min-w-0 resize-y"
-          maxLength={1800}
-          rows={personal ? 3 : 4}
-          defaultValue={bot?.instructions}
-          placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-        />
-      </label>
-      {!personal && (
-        <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
-          The bot uses this role and these instructions on every request. People who can use the bot
-          can read both.
-        </p>
-      )}
     </>
   );
 }
@@ -241,10 +247,15 @@ export function ConversationDialog({
   roomId?: string;
   onClose: () => void;
 }) {
-  const { user, team, data, home, go } = useTeam();
+  const { user, team, data, home, go, activeTeam } = useTeam();
   const solo = !!personalBot || (!!team && team.id === home.data?.personalSpaceId);
   const fleet = useFleet();
-  const runtime = useBotRuntime(personalBot, !!user && home.data?.personalSpaceId !== undefined);
+  const runtime = useBotRuntime(
+    personalBot,
+    !!user &&
+      home.data?.personalSpaceId !== undefined &&
+      (!activeTeam || !!home.data?.privateBotWorkspaces),
+  );
   const view = data.data;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
@@ -287,6 +298,7 @@ export function ConversationDialog({
     if (mode === "bot")
       op = {
         kind: "bot",
+        ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
         model: effectiveModel,
         ...botProfile(f),
         people,
@@ -335,7 +347,9 @@ export function ConversationDialog({
       ? "Mention a managed bot with @ to get a reply. Bots using your own agent stay in private chats."
       : "People and bots together. Anyone here can ask the channel’s bots for help.",
     bot: solo
-      ? "Only you can use this bot. Choose where it runs and how you pay."
+      ? activeTeam
+        ? "Only you can use this bot in " + activeTeam.name + "."
+        : "Only you can use this bot in Personal."
       : "Concors Managed runs team bots. Each person uses their own bot credits.",
     add: solo
       ? "Choose which of your managed bots to add."
@@ -362,6 +376,7 @@ export function ConversationDialog({
           )}
           {mode === "bot" && (
             <>
+              <BotProfileFields personal={!!personalBot} />
               {personalBot && <BotRuntimeChoice runtime={runtime} />}
               {runtime.own ? (
                 <MachineScope source={runtime.source}>
@@ -403,17 +418,16 @@ export function ConversationDialog({
                       Managed models are not configured on this server yet.
                     </p>
                   )}
-                  {personalBot && home.data && effectiveModel && (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      Runs on Concors, even when your machine is offline. Each reply reserves{" "}
-                      {money(home.data.turnReserve)} in bot credits. You have{" "}
-                      {money(home.data.micros)} available.
-                    </p>
-                  )}
                 </div>
               )}
-              <BotProfileFields personal={!!personalBot} />
-              {!solo && <Picker title="Who else can message it" people={peers} />}
+              {!solo && !!peers.length && (
+                <details>
+                  <summary className="cursor-pointer text-ui text-muted-foreground">
+                    Share with teammates (optional)
+                  </summary>
+                  <Picker title="Who else can message it" people={peers} />
+                </details>
+              )}
             </>
           )}
           {mode === "channel" && (
@@ -649,14 +663,7 @@ export function TeamSettings() {
         )}
         {team ? (
           <SettingsCard className="mb-3">
-            <Row
-              label="Managing"
-              {...(info.teams.length > 1
-                ? { hint: "Choose a different team from the sidebar." }
-                : {})}
-            >
-              <span className="font-medium text-foreground">{team.name}</span>
-            </Row>
+            <TeamProfile team={team} key={JSON.stringify([team.id, team.name, team.logo])} />
           </SettingsCard>
         ) : (
           <SettingsCard className="mb-3">{createForm}</SettingsCard>

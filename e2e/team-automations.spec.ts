@@ -88,8 +88,10 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
   let item: TeamAutomation | undefined;
   const saves: TeamAutomationCommand[] = [];
   const callbackAt = "2026-12-16T20:00:00.000Z";
-  let receipt: Pick<TeamAutomation, "lastCallbackAt" | "lastCallbackStatus" | "lastCallbackError"> =
-    {};
+  let receipt: Pick<
+    TeamAutomation,
+    "lastCallbackAt" | "lastCallbackStatus" | "lastCallbackError" | "runs"
+  > = {};
   await page.route("**/rooms/chat/automations", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     if (route.request().method() === "GET")
@@ -145,6 +147,23 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
     lastCallbackAt: callbackAt,
     lastCallbackStatus: 503,
     lastCallbackError: "Callback returned HTTP 503",
+    runs: [
+      {
+        id: "latest",
+        at: callbackAt,
+        status: "done",
+        error: null,
+        callbackStatus: 503,
+        callbackError: "Delivery failed with HTTP 503",
+      },
+      {
+        id: "prior",
+        at: "2026-12-16T19:00:00Z",
+        status: "failed",
+        error: "Insufficient credits",
+        callbackStatus: null,
+      },
+    ],
   };
   await button("Edit").click();
   await page.getByRole("checkbox", { name: "Clear saved secret" }).check();
@@ -152,6 +171,15 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
   await expect(page.getByText(/^Callback failed \(503\) · /)).toHaveClass(/text-destructive/);
   await expect(page.getByText("Callback returned HTTP 503", { exact: true })).toBeVisible();
   expect(saves[2]).toHaveProperty("callbackSecret", null);
+  const history = page.getByText("Recent runs (2)").locator("..");
+  await expect(history.getByText("Insufficient credits")).toBeHidden();
+  await history.locator("summary").click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText("Completed");
+  await expect(history.getByRole("listitem").first()).toContainText(
+    "Delivery failed with HTTP 503",
+  );
+  await expect(history.getByText("Insufficient credits")).toBeVisible();
 
   await button("Edit").click();
   await urlInput.clear();

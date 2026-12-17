@@ -10,9 +10,7 @@ async function connect(page: Page) {
   return ui;
 }
 
-test("live CPU and RAM are ready before the sidebar opens and retain their subscription when it closes", async ({
-  page,
-}) => {
+test("the phone subscribes to CPU and RAM only when viewing Resources", async ({ page }) => {
   const subscriptions: boolean[] = [];
   let sockets = 0;
   await page.routeWebSocket(mobileDirectSocket, (socket) => {
@@ -27,37 +25,14 @@ test("live CPU and RAM are ready before the sidebar opens and retain their subsc
   const ui = await connect(page);
   const usage = ui.getByRole("group", { name: "Machine resource usage", exact: true });
   await expect(usage).toHaveCount(0);
-  const mountedUsage = ui.locator('[aria-label="Machine resource usage"]');
-  await expect(mountedUsage).toHaveAttribute("data-usage-status", "live");
-  await expect.poll(() => subscriptions).toEqual([true]);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(usage).toHaveCount(0);
+  expect(subscriptions).toEqual([]);
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByText("Resources", { exact: true }).click();
   await expect(usage).toHaveAttribute("data-usage-status", "live");
   await expect(usage).toContainText(/CPU \d+%/);
   await expect(usage).toContainText(/RAM .+ \/ .+/);
-  const sidebar = ui.locator("#mobile-sidebar");
-  await expect(
-    sidebar.getByRole("button", { name: "Account: Your profile", exact: true }),
-  ).toBeVisible();
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 700 });
-    expect(await usage.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    const pickerBox = await sidebar
-      .getByRole("combobox", { name: "Workspace", exact: true })
-      .boundingBox();
-    const usageBox = await usage.boundingBox();
-    if (!pickerBox || !usageBox) throw new Error("Workspace picker or usage is missing");
-    expect(usageBox.y).toBeGreaterThanOrEqual(pickerBox.y + pickerBox.height);
-    expect(usageBox.height).toBe(44);
-  }
-  await page.screenshot({
-    path: "apps/mobile/test-results/direct/mobile-sidebar-usage.png",
-    animations: "disabled",
-  });
-  await ui.getByRole("button", { name: "Return to project", exact: true }).click();
-  await expect(usage).toHaveCount(0);
-  expect(subscriptions).toEqual([true]);
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(usage).toHaveAttribute("data-usage-status", "live");
   expect(subscriptions).toEqual([true]);
   expect(sockets).toBe(1);
 });
@@ -87,14 +62,15 @@ test("mobile usage clears stale, unavailable and disconnected readings while ret
   });
   const ui = await connect(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByText("Resources", { exact: true }).click();
   const usage = ui.getByRole("group", { name: "Machine resource usage", exact: true });
   await expect(usage).toContainText("CPU 94%");
   await expect(usage).toContainText("RAM 7.5 GiB / 8.0 GiB");
   await expect(usage).toContainText("High usage");
-  await page.clock.install();
+  // Leave the real daemon heartbeat running while only the usage stream pauses.
   paused = true;
-  await page.clock.fastForward(11_000);
-  await expect(usage).toContainText("Usage stale");
+  await expect(usage).toContainText("Usage stale", { timeout: 16000 });
   await expect(usage).toContainText("CPU —");
   await expect(usage).not.toContainText("94%");
   if (!client) throw new Error("Telemetry socket is missing");
@@ -125,6 +101,8 @@ test("repeated unavailable samples cannot keep mobile telemetry checking forever
   });
   const ui = await connect(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByText("Resources", { exact: true }).click();
   const usage = ui.getByRole("group", { name: "Machine resource usage", exact: true });
   await expect(usage).toContainText("Checking usage…");
   await page.clock.install();
@@ -161,9 +139,11 @@ test("older mobile daemons keep working without unsupported resource subscriptio
   });
   const ui = await connect(page);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByText("Resources", { exact: true }).click();
   await expect(
     ui.getByRole("group", { name: "Machine resource usage", exact: true }),
   ).toContainText("Update daemon for usage");
-  await expect(ui.getByRole("combobox", { name: "Workspace", exact: true })).toBeEnabled();
+
   expect(subscriptions).toEqual([]);
 });

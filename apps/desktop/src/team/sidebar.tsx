@@ -1,7 +1,7 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
-import type { AgentBot } from "./agent-bots";
+import { workspaceBots } from "./agent-bots";
 import { useState, useSyncExternalStore } from "react";
-import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, UserRound, Users } from "lucide-react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -27,7 +27,6 @@ function Row({
   label,
   runtime,
   roomId,
-  shared,
   icon,
   current,
   count,
@@ -37,7 +36,6 @@ function Row({
   label: string;
   runtime?: string | undefined;
   roomId?: string | undefined;
-  shared?: boolean;
   icon: React.ReactNode;
   current: boolean;
   count?: number;
@@ -54,6 +52,7 @@ function Row({
       type="button"
       aria-label={label}
       aria-description={runtime}
+      title={runtime}
       aria-current={current ? "page" : undefined}
       data-unread={unread || undefined}
       onClick={onClick}
@@ -68,10 +67,6 @@ function Row({
     >
       <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {runtime && (
-        <span className="max-w-[45%] truncate text-[11px] text-muted-foreground">{runtime}</span>
-      )}
-      {shared && <Users aria-label="Team" className="size-3 shrink-0 opacity-60" />}
       {draft && !current && (
         <span title="Unsent draft">
           <Pencil size={12} />
@@ -98,7 +93,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   const { activeTeam, solo, soloData, data, go, goSolo, place } = useTeam();
   const fleet = useFleet();
   const shared = !!activeTeam;
-  const { personal } = useRunningPreviews(section === "artifacts" && !shared);
+  const { personal } = useRunningPreviews(section === "artifacts");
   const previews =
     personal.length +
     (fleet?.sources.reduce((sum, source) => sum + (source.previewCount ?? 0), 0) ?? 0);
@@ -119,24 +114,16 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
       icon={<Box className="size-4" />}
       current={current}
       count={
-        shared
-          ? (data.data?.artifacts.length ?? 0)
-          : previews + (solo ? (soloData.data?.artifacts.length ?? 0) : 0)
+        previews +
+        (solo ? (soloData.data?.artifacts.length ?? 0) : 0) +
+        (shared ? (data.data?.artifacts.length ?? 0) : 0)
       }
       onClick={() => (shared ? go("artifacts") : goSolo("artifacts"))}
     />
   );
 }
 
-function ConversationRows({
-  active,
-  kind,
-  shared = false,
-}: {
-  active: boolean;
-  kind: "bot" | "channel";
-  shared?: boolean;
-}) {
+function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "channel" }) {
   const { user, team, data, go, place, seen, starred } = useTeam();
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -180,7 +167,6 @@ function ConversationRows({
         {channels.map((room) => (
           <Row
             key={room.id}
-            shared={shared}
             roomId={room.id}
             label={room.name}
             icon={
@@ -204,10 +190,8 @@ function ConversationRows({
         return (
           <Row
             key={bot.id}
-            shared={shared}
             roomId={room?.id}
             label={bot.name}
-            runtime="Managed"
             icon={
               <BotAvatar
                 name={bot.name}
@@ -295,13 +279,10 @@ export function TeamConversations({ active }: { active: boolean }) {
   const multiple = (fleet?.sources.length ?? 0) > 1;
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const bots = sources.flatMap((source) =>
-    (source
-      ? source.agents.filter((a): a is AgentBot => !!a.personalBot && !a.supervisor)
-      : localBots
-    ).map((agent) => ({ agent, source })),
-  );
-  const groups = sources.flatMap((source) =>
-    (source?.channels ?? personal.channels).map((channel) => ({ channel, source })),
+    (source ? workspaceBots(source.agents, activeTeam?.id) : localBots).map((agent) => ({
+      agent,
+      source,
+    })),
   );
   function openLocal(
     source: Source | undefined,
@@ -337,19 +318,13 @@ export function TeamConversations({ active }: { active: boolean }) {
   }
   function choices(kind: "bot" | "channel") {
     const items: Choice[] = [];
-    if (kind === "bot" ? supportsBots : supportsPersonal)
+    if (kind === "bot" ? supportsBots : supportsPersonal && !activeTeam)
       items.push({
         icon: Lock,
         label: kind === "bot" ? "Personal bot" : "Channel with my bots",
         select: () => void createPersonal(kind),
       });
-    if (kind === "channel" && personal.available)
-      items.push({
-        icon: UserRound,
-        label: "Group agent chats",
-        select: () => go("personal-channel"),
-      });
-    if (team)
+    if (team && (kind === "bot" || !!activeTeam || !supportsPersonal))
       items.push({
         icon: Users,
         label: kind === "bot" ? "Team bot" : "Team channel",
@@ -359,17 +334,16 @@ export function TeamConversations({ active }: { active: boolean }) {
   }
   const conversations = (kind: "bot" | "channel") => (
     <>
-      {!activeTeam && solo && (
+      {(!activeTeam || kind === "bot") && solo && (
         <PersonalSpace>
           <ConversationRows kind={kind} active={active && !!place.solo} />
         </PersonalSpace>
       )}
-      {activeTeam && (
-        <ConversationRows kind={kind} active={active && !place.solo} shared={supportsPersonal} />
-      )}
+      {activeTeam && <ConversationRows kind={kind} active={active && !place.solo} />}
     </>
   );
   const views = [activeTeam ? data.data : soloData.data];
+  const hasPrivate = bots.length > 0 || soloData.data?.bots.some((b) => b.canDm);
   const hint = (label: string, select: () => void) => (
     <button
       type="button"
@@ -407,32 +381,31 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {!activeTeam &&
-              bots.map(({ agent, source }) => (
-                <Row
-                  key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
-                  label={agent.personalBot.name}
-                  runtime={multiple ? source?.host.label : (agent.providerLabel ?? agent.provider)}
-                  icon={
-                    <BotAvatar
-                      name={agent.personalBot.name}
-                      working={agent.status === "working"}
-                      size={24}
-                      className="-mx-0.5"
-                    />
-                  }
-                  current={
-                    active &&
-                    source?.host.machineId === fleet?.focused &&
-                    place.section === "agent-bot" &&
-                    place.room === agent.personalBot.id
-                  }
-                  unread={!!agent.attention && !agent.attention.seen}
-                  onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
-                />
-              ))}
+            {bots.map(({ agent, source }) => (
+              <Row
+                key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
+                label={agent.personalBot.name}
+                runtime={multiple ? source?.host.label : (agent.providerLabel ?? agent.provider)}
+                icon={
+                  <BotAvatar
+                    name={agent.personalBot.name}
+                    working={agent.status === "working"}
+                    size={24}
+                    className="-mx-0.5"
+                  />
+                }
+                current={
+                  active &&
+                  source?.host.machineId === fleet?.focused &&
+                  place.section === "agent-bot" &&
+                  place.room === agent.personalBot.id
+                }
+                unread={!!agent.attention && !agent.attention.seen}
+                onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
+              />
+            ))}
             {conversations("bot")}
-            {(activeTeam || !bots.length) &&
+            {!hasPrivate &&
               !views.some((v) => v?.bots.some((b) => b.canDm)) &&
               hint(!activeTeam && supportsBots ? "Create a personal bot" : "Make a bot", () =>
                 !activeTeam && supportsBots ? void createPersonal("bot") : go("bot"),
@@ -440,45 +413,19 @@ export function TeamConversations({ active }: { active: boolean }) {
           </div>
         </SidebarSection>
       )}
-      {(supportsPersonal || team || personal.available) && (
+      {(supportsPersonal || team) && (
         <SidebarSection
           title="Channels"
-          action={
-            <CreateAction
-              choices={choices("channel")}
-              name={!supportsPersonal && !team ? "New personal channel" : "New channel"}
-              busy={opening}
-            />
-          }
+          action={<CreateAction choices={choices("channel")} name="New channel" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {!activeTeam &&
-              groups.map(({ channel, source }) => (
-                <Row
-                  key={resourceKey(source?.host.machineId ?? "", channel.id)}
-                  runtime={multiple ? source?.host.label : undefined}
-                  label={channel.name}
-                  icon={<UserRound aria-label="Personal" className="size-3.5" />}
-                  current={
-                    active &&
-                    source?.host.machineId === fleet?.focused &&
-                    place.section === "personal-channel" &&
-                    place.room === channel.id
-                  }
-                  onClick={() => openLocal(source, "personal-channel", channel.id)}
-                />
-              ))}
-
             {conversations("channel")}
-            {(activeTeam || !groups.length) &&
-              !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
+            {!views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
               (activeTeam
                 ? hint("Start a team channel", () => go("channel"))
-                : personal.available
-                  ? hint("Group agent chats", () => go("personal-channel"))
-                  : supportsPersonal
-                    ? hint("Channel with my bots", () => void createPersonal("channel"))
-                    : hint("Start a team channel", () => go("channel")))}
+                : supportsPersonal
+                  ? hint("Channel with my bots", () => void createPersonal("channel"))
+                  : hint("Start a team channel", () => go("channel")))}
           </div>
         </SidebarSection>
       )}

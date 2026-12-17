@@ -1338,7 +1338,13 @@ export class WorkspaceStore {
       let restoring = false;
       if (op.kind === "create-personal-bot") {
         if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
-        if (this.agents().some((agent) => agent.personalBot?.name === op.profile.name))
+        if (
+          this.agents().some(
+            (agent) =>
+              agent.personalBot?.name === op.profile.name &&
+              agent.personalBot.workspaceId === op.workspaceId,
+          )
+        )
           throw new Error("You already have a bot with this name on this machine.");
         // Each CLI needs a working directory. Give it private storage without creating
         // a project, selecting the current folder or changing another client's layout.

@@ -4,7 +4,8 @@ const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
-  teams: z.array(entry.extend({ owner: id.nullable() })),
+  privateBotWorkspaces: z.boolean().optional(),
+  teams: z.array(entry.extend({ owner: id.nullable(), logo: z.string().nullish() })),
   invitations: z.array(entry),
   models: z.array(z.string()),
   // Older servers only send the ordered IDs.
@@ -64,6 +65,18 @@ export const teamAutomations = z.object({
       lastCallbackAt: z.string().nullable().optional(),
       lastCallbackStatus: z.int().nullable().optional(),
       lastCallbackError: z.string().nullable().optional(),
+      runs: z
+        .array(
+          z.object({
+            id: z.string(),
+            at: z.string(),
+            status: z.enum(["running", "done", "failed"]),
+            error: z.string().nullable(),
+            callbackStatus: z.number().nullish(),
+            callbackError: z.string().nullish(),
+          }),
+        )
+        .optional(),
     }),
   ),
 });
@@ -171,6 +184,7 @@ export const teamView = z.object({
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
       canDm: z.boolean(),
+      workspaceId: id.optional(),
       role: z.string().default(""),
       instructions: z.string().default(""),
     }),
@@ -311,11 +325,17 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     threadId: z.uuid().nullable(),
     active: z.boolean(),
   }),
+  z.object({
+    kind: z.literal("profile"),
+    name: z.string().trim().min(1).max(80),
+    logo: z.string().max(16384).nullable(),
+  }),
   z.object({ kind: z.literal("invite"), email: z.email().max(254) }),
   z.object({ kind: z.literal("resend_invite"), id: z.uuid() }),
   z.object({ kind: z.literal("revoke_invite"), id: z.uuid() }),
   z.object({
     kind: z.literal("bot"),
+    workspaceId: id.optional(),
     name: botName,
     role: botRole.optional(),
     model: z.string().min(1).max(256),

@@ -30,14 +30,14 @@ export function WorkspaceFilter({
             variant="outline"
             size="sm"
             aria-label={`Projects shown: ${name}`}
-            className="min-w-0 shrink"
+            className="max-w-[min(31vw,14rem)] min-w-0 shrink"
           >
             <Folder aria-hidden="true" />
-            <span className="min-w-0 truncate">In: {name}</span>
+            <span className="min-w-0 truncate">{name}</span>
             <ChevronDown aria-hidden="true" className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-max max-w-[calc(100vw-16px)] min-w-48">
+        <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-16px)] min-w-48">
           <DropdownMenuRadioGroup value={filter} onValueChange={onFilter}>
             <DropdownMenuRadioItem value={ALL_WORKSPACES}>All projects</DropdownMenuRadioItem>
             {workspaces.length > 0 && <DropdownMenuSeparator />}

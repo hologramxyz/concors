@@ -1,7 +1,16 @@
+import { AgentControlsSchema } from "@concors/protocol";
+import { taskOperation } from "./task-operation";
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
-import { earlierCount, personalTasks, stageFor, taskProgress, taskSummary } from "./work";
+import {
+  inactiveReminder,
+  earlierCount,
+  personalTasks,
+  stageFor,
+  taskProgress,
+  taskSummary,
+} from "./work";
 
 const session: AgentInfo = {
   id: "chat",
@@ -21,6 +30,50 @@ const session: AgentInfo = {
   updatedAt: "2026-12-13T15:00:00Z",
   turnStartedAt: null,
 };
+it("routes a prompt to the session without responding to permissions or a provisional turn", () => {
+  const working = {
+    ...session,
+    status: "working" as const,
+    controls: AgentControlsSchema.parse({ steer: true }),
+  };
+  expect(taskOperation(session, "next")).toEqual({
+    kind: "send",
+    sessionId: session.id,
+    text: "next",
+  });
+  expect(taskOperation(working, "next")).toEqual({
+    kind: "steer",
+    sessionId: session.id,
+    text: "next",
+    turnId: "turn",
+  });
+  for (const agent of [
+    { ...working, turnId: "pending:1" },
+    { ...working, controls: undefined },
+    { ...session, status: "needs_input" as const },
+  ]) {
+    expect(taskOperation(agent, "next")).toEqual({
+      kind: "queue-add",
+      sessionId: session.id,
+      text: "next",
+    });
+  }
+  expect(taskOperation(working, "/review").kind).toBe("queue-add");
+});
+
+it("only folds idle reminders and brings them back after activity", () => {
+  const task = { stage: "Needs you" as const, agent: session, title: "Review", project: "Studio" };
+  const now = Date.parse(session.updatedAt) + 7 * 86400000;
+  expect(inactiveReminder(task, now)).toBe(true);
+  expect(
+    inactiveReminder(
+      { ...task, agent: { ...session, updatedAt: new Date(now).toISOString() } },
+      now,
+    ),
+  ).toBe(false);
+  expect(inactiveReminder({ ...task, stage: "Working" }, now)).toBe(false);
+});
+
 const workspace: WorkspaceSnapshot = {
   schemaVersion: 1,
   machineId: "machine",

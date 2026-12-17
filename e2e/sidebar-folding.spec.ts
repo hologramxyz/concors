@@ -94,7 +94,7 @@ test("seven open tabs never fold, and the seventh's dot moves from folder to row
     const rowState = list.locator(`button[data-agent-id="${seventh}"] [data-row-state]`);
     const tabBadge = tab(page, 6).locator("[data-agent-status-badge]");
     await expect(rowState).toHaveAttribute("data-row-state", "done");
-    await expect(rowState.locator("span.bg-primary")).toBeVisible();
+    await expect(rowState.locator("span.bg-emerald-500")).toBeVisible();
     await expect(tabBadge.locator("span.bg-primary")).toBeVisible();
     await expect(tab(page, 6).locator("span.rounded-full")).toHaveCount(2);
     await page.mouse.move(700, 400);
@@ -198,7 +198,7 @@ test("idle chats leave the sidebar and a new question brings just its chat back"
   }
 });
 
-test("a question keeps its red dot after its chat is opened, until it is answered", async ({
+test("a question keeps its amber dot after its chat is opened, until it is answered", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -219,12 +219,17 @@ test("a question keeps its red dot after its chat is opened, until it is answere
     await send(control, id, "question");
 
     const row = list.locator(`button[data-agent-id="${id}"]`);
-    const rowDot = row.locator('[data-row-state="attention"] span.bg-destructive');
+    const rowDot = row.locator('[data-row-state="attention"] span.bg-amber-500');
     const tabDot = tab(page, 1).locator("[data-agent-status-badge] span.bg-destructive");
     const folder = page.locator(`[data-workspace-id="${project.id}"]`);
     const folderDot = folder.locator('[data-workspace-attention="needs_input"]');
     await expect(rowDot).toBeVisible();
     await expect(tabDot).toBeVisible();
+    const mark = await row.locator('[data-row-state="attention"]').boundingBox();
+    const dot = await rowDot.boundingBox();
+    assert(mark && dot);
+    expect(dot.x + dot.width).toBeCloseTo(mark.x + mark.width);
+    expect(dot.y + dot.height).toBeCloseTo(mark.y + mark.height);
 
     // Opened, it has been seen, and is still unanswered.
     await row.click();
@@ -296,7 +301,7 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await chooseProvider(page);
     await expect(shell).toBeHidden();
     await type("test-idle");
-    await expect(rowDot("done", "bg-primary")).toBeVisible();
+    await expect(rowDot("done", "bg-emerald-500")).toBeVisible();
     await expect(tabDot("bg-primary")).toBeVisible();
     await tab(page, 0).click();
     await expect(row.locator("[data-row-state]")).toHaveCount(0);
@@ -308,14 +313,14 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await tab(page, 1).click();
     await expect(shell).toBeHidden();
     await type("test-idle");
-    await expect(rowDot("done", "bg-primary")).toBeVisible();
+    await expect(rowDot("done", "bg-emerald-500")).toBeVisible();
 
-    // A question stays red while it is viewed.
+    // An unanswered question keeps its indicator while being viewed.
     await type("test-approval");
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-amber-500")).toBeVisible();
     await tab(page, 0).click();
     await expect(shell).toBeVisible();
-    await expect(rowDot("attention", "bg-destructive")).toBeVisible();
+    await expect(rowDot("attention", "bg-amber-500")).toBeVisible();
     await expect(tabDot("bg-destructive")).toBeVisible();
     await type("test-working");
     await expect(row.locator('[data-row-state="attention"]')).toHaveCount(0);
