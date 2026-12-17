@@ -74,7 +74,7 @@ export function MessageActions({
   const compact = useContext(CompactLayoutContext);
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
   const [selection, setSelection] = useState("");
-  const openingThread = useRef(false);
+  const openThread = useRef<(() => void) | null>(null);
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
@@ -187,9 +187,13 @@ export function MessageActions({
           <DropdownMenuContent
             align="end"
             onCloseAutoFocus={(event) => {
-              // Restoring the trigger after the thread mounts can steal focus from its recorder.
-              if (openingThread.current) event.preventDefault();
-              openingThread.current = false;
+              // A modal menu traps focus until it closes. Mount the composer only
+              // after release so it owns the next keystroke, including dictation.
+              const open = openThread.current;
+              if (!open) return;
+              event.preventDefault();
+              openThread.current = null;
+              open();
             }}
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
@@ -219,8 +223,7 @@ export function MessageActions({
                 {reply && (
                   <DropdownMenuItem
                     onSelect={() => {
-                      openingThread.current = true;
-                      reply();
+                      openThread.current = reply;
                     }}
                   >
                     <MessageSquare />
