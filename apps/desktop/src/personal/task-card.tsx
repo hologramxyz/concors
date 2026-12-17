@@ -22,16 +22,6 @@ function TurnTime({ since }: { since: string }) {
   );
 }
 
-function nextStep({ agent, stage }: PersonalTask) {
-  if (stage === "Ready for review") return "Open chat";
-  if (stage !== "Needs you") return null;
-  if (agent.pending[0]?.kind === "approval") return "Review request";
-  if (agent.status === "failed") return "Check error";
-  if (agent.queuePaused && agent.queue?.length) return "Review queue";
-  if (agent.status === "interrupted") return "Continue chat";
-  return "Answer";
-}
-
 /** The session and its actions are sibling buttons. A quick answer never opens the chat. */
 export function TaskCard({
   task,
@@ -88,7 +78,6 @@ export function TaskCard({
   const summary = command || taskSummary(agent, brief);
   const progress = taskProgress(task);
   const files = currentBrief(agent, brief)?.files;
-  const primary = nextStep(task);
   const trigger = {
     onClick: review ?? open,
     "aria-haspopup": review ? ("dialog" as const) : undefined,
@@ -109,18 +98,7 @@ export function TaskCard({
         canEdit={canEdit}
         sessionId={agent.id}
       />
-    ) : (
-      primary && (
-        <Button
-          className="relative rounded-ds-sm"
-          variant={stage === "Needs you" ? "attention" : "outline"}
-          size="sm"
-          onClick={stage === "Needs you" && review ? review : open}
-        >
-          {primary}
-        </Button>
-      )
-    );
+    ) : null;
   const extra = [files ? `${files} file${files === 1 ? "" : "s"} changed` : "", ...progress].filter(
     Boolean,
   );
