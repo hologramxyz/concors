@@ -94,8 +94,8 @@ test("seven open tabs never fold, and the seventh's dot moves from folder to row
     const rowState = list.locator(`button[data-agent-id="${seventh}"] [data-row-state]`);
     const tabBadge = tab(page, 6).locator("[data-agent-status-badge]");
     await expect(rowState).toHaveAttribute("data-row-state", "done");
-    await expect(rowState.locator("span.bg-primary")).toBeVisible();
-    await expect(tabBadge.locator("span.bg-primary")).toBeVisible();
+    await expect(rowState.locator("span.bg-status-success-mark")).toBeVisible();
+    await expect(tabBadge.locator("span.bg-status-success-mark")).toBeVisible();
     await expect(tab(page, 6).locator("span.rounded-full")).toHaveCount(2);
     await page.mouse.move(700, 400);
 
@@ -302,8 +302,8 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await chooseProvider(page);
     await expect(shell).toBeHidden();
     await type("test-idle");
-    await expect(rowDot("done", "bg-primary")).toBeVisible();
-    await expect(tabDot("bg-primary")).toBeVisible();
+    await expect(rowDot("done", "bg-status-success-mark")).toBeVisible();
+    await expect(tabDot("bg-status-success-mark")).toBeVisible();
     await tab(page, 0).click();
     await expect(row.locator("[data-row-state]")).toHaveCount(0);
     await expect(tab(page, 0).locator("[data-agent-status-badge]")).toHaveCount(0);
@@ -314,7 +314,7 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await tab(page, 1).click();
     await expect(shell).toBeHidden();
     await type("test-idle");
-    await expect(rowDot("done", "bg-primary")).toBeVisible();
+    await expect(rowDot("done", "bg-status-success-mark")).toBeVisible();
 
     // An unanswered question keeps its indicator while being viewed.
     await type("test-approval");

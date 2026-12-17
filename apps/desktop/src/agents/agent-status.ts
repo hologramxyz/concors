@@ -15,14 +15,15 @@ import { isFailureSeen, isTerminalTurnSeen } from "./seen-updates";
 
 /**
  * The dot that says an agent wants a look: yellow when it waits for an answer, red when it failed,
- * ink (white in dark) when it finished. Tabs, sidebar rows and workspaces all read it from here, so they show
- * the same states in the same colours and clear together.
+ * the done status green, as the Tasks board's Done column, when it finished. Tabs, sidebar rows and
+ * workspaces all read it from here, so they show the same states in the same colours and clear
+ * together.
  */
 export type AgentDot = "attention" | "failed" | "done";
 export const AGENT_DOT_COLOR: Record<AgentDot, string> = {
   attention: "bg-attention-mark",
   failed: "bg-status-danger-mark",
-  done: "bg-primary",
+  done: "bg-status-success-mark",
 };
 
 /** A question's dot lasts until it is answered; a finish's or failure's until the chat is opened. */

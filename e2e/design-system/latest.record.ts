@@ -1727,7 +1727,7 @@ test("design system latest capture: the provider badge", async ({ page }) => {
     for (const theme of themes) {
       await inTheme(page, theme);
       await expect(picker).toHaveAttribute("aria-description", "Codex 0.156.0 available");
-      await expect(picker.locator("[data-icon-badge] > .bg-primary")).toBeVisible();
+      await expect(picker.locator("[data-icon-badge] > .bg-status-success-mark")).toBeVisible();
       await page.mouse.move(1430, 890);
       await page.waitForTimeout(400);
       await takeArea(

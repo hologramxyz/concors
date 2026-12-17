@@ -1697,7 +1697,9 @@ test("the tab strip marks replies in progress, finishes and failures as desktop 
   await expect(tab("Release notes").locator("[data-agent-status-badge] .rounded-full")).toHaveCount(
     0,
   );
-  await expect(tab("Fix sign-in").locator("[data-agent-status-badge] .bg-primary")).toBeVisible();
+  await expect(
+    tab("Fix sign-in").locator("[data-agent-status-badge] .bg-status-success-mark"),
+  ).toBeVisible();
   await expect(
     tab("Flaky upload test").locator("[data-agent-status-badge] .bg-status-danger-mark"),
   ).toBeVisible();
