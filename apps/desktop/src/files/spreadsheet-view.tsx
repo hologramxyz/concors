@@ -17,9 +17,14 @@ export default function SpreadsheetView({
     }
   }, [data, path]);
   const [selected, setSelected] = useState<string>();
-  const name = selected && book?.SheetNames.includes(selected) ? selected : book?.SheetNames[0];
-  const sheet = name ? book?.Sheets[name] : undefined;
-  const preview = useMemo(() => sheetPreview(sheet), [sheet]);
+  const name = selected && book?.sheetNames.includes(selected) ? selected : book?.sheetNames[0];
+  const { preview, error } = useMemo(() => {
+    try {
+      return { preview: book && name ? sheetPreview(book.readSheet(name)) : null };
+    } catch {
+      return { error: true };
+    }
+  }, [book, name]);
 
   if (!book)
     return (
@@ -31,13 +36,13 @@ export default function SpreadsheetView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {book.SheetNames.length > 1 && (
+      {book.sheetNames.length > 1 && (
         <div
           role="group"
           aria-label="Worksheets"
           className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/50 px-3 py-1.5"
         >
-          {book.SheetNames.map((sheetName) => (
+          {book.sheetNames.map((sheetName) => (
             <Button
               key={sheetName}
               size="sm"
@@ -102,6 +107,10 @@ export default function SpreadsheetView({
             </p>
           )}
         </>
+      ) : error ? (
+        <p role="alert" className="p-4 text-sm text-muted-foreground">
+          This worksheet couldn’t be opened.
+        </p>
       ) : (
         <p role="status" className="p-4 text-sm text-muted-foreground">
           This worksheet is empty.

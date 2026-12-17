@@ -15,23 +15,23 @@ it.each(["xlsx", "xls", "ods"] as const)("opens a multi-sheet %s workbook", (boo
   utils.book_append_sheet(book, utils.aoa_to_sheet([["Train", 42]]), "June");
   const data = new Uint8Array(write(book, { type: "array", bookType }));
   const preview = readSpreadsheet(data, `expenses.${bookType}`);
-  expect(preview.SheetNames).toEqual(["May", "June"]);
-  expect(sheetPreview(preview.Sheets["June"])?.rows).toEqual([["Train", "42"]]);
+  expect(preview.sheetNames).toEqual(["May", "June"]);
+  expect(sheetPreview(preview.readSheet("June"))?.rows).toEqual([["Train", "42"]]);
 });
 
 it("keeps quoted fields and leading zeros in CSV and supports UTF-16 TSV", () => {
   const csv = readSpreadsheet('<Item>,SKU\n"Chai, large",00012', "menu.csv");
-  expect(sheetPreview(csv.Sheets[csv.SheetNames[0] ?? ""])?.rows).toEqual([
+  expect(sheetPreview(csv.readSheet(csv.sheetNames[0] ?? ""))?.rows).toEqual([
     ["<Item>", "SKU"],
     ["Chai, large", "00012"],
   ]);
   const tsv = readSpreadsheet(Buffer.from("\uFEFFItem\tPrice\nCafé\t5.50", "utf16le"), "menu.tsv");
-  expect(sheetPreview(tsv.Sheets[tsv.SheetNames[0] ?? ""])?.rows[1]).toEqual(["Café", "5.50"]);
+  expect(sheetPreview(tsv.readSheet(tsv.sheetNames[0] ?? ""))?.rows[1]).toEqual(["Café", "5.50"]);
 });
 
 it("detects semicolon-separated Excel exports without counting delimiters inside quotes", () => {
   const csv = readSpreadsheet('"Item, size, type";Price\n"Tea; large";1,50', "menu.csv");
-  expect(sheetPreview(csv.Sheets[csv.SheetNames[0] ?? ""])?.rows).toEqual([
+  expect(sheetPreview(csv.readSheet(csv.sheetNames[0] ?? ""))?.rows).toEqual([
     ["Item, size, type", "Price"],
     ["Tea; large", "1,50"],
   ]);
@@ -55,13 +55,32 @@ it("previews a workbook whose used range starts well below the first row", () =>
   sheet["!ref"] = "C300:C301";
   utils.book_append_sheet(book, sheet, "Late start");
   const data = new Uint8Array(write(book, { type: "array", bookType: "xlsx" }));
-  const preview = sheetPreview(readSpreadsheet(data, "late.xlsx").Sheets["Late start"]);
+  const preview = sheetPreview(readSpreadsheet(data, "late.xlsx").readSheet("Late start"));
   expect(preview).toMatchObject({
     rows: [["Category"], ["Research"]],
     firstRow: 300,
     columns: ["C"],
     truncated: false,
   });
+});
+
+it("limits the selected Excel worksheet's parsed rows and visible columns", () => {
+  const book = utils.book_new();
+  utils.book_append_sheet(book, utils.aoa_to_sheet([["Other sheet"]]), "Overview");
+  const data = utils.aoa_to_sheet(Array.from({ length: 500 }, (_, i) => [i]));
+  utils.sheet_add_aoa(data, [["Outside the visible columns"]], { origin: "BS1" });
+  utils.book_append_sheet(book, data, "Orders");
+  const spreadsheet = readSpreadsheet(
+    new Uint8Array(write(book, { type: "array", bookType: "xlsx" })),
+    "orders.xlsx",
+  );
+  const sheet = spreadsheet.readSheet("Orders");
+  expect(sheet?.["!ref"]).toBe("A1:BS251");
+  expect(sheet?.["!fullref"]).toBe("A1:BS500");
+  const preview = sheetPreview(sheet);
+  expect(preview?.rows).toHaveLength(250);
+  expect(preview?.columns).toHaveLength(64);
+  expect(preview?.truncated).toBe(true);
 });
 
 it("rejects a text file named as an Excel workbook", () => {

@@ -1,7 +1,16 @@
-import { read, utils, type WorkSheet } from "xlsx";
+import { read, utils, type ParsingOptions, type WorkBook, type WorkSheet } from "xlsx";
 
 const MAX_ROWS = 250;
 const MAX_COLUMNS = 64;
+interface Spreadsheet {
+  sheetNames: string[];
+  readSheet: (name: string) => WorkSheet | undefined;
+}
+
+function openedWorkbook(book: WorkBook): Spreadsheet {
+  if (!book.SheetNames.length) throw new Error("No worksheets");
+  return { sheetNames: book.SheetNames, readSheet: (name) => book.Sheets[name] };
+}
 
 function csvDelimiter(text: string) {
   let quoted = false;
@@ -17,7 +26,7 @@ function csvDelimiter(text: string) {
   return semicolons > commas ? ";" : ",";
 }
 
-export function readSpreadsheet(data: Uint8Array | string, path: string) {
+export function readSpreadsheet(data: Uint8Array | string, path: string): Spreadsheet {
   if (/\.(csv|tsv)$/i.test(path)) {
     const encoding =
       typeof data === "string"
@@ -37,7 +46,9 @@ export function readSpreadsheet(data: Uint8Array | string, path: string) {
     const delimited = /^sep=.[\r\n]/.test(text)
       ? text
       : `sep=${/\.tsv$/i.test(path) ? "\t" : csvDelimiter(text)}\n${text}`;
-    return read(delimited, { type: "string", raw: true, dense: true, sheetRows: MAX_ROWS + 1 });
+    return openedWorkbook(
+      read(delimited, { type: "string", raw: true, dense: true, sheetRows: MAX_ROWS + 1 }),
+    );
   }
 
   if (typeof data === "string") throw new Error("Not a workbook");
@@ -47,14 +58,33 @@ export function readSpreadsheet(data: Uint8Array | string, path: string) {
   const biff = data[0] === 9 && [0, 2, 4, 8].includes(data[1] ?? -1);
   if (!zip && (!/\.xls$/i.test(path) || (!compound && !biff))) throw new Error("Not a workbook");
 
-  const book = read(data, {
+  const options: ParsingOptions = {
     type: "array",
     dense: true,
     cellHTML: false,
     cellFormula: false,
-  });
-  if (!book.SheetNames.length) throw new Error("No worksheets");
-  return book;
+  };
+  // SheetJS only honors the sheet filter in its Excel ZIP reader, not for BIFF or ODS.
+  if (!zip || !/\.(xlsx|xlsm|xlsb)$/i.test(path)) return openedWorkbook(read(data, options));
+
+  const { SheetNames: sheetNames } = read(data, { ...options, bookSheets: true });
+  if (!sheetNames?.length) throw new Error("No worksheets");
+  return {
+    sheetNames,
+    readSheet: (name) => {
+      const sheets = sheetNames.indexOf(name);
+      if (sheets < 0) return undefined;
+      const load = (sheetRows = 0) => read(data, { ...options, sheets, sheetRows }).Sheets[name];
+      const sheet = load(MAX_ROWS + 1);
+      if (!sheet) return undefined;
+      const range = sheet["!fullref"] ?? sheet["!ref"];
+      // The parser's limit is an absolute row number, not relative to the used range.
+      // Some exports omit the range, so an empty limited read can't rule out later cells.
+      if (!range) return load();
+      const firstRow = utils.decode_range(range).s.r;
+      return firstRow > 0 ? load(firstRow + MAX_ROWS + 1) : sheet;
+    },
+  };
 }
 
 export function sheetPreview(sheet: WorkSheet | undefined) {
