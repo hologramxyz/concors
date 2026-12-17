@@ -1086,12 +1086,7 @@ export function TeamConversation({
                       );
                     })
                   ) : (
-                    <EmptyState
-                      raised
-                      className="py-ds-4"
-                      icon={<Search />}
-                      title="No matching messages"
-                    />
+                    <EmptyState compact title="No matching messages" />
                   )}
                   {before && (
                     <Button

@@ -55,6 +55,7 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
 
   return (
     <Section
+      empty={keys?.length === 0}
       title="SSH keys"
       description="Keys for connecting to your machines from your own terminal."
     >
@@ -65,7 +66,6 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
       )}
       {keys?.length === 0 ? (
         <EmptyState
-          className="min-h-[50dvh]"
           icon={<KeyRound />}
           title="No SSH keys yet"
           description="Add a public key to connect from your own terminal."

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { BUILTIN_THEME_IDS } from "@concors/protocol";
 import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
@@ -119,9 +120,7 @@ export function ColorThemeSettings() {
             ))}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            Connect to a machine with custom-theme support to load its files.
-          </p>
+          <EmptyState compact title="No machine with custom themes connected" inset="flush" />
         )}
         {(error || copyError) && (
           <p role="status" className="text-sm text-destructive">

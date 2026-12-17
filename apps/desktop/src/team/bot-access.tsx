@@ -94,7 +94,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             ))}
           </div>
         ) : (
-          <EmptyState raised icon={<Hash />} title="No channels to show" />
+          <EmptyState compact title="No channels yet" />
         )}
         {error && (
           <p role="alert" className="text-status-danger">

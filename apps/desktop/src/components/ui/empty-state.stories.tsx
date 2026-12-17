@@ -115,3 +115,52 @@ export const OnRaised: Story = {
   ),
   play: ({ canvasElement }) => check(canvasElement),
 };
+
+/** The small spaces: one quiet line, in a sidebar section, a board column, a card and a menu. */
+export const Compact: Story = {
+  render: () => (
+    <div className="flex w-[768px] gap-ds-4 bg-surface p-ds-6">
+      <div className="w-48">
+        <EmptyState compact title="No projects yet" />
+      </div>
+      <div className="w-64 self-start rounded-ds-lg bg-surface-raised">
+        <EmptyState compact title="No subscriptions yet" inset="card" />
+      </div>
+      <div className="w-56 self-start rounded-ds-lg ds-glass p-ds-1">
+        <EmptyState compact title="No matches" />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const lines = [...canvasElement.querySelectorAll<HTMLElement>("[data-compact]")];
+    await expect(lines).toHaveLength(3);
+    const looks = lines.map((line) => {
+      const { fontSize, color } = getComputedStyle(line);
+      return `${fontSize} ${color}`;
+    });
+    await expect(new Set(looks).size).toBe(1);
+    await expect(looks[0]).toContain("12px");
+    for (const line of lines) await expect(line.querySelector("svg, button")).toBeNull();
+  },
+};
+
+/** Both variants side by side: a page, and a small space beside it. */
+export const BothVariants: Story = {
+  render: () => (
+    <div className="flex h-[480px] w-[960px] bg-surface">
+      <div className="w-56 bg-surface-sunken p-ds-2">
+        <EmptyState compact title="No projects yet" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <EmptyState
+          icon={icon}
+          title="No GitHub repositories yet"
+          description="Open a repository to see its pull requests."
+          action={open}
+          secondary={clone}
+        />
+      </div>
+    </div>
+  ),
+};

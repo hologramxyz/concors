@@ -456,14 +456,14 @@ export function SubscriptionsSettings({
   if (compact && libraryUnavailable)
     return (
       <Section
+        empty
         title="Subscriptions"
         description="Choose which account your machine uses for each agent."
       >
         <EmptyState
           role="status"
-          className="min-h-[50dvh]"
           icon={<Users />}
-          title="Update your machine"
+          title="Update this machine"
           description="Update its Concors service to manage subscriptions."
         />
       </Section>
@@ -599,13 +599,11 @@ export function SubscriptionsSettings({
             />
           ))}
           {libraryUnavailable ? (
-            <p className="px-4 py-5 text-sm text-muted-foreground">
-              Update this machine’s Concors service to manage subscriptions.
-            </p>
+            <EmptyState compact title="Update this machine to manage subscriptions" inset="card" />
           ) : (
             libraryReady &&
             subscriptions.length === 0 && (
-              <p className="px-4 py-5 text-sm text-muted-foreground">No subscriptions added yet.</p>
+              <EmptyState compact title="No subscriptions yet" inset="card" />
             )
           )}
           {!libraryReady && <p className="px-4 py-5 text-sm text-muted-foreground">Connecting…</p>}

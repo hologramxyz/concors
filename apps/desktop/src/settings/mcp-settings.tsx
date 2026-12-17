@@ -80,10 +80,12 @@ export function McpSettings() {
       .map((server) => mcpServerInput(server));
   return (
     <Section
+      empty={!supported}
       title="MCP servers"
       description="Tools every agent on this machine can use."
       actions={
-        !(compact && !supported) && (
+        !(compact && !supported) &&
+        servers?.length !== 0 && (
           <Button
             variant="outline"
             size="md"
@@ -98,22 +100,27 @@ export function McpSettings() {
       {!supported ? (
         <EmptyState
           role="status"
-          className="min-h-[50dvh]"
           icon={<Plug />}
-          title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
           description={
             state?.status === "ready"
               ? "Update its Concors service to manage MCP servers here."
-              : "Connect to a machine to manage its MCP servers."
+              : "Connect a machine to manage its MCP servers."
+          }
+        />
+      ) : servers?.length === 0 ? (
+        <EmptyState
+          icon={<Plug />}
+          title="No MCP servers yet"
+          description="Add one to give every agent on this machine its tools."
+          action={
+            <Button size="xl" onClick={() => setEditing("new")}>
+              <Plus /> Add server
+            </Button>
           }
         />
       ) : (
         <SettingsCard className="divide-y">
-          {servers?.length === 0 && (
-            <p className="p-4 text-sm text-muted-foreground">
-              No MCP servers yet. Add one to give every agent on this machine its tools.
-            </p>
-          )}
           {servers?.map((server) => (
             <div key={server.name} className="flex items-start gap-3 p-4">
               <div className="min-w-0 flex-1">

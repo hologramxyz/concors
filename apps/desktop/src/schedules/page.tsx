@@ -157,7 +157,7 @@ export function SchedulesPage({
             title={connected ? "Update this machine" : "No machine connected"}
             description={
               connected
-                ? "Update its daemon to use schedules."
+                ? "Update its Concors service to use schedules."
                 : "Connect a machine to manage its schedules."
             }
           />

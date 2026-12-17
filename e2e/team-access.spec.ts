@@ -54,7 +54,7 @@ test("an unfunded pilot admin can see Usage without checkout", async ({ page }) 
   await expect(page.getByRole("region", { name: "Bot credits" })).toContainText(
     "You need $0.25 available per bot",
   );
-  await expect(page.getByText("No bot activity yet.")).toBeVisible();
+  await expect(page.getByText("No bot activity yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /buy|add .*credits/i })).toHaveCount(0);
 });
 

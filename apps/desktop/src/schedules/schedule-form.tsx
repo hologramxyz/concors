@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "cn";
 import { fieldEdge } from "@/components/ui/field";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
@@ -282,7 +283,12 @@ export function ScheduleForm({
         </div>
       ) : null}
       {!loading && !providers.length && target === "new" && (
-        <p role="status">Sign in to Codex, Claude Code or OpenCode on this machine first.</p>
+        <EmptyState
+          compact
+          role="status"
+          title="No agents signed in on this machine"
+          inset="flush"
+        />
       )}
       <label className="block space-y-1.5">
         <span>Prompt</span>

@@ -21,7 +21,7 @@ const Example = () => (
   <Command className="w-96 rounded-ds-lg ds-floating p-2">
     <CommandInput placeholder="Search chats and commands" />
     <CommandList>
-      <CommandEmpty>Nothing matches.</CommandEmpty>
+      <CommandEmpty title="No matches" />
       <CommandGroup heading="Chats">
         <CommandItem>Game QA</CommandItem>
         <CommandItem>Release editor</CommandItem>
@@ -67,6 +67,6 @@ export const Empty: Story = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("combobox"), "zzz");
-    await expect(canvas.getByText("Nothing matches.")).toBeVisible();
+    await expect(canvas.getByText("No matches")).toBeVisible();
   },
 };

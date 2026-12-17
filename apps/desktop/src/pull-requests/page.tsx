@@ -7,7 +7,6 @@ import {
   useState,
   type ReactNode,
   type RefObject,
-  type ComponentProps,
 } from "react";
 import {
   ChevronDown,
@@ -32,7 +31,7 @@ import {
   type PullRequestState,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState, type EmptyStateProps } from "@/components/ui/empty-state";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -371,8 +370,8 @@ export function PullRequestsPage({
                 title="Update this machine"
                 description={
                   view.state === "open"
-                    ? "Update its daemon to see pull requests."
-                    : `Update its daemon to see ${view.state} pull requests.`
+                    ? "Update its Concors service to see pull requests."
+                    : `Update its Concors service to see ${view.state} pull requests.`
                 }
               />
             ) : state.status === "signed-out" ? (
@@ -826,6 +825,6 @@ function Status({ children }: { children: ReactNode }) {
   );
 }
 
-function Empty({ title, ...props }: Omit<ComponentProps<typeof EmptyState>, "icon">) {
+function Empty({ title, ...props }: Omit<EmptyStateProps, "icon">) {
   return <EmptyState icon={<GitPullRequest />} title={title} {...props} />;
 }

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
@@ -424,9 +425,12 @@ export function ConversationDialog({
                   {models.length > 0 ? (
                     <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
                   ) : (
-                    <p role="status" className="text-xs text-muted-foreground">
-                      Managed models are not configured on this server yet.
-                    </p>
+                    <EmptyState
+                      compact
+                      role="status"
+                      title="No models on this server yet"
+                      inset="flush"
+                    />
                   )}
                   {personalBot && home.data && effectiveModel && (
                     <p className="text-xs leading-relaxed text-muted-foreground">
@@ -482,9 +486,7 @@ export function ConversationDialog({
               )}
               {!solo && <Picker title="People" people={peers} />}
               {solo && !usable.length ? (
-                <p className="text-ui text-muted-foreground">
-                  Create a personal bot with Concors Managed to add it here.
-                </p>
+                <EmptyState compact title="No Concors Managed bots yet" inset="flush" />
               ) : (
                 <Picker title="Bots" people={[]} bots={usable} />
               )}
@@ -827,11 +829,7 @@ export function TeamSettings() {
                   )}
                 </div>
               ))}
-              {!view.bots.length && (
-                <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary">
-                  Create a bot, describe its responsibilities, then mention it in a channel.
-                </p>
-              )}
+              {!view.bots.length && <EmptyState compact title="No bots yet" inset="card" />}
             </div>
           </SettingsCard>
         </SettingsSection>

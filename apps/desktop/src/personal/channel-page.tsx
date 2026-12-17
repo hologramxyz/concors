@@ -98,11 +98,7 @@ function ChannelEditor({
               </label>
               <fieldset className="min-h-0 overflow-y-auto">
                 <legend className="mb-2 text-ui font-medium">Agent chats</legend>
-                {!rows.length && (
-                  <p className="text-ui text-fg-secondary">
-                    Start a chat in a project, then add it here.
-                  </p>
-                )}
+                {!rows.length && <EmptyState compact title="No agent chats yet" />}
                 {rows.map(({ agent, title, project }) => (
                   <label
                     key={agent.id}

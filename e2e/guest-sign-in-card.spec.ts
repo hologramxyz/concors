@@ -252,17 +252,18 @@ test("a selected row halfway into the sidebar's fade dissolves, with no line whe
   }
 });
 
-test("Settings → Account offers a sign-in button as wide as its label, under its text", async ({
+test("Settings → Account offers a sign-in button as wide as its label, centred under its text", async ({
   page,
 }) => {
   await asGuest(page);
   await openSettingsPage(page, "Account");
   const section = page.getByRole("region", { name: "Account" });
-  const text = await box(section.getByText(/without an account/));
+  const text = await box(section.getByText("Buy a machine, connect a server or link GitHub."));
   const button = await box(section.getByRole("button", { name: "Sign in", exact: true }));
-  expect(button.height).toBe(32);
+  expect(button.height).toBe(40);
   expect(button.width).toBeLessThan(100);
-  expect(Math.abs(button.x - text.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(button.x + button.width / 2 - (text.x + text.width / 2))).toBeLessThanOrEqual(1);
+  expect(button.y).toBeGreaterThan(text.y + text.height);
 });
 
 test("someone signed in never sees the card, nor does anyone while their session is checked", async ({

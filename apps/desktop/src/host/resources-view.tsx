@@ -84,7 +84,7 @@ function ResourceContent() {
       {uninspected && (
         <EmptyState
           icon={<Cpu />}
-          title="Process details aren’t available on this computer"
+          title="No process details on this computer"
           description="They’re available on Linux machines, such as cloud machines."
         />
       )}

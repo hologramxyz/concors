@@ -190,7 +190,6 @@
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits",
       "prop"
     ],
@@ -292,6 +291,7 @@
     "sizes": [
       "12",
       "14",
+      "16",
       "inherits"
     ],
     "colors": [
@@ -490,7 +490,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "Code",
@@ -731,7 +731,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "FolderPlus",
@@ -858,7 +858,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 7
   },
   {
     "name": "History",
@@ -1143,7 +1143,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 14
   },
   {
     "name": "MessageSquarePlus",
@@ -1335,7 +1335,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "Plus",
@@ -1343,12 +1343,13 @@
       "12",
       "14",
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 34
+    "uses": 35
   },
   {
     "name": "Puzzle",
@@ -1777,7 +1778,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "Users",

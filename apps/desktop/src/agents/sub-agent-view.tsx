@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
@@ -212,7 +213,7 @@ export function SubAgentPanel({
                   />
                 ))}
                 {items?.length === 0 && !running && (
-                  <p className="text-sm text-muted-foreground">No messages were recorded.</p>
+                  <EmptyState compact title="No messages recorded" inset="flush" />
                 )}
                 {error && (
                   <p role="alert" className="text-sm text-destructive">

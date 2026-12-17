@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, PanelRightOpen, X } from "lucide-react";
 import type { AgentActivityStep, AgentItem } from "@concors/protocol";
@@ -148,11 +149,12 @@ export function SubAgentCard({
           ) : (
             <>
               <Steps steps={steps} />
-              {!steps.length && (
-                <p className="text-xs text-muted-foreground">
-                  {running ? "Starting…" : "No steps reported."}
-                </p>
-              )}
+              {!steps.length &&
+                (running ? (
+                  <p className="text-xs text-muted-foreground">Starting…</p>
+                ) : (
+                  <EmptyState compact title="No steps reported" inset="flush" />
+                ))}
               <Report
                 item={item}
                 childId={children[0]?.id}

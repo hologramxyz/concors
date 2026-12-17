@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { Shortcut, ShortcutStroke } from "@concors/client-core";
@@ -174,11 +175,7 @@ export function ShortcutEditor({ id, onClose }: { id: CommandId; onClose(): void
               </div>
             </fieldset>
           ))}
-          {!draft.length && (
-            <p className="text-muted-foreground">
-              Unassigned. You can still use this action from the app’s menus.
-            </p>
-          )}
+          {!draft.length && <EmptyState compact title="No shortcut set" inset="flush" />}
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { X } from "lucide-react";
 import { useContext, useEffect } from "react";
 import type { TerminalInfo, WorkspaceSnapshot } from "@concors/protocol";
@@ -135,9 +136,7 @@ export function ManageTerminalsDialog({
           <DialogDescription>Still running after their tab was closed.</DialogDescription>
         </DialogHeader>
         {groups.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No terminals are running in the background.
-          </p>
+          <EmptyState compact title="No background terminals" inset="flush" />
         )}
         {groups.map((group) => (
           <section key={group.key} aria-label={group.name} className="space-y-1">

@@ -162,7 +162,7 @@ export function WebhooksPage({
             title={connected ? "Update this machine" : "No machine connected"}
             description={
               connected
-                ? "Update its daemon to use webhooks."
+                ? "Update its Concors service to use webhooks."
                 : "Connect a machine to manage its webhooks."
             }
           />
@@ -276,7 +276,7 @@ export function WebhooksPage({
                   <span>{trigger.events.length}</span>
                 </summary>
                 {!trigger.events.length ? (
-                  <p className="px-ds-5 pb-ds-4 text-fg-secondary">No events received yet.</p>
+                  <EmptyState compact title="No events yet" inset="card" />
                 ) : (
                   <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
                     {trigger.events.map((event) => (

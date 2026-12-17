@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { WindowControls } from "@/window/controls";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
@@ -354,8 +355,13 @@ function Directory({
             (showHidden || !entry.name.startsWith(".")) &&
             (entry.kind === "directory" || entry.name.toLowerCase().includes(filter)),
         ) && (
-          <li className="px-3 py-2 text-ui text-muted-foreground">
-            {filter ? "No matching files" : entries.length ? "No visible files" : "Empty folder"}
+          <li>
+            <EmptyState
+              compact
+              title={
+                filter ? "No matching files" : entries.length ? "No visible files" : "Empty folder"
+              }
+            />
           </li>
         )}
       {listing?.truncated && (

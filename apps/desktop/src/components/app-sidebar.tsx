@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { MachineIcon } from "@/machines/machine-icon";
@@ -7,7 +8,7 @@ import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
-import { SidebarEmpty, SidebarSection } from "./sidebar-section";
+import { SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
 import { useChatActions } from "@/agents/chat-actions";
@@ -216,7 +217,7 @@ export function AppSidebar(props: AppSidebarProps) {
                           onCommand={command}
                         />
                         {workspace?.projects.length === 0 && (
-                          <SidebarEmpty>No projects yet.</SidebarEmpty>
+                          <EmptyState compact title="No projects yet" />
                         )}
                       </section>
                     </MachineScope>

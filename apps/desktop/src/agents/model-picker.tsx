@@ -84,9 +84,7 @@ export function AgentModelPicker({
           icon: <ProviderIcon provider={p.id} />,
           emptyMessage:
             p.error ??
-            (p.loaded
-              ? "No models reported. Check this provider in Settings."
-              : "Models are being discovered. They will appear here automatically."),
+            (p.loaded ? "No models, check this provider in Settings" : "Looking for models…"),
           status: p.error,
           // The selected agent's update is run from here, so it outlives the menu and the chip's
           // dot follows its progress.

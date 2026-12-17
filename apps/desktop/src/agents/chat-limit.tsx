@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import { Pin, X } from "lucide-react";
 import {
@@ -223,9 +224,7 @@ function ReviewChatsDialog({
           </DialogDescription>
         </DialogHeader>
         {closed.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Every chat is open, running or pinned. Close some to review them here.
-          </p>
+          <EmptyState compact title="No closed chats to review" inset="flush" />
         ) : (
           <ul aria-label="Closed chats" className="-mx-2 max-h-80 space-y-0.5 overflow-y-auto">
             {closed.map((chat) => (

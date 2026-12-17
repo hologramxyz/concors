@@ -59,7 +59,7 @@ import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
-import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
+import { SidebarSection } from "@/components/sidebar-section";
 import { NewTabMenu } from "@/workspace/new-tab-menu";
 import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
@@ -865,7 +865,7 @@ function MobileWorkspaceContent({
                               />
                             </BackgroundTerminalsContext>
                             {!workspace?.projects.length && (
-                              <SidebarEmpty>No projects yet.</SidebarEmpty>
+                              <EmptyState compact title="No projects yet" />
                             )}
                           </SidebarSection>
                         </nav>
@@ -1118,7 +1118,7 @@ function MobileWorkspaceContent({
                                   host.machineId &&
                                   !workspace ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
-                                  <div className="mobile-empty" role="status">
+                                  <div className="mobile-connecting" role="status">
                                     <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
                                     <p>
                                       Connecting to{" "}
@@ -1163,7 +1163,7 @@ function MobileWorkspaceContent({
                                         </Button>
                                       ) : (
                                         <Button size="xl" onClick={() => setSidebarOpen(true)}>
-                                          Open workspace sidebar
+                                          Open project sidebar
                                         </Button>
                                       )
                                     }
@@ -1181,7 +1181,7 @@ function MobileWorkspaceContent({
                                         >
                                           {!host.direct && !host.machines.length
                                             ? "Manage machines"
-                                            : "Open workspace sidebar"}
+                                            : "Open project sidebar"}
                                         </Button>
                                       )
                                     }

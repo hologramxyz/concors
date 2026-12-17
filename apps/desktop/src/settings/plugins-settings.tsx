@@ -55,19 +55,19 @@ export function PluginsSettings() {
   }, [supported, connection]);
   return (
     <Section
+      empty={!supported || providers?.length === 0}
       title="Plugins"
       description="Skills, commands and tools for every chat on this machine."
     >
       {!supported ? (
         <EmptyState
           role="status"
-          className="min-h-[50dvh]"
           icon={<Puzzle />}
-          title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
           description={
             state?.status === "ready"
               ? "Update its Concors service to see its plugins here."
-              : "Connect to a machine to see its plugins."
+              : "Connect a machine to see its plugins."
           }
         />
       ) : !providers ? (
@@ -79,7 +79,6 @@ export function PluginsSettings() {
       ) : providers.length === 0 ? (
         <EmptyState
           role="status"
-          className="min-h-[50dvh]"
           icon={<Puzzle />}
           title="No agent providers installed"
           description="Neither Claude Code nor Codex is installed on this machine."
@@ -153,11 +152,7 @@ function ProviderPlugins({ provider }: { provider: ProviderStatus }) {
             Loading plugins…
           </p>
         )}
-        {plugins?.length === 0 && (
-          <p className="p-4 text-sm text-muted-foreground">
-            No plugins yet. {INSTALL_HINTS[provider.id]}
-          </p>
-        )}
+        {plugins?.length === 0 && <EmptyState compact inset="card" title="No plugins yet" />}
         {plugins?.map((plugin) => (
           <label
             key={plugin.id}
@@ -191,9 +186,7 @@ function ProviderPlugins({ provider }: { provider: ProviderStatus }) {
           Plugins that can’t be switched here are managed by a project or your organization.
         </p>
       )}
-      {plugins && plugins.length > 0 && (
-        <p className="text-xs text-muted-foreground">{INSTALL_HINTS[provider.id]}</p>
-      )}
+      {plugins && <p className="text-xs text-muted-foreground">{INSTALL_HINTS[provider.id]}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

@@ -1806,6 +1806,8 @@ test("design system latest capture: current and older models", async ({ page }) 
 
 /** An empty state as it should be: one line each, in the middle of its panel. */
 async function checkEmpty(state: Locator, title: string | RegExp, centred: boolean) {
+  // The compact one is its words alone.
+  if ((await state.getAttribute("data-compact")) !== null) return expect(state).toHaveText(title);
   await expect(state.getByRole("heading")).toHaveText(title);
   const found = await state.evaluate((element) => {
     const box = element.getBoundingClientRect();

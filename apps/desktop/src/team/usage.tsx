@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,7 @@ export function UsageSettings() {
         <Section title="Recent activity" description="Your last 20 bot turns, newest first.">
           <SettingsCard>
             {!info.ledger.length ? (
-              <p className="px-ds-4 py-ds-4 text-ui text-fg-secondary">No bot activity yet.</p>
+              <EmptyState compact title="No bot activity yet" inset="card" />
             ) : (
               <ul>
                 {info.ledger.map((row, i) => (

@@ -56,8 +56,10 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
   return (
     <EmptyState
       icon={<MessageSquarePlus />}
-      title={workspace ? "Start with a chat" : "Connect a machine to see your work"}
-      description="Your agent chats show up here."
+      title={workspace ? "Start with a chat" : "No machine connected"}
+      description={
+        workspace ? "Your agent chats show up here." : "Connect a machine to see your work."
+      }
       action={
         workspace && (
           <Button size="xl" disabled={!canEdit} onClick={onStartChat}>
@@ -70,10 +72,10 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 }
 
 const empty = {
-  "Needs you": "You’re all caught up.",
-  Working: "No active chats.",
-  "Ready for review": "Nothing to review.",
-  Done: "No finished chats.",
+  "Needs you": "All caught up",
+  Working: "No active chats",
+  "Ready for review": "Nothing to review",
+  Done: "No finished chats",
 };
 
 type BriefMap = ReturnType<typeof useBriefs>;
@@ -309,9 +311,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && (
-                      <p className="px-ds-2 py-ds-2 text-xs text-fg-secondary">{empty[stage]}</p>
-                    )}
+                    {!tasks.length && <EmptyState compact title={empty[stage]} />}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard

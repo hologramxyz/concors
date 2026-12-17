@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
@@ -95,16 +96,11 @@ function CommandList({ className, ...props }: React.ComponentProps<typeof Comman
   );
 }
 
-function CommandEmpty({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+function CommandEmpty({ title }: { title: string }) {
   return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className={cn("py-8 text-center text-sm text-fg-secondary", className)}
-      {...props}
-    />
+    <CommandPrimitive.Empty data-slot="command-empty">
+      <EmptyState compact title={title} />
+    </CommandPrimitive.Empty>
   );
 }
 

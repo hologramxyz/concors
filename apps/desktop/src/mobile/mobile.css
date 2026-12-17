@@ -1182,7 +1182,7 @@ body {
 .mobile-pane .chat-markdown img {
   max-width: 100%;
 }
-.mobile-empty {
+.mobile-connecting {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1192,7 +1192,7 @@ body {
   padding: 24px;
   text-align: center;
 }
-.mobile-empty p {
+.mobile-connecting p {
   max-width: 320px;
   font-size: 14px;
   color: var(--muted-foreground);

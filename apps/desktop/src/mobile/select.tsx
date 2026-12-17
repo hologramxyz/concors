@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
@@ -252,7 +253,7 @@ export function MobileSelect({
           >
             {items}
             {!groups.some((group) => group.options.length) && (
-              <p className="p-3 text-sm text-muted-foreground">No options available.</p>
+              <EmptyState compact title="No options" />
             )}
           </div>
           {actions.length > 0 && (

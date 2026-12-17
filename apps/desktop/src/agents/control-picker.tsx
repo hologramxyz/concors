@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { Fragment, useContext, useId, useState, useRef, useEffect, type ReactNode } from "react";
 import { ControlTooltip } from "./control-tooltip";
 import { ComposerSurfaceContext } from "./composer-expansion";
@@ -266,11 +267,7 @@ export function ControlPicker({
               </button>
             </Fragment>
           ))}
-          {!visible.length && (
-            <p className="p-3 text-sm text-muted-foreground">
-              {group?.emptyMessage ?? "No matches"}
-            </p>
-          )}
+          {!visible.length && <EmptyState compact title={group?.emptyMessage ?? "No matches"} />}
         </div>
       </EdgeFade>
       {group?.footer}

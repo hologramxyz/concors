@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import {
   MCP_RELOAD_CAPABILITY,
@@ -203,7 +204,7 @@ export function McpStatusDialog({
             Checking servers…
           </p>
         ) : servers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This agent has no MCP servers.</p>
+          <EmptyState compact title="No MCP servers in this chat" inset="flush" />
         ) : (
           <ul
             aria-label="MCP server status"

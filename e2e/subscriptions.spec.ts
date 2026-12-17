@@ -93,7 +93,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(second.getByText("Online", { exact: true })).toBeVisible();
     // Presence comes from the live daemon connection, not a stale control-plane heartbeat.
     await expect(staleHeartbeat.getByText("Online", { exact: true })).toBeVisible();
-    await expect(section.getByText("No subscriptions added yet.")).toBeVisible();
+    await expect(section.getByText("No subscriptions yet")).toBeVisible();
     await expect(section.getByText("Claude Code", { exact: true })).toHaveCount(0);
 
     await section.getByRole("button", { name: "Add subscription", exact: true }).click();

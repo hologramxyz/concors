@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { fieldBoxEdge } from "@/components/ui/field";
 import { useState, type ReactNode } from "react";
 import {
@@ -184,7 +185,7 @@ export function PullRequestView({
               {detail.body ? (
                 <AgentMarkdown>{detail.body}</AgentMarkdown>
               ) : (
-                <p className="text-muted-foreground">No description provided.</p>
+                <EmptyState compact title="No description" inset="flush" />
               )}
               {detail.bodyTruncated && <Truncated />}
             </div>
@@ -205,7 +206,7 @@ export function PullRequestView({
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-ui text-muted-foreground">No comments yet.</p>
+              <EmptyState compact title="No comments yet" inset="flush" />
             )}
             <div className={cn(fieldBoxEdge, "mt-4 rounded-ds-sm p-3")}>
               <Textarea

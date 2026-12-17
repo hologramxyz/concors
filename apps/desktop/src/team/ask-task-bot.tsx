@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useRef, useState } from "react";
 import { ArrowUp, AtSign, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { isPersonalBotChat } from "@concors/protocol";
@@ -286,11 +287,7 @@ export function AskTaskBot({
                     </span>
                   </Button>
                 ))}
-                {!options.length && (
-                  <p className="text-ui text-fg-secondary">
-                    No matching bot. Type @ to see available bots.
-                  </p>
-                )}
+                {!options.length && <EmptyState compact title="No matching bots" />}
               </div>
               <p className="text-xs text-fg-secondary">
                 {own ? (

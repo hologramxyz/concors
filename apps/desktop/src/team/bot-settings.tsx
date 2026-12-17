@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { CalendarClock, Palette, Pencil, Settings, SlidersHorizontal, Users } from "lucide-react";
@@ -149,9 +150,13 @@ export function BotSettings({
               </section>
               <section className="space-y-2">
                 <h3 className="font-medium">Job</h3>
-                <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
-                  {bot.instructions || "No instructions yet."}
-                </p>
+                {bot.instructions ? (
+                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
+                    {bot.instructions}
+                  </p>
+                ) : (
+                  <EmptyState compact title="No instructions yet" inset="flush" />
+                )}
               </section>
               <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits. The bot can work across projects on your connected machine

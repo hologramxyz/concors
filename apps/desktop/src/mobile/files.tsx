@@ -237,10 +237,9 @@ export function MobileFiles({
               {available ? (
                 <FileTree key={scope} project={project} open={open && browsing} onClose={close} />
               ) : (
-                <div className="space-y-3 p-5 text-sm text-muted-foreground">
+                <div className="flex h-full flex-col p-5 text-sm text-muted-foreground">
                   <EmptyState
                     role="status"
-                    className="min-h-[50dvh]"
                     icon={<FolderOpen />}
                     title={
                       demo
@@ -269,7 +268,11 @@ export function MobileFiles({
           </div>
         </ProjectFileLinks>
       ) : (
-        <p className="p-5 text-sm text-muted-foreground">Open a project to browse its directory.</p>
+        <EmptyState
+          icon={<FolderOpen />}
+          title="No project open"
+          description="Open a project to browse its files."
+        />
       )}
     </section>
   );

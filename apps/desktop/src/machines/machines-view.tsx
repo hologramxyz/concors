@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyState, type EmptyStateProps } from "@/components/ui/empty-state";
 import { MachineIcon } from "./machine-icon";
 import { MachineIconPicker } from "./machine-icon-picker";
 import type { DaemonUpdate, Machine } from "@concors/api-client";
@@ -24,7 +24,7 @@ import {
   Waypoints,
   Undo2,
 } from "lucide-react";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { useBillingStatus } from "@/billing/use-billing";
@@ -427,7 +427,7 @@ export function MachinesRefreshButton({
 export function MachinesEmptyState({
   title = "No machines yet",
   ...props
-}: Omit<ComponentProps<typeof EmptyState>, "icon" | "title"> & { readonly title?: string }) {
+}: Omit<EmptyStateProps, "icon" | "title"> & { readonly title?: string }) {
   return <EmptyState className="min-h-80" icon={<Cloud />} title={title} {...props} />;
 }
 

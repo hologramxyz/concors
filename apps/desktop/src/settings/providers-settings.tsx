@@ -1,5 +1,6 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Bot, Download, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw } from "lucide-react";
 import {
   ProviderConfigSchema,
   type ProviderOperation,
@@ -103,8 +104,12 @@ export function ProvidersSettings() {
     }
   };
   const visibleError = error ?? refreshError;
+  const shown = (data?.providers ?? []).filter((p) =>
+    `${p.label} ${p.engine}`.toLowerCase().includes(search.toLowerCase()),
+  );
   return (
     <Section
+      empty={!supported}
       title="Agent providers"
       description="Run your own agent CLIs and accounts. Installations and settings belong to the connected machine and work from desktop or mobile."
       actions={
@@ -134,10 +139,16 @@ export function ProvidersSettings() {
       }
     >
       {!supported && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Connect to a machine with provider settings support. Update its daemon if this page is
-          unavailable.
-        </p>
+        <EmptyState
+          role="status"
+          icon={<Bot />}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to manage providers here."
+              : "Connect a machine to manage its providers."
+          }
+        />
       )}
       {visibleError && (
         <p role="alert" className="mt-4 text-sm text-destructive">
@@ -154,114 +165,120 @@ export function ProvidersSettings() {
             onChange={(e) => setSearch(e.target.value)}
           />
           <SettingsCard className="mt-4 divide-y">
-            {data?.providers
-              .filter((p) => `${p.label} ${p.engine}`.toLowerCase().includes(search.toLowerCase()))
-              .map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center gap-3 p-4">
-                  <ProviderIcon provider={p.id} />
-                  <div className="min-w-0 flex-1 basis-32">
-                    <p className="font-medium">{p.label}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {p.installStatus === "installing"
-                        ? "Installing on this machine…"
-                        : !p.installed
-                          ? "Not installed"
-                          : p.enabled
-                            ? "Installed, enabled"
-                            : "Installed, disabled"}
-                      {p.engine === "acp" ? ", ACP" : ""}
-                      {p.version?.installed ? `, ${p.version.installed}` : ""}
-                      {p.version?.updating
-                        ? ", updating…"
-                        : p.version?.updateAvailable
-                          ? `, ${p.version.latest} available`
-                          : ""}
+            {data && !shown.length && (
+              <EmptyState
+                compact
+                role="status"
+                inset="card"
+                title={search ? "No matching providers" : "No providers yet"}
+              />
+            )}
+            {shown.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-3 p-4">
+                <ProviderIcon provider={p.id} />
+                <div className="min-w-0 flex-1 basis-32">
+                  <p className="font-medium">{p.label}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {p.installStatus === "installing"
+                      ? "Installing on this machine…"
+                      : !p.installed
+                        ? "Not installed"
+                        : p.enabled
+                          ? "Installed, enabled"
+                          : "Installed, disabled"}
+                    {p.engine === "acp" ? ", ACP" : ""}
+                    {p.version?.installed ? `, ${p.version.installed}` : ""}
+                    {p.version?.updating
+                      ? ", updating…"
+                      : p.version?.updateAvailable
+                        ? `, ${p.version.latest} available`
+                        : ""}
+                  </p>
+                  {p.version?.updateAvailable &&
+                    !p.version.updating &&
+                    !p.version.updateCommand && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Update it the way you installed it.
+                      </p>
+                    )}
+                  {p.version?.updateError && (
+                    <p role="alert" className="mt-1 text-xs text-destructive">
+                      {p.version.updateError}
                     </p>
-                    {p.version?.updateAvailable &&
-                      !p.version.updating &&
-                      !p.version.updateCommand && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Update it the way you installed it.
-                        </p>
-                      )}
-                    {p.version?.updateError && (
-                      <p role="alert" className="mt-1 text-xs text-destructive">
-                        {p.version.updateError}
-                      </p>
-                    )}
-                    {p.error && (
-                      <p role="alert" className="mt-1 text-xs text-destructive">
-                        {p.error}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {!p.installed && p.canInstall && (
+                  )}
+                  {p.error && (
+                    <p role="alert" className="mt-1 text-xs text-destructive">
+                      {p.error}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {!p.installed && p.canInstall && (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      disabled={busy || p.installStatus === "installing"}
+                      onClick={() =>
+                        void execute({ kind: "install", id: p.id }).catch(() => {
+                          /* The operation already displayed its error. */
+                        })
+                      }
+                    >
+                      {p.installStatus === "installing" ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Download />
+                      )}{" "}
+                      Install
+                    </Button>
+                  )}
+                  {p.version?.updateAvailable && p.version.updateCommand && (
+                    <SidebarTooltip
+                      place="above"
+                      content={`Runs on this machine: ${p.version.updateCommand}`}
+                    >
                       <Button
                         variant="outline"
                         size="md"
-                        disabled={busy || p.installStatus === "installing"}
+                        disabled={busy || !!p.version.updating}
                         onClick={() =>
-                          void execute({ kind: "install", id: p.id }).catch(() => {
+                          void execute({ kind: "update", id: p.id }).catch(() => {
                             /* The operation already displayed its error. */
                           })
                         }
                       >
-                        {p.installStatus === "installing" ? (
+                        {p.version.updating ? (
                           <LoaderCircle className="animate-spin" />
                         ) : (
                           <Download />
                         )}{" "}
-                        Install
+                        Update
                       </Button>
-                    )}
-                    {p.version?.updateAvailable && p.version.updateCommand && (
-                      <SidebarTooltip
-                        place="above"
-                        content={`Runs on this machine: ${p.version.updateCommand}`}
-                      >
-                        <Button
-                          variant="outline"
-                          size="md"
-                          disabled={busy || !!p.version.updating}
-                          onClick={() =>
-                            void execute({ kind: "update", id: p.id }).catch(() => {
-                              /* The operation already displayed its error. */
-                            })
-                          }
-                        >
-                          {p.version.updating ? (
-                            <LoaderCircle className="animate-spin" />
-                          ) : (
-                            <Download />
-                          )}{" "}
-                          Update
-                        </Button>
-                      </SidebarTooltip>
-                    )}
-                    {p.installLink && (
-                      <a
-                        href={p.installLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex size-8 items-center justify-center rounded hover:bg-muted"
-                        aria-label={`${p.label} installation and sign-in guide`}
-                      >
-                        <ExternalLink className="size-ds-icon-sm" />
-                      </a>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Configure ${p.label}`}
-                      disabled={p.installStatus === "installing"}
-                      onClick={() => setEditing(p)}
+                    </SidebarTooltip>
+                  )}
+                  {p.installLink && (
+                    <a
+                      href={p.installLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex size-8 items-center justify-center rounded hover:bg-muted"
+                      aria-label={`${p.label} installation and sign-in guide`}
                     >
-                      <Pencil />
-                    </Button>
-                  </div>
+                      <ExternalLink className="size-ds-icon-sm" />
+                    </a>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Configure ${p.label}`}
+                    disabled={p.installStatus === "installing"}
+                    onClick={() => setEditing(p)}
+                  >
+                    <Pencil />
+                  </Button>
                 </div>
-              ))}
+              </div>
+            ))}
             {!data && (
               <p role="status" className="p-4 text-sm text-muted-foreground">
                 Checking installed providers…

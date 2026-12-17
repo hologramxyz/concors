@@ -1929,7 +1929,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
       .click();
   };
   await open("Pull requests");
-  await expect(ui.getByText(/Update its daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its Concors service/)).toHaveCount(0);
   const row = ui.getByText("Keep the composer at the bottom of the screen");
   await expect(row).toBeVisible();
   await ui.getByRole("tab", { name: /Merged/ }).click();
@@ -1941,7 +1941,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
   await expect(ui.getByRole("button", { name: /^Merge/ })).toBeDisabled();
   await expect(ui.getByRole("button", { name: /^Close/ })).toHaveCount(0);
   await openMobileSettingsPage(ui, "Schedules");
-  await expect(ui.getByText(/Update its daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its Concors service/)).toHaveCount(0);
   await expect(ui.getByText("Morning review")).toBeVisible();
   await expect(ui.getByText("Dependency check")).toBeVisible();
 });

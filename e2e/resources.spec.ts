@@ -299,7 +299,7 @@ test("Resources uses the page header, and a machine without process inspection s
   });
   const main = page.getByRole("main");
   const empty = main.getByRole("heading", {
-    name: "Process details aren’t available on this computer",
+    name: "No process details on this computer",
     level: 3,
   });
   await expect(empty).toBeVisible();

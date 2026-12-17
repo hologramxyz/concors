@@ -6,7 +6,16 @@ import { PersonalChannelPage } from "@/personal/channel-page";
 import { useContext, useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
-import { Box, Check, Copy, ExternalLink, FileText, Globe, Users } from "lucide-react";
+import {
+  Box,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Globe,
+  MessageSquare,
+  Users,
+} from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -97,9 +106,9 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     );
   if (!team && place.solo)
     return (
-      <p role="alert" className="p-6">
-        Personal conversations are unavailable.
-      </p>
+      <div className="flex h-full flex-col">
+        <EmptyState role="alert" icon={<MessageSquare />} title="Personal chats are unavailable" />
+      </div>
     );
   if (!team)
     return (

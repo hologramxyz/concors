@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
 import { newRequestId, type DiscoveredPreview } from "@concors/client-core";
@@ -235,9 +236,13 @@ export function RunningPreviews({
           })}
         </ul>
       ) : (
-        <p className="rounded-ds-lg bg-surface-raised px-ds-4 py-ds-3 text-ui text-fg-secondary">
-          {loading ? "Discovering previews…" : "No previews running."}
-        </p>
+        <div className="rounded-ds-lg bg-surface-raised">
+          {loading ? (
+            <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary">Discovering previews…</p>
+          ) : (
+            <EmptyState compact title="No previews running" inset="card" />
+          )}
+        </div>
       )}
       {more > 0 && (
         <Button
