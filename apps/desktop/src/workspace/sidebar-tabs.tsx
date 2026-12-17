@@ -217,7 +217,13 @@ export function SidebarTabRow({
       onClick={onOpen}
       className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {!split && <RowDot state={rowState(row)} status={status} />}
+      {split ? (
+        <span className="sr-only">
+          {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
+        </span>
+      ) : (
+        <RowDot state={rowState(row)} status={status} />
+      )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
         <SidebarTooltip
