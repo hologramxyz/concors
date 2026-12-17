@@ -30,9 +30,9 @@ export function WorkspaceFilter({
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            size="md"
+            size="lg"
             aria-label={`Projects shown: ${name}${shown?.machine ? `, ${shown.machine}` : ""}`}
-            className="max-w-[min(31vw,14rem)] min-w-0 shrink"
+            className="max-w-[min(31vw,14rem)] min-w-0 shrink rounded-ds-sm"
           >
             <Folder aria-hidden="true" />
             <span className="min-w-0 truncate">{name}</span>
