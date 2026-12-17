@@ -248,21 +248,11 @@ export function SidebarTabRow({
       )}
     </button>
   );
-  return (
-    <li
-      data-sidebar-row={row.key}
-      // Where a dragged pane or chat row can join this tab.
-      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
-      draggable={(draggable ?? canMove) && renaming === null}
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
-        event.dataTransfer.setData("text/plain", title);
-        onMoveDragStart?.();
-      }}
-      onDragEnd={onMoveDragEnd}
+  // The expanded sessions have their own hover targets. Only the tab reveals its controls.
+  const header = (
+    <div
       className={cn(
-        "group/row flex flex-wrap items-center rounded-md hover:bg-sidebar-accent/70",
+        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70",
         selected &&
           "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
         phone && "mobile-sidebar-tab",
@@ -388,7 +378,7 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
-                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
+                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
               )}
@@ -468,6 +458,23 @@ export function SidebarTabRow({
       ) : (
         <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
+    </div>
+  );
+  return (
+    <li
+      data-sidebar-row={row.key}
+      // Where a dragged pane or chat row can join this tab.
+      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
+      draggable={(draggable ?? canMove) && renaming === null}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
+        event.dataTransfer.setData("text/plain", title);
+        onMoveDragStart?.();
+      }}
+      onDragEnd={onMoveDragEnd}
+    >
+      {header}
       {expanded && split && (
         <ul className="mb-1 w-full min-w-0 pl-4">
           {sessions.map(({ name, status }) => (
