@@ -74,6 +74,7 @@ export function NameField({
       }}
       // The menu and drags belong to rows; this one keeps the field's own.
       onContextMenu={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
       style={{ paddingLeft: indent }}
       className="pr-2"
     >

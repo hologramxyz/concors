@@ -2,20 +2,23 @@ import { useRef, type ReactElement } from "react";
 import { ContextMenu } from "radix-ui";
 import type { FileMenuItem } from "./file-menu-items";
 
-/** One menu for the whole tree; it is told what was clicked just before it opens. */
+/** One menu for the whole tree; `groups` are for the row that was pressed. */
 export function FileMenu({
   groups,
+  onOpening,
   onClosed,
   children,
 }: {
   groups: FileMenuItem[][];
+  /** Runs however the menu was opened, in time to set its groups. */
+  onOpening(): void;
   /** Runs once the menu has let go of the focus, with the item that was chosen. */
   onClosed(chosen: (() => void) | null): void;
   children: ReactElement;
 }) {
   const chosen = useRef<(() => void) | null>(null);
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={(open) => open && onOpening()}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content

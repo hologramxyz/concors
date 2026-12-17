@@ -373,8 +373,14 @@ export function FileTree({
     ];
   };
 
-  const onContextMenu = (event: MouseEvent) => {
-    const row = rowAt(event.target);
+  // A long press opens the menu on a timer, with no contextmenu event to say where. So both ways
+  // in note what was pressed, and the menu is made from that as it opens.
+  const pressed = useRef<EventTarget | null>(null);
+  const notePressed = (event: { target: EventTarget }) => {
+    pressed.current = event.target;
+  };
+  const prepareMenu = () => {
+    const row = rowAt(pressed.current);
     if (!row) store.select(null);
     else if (!store.selected.has(row.path)) store.select(row.path);
     setMenu(menuFor(row ? [...store.selected] : []));
@@ -876,6 +882,7 @@ export function FileTree({
       )}
       <FileMenu
         groups={menu}
+        onOpening={prepareMenu}
         onClosed={(run) => {
           if (run) run();
           else {
@@ -915,7 +922,8 @@ export function FileTree({
           }}
           onClick={onClick}
           onKeyDown={onTreeKeyDown}
-          onContextMenuCapture={onContextMenu}
+          onPointerDownCapture={notePressed}
+          onContextMenuCapture={notePressed}
           onDragStart={onDragStart}
           // Accepted on entering a row too, or a file let go right then is the browser's to open.
           onDragEnter={onDragOver}

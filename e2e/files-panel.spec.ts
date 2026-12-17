@@ -392,4 +392,32 @@ test.describe("on a touch screen", () => {
     await page.getByRole("menuitem", { name: /^Go into folder/ }).tap();
     await expect(tree.getByRole("navigation", { name: "Folder shown" })).toContainText("lib");
   });
+
+  test("a long press opens the menu of the row pressed, not of the last one", async ({ page }) => {
+    const { tree, row } = await panel(page);
+    await tree.getByRole("button", { name: "Actions for README.md" }).tap();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    const box = await row("lib").boundingBox();
+    if (!box) throw new Error("Expected the folder's row");
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + 60, y: box.y + box.height / 2 }],
+    });
+    await expect(menu).toBeVisible();
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(menu.getByRole("menuitem", { name: /^Go into folder/ })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toHaveCount(0);
+    page.once("dialog", (dialog) => {
+      expect(dialog.message()).toContain("Delete the folder lib");
+      void dialog.dismiss();
+    });
+    await menu.getByRole("menuitem", { name: /^Delete/ }).tap();
+    await expect(menu).toHaveCount(0);
+    expect([onDisk("README.md"), onDisk("lib/money.ts")]).toEqual([true, true]);
+  });
 });
