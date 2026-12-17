@@ -1,5 +1,5 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
-import type { AgentBot } from "./agent-bots";
+import { workspaceBots } from "./agent-bots";
 import { useState, useSyncExternalStore } from "react";
 import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
@@ -279,10 +279,10 @@ export function TeamConversations({ active }: { active: boolean }) {
   const multiple = (fleet?.sources.length ?? 0) > 1;
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const bots = sources.flatMap((source) =>
-    (source
-      ? source.agents.filter((a): a is AgentBot => !!a.personalBot && !a.supervisor)
-      : localBots
-    ).map((agent) => ({ agent, source })),
+    (source ? workspaceBots(source.agents, activeTeam?.id) : localBots).map((agent) => ({
+      agent,
+      source,
+    })),
   );
   function openLocal(
     source: Source | undefined,
@@ -339,14 +339,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           <ConversationRows kind={kind} active={active && !!place.solo} />
         </PersonalSpace>
       )}
-      {activeTeam && (
-        <>
-          {kind === "bot" && hasPrivate && data.data?.bots.some((b) => b.canDm) && (
-            <p className="px-2 pt-2 text-xs text-muted-foreground">{activeTeam.name}</p>
-          )}
-          <ConversationRows kind={kind} active={active && !place.solo} />
-        </>
-      )}
+      {activeTeam && <ConversationRows kind={kind} active={active && !place.solo} />}
     </>
   );
   const views = [activeTeam ? data.data : soloData.data];
@@ -388,9 +381,6 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {activeTeam && hasPrivate && (
-              <p className="px-2 pt-1 text-xs text-muted-foreground">Only me</p>
-            )}
             {bots.map(({ agent, source }) => (
               <Row
                 key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
