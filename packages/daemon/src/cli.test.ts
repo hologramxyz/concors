@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
 
 import { main, parseCli } from "./cli.ts";
+import { startPreview } from "./hosting/session-host.ts";
 
+vi.mock("node:fs", { spy: true });
+vi.mock("./hosting/session-host.ts", { spy: true });
 describe("parseCli", () => {
   it("parses --version", () => {
     expect(parseCli(["--version"]).version).toBe(true);
@@ -44,6 +48,39 @@ it("requires a valid port and a command after -- to start a preview", async () =
     error.mockRestore();
   }
 });
+
+it.runIf(process.platform === "linux")(
+  "uses the managed service's data directory from SSH, unless overridden",
+  async () => {
+    vi.stubEnv("CONCORS_DATA_DIR", undefined);
+    vi.stubEnv("CONCORS_PROFILE_ORIGIN", undefined);
+    vi.stubEnv("CONCORS_PROFILE_USER", undefined);
+    const exists = vi.mocked(existsSync);
+    exists.mockImplementationOnce((path) => path === "/etc/concors/daemon.json");
+    const start = vi.mocked(startPreview);
+    start.mockResolvedValue(204);
+    const args = ["preview-start", "5173", "Site", "--", "node", "server.js"];
+    try {
+      expect(await main(args)).toBe(0);
+      expect(start).toHaveBeenLastCalledWith(
+        "/var/lib/concors",
+        { port: 5173, protocol: "http" },
+        expect.any(Object),
+      );
+      vi.stubEnv("CONCORS_DATA_DIR", "/explicit-data");
+      expect(await main(args)).toBe(0);
+      expect(start).toHaveBeenLastCalledWith(
+        "/explicit-data",
+        { port: 5173, protocol: "http" },
+        expect.any(Object),
+      );
+    } finally {
+      start.mockRestore();
+      exists.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 it("uses the managed-config environment variable and gives the flag precedence", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);

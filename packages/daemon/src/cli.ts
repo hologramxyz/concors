@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -265,7 +265,13 @@ async function previewStart(argv: readonly string[]): Promise<number> {
     );
     return 2;
   }
-  const directory = resolveDataDir();
+  const directory =
+    process.platform === "linux" &&
+    process.env["CONCORS_DATA_DIR"] === undefined &&
+    !identityFromEnv() &&
+    existsSync("/etc/concors/daemon.json")
+      ? "/var/lib/concors"
+      : resolveDataDir();
   const status = await startPreview(directory, { port: port.data, protocol }, recipe.data);
   if (status === 204) {
     process.stdout.write(`Preview running at ${protocol}://127.0.0.1:${port.data}\n`);
