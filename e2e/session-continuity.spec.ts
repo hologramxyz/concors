@@ -76,20 +76,28 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     await page.getByRole("menuitemradio", { name: "Claude Code", exact: true }).click();
     const terminals = page.getByLabel("Terminal output").filter({ visible: true });
     await expect(terminals).toHaveCount(2);
-    // The label can be on screen before its number, and the split remounts the first terminal,
-    // which repaints its screen a moment later: read the IDs once both are complete.
-    let pids: string[] = [];
+    // The split can briefly show the previous profile's terminal while Claude starts.
+    // Confirm both clients agree on the live processes before restarting the gateway.
+    await second.goto("/");
+    const peers = second.getByLabel("Terminal output").filter({ visible: true });
+    await expect(peers).toHaveCount(2);
+    const readPids = async (outputs: typeof terminals) =>
+      (await outputs.allTextContents()).map((text) => /SESSION_PID:\d+/.exec(text)?.[0]);
+    let pids: (string | undefined)[] = [];
     await expect
       .poll(async () => {
-        pids = await terminals.allTextContents();
-        return pids.every((text) => /SESSION_PID:\d+/.test(text));
+        const [local, remote] = await Promise.all([readPids(terminals), readPids(peers)]);
+        pids = local;
+        return (
+          local.length === 2 &&
+          local[0] !== local[1] &&
+          local.every((pid, i) => pid && pid === remote[i])
+        );
       })
       .toBe(true);
     const paneIds = await page
       .locator("[data-pane-id]")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-pane-id")));
-    await second.goto("/");
-    await expect(second.getByLabel("Terminal output").filter({ visible: true })).toHaveCount(2);
     await gateway.close();
     live = false;
     await expect(terminals.first()).toContainText("SESSION_PID:");
@@ -100,8 +108,7 @@ test("Codex and Claude panes reconnect to the same processes, then recover lost 
     await expect(page.getByRole("status").filter({ hasText: "Reconnecting" })).toHaveCount(0);
     await page.reload();
     await expect(terminals).toHaveCount(2);
-    for (const [index, text] of pids.entries()) {
-      const pid = /SESSION_PID:\d+/.exec(text)?.[0];
+    for (const [index, pid] of pids.entries()) {
       if (!pid) throw new Error("Test terminal did not report its process ID");
       await expect(terminals.nth(index)).toContainText(pid);
     }

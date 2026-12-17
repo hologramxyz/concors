@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test, expect } from "@playwright/test";
 import { signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
+import { OFFICE_WORKBOOK, WORD_DOCUMENT } from "./support/office-files.ts";
 
 /** A one-page PDF whose page is filled red, with a correct cross-reference table. */
 function redPdf() {
@@ -31,6 +32,147 @@ const PNG = Buffer.from(
   "base64",
 );
 
+test("workbooks, delimited text and Word documents open in the file tab", async ({ page }) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-office-preview-"));
+  writeFileSync(join(root, "Quarterly budget.xlsx"), OFFICE_WORKBOOK);
+  writeFileSync(join(root, "report.docx"), WORD_DOCUMENT);
+  writeFileSync(join(root, "prices.csv"), 'Item,SKU\n"Chai, large",00012');
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Office preview", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = (name: string) => tree.getByRole("treeitem", { name, exact: true }).click();
+
+    await open("Quarterly budget.xlsx");
+    const book = page.getByRole("region", { name: "File Quarterly budget.xlsx" });
+    await expect(book.getByRole("table", { name: "Budget" })).toContainText("$12,700");
+    await expect(book.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("excel-budget.png") });
+    await book.getByRole("button", { name: "Actuals" }).click();
+    await expect(book.getByRole("table", { name: "Actuals" })).toContainText("$11,850");
+    // This sheet omits its dimensions and has another value at Z400.
+    await expect(book.getByRole("table")).not.toContainText("987654");
+    await expect(book.getByText(/Preview limited to 250 rows and 64 columns/)).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("excel-actuals.png") });
+
+    await open("prices.csv");
+    const csv = page.getByRole("region", { name: "File prices.csv" });
+    await expect(csv.getByRole("cell", { name: "Chai, large" })).toBeVisible();
+    await expect(csv.getByRole("cell", { name: "00012" })).toBeVisible();
+    await csv.getByRole("button", { name: "Edit source" }).click();
+    await expect(csv.getByRole("table")).toHaveCount(0);
+    await expect(csv.getByRole("button", { name: "Preview", exact: true })).toBeVisible();
+
+    await open("report.docx");
+    const doc = page.getByRole("region", { name: "File report.docx" });
+    await expect(doc.getByText("Quarterly reporting notes")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("word.png") });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("large delimited files and binaries fall back to a preview when the editor refuses them", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-large-preview-"));
+  const overEditorLimit = 4 * 1024 * 1024 + 1;
+  writeFileSync(
+    join(root, "large.csv"),
+    "Item,Qty\nTea,2\n" + "Coffee,3\n".repeat(Math.ceil(overEditorLimit / 9)),
+  );
+  writeFileSync(
+    join(root, "large.tsv"),
+    "Item\tQty\nTea\t2\n" + "Coffee\t3\n".repeat(Math.ceil(overEditorLimit / 9)),
+  );
+  const binary = Buffer.alloc(overEditorLimit);
+  binary.set([0, 255, 65]);
+  writeFileSync(join(root, "large.bin"), binary);
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Large previews", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = async (name: string) => {
+      await tree.getByRole("treeitem", { name, exact: true }).click();
+      return page.getByRole("region", { name: `File ${name}` });
+    };
+
+    for (const name of ["large.csv", "large.tsv"]) {
+      const tab = await open(name);
+      await expect(tab.getByRole("cell", { name: "Tea", exact: true })).toBeVisible();
+      await expect(tab.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    }
+    const tab = await open("large.bin");
+    await expect(tab.getByLabel("Hex preview")).toContainText("00 ff 41");
+    await expect(tab.getByText("Showing the first 256 bytes.", { exact: false })).toBeVisible();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("audio and SVG render and unrecognized binary files show their first bytes", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-extra-preview-"));
+  const wav = Buffer.alloc(44 + 8000);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(8000, 40);
+  wav.fill(128, 44);
+  writeFileSync(join(root, "silence.wav"), wav);
+  writeFileSync(
+    join(root, "logo.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="lime"/></svg>',
+  );
+  writeFileSync(
+    join(root, "data.bin"),
+    Buffer.concat([Buffer.from([0, 255, 65]), Buffer.alloc(512)]),
+  );
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "More previews", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const open = (name: string) => tree.getByRole("treeitem", { name, exact: true }).click();
+
+    await open("silence.wav");
+    const audio = page.getByLabel("Audio silence.wav");
+    await expect(audio).toHaveAttribute("controls");
+    await expect
+      .poll(() => audio.evaluate((element: HTMLAudioElement) => element.duration))
+      .toBe(1);
+
+    await open("logo.svg");
+    const svg = page.getByRole("img", { name: "logo.svg", exact: true });
+    await expect
+      .poll(() => svg.evaluate((element: HTMLImageElement) => element.naturalWidth))
+      .toBe(80);
+    await expect(page.getByRole("button", { name: "Edit source" })).toBeVisible();
+
+    await open("data.bin");
+    const binary = page.getByRole("region", { name: "File data.bin" });
+    await expect(binary.getByLabel("Hex preview")).toContainText("00 ff 41");
+    await expect(binary.getByText("Showing the first 256 bytes.", { exact: false })).toBeVisible();
+    await expect(binary.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 /** A fifth of a second of 16×16 VP8, which the open-source Chromium the tests run can decode. */
 const WEBM = Buffer.from(
   "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIXEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggIB7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDBXQYxMYXZmNjEuNy4xMDBEiYhAaQAAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIhGcM8TYRXVGcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QF9eEA4JCwgRC6gRCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAwc3PWY8CLY8WIhGcM8TYRXVFnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjIwMDAwMDAwMAAfQ7Z12eeBAKO9gQAAgPACAJ0BKhAAEAAARwiFhYiFhIgCAgJ1qgP4A/oCDU0YAP79bvP/45k3MMT/jm3/8WE8DijI//FRAKOVgQBkALEBAAEQEAAYABhYL/QACAAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==",
@@ -57,7 +199,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
 
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     const tab = page.getByRole("region", { name: "File clip.webm" });
     const video = tab.getByLabel("Video clip.webm");
     await expect(video).toBeVisible();
@@ -96,7 +238,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
 
     await page.screenshot({ path: test.info().outputPath("video.png") });
 
-    await tree.getByRole("button", { name: "wide.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "wide.webm", exact: true }).click();
     const wideTab = page.getByRole("region", { name: "File wide.webm" });
     const wide = wideTab.getByLabel("Video wide.webm");
     await expect
@@ -114,7 +256,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
     expect(box.y + box.height).toBeLessThanOrEqual(status.y + 1);
     await page.screenshot({ path: test.info().outputPath("video-wide.png") });
 
-    await tree.getByRole("button", { name: "broken.mp4", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "broken.mp4", exact: true }).click();
     const broken = page.getByRole("region", { name: "File broken.mp4" });
     await expect(broken.getByText("This video can’t play here")).toBeVisible();
     await expect(broken.getByText("not a UTF-8 text file")).toHaveCount(0);
@@ -152,27 +294,27 @@ test("a video read once plays again at once when its tab comes back, unless it c
     const played = () =>
       expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(16);
 
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await played();
     expect(reads.filter((length) => length > 1)).toHaveLength(1);
     const size = await tab.getByText(/Read-only preview/).textContent();
 
     // Away to another file's tab and back: the copy already read plays, checked with one byte.
-    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
     await expect(tab).toHaveCount(0);
     reads.length = 0;
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await played();
     await expect(tab.getByText("Reading video")).toHaveCount(0);
     await expect.poll(() => reads).toEqual([1]);
     await expect(tab.getByText(/Read-only preview/)).toHaveText(size ?? "");
 
     // Changed on disk meanwhile: read again, whole.
-    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
     await expect(tab).toHaveCount(0);
     appendFileSync(join(root, "clip.webm"), Buffer.alloc(64));
     reads.length = 0;
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await expect(tab.getByText(/Read-only preview/)).not.toHaveText(size ?? "");
     await played();
     expect(reads[0]).toBe(1);
@@ -196,7 +338,7 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
 
-    await tree.getByRole("button", { name: "Messaging.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true }).click();
     const pdf = page.getByRole("region", { name: "File Messaging.pdf" });
     const firstPage = pdf.getByLabel("Page 1", { exact: true });
     await expect(firstPage).toBeVisible();
@@ -214,13 +356,13 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
       .toBe(true);
     await expect(pdf.getByText(/Read-only preview, \d+ B/)).toBeVisible();
 
-    await tree.getByRole("button", { name: "dot.png", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "dot.png", exact: true }).click();
     const image = page.getByRole("img", { name: "dot.png", exact: true });
     await expect(image).toBeVisible();
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 
     // The machine checks the bytes, so a text file named .pdf explains instead of rendering junk.
-    await tree.getByRole("button", { name: "fake.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "fake.pdf", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "File fake.pdf" }).getByRole("alert"),
     ).toContainText("Concors can preview PDF, PNG, JPEG, GIF and WebP files");
@@ -240,7 +382,7 @@ test("PDF and image previews zoom in and out, and back to fit", async ({ page })
     await seedProject(page, "Zoom test", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "Messaging.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true }).click();
     const pdf = page.getByRole("region", { name: "File Messaging.pdf" });
     const firstPage = pdf.getByLabel("Page 1", { exact: true });
     await expect(firstPage).toBeVisible();
@@ -273,7 +415,7 @@ test("PDF and image previews zoom in and out, and back to fit", async ({ page })
     expect(await width()).toBeCloseTo(fit, 0);
 
     // An image's fit is its own size when it is small; zooming scales it from there.
-    await tree.getByRole("button", { name: "dot.png", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "dot.png", exact: true }).click();
     const preview = page.getByRole("region", { name: "File dot.png" });
     const image = preview.getByRole("img", { name: "dot.png", exact: true });
     await expect(image).toBeVisible();

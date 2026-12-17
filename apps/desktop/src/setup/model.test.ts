@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { LOCAL_HOST } from "@/workspace/machines";
-import { agentReadiness, currentMachine, firstChatTarget, isUntouchedChat } from "./model";
+import {
+  agentReadiness,
+  currentMachine,
+  firstChatTarget,
+  initialWhere,
+  isUntouchedChat,
+  ownedMachines,
+} from "./model";
 
 it("calls an agent ready once it is installed and signed in, and never blocks on what it cannot tell", () => {
   const installed = { installed: true, installStatus: "installed" as const };
@@ -87,4 +94,25 @@ it("carries on with the machine Concors is already on, and never with this compu
   // Before the list loads it counts as a cloud machine; once loaded, one that is gone is not followed.
   expect(currentMachine(selected, null)).toMatchObject({ where: "cloud", name: "evan-agent" });
   expect(currentMachine(selected, [])).toBeNull();
+});
+
+// Reported Dec 15: on this computer with a cloud machine already on the account, the first step
+// opened on a new cloud machine and its only button was "Continue to payment".
+it("offers the machines the account already has before a new one", () => {
+  const cloud = { id: "m1", provider: "ovh", status: "running" as const };
+  const server = { id: "m2", provider: "external", status: "stopped" as const };
+  const gone = { id: "m3", provider: "ovh", status: "deleted" as const };
+  const failed = { id: "m4", provider: "ovh", status: "error" as const };
+  const machines = [cloud, server, gone, failed];
+  expect(ownedMachines(machines, "cloud")).toEqual([cloud]);
+  expect(ownedMachines(machines, "server")).toEqual([server]);
+  expect(ownedMachines(null, "cloud")).toEqual([]);
+
+  // On this computer (no current machine), setup opens on the kind of machine already owned.
+  expect(initialWhere(undefined, null, machines)).toBe("cloud");
+  expect(initialWhere(undefined, null, [server])).toBe("server");
+  expect(initialWhere(undefined, null, [gone])).toBe("cloud");
+  // A choice already made, or the machine Concors is on, still wins.
+  expect(initialWhere("local", null, machines)).toBe("local");
+  expect(initialWhere(undefined, { where: "server" }, machines)).toBe("server");
 });

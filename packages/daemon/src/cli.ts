@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { createPersistentGateway } from "./hosting/gateway.ts";
 import {
   hostBuild,
   runSessionHost,
+  startPreview,
   stopSessionHost,
   waitForSessionHost,
 } from "./hosting/session-host.ts";
@@ -22,16 +23,19 @@ import { applyResolvedDataDir, identityFromEnv, ProfileError, resolveDataDir } f
 import { adoptGuestData, adoptLegacyData } from "./profile-migration.ts";
 import { runSpeechWorker } from "./dictation/engine.ts";
 import { adoptLoginPath } from "./host/login-path.ts";
+import { PreviewPort, PreviewRecipe } from "./hosting/preview-launch.ts";
 
 const USAGE = `concors-daemon ${DAEMON_VERSION}
 
 Usage:
   concors-daemon serve [--host <host>] [--port <port>] [--log-level <level>]
+  concors-daemon preview-start [--https] <port> <name> -- <command> [args...]
   concors-daemon --version
   concors-daemon --help
 
 Commands:
   serve            Start a reconnectable gateway; sessions survive gateway restarts.
+  preview-start    Start a detached preview and register its command for browser restarts.
   stop-host        Stop all sessions (stop the gateway first; for maintenance).
 
 Options:
@@ -176,6 +180,7 @@ async function serve(cli: ParsedCli): Promise<number> {
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
+  if (argv[0] === "preview-start") return previewStart(argv.slice(1));
   let cli: ParsedCli;
   try {
     cli = parseCli(argv);
@@ -242,6 +247,46 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stderr.write(USAGE);
       return 2;
   }
+}
+
+async function previewStart(argv: readonly string[]): Promise<number> {
+  const protocol = argv[0] === "--https" ? "https" : "http";
+  const [rawPort, name, separator, ...command] = argv.slice(protocol === "https" ? 1 : 0);
+  const port = PreviewPort.safeParse(rawPort);
+  const recipe = PreviewRecipe.safeParse({
+    cwd: process.cwd(),
+    name,
+    path: process.env["PATH"],
+    command,
+  });
+  if (!port.success || !recipe.success || separator !== "--") {
+    console.error(
+      "Usage: concors-daemon preview-start [--https] <port> <name> -- <command> [args...]",
+    );
+    return 2;
+  }
+  const directory =
+    process.platform === "linux" &&
+    process.env["CONCORS_DATA_DIR"] === undefined &&
+    !identityFromEnv() &&
+    existsSync("/etc/concors/daemon.json")
+      ? "/var/lib/concors"
+      : resolveDataDir();
+  const status = await startPreview(directory, { port: port.data, protocol }, recipe.data);
+  if (status === 204) {
+    process.stdout.write(`Preview running at ${protocol}://127.0.0.1:${port.data}\n`);
+    return 0;
+  }
+  if (status === 202) {
+    process.stdout.write(`Preview still starting at ${protocol}://127.0.0.1:${port.data}\n`);
+    return 0;
+  }
+  console.error(
+    status === 409
+      ? `Port ${port.data} is already in use or a preview is starting there.`
+      : `Could not start preview. Check ${join(directory, "preview-launches", `${port.data}.log`)}.`,
+  );
+  return 1;
 }
 
 // Only act as a CLI when executed directly (not when imported by tests).

@@ -31,8 +31,8 @@ async function project(page: Page) {
 async function openSource(page: Page) {
   await page.getByRole("button", { name: "Toggle project files" }).click();
   const tree = page.getByRole("complementary", { name: "Project files" });
-  await tree.getByRole("button", { name: "src", exact: true }).click();
-  await tree.getByRole("button", { name: "main.ts", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "src", exact: true }).click();
+  await tree.getByRole("treeitem", { name: "main.ts", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
   return tree;
 }
@@ -57,14 +57,14 @@ test("desktop reopens cached folders without another listing request", async ({ 
   try {
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    const folder = tree.getByRole("button", { name: "src", exact: true });
+    const folder = tree.getByRole("treeitem", { name: "src", exact: true });
     await folder.click();
-    const main = tree.getByRole("button", { name: "main.ts", exact: true });
+    const main = tree.getByRole("treeitem", { name: "main.ts", exact: true });
     await expect(main).toBeVisible();
     await folder.click();
     await folder.click();
     await expect(main).toBeVisible();
-    await expect(tree.getByRole("list", { name: "src", exact: true })).toHaveAttribute(
+    await expect(tree.getByRole("group", { name: "src", exact: true })).toHaveAttribute(
       "aria-busy",
       "false",
     );
@@ -72,7 +72,7 @@ test("desktop reopens cached folders without another listing request", async ({ 
     await expect(tree.getByText("Loading files", { exact: false })).toHaveCount(0);
     writeFileSync(join(root, "src", "added.ts"), "export const added = true;\n");
     await tree.getByRole("button", { name: "Refresh file tree" }).click();
-    await expect(tree.getByRole("button", { name: "added.ts", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "added.ts", exact: true })).toBeVisible();
     expect(sourceRequests).toBe(2);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -204,7 +204,7 @@ test("browse, edit, preserve drafts across file tabs, preview Markdown and follo
     const tree = await openSource(page);
     const code = page.getByRole("textbox", { name: "Code editor: src/main.ts" });
     await code.fill("export const answer = 43;\nconsole.log(answer);\n");
-    await tree.getByRole("button", { name: "README.md", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "README.md", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Project files" })).toBeVisible();
     await page.getByRole("link", { name: "the source" }).click();
     await expect(code).toContainText("43");
@@ -608,7 +608,7 @@ test("files behave as a full-height resizable sidebar with readable type", async
         .evaluate((node) => getComputedStyle(node).fontSize);
     expect(
       await tree
-        .getByRole("button", { name: "src", exact: true })
+        .getByRole("treeitem", { name: "src", exact: true })
         .evaluate((node) => getComputedStyle(node).fontSize),
     ).toBe("13px");
     expect(await fontSize('[aria-label="Project tabs"] button')).toBe("13px");
@@ -629,7 +629,7 @@ test("files behave as a full-height resizable sidebar with readable type", async
     await expect(toggle).toBeFocused();
     await toggle.click();
     await expect(handle).toHaveAttribute("aria-valuenow", "436");
-    await expect(tree.getByRole("button", { name: "main.ts", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "main.ts", exact: true })).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("concors.files.sidebar-width")))
       .toBe("436");
@@ -666,8 +666,8 @@ test("a slow editor download shows the file immediately instead of a loading-edi
   try {
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "src", exact: true }).click();
-    await tree.getByRole("button", { name: "main.ts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "src", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "main.ts", exact: true }).click();
     await expect(page.getByLabel("Source of src/main.ts")).toContainText(
       "export const answer = 42;",
     );
@@ -709,19 +709,19 @@ test("file actions create entries, toggle hidden files and refresh expanded fold
     const actions = await bounds(tree.getByRole("group", { name: "File actions" }));
     expect(actions.y).toBeGreaterThanOrEqual(close.y + close.height);
     await expect(tree.getByText(root, { exact: true })).toHaveCount(0);
-    await expect(tree.getByRole("button", { name: ".env", exact: true })).toHaveCount(0);
+    await expect(tree.getByRole("treeitem", { name: ".env", exact: true })).toHaveCount(0);
     await tree.getByRole("button", { name: "Show hidden files" }).click();
-    await expect(tree.getByRole("button", { name: ".env", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: ".env", exact: true })).toBeVisible();
     await tree.getByRole("button", { name: "Hide hidden files" }).click();
-    await expect(tree.getByRole("button", { name: ".env", exact: true })).toHaveCount(0);
+    await expect(tree.getByRole("treeitem", { name: ".env", exact: true })).toHaveCount(0);
     await tree.getByRole("button", { name: "New folder", exact: true }).click();
-    await tree.getByLabel("New folder path").fill("notes");
-    await tree.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(tree.getByRole("button", { name: "notes", exact: true })).toBeVisible();
+    await tree.getByLabel("New folder path").fill("/notes");
+    await tree.getByLabel("New folder path").press("Enter");
+    await expect(tree.getByRole("treeitem", { name: "notes", exact: true })).toBeVisible();
     expect(statSync(join(root, "notes")).isDirectory()).toBe(true);
     await tree.getByRole("button", { name: "New file", exact: true }).click();
-    await tree.getByLabel("New file path").fill("notes/new.ts");
-    await tree.getByRole("button", { name: "Create", exact: true }).click();
+    await tree.getByLabel("New file path").fill("new.ts");
+    await tree.getByLabel("New file path").press("Enter");
     const editor = page.getByRole("textbox", { name: "Code editor: notes/new.ts" });
     await expect(editor).toBeVisible();
     await editor.fill("export const created = true;\n");
@@ -729,17 +729,17 @@ test("file actions create entries, toggle hidden files and refresh expanded fold
     await expect
       .poll(() => readFileSync(join(root, "notes/new.ts"), "utf8"))
       .toContain("created = true");
-    await expect(tree.getByRole("button", { name: "new.ts", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "new.ts", exact: true })).toBeVisible();
     await tree.getByRole("button", { name: "New file", exact: true }).click();
-    await tree.getByLabel("New file path").fill("notes/new.ts");
-    await tree.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(tree.getByRole("alert")).toContainText("already exists");
+    await tree.getByLabel("New file path").fill("/notes/new.ts");
+    await expect(tree.getByRole("alert")).toContainText("new.ts already exists here.");
+    await tree.getByLabel("New file path").press("Enter");
     expect(readFileSync(join(root, "notes/new.ts"), "utf8")).toContain("created = true");
-    await tree.getByRole("button", { name: "Cancel", exact: true }).click();
+    await tree.getByLabel("New file path").press("Escape");
     writeFileSync(join(root, "src", "from-agent.ts"), "// new agent file\n");
     await tree.getByRole("button", { name: "Refresh file tree" }).click();
-    await expect(tree.getByRole("button", { name: "from-agent.ts", exact: true })).toBeVisible();
-    await expect(tree.getByRole("button", { name: "new.ts", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "from-agent.ts", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "new.ts", exact: true })).toBeVisible();
     await page.screenshot({ path: "test-results/files-actions.png" });
     await page.setViewportSize({ width: 390, height: 844 });
     await tree.getByRole("button", { name: "New folder", exact: true }).click();
@@ -748,7 +748,7 @@ test("file actions create entries, toggle hidden files and refresh expanded fold
     await page.screenshot({ path: "test-results/files-actions-mobile.png" });
     await tree.getByLabel("New folder path").press("Escape");
     await expect(tree).toBeVisible();
-    await expect(tree.getByLabel("Filter loaded files")).toBeFocused();
+    await expect(tree.getByRole("treeitem", { name: "new.ts", exact: true })).toBeFocused();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

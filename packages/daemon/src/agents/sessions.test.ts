@@ -2090,6 +2090,120 @@ it("implements only the current completed plan and keeps normal tool permissions
   });
 });
 
+it("keeps explicitly shared downloads and demos after the originals and daemon are gone", async () => {
+  const { a, b, id } = await setup();
+  const demo = "<!doctype html><button>Try me</button>";
+  const zip = Buffer.alloc(1024 * 1024 + 8192, 0x5a);
+  await mkdir(join(directory, "dist"));
+  await writeFile(join(directory, "dist", "my demo.html"), demo);
+  await writeFile(join(directory, "dist", "prototype.zip"), zip);
+  await writeFile(join(directory, "not-shared.txt"), "Keep this private");
+  await action(a, { kind: "send", sessionId: id, text: "hold" });
+  providers[0]!.emit("item/completed", {
+    item: {
+      id: "deliverables",
+      type: "agentMessage",
+      text: [
+        "[Download](attachment:dist/prototype.zip) · [Demo](attachment:dist/my%20demo.html)",
+        "[Download again](attachment:dist/prototype.zip) · [Project file](not-shared.txt)",
+        "`[Example](attachment:not-shared.txt)`",
+        "```md\n[Example](attachment:not-shared.txt)\n```",
+        "[Escape](attachment:../../etc/passwd) · [Missing](attachment:missing.txt)",
+      ].join("\n\n"),
+    },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  await rm(join(directory, "dist"), { recursive: true });
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const c = await open(await boot());
+  const history = await action(c, { kind: "read", sessionId: id });
+  if (history.outcome.status !== "ok") throw new Error(history.outcome.message);
+  expect(
+    history.outcome.conversation.items.find((item) => item.id === "deliverables"),
+  ).toMatchObject({
+    attachments: [
+      {
+        name: "prototype.zip",
+        mime: "application/octet-stream",
+        source: "attachment:dist/prototype.zip",
+      },
+      { name: "my demo.html", mime: "text/html", source: "attachment:dist/my%20demo.html" },
+    ],
+  });
+  expect(JSON.stringify(history)).not.toContain(Buffer.from(demo).toString("base64"));
+  const read = async (index: number) =>
+    (await action(c, { kind: "read-attachment", sessionId: id, itemId: "deliverables", index }))
+      .outcome;
+  const download = await read(0);
+  expect(download.status === "ok" && download.file).toMatchObject({
+    name: "prototype.zip",
+    mime: "application/octet-stream",
+  });
+  if (download.status !== "ok" || !download.file) throw new Error("Download is unavailable");
+  expect(Buffer.from(download.file.data, "base64").equals(zip)).toBe(true);
+  const html = await read(1);
+  expect(html.status === "ok" && html.attachment).toEqual({
+    name: "my demo.html",
+    mime: "text/html",
+    data: Buffer.from(demo).toString("base64"),
+  });
+  expect((await read(2)).status).toBe("error");
+});
+
+it("forks saved downloads in reply order even when the provider replaces item IDs", async () => {
+  const { a, id } = await setup();
+  const path = join(directory, "version.zip");
+  const text = "[Download](attachment:version.zip)";
+  const versions = ["first", "second"];
+  for (const version of versions) {
+    await writeFile(path, version);
+    await action(a, { kind: "send", sessionId: id, text: "hold" });
+    providers[0]!.emit("item/completed", { item: { id: version, type: "agentMessage", text } });
+    providers[0]!.finish();
+    await expect.poll(() => a.agents[0]?.status).toBe("done");
+  }
+  await writeFile(path, "wrong");
+  const original = TestAgentProvider.prototype.request;
+  vi.spyOn(TestAgentProvider.prototype, "request").mockImplementation(async function (
+    this: TestAgentProvider,
+    method,
+    params,
+  ) {
+    if (method === "thread/resume")
+      return {
+        thread: {
+          id: "forked-thread",
+          turns: versions.map((version) => ({
+            id: "turn-" + version,
+            status: "completed",
+            items: [{ id: "new-" + version, type: "agentMessage", text }],
+          })),
+        },
+      };
+    return original.call(this, method, params);
+  });
+  await action(a, { kind: "fork-session", sessionId: id, expectedRevision: a.agents[0]!.revision });
+  await expect.poll(() => a.agents.find((agent) => agent.id !== id)?.status).toBe("idle");
+  const fork = a.agents.find((agent) => agent.id !== id)!;
+  await rm(join(directory, "attachments", id), { recursive: true });
+  await rm(path);
+  for (const version of versions) {
+    const result = await action(a, {
+      kind: "read-attachment",
+      sessionId: fork.id,
+      itemId: "new-" + version,
+      index: 0,
+    });
+    expect(result.outcome).toMatchObject({
+      status: "ok",
+      attachment: { data: Buffer.from(version).toString("base64") },
+    });
+  }
+});
+
 it("previews submitted attachments after restart without broadcasting the bytes in timeline items", async () => {
   const { a, b, id } = await setup();
   const requestId = randomUUID(),

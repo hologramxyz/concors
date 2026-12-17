@@ -1,3 +1,4 @@
+import { transferAttachment } from "./transfer";
 import { hostAction } from "./bridge";
 export { openExternal } from "./external";
 // The mobile bundle never imports Tauri. Expo owns operating-system notifications.
@@ -50,8 +51,7 @@ export async function readClipboardImage(): Promise<ImageBitmap | null> {
   );
 }
 
-// Saving needs the app's own share sheet, which the web view cannot reach yet; the shared UI hides
-// its Download buttons here.
+// Arbitrary project file downloads can exceed the attachment size limit.
 export const canSaveFiles = false;
 export interface FileToSave {
   name: string;
@@ -87,3 +87,11 @@ export const appUpdate = {
     throw new Error("The mobile app updates through the app store.");
   },
 } as const;
+
+export async function saveAttachment({ name, data }: FileToSave) {
+  if (typeof data === "string") return transferAttachment("save", name, data);
+  let binary = "";
+  for (let offset = 0; offset < data.length; offset += 8192)
+    binary += String.fromCharCode(...data.subarray(offset, offset + 8192));
+  return transferAttachment("save", name, btoa(binary));
+}

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { knownWorkspace, useFiles } from "./context";
@@ -90,4 +90,35 @@ export function useDirectory(project: WorkspaceProject, path: string, generation
     pending: current?.pending ?? true,
     retry: () => setRetry((value) => value + 1),
   };
+}
+
+/** What is already known of a project's folders, without asking the machine. */
+export function useFolderPeek(project: WorkspaceProject) {
+  const connection = useContext(TerminalConnectionContext);
+  const { directories: cache } = useFiles();
+  const workspace = knownWorkspace(connection);
+  const machineId = workspace?.machineId ?? "";
+  const epoch = workspace?.epoch ?? "";
+  const { id: projectId, directory } = project;
+  return useCallback(
+    (path: string) => cache.peek({ machineId, epoch, projectId, directory }, path),
+    [cache, machineId, epoch, projectId, directory],
+  );
+}
+
+/** Loads a folder into what `useFolderPeek` knows; a fresh one is not asked for again. */
+export function useFolderLoader(project: WorkspaceProject) {
+  const connection = useContext(TerminalConnectionContext);
+  const { directories: cache } = useFiles();
+  const workspace = connection?.state.status === "ready" ? connection.workspace : null;
+  const machineId = workspace?.machineId;
+  const epoch = workspace?.epoch;
+  const { id: projectId, directory } = project;
+  return useCallback(
+    (path: string) =>
+      machineId && epoch
+        ? cache.load({ machineId, epoch, projectId, directory }, path)
+        : Promise.reject(new Error("Reconnect to browse files.")),
+    [cache, machineId, epoch, projectId, directory],
+  );
 }

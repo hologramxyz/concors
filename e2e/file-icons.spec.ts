@@ -36,7 +36,7 @@ test("file types have distinct colored icons in the tree and open tabs in both t
     const tree = page.getByRole("complementary", { name: "Project files", exact: true });
     await tree.getByRole("button", { name: "Show hidden files", exact: true }).click();
     const icons = names.map((name) =>
-      tree.getByRole("button", { name, exact: true }).locator("[data-file-icon]"),
+      tree.getByRole("treeitem", { name, exact: true }).locator("[data-file-icon]"),
     );
     for (const icon of icons) {
       await expect(icon).toBeVisible();
@@ -55,23 +55,26 @@ test("file types have distinct colored icons in the tree and open tabs in both t
     );
     expect(new Set(colors).size).toBeGreaterThan(5);
     // Symlinks and folders retain their separate meaning and behavior.
-    await expect(tree.getByRole("button", { name: "linked.ts", exact: true })).toBeDisabled();
+    await expect(tree.getByRole("treeitem", { name: "linked.ts", exact: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await expect(
-      tree.getByRole("button", { name: "linked.ts", exact: true }).locator("[data-file-icon]"),
+      tree.getByRole("treeitem", { name: "linked.ts", exact: true }).locator("[data-file-icon]"),
     ).toHaveCount(0);
-    await tree.getByRole("button", { name: "src", exact: true }).click();
-    await expect(tree.getByRole("button", { name: "src", exact: true })).toHaveAttribute(
+    await tree.getByRole("treeitem", { name: "src", exact: true }).click();
+    await expect(tree.getByRole("treeitem", { name: "src", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     for (const mode of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: mode });
       await expect(
-        tree.getByRole("button", { name: "app.js", exact: true }).locator("[data-file-icon]"),
+        tree.getByRole("treeitem", { name: "app.js", exact: true }).locator("[data-file-icon]"),
       ).toHaveCSS("filter", mode === "dark" ? "brightness(1.1)" : "brightness(0.75)");
       await page.screenshot({ path: test.info().outputPath(`file-icons-${mode}.png`) });
     }
-    await tree.getByRole("button", { name: "main.ts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "main.ts", exact: true }).click();
     const tabIcon = page
       .locator('button[aria-pressed="true"]')
       .filter({ hasText: "main.ts" })

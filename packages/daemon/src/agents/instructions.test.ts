@@ -25,3 +25,9 @@ it("points agents at the chat's MCP servers for signing in, not their CLI's /mcp
   // A server added mid-chat is loaded by reloading, not by moving to a new chat.
   expect(text).toContain("Reload servers");
 });
+
+it("tells agents on managed Linux machines how to make a preview restartable", () => {
+  expect(agentInstructions("linux")).toContain('preview-start 5173 "Landing site" -- pnpm dev');
+  expect(agentInstructions("darwin")).not.toContain("preview-start");
+  expect(agentInstructions("win32")).not.toContain("preview-start");
+});

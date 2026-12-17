@@ -23,9 +23,15 @@ export class FileDocument {
   private generation = 0;
   private checkGeneration = 0;
   private errorOrigin: "operation" | "check" | null = null;
-  readonly target: { projectId: string; epoch: string; path: string; directory?: string };
+  target: { projectId: string; epoch: string; path: string; directory?: string };
   constructor(target: FileDocument["target"]) {
     this.target = target;
+  }
+  /** The file was renamed or moved: the draft follows it, and saves where it is now. */
+  retarget(path: string) {
+    ++this.generation;
+    this.target = { ...this.target, path };
+    if (this.snapshot.base) this.update({ base: { ...this.snapshot.base, path } });
   }
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {

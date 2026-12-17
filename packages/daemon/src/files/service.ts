@@ -3,9 +3,12 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, opendir, realpath, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { projectChanges } from "./changes.ts";
 import { locateProjectFile } from "./locate.ts";
+import { FileTrash, copyEntry, createFolders, importFile, moveEntry } from "./manage.ts";
 import { projectPath, resolveProjectPath } from "./paths.ts";
 import { readProjectIcon } from "./project-icon.ts";
+import { FileSearch } from "./search.ts";
 import { readProjectDownload, readProjectPreview, readProjectRange } from "./preview.ts";
 import {
   MAX_DIRECTORY_ENTRIES,
@@ -16,6 +19,7 @@ import {
   type FileResult,
   type ProjectFile,
 } from "@concors/protocol";
+import { stagedUpload } from "../agents/attachments.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 
 class FileConflict extends Error {}
@@ -25,8 +29,16 @@ const revision = (bytes: Uint8Array) => createHash("sha256").update(bytes).diges
 export class ProjectFiles {
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly workspace: WorkspaceStore;
+  private readonly search = new FileSearch();
+  private readonly trash: FileTrash;
   constructor(workspace: WorkspaceStore) {
     this.workspace = workspace;
+    const attachments = workspace.attachmentsDirectory;
+    this.trash = new FileTrash(
+      basename(attachments) === "attachments"
+        ? join(dirname(attachments), "trash")
+        : attachments + "-trash",
+    );
   }
 
   async request(request: FileRequest): Promise<FileResult> {
@@ -48,7 +60,13 @@ export class ProjectFiles {
           outcome: { status: "project-icon", icon: await readProjectIcon(root) },
         };
       if (operation.kind === "create") {
-        const entry = await createProjectEntry(root, operation.path, operation.entryKind);
+        const entry = await createProjectEntry(
+          root,
+          operation.path,
+          operation.entryKind,
+          operation.parents,
+        );
+        this.search.forget();
         return {
           type: "file.result",
           requestId: request.requestId,
@@ -61,6 +79,8 @@ export class ProjectFiles {
           requestId: request.requestId,
           outcome: { status: "located", paths: await locateProjectFile(root, operation.path) },
         };
+      const managed = await this.manage(root, operation);
+      if (managed) return { type: "file.result", requestId: request.requestId, outcome: managed };
       const file = await resolveProjectPath(root, operation.path);
       let outcome: FileResult["outcome"];
       if (operation.kind === "list") {
@@ -89,6 +109,13 @@ export class ProjectFiles {
             a.name.localeCompare(b.name),
         );
         outcome = { status: "listed", entries, truncated };
+      } else if (operation.kind === "search") {
+        outcome = {
+          status: "found",
+          ...(await this.search.find(root, file, operation.query, operation.hidden ?? false)),
+        };
+      } else if (operation.kind === "changes") {
+        outcome = { status: "changes", ...(await projectChanges(root)) };
       } else if (operation.kind === "read") {
         const read = await readProjectFile(
           file,
@@ -117,6 +144,8 @@ export class ProjectFiles {
             operation.expected,
           ),
         };
+      } else if (operation.kind !== "write") {
+        throw new Error("This machine cannot do that yet. Update it and try again.");
       } else {
         const previous = this.queues.get(file) ?? Promise.resolve();
         const write = previous
@@ -151,15 +180,51 @@ export class ProjectFiles {
       };
     }
   }
+
+  /** What changes the project's folders. Null for an operation that is not one of these. */
+  private async manage(
+    root: string,
+    operation: FileRequest["operation"],
+  ): Promise<FileResult["outcome"] | null> {
+    const run = async (): Promise<FileResult["outcome"] | null> => {
+      switch (operation.kind) {
+        case "move":
+          return { status: "moved", entry: await moveEntry(root, operation.path, operation.to) };
+        case "copy":
+          return { status: "created", entry: await copyEntry(root, operation.path, operation.to) };
+        case "delete":
+          return { status: "deleted", trashId: await this.trash.put(root, operation.path) };
+        case "restore":
+          return { status: "created", entry: await this.trash.restore(root, operation.trashId) };
+        case "import": {
+          const entry = await importFile(
+            root,
+            operation.path,
+            await stagedUpload(this.workspace.attachmentsDirectory, operation.uploadId),
+            operation.replace ?? false,
+            this.trash,
+          );
+          return entry ? { status: "created", entry } : { status: "exists", path: operation.path };
+        }
+        default:
+          return null;
+      }
+    };
+    const outcome = await run();
+    if (outcome) this.search.forget();
+    return outcome;
+  }
 }
 
 async function createProjectEntry(
   root: string,
   path: string,
   kind: "file" | "directory",
+  parents = false,
 ): Promise<FileEntry> {
   const file = projectPath(root, path);
   if (file === root) throw new Error("Enter a name inside this project.");
+  if (parents) await createFolders(root, relative(root, dirname(file)));
   // Only the final entry may be missing. Every parent must exist inside the project without links.
   await resolveProjectPath(root, relative(root, dirname(file)));
   if (kind === "directory") {

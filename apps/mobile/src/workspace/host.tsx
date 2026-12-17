@@ -43,6 +43,8 @@ import { disablePush, enablePush, pushEnabled } from "../platform/notifications"
 import { Button, Copy } from "../ui";
 import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
+import { attachmentReceiver } from "./attachment-transfer";
+import { AttachmentDemo, saveAttachment } from "./attachment-actions";
 import { openPreviewInApp } from "./open-preview";
 import { AISharingDrawer } from "./ai-sharing-drawer";
 import { useAISharingPrompt } from "./use-ai-sharing-prompt";
@@ -232,6 +234,8 @@ function SignedInWorkspace() {
   useEffect(() => teamPermission.invalidate, [teamPermission]);
   const nativeTeams = Platform.OS !== "web" && !config.demo && !auth.direct;
   const pending = useRef(new Set<string>());
+  const [receiveAttachment] = useState(attachmentReceiver);
+  const [demo, setDemo] = useState<string | null>(null);
   const fileGuard = useRef(false);
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -543,6 +547,13 @@ function SignedInWorkspace() {
         await openExternalLink(action.url);
         return;
       }
+      case "attachment-part": {
+        const file = receiveAttachment(action);
+        if (!file) return;
+        if (file.mode === "demo") setDemo(file.data);
+        else await saveAttachment(file.name, file.data);
+        return;
+      }
       case "open-preview": {
         if (!transport) throw new Error("Machine disconnected.");
         const result = await transport.requestResource({ kind: "processes" }, newRequestId());
@@ -678,6 +689,7 @@ function SignedInWorkspace() {
           )}
         </View>
       </KeyboardAvoidingView>
+      {demo !== null && <AttachmentDemo html={demo} close={() => setDemo(null)} />}
       {requiresAISharing && sharingPrompt && (
         <AISharingDrawer
           key={sharingPrompt.id}

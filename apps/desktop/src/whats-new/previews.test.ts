@@ -8,19 +8,15 @@ import { UpdatedToast, Walkthrough } from "./walkthrough";
 describe("release walkthrough components", () => {
   it("renders the bundled split panes and collapsible tool preview", () => {
     const render = (demo: string) =>
-      renderToStaticMarkup(createElement(HighlightPreview, { demo, title: "Feature" }));
+      renderToStaticMarkup(createElement(HighlightPreview, { demo }));
     expect(render("split-panes")).toContain("Agent chat");
     expect(render("split-panes")).toContain("pnpm test");
     expect(render("quiet-steps")).toContain('aria-expanded="false"');
     expect(render("quiet-steps")).toContain("Worked for 3s");
   });
 
-  it("renders the highlight title for previews this client does not know", () => {
-    expect(
-      renderToStaticMarkup(
-        createElement(HighlightPreview, { demo: "future", title: "New feature" }),
-      ),
-    ).toContain("New feature");
+  it.each([undefined, "future"])("omits the preview stage for demo %s", (demo) => {
+    expect(renderToStaticMarkup(createElement(HighlightPreview, { demo }))).toBe("");
   });
 
   it("provides both a replay action and a labelled toast dismiss action when highlights exist", () => {

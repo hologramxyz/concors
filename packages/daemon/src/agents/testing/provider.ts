@@ -275,6 +275,9 @@ export class TestAgentProvider implements AgentProvider {
     const input = params as Record<string, unknown>;
     if (method === "thread/resume" && typeof input["threadId"] === "string")
       this.threadId = input["threadId"];
+    // A folder named for it starts slowly, as a real CLI does while it signs in and loads tools.
+    if (method === "thread/start" && this.cwd.includes("concors-slow-start"))
+      await new Promise((resolve) => setTimeout(resolve, 3000));
     if (method === "thread/start" || method === "thread/resume")
       return {
         thread: {
@@ -700,6 +703,15 @@ export class TestAgentProvider implements AgentProvider {
             id: `files-link-${this.turnId}`,
             type: "agentMessage",
             text: "Read [the README](README.md) or [the code](src/main.ts#L2), not [the screenshot](/tmp/concors-shot.png).",
+          },
+        });
+      }
+      if (text === "Publish the demo and download") {
+        this.emit("item/completed", {
+          item: {
+            id: `deliverables-${this.turnId}`,
+            type: "agentMessage",
+            text: "[Download prototype](attachment:prototype.zip) · [Try the demo](attachment:demo.html)",
           },
         });
       }

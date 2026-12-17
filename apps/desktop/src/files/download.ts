@@ -10,7 +10,7 @@ import type { FileLinkTarget } from "./context";
 /** Pieces asked for at once: enough to hide the round trip, few enough not to hold up other traffic. */
 const WINDOW = 4;
 
-function decode(data: string): Uint8Array {
+export function decodeBase64(data: string) {
   const text = atob(data);
   const bytes = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
@@ -58,7 +58,7 @@ export async function downloadProjectFile(
     );
     if (outcome.status !== "downloaded")
       throw new Error("message" in outcome ? outcome.message : "Could not download this file.");
-    return decode(outcome.download.data);
+    return decodeBase64(outcome.download.data);
   }
   const piece = async (offset: number, expected?: { size: number; modified: number }) => {
     const { outcome } = await connection.requestFile(
@@ -84,7 +84,7 @@ export async function downloadProjectFile(
   const file = new Uint8Array(first.size);
   let received = 0;
   const write = (range: FileRange) => {
-    const bytes = decode(range.data);
+    const bytes = decodeBase64(range.data);
     file.set(bytes, range.offset);
     received += bytes.length;
     onProgress?.(file.length ? received / file.length : 1);

@@ -71,6 +71,15 @@ export async function claimUploads(root: string, sessionId: string, uploads: Age
   }
 }
 
+/** A finished upload no message has used, for copying it somewhere else. */
+export async function stagedUpload(root: string, uploadId: string): Promise<string> {
+  const staged = join(root, UPLOADS_DIRECTORY, uploadId);
+  const [name, ...rest] = await readdir(staged).catch(() => []);
+  if (!name || rest.length || name === PARTIAL_UPLOAD)
+    throw new Error("The file did not arrive on this machine. Drop it again.");
+  return join(staged, name);
+}
+
 /** Where a claimed upload is. Its name on disk is the sanitized one the daemon chose. */
 export async function uploadedPath(root: string, sessionId: string, upload: AgentUpload) {
   const directory = join(root, sessionId, upload.uploadId);

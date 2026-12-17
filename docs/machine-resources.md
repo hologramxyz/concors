@@ -28,6 +28,19 @@ proxies normal HTTP and WebSocket/HMR traffic to loopback. Per-machine wildcard 
 and the existing wildcard certificate keep those routes private to authorized
 Concors users without publishing every server port directly.
 
+On managed machines, start a restartable preview from its project directory:
+
+```sh
+/opt/concors-daemon/bin/concors-daemon preview-start 5173 "Landing site" -- pnpm dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Use the project's start command and a fixed port. For an HTTPS listener, add
+`--https` before the port. Concors saves the command, arguments, working directory,
+name and PATH for that port. Do not pass secrets as arguments; load the app's
+configuration from the project instead. When the port stops listening, the signed-in
+preview page offers **Restart** and reloads once the server listens again.
+Unregistered servers still work but must be started again from the machine.
+
 Mobile uses the same automatic inventory and its existing external-link confirmation flow.
 
 ## On-demand process monitoring
