@@ -22,11 +22,8 @@ import type { PaneNode } from "./tab-panes";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 /**
- * A tab's label: one icon, then its name, then how many panes it has if more than one. The icon is
- * the status of the pane that most wants a look. With nothing pending it is the focused pane's, or
- * until a tab has been shown its main pane's: a chat by the provider it starts with, an agent CLI by
- * its brand, and a terminal by the terminal mark, so every tab carries one. It subscribes to agent
- * and terminal updates itself so a status change repaints the label, not the workspace.
+ * A split chat has no single provider or meaningful provider icon. Keep its name and
+ * accessible status summary, and leave the individual providers in the sidebar.
  *
  * The phone lists each pane of a split tab as a tab of its own, so it can label one `pane` alone:
  * that pane's icon and status, under the name the phone gives it.
@@ -58,7 +55,12 @@ export function TabButton({
     ) ??
     mainPane(tab);
   const status = pane ? paneAgentStatus(pane, sessions, terminals) : null;
-  const paneCount = only ? 1 : tab.nodes.filter((node) => node.kind === "pane").length;
+  const multipleAgents =
+    !only &&
+    (agents.length > 1 ||
+      tab.nodes.filter((n) => n.kind === "pane" && n.profile === "chat").length > 1);
+  const paneCount =
+    only || multipleAgents ? 1 : tab.nodes.filter((node) => node.kind === "pane").length;
   return (
     <button
       type="button"
@@ -72,21 +74,23 @@ export function TabButton({
       className="flex max-w-72 min-w-0 items-center gap-1.5 px-2 py-0.5 text-ui"
       {...props}
     >
-      <span
-        aria-hidden="true"
-        data-tab-icon-for={pane?.id}
-        className="flex size-5 shrink-0 items-center justify-center"
-      >
-        {status ? (
-          <AgentStatusIcon
-            agent={status}
-            label={`${status.providerName}: ${status.status}`}
-            surface={selected ? "tab-badge-surface" : "band-badge-surface"}
-          />
-        ) : (
-          <PaneMark pane={pane} />
-        )}
-      </span>
+      {!multipleAgents && (
+        <span
+          aria-hidden="true"
+          data-tab-icon-for={pane?.id}
+          className="flex size-5 shrink-0 items-center justify-center"
+        >
+          {status ? (
+            <AgentStatusIcon
+              agent={status}
+              label={`${status.providerName}: ${status.status}`}
+              surface={selected ? "tab-badge-surface" : "band-badge-surface"}
+            />
+          ) : (
+            <PaneMark pane={pane} />
+          )}
+        </span>
+      )}
       <span className="max-w-44 truncate">{label ?? tabTitle(tab, sessions, terminals)}</span>
       {paneCount > 1 && (
         <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground tabular-nums">

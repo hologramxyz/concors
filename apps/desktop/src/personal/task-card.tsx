@@ -6,7 +6,6 @@ import { formatDuration } from "@/agents/duration";
 import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
-import { AskTaskBot } from "@/team/ask-task-bot";
 import { taskCardClass } from "@/team/task-card-class";
 import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
@@ -43,7 +42,6 @@ export function TaskCard({
   canEdit,
   open,
   review,
-  ask,
 }: {
   task: PersonalTask;
   origin?:
@@ -55,7 +53,6 @@ export function TaskCard({
   canEdit: boolean;
   open: () => void;
   review: (() => void) | undefined;
-  ask: () => void;
 }) {
   const { agent, stage, project, title } = task;
   const heading = origin?.project ?? project;
@@ -100,19 +97,12 @@ export function TaskCard({
           className="relative"
           variant={stage === "Needs you" ? "attention" : "outline"}
           size="sm"
-          onClick={pending && review ? review : open}
+          onClick={stage === "Needs you" && review ? review : open}
         >
           {primary}
         </Button>
       )
     );
-  const bot = (
-    <AskTaskBot
-      card={{ ask }}
-      target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
-      title={title}
-    />
-  );
   const extra = [files ? `${files} file${files === 1 ? "" : "s"} changed` : "", ...progress].filter(
     Boolean,
   );
@@ -164,7 +154,6 @@ export function TaskCard({
           </span>
         )}
         {controls}
-        <div className="relative ml-auto empty:hidden">{bot}</div>
         <span className="pointer-events-none ml-auto text-right text-xs text-fg-secondary tabular-nums @3xl:ml-0 @3xl:min-w-16">
           {time}
         </span>
@@ -180,7 +169,7 @@ export function TaskCard({
         className={cn(focus, "flex flex-col gap-ds-2 after:rounded-ds-lg")}
         {...trigger}
       >
-        <span className="flex min-h-ds-6 min-w-0 items-center pr-16 text-xs text-fg-secondary">
+        <span className="flex min-h-ds-6 min-w-0 items-center text-xs text-fg-secondary">
           <span className="flex min-w-0 gap-ds-3" title={heading + "\n" + provider}>
             <span className="min-w-0 truncate">{heading}</span>
             <span className="shrink-0">{provider}</span>
@@ -192,7 +181,6 @@ export function TaskCard({
         </span>
         {line}
       </button>
-      <div className="absolute top-ds-2 right-ds-2 empty:hidden">{bot}</div>
       {extra.length > 0 && (
         <span className="pointer-events-none flex flex-wrap gap-x-ds-3 text-xs text-fg-secondary">
           {extra.map((part) => (

@@ -57,8 +57,8 @@ export function Walkthrough({
           <Sparkles className="size-ds-icon-lg shrink-0 text-fg-primary" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
-        <HighlightPreview key={index} demo={card.demo} title={card.title} />
-        <div aria-live="polite" aria-atomic="true" className="min-h-[74px]">
+        <HighlightPreview key={index} demo={card.demo} />
+        <div aria-live="polite" aria-atomic="true">
           <span className="sr-only">
             Step {index + 1} of {cards.length}
           </span>

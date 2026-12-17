@@ -12,7 +12,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Popover } from "radix-ui";
-import { ArrowLeft, Check, ChevronRight, Search } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { botModelTrigger } from "@/components/bot-model-trigger";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { EdgeFade } from "@/components/ui/edge-fade";
 
 export interface ControlOption {
@@ -41,6 +43,7 @@ export function ControlPicker({
   selectedGroupId,
   showValue = false,
   primary = false,
+  bot = false,
   shortcut,
   selectedLabel,
   onOpen,
@@ -61,6 +64,7 @@ export function ControlPicker({
   showValue?: boolean;
   /** Keeps its label in narrow composers, where the other pickers show only their icons. */
   primary?: boolean;
+  bot?: boolean;
   /** Keyboard action available from the composer, when this control has one. */
   shortcut?: string;
   selectedLabel?: string;
@@ -137,7 +141,11 @@ export function ControlPicker({
       aria-description={notice}
       data-value={value}
       disabled={disabled}
-      className={`agent-control ${showValue ? "agent-control-value" : ""} ${primary ? "agent-control-primary" : ""}`}
+      className={
+        bot
+          ? buttonVariants({ variant: "ghost", size: "sm", className: botModelTrigger })
+          : `agent-control ${showValue ? "agent-control-value" : ""} ${primary ? "agent-control-primary" : ""}`
+      }
       onPointerEnter={() => setQuiet(false)}
       onBlur={() => setQuiet(false)}
     >
@@ -150,6 +158,7 @@ export function ControlPicker({
         icon
       )}
       {showValue && <span className="truncate">{currentLabel}</span>}
+      {bot && <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />}
     </Trigger>
   );
   const heading = groups && (

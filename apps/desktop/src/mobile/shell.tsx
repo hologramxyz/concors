@@ -783,21 +783,6 @@ function MobileWorkspaceContent({
                             <Search />
                           </NativeHeaderButton>
                         </div>
-                        <div className="mobile-sidebar-usage">
-                          <ResourceStatus
-                            compact
-                            onOpenResources={() => {
-                              setSidebarOpen(false);
-                              setResourcesOpen(true);
-                            }}
-                            connection={connection}
-                            state={connection?.state ?? { status: "disconnected" }}
-                            machine={
-                              host.machines.find((machine) => machine.id === host.machineId)
-                                ?.name ?? "Desktop daemon"
-                            }
-                          />
-                        </div>
                         <nav aria-label="Primary" className="mobile-sidebar-content">
                           <div className="space-y-0.5">
                             <TeamNav section="tasks" active={page?.kind === "teams"} />
@@ -1220,6 +1205,17 @@ function MobileWorkspaceContent({
                             Process CPU and RAM usage on the selected machine.
                           </DialogDescription>
                         </DialogHeader>
+                        {resourcesOpen && (
+                          <ResourceStatus
+                            compact
+                            connection={connection}
+                            state={connection?.state ?? { status: "disconnected" }}
+                            machine={
+                              host.machines.find((m) => m.id === host.machineId)?.name ??
+                              "Desktop daemon"
+                            }
+                          />
+                        )}
                         {/* The sheet clips; its list scrolls here, under filter and sort. */}
                         {resourcesOpen && (
                           <div className="mobile-resources-body">

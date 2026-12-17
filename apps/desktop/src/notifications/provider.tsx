@@ -50,10 +50,13 @@ export function NotificationProvider({
    */
   sidebar?: boolean;
 }) {
-  const { go } = useTeam();
+  const { go, switchWorkspace, activeTeam } = useTeam();
   // Keep listening across page changes. A bot notification follows its stable profile
   // instead of asking the daemon to open the underlying session in a project pane.
-  const openBot = useEffectEvent((id: string) => go("agent-bot", id));
+  const openBot = useEffectEvent((id: string, workspaceId?: string) => {
+    if (activeTeam?.id !== workspaceId) switchWorkspace(workspaceId ?? null);
+    go("agent-bot", id);
+  });
   const views = useRef(new Map<string, number>());
   const lists = useRef(new Map<string, number>());
   const acknowledge = useRef<() => void>(() => undefined);
@@ -119,7 +122,7 @@ export function NotificationProvider({
           if (disposed) return;
           const agent = connection.agents.find((a) => a.id === notice.sessionId);
           if (agent?.attention?.id !== notice.id) return;
-          if (agent.personalBot) openBot(agent.personalBot.id);
+          if (agent.personalBot) openBot(agent.personalBot.id, agent.personalBot.workspaceId);
           else if (!agent.privateBotHistory) onOpen(notice.sessionId);
           clear(notice.sessionId);
         };

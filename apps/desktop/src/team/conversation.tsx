@@ -1,4 +1,14 @@
-import { Fragment, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { JumpToLatest } from "@/components/ui/jump-to-latest";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EditMessage, MessageActions, type MessageAction } from "./message-actions";
@@ -48,7 +58,7 @@ import { TeamComposer } from "./composer";
 import { ConversationDialog } from "./forms";
 import { displacedPage, type HistoryPage } from "./history";
 import { needsConfirmation, runOnce, runsHere } from "./actions";
-import { AuthorAvatar, HeaderLabel, MentionText, TeamHeader } from "./parts";
+import { AuthorAvatar, MentionText, TeamHeader } from "./parts";
 import {
   authorOf,
   TeamBindingContext,
@@ -156,26 +166,55 @@ function ReactionBar({
   );
 }
 
+/** Machine chats share the DM renderer, but keep history, approvals and writes on the daemon. */
+export interface MachineChat {
+  attachments: (id: string) => ReactNode;
+  data: TeamRoomView | null;
+  working: boolean;
+  revision: number;
+  disabled: boolean;
+  settings: ReactNode;
+  model: ReactNode;
+  feedback: ReactNode;
+  stop: (() => void) | undefined;
+  prepare: (
+    text: string,
+    alternate: boolean,
+  ) => { key: string; send: (id: string) => Promise<void> };
+  earlier: (() => Promise<void>) | undefined;
+  newer: (() => Promise<void>) | undefined;
+  loading: boolean;
+}
+
 export function TeamConversation({
+  local,
+  docked = false,
   id,
   teamId,
   view,
   machine,
   workspace,
 }: {
+  local?: MachineChat;
   id: string;
+  docked?: boolean;
   teamId: string;
   view: TeamView;
   machine: string;
   workspace: WorkspaceSnapshot | null;
 }) {
-  const { user, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
+  const { user: signedIn, data, home, markSeen, seen, starred, toggleStar, place } = useTeam();
+  const user = local ? (signedIn ?? "local") : signedIn;
+  const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   // Your messages to a bot sit in its colour (the colour of its avatar).
   const botColor = useBotColor(bot?.name, bot?.appearance);
-  const thread = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id));
+  const remote = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id), {
+    enabled: !onMachine,
+  });
+  const thread = local ? { ...remote, data: local.data } : remote;
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -202,6 +241,9 @@ export function TeamConversation({
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
   const composer = useRef<HTMLTextAreaElement>(null);
   const threadComposer = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (activeThreadId && !compact) threadComposer.current?.focus({ preventScroll: true });
+  }, [activeThreadId, compact]);
   const searchInput = useRef<HTMLInputElement>(null);
   const [wasSeen] = useState(() => seen[id]);
   const [away, setAway] = useState(false);
@@ -231,6 +273,7 @@ export function TeamConversation({
 
   const pollingReply = !canStreamReplies && thread.data?.turns.some((turn) => turn.stream);
   useEffect(() => {
+    if (onMachine) return;
     const refresh = () => {
       if (!document.hidden) void thread.resource.load(0, true);
     };
@@ -244,7 +287,7 @@ export function TeamConversation({
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [thread.resource, pollingReply]);
+  }, [thread.resource, pollingReply, onMachine]);
 
   const [editing, setEditing] = useState<string | null>(null);
   const [pendingReactions, setPendingReactions] = useState<
@@ -262,6 +305,7 @@ export function TeamConversation({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const before = older?.length ? older.at(-1)?.page.before : thread.data?.before;
   const loadEarlier = async () => {
+    if (local) return local.earlier?.();
     if (!before || loadingHistory || !thread.data) return;
     if (!archive) setArchive({ live: thread.data, older: [] });
     setLoadingHistory(true);
@@ -295,9 +339,11 @@ export function TeamConversation({
       reactions.push(...page.reactions.filter((r) => added.has(r.messageId)));
     }
     return {
-      messages: [...messages.values()].sort(
-        (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
-      ),
+      messages: onMachine
+        ? [...messages.values()]
+        : [...messages.values()].sort(
+            (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
+          ),
       savedIds,
       reactions,
       actions: [
@@ -306,7 +352,7 @@ export function TeamConversation({
         ).values(),
       ],
     };
-  }, [older, thread.data]);
+  }, [older, thread.data, onMachine]);
   const { messages: allMessages, reactions: allReactions } = history;
   const lastAt = allMessages.at(-1)?.createdAt ?? room?.lastAt ?? null;
 
@@ -376,30 +422,32 @@ export function TeamConversation({
       : null;
 
   const latestTopId = topMessages.at(-1)?.id;
-  const firstNew = wasSeen
-    ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
-        ?.id
-    : null;
+  const firstNew =
+    !bot && wasSeen
+      ? topMessages.find((m) => Date.parse(m.createdAt) > Date.parse(wasSeen) && m.userId !== user)
+          ?.id
+      : null;
   const latestAuthor = topMessages.at(-1)?.userId;
   useEffect(() => {
-    if (!away) markSeen(id, lastAt);
-  }, [id, lastAt, markSeen, away]);
+    if (!onMachine && !away) markSeen(id, lastAt);
+  }, [id, lastAt, markSeen, away, onMachine]);
   useEffect(() => {
     if (sending || nearEnd.current || latestAuthor === user)
       end.current?.scrollIntoView({ block: "nearest" });
     else setNewBelow(true);
-  }, [latestTopId, latestAuthor, user, mainWorking.length, sending]);
+  }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
   }, [activeThreadId, activeReplyCount, threadWorking.length, sendingReply]);
 
   const roomActions = thread.data?.actions;
+  const roomResource = remote.resource;
   useEffect(() => {
     for (const action of roomActions ?? [])
       if (!needsConfirmation(action) && runsHere(action, machine, workspace, conn))
-        runOnce(action, machine, conn, () => thread.refresh());
-  }, [roomActions, conn, machine, workspace, thread]);
+        runOnce(action, machine, conn, () => roomResource.load(0, true));
+  }, [roomActions, conn, machine, workspace, roomResource]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchMatches = useMemo(() => {
@@ -426,17 +474,17 @@ export function TeamConversation({
 
   const name = roomName(room, view, user);
 
-  const sendMessage = async (threadId: string | null) => {
+  const sendMessage = async (threadId: string | null, alternate = false) => {
     const busy = threadId ? threadPending : pending;
     // Dictation can supply its final words and submit before the next render.
     const submitted = threadId ? readReply() : readDraft();
-    if (!submitted?.text.trim() || busy) return;
+    if (local?.disabled || !submitted?.text.trim() || busy) return;
     const { text } = submitted;
     if (text.length > 4000) {
       setError("Shorten your message to 4,000 characters before sending.");
       return;
     }
-    const botCount = addressedBots(text, room, view);
+    const botCount = local ? 0 : addressedBots(text, room, view);
     const info = home.data;
     if (botCount && info && info.micros < info.turnReserve * botCount) {
       // The composer already shows the shortfall. Keyboard and dictation submits
@@ -446,12 +494,20 @@ export function TeamConversation({
     }
     const binding = botCount ? target : null;
     const ref = threadId ? threadRetry : retry;
-    const key = JSON.stringify([text, binding, threadId]);
+    // Equivalent keyboard gestures must replay a lost machine receipt, even for queue-only commands.
+    const prompt = local?.prepare(text, alternate);
+    const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
     setSending({ id: ref.current.id, draft: submitted, threadId });
     setError("");
     try {
+      if (prompt) {
+        await prompt.send(ref.current.id);
+        clearDraft(submitted);
+        ref.current.key = "";
+        return;
+      }
       await api.sendTeamMessage(teamId, id, {
         id: ref.current.id,
         text,
@@ -467,15 +523,18 @@ export function TeamConversation({
       else void thread.refresh();
     } catch (e) {
       setError(describeAuthError(e));
-      void thread.refresh();
+      if (!local) void thread.refresh();
     } finally {
       setSending(null);
-      void data.refresh();
-      void home.refresh();
+      if (!local) {
+        void data.refresh();
+        void home.refresh();
+      }
     }
   };
 
   const updateMessage = async (command: MessageAction) => {
+    if (local) return false;
     setError("");
     try {
       await api.teamCommand(teamId, command);
@@ -516,7 +575,10 @@ export function TeamConversation({
   };
   const editLast = (messages: TeamMessage[]) => {
     const mine = messages.findLast((m) => user && m.userId === user && !m.botId && !m.deletedAt);
-    if (mine) setEditing(mine.id);
+    if (!mine) return;
+    // Daemon history is immutable. Recall the prompt as a new draft instead.
+    if (local) setDraft(mine.text);
+    else setEditing(mine.id);
   };
   const cardProps = {
     view,
@@ -537,6 +599,8 @@ export function TeamConversation({
     await api.teamCommand(teamId, { kind: "configure_bot", botId, model });
     await data.refresh();
   };
+
+  const botWorking = local?.working ?? mainWorking.length > 0;
 
   const renderWorking = (inThread: boolean) => {
     const turns = inThread ? threadWorking : mainWorking;
@@ -577,7 +641,7 @@ export function TeamConversation({
             end={inThread ? threadEnd : end}
           />
         ))}
-        {outgoing && <WorkingRow bot={bot} direct={!!bot} />}
+        {(outgoing || local?.working) && <WorkingRow bot={bot} direct={!!bot} />}
       </>
     );
   };
@@ -618,6 +682,7 @@ export function TeamConversation({
         saved={saved}
         mine={mine}
         agentChat={!!bot}
+        local={onMachine}
         askAgain={
           bot && mine && (options.allowReply || m.threadId)
             ? () => {
@@ -707,6 +772,7 @@ export function TeamConversation({
           {edited}
         </BotBubble>
       );
+      const files = mine && !m.deletedAt && local?.attachments(m.id);
       return (
         <BubbleArticle
           key={m.id}
@@ -723,21 +789,26 @@ export function TeamConversation({
             last={!sameGroup(m, options.next)}
             avatar={<AuthorAvatar author={author} size={24} />}
             above={
-              (m.pinnedAt || saved) && (
-                <div className="mb-ds-1 flex items-center gap-ds-1 text-xs text-fg-secondary">
-                  {m.pinnedAt && (
-                    <>
-                      <Pin size={12} />
-                      Pinned
-                    </>
+              (m.pinnedAt || saved || files) && (
+                <>
+                  {files}
+                  {(m.pinnedAt || saved) && (
+                    <div className="mb-ds-1 flex items-center gap-ds-1 text-xs text-fg-secondary">
+                      {m.pinnedAt && (
+                        <>
+                          <Pin size={12} />
+                          Pinned
+                        </>
+                      )}
+                      {saved && (
+                        <>
+                          <Bookmark className="fill-current" size={12} />
+                          Saved
+                        </>
+                      )}
+                    </div>
                   )}
-                  {saved && (
-                    <>
-                      <Bookmark className="fill-current" size={12} />
-                      Saved
-                    </>
-                  )}
-                </div>
+                </>
               )
             }
             bubble={bubble}
@@ -888,7 +959,6 @@ export function TeamConversation({
       // On a phone a bot's conversation names it under its avatar (the Agent header), not in this
       // row, and its avatar shares the row's band; the conversation scrolls under both.
       overlay={!!bot}
-      selector={bot && !compact && <HeaderLabel>Concors Managed</HeaderLabel>}
     >
       {room.kind === "channel" && notif === "muted" && (
         <BellOff
@@ -923,7 +993,9 @@ export function TeamConversation({
       >
         <Search className="size-ds-icon-sm" />
       </Button>
-      {bot ? (
+      {local ? (
+        local.settings
+      ) : bot ? (
         <BotSettings
           key={id}
           teamId={teamId}
@@ -1005,7 +1077,7 @@ export function TeamConversation({
   return (
     <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
       <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
-        {header}
+        {!docked && header}
         {searchOpen && (
           <div
             className={cn("px-ds-gutter py-ds-2", bot && compact && "mt-ds-header")}
@@ -1104,7 +1176,7 @@ export function TeamConversation({
           </div>
         )}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {bot && (
+          {bot && !docked && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
             <FloatingAgentHeader band={!searchOpen}>
@@ -1113,7 +1185,7 @@ export function TeamConversation({
                 avatar={
                   // The owner customizes the character from it while the conversation is empty, as
                   // before.
-                  bot.owner === user && thread.data && !topMessages.length && !sending ? (
+                  !local && bot.owner === user && thread.data && !topMessages.length && !sending ? (
                     <button
                       type="button"
                       aria-label={`Customize @${bot.name} character`}
@@ -1123,7 +1195,13 @@ export function TeamConversation({
                       <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
                     </button>
                   ) : (
-                    <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
+                    <BotAvatar
+                      name={bot.name}
+                      appearance={bot.appearance}
+                      size={56}
+                      working={botWorking}
+                      animate
+                    />
                   )
                 }
               />
@@ -1142,6 +1220,7 @@ export function TeamConversation({
               className={cn(
                 "min-h-0 flex-1 overflow-y-auto px-ds-gutter",
                 bot &&
+                  !docked &&
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",
               )}
               onScroll={(e) => {
@@ -1151,15 +1230,15 @@ export function TeamConversation({
                 if (nearEnd.current) setNewBelow(false);
               }}
             >
-              {before && (
+              {(before || local?.earlier) && (
                 <div className="flex justify-center py-2">
                   <Button
                     size="md"
                     variant="ghost"
-                    disabled={loadingHistory}
+                    disabled={loadingHistory || !!local?.loading}
                     onClick={() => void loadEarlier()}
                   >
-                    {loadingHistory ? "Loading…" : "Load earlier messages"}
+                    {loadingHistory || local?.loading ? "Loading…" : "Load earlier messages"}
                   </Button>
                 </div>
               )}
@@ -1167,7 +1246,7 @@ export function TeamConversation({
                 data-bubble-chat={bot ? "" : undefined}
                 className={cn(
                   "mx-auto w-full max-w-ds-reading",
-                  bot ? "pb-ds-group" : "py-ds-group",
+                  bot && !docked ? "pb-ds-group" : "py-ds-group",
                   // Nothing said yet: its empty state is in the middle.
                   !bot && !topMessages.length && "flex min-h-full flex-col",
                 )}
@@ -1197,7 +1276,7 @@ export function TeamConversation({
                       >
                         {[
                           "What’s in review?",
-                          place.solo
+                          local || place.solo
                             ? "Summarize my latest notes"
                             : "Summarize the latest team notes",
                           "Help me plan my next task",
@@ -1266,7 +1345,20 @@ export function TeamConversation({
                     </Fragment>
                   );
                 })}
-                {renderWorking(false)}
+                {local?.newer ? (
+                  <div className="flex justify-center py-ds-2">
+                    <Button
+                      size="md"
+                      variant="ghost"
+                      disabled={local.loading}
+                      onClick={() => void local.newer?.()}
+                    >
+                      Load newer messages
+                    </Button>
+                  </div>
+                ) : (
+                  renderWorking(false)
+                )}
                 <div ref={end} />
               </div>
             </div>
@@ -1294,7 +1386,9 @@ export function TeamConversation({
                 threadId={null}
               />
             )}
+            {local?.feedback}
             <TeamComposer
+              local={local}
               teamId={teamId}
               threadId={null}
               input={composer}
@@ -1302,15 +1396,17 @@ export function TeamConversation({
               room={room}
               view={view}
               user={user}
-              model={bot && bot.owner === user ? bot.model : undefined}
+              model={!local && bot && bot.owner === user ? bot.model : undefined}
               onModel={
-                bot && bot.owner === user ? (next) => updateBotModel(bot.id, next) : undefined
+                !local && bot && bot.owner === user
+                  ? (next) => updateBotModel(bot.id, next)
+                  : undefined
               }
               onEditLast={() => editLast(topMessages)}
               draft={draft}
               onDraft={setDraft}
               pending={!!pending}
-              onSend={() => void sendMessage(null)}
+              onSend={(alternate) => void sendMessage(null, alternate)}
               placeholder={
                 bot
                   ? "Message @" + bot.name

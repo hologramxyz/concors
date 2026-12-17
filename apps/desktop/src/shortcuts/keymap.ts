@@ -133,6 +133,11 @@ export function defaultKeymap(mac = false): Keymap {
     ...result.search,
     { keys: [{ key: "k", modifiers: [mac ? "Meta" : "Control"] }], context: "outside-terminal" },
   ];
+  // The key editors use. Off a Mac it is Ctrl+P, which a terminal's shell needs for itself.
+  result["find-file"] = [
+    ...result["find-file"],
+    { keys: [{ key: "p", modifiers: [mac ? "Meta" : "Control"] }], context: "outside-terminal" },
+  ];
   // ⌘T opens a tab as it does everywhere on a Mac. In a browser the browser keeps it.
   if (mac)
     result["new-tab"] = [

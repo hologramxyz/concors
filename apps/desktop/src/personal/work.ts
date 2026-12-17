@@ -44,6 +44,13 @@ export function personalTasks(agents: readonly AgentInfo[], workspace: Workspace
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }
 
+/** A reminder can leave the active list without resolving an unanswered permission. */
+export function inactiveReminder(task: PersonalTask, now: number) {
+  return (
+    task.stage === "Needs you" && now - Date.parse(task.agent.updatedAt) >= 7 * 24 * 60 * 60 * 1000
+  );
+}
+
 /** Keep the most recent work in view. A quiet day should still show the latest finishes. */
 export function earlierCount(tasks: readonly PersonalTask[], now: number) {
   if (tasks[0]?.stage !== "Done") return 0;

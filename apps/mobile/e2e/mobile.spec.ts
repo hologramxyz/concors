@@ -2000,7 +2000,7 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   // Rows and their menus are 44pt targets.
   for (const target of [
     workspaces.nth(0),
-    row(treeIds.doneTab).locator("> button").first(),
+    row(treeIds.doneTab).locator("button[data-sidebar-tab-id]"),
     row(treeIds.doneTab).getByRole("button", { name: "Actions for Fix sign-in" }),
   ])
     expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -2022,7 +2022,7 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   await expect(row(treeIds.forkTab)).toBeVisible();
 
   // Tapping a tab opens it, in its own workspace, and closes the sidebar.
-  await row(treeIds.forkTab).locator("> button").first().click();
+  await row(treeIds.forkTab).locator("button[data-sidebar-tab-id]").click();
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
   await expect(currentTab(ui)).toContainText("Try the new parser");
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();

@@ -1,27 +1,29 @@
-import { useContext, useMemo, useState } from "react";
-import { Bot, Settings } from "lucide-react";
+import { machineHistory } from "./machine-history";
+import { MessageAttachments } from "@/agents/attachment-preview";
+import { useFollowUpMode } from "@/agents/follow-ups";
+import { useMemo, useState } from "react";
+import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Chat } from "@/agents/chat";
 import { AgentStartedContext } from "@/agents/context";
+import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotAvatar } from "./avatars";
+import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
+import type { TeamView } from "@concors/api-client";
+import { useConversation } from "@/agents/conversation";
+import { useViewedAgent } from "@/notifications/context";
+import { PendingInput } from "@/agents/pending-input";
+import { approvalItemId } from "@/agents/approval-details";
+import { AgentModelPicker } from "@/agents/model-picker";
+import { taskOperation } from "@/personal/task-operation";
+import { TeamConversation } from "./conversation";
 import { ProviderIcon } from "@/agents/provider-icon";
-import { CompactLayoutContext } from "@/components/compact-layout";
-import { AgentHeader } from "@/components/ui/agent-header";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
-import { BotAvatar } from "./avatars";
-import { useBotColor } from "./bot-color";
 import { BotProfileFields } from "./forms";
 import { botProfile } from "./bot-profile";
-import { HeaderLabel, TeamHeader } from "./parts";
+import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
 
@@ -45,69 +47,79 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
     if (remove) go("personal");
   });
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form className="grid gap-4" onSubmit={onSubmit}>
-          <DialogHeader>
-            <DialogTitle>
-              {remove ? "Remove @" + agent.personalBot.name + " from Bots?" : "Bot settings"}
-            </DialogTitle>
-            <DialogDescription>
-              {remove
-                ? "This bot will disappear from Bots. Its private history stays on this machine."
-                : "This bot uses your agent on this machine. Changes apply to future messages in this chat."}
-            </DialogDescription>
-          </DialogHeader>
-          {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
-          {error && (
-            <p role="alert" className="text-ui text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            {!remove && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mr-auto text-destructive"
-                onClick={() => setRemove(true)}
-              >
-                Remove bot
-              </Button>
-            )}
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
-              {remove ? "Remove bot" : "Save changes"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form
+      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-ds-6 pb-ds-6 text-ui group-data-[mobile-drawer]/settings:px-0"
+      onSubmit={onSubmit}
+    >
+      {remove ? (
+        <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
+      ) : (
+        <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
+          <BotAvatar
+            name={agent.personalBot.name}
+            size={72}
+            animate
+            working={agent.status === "working"}
+          />
+          <h3 className="ds-page-title wrap-anywhere">@{agent.personalBot.name}</h3>
+        </div>
+      )}
+      <div className="text-fg-secondary">
+        {remove ? (
+          "This bot will disappear from Bots. Its private history stays on this machine."
+        ) : (
+          <span className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
+            <span className="inline-flex items-center gap-ds-2">
+              <ProviderIcon provider={agent.provider} size={14} />
+              Your agent
+            </span>
+            <span>{agent.providerLabel ?? agent.provider}</span>
+            <span>No Concors credits</span>
+          </span>
+        )}
+      </div>
+      {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
+      {error && (
+        <p role="alert" className="text-ui text-status-danger">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        {!remove && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="mr-auto text-status-danger"
+            onClick={() => setRemove(true)}
+          >
+            Remove bot
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
+          {remove ? "Remove bot" : "Save changes"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
 /** A provider switch rebinds this bot in place. Never open a workspace tab for it. */
-export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
+export function AgentBotPage({
+  workspace,
+  canEdit,
+  botId,
+  docked = false,
+}: PersonalWorkspace & { botId?: string; docked?: boolean }) {
   const { place, go } = useTeam();
   const { bots, available } = useAgentBots();
-  const compact = useContext(CompactLayoutContext);
-  const [editing, setEditing] = useState(false);
-  const agent = bots.find((a) => a.personalBot.id === place.room);
-  const name = agent?.personalBot.name;
-  const tint = useBotColor(name, null);
-  const chatBot = useMemo(
-    () => ({
-      avatar: (working: boolean) => <BotAvatar name={name ?? "bot"} size={24} working={working} />,
-      tint,
-    }),
-    [name, tint],
-  );
+  const agent = bots.find((a) => a.personalBot.id === (botId ?? place.room));
   if (!agent || !workspace || !available)
     return (
       <div className="flex h-full flex-col">
-        <TeamHeader title="Personal bot" />
+        {!docked && <TeamHeader title="Personal bot" />}
         <EmptyState
           icon={<Bot />}
           title="This bot’s machine isn’t connected"
@@ -120,71 +132,212 @@ export function AgentBotPage({ workspace, canEdit }: PersonalWorkspace) {
         />
       </div>
     );
-  const bot = agent.personalBot;
-  const provider = agent.providerLabel ?? agent.provider;
-  const working = agent.status === "working";
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader
-        title={bot.name}
-        selector={
-          <HeaderLabel>
-            <ProviderIcon provider={agent.provider} size={14} />
-            <span className="shrink-0">Your agent</span>
-            <span className="truncate">{provider}</span>
-          </HeaderLabel>
-        }
-      >
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Bot settings"
-          title="Bot settings"
-          disabled={!canEdit}
-          onClick={() => setEditing(true)}
-        >
-          <Settings />
-        </Button>
-      </TeamHeader>
-      <div className="flex min-h-0 flex-1">
-        <AgentStartedContext value={undefined}>
-          <Chat
-            key={agent.id}
-            sessionId={agent.id}
-            canEdit={canEdit}
-            bot={chatBot}
-            // The bot's identity floats over its conversation, as a team bot's does. The phone
-            // keeps it in its header and its welcome.
-            agentHeader={
-              !compact && (
-                <AgentHeader
-                  name={bot.name}
-                  avatar={<BotAvatar name={bot.name} size={56} working={working} animate />}
-                />
-              )
-            }
-            welcome={
-              <div className="mx-auto flex max-h-[45%] max-w-md shrink-0 flex-col items-center gap-2 overflow-auto px-5 pb-6 text-center">
-                {compact && (
-                  <>
-                    <BotAvatar name={bot.name} size={64} />
-                    <p className="text-lg font-semibold">@{bot.name}</p>
-                  </>
-                )}
-                {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
-                <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
-                  {bot.instructions}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  <span className="mr-ds-3">Uses your {provider} account</span>
-                  <span>No Concors credits</span>
-                </p>
+    <MachineConversation
+      key={agent.id}
+      agent={agent}
+      canEdit={canEdit}
+      workspace={workspace}
+      docked={docked}
+    />
+  );
+}
+
+function MachineConversation({
+  agent,
+  canEdit,
+  workspace,
+  docked,
+}: {
+  agent: AgentBot;
+  canEdit: boolean;
+  workspace: WorkspaceSnapshot;
+  docked: boolean;
+}) {
+  const { connection } = useAgentBots();
+  const { user } = useTeam();
+  const followUps = useFollowUpMode();
+  const owner = user ?? "local";
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { personalBot: bot, id: sessionId } = agent;
+  const working = agent.status === "working" || agent.status === "starting";
+  const disabled = !canEdit || !connection;
+  useViewedAgent(sessionId);
+  const history = useConversation(sessionId);
+  // Adapt the ordered daemon window in memory only. Neither the transcript nor the
+  // provider account belongs in an organization room.
+  const view: TeamView = {
+    rooms: [
+      {
+        id: bot.id,
+        name: bot.name,
+        kind: "dm",
+        visibility: "private",
+        people: [owner],
+        bots: [bot.id],
+        description: "",
+        topic: "",
+        lastAt: null,
+      },
+    ],
+    bots: [
+      {
+        ...bot,
+        owner,
+        model: agent.settings?.model ?? "",
+        appearance: null,
+        sharedWith: [],
+        canDm: true,
+      },
+    ],
+    members: [{ id: owner, name: "You" }],
+    tasks: [],
+    artifacts: [],
+    pulls: [],
+    invites: [],
+    actions: [],
+  };
+  const { data, attachments } = useMemo(
+    () => machineHistory(history.items, owner, bot.id),
+    [history.items, owner, bot.id],
+  );
+  async function perform(op: AgentOperation, id: string) {
+    if (!connection || !canEdit) throw new Error("Reconnect this machine to message this bot.");
+    const { outcome } = await connection.requestAgent(op, id);
+    if (outcome.status === "error") throw new Error(outcome.message);
+  }
+  async function control(op: AgentOperation) {
+    setError("");
+    setBusy(true);
+    try {
+      await perform(op, crypto.randomUUID());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update the agent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const problem = error || history.error?.message || agent.error;
+  return (
+    <TeamConversation
+      id={bot.id}
+      teamId={"machine:" + sessionId}
+      view={view}
+      machine={workspace.machineId}
+      workspace={workspace}
+      docked={docked}
+      local={{
+        data: history.ready || history.error ? data : null,
+        attachments: (id) => {
+          const item = attachments.get(id);
+          return item ? <MessageAttachments item={item} className="mt-1" /> : null;
+        },
+        working,
+        disabled,
+        revision: history.items.at(-1)?.revision ?? 0,
+        loading: !!history.loading,
+        earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
+        newer: history.hasNewer ? () => history.load("newer") : undefined,
+        prepare: (text, alternate) => {
+          const operation = taskOperation(agent, text, followUps, alternate);
+          return { key: JSON.stringify(operation), send: (id) => perform(operation, id) };
+        },
+        stop:
+          (working || agent.status === "needs_input") &&
+          agent.turnId &&
+          !agent.turnId.startsWith("pending:") &&
+          !disabled &&
+          !busy
+            ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
+            : undefined,
+        model: (
+          <AgentStartedContext value={undefined}>
+            <AgentModelPicker
+              bot
+              agent={agent}
+              disabled={disabled || busy || working}
+              onSelect={(model) =>
+                void control({
+                  kind: "configure",
+                  sessionId,
+                  expectedRevision: agent.revision,
+                  settings: {
+                    mode: "default",
+                    ...agent.settings,
+                    model,
+                    effort: null,
+                    serviceTier: null,
+                    features: {},
+                  },
+                })
+              }
+            />
+          </AgentStartedContext>
+        ),
+        settings: (
+          <Dialog open={editing} onOpenChange={setEditing}>
+            <BotSettingsPanel name={bot.name} disabled={disabled}>
+              {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
+            </BotSettingsPanel>
+          </Dialog>
+        ),
+        feedback: (
+          <>
+            {!!agent.queue?.length && (
+              <div className="mb-ds-2 max-h-32 overflow-y-auto px-ds-2 text-xs text-fg-secondary">
+                <div className="flex items-center justify-between gap-ds-2">
+                  <span>{agent.queuePaused ? "Queue paused" : "Queued follow-ups"}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled || busy}
+                    onClick={() =>
+                      void control({ kind: "queue-pause", sessionId, paused: !agent.queuePaused })
+                    }
+                  >
+                    {agent.queuePaused ? "Resume queue" : "Pause queue"}
+                  </Button>
+                </div>
+                {agent.queue.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-ds-2">
+                    <span className="truncate">{item.text || item.attachments?.[0]?.name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={disabled || busy}
+                      aria-label={`Remove queued message: ${item.text || item.attachments?.[0]?.name}`}
+                      onClick={() => void control({ kind: "queue-remove", sessionId, id: item.id })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
               </div>
-            }
-          />
-        </AgentStartedContext>
-      </div>
-      {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
-    </div>
+            )}
+            {agent.pending.map((pending) => (
+              <PendingInput
+                key={pending.id}
+                pending={pending}
+                item={history.items.find((item) => item.id === approvalItemId(pending))}
+                disabled={disabled || busy}
+                reveal
+                onRespond={(value) =>
+                  control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                }
+              />
+            ))}
+            {problem && (
+              <p role="alert" className="mb-ds-2 text-xs text-status-danger">
+                {problem}
+              </p>
+            )}
+          </>
+        ),
+      }}
+    />
   );
 }

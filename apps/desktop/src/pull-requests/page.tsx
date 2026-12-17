@@ -1,3 +1,4 @@
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import {
@@ -103,6 +104,7 @@ export function PullRequestsPage({
   scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
 }) {
+  const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
   const open = useInventory(workspace);
   const state = useInventory(workspace, view.state);
@@ -167,10 +169,12 @@ export function PullRequestsPage({
     return (
       <>
         <div className="flex h-full min-h-0 flex-col">
-          <TeamHeader
-            icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
-            title="Pull requests"
-          />
+          {!compact && (
+            <TeamHeader
+              icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
+              title="Pull requests"
+            />
+          )}
           <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
             <MachineScope source={source}>
               <PullRequestView
@@ -232,30 +236,12 @@ export function PullRequestsPage({
   return (
     <>
       <div className="flex h-full min-h-0 flex-col">
-        <TeamHeader
-          icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
-          title="Pull requests"
-          selector={
-            listed && (
-              <PageMenu
-                label="Project"
-                value={filterRow?.key ?? "all"}
-                options={workspaces}
-                onChange={(id) => {
-                  bodyScroll.current?.scrollTo({ top: 0 });
-                  filter(id === "all" ? null : id);
-                }}
-              />
-            )
-          }
-        >
-          {listed && !noRepositories && (
-            <Button variant="outline" size="md" onClick={state.refresh} disabled={paginationBusy}>
-              <RefreshCw className={cn("size-ds-icon-xs", state.refreshing && "animate-spin")} />
-              Refresh
-            </Button>
-          )}
-        </TeamHeader>
+        {!compact && (
+          <TeamHeader
+            icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
+            title="Pull requests"
+          />
+        )}
         <div
           ref={bodyScroll}
           data-pull-request-list=""
@@ -264,52 +250,54 @@ export function PullRequestsPage({
           {/* A row list: the reading width, centred inside the page gutters. On a phone the
               filters keep their narrower edge, so the Yours chip still fits beside the switch. */}
           <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
-            {showStates && (
+            {(showStates || listed) && (
               <div className="mobile-hit-gap-below flex flex-wrap items-center gap-ds-2">
-                <div
-                  role="tablist"
-                  aria-label="Pull request state"
-                  className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-[2px]"
-                >
-                  {states.map(({ state: option, label, Icon, tone }) => {
-                    const count =
-                      option === "open"
-                        ? open.status === "listed"
-                          ? totalOpenCount(open.workspaces.values())
-                          : null
-                        : option === view.state && listed
-                          ? total
-                          : null;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        role="tab"
-                        aria-selected={view.state === option}
-                        onClick={() => {
-                          setNotice(null);
-                          onNavigate({ ...view, state: option, pullRequest: null });
-                        }}
-                        className={cn(
-                          "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
-                          view.state === option
-                            ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
-                            : "text-fg-secondary hover:text-fg-primary",
-                        )}
-                      >
-                        <Icon
-                          className={cn("size-ds-icon-xs", view.state !== option && tone)}
-                          aria-hidden="true"
-                        />
-                        {label}
-                        {count !== null && (
-                          <span className="text-xs tabular-nums opacity-70">{count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {showMine && (
+                {showStates && (
+                  <div
+                    role="tablist"
+                    aria-label="Pull request state"
+                    className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-[2px]"
+                  >
+                    {states.map(({ state: option, label, Icon, tone }) => {
+                      const count =
+                        option === "open"
+                          ? open.status === "listed"
+                            ? totalOpenCount(open.workspaces.values())
+                            : null
+                          : option === view.state && listed
+                            ? total
+                            : null;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          role="tab"
+                          aria-selected={view.state === option}
+                          onClick={() => {
+                            setNotice(null);
+                            onNavigate({ ...view, state: option, pullRequest: null });
+                          }}
+                          className={cn(
+                            "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                            view.state === option
+                              ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
+                              : "text-fg-secondary hover:text-fg-primary",
+                          )}
+                        >
+                          <Icon
+                            className={cn("size-ds-icon-xs", view.state !== option && tone)}
+                            aria-hidden="true"
+                          />
+                          {label}
+                          {count !== null && (
+                            <span className="text-xs tabular-nums opacity-70">{count}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {showStates && showMine && (
                   <button
                     type="button"
                     aria-pressed={mine}
@@ -326,6 +314,37 @@ export function PullRequestsPage({
                     <span className="sm:hidden">Yours</span>
                     <span className="hidden sm:inline">Opened by you</span>
                   </button>
+                )}
+                {listed && (
+                  <div
+                    className={cn(
+                      "flex min-w-0 items-center gap-ds-2 max-sm:basis-full max-sm:justify-between",
+                      !(showStates && showMine) && "sm:ml-auto",
+                    )}
+                  >
+                    <PageMenu
+                      label="Project"
+                      value={filterRow?.key ?? "all"}
+                      options={workspaces}
+                      onChange={(id) => {
+                        bodyScroll.current?.scrollTo({ top: 0 });
+                        filter(id === "all" ? null : id);
+                      }}
+                    />
+                    {!noRepositories && (
+                      <Button
+                        variant="outline"
+                        size="md"
+                        onClick={state.refresh}
+                        disabled={paginationBusy}
+                      >
+                        <RefreshCw
+                          className={cn("size-ds-icon-xs", state.refreshing && "animate-spin")}
+                        />
+                        Refresh
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
             )}

@@ -6,11 +6,11 @@ import { ConnectServerDialog } from "@/machines/connect-server-dialog";
 import { CreateMachineDialog } from "@/machines/create-machine-dialog";
 import { formatMonthly, isSoldOut, sizeName } from "@/machines/format";
 import { describeMachinesError, useMachines } from "@/machines/use-machines";
-import type { Host } from "@/workspace/machines";
+import { machineAvailability, type Host } from "@/workspace/machines";
 import { cn } from "cn";
 import { optionCard } from "@/components/ui/option-card";
 import { StepFrame } from "./frame";
-import { currentMachine } from "./model";
+import { currentMachine, initialWhere, ownedMachines } from "./model";
 import type { SetupRecord, SetupWhere } from "./store";
 
 type Open = Extract<SetupRecord, { status: "open" }>;
@@ -80,7 +80,13 @@ function SignedInWhere({
   const machines = useMachines(organization.id);
   // A machine bought or connected in this setup, or else the one Concors is already on.
   const current = record.machineId ? null : currentMachine(selectedHost, machines.machines);
-  const where = record.where ?? current?.where ?? "cloud";
+  const where = initialWhere(record.where, current, machines.machines);
+  // Machines of the chosen kind the account already has: offered first, so owning one never
+  // leads to payment. "new" picks buying or connecting another.
+  const owned = where === "local" ? [] : ownedMachines(machines.machines, where);
+  const [picked, setPicked] = useState<string | null>(null);
+  const existing =
+    picked === "new" ? undefined : (owned.find((machine) => machine.id === picked) ?? owned[0]);
   const billing = useBillingStatus(organization.id).data;
   const [buying, setBuying] = useState(false);
   const [connecting, setConnecting] = useState<{ machineId: string; command: string } | null>(null);
@@ -100,13 +106,15 @@ function SignedInWhere({
     ? { label: "Continue", onClick: onNext }
     : where === "local"
       ? { label: "Continue", onClick: onLocal }
-      : where === "cloud"
-        ? {
-            label: "Continue to payment",
-            disabled: !catalog || !size,
-            onClick: () => setBuying(true),
-          }
-        : { label: "Connect a server", onClick: () => setAdding(true) };
+      : existing
+        ? { label: `Continue with ${existing.name}`, onClick: () => onMachine(where, existing) }
+        : where === "cloud"
+          ? {
+              label: "Continue to payment",
+              disabled: !catalog || !size,
+              onClick: () => setBuying(true),
+            }
+          : { label: "Connect a server", onClick: () => setAdding(true) };
   return (
     <StepFrame
       step={0}
@@ -115,8 +123,37 @@ function SignedInWhere({
       primary={primary}
       onSkip={onSkip}
     >
-      <Choices where={where} onChoose={(next) => onChoose(next, size)}>
-        {where === "cloud" && !chosen && (
+      <Choices
+        where={where}
+        onChoose={(next) => {
+          setPicked(null);
+          onChoose(next, size);
+        }}
+      >
+        {where !== "local" && !chosen && owned.length > 0 && (
+          <div
+            role="radiogroup"
+            aria-label={where === "cloud" ? "Your cloud machines" : "Your servers"}
+            className="mt-3 space-y-1.5"
+          >
+            {owned.map((machine) => (
+              <OwnedChoice
+                key={machine.id}
+                checked={existing?.id === machine.id}
+                onClick={() => setPicked(machine.id)}
+                title={machine.name}
+                detail={AVAILABILITY_LABEL[machineAvailability(machine)]}
+              />
+            ))}
+            <OwnedChoice
+              checked={!existing}
+              onClick={() => setPicked("new")}
+              title={where === "cloud" ? "A new cloud machine" : "Another server"}
+              detail={where === "cloud" ? "Choose a size and pay" : "Run one command on it"}
+            />
+          </div>
+        )}
+        {where === "cloud" && !chosen && !existing && (
           <div className="mt-3">
             {machines.error && !catalog ? (
               <p role="alert" className="text-sm text-destructive">
@@ -209,6 +246,41 @@ function SignedInWhere({
         />
       )}
     </StepFrame>
+  );
+}
+
+const AVAILABILITY_LABEL = {
+  connectable: "Online",
+  provisioning: "Setting up",
+  offline: "Offline",
+} as const;
+
+/** A machine the account already has, or the option to add another, under the chosen kind. */
+function OwnedChoice({
+  checked,
+  onClick,
+  title,
+  detail,
+}: {
+  checked: boolean;
+  onClick: () => void;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
+        checked ? "border-foreground ring-2 ring-foreground/10" : "hover:bg-muted/50",
+      )}
+    >
+      <span className="min-w-0 truncate font-medium">{title}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>
+    </button>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { botModelTrigger } from "@/components/bot-model-trigger";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
 import { EdgeFade } from "@/components/ui/edge-fade";
@@ -74,8 +75,7 @@ export function ModelPicker({
           aria-label={label}
           className={cn(
             "min-w-0 font-normal",
-            placement === "composer" &&
-              "h-(--ds-size-control) max-w-56 text-muted-foreground hover:text-foreground",
+            placement === "composer" && botModelTrigger,
             placement === "settings" && "max-w-52",
             placement === "field" && "w-full",
           )}

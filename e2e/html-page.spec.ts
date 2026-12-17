@@ -38,8 +38,8 @@ test("a web page opens in the browser with the styles, scripts and images beside
     await seedProject(page, "Web page", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "site", exact: true }).click();
-    await tree.getByRole("button", { name: "index.html", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "site", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "index.html", exact: true }).click();
     const tab = page.getByRole("region", { name: "File site/index.html" });
     const open = tab.getByRole("button", { name: "Open in browser" });
     await expect(open).toBeEnabled();
@@ -85,12 +85,12 @@ test("files up to 4 MB open in the editor, and a larger page still opens in the 
     await seedProject(page, "Large files", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "Studio.html", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Studio.html", exact: true }).click();
     const studio = page.getByRole("region", { name: "File Studio.html" });
     await expect(studio.getByText("Saved on machine.")).toBeVisible({ timeout: 15_000 });
     await expect(studio.getByRole("alert")).toHaveCount(0);
 
-    await tree.getByRole("button", { name: "Huge.html", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Huge.html", exact: true }).click();
     const huge = page.getByRole("region", { name: "File Huge.html" });
     await expect(huge.getByRole("alert")).toHaveText(
       "This file is larger than 4 MB, the most the editor opens.",

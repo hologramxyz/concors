@@ -104,6 +104,9 @@ function AutomationForm({
   cancel: () => void;
 }) {
   const rule = initial?.trigger;
+  const [url, setUrl] = useState(initial?.callbackUrl ?? "");
+  const changed = (url.trim() || null) !== (initial?.callbackUrl ?? null);
+  const keepsSecret = !!initial?.hasCallbackSecret && !changed;
   const [kind, setKind] = useState<Trigger["kind"]>(rule?.kind ?? "weekly");
   const [selected, setSelected] = useState(rule?.kind === "weekly" ? rule.days : [1, 2, 3, 4, 5]);
   const timezone =
@@ -111,18 +114,28 @@ function AutomationForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const readField = (name: string) => String(form.get(name) ?? "");
     const trigger: Trigger =
       kind === "weekly"
-        ? { kind, days: selected, time: String(form.get("time")), timezone }
+        ? { kind, days: selected, time: readField("time"), timezone }
         : kind === "interval"
-          ? { kind, minutes: Number(form.get("minutes")) }
+          ? { kind, minutes: Number(readField("minutes")) }
           : { kind };
+    const callbackUrl = readField("callbackUrl").trim() || null;
+    const callbackSecret = readField("callbackSecret").trim();
+    const clearCallback = changed && (!callbackUrl || !callbackSecret);
     save({
       kind: "save",
       ...(initial ? { id: initial.id } : {}),
-      name: String(form.get("name")),
-      prompt: String(form.get("prompt")),
+      name: readField("name"),
+      prompt: readField("prompt"),
       trigger,
+      ...(callbackUrl !== (initial?.callbackUrl ?? null) ? { callbackUrl } : {}),
+      ...(clearCallback || form.has("clearCallbackSecret")
+        ? { callbackSecret: null }
+        : callbackSecret
+          ? { callbackSecret }
+          : {}),
     });
   };
   return (
@@ -240,6 +253,47 @@ function AutomationForm({
       {rule?.kind === "webhook" && kind !== "webhook" && (
         <p>Saving will revoke the current webhook token.</p>
       )}
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5">Callback webhook</legend>
+        <p className="text-xs text-muted-foreground">
+          Send the bot’s reply and run status to an HTTPS endpoint.
+        </p>
+        <label className="grid gap-1.5">
+          Callback URL
+          <Input
+            name="callbackUrl"
+            type="url"
+            maxLength={2000}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://..."
+          />
+        </label>
+        <label className="grid gap-1.5">
+          Callback secret
+          <Input
+            name="callbackSecret"
+            disabled={!url.trim()}
+            type="password"
+            autoComplete="new-password"
+            maxLength={500}
+            placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
+          />
+        </label>
+        {initial?.hasCallbackSecret && changed && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {url.trim()
+              ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
+              : "Removing the URL also removes the saved secret."}
+          </p>
+        )}
+        {keepsSecret && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" name="clearCallbackSecret" />
+            Clear saved secret
+          </label>
+        )}
+      </fieldset>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" disabled={busy} variant="outline" onClick={cancel}>
           Cancel
@@ -407,7 +461,68 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                         <span>{dateLabel(item.lastAt)}</span>
                       </span>
                     )}
+                    {item.callbackUrl && (
+                      <div
+                        className={
+                          item.lastCallbackError && item.lastCallbackAt
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {!item.lastCallbackAt
+                          ? "Callback configured"
+                          : item.lastCallbackError
+                            ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError}) · ${dateLabel(item.lastCallbackAt)}`
+                            : `Callback delivered (${item.lastCallbackStatus ?? "OK"}) · ${dateLabel(item.lastCallbackAt)}`}
+                        {item.lastCallbackAt &&
+                          item.lastCallbackError &&
+                          item.lastCallbackStatus != null && (
+                            <p className="break-words">{item.lastCallbackError}</p>
+                          )}
+                      </div>
+                    )}
                   </div>
+                  {!!item.runs?.length && (
+                    <details className="min-w-0 rounded-lg border px-3 py-2 text-xs">
+                      <summary className="cursor-pointer font-medium">
+                        Recent runs ({item.runs.length})
+                      </summary>
+                      <ol className="mt-2 max-h-52 divide-y overflow-auto">
+                        {item.runs.map((run) => (
+                          <li key={run.id} className="grid gap-1 py-2">
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <span className={run.error ? "text-destructive" : ""}>
+                                {run.status === "done"
+                                  ? "Completed"
+                                  : run.status === "failed"
+                                    ? "Failed"
+                                    : "Running"}
+                              </span>
+                              <time dateTime={run.at} title={new Date(run.at).toLocaleString()}>
+                                {dateLabel(run.at)}
+                              </time>
+                            </div>
+                            {run.error && (
+                              <p className="wrap-anywhere text-destructive">{run.error}</p>
+                            )}
+                            {run.callbackError ? (
+                              <p className="text-destructive">{run.callbackError}</p>
+                            ) : (
+                              run.callbackStatus != null && (
+                                <p className="text-muted-foreground">
+                                  Callback delivered · HTTP {run.callbackStatus}
+                                </p>
+                              )
+                            )}
+                            {run.status === "running" &&
+                              Date.now() - Date.parse(run.at) > 15 * 60_000 && (
+                                <span>Completion unconfirmed. Check the bot chat.</span>
+                              )}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                   {item.trigger.kind === "webhook" && (
                     <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
                   )}

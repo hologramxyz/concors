@@ -5,6 +5,7 @@ import type { FileSidebarState } from "./sidebar-state";
 import type { FileDocument } from "./document";
 import type { FileLocation } from "./links";
 import type { DirectoryCache } from "./directory-cache";
+import type { TreeStore } from "./tree-store";
 
 export interface OpenFile {
   id: string;
@@ -24,6 +25,16 @@ interface FilesState {
   open(project: WorkspaceProject, location: FileLocation): void;
   select(scope: string, id: string | null): void;
   close(file: OpenFile): void;
+  /** Paths opened in a scope this session, latest first. Never kept on disk. */
+  recent: Record<string, readonly string[]>;
+  /** The tree of a project's folder as it was left. */
+  tree(scope: string, directory: string): TreeStore;
+  /** Whether nothing is being saved in these files, and any unsaved changes may be lost. */
+  mayRemove(scope: string, directory: string, paths: readonly string[]): Promise<boolean>;
+  /** Files below `from` are now below `to`: their tabs and drafts follow. */
+  moved(scope: string, directory: string, from: string, to: string): void;
+  /** Closes the tabs of deleted files. */
+  removed(scope: string, directory: string, paths: readonly string[]): void;
 }
 export const FilesContext = createContext<FilesState | null>(null);
 /** Resolves a link to an opener for a file in the current project, or null when it has none. */

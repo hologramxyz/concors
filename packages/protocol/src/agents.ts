@@ -246,6 +246,7 @@ const AgentPresentationSchema = z.object({
 });
 export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
 /** A personal bot lives on the machine and follows its active provider conversation. */
+export const WORKSPACE_BOTS_CAPABILITY = "workspace-private-bots-v1";
 export const PERSONAL_BOTS_CAPABILITY = "personal-agent-bots-v2";
 export const PersonalBotProfileSchema = z.object({
   name: z
@@ -258,7 +259,7 @@ export const PersonalBotProfileSchema = z.object({
 });
 export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
 export const AgentInfoSchema = z.object({
-  personalBot: PersonalBotProfileSchema.extend({ id: Id }).optional(),
+  personalBot: PersonalBotProfileSchema.extend({ id: Id, workspaceId: Id.optional() }).optional(),
   // Removing a profile must not make a private transcript available to managed tools.
   privateBotHistory: z.literal(true).optional(),
   supervisor: z.literal(true).optional(),
@@ -522,6 +523,7 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("create-personal-bot"),
+    workspaceId: Id.optional(),
     epoch: Id,
     provider: AgentProviderIdSchema,
     model: AgentModelIdSchema.optional(),

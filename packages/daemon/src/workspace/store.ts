@@ -1338,7 +1338,13 @@ export class WorkspaceStore {
       let restoring = false;
       if (op.kind === "create-personal-bot") {
         if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
-        if (this.agents().some((agent) => agent.personalBot?.name === op.profile.name))
+        if (
+          this.agents().some(
+            (agent) =>
+              agent.personalBot?.name === op.profile.name &&
+              agent.personalBot.workspaceId === op.workspaceId,
+          )
+        )
           throw new Error("You already have a bot with this name on this machine.");
         // Each CLI needs a working directory. Give it private storage without creating
         // a project, selecting the current folder or changing another client's layout.
@@ -1520,11 +1526,11 @@ export class WorkspaceStore {
     }
   }
   /**
-   * Keeps the images an agent showed in a message, or the files sent with a steering message,
+   * Keeps the files an agent shared in a message, or the files sent with a steering message,
    * replacing any kept for it before. Uploaded files are kept as references: their bytes stay on
    * disk, in the chat's own directory.
    */
-  saveAgentItemImages(
+  saveAgentItemAttachments(
     sessionId: string,
     itemId: string,
     images: readonly (AgentAttachment | AgentUpload)[],
@@ -1586,6 +1592,23 @@ export class WorkspaceStore {
       .all(value.sessionId, value.id, JSON.stringify(value));
     if (!saved) throw new Error("Agent item was not saved");
     return { ...value, position: Number(saved["position"]), revision: Number(saved["revision"]) };
+  }
+  /** Match inherited replies across the entire transcript, including those outside the latest page. */
+  forkAttachmentItems(sessionId: string, throughTurn?: string): AgentItem[] {
+    const end = throughTurn
+      ? (this.agentTurnItems(sessionId, throughTurn).at(-1)?.position ?? 0)
+      : Number.MAX_SAFE_INTEGER;
+    return this.#db
+      .prepare(
+        "SELECT position, item FROM agent_items WHERE session_id = ? AND position <= ? AND json_extract(item, '$.kind') = 'assistant' AND (json_type(item, '$.attachments') = 'array' OR instr(item, 'attachment:') > 0) ORDER BY position",
+      )
+      .all(sessionId, end)
+      .map((row) =>
+        AgentItemSchema.parse({
+          ...JSON.parse(String(row["item"])),
+          position: Number(row["position"]),
+        }),
+      );
   }
   agentTurnItems(sessionId: string, turnId: string): AgentItem[] {
     return this.#db

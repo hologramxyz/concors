@@ -110,6 +110,7 @@ test("the phone provisions a private space once for a first bot and its channel"
   await expect(ui.getByRole("radio", { name: "Your agent" })).toBeChecked();
   await ui.getByText("Concors Managed", { exact: true }).click();
   await ui.getByLabel("Bot name").fill("editor");
+  await ui.getByText("Role and responsibilities (optional)").click();
   await ui.getByLabel("Responsibilities", { exact: true }).fill("Review my drafts");
   await button("Create bot").click();
   await expect(ui.getByPlaceholder("Message @editor")).toBeVisible();

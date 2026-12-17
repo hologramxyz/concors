@@ -33,6 +33,17 @@ export const DOWNLOAD_RANGE_BYTES = 512 * 1024;
 /** Where a path from an agent's message really is, when it is not where the path says. */
 export const FILE_LOCATE_CAPABILITY = "file-locate";
 export const MAX_LOCATED_FILES = 5;
+/** Finds files anywhere below a folder by name or path, without listing every folder first. */
+export const FILE_SEARCH_CAPABILITY = "project-file-search";
+export const MAX_FOUND_FILES = 60;
+/** What git says changed since the last commit, for a project that is, or holds, repositories. */
+export const FILE_CHANGES_CAPABILITY = "project-file-changes";
+export const MAX_CHANGED_FILES = 2000;
+/**
+ * Rename, move, copy, delete (with restore), copying in an uploaded file, and creating a file
+ * together with the folders on its way.
+ */
+export const FILE_MANAGE_CAPABILITY = "project-file-manage";
 export const PREVIEW_MIME_TYPES = [
   "application/pdf",
   "image/png",
@@ -91,6 +102,36 @@ export const FileRequestSchema = z.object({
       ...Target,
       path: Path.min(1),
       entryKind: z.enum(["file", "directory"]),
+      /** Also creates the folders on the way; without it they must exist. */
+      parents: z.boolean().optional(),
+    }),
+    /** `path` is the folder to search, empty for the whole project. */
+    z.object({
+      kind: z.literal("search"),
+      ...Target,
+      query: z.string().min(1).max(256),
+      hidden: z.boolean().optional(),
+    }),
+    z.object({ kind: z.literal("changes"), ...Target, path: z.literal("") }),
+    /** Also renames. Never replaces what is at `to`. */
+    z.object({ kind: z.literal("move"), ...Target, path: Path.min(1), to: Path.min(1) }),
+    z.object({ kind: z.literal("copy"), ...Target, path: Path.min(1), to: Path.min(1) }),
+    /** Moves the entry to the machine's trash; `deleted` names it there, for `restore`. */
+    z.object({ kind: z.literal("delete"), ...Target, path: Path.min(1) }),
+    z.object({
+      kind: z.literal("restore"),
+      ...Target,
+      path: z.literal(""),
+      trashId: z.string().uuid(),
+    }),
+    /** Puts a finished upload at `path`, creating its folders. */
+    z.object({
+      kind: z.literal("import"),
+      ...Target,
+      path: Path.min(1),
+      uploadId: z.string().uuid(),
+      /** Sends a file already there to the trash instead of refusing. */
+      replace: z.boolean().optional(),
     }),
     z.object({
       kind: z.literal("write"),
@@ -146,6 +187,17 @@ export const FileEntrySchema = z.object({
   kind: z.enum(["directory", "file", "symlink", "other"]),
 });
 export type FileEntry = z.infer<typeof FileEntrySchema>;
+export const FoundFileSchema = z.object({
+  path: Path,
+  /** Which characters of `path` matched, to show why it is listed. */
+  positions: z.array(z.number().int().nonnegative()).max(256),
+});
+export type FoundFile = z.infer<typeof FoundFileSchema>;
+export const FileChangeSchema = z.object({
+  path: Path,
+  change: z.enum(["added", "modified", "deleted", "conflicted"]),
+});
+export type FileChange = z.infer<typeof FileChangeSchema>;
 export const FileResultSchema = z.object({
   type: z.literal("file.result"),
   requestId: z.string().uuid(),
@@ -169,6 +221,29 @@ export const FileResultSchema = z.object({
     }),
     z.object({ status: z.literal("written"), file: ProjectFileSchema }),
     z.object({ status: z.literal("created"), entry: FileEntrySchema }),
+    z.object({
+      status: z.literal("found"),
+      /** Best first. */
+      files: z.array(FoundFileSchema).max(MAX_FOUND_FILES),
+      /** Every file that matched, including those past the limit. */
+      total: z.number().int().nonnegative(),
+      /** Matches left out because they are hidden. */
+      hidden: z.number().int().nonnegative(),
+      /** The project was too large to search in full. */
+      partial: z.boolean(),
+    }),
+    z.object({
+      status: z.literal("changes"),
+      /** False where there is no repository to compare with. */
+      repository: z.boolean(),
+      /** Latest edit first. */
+      changes: z.array(FileChangeSchema).max(MAX_CHANGED_FILES),
+      truncated: z.boolean(),
+    }),
+    z.object({ status: z.literal("moved"), entry: FileEntrySchema }),
+    z.object({ status: z.literal("deleted"), trashId: z.string().uuid() }),
+    /** An import found something of that name; nothing was written. */
+    z.object({ status: z.literal("exists"), path: Path }),
     z.object({ status: z.literal("conflict"), message: z.string() }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),

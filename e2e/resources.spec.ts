@@ -118,7 +118,7 @@ async function resources(page: Page, { supported = true, withSecondMachine = fal
     });
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Open resources" })).toBeVisible({
+  await expect(page.getByRole("button", { name: /^Workspace: / })).toBeVisible({
     timeout: 15_000,
   });
   return operations;
@@ -232,14 +232,16 @@ test("Resources opens the same automatically detected preview without an editor"
   page,
 }) => {
   await resources(page);
-  await page.getByRole("button", { name: "Open resources" }).click();
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /preview/i })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button", { name: "Preview" })).toHaveCount(2);
 });
 
 test("older daemons show an upgrade state without unsupported requests", async ({ page }) => {
   const operations = await resources(page, { supported: false });
-  await page.getByRole("button", { name: "Open resources" }).click();
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Update the machine daemon");
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
   expect(operations).toEqual([]);
@@ -288,7 +290,8 @@ test("Resources uses the page header, and a machine without process inspection s
       server.onMessage((raw) => socket.send(raw));
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "Open resources" }).click();
+    await page.getByRole("button", { name: /^Workspace: / }).click();
+    await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   };
   await signedIn(page);
   await inspect(["Process inspection is available on Linux machines."]);
@@ -326,8 +329,12 @@ test("Personal Artifacts counts the same named port separately on each machine",
   const nav = page.getByRole("button", { name: "Artifacts", exact: true });
   await expect(nav).toHaveText("Artifacts2");
   await nav.click();
-  await expect(page.getByRole("heading", { name: "This computer", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Second machine", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open preview: Vite preview" })).toContainText(
+    "This computer",
+  );
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toContainText(
+    "Second machine",
+  );
   await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
   const remote = page.getByRole("listitem").filter({ hasText: "Agent dashboard" });
   await expect(remote).toContainText("https://5173.second.example/");

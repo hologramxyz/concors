@@ -6,6 +6,7 @@ import {
 } from "./draft";
 import { NO_RECALL, recallStep, type PromptRecall } from "./prompt-history";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUp,
   Brain,
@@ -77,9 +78,11 @@ import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
 import { McpStatusDialog } from "./mcp-status-dialog";
 import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
-import { carriesFiles } from "@/window/file-drops";
+import { useFileDrop } from "@/window/use-file-drop";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./image-attachment";
 import { ImageViewer } from "./attachment-preview";
+import { readDraggedFiles } from "@/files/dropped-files";
+import { useChatInsert } from "./chat-insert";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
 import { useCommand } from "@/shortcuts/context";
@@ -222,6 +225,8 @@ export function AgentComposer({
   const uploads = !!connection?.uploads;
   // Attachments still uploading, or stopped, hold the message back until they are sent or removed.
   const waiting = unsent(attachments);
+  // A new chat's CLI takes seconds to start. Typing goes on meanwhile, and Send waits for it.
+  const agentStarting = !agent.threadId && agent.status === "starting";
   const failedUpload = attachments.find(
     (file): file is UploadAttachment => isUpload(file) && !!file.error,
   );
@@ -453,7 +458,12 @@ export function AgentComposer({
    * (⌘/Ctrl+Enter): into the running turn, or onto the queue. Messages that cannot steer queue.
    */
   const followUp = (input: Draft = { message: draft, attachments }, alternate = false) => {
-    if (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error)) {
+    if (
+      (agentStarting && (!!input.message.trim() || !!input.attachments.length)) ||
+      (unsent(input.attachments) && !input.attachments.some((f) => isUpload(f) && f.error))
+    ) {
+      // What goes later is the draft as it is then, so keep the text this press carried.
+      setDraft(input.message);
       setDeferred({ alternate });
       return Promise.resolve(undefined);
     }
@@ -467,14 +477,15 @@ export function AgentComposer({
     );
   };
   useEffect(() => {
-    if (!deferred || (waiting && !failedUpload)) return;
-    // The uploads settled outside React (the machine answered); the wait ends with them.
+    if (!deferred || ((waiting || agentStarting || !connected) && !failedUpload)) return;
+    // The uploads settled or the agent started outside React (the machine answered); the wait
+    // ends with them, once this chat can send again (its tab may be in the background).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDeferred(null);
     if (!failedUpload) void followUp(undefined, deferred.alternate);
     // Runs when the uploads settle; followUp reads the composer as it is then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deferred, waiting, failedUpload]);
+  }, [deferred, waiting, agentStarting, connected, failedUpload]);
   // Escape hides the list for the exact draft it was pressed on; typing brings it back.
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
   const [slashActive, setSlashActive] = useState(0);
@@ -705,9 +716,31 @@ export function AgentComposer({
     !deferred &&
     !dictation.active &&
     !native;
-  // dragenter and dragleave fire for every child the pointer crosses, so count them.
-  const dragDepth = useRef(0);
-  const [dropping, setDropping] = useState(false);
+  // A path named from the file tree, by its menu or by dragging a row here.
+  const canInsert = writable && !uncertain && !deferred && !dictation.active && !!agent.threadId;
+  const insertPaths = (directory: string, paths: readonly string[]) => {
+    const names = paths
+      .map((path) => (agent.directory === directory ? path : `${directory}/${path}`))
+      .map((path) => (/\s/.test(path) ? `"${path}"` : path))
+      .join(" ");
+    setDraft((prior) => `${prior}${!prior || /\s$/.test(prior) ? "" : " "}${names} `);
+    requestAnimationFrame(() => textarea.current?.focus());
+  };
+  useChatInsert(form, agent.projectId, visible, canInsert, insertPaths);
+  const dropArea = useFileDrop(form, canDrop, (data) => {
+    const { files, folders } = droppedFiles(data);
+    if (files.length) void addFiles(files);
+    else if (folders) setError("Folders cannot be attached. Drop the files inside instead.");
+  });
+  const pathArea = useFileDrop(
+    form,
+    canInsert,
+    (data) => {
+      const dragged = readDraggedFiles(data);
+      if (dragged) insertPaths(dragged.directory, dragged.paths);
+    },
+    "paths",
+  );
   // One value for the textarea, collapsed or expanded, and the native composer.
   const prompt = looksActive
     ? followUps === "steer" && canSteer("steer", 0)
@@ -721,7 +754,7 @@ export function AgentComposer({
       draft,
       editAck,
       expanded,
-      editable: writable && !uncertain && !deferred && !!agent.threadId,
+      editable: writable && !uncertain && !deferred && (!!agent.threadId || agentStarting),
       placeholder: prompt,
       active: looksActive,
       canSend:
@@ -732,7 +765,7 @@ export function AgentComposer({
         !busy &&
         !configuring &&
         !uncertain &&
-        !!agent.threadId,
+        (!!agent.threadId || agentStarting),
       canStop: connected && !!agent.turnId && !agent.turnId.startsWith("pending:"),
       canDictate,
       hasAttachments: !!attachments.length,
@@ -773,7 +806,7 @@ export function AgentComposer({
           writable &&
           !uncertain &&
           !deferred &&
-          agent.threadId &&
+          (agent.threadId || agentStarting) &&
           event.sequence > nativeEditSequence.current
         ) {
           nativeEditSequence.current = event.sequence;
@@ -1156,7 +1189,9 @@ export function AgentComposer({
           ? "Remove or retry the attachments that did not upload"
           : waiting
             ? `${sendLabel} once the attachments finish uploading`
-            : sendLabel
+            : agentStarting
+              ? `${sendLabel} once ${agentProviderName(agent.provider)} is ready`
+              : sendLabel
       }
       shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
     >
@@ -1172,7 +1207,7 @@ export function AgentComposer({
           configuring ||
           uncertain ||
           (!draft.trim() && !attachments.length) ||
-          !agent.threadId
+          (!agent.threadId && !agentStarting)
         }
         className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
       >
@@ -1281,7 +1316,13 @@ export function AgentComposer({
         )}
         {deferred && (
           <div data-composer-deferred className="flex items-center gap-2 text-xs">
-            <span role="status">Sending once the attachments finish uploading…</span>
+            <span role="status">
+              {agentStarting
+                ? `Sending once ${agentProviderName(agent.provider)} is ready…`
+                : waiting
+                  ? "Sending once the attachments finish uploading…"
+                  : "Sending…"}
+            </span>
             <button className="text-primary" onClick={() => setDeferred(null)}>
               Don’t send yet
             </button>
@@ -1354,41 +1395,29 @@ export function AgentComposer({
               else void followUp();
             }
           }}
-          onDragEnter={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            dragDepth.current++;
-            setDropping(true);
-          }}
-          onDragLeave={(e) => {
-            if (!carriesFiles(e.dataTransfer) || dragDepth.current === 0) return;
-            if (--dragDepth.current === 0) setDropping(false);
-          }}
-          onDragOver={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }}
-          onDrop={(e) => {
-            dragDepth.current = 0;
-            setDropping(false);
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            const { files, folders } = droppedFiles(e.dataTransfer);
-            if (files.length) void addFiles(files);
-            else if (folders)
-              setError("Folders cannot be attached. Drop the files inside instead.");
-          }}
-          data-dropping={dropping || undefined}
+          data-dropping={!!(dropArea || pathArea) || undefined}
           className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
         >
-          {dropping && (
+          {pathArea && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-(--ds-composer-radius) bg-background/90 text-sm font-medium text-fg-primary"
             >
-              Drop files to attach
+              Drop to add the path
             </div>
           )}
+          {dropArea &&
+            createPortal(
+              // Keep the original drop target under the pointer even on an immediate release.
+              <div
+                aria-hidden
+                data-chat-drop
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-fg-primary ring-1 ring-focus ring-inset"
+              >
+                Drop files to attach
+              </div>,
+              dropArea,
+            )}
           <Reveal show={attachments.length > 0 || reading > 0}>
             <div
               data-composer-attachments
@@ -1452,7 +1481,7 @@ export function AgentComposer({
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
                 maxLength={16000}
-                disabled={!writable || uncertain || !agent.threadId}
+                disabled={!writable || uncertain || (!agent.threadId && !agentStarting)}
                 // Read-only, not disabled, so focus stays here for Escape and for typing after.
                 readOnly={!!deferred}
                 onChange={(e) => {

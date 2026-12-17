@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   ArrowRightLeft,
   Clock,
   Ellipsis,
@@ -10,7 +11,8 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { ProviderIcon } from "@/agents/provider-icon";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
 import { cn } from "cn";
 import {
@@ -26,6 +28,7 @@ import {
 import { AgentLoadingIcon } from "@/agents/activity";
 import { AGENT_DOT_COLOR, type AgentDot, type AgentStatus } from "@/agents/agent-status";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Collapse } from "@/components/ui/collapse";
 import { useRevealItem } from "@/components/ui/reveal";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import {
@@ -45,18 +48,58 @@ import {
   type SidebarRow,
 } from "./sidebar-rows";
 
+/** The dot's colour on a provider's logo: the dots' own, and quiet when nothing has happened. */
+function sessionColor(status: AgentStatus) {
+  switch (status.status) {
+    case "Done":
+      return AGENT_DOT_COLOR.done;
+    case "Needs input":
+      return AGENT_DOT_COLOR.attention;
+    case "Failed":
+    case "Interrupted":
+      return AGENT_DOT_COLOR.failed;
+    default:
+      return "bg-fg-disabled";
+  }
+}
+
 /**
- * Sits under the workspace's icon, one indent in, so the row reads as the workspace's. A grey dot
- * while a terminal runs, its `AgentDot` until it has been opened, and nothing otherwise. An agent
- * at work, open or closed (closed rows are told apart by their muted name), shows a spinner at the
- * row's other end instead, where its age would only say "now".
+ * What an agent is doing, on the bottom right corner of its provider's logo and cut out of it in the
+ * row's own fill (`workspace-badge-surface`). With no logo to sit on it stands in its place.
  */
-export function RowDot({
+function RowBadge({
+  on,
+  children,
+  ...props
+}: {
+  on: AgentStatus | null | undefined;
+  children: ReactNode;
+  "data-row-working"?: string;
+}) {
+  return (
+    <span
+      data-row-badge={on ? "" : undefined}
+      className={cn(
+        "flex items-center justify-center",
+        on &&
+          "workspace-badge-surface absolute -right-[2px] -bottom-[2px] size-[10px] rounded-full",
+      )}
+      {...props}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** An expanded session keeps its status even after its unread marker has cleared. */
+function RowDot({
   state,
   status,
+  session = false,
 }: {
   state: ReturnType<typeof rowState>;
   status: AgentStatus | null | undefined;
+  session?: boolean;
 }) {
   const background = status?.background ?? 0;
   return (
@@ -67,24 +110,27 @@ export function RowDot({
       data-row-state={state}
       data-background-agents={background || undefined}
       // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
-      className="flex size-[20px] shrink-0 items-center justify-center"
+      className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
-      {state === "running" ? (
+      {status && <ProviderIcon provider={status.provider} />}
+      {state === "working" ? (
+        <RowBadge on={status} data-row-working="">
+          <AgentLoadingIcon className={status ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
+        </RowBadge>
+      ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "failed" || state === "done") && (
-          <SidebarDot dot={state} />
+        (session || state === "attention" || state === "failed" || state === "done") && (
+          <RowBadge on={status}>
+            <span
+              className={cn(
+                "size-[6px] rounded-full",
+                status ? sessionColor(status) : state && AGENT_DOT_COLOR[state],
+              )}
+            />
+          </RowBadge>
         )
       )}
-    </span>
-  );
-}
-
-/** The spinner a row shows at its end while an agent replies. */
-export function RowWorking() {
-  return (
-    <span data-row-working className="flex size-4 shrink-0 items-center justify-center">
-      <AgentLoadingIcon className="size-ds-icon-xs" />
     </span>
   );
 }
@@ -109,6 +155,7 @@ export function SidebarTabRow({
   selected,
   scheduled,
   onOpen,
+  onSession,
   onRename,
   onFork,
   onPin,
@@ -125,6 +172,7 @@ export function SidebarTabRow({
   /** A schedule runs prompts in this chat. */
   scheduled: boolean;
   onOpen: () => void;
+  onSession: (id: string) => void;
   /** Absent when the row cannot be renamed right now. */
   onRename: ((name: string) => void) | undefined;
   /** Absent for terminals, and for a chat that cannot be forked right now. */
@@ -142,6 +190,15 @@ export function SidebarTabRow({
   onMoveDragStart?: (() => void) | undefined;
   onMoveDragEnd?: (() => void) | undefined;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  // Its sessions stay in the page until the list has shut.
+  const [listed, setListed] = useState(false);
+  const toggle = (open: boolean) => {
+    setExpanded(open);
+    if (open) setListed(true);
+  };
+  const sessions = row.kind === "tab" ? row.sessions : undefined;
+  const split = !!sessions && sessions.length > 1;
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
@@ -170,7 +227,7 @@ export function SidebarTabRow({
       ? (row.chat.agent.providerLabel ?? agentProviderName(row.chat.agent.provider))
       : undefined);
   const statusLabel = rowStatusLabel(row);
-  const working = rowState(row) === "working";
+  const state = rowState(row);
   const pinned = rowPinned(row);
   const canMove = !!onMove && moveTargets.length > 0;
   const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
@@ -187,7 +244,13 @@ export function SidebarTabRow({
       onClick={onOpen}
       className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) pl-ds-2 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
-      <RowDot state={rowState(row)} status={status} />
+      {split ? (
+        <span className="sr-only">
+          {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
+        </span>
+      ) : (
+        <RowDot state={state} status={status} />
+      )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
         <SidebarTooltip
@@ -209,48 +272,54 @@ export function SidebarTabRow({
           aria-label="Scheduled agent"
         />
       )}
-      {/* The time (or the working mark) gives its place to the "…" button while that shows:
-          hovered, focused or with its menu open. A touch screen always shows the button, so the
-          time stays away there, but the working mark sits beside it: it is the row's only sign
-          that the agent is at work. */}
-      <span
-        className={cn(
-          "flex shrink-0 items-center [@media(hover:hover)]:group-focus-within/row:hidden [@media(hover:hover)]:group-hover/row:hidden [@media(hover:hover)]:group-has-[[aria-expanded=true]]/row:hidden",
-          !working && "[@media(hover:none)]:hidden",
-        )}
-      >
-        {working ? (
-          <RowWorking />
-        ) : (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {shortAge(row.time, now)}
-          </span>
-        )}
-      </span>
+      {/* The time gives its place to the "…" button while that shows: hovered, focused, with its menu
+          open or on a touch screen. An agent at work says so on its logo, where a time would only say
+          "now". */}
+      {state !== "working" && (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
+          {shortAge(row.time, now)}
+        </span>
+      )}
     </button>
   );
-  return (
-    <li
-      ref={item}
-      data-sidebar-row={row.key}
-      // Where a dragged pane or chat row can join this tab.
-      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
-      draggable={(draggable ?? canMove) && renaming === null}
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
-        event.dataTransfer.setData("text/plain", title);
-        onMoveDragStart?.();
-      }}
-      onDragEnd={onMoveDragEnd}
+  // The expanded sessions have their own hover targets. Only the tab reveals its controls.
+  const header = (
+    <div
+      data-tab-row=""
+      data-selected={selected || undefined}
       className={cn(
         "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected"
-          : "hover:bg-sidebar-row-hover has-[[aria-expanded=true]]:bg-sidebar-row-hover",
+          : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
         phone && "mobile-sidebar-tab",
       )}
     >
+      {split && renaming === null && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
+          onClick={() => toggle(!expanded)}
+          className="group/disclosure ml-ds-2 grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
+        >
+          {/* The tab summarizes all its agents. It has no single provider logo. */}
+          {state && (
+            <span
+              aria-hidden="true"
+              className="[grid-area:1/1] [@media(hover:hover)]:group-hover/row:invisible [@media(hover:hover)]:group-focus-visible/disclosure:invisible [@media(hover:none)]:order-last"
+            >
+              <RowDot state={state} status={null} />
+            </span>
+          )}
+          <ChevronRight
+            className={cn(
+              "invisible size-ds-icon-sm transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/row:visible group-focus-visible/disclosure:visible motion-reduce:transition-none [@media(hover:none)]:visible",
+              expanded && "rotate-90",
+            )}
+          />
+        </button>
+      )}
       {renaming !== null ? (
         <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           <span aria-hidden="true" className="w-[20px] shrink-0" />
@@ -347,7 +416,7 @@ export function SidebarTabRow({
               disabled={!usable}
               className={cn(
                 // Shows when the time hides (the same states), so the two never share the row's end.
-                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
+                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
               )}
@@ -426,6 +495,50 @@ export function SidebarTabRow({
         </DropdownMenu>
       ) : (
         <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
+      )}
+    </div>
+  );
+  return (
+    <li
+      ref={item}
+      data-sidebar-row={row.key}
+      // Where a dragged pane or chat row can join this tab.
+      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
+      draggable={(draggable ?? canMove) && renaming === null}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
+        event.dataTransfer.setData("text/plain", title);
+        onMoveDragStart?.();
+      }}
+      onDragEnd={onMoveDragEnd}
+    >
+      {header}
+      {split && listed && (
+        <Collapse open={expanded} appear onClosed={() => setListed(false)}>
+          <ul className="w-full min-w-0 pl-ds-4">
+            {sessions.map(({ name, status }) => (
+              <li key={status.id}>
+                <button
+                  type="button"
+                  data-tab-row=""
+                  data-sidebar-session={status.id}
+                  data-provider={status.provider}
+                  title={[name, status.providerName, status.status].join("\n")}
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
+                  onClick={() => onSession(status.id)}
+                >
+                  <RowDot
+                    session
+                    status={status}
+                    state={status.running || status.background > 0 ? "working" : status.dot}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Collapse>
       )}
     </li>
   );

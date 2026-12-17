@@ -95,7 +95,7 @@ test("mobile PDFs render offline, fit the phone, zoom and release distant page b
     await writeFile(join(root, "review.pdf"), samplePdf(12));
     await writeFile(join(root, "damaged.pdf"), "%PDF-1.4\nnot a valid document");
     await ui.getByRole("button", { name: "Project files", exact: true }).click();
-    await ui.getByRole("button", { name: "review.pdf", exact: true }).click();
+    await ui.getByRole("treeitem", { name: "review.pdf", exact: true }).click();
     const pdf = ui.getByRole("region", { name: "File review.pdf", exact: true });
     const first = pdf.getByLabel("Page 1", { exact: true });
     await expect
@@ -147,7 +147,7 @@ test("mobile PDFs render offline, fit the phone, zoom and release distant page b
       .poll(() => first.evaluate((canvas: HTMLCanvasElement) => canvas.width))
       .toBeGreaterThan(0);
     await ui.getByRole("button", { name: "Browse project directory", exact: true }).click();
-    await ui.getByRole("button", { name: "damaged.pdf", exact: true }).click();
+    await ui.getByRole("treeitem", { name: "damaged.pdf", exact: true }).click();
     await expect(
       ui.getByRole("region", { name: "File damaged.pdf", exact: true }).getByRole("alert"),
     ).toContainText("could not be read");
@@ -162,8 +162,8 @@ test("mobile file syntax follows theme changes while retaining its draft", async
   try {
     await ui.getByRole("button", { name: "Project files", exact: true }).click();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
-    await files.getByRole("button", { name: "src", exact: true }).click();
-    await files.getByRole("button", { name: "main.ts", exact: true }).click();
+    await files.getByRole("treeitem", { name: "src", exact: true }).click();
+    await files.getByRole("treeitem", { name: "main.ts", exact: true }).click();
     const editor = files.getByRole("textbox", { name: "Code editor: src/main.ts" });
     await editor.fill("const answer = 43; // mobile draft\n");
     const keyword = editor
@@ -247,16 +247,16 @@ test("folder listings stay quiet while loading, reuse cached rows and refresh co
   try {
     await ui.getByRole("button", { name: "Project files", exact: true }).tap();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
-    const rootList = files.getByRole("list", { name: "Cached files files", exact: true });
+    const rootList = files.getByRole("group", { name: "Cached files files", exact: true });
     await expect.poll(() => held.length).toBe(1);
     await expect(rootList).toHaveAttribute("aria-busy", "true");
     await expect(files.getByText("Loading files", { exact: false })).toHaveCount(0);
     await expect(files.getByText("Empty folder", { exact: true })).toHaveCount(0);
     delayedPath = "src";
     release();
-    const folder = files.getByRole("button", { name: "src", exact: true });
+    const folder = files.getByRole("treeitem", { name: "src", exact: true });
     await folder.tap();
-    const sourceList = files.getByRole("list", { name: "src", exact: true });
+    const sourceList = files.getByRole("group", { name: "src", exact: true });
     await expect.poll(() => held.length).toBe(1);
     await expect(sourceList).toHaveAttribute("aria-busy", "true");
     await expect(files.getByText("Loading files", { exact: false })).toHaveCount(0);
@@ -268,7 +268,7 @@ test("folder listings stay quiet while loading, reuse cached rows and refresh co
     expect(requests.get("src")).toBe(1);
     delayedPath = null;
     release();
-    const main = files.getByRole("button", { name: "main.ts", exact: true });
+    const main = files.getByRole("treeitem", { name: "main.ts", exact: true });
     await expect(main).toBeVisible();
     await folder.tap();
     await folder.tap();
@@ -291,7 +291,7 @@ test("folder listings stay quiet while loading, reuse cached rows and refresh co
     expect(requests.get("src")).toBe(2);
     delayedPath = null;
     release();
-    await expect(files.getByRole("button", { name: "new.ts", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: "new.ts", exact: true })).toBeVisible();
 
     // A failed refresh is actionable without blanking the last successful listing.
     failSource = true;
@@ -310,9 +310,9 @@ test("folder listings stay quiet while loading, reuse cached rows and refresh co
     await mkdir(join(root, "empty"));
     await files.getByRole("button", { name: "Refresh file tree" }).tap();
     delayedPath = "empty";
-    await files.getByRole("button", { name: "empty", exact: true }).tap();
+    await files.getByRole("treeitem", { name: "empty", exact: true }).tap();
     await expect.poll(() => held.length).toBe(1);
-    const empty = files.getByRole("list", { name: "empty", exact: true });
+    const empty = files.getByRole("group", { name: "empty", exact: true });
     await expect(empty).toHaveAttribute("aria-busy", "true");
     await expect(empty.getByText("Empty folder", { exact: true })).toHaveCount(0);
     delayedPath = null;
@@ -362,7 +362,7 @@ test("Files swipes back from directory rows and the editor edge without activati
     await toggle.click();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
     await expect(files).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-    const row = files.getByRole("button", { name: "src", exact: true });
+    const row = files.getByRole("treeitem", { name: "src", exact: true });
     const box = await row.boundingBox();
     if (!box) throw new Error("Directory row is missing");
     await swipe(page, { x: 70, y: box.y + 20 }, { x: 73, y: box.y + 150 });
@@ -374,7 +374,7 @@ test("Files swipes back from directory rows and the editor edge without activati
     await toggle.click();
     await expect(row).toHaveAttribute("aria-expanded", "false");
     await row.tap();
-    await files.getByRole("button", { name: "main.ts", exact: true }).tap();
+    await files.getByRole("treeitem", { name: "main.ts", exact: true }).tap();
     const code = files.getByRole("textbox", { name: "Code editor: src/main.ts" });
     const draft = "Keep this unsaved draft after swiping back";
     await code.fill(draft);
@@ -445,8 +445,8 @@ test("Files keeps shared glass controls and an icon-free directory breadcrumb in
         false,
       );
     }
-    await files.getByRole("button", { name: "src", exact: true }).click();
-    await files.getByRole("button", { name: "main.ts", exact: true }).click();
+    await files.getByRole("treeitem", { name: "src", exact: true }).click();
+    await files.getByRole("treeitem", { name: "main.ts", exact: true }).click();
     const code = files.getByRole("textbox", { name: "Code editor: src/main.ts" });
     await expect(code).toContainText("42");
     await expect(directory).not.toHaveAttribute("aria-current", "page");
@@ -459,7 +459,7 @@ test("Files keeps shared glass controls and an icon-free directory breadcrumb in
     await expect(directory).toHaveCSS("border-radius", radius);
     await expect(directory).toHaveCSS("background-color", chatStyle.background);
     await page.mouse.up();
-    await expect(files.getByRole("button", { name: "main.ts", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: "main.ts", exact: true })).toBeVisible();
     await expect(directory).toHaveAttribute("aria-current", "page");
     await files
       .getByRole("navigation", { name: "Open files" })
@@ -528,7 +528,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
       expect(ui.locator(".mobile-files")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 390, 0)");
     // The icon works while a terminal is focused, too.
     await ui.getByRole("button", { name: "Project files", exact: true }).tap();
-    await expect(files.getByRole("button", { name: "README.md", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: "README.md", exact: true })).toBeVisible();
     await files.getByRole("button", { name: "Back to chat" }).tap();
     await closed();
     // Start in xterm's actual screen, not the chat or the surrounding header.
@@ -539,7 +539,7 @@ test("terminal taps and horizontal swipes open real files and the sidebar withou
     await expect(shell).toHaveAttribute("data-files-open", "false");
     await expect(shell).toHaveAttribute("data-sidebar-open", "false");
     await swipe(page, { x: 335, y }, { x: 55, y });
-    await expect(files.getByRole("button", { name: "README.md", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: "README.md", exact: true })).toBeVisible();
     await expect(shell).toHaveAttribute("data-sidebar-open", "false");
     await swipe(page, { x: 70, y: 30 }, { x: 320, y: 30 });
     await closed();
@@ -592,7 +592,7 @@ test("Files explains an older daemon without sending unsupported file requests",
     const files = ui.getByRole("region", { name: "Project files", exact: true });
     await expect(files.getByRole("status")).toContainText("File access needs a newer daemon");
     await expect(files.getByRole("status")).toContainText("Update the desktop daemon");
-    await expect(files.getByRole("button", { name: "README.md", exact: true })).toHaveCount(0);
+    await expect(files.getByRole("treeitem", { name: "README.md", exact: true })).toHaveCount(0);
     await files.getByRole("button", { name: "Back to chat" }).tap();
     await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
     expect(fileRequests).toBe(0);
@@ -613,10 +613,10 @@ test("real mobile files preserve drafts, save explicitly and resolve competing d
     const agentId = desktop.agents[0]?.id;
     await ui.getByRole("button", { name: "Project files", exact: true }).click();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
-    await expect(files.getByRole("button", { name: "src", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: "src", exact: true })).toBeVisible();
     expect(await files.evaluate((el) => el.ownerDocument.activeElement?.tagName)).toBe("BUTTON");
-    await files.getByRole("button", { name: "src", exact: true }).click();
-    await files.getByRole("button", { name: "main.ts", exact: true }).click();
+    await files.getByRole("treeitem", { name: "src", exact: true }).click();
+    await files.getByRole("treeitem", { name: "main.ts", exact: true }).click();
     const code = files.getByRole("textbox", { name: "Code editor: src/main.ts" });
     const unloadGuardActive = () =>
       page.evaluate(() => {
@@ -727,8 +727,8 @@ test("mobile file browsing supports Markdown links, safe creation, hidden files 
     await swipe(350, 35);
     await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
     const files = ui.getByRole("region", { name: "Project files", exact: true });
-    await expect(files.getByRole("button", { name: "README.md", exact: true })).toBeVisible();
-    await files.getByRole("button", { name: "README.md", exact: true }).click();
+    await expect(files.getByRole("treeitem", { name: "README.md", exact: true })).toBeVisible();
+    await files.getByRole("treeitem", { name: "README.md", exact: true }).click();
     await expect(files.getByRole("heading", { name: "Mobile project files" })).toBeVisible();
     const link = await files.getByRole("link", { name: "the source", exact: true }).boundingBox();
     if (!link) throw new Error("Markdown file link is missing");
@@ -756,31 +756,31 @@ test("mobile file browsing supports Markdown links, safe creation, hidden files 
         .getByRole("button", { name: /^main.ts/ }),
     ).toHaveCount(1);
     await files.getByRole("button", { name: "Browse project directory" }).click();
-    await expect(files.getByRole("button", { name: ".hidden", exact: true })).toHaveCount(0);
+    await expect(files.getByRole("treeitem", { name: ".hidden", exact: true })).toHaveCount(0);
     await files.getByRole("button", { name: "Show hidden files" }).click();
-    await expect(files.getByRole("button", { name: ".hidden", exact: true })).toBeVisible();
+    await expect(files.getByRole("treeitem", { name: ".hidden", exact: true })).toBeVisible();
     await files.getByRole("button", { name: "New folder", exact: true }).click();
     await files.getByRole("textbox", { name: "New folder path" }).fill("notes");
     await files.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(files.getByRole("button", { name: "notes", exact: true })).toHaveAttribute(
+    await expect(files.getByRole("treeitem", { name: "notes", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     await files.getByRole("button", { name: "New file", exact: true }).click();
-    await files.getByRole("textbox", { name: "New file path" }).fill("notes/review.md");
+    await files.getByRole("textbox", { name: "New file path" }).fill("review.md");
     await files.getByRole("button", { name: "Create", exact: true }).click();
     await expect(files.getByRole("button", { name: "Edit source", exact: true })).toBeVisible();
     expect(await readFile(join(root, "notes/review.md"), "utf8")).toBe("");
     await files.getByRole("button", { name: "Browse project directory" }).click();
     await files.getByRole("button", { name: "Refresh file tree" }).click();
-    await expect(files.getByRole("button", { name: "notes", exact: true })).toHaveAttribute(
+    await expect(files.getByRole("treeitem", { name: "notes", exact: true })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
     await files.getByRole("button", { name: "New file", exact: true }).click();
-    await files.getByRole("textbox", { name: "New file path" }).fill("src/main.ts");
-    await files.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(files.getByRole("alert")).toBeVisible();
+    await files.getByRole("textbox", { name: "New file path" }).fill("/src/main.ts");
+    await expect(files.getByRole("alert")).toContainText("main.ts already exists here.");
+    await expect(files.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
     expect(await readFile(join(root, "src/main.ts"), "utf8")).toContain("42");
     await files.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.screenshot({
@@ -804,13 +804,13 @@ test("file icons remain colored and consistent between mobile files and tabs", a
     await writeFile(join(root, "config.yaml"), "port: 3000\n");
     await ui.getByRole("button", { name: "Project files", exact: true }).click();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
-    await files.getByRole("button", { name: "src", exact: true }).tap();
-    const source = files.getByRole("button", { name: "main.ts", exact: true });
+    await files.getByRole("treeitem", { name: "src", exact: true }).tap();
+    const source = files.getByRole("treeitem", { name: "main.ts", exact: true });
     const sourceIcon = source.locator("[data-file-icon]");
     await expect(sourceIcon).toBeVisible();
     const shape = await sourceIcon.innerHTML();
     for (const name of ["app.js", "config.yaml", "README.md"]) {
-      const icon = files.getByRole("button", { name, exact: true }).locator("[data-file-icon]");
+      const icon = files.getByRole("treeitem", { name, exact: true }).locator("[data-file-icon]");
       await expect(icon).toBeVisible();
       await expect(icon).toHaveAttribute("aria-hidden", "true");
       expect(await icon.innerHTML()).not.toBe(shape);

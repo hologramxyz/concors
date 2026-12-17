@@ -30,3 +30,5 @@ export async function openPage(name: string, page: Promise<string>): Promise<voi
     throw cause;
   }
 }
+
+export { openPage as openDemo };

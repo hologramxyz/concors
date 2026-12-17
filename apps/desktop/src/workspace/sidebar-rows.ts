@@ -14,7 +14,7 @@ import {
 import { agentDisplayStatus } from "@/agents/context";
 import { closedChats, type ClosedChat } from "@/agents/closed-chats";
 import { backgroundTerminals, terminalActivity } from "@/terminal/background-terminals";
-import { mainPane, tabTitle } from "./tab-title";
+import { mainPane, paneTitle, tabTitle } from "./tab-title";
 import { tabPanes, type PaneNode } from "./tab-panes";
 
 /** An open tab, named and iconned after its main pane, so a split tab is one row. */
@@ -31,6 +31,7 @@ export interface OpenTabRow {
    * means, so actions for one chat (Fork) are left to each pane's own menu.
    */
   readonly chats: number;
+  readonly sessions?: { name: string; status: AgentStatus }[];
   /** The terminal its main pane runs, once it has started. */
   readonly terminal?: TerminalInfo | undefined;
   /** What runs in the main pane when it is a terminal: a coding agent's CLI, or a shell. */
@@ -118,6 +119,10 @@ export function sidebarRows(
         tabId: tab.id,
         title: tabTitle(tab, chats, terminals),
         chat,
+        sessions: tabPanes(tab).flatMap((node) => {
+          const status = paneAgentStatus(node, chats, terminals);
+          return status ? [{ name: paneTitle(node, chats, terminals), status }] : [];
+        }),
         chats: tabPanes(tab).filter((node) => node.profile === "chat").length,
         terminal,
         tool,

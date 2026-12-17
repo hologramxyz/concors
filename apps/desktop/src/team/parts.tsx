@@ -139,15 +139,6 @@ export function TeamHeader({
   );
 }
 
-/** What kind of bot a conversation is with, beside its name in the header. */
-export function HeaderLabel({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs">
-      {children}
-    </span>
-  );
-}
-
 export function AuthorAvatar({
   author,
   size = 20,

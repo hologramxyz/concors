@@ -51,7 +51,7 @@ test("new workspaces follow the original shell, inherit folders and preserve ope
     await expect(second.getByRole("heading", { name: "folder-flow", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "same.ts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "same.ts", exact: true }).click();
     const editor = page.getByRole("textbox", { name: "Code editor: same.ts" });
     await editor.fill("const original = 3;\n");
     await tab(page, 0).click();
@@ -69,7 +69,7 @@ test("new workspaces follow the original shell, inherit folders and preserve ope
     await expect(page.getByRole("heading", { name: "folder-flow", exact: true })).toBeVisible();
     await cd(page, panes.first(), other);
     await expect(page.getByRole("heading", { name: "another-folder", exact: true })).toBeVisible();
-    await expect(tree.getByRole("button", { name: "only-here.txt", exact: true })).toBeVisible();
+    await expect(tree.getByRole("treeitem", { name: "only-here.txt", exact: true })).toBeVisible();
     await page
       .getByLabel("Project tabs")
       .getByRole("button", { name: /^same.ts/, pressed: false })
@@ -78,9 +78,9 @@ test("new workspaces follow the original shell, inherit folders and preserve ope
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => readFileSync(join(repo, "same.ts"), "utf8")).toContain("original = 3");
     expect(readFileSync(join(other, "same.ts"), "utf8")).toContain("other = 2");
-    await tree.getByRole("button", { name: "same.ts", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "same.ts", exact: true }).click();
     await expect(editor).toContainText("const other = 2");
-    await expect(page.getByRole("button", { name: /^same.ts/ })).toHaveCount(3); // two tabs and one file tree entry
+    await expect(page.getByRole("button", { name: /^same.ts/ })).toHaveCount(2); // one tab for each folder
     await tab(page, 0).click();
     await cd(page, panes.first(), src);
     await expect(page.getByRole("heading", { name: "folder-flow", exact: true })).toBeVisible();

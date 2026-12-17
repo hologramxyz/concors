@@ -16,15 +16,17 @@ import { FileTypeIcon } from "./file-type-icon";
 import { loadCodeEditor } from "./editor-loader";
 import { useFilePrompts } from "./prompts";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { BinaryFileTab, ImagePreview } from "./binary-tab";
 import { MediaFileTab } from "./media-tab";
-import { previewKind } from "./preview-kind";
-import { VideoFileTab } from "./video-tab";
+import { PlaybackFileTab } from "./playback-tab";
+import { previewKind, textPreviewKind } from "./preview-kind";
 import { useFileRequest } from "./use-file-request";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { canOpenPages, openPage } from "@/tauri/open-page";
 import { isHtmlPath, projectPage } from "./html-page";
 const CodeEditor = lazy(loadCodeEditor);
+const SpreadsheetView = lazy(() => import("./spreadsheet-view"));
 
 export function FileTabLabel({ file }: { file: OpenFile }) {
   const state = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
@@ -63,15 +65,17 @@ export function FileTabLabel({ file }: { file: OpenFile }) {
 }
 export function FileTab({ file }: { file: OpenFile }) {
   const kind = previewKind(file.path);
-  if (kind === "video") return <VideoFileTab file={file} />;
-  return kind ? <MediaFileTab file={file} kind={kind} /> : <TextFileTab file={file} />;
+  if (kind === "video" || kind === "audio") return <PlaybackFileTab file={file} kind={kind} />;
+  if (kind === "pdf" || kind === "image") return <MediaFileTab file={file} kind={kind} />;
+  return kind ? <BinaryFileTab file={file} kind={kind} /> : <TextFileTab file={file} />;
 }
 function TextFileTab({ file }: { file: OpenFile }) {
   const prompts = useFilePrompts();
   const compact = useContext(CompactLayoutContext);
   const state = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
+  const kind = textPreviewKind(file.path);
   const [mode, setMode] = useState({
-    preview: /\.(md|markdown)$/i.test(file.path) && !file.location.line,
+    preview: kind !== null && !file.location.line,
     navigation: file.navigation,
   });
   const preview = file.location.line && mode.navigation !== file.navigation ? false : mode.preview;
@@ -129,6 +133,15 @@ function TextFileTab({ file }: { file: OpenFile }) {
   const save = () => {
     if (available) void file.document.save(request);
   };
+  const binary = /^(This is not a UTF-8 text file|Binary files cannot be edited)/.test(
+    state.error ?? "",
+  );
+  // The daemon checks size before decoding, so large unclassified files never get a binary error.
+  if (
+    !state.base &&
+    (binary || (tooLarge && (kind === "table" || (!kind && !isHtmlPath(file.path)))))
+  )
+    return <BinaryFileTab file={file} kind={kind === "table" ? "spreadsheet" : "binary"} />;
   return (
     <section
       aria-label={`File ${file.path}`}
@@ -145,7 +158,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         >
           {file.path}
         </span>
-        {/\.(md|markdown)$/i.test(file.path) && (
+        {kind && state.base && (
           <Button
             size="md"
             variant="ghost"
@@ -343,9 +356,26 @@ function TextFileTab({ file }: { file: OpenFile }) {
       <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
         {state.base ? (
           preview ? (
-            <div data-file-preview className="h-full overflow-auto p-5">
-              <AgentMarkdown sourcePath={file.path}>{state.content}</AgentMarkdown>
-            </div>
+            kind === "table" ? (
+              <Suspense
+                fallback={
+                  <p role="status" className="p-4 text-sm">
+                    Opening spreadsheet…
+                  </p>
+                }
+              >
+                <SpreadsheetView data={state.content} path={file.path} />
+              </Suspense>
+            ) : kind === "svg" ? (
+              <ImagePreview
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(state.content)}`}
+                name={file.path.split("/").pop() ?? file.path}
+              />
+            ) : (
+              <div data-file-preview className="h-full overflow-auto p-5">
+                <AgentMarkdown sourcePath={file.path}>{state.content}</AgentMarkdown>
+              </div>
+            )
           ) : (
             <Suspense
               fallback={

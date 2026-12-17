@@ -3,6 +3,35 @@ import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
+test("fold and reorder machine groups independently across reloads", async ({ page }, info) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Local studio", process.cwd());
+  await seedProject(page, "Remote studio", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const button = (name: string) => projects.getByRole("button", { name, exact: true });
+  const local = button("This computer");
+  const cloud = button("Second machine");
+  const remoteProject = projects.getByText("Remote studio", { exact: true }).first();
+  const headers = projects.locator("[aria-keyshortcuts='Alt+ArrowUp Alt+ArrowDown']");
+  await expect(remoteProject).toBeVisible();
+  await button("Collapse Second machine").click();
+  await expect(remoteProject).toBeHidden();
+  await expect(projects.getByText("Local studio", { exact: true }).first()).toBeVisible();
+  await cloud.dragTo(local);
+  await expect(headers.first()).toHaveAccessibleName("Second machine");
+  await page.reload();
+  await expect(button("Expand Second machine")).toHaveAttribute("aria-expanded", "false");
+  await expect(headers.first()).toHaveAccessibleName("Second machine");
+  await expect(remoteProject).toBeHidden();
+  await page.screenshot({ path: info.outputPath("machine-rows.png"), animations: "disabled" });
+  await button("Expand Second machine").click();
+  await expect(remoteProject).toBeVisible();
+  await cloud.press("Alt+ArrowDown");
+  await expect(headers.first()).toHaveAccessibleName("This computer");
+});
+
 test("projects on both machines stay visible when opening and searching across hosts", async ({
   page,
 }) => {
@@ -25,8 +54,32 @@ test("projects on both machines stay visible when opening and searching across h
   await expect(search).toContainText("Second machine");
   await search.getByText("Local test studio", { exact: false }).first().click();
   await expect(search).toHaveCount(0);
+  const create = page.getByRole("button", { name: "Open project menu" });
+  await expect(create).toHaveCount(1);
+  await create.click();
+  await expect(page.getByRole("menuitem", { name: "Second machine" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const fold = cloud.getByRole("button", { name: "Collapse Second machine" });
+  const machine = fold.locator("[data-machine-icon]");
+  const chevron = fold.locator("svg:not([data-machine-icon])");
+  await page.mouse.move(800, 200);
+  await expect(machine).toBeVisible();
+  await expect(chevron).toBeHidden();
+  const before = await machine.boundingBox();
+  await cloud.getByRole("button", { name: "Second machine", exact: true }).hover();
+  await expect(chevron).toBeVisible();
+  await expect(machine).toBeHidden();
+  await expect.poll(() => chevron.boundingBox()).toEqual(before);
+  await page.mouse.move(800, 200);
+  await expect(machine).toBeVisible();
+  await page.keyboard.press("Tab");
+  await fold.focus();
+  await expect(chevron).toBeVisible();
+  await fold.click();
+  await expect(cloud).not.toContainText("Remote test studio");
   await page.reload();
   await expect(local).toContainText("Local test studio");
+  await page.getByRole("button", { name: "Expand Second machine" }).click();
   await expect(cloud).toContainText("Remote test studio");
 });
 

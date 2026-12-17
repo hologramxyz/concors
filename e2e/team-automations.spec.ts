@@ -1,11 +1,12 @@
 import { expect, test } from "./signed-in";
 import { openBot } from "./support/team-bot";
-import type { TeamAutomation } from "../packages/api-client/src/team";
+import type { TeamAutomation, TeamAutomationCommand } from "../packages/api-client/src/team";
 import { chooseOption } from "./support/select";
 
 test("bot owners can schedule, pause, edit and remove private automations", async ({ page }) => {
   const button = await openBot(page);
   let items: TeamAutomation[] = [];
+  let lastSave: TeamAutomationCommand | undefined;
   const webhookBase = "https://example.test/api/v1/team/hooks/";
   await page.route("**/rooms/chat/automations", async (route) => {
     if (route.request().method() === "OPTIONS") return route.fallback();
@@ -13,6 +14,7 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
     const command = route.request().postDataJSON();
     const id = "report";
     if (command.kind === "save") {
+      lastSave = command as TeamAutomationCommand;
       items = [
         {
           id,
@@ -45,8 +47,11 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await expect(page.getByLabel("Prompt", { exact: true })).toHaveValue("Summarize the board.");
   await button("Fri").click();
   await page.getByLabel("Run at").fill("10:15");
+  await expect(page.getByLabel("Callback secret", { exact: true })).toBeDisabled();
   await button("Create automation").click();
   await expect(page.getByText(/Mon, Tue, Wed, Thu at 10:15/)).toBeVisible();
+  expect(lastSave).toMatchObject({ kind: "save" });
+  expect(lastSave).not.toHaveProperty("callbackSecret");
   expect(items[0]?.trigger).toMatchObject({
     kind: "weekly",
     days: [1, 2, 3, 4],
@@ -79,6 +84,135 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await button("Delete automation").click();
   await expect(page.getByText("No automations yet")).toBeVisible();
 });
+test("bot owners can configure callbacks and see delivery receipts", async ({ page }) => {
+  const button = await openBot(page);
+  const webhookBase = "https://example.test/api/v1/team/hooks/";
+  const callbackUrl = "https://example.test/receive";
+  let item: TeamAutomation | undefined;
+  const saves: TeamAutomationCommand[] = [];
+  const callbackAt = "2026-12-16T20:00:00.000Z";
+  let receipt: Pick<
+    TeamAutomation,
+    "lastCallbackAt" | "lastCallbackStatus" | "lastCallbackError" | "runs"
+  > = {};
+  await page.route("**/rooms/chat/automations", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: item ? [{ ...item, ...receipt }] : [], webhookBase } });
+    const command = route.request().postDataJSON() as TeamAutomationCommand;
+    if (command.kind === "save") {
+      saves.push(command);
+      item = {
+        id: "report",
+        name: command.name,
+        prompt: command.prompt,
+        trigger: command.trigger,
+        enabled: true,
+        nextAt: null,
+        lastError: null,
+        lastAt: null,
+        status: null,
+        callbackUrl:
+          command.callbackUrl === undefined ? (item?.callbackUrl ?? null) : command.callbackUrl,
+        hasCallbackSecret:
+          command.callbackSecret === undefined
+            ? (item?.hasCallbackSecret ?? false)
+            : !!command.callbackSecret,
+      };
+    }
+    return route.fulfill({ json: { id: "report" } });
+  });
+  await button("Bot settings").click();
+  await page.getByRole("tab", { name: "Automations" }).click();
+  await button("New automation").click();
+  await page.getByLabel("Name", { exact: true }).fill("Briefing");
+  await page.getByLabel("Prompt", { exact: true }).fill("Summarize the board.");
+  const urlInput = page.getByLabel("Callback URL", { exact: true });
+  const secretInput = page.getByLabel("Callback secret", { exact: true });
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("fixture-callback-key");
+  await button("Create automation").click();
+  await expect(page.getByText("Callback configured", { exact: true })).toBeVisible();
+  expect(saves[0]).toMatchObject({ callbackUrl, callbackSecret: "fixture-callback-key" });
+
+  receipt = { lastCallbackAt: callbackAt, lastCallbackStatus: 204, lastCallbackError: null };
+  await button("Edit").click();
+  await expect(urlInput).toHaveValue(callbackUrl);
+  await expect(secretInput).toHaveValue("");
+  await expect(secretInput).toHaveAttribute("placeholder", "Leave blank to keep current secret");
+  await button("Save changes").click();
+  await expect(page.getByText(/^Callback delivered \(204\) · /)).toHaveClass(
+    /text-muted-foreground/,
+  );
+  expect(saves[1]).not.toHaveProperty("callbackSecret");
+
+  receipt = {
+    lastCallbackAt: callbackAt,
+    lastCallbackStatus: 503,
+    lastCallbackError: "Callback returned HTTP 503",
+    runs: [
+      {
+        id: "latest",
+        at: callbackAt,
+        status: "done",
+        error: null,
+        callbackStatus: 503,
+        callbackError: "Delivery failed with HTTP 503",
+      },
+      {
+        id: "prior",
+        at: "2026-12-16T19:00:00Z",
+        status: "failed",
+        error: "Insufficient credits",
+        callbackStatus: null,
+      },
+    ],
+  };
+  await button("Edit").click();
+  await page.getByRole("checkbox", { name: "Clear saved secret" }).check();
+  await button("Save changes").click();
+  await expect(page.getByText(/^Callback failed \(503\) · /)).toHaveClass(/text-destructive/);
+  await expect(page.getByText("Callback returned HTTP 503", { exact: true })).toBeVisible();
+  expect(saves[2]).toHaveProperty("callbackSecret", null);
+  const history = page.getByText("Recent runs (2)").locator("..");
+  await expect(history.getByText("Insufficient credits")).toBeHidden();
+  await history.locator("summary").click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  await expect(history.getByRole("listitem").first()).toContainText("Completed");
+  await expect(history.getByRole("listitem").first()).toContainText(
+    "Delivery failed with HTTP 503",
+  );
+  await expect(history.getByText("Insufficient credits")).toBeVisible();
+
+  await button("Edit").click();
+  await urlInput.clear();
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  await expect(page.getByText(/^Callback failed/)).toHaveCount(0);
+  expect(saves[3]).toMatchObject({ callbackUrl: null, callbackSecret: null });
+
+  const replacement = "https://other.example.test/hooks";
+  await button("Edit").click();
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("test-key");
+  await button("Save changes").click();
+  await button("Edit").click();
+  await urlInput.fill(replacement);
+  await expect(page.getByText(/Changing the URL removes/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Clear saved secret" })).toHaveCount(0);
+  await expect(secretInput).toHaveAttribute("placeholder", "Optional");
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  expect(saves[5]).toMatchObject({ callbackUrl: replacement, callbackSecret: null });
+
+  await button("Edit").click();
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("new-key");
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  expect(saves[6]).toMatchObject({ callbackUrl, callbackSecret: "new-key" });
+});
+
 test("a shared bot does not expose owner controls", async ({ page }) => {
   const button = await openBot(page, false);
   await expect(page.getByPlaceholder("Message @chief")).toBeVisible();

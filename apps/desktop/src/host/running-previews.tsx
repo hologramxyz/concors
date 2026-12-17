@@ -1,5 +1,4 @@
-import { EmptyState } from "@/components/ui/empty-state";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Globe, Link, Pencil, Share2, Square, TriangleAlert } from "lucide-react";
 import { newRequestId, type DiscoveredPreview } from "@concors/client-core";
 import {
@@ -15,34 +14,18 @@ import { previewAddress, previewUsage } from "./discovered-previews";
 import { StopProcessDialog } from "./stop-process-dialog";
 import { useRunningPreviews } from "./use-running-previews";
 
-/** One machine's previews: how many its list shows, and how many more run that are not personal. */
-export interface PreviewsFound {
-  loading: boolean;
-  shown: number;
-  more: number;
-}
-
 /**
  * What your chats are serving on this machine, among the artifacts: open one, copy its link,
  * share a deployed link, give it a name, or stop it.
  */
 export function RunningPreviews({
-  alone = false,
-  showAll,
-  onShowAll,
-  onFound,
   onShare,
+  machine,
 }: {
-  /** No machine has any: the page shows one empty page, and nothing for each machine. */
-  alone?: boolean;
-  /** The previews that are not this person's show too. */
-  showAll: boolean;
-  onShowAll: (all: boolean) => void;
-  /** What this machine has, for the page to know when there is nothing on any. */
-  onFound: (found: PreviewsFound | null) => void;
+  machine?: string | undefined;
   onShare?: ((name: string) => void) | undefined;
 }) {
-  const { connection, all, personal, loading, refresh } = useRunningPreviews();
+  const { connection, all, personal, refresh } = useRunningPreviews();
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<MachineProcess | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -57,7 +40,9 @@ export function RunningPreviews({
     connection?.state.status === "ready" ? connection.state.daemon.capabilities : [];
   const supported = !!capabilities?.includes(RESOURCES_CAPABILITY);
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
+  const [showAll, setShowAll] = useState(false);
   const items = showAll ? all : personal;
+  const more = all.length - personal.length;
   const open = (preview: DiscoveredPreview) => {
     setError(null);
     void openPreview(preview.preview, preview.url).catch((cause: unknown) => {
@@ -85,13 +70,9 @@ export function RunningPreviews({
         setError(cause instanceof Error ? cause.message : "Could not rename preview.");
       });
   };
-  const more = all.length - personal.length;
-  const found = useEffectEvent(onFound);
-  useEffect(() => found({ loading, shown: items.length, more }), [loading, items.length, more]);
-  useEffect(() => () => found(null), []);
-  if (alone) return null;
+  if (!all.length && !error && !stopping) return null;
   return (
-    <section aria-label="Previews">
+    <section aria-label="Previews" data-artifact="">
       <StopProcessDialog
         connection={connection}
         process={stopping}
@@ -99,8 +80,8 @@ export function RunningPreviews({
         onClose={() => setStopping(null)}
         onStopped={() => setStopping(null)}
       />
-      {items.length > 0 ? (
-        <ul className="@container space-y-px rounded-ds-lg bg-surface-raised p-ds-1">
+      {items.length > 0 && (
+        <ul className="@container space-y-px">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
             const address = previewAddress(preview.url);
@@ -136,7 +117,12 @@ export function RunningPreviews({
                     content={
                       <>
                         <p className="flex gap-2 font-medium">
-                          <span>{preview.name}</span>
+                          <span>
+                            {preview.name}
+                            {machine && (
+                              <span className="ml-ds-2 text-xs opacity-75">{machine}</span>
+                            )}
+                          </span>
                           <span className="opacity-75">:{preview.port}</span>
                         </p>
                         {usage.details.map((detail) => (
@@ -153,7 +139,14 @@ export function RunningPreviews({
                       onClick={() => open(preview)}
                       className="min-w-0 flex-1 basis-2/3 rounded-ds-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-focus @min-[360px]:basis-0"
                     >
-                      <span className="block truncate font-medium">{preview.name}</span>
+                      <span className="block truncate font-medium">
+                        {preview.name}
+                        {machine && (
+                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
+                            {machine}
+                          </span>
+                        )}
+                      </span>
                       <span className="block truncate text-xs text-fg-secondary">
                         {preview.projectName && (
                           <span className="mr-ds-2 font-sans">{preview.projectName}</span>
@@ -235,28 +228,20 @@ export function RunningPreviews({
             );
           })}
         </ul>
-      ) : (
-        <div className="rounded-ds-lg bg-surface-raised">
-          {loading ? (
-            <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary">Discovering previews…</p>
-          ) : (
-            <EmptyState compact title="No previews running" inset="card" />
-          )}
-        </div>
       )}
       {more > 0 && (
         <Button
           variant="ghost"
           size="sm"
           aria-expanded={showAll}
-          onClick={() => onShowAll(!showAll)}
-          className="mt-ds-2 text-fg-secondary"
+          onClick={() => setShowAll(!showAll)}
+          className="m-ds-1 text-fg-secondary"
         >
           {showAll ? "Show only personal previews" : `Show ${more} more`}
         </Button>
       )}
       {error && (
-        <p role="alert" className="mt-ds-2 text-ui text-status-danger">
+        <p role="alert" className="px-ds-3 py-ds-2 text-ui text-status-danger">
           {error}
         </p>
       )}

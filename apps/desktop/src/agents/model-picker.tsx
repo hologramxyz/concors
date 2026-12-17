@@ -17,10 +17,12 @@ export function AgentModelPicker({
   disabled,
   onSelect,
   showValue = true,
+  bot = false,
 }: {
   agent: AgentInfo;
   disabled: boolean;
   showValue?: boolean;
+  bot?: boolean;
   onSelect: (model: string | null) => void;
 }) {
   const { selection, providers, load, choose, switching, error } = useAgentModelSelection(
@@ -46,7 +48,8 @@ export function AgentModelPicker({
   return (
     <>
       <ControlPicker
-        label="Agent and model"
+        label={bot ? "Bot model" : "Agent and model"}
+        bot={bot}
         mobileDrawer
         notice={
           version?.updating

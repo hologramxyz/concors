@@ -4,13 +4,13 @@ import { MAX_LOCATED_FILES } from "@concors/protocol";
 import { projectPath } from "./paths.ts";
 
 /** Generated and vendored trees: large, and never where an agent's own output is meant to be. */
-const SKIPPED = new Set([".git", "node_modules", ".venv", "__pycache__"]);
+export const SKIPPED = new Set([".git", "node_modules", ".venv", "__pycache__"]);
 /**
  * Build output and caches: large and growing all day, so searched after everything else rather
  * than not at all (an agent may well point at `dist/app.zip`). Ahead of them they would use up the
  * search before it reached the folders an agent writes into.
  */
-const LAST = new Set([
+export const LAST = new Set([
   "dist",
   "build",
   "out",

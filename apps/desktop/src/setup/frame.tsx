@@ -12,8 +12,8 @@ export interface PrimaryAction {
 }
 
 /**
- * One step's page: its counter, title and description, what it asks, and the footer. Every step
- * can be skipped except the last, whose own action finishes setup, as in Paseo's setup.
+ * One step's page: its counter, title and description, what it asks, and the footer. Setup can be
+ * skipped from every step.
  */
 export function StepFrame({
   step,

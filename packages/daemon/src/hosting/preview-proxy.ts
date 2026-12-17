@@ -15,6 +15,7 @@ export const PREVIEW_AUTH_PATH = PREVIEW_LOGIN_PATH;
 /** Paths under here are the gateway's own on every preview host and never reach the app. */
 export const PREVIEW_RESERVED_PREFIX = "/__concors/";
 const PREVIEW_SCRIPT_PATH = "/__concors/preview-auth.js";
+export const PREVIEW_RESTART_PATH = "/__concors/preview-restart";
 const COOKIE = "__Host-concors_preview";
 
 export interface PreviewTarget {
@@ -131,6 +132,7 @@ export function proxyPreviewHttp(
   request: IncomingMessage,
   response: ServerResponse,
   target: PreviewTarget,
+  canRestart: () => Promise<boolean>,
 ): void {
   const upstream = previewRequest(target, {
     path: request.url,
@@ -143,13 +145,101 @@ export function proxyPreviewHttp(
     incoming.pipe(response);
   });
   upstream.setTimeout(5000, () => upstream.destroy(new Error("Preview connection timed out")));
-  upstream.on("error", () => {
-    if (!response.headersSent) response.writeHead(502).end("Preview is unavailable.");
-    else response.destroy();
+  upstream.on("error", async (error: NodeJS.ErrnoException) => {
+    if (response.headersSent) {
+      response.destroy();
+    } else if (!response.destroyed) {
+      response.setHeader("cache-control", "no-store");
+      response.setHeader("vary", "Accept, Sec-Fetch-Dest");
+      if (error.code === "ECONNREFUSED" && wantsPreviewPage(request)) {
+        const restartable = await canRestart();
+        if (!response.destroyed) servePreviewStopped(response, restartable);
+      } else {
+        response
+          .writeHead(502, { "content-type": "text/plain; charset=utf-8" })
+          .end("Preview is unavailable.");
+      }
+    }
   });
   response.once("close", () => upstream.destroy());
   request.on("error", () => upstream.destroy());
   request.pipe(upstream);
+}
+
+function wantsPreviewPage(request: IncomingMessage): boolean {
+  const destination = request.headers["sec-fetch-dest"];
+  return (
+    request.method === "GET" &&
+    (!destination || destination === "document") &&
+    (request.headers.accept?.split(",").some((entry) => {
+      const [type, ...parameters] = entry.trim().toLowerCase().split(";");
+      return (
+        type?.trim() === "text/html" &&
+        !parameters.some((parameter) => /^q\s*=\s*0(?:\.0*)?$/.test(parameter.trim()))
+      );
+    }) ??
+      false)
+  );
+}
+
+function servePreviewStopped(response: ServerResponse, restartable: boolean): void {
+  const nonce = randomBytes(16).toString("base64");
+  response.writeHead(503, {
+    "content-type": "text/html; charset=utf-8",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`,
+  }).end(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview stopped · Concors</title>
+<style>
+  :root{color-scheme:light dark}
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}
+  main{max-width:30rem;margin:12vh auto}
+  h1{line-height:1.2}
+  button{font:inherit;font-weight:600;padding:.5rem 1rem;color:white;background:#5142b5;border:0;border-radius:.5rem;cursor:pointer}
+  button:disabled{opacity:.65;cursor:wait}
+</style>
+<main>
+  <h1>Preview stopped</h1>
+  <p role="status">${restartable ? "Restart the preview server to open this page again." : "Start the preview server on your Concors machine, then reload this page."}</p>
+  ${
+    restartable
+      ? `<button type="button">Restart</button>
+  <script nonce="${nonce}">
+    const button = document.querySelector('button');
+    const status = document.querySelector('[role="status"]');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = 'Starting preview…';
+      let signal;
+      try {
+        signal = AbortSignal.timeout(60_000);
+        const options = {method: 'POST', signal};
+        let response = await fetch('${PREVIEW_RESTART_PATH}', options);
+        while (response.status === 202) {
+          status.textContent = 'Still starting preview…';
+          response = await fetch('${PREVIEW_RESTART_PATH}?wait=1', options);
+        }
+        if (response.status === 204) {
+          location.reload();
+          return;
+        }
+        if (response.status === 401) {
+          status.textContent = 'Preview access expired. Open the link again from Concors.';
+          return;
+        }
+      } catch {}
+      status.textContent = signal?.aborted
+        ? 'The preview took too long to start. Try again or start it from Concors.'
+        : 'Could not start the preview. Try again or start it from Concors.';
+      button.disabled = false;
+    });
+  </script>`
+      : ""
+  }
+</main>
+</html>`);
 }
 
 export function proxyPreviewUpgrade(

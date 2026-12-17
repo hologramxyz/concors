@@ -1,3 +1,4 @@
+import { TeamLogo } from "./team-profile";
 import { useFleet } from "@/machines/fleet-context";
 import { Check, ChevronsUpDown, Monitor, Settings2, UserRound, Users } from "lucide-react";
 import {
@@ -19,14 +20,18 @@ export function WorkspaceSwitcher({
   const { user, home, activeTeam, switchWorkspace, openSettings } = useTeam();
   const fleet = useFleet();
   const name = activeTeam?.name ?? "Personal";
-  const Icon = activeTeam ? Users : UserRound;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-ui font-medium text-fg-primary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus data-[state=open]:bg-fill-active"
         aria-label={`Workspace: ${name}`}
       >
-        <Icon className="size-ds-icon-sm shrink-0" />
+        {activeTeam ? (
+          <TeamLogo team={activeTeam} />
+        ) : (
+          <UserRound className="size-ds-icon-sm shrink-0" />
+        )}
         <span className="truncate">{name}</span>
         <ChevronsUpDown className="size-ds-icon-xs shrink-0 text-fg-secondary" />
       </DropdownMenuTrigger>
@@ -39,7 +44,7 @@ export function WorkspaceSwitcher({
         {user &&
           home.data?.teams.map((t) => (
             <DropdownMenuItem key={t.id} onSelect={() => switchWorkspace(t.id)}>
-              <Users />
+              <TeamLogo team={t} />
               <span className="truncate">{t.name}</span>
               {activeTeam?.id === t.id && <Check className="ml-auto" />}
             </DropdownMenuItem>

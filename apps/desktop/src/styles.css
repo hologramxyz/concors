@@ -1742,9 +1742,9 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     0 0 0 1px var(--badge-overlay, transparent),
     0 0 0 1px var(--badge-base, var(--sidebar));
 }
-/* The sidebar's workspace rows (sidebar-item.tsx), state for state: hovered, focused or with a
+/* The sidebar's workspace rows (sidebar-item.tsx) and chat rows (sidebar-tabs.tsx), state for state: hovered, focused or with a
    menu or card open, then selected, which keeps its full fill on hover and with its menu open. */
-[data-workspace-row]:where(
+:is([data-workspace-row], [data-tab-row]):where(
   :hover,
   :has(:focus-visible:not([data-pointer-focus])),
   :has([aria-haspopup="menu"][aria-expanded="true"]),
@@ -1752,7 +1752,7 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
 ) {
   --badge-overlay: var(--ds-sidebar-row-hover);
 }
-[data-workspace-row][data-selected] {
+:is([data-workspace-row], [data-tab-row])[data-selected] {
   --badge-overlay: var(--ds-sidebar-row-selected);
 }
 /* A status badge on a tab at rest: the window's band behind it, the Mac's material included. */

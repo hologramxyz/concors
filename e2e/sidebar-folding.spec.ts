@@ -199,7 +199,7 @@ test("idle chats leave the sidebar and a new question brings just its chat back"
   }
 });
 
-test("a question keeps its red dot after its chat is opened, until it is answered", async ({
+test("a question keeps its yellow dot after its chat is opened, until it is answered", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -226,6 +226,11 @@ test("a question keeps its red dot after its chat is opened, until it is answere
     const folderDot = folder.locator('[data-workspace-attention="needs_input"]');
     await expect(rowDot).toBeVisible();
     await expect(tabDot).toBeVisible();
+    const mark = await row.locator('[data-row-state="attention"]').boundingBox();
+    const dot = await rowDot.boundingBox();
+    assert(mark && dot);
+    expect(dot.x + dot.width).toBeCloseTo(mark.x + mark.width);
+    expect(dot.y + dot.height).toBeCloseTo(mark.y + mark.height);
 
     // Opened, it has been seen, and is still unanswered.
     await row.click();
@@ -311,7 +316,7 @@ test("a terminal agent's finished turn is marked until viewed, and its question 
     await type("test-idle");
     await expect(rowDot("done", "bg-primary")).toBeVisible();
 
-    // A question stays red while it is viewed.
+    // An unanswered question keeps its indicator while being viewed.
     await type("test-approval");
     await expect(rowDot("attention", "bg-attention-mark")).toBeVisible();
     await tab(page, 0).click();

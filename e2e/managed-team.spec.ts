@@ -91,7 +91,7 @@ async function checkStoredTasks(page: Page, fixture: Fixture, person: Person, pe
     );
 }
 
-test("two teammates have separate session boards and can ask a bot from their own machine", async ({
+test("two teammates have separate session boards and can chat in the dock without sharing private tasks", async ({
   page,
   browser,
   baseURL,
@@ -143,18 +143,18 @@ test("two teammates have separate session boards and can ask a bot from their ow
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
     // Start alone and keep the same private bot and room after joining a team.
     await button(page, "Artifacts").click();
-    await expect(page.getByRole("heading", { name: "Artifacts", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Filter artifacts")).toHaveText("All");
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await button(page, "New bot").click();
     await expect(page.getByRole("heading", { name: "New personal bot" })).toBeVisible();
     await page.getByText("Concors Managed", { exact: true }).click();
     await page.getByLabel("Bot name").fill("editor");
+    await page.getByText("Role and responsibilities (optional)").click();
     await page.getByLabel("Responsibilities", { exact: true }).fill("Draft release notes");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "editor", exact: true })).toBeVisible();
     await button(page, "New channel").click();
-    await page.getByRole("menuitem", { name: "Channel with my bots" }).click();
     await expect(page.getByText("Visibility", { exact: true })).toHaveCount(0);
     await page.getByLabel("Channel name").fill("drafts");
     await page.getByLabel("@editor", { exact: true }).check();
@@ -232,17 +232,29 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(button(other, "drafts")).toHaveCount(0);
     await expect(button(other, "Workspace: Hologram")).toBeVisible();
     await expect(button(page, "editor")).toHaveCount(0);
+    await button(page, "New bot").click();
+    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
+    await page.getByText("Concors Managed", { exact: true }).click();
+    await page.getByLabel("Bot name").fill("private-reviewer");
+    await button(page, "Create bot").click();
+    await expect(page.getByPlaceholder("Message @private-reviewer")).toBeVisible();
+    await expect(button(page, "private-reviewer")).toBeVisible();
+    await expect(button(other, "private-reviewer")).toHaveCount(0);
     await button(page, "Workspace: Hologram").click();
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+    await expect(button(page, "private-reviewer")).toHaveCount(0);
     await expect(button(page, "editor")).toBeVisible();
     await expect(button(page, "drafts")).toBeVisible();
     await button(page, "Workspace: Personal").click();
     await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
+    await expect(button(page, "private-reviewer")).toBeVisible();
     await button(page, "New bot").click();
     await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("qa-lead");
+    await page.getByText("Role and responsibilities (optional)").click();
     await page.getByRole("textbox", { name: "Role", exact: true }).fill("QA lead");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Coordinate QA");
+    await page.getByText("Share with teammates (optional)").click();
     await page.getByLabel(caller.name, { exact: true }).check();
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "qa-lead", exact: true })).toBeVisible();
@@ -297,11 +309,11 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await button(page, "New bot").click();
     await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("maya");
+    await page.getByText("Role and responsibilities (optional)").click();
     await page.getByLabel("Responsibilities", { exact: true }).fill("Help with design");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
-    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
@@ -459,7 +471,7 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(page.locator("[data-team-page]")).not.toContainText("Personal QA");
     await checkStoredTasks(other, fixture, caller, false);
     await button(other, "Artifacts").click();
-    await expect(other.getByText("From the team", { exact: true })).toBeVisible();
+    await expect(other.getByLabel("Filter artifacts")).toHaveText("All");
     await expect(other.getByText("QA notes", { exact: true })).toBeVisible();
     // Publish the personal bot's note from before the owner joined the team.
     await button(page, "Artifacts").click();
@@ -491,9 +503,10 @@ test("two teammates have separate session boards and can ask a bot from their ow
       page.getByText("Check the onboarding flow.", { exact: true }).last(),
     ).toBeVisible();
     await expect(page.getByText("Check mobile onboarding.", { exact: true })).toHaveCount(0);
+    await button(page, "Workspace: Personal").click();
+    await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
     // Exercise human messaging and drafts in a private channel without adding a bot.
     await button(page, "New channel").click();
-    await page.getByRole("menuitem", { name: "Team channel", exact: true }).click();
     await page.getByLabel("Channel name").fill("testing");
     await button(page, "Private").click();
     await page.getByLabel(caller.name, { exact: true }).check();
@@ -565,9 +578,11 @@ test("two teammates have separate session boards and can ask a bot from their ow
     await expect(other.getByRole("log")).toContainText("Moved the checklist to review");
     const botReply = other.getByRole("log").locator("[data-team-message]").last();
     await botReply.hover();
-    await botReply.getByRole("button", { name: "React with 👍" }).click();
+    await botReply.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "React with 👍" }).click();
     await expect(botReply.locator("[data-team-reactions]")).toContainText("👍");
-    await botReply.getByRole("button", { name: "Reply in thread" }).click();
+    await botReply.getByRole("button", { name: "More actions" }).click();
+    await other.getByRole("menuitem", { name: "Reply in thread" }).click();
     await expect(other.getByLabel("Thread reply", { exact: true })).toBeVisible();
     await button(other, "Close thread").click();
     await expect(page.getByRole("log")).not.toContainText("What is ready for review?");
@@ -582,28 +597,15 @@ test("two teammates have separate session boards and can ask a bot from their ow
     ).toHaveCount(3);
     await other.screenshot({ path: testInfo.outputPath("usage.png") });
 
-    // The private request carries the exact coding session even when both
-    // teammates have sessions with the same name.
     await button(other, "Back to app").click();
     await button(other, "Tasks").click();
-    await sessions
-      .locator("[data-session-card]")
-      .filter({ hasText: "Personal QA" })
-      .getByRole("button", { name: /^Ask a bot about / })
-      .click();
-    await other.getByLabel("Bot request").fill("@chief Start a QA session for this task");
-    const request = other.waitForRequest(
-      (req) => req.method() === "POST" && req.url().includes("/rooms/"),
-    );
-    await button(other, "Send to @chief").click();
-    expect((await request).postDataJSON()).toMatchObject({
-      text: expect.stringMatching(/Agent chat \(projectId [\w-]+, sessionId [\w-]+\)$/),
-      binding: { daemonId: expect.any(String) },
-    });
-    await button(other, "Open bot chat").click();
-    await expect(other.getByRole("log")).toContainText("Start a QA session for this task");
-    await expect(action).toContainText("Done", { timeout: 20000 });
-    await expect(page.getByRole("log")).not.toContainText("Start a QA session for this task");
+    await button(other, "Open bot chats").click();
+    const dock = other.getByRole("complementary", { name: "Bot chats" });
+    await dock.getByRole("button", { name: /chief/ }).click();
+    await dock.getByPlaceholder("Message @chief").fill("Summarize the launch");
+    await dock.getByPlaceholder("Message @chief").press("Enter");
+    await expect(dock.getByRole("log")).toContainText("Summarize the launch");
+    await expect(page.getByRole("log")).not.toContainText("Summarize the launch");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });

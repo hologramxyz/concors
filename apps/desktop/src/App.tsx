@@ -865,6 +865,7 @@ function AppContent() {
                               />
                             ) : (
                               <AppSidebar
+                                hostScope={hostScope}
                                 canEdit={canEdit && !newWorkspace.busy}
                                 onAddProject={startWorkspace}
                                 collapsed={sidebarCollapsed}
@@ -1151,13 +1152,12 @@ function AppContent() {
                                   )}
                                 </main>
                               </div>
-                              {view !== "settings" && (
+                              {view === "resources" && (
                                 <ResourceStatus
                                   connection={connection.transport}
                                   state={connection.state}
                                   reconnecting={connection.link === "reconnecting"}
                                   machine={selectedHost.label}
-                                  onOpenResources={() => setView("resources")}
                                 />
                               )}
                             </div>

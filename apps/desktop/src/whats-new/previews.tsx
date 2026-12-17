@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Folder, PanelsTopLeft, Sparkles } from "lucide-react";
+import { Check, Folder, PanelsTopLeft } from "lucide-react";
 
 import { ConversationHistory } from "@/agents/conversation-history";
 import { TurnActivity } from "@/agents/turn-activity";
@@ -116,16 +116,12 @@ const previews = new Map<string, ReactNode>([
   ["quiet-steps", <QuietSteps />],
 ]);
 
-export function HighlightPreview({ demo, title }: { demo?: string | undefined; title: string }) {
+export function HighlightPreview({ demo }: { demo?: string | undefined }) {
   const preview = demo ? previews.get(demo) : undefined;
+  if (!preview) return null;
   return (
     <div className="grid aspect-video min-h-[170px] place-items-center overflow-auto rounded-xl border bg-background bg-[radial-gradient(ellipse_at_bottom,color-mix(in_srgb,var(--link)_11%,transparent),transparent_68%)] py-2">
-      {preview ?? (
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-ui font-medium">
-          <Sparkles className="size-ds-icon-md shrink-0 text-fg-primary" aria-hidden="true" />
-          {title}
-        </div>
-      )}
+      {preview}
     </div>
   );
 }

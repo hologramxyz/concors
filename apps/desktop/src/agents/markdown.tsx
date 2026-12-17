@@ -25,7 +25,7 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
-import { InlineImage } from "./attachment-preview";
+import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
@@ -148,12 +148,31 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
   const openFile = useContext(FileLinkContext);
   const fileTarget = useContext(FileLinkTargetContext);
   const connection = useContext(TerminalConnectionContext);
-  const { sourcePath } = useContext(MarkdownScope);
+  const { item, sourcePath } = useContext(MarkdownScope);
   const preview = href && connection ? localPreviewLink(href) : null;
   const previewUrl =
     preview && connection?.endpoint.kind === "remote"
       ? connection.previewUrl(preview.preview)
       : null;
+  if (href?.startsWith("attachment:")) {
+    const index = item?.attachments?.findIndex(({ source }) => source === href) ?? -1;
+    const attachment = item?.attachments?.[index];
+    if (item?.kind === "assistant" && attachment)
+      return (
+        <AttachmentPreview
+          item={item}
+          attachment={attachment}
+          index={index}
+          label={content}
+          interactive={attachment.mime === "text/html"}
+        />
+      );
+    return (
+      <span title={item?.status === "running" ? "Saving attachment…" : "Attachment unavailable"}>
+        {content}
+      </span>
+    );
+  }
   // The preview address carries access in its fragment, so it is only used on click and never
   // lands in the DOM. A preview that stopped listening simply does not open.
   if (href && previewUrl && preview) {
@@ -262,7 +281,7 @@ export function AgentMarkdown({
 }: {
   children: string;
   sourcePath?: string;
-  /** The agent message being shown, whose kept images its Markdown images refer to. */
+  /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
 }) {
   const openFile = useContext(FileLinkContext);
@@ -271,9 +290,10 @@ export function AgentMarkdown({
       <div className="chat-markdown min-w-0 break-words">
         <Markdown
           remarkPlugins={openFile ? WITH_FILE_MENTIONS : PLAIN}
-          // Image sources are only matched against the images the daemon kept, never loaded.
+          // Attachment and image destinations are only matched against the files the daemon kept.
           urlTransform={(url, key) =>
             key === "src" ||
+            url.startsWith("attachment:") ||
             (openFile &&
               (/^file:\/\//i.test(url) ||
                 /^[a-z]:[\\/]/i.test(url) ||

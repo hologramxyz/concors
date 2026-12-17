@@ -10,7 +10,6 @@ import {
   CircleHelp,
   List,
   MessageSquarePlus,
-  Monitor,
   SquareKanban,
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
@@ -19,14 +18,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
-import { AskTaskBot } from "@/team/ask-task-bot";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
 import { usePref } from "./task-prefs";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { earlierCount, personalTasks, stages, type Stage } from "./work";
+import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
 import { TaskDialog } from "./task-dialog";
 import {
   currentReview,
@@ -106,13 +104,14 @@ function Briefs({
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
-  const [asking, ask] = useState<{ key: string; draft: string } | null>(null);
-  const [showEarlier, setShowEarlier] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
+  const [showDone, setShowDone] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
-  const { activeTeam, user } = useTeam();
+  const { user } = useTeam();
   const agents = useAgents();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
@@ -163,12 +162,16 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const list = view === "list";
   const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
   const [briefs, record] = useState(new Map<string, BriefMap>());
-  const waiting = rows.filter((task) => task.stage === "Needs you");
+  const waiting = rows.filter(
+    (task) =>
+      task.stage === "Needs you" &&
+      (showInactive || !inactiveReminder(task, now) || review?.key === reviewKey(task)),
+  );
   const queue = orderedRows(waiting, review?.order);
   const current = currentReview(queue, review);
   if (current !== review) setReview(current);
   const active = current && queue.find((row) => reviewKey(row) === current.key);
-  const botTask = rows.find((row) => row.key === asking?.key);
+  const inspected = rows.find((row) => row.key === detail);
   const open = (task: (typeof rows)[number]) => {
     if (fleet && task.source && task.machine !== fleet.focused)
       fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });
@@ -192,23 +195,10 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
       <TeamHeader
         icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
         title="Tasks"
-        selector={
-          <>
-            {activeTeam && (
-              <span className="text-xs whitespace-nowrap text-fg-secondary">Only you</span>
-            )}
-            {!multiple && props.machineName && (!compact || workspaces.length < 2) && (
-              <span className="flex min-w-0 items-center gap-ds-2 text-ui text-fg-secondary">
-                <Monitor className="size-ds-icon-sm shrink-0" />
-                <span className="max-w-48 truncate">{props.machineName}</span>
-              </span>
-            )}
-            {workspaces.length > 1 && (
-              <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
-            )}
-          </>
-        }
       >
+        {workspaces.length > 1 && (
+          <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+        )}
         <div
           role="group"
           aria-label="Personal task view"
@@ -219,6 +209,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               key={mode}
               size="sm"
               variant="ghost"
+              aria-label={mode === "list" ? "List" : "Board"}
               aria-pressed={view === mode}
               onClick={() => setView(mode)}
               className={cn(
@@ -231,12 +222,12 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               {mode === "list" ? (
                 <>
                   <List />
-                  List
+                  <span className="max-sm:sr-only">List</span>
                 </>
               ) : (
                 <>
                   <SquareKanban />
-                  Board
+                  <span className="max-sm:sr-only">Board</span>
                 </>
               )}
             </Button>
@@ -249,14 +240,25 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
           className={cn(
-            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group",
+            // Room at the foot for the bot dock, which floats over the board's corner.
+            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group sm:pb-12",
             list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
           {stages.map((stage) => {
             const tasks = rows.filter((t) => t.stage === stage);
-            const earlier = earlierCount(tasks, now);
-            const visible = earlier && !showEarlier ? tasks.slice(0, -earlier) : tasks;
+            const reminders = stage === "Needs you";
+            const earlier = reminders
+              ? tasks.filter((t) => inactiveReminder(t, now)).length
+              : earlierCount(tasks, now);
+            const [showEarlier, setShowEarlier] = reminders
+              ? ([showInactive, setShowInactive] as const)
+              : ([showDone, setShowDone] as const);
+            const visible = reminders
+              ? waiting
+              : earlier && !showEarlier
+                ? tasks.slice(0, -earlier)
+                : tasks;
             const folded = list && !!collapsed[stage];
             const heading = (
               <>
@@ -271,7 +273,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       : "font-normal text-fg-secondary",
                   )}
                 >
-                  {tasks.length}
+                  {reminders ? waiting.length : tasks.length}
                 </span>
               </>
             );
@@ -321,15 +323,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           list={list}
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
-                          ask={() => {
-                            const show = () => ask({ key: task.key, draft: "" });
-                            if (task.source?.indexed && fleet)
-                              fleet.visit(task.source.host, { kind: "teams", then: show });
-                            else show();
-                          }}
                           open={() => open(task)}
                           review={
-                            !compact && stage === "Needs you"
+                            !task.source?.indexed && stage === "Needs you"
                               ? () =>
                                   setReview(
                                     toggleReview(
@@ -339,7 +335,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                                       waiting.map(reviewKey),
                                     ),
                                   )
-                              : undefined
+                              : task.source?.indexed
+                                ? undefined
+                                : () => setDetail(task.key)
                           }
                         />
                       </MachineScope>
@@ -355,7 +353,11 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                         )}
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
-                        {showEarlier ? "Show fewer" : `Earlier (${earlier})`}
+                        {showEarlier
+                          ? "Show fewer"
+                          : reminders
+                            ? `Inactive for 7+ days (${earlier})`
+                            : `Earlier (${earlier})`}
                         <ChevronDown
                           className={cn("size-ds-icon-sm", showEarlier && "rotate-180")}
                         />
@@ -379,24 +381,21 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
           open={() => open(active)}
-          ask={(draft) => {
-            setReview(null);
-            ask({ key: active.key, draft });
-          }}
         />
       )}
-      {botTask && asking && (
-        <MachineScope source={botTask.source} key={botTask.key}>
-          <AskTaskBot
-            target={{
-              kind: "chat",
-              projectId: botTask.agent.projectId,
-              sessionId: botTask.agent.id,
-            }}
-            title={botTask.title}
-            card={{ dismiss: () => ask(null), draft: asking.draft }}
-          />
-        </MachineScope>
+      {inspected && (
+        <TaskDialog
+          key={inspected.key}
+          active={inspected}
+          keys={[inspected.key]}
+          review={{ key: inspected.key, following: [] }}
+          setReview={() => setDetail(null)}
+          machine={inspected.origin?.label}
+          briefs={briefs.get(inspected.machine)}
+          now={now}
+          canEdit={inspected.source?.canEdit ?? props.canEdit}
+          open={() => open(inspected)}
+        />
       )}
     </div>
   );

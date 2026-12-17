@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, extname, join } from "node:path";
+import { projectMenu } from "./support/projects.ts";
 import { signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 
@@ -278,10 +279,7 @@ test("repository picker switches personal and organization repos and prepares th
   try {
     const github = await githubApi(page);
     await page.goto("/");
-    await page
-      .getByRole("region", { name: "Second machine", exact: true })
-      .getByRole("button", { name: "Open project menu", exact: true })
-      .click();
+    await projectMenu(page, "Second machine");
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: /alice\/project/ })).toBeVisible();
@@ -401,10 +399,7 @@ test("clone dialog keeps its layout, rows and selection through focus and slow o
     return route.fallback();
   });
   await page.goto("/");
-  await page
-    .getByRole("region", { name: "Second machine", exact: true })
-    .getByRole("button", { name: "Open project menu", exact: true })
-    .click();
+  await projectMenu(page, "Second machine");
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(
@@ -509,10 +504,7 @@ test("organization repositories scroll, paginate and retry a failed page", async
     });
   });
   await page.goto("/");
-  await page
-    .getByRole("region", { name: "Second machine", exact: true })
-    .getByRole("button", { name: "Open project menu", exact: true })
-    .click();
+  await projectMenu(page, "Second machine");
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "GitHub account: alice" }).click();
@@ -550,10 +542,7 @@ test("reopening the clone dialog reuses GitHub accounts and repositories", async
   });
   await page.goto("/");
   const open = async () => {
-    await page
-      .getByRole("region", { name: "Second machine", exact: true })
-      .getByRole("button", { name: "Open project menu", exact: true })
-      .click();
+    await projectMenu(page, "Second machine");
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   };
   await open();
@@ -585,10 +574,7 @@ test("repository access rejection removes cached rows instead of treating them a
   await managedHost(page);
   await githubApi(page);
   await page.goto("/");
-  await page
-    .getByRole("region", { name: "Second machine", exact: true })
-    .getByRole("button", { name: "Open project menu", exact: true })
-    .click();
+  await projectMenu(page, "Second machine");
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const repository = dialog.getByRole("button", { name: /alice\/project/ });

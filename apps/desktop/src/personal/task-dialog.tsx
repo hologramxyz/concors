@@ -1,11 +1,13 @@
 import { useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
-import { AskTaskBot } from "@/team/ask-task-bot";
+import { TaskPrompt } from "./task-prompt";
+import { Button } from "@/components/ui/button";
+import { X } from "lucide-react";
 import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
-import { currentBrief, type PersonalTask } from "./work";
+import { taskSummary, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
@@ -22,7 +24,6 @@ export function TaskDialog({
   machine,
   now,
   canEdit,
-  ask,
 }: {
   active: PersonalTask & { source: Source | undefined };
   keys: string[];
@@ -34,7 +35,6 @@ export function TaskDialog({
   machine: string | undefined;
   now: number;
   canEdit: boolean;
-  ask: (draft: string) => void;
 }) {
   const position = keys.indexOf(review.key);
   const opener = useRef<HTMLElement | null>(null);
@@ -91,12 +91,13 @@ export function TaskDialog({
     return () => observer.disconnect();
   }, [centred, place]);
   const { agent, title } = active;
+  const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
-        aria-label="Review Needs you item"
+        aria-label={waiting ? "Review Needs you item" : "Task details"}
         aria-describedby={undefined}
         showCloseButton={false}
         onOpenAutoFocus={() => {
@@ -123,52 +124,86 @@ export function TaskDialog({
         }
         className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-ds-2 overflow-visible rounded-none bg-transparent p-0 shadow-none ring-0"
       >
-        <DialogTitle className="sr-only">Review Needs you item</DialogTitle>
+        <DialogTitle className="sr-only">{waiting ? "Review Needs you item" : title}</DialogTitle>
         {/* Keep the measured dialog mounted when a step switches the responding daemon. */}
         <MachineScope source={active.source}>
           <div
             data-needs-you-popup=""
             className="chat-scroll relative min-h-0 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating px-ds-6 pt-ds-6 text-fg-primary"
           >
-            <OverviewReview
-              row={active}
-              workspace={active.project}
-              machine={machine}
-              reply={reply}
-              canEdit={canEdit}
-              waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
-              index={position}
-              count={keys.length}
-              onMove={(offset) => {
-                const key = keys[position + offset];
-                if (!key) return;
-                setReview({
-                  key,
-                  following: keys.slice(position + offset + 1),
-                  direction: offset > 0 ? "next" : "previous",
-                  order: review.order,
-                });
-              }}
-              step={review}
-              onClose={close}
-              onOpen={() => {
-                opener.current = null;
-                close();
-                open();
-              }}
-            />
+            {waiting ? (
+              <OverviewReview
+                row={active}
+                workspace={active.project}
+                machine={machine}
+                reply={reply}
+                canEdit={canEdit}
+                waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
+                index={position}
+                count={keys.length}
+                onMove={(offset) => {
+                  const key = keys[position + offset];
+                  if (!key) return;
+                  setReview({
+                    key,
+                    following: keys.slice(position + offset + 1),
+                    direction: offset > 0 ? "next" : "previous",
+                    order: review.order,
+                  });
+                }}
+                step={review}
+                onClose={close}
+                onOpen={() => {
+                  opener.current = null;
+                  close();
+                  open();
+                }}
+              />
+            ) : (
+              <div className="grid gap-ds-3 pb-ds-6">
+                <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
+                  <span className="min-w-0 truncate">{active.project}</span>
+                  {machine && <span className="min-w-0 truncate">{machine}</span>}
+                  <span className="shrink-0">{active.stage}</span>
+                  <span className="shrink-0 tabular-nums">{age}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Close task"
+                    className="-mr-ds-2 ml-auto text-fg-secondary"
+                    onClick={close}
+                  >
+                    <X />
+                  </Button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    open();
+                  }}
+                  className="rounded-ds-sm text-left ds-page-title wrap-anywhere text-fg-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
+                >
+                  {title}
+                </button>
+                <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
+                  {reply || taskSummary(agent, briefs?.get(agent.id)) || "No session summary yet."}
+                </p>
+                <Button
+                  className="justify-self-end"
+                  variant="outline"
+                  size="md"
+                  onClick={() => {
+                    close();
+                    open();
+                  }}
+                >
+                  Open chat
+                </Button>
+              </div>
+            )}
           </div>
-          <AskTaskBot
-            key={review.key}
-            target={{ kind: "chat", projectId: agent.projectId, sessionId: agent.id }}
-            title={title}
-            card={{
-              review: (draft) => {
-                opener.current = null;
-                ask(draft);
-              },
-            }}
-          />
+          <TaskPrompt key={review.key} agent={agent} canEdit={canEdit} close={close} />
         </MachineScope>
       </DialogContent>
     </Dialog>

@@ -9,7 +9,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import type { OpenFile } from "./context";
 import { downloadProjectFile, FileTooLargeError, projectFileStat } from "./download";
 import { formatSize } from "./file-size";
-import { videoMime } from "./preview-kind";
+import { audioMime, videoMime } from "./preview-kind";
 import { useFileRequest } from "./use-file-request";
 import { VideoCache } from "./video-cache";
 
@@ -36,7 +36,7 @@ type Loaded =
  * bounds what can be shown, but needs nothing the app's connection does not already carry.
  * Which formats play is up to each platform's webview, so failure is an ordinary outcome here.
  */
-export function VideoFileTab({ file }: { file: OpenFile }) {
+export function PlaybackFileTab({ file, kind }: { file: OpenFile; kind: "video" | "audio" }) {
   const connection = useContext(TerminalConnectionContext);
   const compact = useContext(CompactLayoutContext);
   const { available, capabilities } = useFileRequest(file);
@@ -52,6 +52,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const maxBytes = compact ? MAX_COMPACT_VIDEO_BYTES : MAX_VIDEO_BYTES;
   const name = file.path.split("/").pop() ?? file.path;
+  const mime = (kind === "audio" ? audioMime(file.path) : videoMime(file.path)) ?? "";
 
   useEffect(() => {
     if (!ready || !connection) return;
@@ -80,7 +81,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
         (bytes) => {
           if (abort.signal.aborted) return;
           const url = URL.createObjectURL(
-            new Blob([bytes as Uint8Array<ArrayBuffer>], { type: videoMime(target.path) ?? "" }),
+            new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }),
           );
           cache.put(key, url, stat ?? { size: bytes.length, modified: -1 });
           show(url, bytes.length);
@@ -123,7 +124,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
       abort.abort();
       if (shown) cache.release(shown);
     };
-  }, [ready, connection, target, directory, attempt, maxBytes]);
+  }, [ready, connection, target, directory, attempt, maxBytes, mime]);
 
   const current = loaded?.attempt === attempt ? loaded : null;
   const busy = ready && !current;
@@ -135,7 +136,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
           try {
             await saveFile({
               name,
-              mime: videoMime(target.path) ?? "application/octet-stream",
+              mime: mime || "application/octet-stream",
               data: await downloadProjectFile(connection, { ...target, directory }, setSaving),
             });
           } catch (cause) {
@@ -168,7 +169,7 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
               size="icon-sm"
               variant="ghost"
               aria-label={
-                saving === null ? "Download video" : `Downloading ${Math.round(saving * 100)}%`
+                saving === null ? `Download ${kind}` : `Downloading ${Math.round(saving * 100)}%`
               }
               disabled={!ready || saving !== null}
               onClick={() => void save()}
@@ -203,9 +204,21 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/50">
         {available && !supported ? (
           <Message>
-            This machine’s Concors service is too old to preview videos. Update it from Machines,
-            then reopen this file.
+            This machine’s Concors service is too old to preview{" "}
+            {kind === "audio" ? "audio" : "videos"}. Update it from Machines, then reopen this file.
           </Message>
+        ) : current?.status === "ready" && !unplayable && kind === "audio" ? (
+          <div className="flex w-full items-center justify-center p-4">
+            <audio
+              key={current.url}
+              src={current.url}
+              controls
+              preload="metadata"
+              aria-label={`Audio ${name}`}
+              onError={() => setUnplayable(true)}
+              className="w-full max-w-lg"
+            />
+          </div>
         ) : current?.status === "ready" && !unplayable ? (
           <video
             key={current.url}
@@ -227,20 +240,20 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
           />
         ) : current?.status === "ready" ? (
           <Message>
-            This video can’t play here: this device may not support its format, or the file may be
+            This {kind} can’t play here: this device may not support its format, or the file may be
             damaged.
             {save ? " Download it to open it in another app." : ""}
           </Message>
         ) : current?.status === "too-large" ? (
           <Message>
-            This video is {formatSize(current.size)}, too large to preview here (the limit is{" "}
+            This {kind} is {formatSize(current.size)}, too large to preview here (the limit is{" "}
             {formatSize(maxBytes)}).{save ? " Download it to open it in another app." : ""}
           </Message>
         ) : current?.status === "failed" ? (
           <Message>Choose another file or retry with Reload.</Message>
         ) : (
           <Message>
-            {busy ? `Reading video… ${Math.round(progress * 100)}%` : "Waiting for the machine…"}
+            {busy ? `Reading ${kind}… ${Math.round(progress * 100)}%` : "Waiting for the machine…"}
           </Message>
         )}
       </div>
