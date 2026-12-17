@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Settings } from "lucide-react";
-import { Chat } from "@/agents/chat";
-import { AgentStartedContext } from "@/agents/context";
+import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
+import type { TeamRoomView, TeamView } from "@concors/api-client";
+import { useConversation } from "@/agents/conversation";
+import { useViewedAgent } from "@/notifications/context";
+import { PendingInput } from "@/agents/pending-input";
+import { approvalItemId } from "@/agents/approval-details";
+import { AgentModelPicker } from "@/agents/model-picker";
+import { taskOperation } from "@/personal/task-operation";
+import { TeamConversation } from "./conversation";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
-import { BotAvatar } from "./avatars";
 import { BotProfileFields } from "./forms";
 import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
@@ -98,7 +104,6 @@ export function AgentBotPage({
 }: PersonalWorkspace & { botId?: string; docked?: boolean }) {
   const { place, go } = useTeam();
   const { bots, available } = useAgentBots();
-  const [editing, setEditing] = useState(false);
   const agent = bots.find((a) => a.personalBot.id === (botId ?? place.room));
   if (!agent || !workspace || !available)
     return (
@@ -112,46 +117,195 @@ export function AgentBotPage({
         </div>
       </div>
     );
-  const bot = agent.personalBot;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {!docked && (
-        <TeamHeader
-          icon={<BotAvatar name={bot.name} size={24} working={agent.status === "working"} />}
-          title={bot.name}
-        >
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Bot settings"
-            title="Bot settings"
-            disabled={!canEdit}
-            onClick={() => setEditing(true)}
-          >
-            <Settings />
-          </Button>
-        </TeamHeader>
-      )}
-      <div className="flex min-h-0 flex-1">
-        <AgentStartedContext value={undefined}>
-          <Chat
-            key={agent.id}
-            sessionId={agent.id}
-            canEdit={canEdit}
-            welcome={
-              <div className="mx-auto flex max-h-[45%] max-w-md shrink-0 flex-col items-center gap-2 overflow-auto px-5 pb-6 text-center">
-                <BotAvatar name={bot.name} size={64} />
-                <p className="text-lg font-semibold">@{bot.name}</p>
-                {bot.role && <p className="text-ui font-medium wrap-anywhere">{bot.role}</p>}
-                <p className="line-clamp-3 shrink-0 text-ui wrap-anywhere text-muted-foreground">
-                  {bot.instructions}
-                </p>
-              </div>
+    <MachineConversation
+      key={agent.id}
+      agent={agent}
+      canEdit={canEdit}
+      workspace={workspace}
+      docked={docked}
+    />
+  );
+}
+
+function MachineConversation({
+  agent,
+  canEdit,
+  workspace,
+  docked,
+}: {
+  agent: AgentBot;
+  canEdit: boolean;
+  workspace: WorkspaceSnapshot;
+  docked: boolean;
+}) {
+  const { connection } = useAgentBots();
+  const { user } = useTeam();
+  const owner = user ?? "local";
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { personalBot: bot, id: sessionId } = agent;
+  const working = agent.status === "working" || agent.status === "starting";
+  const disabled = !canEdit || !connection;
+  useViewedAgent(sessionId);
+  const history = useConversation(sessionId);
+  // Adapt the ordered daemon window in memory only. Neither the transcript nor the
+  // provider account belongs in an organization room.
+  const view: TeamView = {
+    rooms: [
+      {
+        id: bot.id,
+        name: bot.name,
+        kind: "dm",
+        visibility: "private",
+        people: [owner],
+        bots: [bot.id],
+        description: "",
+        topic: "",
+        lastAt: null,
+      },
+    ],
+    bots: [
+      {
+        ...bot,
+        owner,
+        model: agent.settings?.model ?? "",
+        appearance: null,
+        sharedWith: [],
+        canDm: true,
+      },
+    ],
+    members: [{ id: owner, name: "You" }],
+    tasks: [],
+    artifacts: [],
+    pulls: [],
+    invites: [],
+    actions: [],
+  };
+  const data = useMemo<TeamRoomView | null>(() => {
+    if (!history.ready && !history.error) return null;
+    const messages = history.items
+      .filter(
+        (item) =>
+          item.text &&
+          (item.kind === "user" ||
+            item.kind === "assistant" ||
+            item.kind === "plan" ||
+            (item.kind === "system" && item.status === "failed")),
+      )
+      .map((item) => ({
+        id: item.id,
+        userId: item.kind === "user" ? owner : null,
+        botId: item.kind === "user" ? null : bot.id,
+        text: item.text,
+        createdAt: item.createdAt,
+        threadId: null,
+        cards: [],
+      }));
+    return { messages, turns: [], actions: [], reactions: [] };
+  }, [history.items, history.ready, history.error, bot.id, owner]);
+  async function perform(op: AgentOperation, id: string) {
+    if (!connection || !canEdit) throw new Error("Reconnect this machine to message this bot.");
+    const { outcome } = await connection.requestAgent(op, id);
+    if (outcome.status === "error") throw new Error(outcome.message);
+  }
+  async function control(op: AgentOperation) {
+    setError("");
+    setBusy(true);
+    try {
+      await perform(op, crypto.randomUUID());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update the agent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const problem = error || history.error?.message || agent.error;
+  return (
+    <TeamConversation
+      id={bot.id}
+      teamId={"machine:" + sessionId}
+      view={view}
+      machine={workspace.machineId}
+      workspace={workspace}
+      docked={docked}
+      local={{
+        data,
+        working,
+        disabled,
+        revision: history.items.at(-1)?.revision ?? 0,
+        loading: !!history.loading,
+        earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
+        newer: history.hasNewer ? () => history.load("newer") : undefined,
+        send: (text, id) => perform(taskOperation(agent, text), id),
+        stop:
+          working && agent.turnId && !disabled && !busy
+            ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
+            : undefined,
+        model: (
+          <AgentModelPicker
+            agent={agent}
+            disabled={disabled || busy || working}
+            onSelect={(model) =>
+              void control({
+                kind: "configure",
+                sessionId,
+                expectedRevision: agent.revision,
+                settings: {
+                  mode: "default",
+                  ...agent.settings,
+                  model,
+                  effort: null,
+                  serviceTier: null,
+                  features: {},
+                },
+              })
             }
           />
-        </AgentStartedContext>
-      </div>
-      {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
-    </div>
+        ),
+        settings: (
+          <>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Bot settings"
+              title="Bot settings"
+              disabled={disabled}
+              onClick={() => setEditing(true)}
+            >
+              <Settings />
+            </Button>
+            {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
+          </>
+        ),
+        feedback: (
+          <>
+            {agent.queue?.map((item) => (
+              <p key={item.id} className="truncate text-xs text-muted-foreground">
+                Queued · {item.text}
+              </p>
+            ))}
+            {agent.pending.map((pending) => (
+              <PendingInput
+                key={pending.id}
+                pending={pending}
+                item={history.items.find((item) => item.id === approvalItemId(pending))}
+                disabled={disabled || busy}
+                reveal
+                onRespond={(value) =>
+                  control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                }
+              />
+            ))}
+            {problem && (
+              <p role="alert" className="text-xs text-destructive">
+                {problem}
+              </p>
+            )}
+          </>
+        ),
+      }}
+    />
   );
 }

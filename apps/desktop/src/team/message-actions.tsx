@@ -50,6 +50,7 @@ export function MessageActions({
   saved,
   mine,
   agentChat,
+  local,
   askAgain,
   react,
   reply,
@@ -63,6 +64,7 @@ export function MessageActions({
   saved: boolean;
   mine: boolean;
   agentChat: boolean;
+  local?: boolean;
   askAgain: (() => void) | undefined;
   react: (emoji: string) => void;
   reply: (() => void) | undefined;
@@ -98,7 +100,7 @@ export function MessageActions({
         {agentChat && (
           <>
             {m.text && <CopyButton text={m.text} />}
-            {mine && (
+            {mine && !local && (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -120,7 +122,7 @@ export function MessageActions({
                 <RotateCcw />
               </Button>
             )}
-            {m.botId && (
+            {m.botId && !local && (
               <>
                 <Button
                   variant="ghost"
@@ -168,7 +170,7 @@ export function MessageActions({
             </Button>
           </>
         )}
-        {(!compact || agentChat) && (
+        {!local && (!compact || agentChat) && (
           <>
             {reply && (
               <Button
@@ -224,7 +226,7 @@ export function MessageActions({
             align="end"
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
-            {(compact || agentChat) && (
+            {!local && (compact || agentChat) && (
               <div className="grid grid-cols-5">
                 {quick.map((emoji) => (
                   <DropdownMenuItem
@@ -263,22 +265,26 @@ export function MessageActions({
               <Quote />
               {selection ? "Quote selection" : "Quote reply"}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => void update({ kind: "pin_message", ...target, active: !m.pinnedAt })}
-            >
-              {m.pinnedAt ? (
-                <>
-                  <PinOff />
-                  Unpin message
-                </>
-              ) : (
-                <>
-                  <Pin />
-                  Pin message
-                </>
-              )}
-            </DropdownMenuItem>
-            {manualBoardsEnabled && (
+            {!local && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void update({ kind: "pin_message", ...target, active: !m.pinnedAt })
+                }
+              >
+                {m.pinnedAt ? (
+                  <>
+                    <PinOff />
+                    Unpin message
+                  </>
+                ) : (
+                  <>
+                    <Pin />
+                    Pin message
+                  </>
+                )}
+              </DropdownMenuItem>
+            )}
+            {!local && manualBoardsEnabled && (
               <DropdownMenuItem onSelect={() => setDialog("task")}>
                 <ListPlus />
                 Create task
@@ -296,7 +302,7 @@ export function MessageActions({
               <Clipboard />
               {selection ? "Copy selection" : "Copy text"}
             </DropdownMenuItem>
-            {mine && (
+            {mine && !local && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={edit}>
