@@ -485,6 +485,7 @@ export function TeamConversation({
   };
 
   const updateMessage = async (command: MessageAction) => {
+    if (local) return false;
     setError("");
     try {
       await api.teamCommand(teamId, command);
@@ -525,7 +526,10 @@ export function TeamConversation({
   };
   const editLast = (messages: TeamMessage[]) => {
     const mine = messages.findLast((m) => user && m.userId === user && !m.botId && !m.deletedAt);
-    if (mine) setEditing(mine.id);
+    if (!mine) return;
+    // Daemon history is immutable. Recall the prompt as a new draft instead.
+    if (local) setDraft(mine.text);
+    else setEditing(mine.id);
   };
   const cardProps = {
     view,
@@ -1104,7 +1108,7 @@ export function TeamConversation({
                     >
                       {[
                         "What’s in review?",
-                        place.solo
+                        local || place.solo
                           ? "Summarize my latest notes"
                           : "Summarize the latest team notes",
                         "Help me plan my next task",
@@ -1219,10 +1223,12 @@ export function TeamConversation({
             view={view}
             user={user}
             model={!local && bot && bot.owner === user ? bot.model : undefined}
-            onModel={bot && bot.owner === user ? (next) => updateBotModel(bot.id, next) : undefined}
-            onEditLast={() => {
-              if (!local) editLast(topMessages);
-            }}
+            onModel={
+              !local && bot && bot.owner === user
+                ? (next) => updateBotModel(bot.id, next)
+                : undefined
+            }
+            onEditLast={() => editLast(topMessages)}
             draft={draft}
             onDraft={setDraft}
             pending={!!pending}

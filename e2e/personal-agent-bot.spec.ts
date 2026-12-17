@@ -81,12 +81,17 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(prompt).toBeInViewport();
   await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
   await expect(button("Send message")).toBeVisible();
+  await expect(button("Bot model")).toBeVisible();
+  await expect(button("Summarize the latest team notes")).toHaveCount(0);
   await expect(page.getByText("Only me", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Uses your Codex account/)).toHaveCount(0);
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("workspace-bot.png") });
   await prompt.fill("Draft the announcement.");
   await prompt.press("Enter");
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible({ timeout: 15000 });
+  await prompt.press("ArrowUp");
+  await expect(prompt).toHaveValue("Draft the announcement.");
+  await prompt.fill("");
   await page.reload();
   await button("scribe").click();
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
