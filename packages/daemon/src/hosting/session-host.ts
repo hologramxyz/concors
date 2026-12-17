@@ -8,6 +8,13 @@ import { createDaemonServer, type DaemonServerOptions } from "../server.ts";
 import { DAEMON_VERSION } from "../version.ts";
 import { resolvedDataDirEnv } from "../profile.ts";
 import type { DaemonConfig } from "../config.ts";
+import {
+  type PreviewRecipe,
+  PREVIEW_STARTUP_TIMEOUT,
+  previewLaunchPath,
+  registerPreviewLaunches,
+} from "./preview-launch.ts";
+import type { PreviewTarget } from "./preview-proxy.ts";
 
 const Descriptor = z.object({
   protocol: z.literal(1),
@@ -135,6 +142,7 @@ export async function runSessionHost(
     reply.send({ status: "stopping" });
     setImmediate(() => void close());
   });
+  registerPreviewLaunches(server.app, directory);
   process.once("SIGINT", () => void close());
   process.once("SIGTERM", () => void close());
   try {
@@ -305,4 +313,34 @@ export async function waitForSessionHost(directory: string): Promise<void> {
     await delay(100);
   }
   throw new Error("Session host did not become ready");
+}
+
+export async function requestPreviewLaunch(
+  host: HostDescriptor,
+  target: PreviewTarget,
+  recipe?: PreviewRecipe,
+): Promise<number> {
+  const response = await fetch(`http://127.0.0.1:${host.port}${previewLaunchPath(target)}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${host.token}`,
+      ...(recipe ? { "content-type": "application/json" } : {}),
+    },
+    ...(recipe ? { body: JSON.stringify(recipe) } : {}),
+    redirect: "error",
+    signal: AbortSignal.timeout(PREVIEW_STARTUP_TIMEOUT + 2000),
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
+export async function startPreview(
+  directory: string,
+  target: PreviewTarget,
+  recipe: PreviewRecipe,
+) {
+  const host = await descriptor(directory);
+  if (!host || !(await hostHealthy(host)))
+    throw new Error("The Concors session host is not running.");
+  return requestPreviewLaunch(host, target, recipe);
 }

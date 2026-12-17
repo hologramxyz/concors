@@ -34,6 +34,17 @@ it("parses managed config", () => {
   );
 });
 
+it("requires a valid port and a command after -- to start a preview", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(await main(["preview-start", "65536", "Site", "--", "node"])).toBe(2);
+    expect(await main(["preview-start", "5173", "Site", "node"])).toBe(2);
+    expect(await main(["preview-start", "5173", "Site", "--"])).toBe(2);
+  } finally {
+    error.mockRestore();
+  }
+});
+
 it("uses the managed-config environment variable and gives the flag precedence", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubEnv("CONCORS_DAEMON_MANAGED_CONFIG", "/missing/env-daemon.json");

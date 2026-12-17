@@ -1,0 +1,168 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
+import { isAbsolute, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { cleanPreviewName, PREVIEW_NAME_VARIABLE } from "../host/preview-names.ts";
+import type { PreviewTarget } from "./preview-proxy.ts";
+
+export const PREVIEW_STARTUP_TIMEOUT = 12_000;
+export const PreviewPort = z.coerce.number().int().min(1).max(65535);
+export const PreviewProtocol = z.enum(["http", "https"]);
+export const PreviewRecipe = z.object({
+  cwd: z.string().refine(isAbsolute),
+  name: z.string().transform(cleanPreviewName).pipe(z.string().min(1)),
+  path: z.string().optional(),
+  command: z.tuple([z.string().min(1)]).rest(z.string()),
+});
+export type PreviewRecipe = z.infer<typeof PreviewRecipe>;
+
+export function previewLaunchPath(target: PreviewTarget) {
+  return `/internal/preview/${target.protocol}/${target.port}`;
+}
+
+export function registerPreviewLaunches(app: FastifyInstance, directory: string) {
+  const previews = new PreviewLauncher(directory);
+  app.post("/internal/preview/:protocol/:port", async (request, reply) => {
+    const target = z
+      .object({ port: PreviewPort, protocol: PreviewProtocol })
+      .safeParse(request.params);
+    if (!target.success) return reply.code(400).send();
+    if (request.body === undefined) return reply.code(await previews.restart(target.data)).send();
+    const recipe = PreviewRecipe.safeParse(request.body);
+    if (!recipe.success) return reply.code(400).send();
+    return reply.code(await previews.start(target.data, recipe.data)).send();
+  });
+}
+
+function recipePath(directory: string, target: PreviewTarget) {
+  return join(directory, "preview-launches", `${target.port}.json`);
+}
+
+export async function hasPreviewRecipe(directory: string, target: PreviewTarget) {
+  return (await readRecipe(directory, target)) !== null;
+}
+
+async function readRecipe(directory: string, target: PreviewTarget) {
+  try {
+    const result = PreviewRecipe.extend({ protocol: PreviewProtocol }).safeParse(
+      JSON.parse(await readFile(recipePath(directory, target), "utf8")),
+    );
+    return result.success && result.data.protocol === target.protocol ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Only local, explicitly registered commands are replayed. Never infer a command from /proc. */
+class PreviewLauncher {
+  readonly #directory: string;
+  readonly #pending = new Map<
+    number,
+    { protocol: PreviewTarget["protocol"]; result: Promise<number> }
+  >();
+  readonly #children = new Map<number, ChildProcess>();
+
+  constructor(directory: string) {
+    this.#directory = directory;
+  }
+
+  start(target: PreviewTarget, recipe: PreviewRecipe): Promise<number> {
+    if (this.#pending.has(target.port)) return Promise.resolve(409);
+    return this.#run(target, async () => {
+      if ((await portState(target.port)) !== "closed" || this.#children.has(target.port))
+        return 409;
+      if (!(await this.#launch(target, recipe))) return 503;
+      const path = recipePath(this.#directory, target);
+      const temporary = `${path}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, JSON.stringify({ ...recipe, protocol: target.protocol }), {
+          mode: 0o600,
+        });
+        await rename(temporary, path);
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      return 204;
+    });
+  }
+
+  restart(target: PreviewTarget): Promise<number> {
+    const pending = this.#pending.get(target.port);
+    if (pending)
+      return pending.protocol === target.protocol ? pending.result : Promise.resolve(409);
+    return this.#run(target, async () => {
+      const recipe = await readRecipe(this.#directory, target);
+      if (!recipe) return 404;
+      const state = await portState(target.port);
+      if (state === "open") return 204;
+      if (state !== "closed") return 503;
+      return (await this.#launch(target, recipe)) ? 204 : 503;
+    });
+  }
+
+  #run(target: PreviewTarget, run: () => Promise<number>) {
+    const pending = run()
+      .catch(() => 503)
+      .finally(() => this.#pending.delete(target.port));
+    this.#pending.set(target.port, { protocol: target.protocol, result: pending });
+    return pending;
+  }
+
+  async #launch(target: PreviewTarget, recipe: PreviewRecipe) {
+    let child = this.#children.get(target.port);
+    if (!child) {
+      const directory = join(this.#directory, "preview-launches");
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const log = await open(join(directory, `${target.port}.log`), "w", 0o600);
+      try {
+        const [file, ...args] = recipe.command;
+        child = spawn(file, args, {
+          cwd: recipe.cwd,
+          detached: true,
+          stdio: ["ignore", log.fd, log.fd],
+          env: {
+            HOME: process.env["HOME"],
+            USER: process.env["USER"],
+            PATH: recipe.path ?? process.env["PATH"],
+            [PREVIEW_NAME_VARIABLE]: recipe.name,
+          },
+        });
+        this.#children.set(target.port, child);
+        const forget = () => this.#children.delete(target.port);
+        child.once("error", forget);
+        child.once("exit", forget);
+        child.unref();
+      } finally {
+        await log.close();
+      }
+    }
+    // Retain a slow child across requests to avoid starting a second copy on a retry.
+    const deadline = Date.now() + PREVIEW_STARTUP_TIMEOUT;
+    while (Date.now() < deadline && this.#children.get(target.port) === child) {
+      if ((await portState(target.port)) === "open") return true;
+      await delay(100);
+    }
+    return false;
+  }
+}
+
+function portState(port: number): Promise<"open" | "closed" | "unknown"> {
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1");
+    socket.on("connect", () => {
+      resolve("open");
+      socket.destroy();
+    });
+    socket.on("error", (error: NodeJS.ErrnoException) =>
+      resolve(error.code === "ECONNREFUSED" ? "closed" : "unknown"),
+    );
+    socket.setTimeout(500, () => {
+      resolve("unknown");
+      socket.destroy();
+    });
+  });
+}
