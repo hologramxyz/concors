@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { TeamCommand, TeamMessage } from "@concors/api-client";
 import {
   Bookmark,
@@ -74,6 +74,7 @@ export function MessageActions({
   const compact = useContext(CompactLayoutContext);
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
   const [selection, setSelection] = useState("");
+  const openingThread = useRef(false);
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
@@ -185,6 +186,11 @@ export function MessageActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
+            onCloseAutoFocus={(event) => {
+              // Restoring the trigger after the thread mounts can steal focus from its recorder.
+              if (openingThread.current) event.preventDefault();
+              openingThread.current = false;
+            }}
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
             {!local && (compact || agentChat) && (
@@ -211,7 +217,12 @@ export function MessageActions({
             {!local && (compact || agentChat) && (
               <>
                 {reply && (
-                  <DropdownMenuItem onSelect={reply}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      openingThread.current = true;
+                      reply();
+                    }}
+                  >
                     <MessageSquare />
                     Reply in thread
                   </DropdownMenuItem>
