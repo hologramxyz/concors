@@ -118,7 +118,7 @@ async function resources(page: Page, { supported = true, withSecondMachine = fal
     });
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Open resources" })).toBeVisible({
+  await expect(page.getByRole("button", { name: /^Workspace: / })).toBeVisible({
     timeout: 15_000,
   });
   return operations;
@@ -232,14 +232,16 @@ test("Resources opens the same automatically detected preview without an editor"
   page,
 }) => {
   await resources(page);
-  await page.getByRole("button", { name: "Open resources" }).click();
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /preview/i })).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button", { name: "Preview" })).toHaveCount(2);
 });
 
 test("older daemons show an upgrade state without unsupported requests", async ({ page }) => {
   const operations = await resources(page, { supported: false });
-  await page.getByRole("button", { name: "Open resources" }).click();
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Update the machine daemon");
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
   expect(operations).toEqual([]);
@@ -288,7 +290,8 @@ test("Resources uses the page header, and a machine without process inspection s
       server.onMessage((raw) => socket.send(raw));
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "Open resources" }).click();
+    await page.getByRole("button", { name: /^Workspace: / }).click();
+    await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   };
   await signedIn(page);
   await inspect(["Process inspection is available on Linux machines."]);
