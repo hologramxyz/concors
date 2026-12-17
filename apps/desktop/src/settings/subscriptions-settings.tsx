@@ -456,7 +456,6 @@ export function SubscriptionsSettings({
   if (compact && libraryUnavailable)
     return (
       <Section
-        empty
         title="Subscriptions"
         description="Choose which account your machine uses for each agent."
       >

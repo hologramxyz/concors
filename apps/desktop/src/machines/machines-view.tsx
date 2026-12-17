@@ -428,7 +428,7 @@ export function MachinesEmptyState({
   title = "No machines yet",
   ...props
 }: Omit<EmptyStateProps, "icon" | "title"> & { readonly title?: string }) {
-  return <EmptyState className="min-h-80" icon={<Cloud />} title={title} {...props} />;
+  return <EmptyState icon={<Cloud />} title={title} {...props} />;
 }
 
 function MachineCard({

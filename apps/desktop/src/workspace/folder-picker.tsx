@@ -382,6 +382,7 @@ export function FolderPicker({
           </div>
           <div
             ref={list}
+            data-content-panel="body"
             role={showsList ? "listbox" : undefined}
             className={`overflow-auto rounded-md border ${compact ? "h-52" : "min-h-40 flex-1"}`}
             aria-label="Folders on this machine"

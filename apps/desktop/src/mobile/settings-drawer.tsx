@@ -112,7 +112,7 @@ export function SettingsDrawer({
             ],
           })).filter((group) => group.options.length)}
         />
-        <div ref={body} className="mobile-settings-body">
+        <div ref={body} data-content-panel="" className="mobile-settings-body">
           {error && (
             <p role="alert" className="px-4 text-sm text-destructive">
               {error}

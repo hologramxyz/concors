@@ -58,7 +58,7 @@ function SignInRequired({
   onSignIn: (() => void) | undefined;
 }) {
   return (
-    <Section empty title={page}>
+    <Section title={page}>
       <EmptyState
         {...state}
         action={
@@ -181,8 +181,6 @@ export function SettingsView({
 
   // A Settings page: the narrow width, centred inside the page gutters.
   return (
-    <div className="mx-auto min-h-full w-full max-w-ds-narrow-page px-ds-gutter py-ds-gutter has-data-settings-empty:flex has-data-settings-empty:flex-col">
-      {content}
-    </div>
+    <div className="mx-auto w-full max-w-ds-narrow-page px-ds-gutter py-ds-gutter">{content}</div>
   );
 }

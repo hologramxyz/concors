@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { FleetProvider } from "@/machines/fleet";
 import { type Destination } from "@/machines/fleet-context";
 import { channelKey } from "@/personal/channels";
@@ -945,7 +946,16 @@ function AppContent() {
                                   filesShown={view === "projects" && !!activeProject}
                                 />
                               </header>
-                              <div className="workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2">
+                              <div
+                                data-content-panel=""
+                                className={cn(
+                                  "workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
+                                  // Settings has no machine status under it, so it is that much taller
+                                  // than the other pages: the status's one line of 11px text, its
+                                  // padding being the margin here (empty-position.ts).
+                                  view === "settings" && "scroll-pb-[calc(11px*1.5)]",
+                                )}
+                              >
                                 {(error || localStartupError) && (
                                   <div
                                     role="alert"

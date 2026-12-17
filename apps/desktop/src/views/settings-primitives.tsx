@@ -26,28 +26,21 @@ export function Section({
   title,
   description,
   actions,
-  empty = false,
   children,
 }: {
   readonly title: string;
   readonly description?: string | undefined;
   readonly actions?: ReactNode;
-  /** The page is one empty state: it takes the page's height, so the state is in its middle. */
-  readonly empty?: boolean;
   readonly children: ReactNode;
 }) {
   return (
     <section
       data-settings-section
-      data-settings-empty={empty ? "" : undefined}
       aria-label={title}
-      className={cn(
-        "mb-ds-section min-w-0 [overflow-wrap:anywhere] last:mb-0",
-        empty && "flex flex-1 flex-col",
-      )}
+      className="mb-ds-section min-w-0 [overflow-wrap:anywhere] last:mb-0"
     >
       <SettingsSectionHeader title={title} description={description} actions={actions} />
-      <div className={cn("flex flex-col", empty && "min-h-[50dvh] flex-1")}>{children}</div>
+      <div className="flex flex-col">{children}</div>
     </section>
   );
 }

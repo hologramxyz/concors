@@ -109,7 +109,6 @@ export function ProvidersSettings() {
   );
   return (
     <Section
-      empty={!supported}
       title="Agent providers"
       description="Run your own agent CLIs and accounts. Installations and settings belong to the connected machine and work from desktop or mobile."
       actions={

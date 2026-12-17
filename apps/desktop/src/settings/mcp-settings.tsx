@@ -80,7 +80,6 @@ export function McpSettings() {
       .map((server) => mcpServerInput(server));
   return (
     <Section
-      empty={!supported}
       title="MCP servers"
       description="Tools every agent on this machine can use."
       actions={

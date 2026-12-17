@@ -55,7 +55,6 @@ export function SshKeysSection({ organization }: SshKeysSectionProps) {
 
   return (
     <Section
-      empty={keys?.length === 0}
       title="SSH keys"
       description="Keys for connecting to your machines from your own terminal."
     >

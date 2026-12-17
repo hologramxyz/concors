@@ -170,7 +170,12 @@ export function BotSettings({
           </Tabs.Content>
           {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both. */}
           {owner && (
-            <Tabs.Content value="automations" className={panel} forceMount>
+            <Tabs.Content
+              value="automations"
+              data-content-panel="body"
+              className={panel}
+              forceMount
+            >
               <BotAutomations
                 team={teamId}
                 room={room}

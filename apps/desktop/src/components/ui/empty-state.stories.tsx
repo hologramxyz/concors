@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { GitPullRequest, Search } from "lucide-react";
 import { expect } from "storybook/test";
@@ -163,4 +164,58 @@ export const BothVariants: Story = {
       </div>
     </div>
   ),
+};
+
+const whole = (
+  <EmptyState
+    icon={icon}
+    title="No GitHub repositories yet"
+    description="Open a repository to see its pull requests."
+    action={open}
+  />
+);
+
+/**
+ * Four content panels of one size: alone, without a sentence or a button, under a search field, and
+ * under so much that it has to move. The first three have their icon at one height.
+ */
+export const OnAPage: Story = {
+  render: () => (
+    <div className="grid w-[960px] grid-cols-2 gap-ds-4 bg-canvas p-ds-4">
+      {[
+        [whole],
+        [<EmptyState key="state" icon={<Search aria-hidden="true" />} title="No results" />],
+        [<div key="field" className="h-10 rounded-ds-sm bg-fill-control" />, whole],
+        [<div key="list" className="h-[180px] rounded-ds-sm bg-fill-control" />, whole],
+      ].map((content, index) => (
+        <div
+          key={index}
+          data-content-panel=""
+          className="h-[420px] overflow-auto rounded-ds-lg bg-surface"
+        >
+          <div className="p-ds-4">
+            {content.map((part, at) => (
+              <Fragment key={at}>{part}</Fragment>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const tops = [...canvasElement.querySelectorAll("[data-content-panel]")].map((panel) => {
+      const tile = panel.querySelector("[data-empty-tile]")?.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      if (!tile) throw new Error("No empty state");
+      return {
+        top: Math.round(tile.top - box.top),
+        off: Math.round(Math.abs(tile.left + tile.width / 2 - box.left - box.width / 2)),
+      };
+    });
+    await expect(tops.map(({ off }) => off)).toEqual([0, 0, 0, 0]);
+    await expect(new Set(tops.slice(0, 3).map(({ top }) => top)).size).toBe(1);
+    // Past the block above it, by the gap and no more.
+    await expect(tops[3]?.top).toBe(16 + 180 + 16);
+  },
 };

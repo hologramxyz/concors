@@ -180,6 +180,7 @@ export function MobileFiles({
       aria-hidden={!open}
       inert={!open}
       className="mobile-files"
+      data-content-panel=""
       data-open={open}
       style={
         {
@@ -237,7 +238,7 @@ export function MobileFiles({
               {available ? (
                 <FileTree key={scope} project={project} open={open && browsing} onClose={close} />
               ) : (
-                <div className="flex h-full flex-col p-5 text-sm text-muted-foreground">
+                <div className="p-5 text-sm text-muted-foreground">
                   <EmptyState
                     role="status"
                     icon={<FolderOpen />}

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "cn";
+import { useEmptyPosition } from "./empty-position";
 
 export type EmptyStateProps = Omit<React.ComponentProps<"div">, "title" | "children"> & {
   compact?: false;
@@ -34,7 +35,8 @@ const insets = { row: "px-ds-2 py-ds-2", card: "px-ds-4 py-ds-3", flush: "py-ds-
  * (radius 16), the title at 20 on one line, at most one sentence of 14 under it that fits one line
  * (about 60 characters; none when the title says it all), then one primary button (filled) and
  * at most one more beside it (ghost), both `xl` (40 tall). 8 apart, and 16 above the actions. It
- * fills a flex column, which centres it; a panel that is not one gives it a height.
+ * puts itself in the middle of its content panel (empty-position.ts), at one height on every page, so
+ * a page gives it no spacing. Outside one (a menu's list) it fills a flex column, which centres it.
  *
  * Compact, for a space the full one does not fit: the title alone, one quiet line of 12.
  */
@@ -65,11 +67,17 @@ function FullState({
   compact: _,
   ...props
 }: EmptyStateProps) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEmptyPosition(ref);
   return (
     <div
+      ref={ref}
       data-slot="empty-state"
       className={cn(
         "flex min-w-0 flex-1 flex-col items-center justify-center gap-ds-2 px-ds-4 py-ds-8 text-center",
+        "data-placed:flex-none data-placed:justify-start data-placed:py-0",
+        // A whole one: the tile, the title, a sentence, a button and the gaps between them.
+        "data-[placed=page]:mb-ds-8 data-[placed=page]:min-h-[calc(56px+var(--ds-font-leading-20)+var(--ds-font-leading-14)+var(--ds-size-control-xl)+4*var(--ds-space-2))]",
         className,
       )}
       {...props}

@@ -65,10 +65,7 @@ function ResourceContent() {
   return (
     <div
       className={
-        compact
-          ? "space-y-4 py-2"
-          : // Only the empty state fills the page, to centre as Schedules' and Pull requests' do.
-            `mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8 ${uninspected ? "flex min-h-full flex-col" : ""}`
+        compact ? "space-y-4 py-2" : "mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8"
       }
     >
       {!compact && (
@@ -159,7 +156,6 @@ function ResourceContent() {
                 </p>
               ) : (
                 <EmptyState
-                  raised
                   icon={<Cpu />}
                   title={query ? "No matching processes" : "No processes to show"}
                 />

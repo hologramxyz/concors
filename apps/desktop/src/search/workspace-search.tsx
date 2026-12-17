@@ -253,7 +253,12 @@ function SearchContent({
           .map(({ action }) => action)
       : [];
   return (
-    <Command shouldFilter={false} loop>
+    <Command
+      shouldFilter={false}
+      loop
+      // The phone's sheet has one height; the desktop's palette is as tall as its results.
+      data-content-panel={compact ? "body" : undefined}
+    >
       <CommandInput
         ref={input}
         maxLength={200}

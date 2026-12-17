@@ -72,6 +72,12 @@ Every empty page, panel and list is `EmptyState`, full or compact. The full one 
 sentence, one primary button (filled) and at most one more beside it (ghost), both 40 tall (`xl`). Below, the title comes first, then
 the sentence.
 
+A full one is in the middle of its content panel, measured from the panel's own edges, with its icon at
+the same height on every page of the same size. It places itself (`empty-position.ts`), so a page adds no
+spacing. A search field, tabs or a notice keep their place at the top and only move it down if they would
+overlap it. A panel names itself with `data-content-panel` (`body` for a dialog's body, which centres just
+what it shows).
+
 | Where                        | Old text                                                                                                                                                                                                         | New text                                                                                                                           | Actions                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Tasks                        | Start with a chat. Your agent chats appear here automatically. When an agent needs a decision, open its task to reply. Only you can see this list.                                                               | Start with a chat. Your agent chats show up here.                                                                                  | Start a chat (Open a project with none)                   |

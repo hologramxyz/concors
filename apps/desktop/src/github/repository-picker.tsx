@@ -354,6 +354,7 @@ function Repositories({
             <div
               key={installation}
               aria-label="GitHub repositories"
+              data-content-panel="body"
               aria-busy={loading}
               className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-background/30 p-1.5"
             >

@@ -55,7 +55,6 @@ export function PluginsSettings() {
   }, [supported, connection]);
   return (
     <Section
-      empty={!supported || providers?.length === 0}
       title="Plugins"
       description="Skills, commands and tools for every chat on this machine."
     >

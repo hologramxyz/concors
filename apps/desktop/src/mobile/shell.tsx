@@ -918,6 +918,7 @@ function MobileWorkspaceContent({
                       >
                         <div
                           className="mobile-main"
+                          data-content-panel=""
                           inert={sidebarOpen || files.sidebar.open}
                           aria-hidden={sidebarOpen || files.sidebar.open || undefined}
                         >
