@@ -232,6 +232,15 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("delete-account"),
   }),
   z.object({ kind: z.literal("open-url"), url: z.string().max(4096) }),
+  z.object({
+    kind: z.literal("attachment-part"),
+    mode: z.enum(["save", "demo"]),
+    name: z.string().min(1).max(1024),
+    id: z.uuid(),
+    offset: z.number().int().nonnegative(),
+    data: z.string().max(512 * 1024),
+    last: z.boolean(),
+  }),
   z.object({ kind: z.literal("open-preview"), preview: ProcessPreviewSchema }),
   z.object({ kind: z.literal("clipboard"), text: z.string().max(1_000_000) }),
   /**

@@ -13,8 +13,8 @@ import { Check, Download, File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "
 import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { canSaveFiles, saveFile, type FileToSave } from "@/tauri";
-import { canOpenPages, openPage } from "@/tauri/open-page";
+import { canSaveFiles, saveAttachment, type FileToSave } from "@/tauri";
+import { openDemo } from "@/tauri/open-page";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
 import { downloadName } from "./download-name";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
@@ -37,36 +37,35 @@ function useSave(file: FileToSave | null) {
     setState("saving");
     setError(null);
     try {
-      await saveFile({ ...file, name: downloadName(file.name, file.mime) });
+      await saveAttachment({ ...file, name: downloadName(file.name, file.mime) });
       setState("saved");
     } catch (cause) {
       setState("idle");
       setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  const button =
-    canSaveFiles && file ? (
-      <SidebarTooltip
-        place="title-bar"
-        content={state === "saved" ? "Saved to Downloads" : "Download"}
+  const button = file ? (
+    <SidebarTooltip
+      place="title-bar"
+      content={state === "saved" ? (canSaveFiles ? "Saved to Downloads" : "Saved") : "Download"}
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Download ${file.name}`}
+        disabled={state === "saving"}
+        onClick={() => void save()}
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Download ${file.name}`}
-          disabled={state === "saving"}
-          onClick={() => void save()}
-        >
-          {state === "saving" ? (
-            <LoaderCircle className="size-4.5 animate-spin" />
-          ) : state === "saved" ? (
-            <Check className="size-4.5" />
-          ) : (
-            <Download className="size-4.5" />
-          )}
-        </Button>
-      </SidebarTooltip>
-    ) : null;
+        {state === "saving" ? (
+          <LoaderCircle className="size-4.5 animate-spin" />
+        ) : state === "saved" ? (
+          <Check className="size-4.5" />
+        ) : (
+          <Download className="size-4.5" />
+        )}
+      </Button>
+    </SidebarTooltip>
+  ) : null;
   return { button, error };
 }
 
@@ -399,11 +398,11 @@ export function AttachmentPreview({
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
-          ) : interactive && canOpenPages ? (
+          ) : interactive ? (
             <Button
               onClick={() => {
                 setDemoError(null);
-                void openPage(
+                void openDemo(
                   value.name,
                   Promise.resolve().then(() => staticDemo(value.data)),
                 ).catch((cause) =>
@@ -455,10 +454,7 @@ export function AttachmentPreview({
           ) : text !== null ? (
             <pre className="text-sm break-words whitespace-pre-wrap">{text}</pre>
           ) : (
-            <p className="text-sm">
-              This file is attached to the conversation. Its format cannot be previewed here
-              {canSaveFiles ? "; download it to open it." : "."}
-            </p>
+            <p className="text-sm">Download this attachment to open it.</p>
           )}
           {(demoError || save.error) && (
             <p role="alert" className="mt-3 text-sm text-destructive">
