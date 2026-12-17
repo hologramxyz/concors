@@ -144,8 +144,7 @@ function Dock(props: Props) {
           )}
           {current?.avatar ?? <MessagesSquare className="ml-2 size-4" />}
           <span className="min-w-0 flex-1 truncate font-medium">
-            {current?.name ?? "Bot chats"}{" "}
-            <span className="text-xs text-muted-foreground">{current?.scope}</span>
+            {current?.name ?? "Bot chats"}
           </span>
           {current && (
             <Button
@@ -204,9 +203,12 @@ function Dock(props: Props) {
               >
                 {e.avatar}
                 <span className="flex-1 truncate font-medium">{e.name}</span>
-                <span className="max-w-[45%] truncate text-xs text-muted-foreground">
-                  {e.scope}
-                </span>
+                {e.scope &&
+                  entries.some((other) => other.key !== e.key && other.name === e.name) && (
+                    <span className="max-w-[45%] truncate text-xs text-muted-foreground">
+                      {e.scope}
+                    </span>
+                  )}
               </button>
             ))}
             {error && (
