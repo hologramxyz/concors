@@ -26,16 +26,20 @@ export function previewLaunchPath(target: PreviewTarget) {
 
 export function registerPreviewLaunches(app: FastifyInstance, directory: string) {
   const previews = new PreviewLauncher(directory);
-  app.post("/internal/preview/:protocol/:port", async (request, reply) => {
-    const target = z
-      .object({ port: PreviewPort, protocol: PreviewProtocol })
-      .safeParse(request.params);
-    if (!target.success) return reply.code(400).send();
-    if (request.body === undefined) return reply.code(await previews.restart(target.data)).send();
-    const recipe = PreviewRecipe.safeParse(request.body);
-    if (!recipe.success) return reply.code(400).send();
-    return reply.code(await previews.start(target.data, recipe.data)).send();
-  });
+  app.post<{ Querystring: { wait?: string } }>(
+    "/internal/preview/:protocol/:port",
+    async (request, reply) => {
+      const target = z
+        .object({ port: PreviewPort, protocol: PreviewProtocol })
+        .safeParse(request.params);
+      if (!target.success) return reply.code(400).send();
+      if (request.body === undefined)
+        return reply.code(await previews.restart(target.data, request.query.wait === "1")).send();
+      const recipe = PreviewRecipe.safeParse(request.body);
+      if (!recipe.success) return reply.code(400).send();
+      return reply.code(await previews.start(target.data, recipe.data)).send();
+    },
+  );
 }
 
 function recipePath(directory: string, target: PreviewTarget) {
@@ -91,7 +95,7 @@ class PreviewLauncher {
     });
   }
 
-  restart(target: PreviewTarget): Promise<number> {
+  restart(target: PreviewTarget, wait: boolean): Promise<number> {
     const pending = this.#pending.get(target.port);
     if (pending)
       return pending.protocol === target.protocol ? pending.result : Promise.resolve(409);
@@ -103,8 +107,9 @@ class PreviewLauncher {
         this.#starting.delete(target.port);
         return 204;
       }
-      if (state !== "closed") return 503;
-      return (await this.#launch(target, recipe)) === "ready" ? 204 : 503;
+      if (state !== "closed" || (wait && !this.#starting.has(target.port))) return 503;
+      const launch = await this.#launch(target, recipe);
+      return launch === "ready" ? 204 : launch === "starting" ? 202 : 503;
     });
   }
 

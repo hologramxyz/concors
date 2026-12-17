@@ -129,7 +129,8 @@ export function createPersistentGateway(
     if (managed) {
       const preview = previews && previewTarget(req, managed.config.hostname, bindPort);
       if (previews && preview) {
-        const path = new URL(req.url ?? "/", "http://preview").pathname;
+        const url = new URL(req.url ?? "/", "http://preview");
+        const path = url.pathname;
         // Concors' own paths never reach the app, signed in or not: the login page there reads
         // access from the link, which must not stay in the address bar of the app's page.
         if (path.startsWith(PREVIEW_RESERVED_PREFIX) && path !== PREVIEW_RESTART_PATH) {
@@ -165,9 +166,16 @@ export function createPersistentGateway(
             try {
               const runtime = await host();
               if (!res.destroyed && principal.expiresAt > Date.now()) {
-                const status = await requestPreviewLaunch(runtime, preview);
+                const status = await requestPreviewLaunch(
+                  runtime,
+                  preview,
+                  undefined,
+                  url.searchParams.get("wait") === "1",
+                );
                 if (!res.destroyed)
-                  res.writeHead(status === 204 || status === 404 ? status : 503).end();
+                  res
+                    .writeHead(status === 204 || status === 202 || status === 404 ? status : 503)
+                    .end();
               }
             } catch {
               if (!res.destroyed) res.writeHead(503).end();

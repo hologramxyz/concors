@@ -590,7 +590,7 @@ it("offers one-click restart only for registered stopped previews and resumes th
   expect(await reopened.text()).toBe("/feature?ready=yes");
 });
 
-it("registers a preview that is still starting after the initial wait", async () => {
+it("registers and restarts a preview that is still starting after the initial wait", async () => {
   const f = await fixture();
   const placeholder = createServer();
   await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
@@ -598,6 +598,18 @@ it("registers a preview that is still starting after the initial wait", async ()
   if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
   const { port } = address;
   await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const restart = (waiting = false) =>
+    httpFetch(f.url + PREVIEW_RESTART_PATH + (waiting ? "?wait=1" : ""), {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
   const pidPath = join(f.directory, "slow-preview-pid");
   const readyPath = join(f.directory, "allow-preview-to-listen");
   const privatePath = previewLaunchPath({ port, protocol: "http" });
@@ -635,6 +647,31 @@ it("registers a preview that is still starting after the initial wait", async ()
     await expect
       .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
       .toBe(200);
+    vi.useRealTimers();
+    const initial = await readFile(pidPath, "utf8");
+    await rm(readyPath);
+    await rm(pidPath);
+    process.kill(Number(initial));
+    await expect
+      .poll(async () => await fetch(`http://127.0.0.1:${port}`).catch(() => null))
+      .toBeNull();
+    const pending = restart();
+    await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    const next = await readFile(pidPath, "utf8");
+    expect(next).not.toBe(initial);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 13_000);
+    expect((await pending).status).toBe(202);
+    const waiting = restart(true);
+    await writeFile(readyPath, "");
+    expect((await waiting).status).toBe(204);
+    expect(await readFile(pidPath, "utf8")).toBe(next);
+    await rm(pidPath);
+    process.kill(Number(next));
+    await expect
+      .poll(async () => await fetch(`http://127.0.0.1:${port}`).catch(() => null))
+      .toBeNull();
+    expect((await restart(true)).status).toBe(503);
   } finally {
     vi.useRealTimers();
     const pid = await readFile(pidPath, "utf8").catch(() => "");

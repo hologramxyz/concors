@@ -319,8 +319,10 @@ export async function requestPreviewLaunch(
   host: HostDescriptor,
   target: PreviewTarget,
   recipe?: PreviewRecipe,
+  wait = false,
 ): Promise<number> {
-  const response = await fetch(`http://127.0.0.1:${host.port}${previewLaunchPath(target)}`, {
+  const path = previewLaunchPath(target) + (wait ? "?wait=1" : "");
+  const response = await fetch(`http://127.0.0.1:${host.port}${path}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${host.token}`,

@@ -213,8 +213,12 @@ function servePreviewStopped(response: ServerResponse, restartable: boolean): vo
       button.disabled = true;
       status.textContent = 'Starting preview…';
       try {
-        const response = await fetch('${PREVIEW_RESTART_PATH}', {method: 'POST'});
-        if (response.ok) {
+        let response = await fetch('${PREVIEW_RESTART_PATH}', {method: 'POST'});
+        while (response.status === 202) {
+          status.textContent = 'Still starting preview…';
+          response = await fetch('${PREVIEW_RESTART_PATH}?wait=1', {method: 'POST'});
+        }
+        if (response.status === 204) {
           location.reload();
           return;
         }
