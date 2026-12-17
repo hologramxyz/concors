@@ -63,6 +63,8 @@ phone-size mode. Select **Explore demo**; it opens straight into the agent chat.
    Choose a pane to switch views, or dismiss with a downward pull, Close, Escape or the backdrop.
    Tapping the covered trigger hits the backdrop and closes the drawer without reopening it.
    Desktop-only split/arrange/resize actions are intentionally absent on phones.
+   On iPad (and in its Split View) the same layout runs: the chat keeps its readable column and
+   sheets rise at a centered 600pt width instead of spanning a landscape screen.
 
    The in-memory demo has no filesystem; **Files** opens an explanation. Use a current desktop
    daemon to test actual files, as described below.

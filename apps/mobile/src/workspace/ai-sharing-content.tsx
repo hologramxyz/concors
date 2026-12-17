@@ -26,8 +26,14 @@ export function AISharingContent({
       testID="ai-sharing-drawer"
       // The native sheet sizes itself to this content, and React Native lays it out before the
       // sheet reports a width, so without one the summary stays on a single line wider than the
-      // phone. An iPhone sheet spans the screen (the app does not run on iPad).
-      style={{ width, padding: 20, paddingTop: 28, gap: 14 }}
+      // phone. On iPad the column stops at a readable width, centered in the modal.
+      style={{
+        width: Math.min(width, 560),
+        alignSelf: "center",
+        padding: 20,
+        paddingTop: 28,
+        gap: 14,
+      }}
     >
       <Copy size={20} weight="600" accessibilityRole="header">
         Share with AI?
@@ -38,7 +44,7 @@ export function AISharingContent({
       >
         <Copy size={15}>{disclosure.summary}</Copy>
         <Copy size={14} muted>
-          Concors needs this to run agents from your iPhone.
+          Concors needs this to run agents from this device.
         </Copy>
         {expanded && (
           <Copy size={14} muted>
