@@ -171,6 +171,7 @@ describe("WebSocket handshake", () => {
           "heartbeat",
           "machine-mcp-servers",
           "machine-plugins",
+          "machine-plugins-list",
           "workspace-pull-requests",
           "pull-request-actions",
           "pull-request-states",

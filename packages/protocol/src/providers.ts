@@ -62,6 +62,7 @@ export type McpServer = z.infer<typeof McpServerSchema>;
 export const MACHINE_MCP_SERVERS_CAPABILITY = "machine-mcp-servers";
 /** Settings can list the plugins Claude Code and Codex have installed, and turn them on or off. */
 export const MACHINE_PLUGINS_CAPABILITY = "machine-plugins";
+export const MACHINE_PLUGINS_LIST_CAPABILITY = "machine-plugins-list";
 /**
  * A plugin an agent CLI has installed on the machine: skills, commands, hooks and MCP servers it
  * adds to every chat. The CLI owns installing them; Concors lists them and turns them on or off.
@@ -78,6 +79,14 @@ export const AgentPluginSchema = z.object({
   canToggle: z.boolean(),
 });
 export type AgentPlugin = z.infer<typeof AgentPluginSchema>;
+const ProviderPluginListSchema = z.object({
+  id: z.enum(["claude", "codex"]),
+  outcome: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), plugins: z.array(AgentPluginSchema).max(500) }),
+    z.object({ status: z.literal("error"), message: z.string() }),
+  ]),
+});
+export type ProviderPluginList = z.infer<typeof ProviderPluginListSchema>;
 /** The schedule tools Concors itself serves to every agent; no user server may take its name. */
 export const RESERVED_MCP_SERVER_NAMES = ["concors-schedules"] as const;
 const McpName = z
@@ -256,6 +265,8 @@ export const ProviderRequestSchema = z.object({
     }),
     /** The plugins a Claude Code or Codex configuration has installed, for its own account. */
     z.object({ kind: z.literal("plugins"), id: ProviderIdSchema }),
+    /** Installed plugins for the machine's enabled, installed Claude Code and Codex providers. */
+    z.object({ kind: z.literal("plugins-list") }),
     /** Turns one of those plugins on or off; chats started afterwards follow it. */
     z.object({
       kind: z.literal("plugin-enable"),
@@ -289,6 +300,7 @@ export const ProviderResultSchema = z.object({
       /** The machine-wide MCP servers, without their secret values. */
       mcpServers: z.array(McpServerSummarySchema).max(32).optional(),
       plugins: z.array(AgentPluginSchema).max(500).optional(),
+      pluginLists: z.array(ProviderPluginListSchema).max(2).optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),
