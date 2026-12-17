@@ -6,6 +6,7 @@ import {
 } from "./draft";
 import { NO_RECALL, recallStep, type PromptRecall } from "./prompt-history";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUp,
   Brain,
@@ -76,7 +77,7 @@ import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
 import { McpStatusDialog } from "./mcp-status-dialog";
 import { SlashCommandMenu } from "./slash-menu";
 import { clipboardHasImage, readClipboardImage } from "@/tauri";
-import { carriesFiles } from "@/window/file-drops";
+import { useFileDrop } from "@/window/use-file-drop";
 import { ATTACHMENT_LIMIT_BYTES, fileBase64, fitImage, fitImageFile } from "./image-attachment";
 import { ImageViewer } from "./attachment-preview";
 import { useFollowUpMode } from "./follow-ups";
@@ -701,9 +702,11 @@ export function AgentComposer({
     !deferred &&
     !dictation.active &&
     !native;
-  // dragenter and dragleave fire for every child the pointer crosses, so count them.
-  const dragDepth = useRef(0);
-  const [dropping, setDropping] = useState(false);
+  const dropArea = useFileDrop(form, canDrop, (data) => {
+    const { files, folders } = droppedFiles(data);
+    if (files.length) void addFiles(files);
+    else if (folders) setError("Folders cannot be attached. Drop the files inside instead.");
+  });
   // One value for the textarea, collapsed or expanded, and the native composer.
   const prompt = looksActive
     ? followUps === "steer" && canSteer("steer", 0)
@@ -1297,41 +1300,22 @@ export function AgentComposer({
               else void followUp();
             }
           }}
-          onDragEnter={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            dragDepth.current++;
-            setDropping(true);
-          }}
-          onDragLeave={(e) => {
-            if (!carriesFiles(e.dataTransfer) || dragDepth.current === 0) return;
-            if (--dragDepth.current === 0) setDropping(false);
-          }}
-          onDragOver={(e) => {
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-          }}
-          onDrop={(e) => {
-            dragDepth.current = 0;
-            setDropping(false);
-            if (!canDrop || !carriesFiles(e.dataTransfer)) return;
-            e.preventDefault();
-            const { files, folders } = droppedFiles(e.dataTransfer);
-            if (files.length) void addFiles(files);
-            else if (folders)
-              setError("Folders cannot be attached. Drop the files inside instead.");
-          }}
-          data-dropping={dropping || undefined}
+          data-dropping={!!dropArea || undefined}
           className={`relative rounded-2xl border bg-background p-2 shadow-sm focus-within:border-primary/40 data-[dropping]:border-primary ${compact ? "mobile-composer" : "agent-composer-form"}`}
         >
-          {dropping && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
-            >
-              Drop files to attach
-            </div>
-          )}
+          {dropArea &&
+            createPortal(
+              // It takes the pointer, so a reply streaming in underneath cannot remove the element
+              // being dragged over, whose dragleave would then never arrive.
+              <div
+                aria-hidden
+                data-chat-drop
+                className="absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-primary ring-1 ring-primary ring-inset"
+              >
+                Drop files to attach
+              </div>,
+              dropArea,
+            )}
           {(attachments.length > 0 || reading > 0) && (
             <div data-composer-attachments className="flex flex-wrap gap-2 px-2 pt-1 pb-2">
               {attachments.map((file, i) => (

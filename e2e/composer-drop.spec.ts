@@ -29,7 +29,8 @@ test("documents dropped on the composer attach and are sent with the message", a
     await composer.dispatchEvent("dragenter", { dataTransfer: files });
     await composer.dispatchEvent("dragover", { dataTransfer: files });
     await expect(form).toHaveAttribute("data-dropping", "true");
-    await expect(form.getByText("Drop files to attach", { exact: true })).toBeVisible();
+    const hint = page.getByText("Drop files to attach", { exact: true });
+    await expect(hint).toBeVisible();
     await composer.dispatchEvent("drop", { dataTransfer: files });
     await expect(form).not.toHaveAttribute("data-dropping");
     await expect(page.getByRole("button", { name: "Remove spec.pdf", exact: true })).toBeVisible();
@@ -41,7 +42,7 @@ test("documents dropped on the composer attach and are sent with the message", a
     await composer.dispatchEvent("dragleave", { dataTransfer: files });
     await expect(form).not.toHaveAttribute("data-dropping");
 
-    // A file dropped outside the composer is refused instead of opening in the window.
+    // A file dropped outside the chat is refused instead of opening in the window.
     const elsewhere = await page.evaluate(() => {
       const transfer = new DataTransfer();
       transfer.items.add(new File(["x"], "stray.txt", { type: "text/plain" }));
@@ -72,6 +73,57 @@ test("documents dropped on the composer attach and are sent with the message", a
     await expect(log.getByRole("button", { name: "spec.pdf", exact: true })).toBeVisible();
     await log.getByRole("button", { name: "notes.md", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText("Meeting notes");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a chat takes files dropped anywhere on its pane, and only that chat", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-chat-drop-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Chat drop", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    const composers = page.getByRole("textbox", { name: "Message Codex" });
+    await expect(composers).toBeEnabled();
+    await page
+      .locator("[data-pane-id]")
+      .filter({ has: composers })
+      .getByRole("button", { name: "Pane actions" })
+      .click();
+    await page.getByRole("menuitem", { name: "Split horizontally" }).click();
+    // Two chats side by side; the first tab's pane stays mounted out of sight.
+    const panes = page.locator("[data-pane-id]").filter({ visible: true, has: composers });
+    await expect(panes).toHaveCount(2);
+    const [left, right] = [panes.first(), panes.last()];
+    for (const pane of [left, right])
+      await expect(pane.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
+
+    const hint = page.getByText("Drop files to attach", { exact: true });
+    // The messages, then the title bar: everything the pane shows takes the file.
+    for (const [pane, other, place, name] of [
+      [left, right, left.getByRole("log", { name: "Chat timeline" }), "timeline.md"],
+      [right, left, right.getByRole("button", { name: "Pane actions" }), "title.md"],
+    ] as const) {
+      const files = await page.evaluateHandle((name) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["Meeting notes"], name, { type: "text/markdown" }));
+        return transfer;
+      }, name);
+      await place.dispatchEvent("dragenter", { dataTransfer: files });
+      await expect(hint).toHaveCount(1);
+      // The hint covers the whole of this chat and stops at its edge.
+      expect(await hint.boundingBox()).toEqual(await pane.boundingBox());
+      await place.dispatchEvent("dragover", { dataTransfer: files });
+      await place.dispatchEvent("drop", { dataTransfer: files });
+      await expect(hint).toHaveCount(0);
+      const attached = { name: `Remove ${name}`, exact: true };
+      await expect(pane.getByRole("button", attached)).toBeVisible();
+      await expect(other.getByRole("button", attached)).toHaveCount(0);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
