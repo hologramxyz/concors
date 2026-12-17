@@ -26,6 +26,7 @@ export class TreeStore {
   /** The open file last brought into view, so folders closed since then stay closed. */
   followed: string | null = null;
   private anchor: string | null = null;
+  private passing = false;
   private expanded = new Set<string>();
   private version = 0;
   private listeners = new Set<() => void>();
@@ -96,19 +97,25 @@ export class TreeStore {
     return flags;
   }
 
-  select(path: string | null) {
+  /** `passing` is for a click that opened a folder: it says where, not that the folder is chosen. */
+  select(path: string | null, passing = false) {
     this.cursor = path;
     this.anchor = path;
     this.selected = new Set(path === null ? [] : [path]);
+    this.passing = passing;
     this.changed();
   }
   toggle(path: string) {
-    const next = new Set(this.selected);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
+    // A folder opened on the way to its files would otherwise be deleted along with them.
+    const before = this.passing && !this.selected.has(path) ? [] : [...this.selected];
+    this.passing = false;
+    this.selected = new Set(
+      before.includes(path)
+        ? before.filter((other) => other !== path)
+        : [...before.filter((other) => !isWithin(other, path) && !isWithin(path, other)), path],
+    );
     this.cursor = path;
     this.anchor = path;
-    this.selected = next;
     this.changed();
   }
   /** Everything between the last plain click and here, in the order the rows are shown. */
@@ -116,9 +123,15 @@ export class TreeStore {
     const from = rows.indexOf(this.anchor ?? this.cursor ?? path);
     const to = rows.indexOf(path);
     this.anchor = rows[from] ?? path;
+    this.passing = false;
     this.cursor = path;
     this.selected = new Set(
-      from < 0 || to < 0 ? [path] : rows.slice(Math.min(from, to), Math.max(from, to) + 1),
+      from < 0 || to < 0
+        ? [path]
+        : rows
+            .slice(Math.min(from, to), Math.max(from, to) + 1)
+            // Ending inside a folder means those files, not all of the folder.
+            .filter((other) => other === path || !isWithin(other, path)),
     );
     this.changed();
   }

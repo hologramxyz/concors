@@ -156,7 +156,10 @@ export const TreeRow = memo(function TreeRow({
           aria-haspopup="menu"
           className={cn(
             HOVER_BUTTON,
-            compact ? "flex w-[44px]" : "hidden group-hover/row:flex",
+            compact
+              ? "flex w-[44px]"
+              : // Without a pointer to hover with, it is the only sign that a row has actions.
+                "hidden group-hover/row:flex [@media(hover:none)]:flex [@media(hover:none)]:w-[44px]",
             !canCreate && !usable && "invisible",
           )}
         >

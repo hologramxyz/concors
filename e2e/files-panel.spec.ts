@@ -292,8 +292,7 @@ test("files are moved by dragging, several at once, and the move can be undone",
   await row("lib").click();
   await row("money.ts").click({ modifiers: ["ControlOrMeta"] });
   await row("dates.ts").click({ modifiers: ["ControlOrMeta"] });
-  // The folder clicked first is part of the selection; leave only the two files.
-  await row("lib").click({ modifiers: ["ControlOrMeta"] });
+  // Opening the folder did not choose it, or Delete would take all of it.
   await expect(tree.getByText("2 selected")).toBeVisible();
   await page.screenshot({ path: "test-results/files-selected.png" });
   await row("money.ts").dragTo(row("public"));
@@ -380,4 +379,17 @@ test("changed files are marked in the tree and listed on their own", async ({ pa
   await row("lib").click();
   await expect(row("lib")).toHaveAccessibleDescription("2 changed files");
   await page.screenshot({ path: "test-results/files-marked.png" });
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("every row shows that it has actions", async ({ page }) => {
+    const { tree } = await panel(page);
+    const actions = tree.getByRole("button", { name: "Actions for lib" });
+    await expect(actions).toBeVisible();
+    await page.screenshot({ path: "test-results/files-touch.png" });
+    await actions.tap();
+    await page.getByRole("menuitem", { name: /^Go into folder/ }).tap();
+    await expect(tree.getByRole("navigation", { name: "Folder shown" })).toContainText("lib");
+  });
 });

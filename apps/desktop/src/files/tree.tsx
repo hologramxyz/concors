@@ -405,7 +405,7 @@ export function FileTree({
         row.path,
         rows().map((each) => each.path),
       );
-    store.select(row.path);
+    store.select(row.path, row.kind === "directory");
     if (row.kind === "file") openFile(row.path);
     else if (row.kind === "directory") {
       const item = row.element.parentElement;

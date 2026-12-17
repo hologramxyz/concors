@@ -32,3 +32,17 @@ it("keeps folders open under their new name, and forgets deleted ones", () => {
   expect(store.isOpen("docs")).toBe(true);
   expect(store.cursor).toBeNull();
 });
+
+it("leaves out a folder that was only opened on the way to the files in it", () => {
+  const store = new TreeStore();
+  store.select("docs", true);
+  store.toggle("docs/extra.txt");
+  store.toggle("docs/notes.txt");
+  expect([...store.selected]).toEqual(["docs/extra.txt", "docs/notes.txt"]);
+  // Choosing the folder itself takes the place of the files it brings along.
+  store.toggle("docs");
+  expect([...store.selected]).toEqual(["docs"]);
+  store.select("docs", true);
+  store.selectTo("docs/notes.txt", ["docs", "docs/extra.txt", "docs/notes.txt"]);
+  expect([...store.selected]).toEqual(["docs/extra.txt", "docs/notes.txt"]);
+});
