@@ -57,18 +57,18 @@ Curves: `standard`, `enter` and `out` are all cubic-bezier(0, 0, 0.2, 1). `exit`
 
 ## Recordings
 
-Dark theme, 60 frames a second, in [screens/motion-audit](../../screens/motion-audit/). Each entry carries its number. Every clip has a copy at a quarter of the speed, named `-slow`, which is four times as long. The white ring is the pointer.
+Dark theme, 60 frames a second. Recordings are not kept in the repo: these are in `/Users/dekid/Documents/Holo Work/Concors/design-review/`, in its `motion-audit` folder. Each entry carries its number. Every clip has a copy at a quarter of the speed, named `-slow`, which is four times as long. The white ring is the pointer.
 
-| Clip                                                                                                                                  | Entries      | Length |
-| ------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------ |
-| [01-icons.mp4](../../screens/motion-audit/01-icons.mp4), [slow](../../screens/motion-audit/01-icons-slow.mp4)                         | 1.01 to 1.20 | 0:45   |
-| [02-transitions-1.mp4](../../screens/motion-audit/02-transitions-1.mp4), [slow](../../screens/motion-audit/02-transitions-1-slow.mp4) | 2.01 to 2.18 | 0:45   |
-| [02-transitions-2.mp4](../../screens/motion-audit/02-transitions-2.mp4), [slow](../../screens/motion-audit/02-transitions-2-slow.mp4) | 2.19 to 2.31 | 0:42   |
-| [03-size-layout-1.mp4](../../screens/motion-audit/03-size-layout-1.mp4), [slow](../../screens/motion-audit/03-size-layout-1-slow.mp4) | 3.01 to 3.13 | 0:37   |
-| [03-size-layout-2.mp4](../../screens/motion-audit/03-size-layout-2.mp4), [slow](../../screens/motion-audit/03-size-layout-2-slow.mp4) | 3.14 to 3.25 | 0:38   |
-| [04-interactive-1.mp4](../../screens/motion-audit/04-interactive-1.mp4), [slow](../../screens/motion-audit/04-interactive-1-slow.mp4) | 4.01 to 4.18 | 0:46   |
-| [04-interactive-2.mp4](../../screens/motion-audit/04-interactive-2.mp4), [slow](../../screens/motion-audit/04-interactive-2-slow.mp4) | 4.19 to 4.32 | 0:45   |
-| [05-loading.mp4](../../screens/motion-audit/05-loading.mp4), [slow](../../screens/motion-audit/05-loading-slow.mp4)                   | 5.01 to 5.17 | 0:50   |
+| Clip                                                | Entries      | Length |
+| --------------------------------------------------- | ------------ | ------ |
+| `01-icons.mp4`, `01-icons-slow.mp4`                 | 1.01 to 1.20 | 0:45   |
+| `02-transitions-1.mp4`, `02-transitions-1-slow.mp4` | 2.01 to 2.18 | 0:45   |
+| `02-transitions-2.mp4`, `02-transitions-2-slow.mp4` | 2.19 to 2.31 | 0:42   |
+| `03-size-layout-1.mp4`, `03-size-layout-1-slow.mp4` | 3.01 to 3.13 | 0:37   |
+| `03-size-layout-2.mp4`, `03-size-layout-2-slow.mp4` | 3.14 to 3.25 | 0:38   |
+| `04-interactive-1.mp4`, `04-interactive-1-slow.mp4` | 4.01 to 4.18 | 0:46   |
+| `04-interactive-2.mp4`, `04-interactive-2-slow.mp4` | 4.19 to 4.32 | 0:45   |
+| `05-loading.mp4`, `05-loading-slow.mp4`             | 5.01 to 5.17 | 0:50   |
 
 - **Filmed in the app:** most desktop entries, in the browser build with test data. The phone entries are the phone app's web demo at 390px wide.
 - **Filmed as components alone:** spinners, marks, controls, loading shapes and the bot characters, where the app state is hard to hold still.
