@@ -395,11 +395,12 @@ export function TeamConversation({
   }, [activeThreadId, activeReplyCount, threadWorking.length, sendingReply]);
 
   const roomActions = thread.data?.actions;
+  const roomResource = remote.resource;
   useEffect(() => {
     for (const action of roomActions ?? [])
       if (!needsConfirmation(action) && runsHere(action, machine, workspace, conn))
-        runOnce(action, machine, conn, () => thread.refresh());
-  }, [roomActions, conn, machine, workspace, thread]);
+        runOnce(action, machine, conn, () => roomResource.load(0, true));
+  }, [roomActions, conn, machine, workspace, roomResource]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchMatches = useMemo(() => {
