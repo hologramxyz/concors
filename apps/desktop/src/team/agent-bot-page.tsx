@@ -230,7 +230,8 @@ function MachineConversation({
         loading: !!history.loading,
         earlier: history.hasEarlier ? () => history.load("earlier") : undefined,
         newer: history.hasNewer ? () => history.load("newer") : undefined,
-        send: (text, id) => perform(taskOperation(agent, text, followUps), id),
+        send: (text, id, alternate) =>
+          perform(taskOperation(agent, text, followUps, alternate), id),
         stop:
           (working || agent.status === "needs_input") &&
           agent.turnId &&

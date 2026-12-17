@@ -1,3 +1,4 @@
+import { mockDictation } from "./support/dictation";
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 async function setup(page: Page, rejectFirst = false) {
@@ -106,6 +107,7 @@ async function setup(page: Page, rejectFirst = false) {
 test("the dock preserves a draft across minimize and never attaches a coding transcript", async ({
   page,
 }, info) => {
+  await mockDictation(page);
   const sends = await setup(page);
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -114,10 +116,19 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await expect(dock).not.toContainText("channel-only");
   await dock.getByRole("button", { name: /editor/ }).click();
   const input = dock.getByPlaceholder("Message @editor");
-  await input.fill("Continue this work");
+  await input.fill("Continue this");
+  const mic = dock.getByRole("button", { name: "Start dictation" });
+  const recorder = dock.getByRole("group", { name: "Dictation", exact: true });
+  await mic.click();
+  await expect(recorder).toBeVisible();
+  await page.evaluate(() => window.testDictation.result("work"));
   await button("Minimize bot chats").click();
   await expect(input).toBeHidden();
   await button("Open bot chats").click();
+  await expect(input).toHaveValue("Continue this work");
+  await mic.click();
+  await expect(recorder).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(input).toHaveValue("Continue this work");
   await input.press("Enter");
   await expect(dock.getByRole("log")).toContainText("Continue this work");

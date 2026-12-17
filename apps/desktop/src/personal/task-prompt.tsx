@@ -1,3 +1,4 @@
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useEffect, useContext, useState, useRef } from "react";
 import { ArrowUp } from "lucide-react";
@@ -29,20 +30,24 @@ export function TaskPrompt({
   const sending = useRef(false);
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const text = draft.trim();
-  const op = taskOperation(agent, text, useFollowUpMode());
+  const compact = useContext(CompactLayoutContext);
+  const mode = useFollowUpMode();
+  const op = taskOperation(agent, text, mode);
   const queue = op.kind === "queue-add";
-  const ready =
+  const available = (kind: typeof op.kind) =>
     connection?.state.status === "ready" &&
-    (!queue || connection.state.daemon.capabilities?.includes("agent-queue"));
-  const send = async () => {
-    if (!connection || !canEdit || !ready || !text || sending.current) return;
+    (kind !== "queue-add" || connection.state.daemon.capabilities?.includes("agent-queue"));
+  const ready = available(op.kind);
+  const send = async (alternate = false) => {
+    const operation = alternate ? taskOperation(agent, text, mode, true) : op;
+    if (!connection || !canEdit || !available(operation.kind) || !text || sending.current) return;
     sending.current = true;
     setBusy(true);
     setError("");
-    const key = JSON.stringify(op);
+    const key = JSON.stringify(operation);
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
-      const { outcome } = await connection.requestAgent(op, attempt.current.id);
+      const { outcome } = await connection.requestAgent(operation, attempt.current.id);
       if (outcome.status === "error") {
         attempt.current = null;
         throw new Error(outcome.message);
@@ -85,7 +90,7 @@ export function TaskPrompt({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void send();
+              void send(!compact && (e.metaKey || e.ctrlKey));
             }
           }}
         />

@@ -146,7 +146,7 @@ export interface MachineChat {
   model: ReactNode;
   feedback: ReactNode;
   stop: (() => void) | undefined;
-  send: (text: string, id: string) => Promise<void>;
+  send: (text: string, id: string, alternate: boolean) => Promise<void>;
   earlier: (() => Promise<void>) | undefined;
   newer: (() => Promise<void>) | undefined;
   loading: boolean;
@@ -434,7 +434,7 @@ export function TeamConversation({
 
   const name = roomName(room, view, user);
 
-  const sendMessage = async (threadId: string | null) => {
+  const sendMessage = async (threadId: string | null, alternate = false) => {
     const busy = threadId ? threadPending : pending;
     // Dictation can supply its final words and submit before the next render.
     const submitted = threadId ? readReply() : readDraft();
@@ -454,14 +454,14 @@ export function TeamConversation({
     }
     const binding = botCount ? target : null;
     const ref = threadId ? threadRetry : retry;
-    const key = JSON.stringify([text, binding, threadId]);
+    const key = JSON.stringify([text, binding, threadId, local && alternate]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
     setSending({ id: ref.current.id, draft: submitted, threadId });
     setError("");
     try {
       if (local) {
-        await local.send(text, ref.current.id);
+        await local.send(text, ref.current.id, alternate);
         clearDraft(submitted);
         ref.current.key = "";
         return;
@@ -1240,7 +1240,7 @@ export function TeamConversation({
             draft={draft}
             onDraft={setDraft}
             pending={!!pending}
-            onSend={() => void sendMessage(null)}
+            onSend={(alternate) => void sendMessage(null, alternate)}
             placeholder={
               bot
                 ? "Message @" + bot.name
