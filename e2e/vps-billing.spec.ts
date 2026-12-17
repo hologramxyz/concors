@@ -454,7 +454,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   expect(reads()).toBe(before);
   state.created = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No cloud machines yet" })).toBeVisible();
+  await expect(page.getByText("No cloud machines yet", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toHaveCount(0);
