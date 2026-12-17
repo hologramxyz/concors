@@ -253,11 +253,11 @@ included.
 
 ## Where things are
 
-|                        |                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| Tokens                 | `apps/desktop/src/design-system/tokens.ts`, generating `tokens.css`                          |
-| Contrast check         | `apps/desktop/src/design-system/contrast.ts` and `.test.ts`                                  |
-| Foundations pages      | `apps/desktop/src/design-system/foundations/`                                                |
-| Components and stories | `apps/desktop/src/components/ui/`                                                            |
-| Audit and polish to-do | [audit.md](audit.md)                                                                         |
-| Screenshots            | `screens/design-system/app/` (the app) and `screens/design-system/components/` (every story) |
+|                        |                                                                     |
+| ---------------------- | ------------------------------------------------------------------- |
+| Tokens                 | `apps/desktop/src/design-system/tokens.ts`, generating `tokens.css` |
+| Contrast check         | `apps/desktop/src/design-system/contrast.ts` and `.test.ts`         |
+| Foundations pages      | `apps/desktop/src/design-system/foundations/`                       |
+| Components and stories | `apps/desktop/src/components/ui/`                                   |
+| Audit and polish to-do | [audit.md](audit.md)                                                |
+| Screenshots            | `screens/design-system/`, one folder per area, light and dark       |
