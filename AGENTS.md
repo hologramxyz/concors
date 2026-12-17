@@ -29,8 +29,9 @@ missing export there breaks mobile releases while every test still passes. Rebui
 
 ## Releasing
 
-**Actions → Release → Run workflow**, on `main`. That is the whole procedure; nothing is bumped,
-tagged or pinned by hand. The form asks:
+**Actions → Release → Run workflow**, on `main`. After the checks, open the version PR from the run
+summary and merge it after CI passes. The workflow tags the verified merge automatically.
+The form asks:
 
 | Input                | What it decides                                                           |
 | -------------------- | ------------------------------------------------------------------------- |
@@ -44,9 +45,9 @@ Or from a terminal:
 `gh workflow run release.yml -f component=desktop -f notes="What changed, in plain words."`
 
 The workflow runs the build and runtime checks from `heavy-tests.yml` (the browser suites
-already ran on every pull request that reached `main`), commits the new version to `main` and tags
-it, builds and publishes (Linux packages and a notarized Mac disk image for the desktop, a tarball
-for the daemon), downloads what it published to check it, then rolls out: it sets
+already ran on every pull request that reached `main`), prepares the version branch, waits for
+its PR to merge, tags the result, builds and publishes Linux packages, a notarized Mac disk
+image and a daemon tarball. It checks the downloads, then sets
 `DESKTOP_VERSION`/`DAEMON_VERSION` on the control plane and marks the desktop release Latest, which
 is what the website's download button follows. If a build fails, "Re-run failed jobs" retries the
 same version.
