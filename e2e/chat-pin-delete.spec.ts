@@ -144,6 +144,25 @@ async function askToDelete(page: Page, row: Locator) {
   return page.getByRole("dialog", { name: `Delete “${name}”?` });
 }
 
+test("the board removes a deleted chat during its undo window and restores it on Undo", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-board-delete-"));
+  try {
+    const rows = await startChats(page, "Board deletion", directory, ["first", "second"]);
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const cards = page.locator("[data-session-card]");
+    await expect(cards).toHaveCount(2);
+    const row = rows.filter({ has: page.locator("button[data-agent-id]") }).first();
+    await (await askToDelete(page, row)).getByRole("button", { name: "Delete" }).click();
+    await expect(cards).toHaveCount(1);
+    await deletedNotice(page).getByRole("button", { name: "Undo" }).click();
+    await expect(cards).toHaveCount(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 /** The "Chat deleted" notice. */
 const deletedNotice = (page: Page) => page.getByRole("status").filter({ hasText: "Chat deleted" });
 

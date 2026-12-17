@@ -82,6 +82,9 @@ test("the phone keeps Tasks personal while team channels still work", async ({
   await expect(ui.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
   await sidebar.click();
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await expect(ui.getByRole("dialog")).toContainText(
+    "Your projects, chats and tasks stay private.",
+  );
   await ui.getByRole("option", { name: "Studio", exact: true }).click();
   await ui.getByLabel("Filter artifacts").click();
   await ui.getByRole("option", { name: "Team", exact: true }).click();

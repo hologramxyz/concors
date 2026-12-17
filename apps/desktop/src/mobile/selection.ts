@@ -60,6 +60,18 @@ export function projectPanes(
     }));
   });
 }
+/** A stored chat can move between projects. Never open a replacement in a reused pane. */
+export function rememberedChat(workspace: WorkspaceSnapshot, target?: MobileTarget | null) {
+  if (!target?.sessionId && !target?.paneId) return null;
+  const selected = resolveMobileSelection(
+    workspace,
+    target.sessionId ? { sessionId: target.sessionId } : target,
+  );
+  if (selected?.pane?.profile !== "chat" || !selected.pane.sessionId) return null;
+  if (!target.sessionId && selected.pane.id !== target.paneId) return null;
+  return selected;
+}
+
 export function resolveMobileSelection(workspace: WorkspaceSnapshot, target: MobileTarget) {
   if (target.sessionId) {
     for (const project of workspace.projects) {
@@ -70,6 +82,19 @@ export function resolveMobileSelection(workspace: WorkspaceSnapshot, target: Mob
       }
     }
     return null;
+  }
+  // During a desktop move the old project can still exist, with a different first tab.
+  if (target.paneId || target.tabId) {
+    for (const project of workspace.projects) {
+      for (const tab of project.tabs) {
+        if (target.paneId) {
+          const pane = tabPanes(tab).find((node) => node.id === target.paneId);
+          if (pane) return { project, tab, pane };
+        } else if (tab.id === target.tabId) {
+          return { project, tab, pane: tabPanes(tab)[0] ?? null };
+        }
+      }
+    }
   }
   const project =
     workspace.projects.find((item) => item.id === target.projectId) ??

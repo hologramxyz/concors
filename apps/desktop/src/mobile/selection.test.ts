@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceSnapshot } from "@concors/protocol";
-import { projectPanes, resolveMobileSelection, tabPanes } from "./selection";
+import { rememberedChat, projectPanes, resolveMobileSelection, tabPanes } from "./selection";
 const workspace: WorkspaceSnapshot = {
   schemaVersion: 1,
   machineId: "machine",
@@ -129,6 +129,21 @@ describe("mobile pane navigation", () => {
     expect(
       resolveMobileSelection(workspace, { projectId: "other", sessionId: "agent" }),
     ).toBeNull();
+  });
+  it("follows a moved pane and only reopens a surviving chat, never a replacement", () => {
+    const moved = structuredClone(workspace);
+    const source = moved.projects[0]!;
+    const tab = source.tabs.pop()!;
+    moved.projects.push({ ...source, id: "destination", tabs: [{ ...tab, id: "new" }] });
+    const target = { projectId: "p", tabId: "t", paneId: "a" };
+    expect(resolveMobileSelection(moved, target)?.project.id).toBe("destination");
+    expect(rememberedChat(moved, target)?.tab?.id).toBe("new");
+    expect(rememberedChat(moved, { ...target, sessionId: "agent" })?.project.id).toBe(
+      "destination",
+    );
+    expect(rememberedChat(moved, { ...target, sessionId: "removed" })).toBeNull();
+    expect(rememberedChat(workspace, { paneId: "removed" })).toBeNull();
+    expect(rememberedChat(workspace, { sessionId: "terminal" })).toBeNull();
   });
   it("falls back to another surviving pane when a pane closes", () => {
     expect(resolveMobileSelection(workspace, { paneId: "closed" })?.pane?.id).toBe("a");

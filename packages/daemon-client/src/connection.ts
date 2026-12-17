@@ -554,7 +554,7 @@ export class DaemonConnection {
    * `agent.list []`, per-item states, then the snapshot; replicas keep their previous contents
    * until the snapshot so a resubscribe (reconnect) never shows empty lists in between.
    */
-  #resync: { agents: Set<string>; terminals: Set<string> } | null = null;
+  #resync: { agents: Set<string>; terminals: Set<string>; awaitingList?: boolean } | null = null;
   /** Rejects the in-flight `connect()` promise, if any. */
   #abortPending: ((error: ProtocolError) => void) | null = null;
   #workspace: WorkspaceSnapshot | null = null;
@@ -1516,6 +1516,7 @@ export class DaemonConnection {
             if (this.#state.status !== "ready") break;
             if (message.type === "agent.list") {
               if (this.#resync) {
+                this.#resync.awaitingList = false;
                 for (const agent of message.agents) this.#resync.agents.add(agent.id);
                 this.#agents = [
                   ...this.#agents.filter((a) => !message.agents.some((b) => b.id === a.id)),
@@ -1670,7 +1671,7 @@ export class DaemonConnection {
             )
               break;
             this.#workspace = message.snapshot;
-            if (this.#resync) this.#finishResync(this.#resync);
+            if (this.#resync && !this.#resync.awaitingList) this.#finishResync(this.#resync);
             this.#emitWorkspace();
             this.#resendCommands();
             break;
@@ -1757,6 +1758,14 @@ export class DaemonConnection {
       );
     }
     this.#agentRequests.clear();
+  }
+
+  /** Reconcile on foreground without dropping a live socket or rebinding its boards. */
+  refreshWorkspace(): void {
+    if (this.#state.status !== "ready" || !this.#workspaceListeners.size || this.#resync) return;
+    // A layout broadcast already in flight is not the end of this replay.
+    this.#resync = { agents: new Set(), terminals: new Set(), awaitingList: true };
+    this.#socket?.send(JSON.stringify({ type: "workspace.subscribe" }));
   }
 
   #subscribeWorkspace(): void {
