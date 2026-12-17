@@ -25,6 +25,7 @@ function CommandDialog({
   children,
   className,
   showCloseButton = true,
+  skipExitAnimation = false,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
@@ -32,6 +33,7 @@ function CommandDialog({
   title?: string;
   className?: string;
   showCloseButton?: boolean;
+  skipExitAnimation?: boolean;
   onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"];
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }) {
@@ -41,6 +43,7 @@ function CommandDialog({
       <DialogContent
         className={cn("overflow-hidden", compact && "mobile-search-drawer", className)}
         showCloseButton={compact || showCloseButton}
+        skipExitAnimation={skipExitAnimation}
         aria-describedby={undefined}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
