@@ -4,6 +4,7 @@ const MAX_ROWS = 250;
 const MAX_COLUMNS = 64;
 interface Spreadsheet {
   sheetNames: string[];
+  limitNotice?: string;
   readSheet: (name: string) => WorkSheet | undefined;
 }
 
@@ -71,6 +72,9 @@ export function readSpreadsheet(data: Uint8Array | string, path: string): Spread
   if (!sheetNames?.length) throw new Error("No worksheets");
   return {
     sheetNames,
+    // A dimensionless Excel export may have more data after a gap. A bounded
+    // parse cannot tell a complete short sheet from a prefix of a sparse one.
+    limitNotice: `Preview limited to ${MAX_ROWS} rows and ${MAX_COLUMNS} columns. Open the original for all data.`,
     readSheet: (name) => {
       const sheets = sheetNames.indexOf(name);
       if (sheets < 0) return undefined;

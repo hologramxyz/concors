@@ -101,9 +101,11 @@ export default function SpreadsheetView({
               </tbody>
             </table>
           </div>
-          {preview.truncated && (
+          {(preview.truncated || book.limitNotice) && (
             <p role="status" className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">
-              Showing the first {preview.rows.length} rows and {preview.columns.length} columns.
+              {preview.truncated
+                ? `Showing the first ${preview.rows.length} rows and ${preview.columns.length} columns.`
+                : book.limitNotice}
             </p>
           )}
         </>
