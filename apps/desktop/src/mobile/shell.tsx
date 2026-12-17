@@ -181,8 +181,7 @@ function MobileWorkspaceContent({
     host.target.tabId ||
     host.target.paneId ||
     host.target.sessionId ||
-    host.direct ||
-    !host.me?.user.teamPilot
+    host.direct
       ? null
       : undefined,
   );
@@ -270,7 +269,12 @@ function MobileWorkspaceContent({
     route === undefined && workspace && !picked
       ? rememberedChat(workspace, host.lastChatTarget ?? host.lastTarget)
       : null;
-  const page = route === undefined ? (resume ? null : { kind: "teams" as const }) : route;
+  const page =
+    route === undefined
+      ? resume || !host.me?.user.teamPilot
+        ? null
+        : { kind: "teams" as const }
+      : route;
   const selected =
     resume ??
     (workspace
