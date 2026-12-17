@@ -212,3 +212,65 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   await button("Remove bot").click();
   await expect(button("writer")).toHaveCount(0);
 });
+
+test("retrying a queued bot command with a different shortcut reuses its receipt", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const ids: string[] = [];
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const request = JSON.parse(String(raw));
+      if (
+        request.type === "agent.request" &&
+        request.operation.kind === "queue-add" &&
+        request.operation.text === "/review"
+      )
+        ids.push(request.requestId);
+      server.send(raw);
+    });
+    server.onMessage((raw) => {
+      const event = JSON.parse(String(raw));
+      // The machine accepts the first request, but its receipt never reaches this client.
+      if (ids.length === 1 && event.type === "agent.result" && event.requestId === ids[0]) return;
+      socket.send(raw);
+    });
+  });
+  await signedIn(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New bot").click();
+  await page.getByLabel("Bot name").fill("retrybot");
+  await button("Create bot").click();
+  const prompt = page.getByPlaceholder("Message @retrybot");
+  await prompt.fill("hold");
+  await prompt.press("Enter");
+  await expect(button("Stop response")).toBeVisible();
+  await prompt.fill("/review");
+  await page.evaluate(() => {
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 35_000) return schedule(callback, delay, ...args);
+      window.setTimeout = schedule;
+      return schedule(callback, 250, ...args);
+    };
+  });
+  await prompt.press("ControlOrMeta+Enter");
+  const remove = button("Remove queued message: /review");
+  await expect(remove).toBeVisible();
+  await expect(prompt).toHaveValue("/review");
+  await prompt.press("Enter");
+  await expect.poll(() => ids.length).toBe(2);
+  expect(ids[1]).toBe(ids[0]);
+  await expect(prompt).toHaveValue("");
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await button("Stop response").click();
+  await expect(button("Stop response")).toHaveCount(0);
+  await button("Bot settings").click();
+  await button("Remove bot").click();
+  await button("Remove bot").click();
+  await expect(button("retrybot")).toHaveCount(0);
+});
