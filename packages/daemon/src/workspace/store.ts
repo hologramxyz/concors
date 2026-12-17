@@ -1526,11 +1526,11 @@ export class WorkspaceStore {
     }
   }
   /**
-   * Keeps the images an agent showed in a message, or the files sent with a steering message,
+   * Keeps the files an agent shared in a message, or the files sent with a steering message,
    * replacing any kept for it before. Uploaded files are kept as references: their bytes stay on
    * disk, in the chat's own directory.
    */
-  saveAgentItemImages(
+  saveAgentItemAttachments(
     sessionId: string,
     itemId: string,
     images: readonly (AgentAttachment | AgentUpload)[],

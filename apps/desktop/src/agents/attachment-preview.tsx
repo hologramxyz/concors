@@ -14,11 +14,13 @@ import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { canSaveFiles, saveFile, type FileToSave } from "@/tauri";
+import { canOpenPages, openPage } from "@/tauri/open-page";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
 import { downloadName } from "./download-name";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { staticDemo } from "./static-demo";
 const PdfView = lazy(() => import("@/files/pdf-view"));
 
 /** Saving a file from a preview, with its progress for the button and any error for the dialog. */
@@ -315,10 +317,14 @@ export function AttachmentPreview({
   item,
   attachment,
   index,
+  label,
+  interactive = false,
 }: {
   item: AgentItem;
   attachment: { name: string; mime: string };
   index: number;
+  label?: ReactNode;
+  interactive?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [open, setOpen] = useState(false);
@@ -327,6 +333,7 @@ export function AttachmentPreview({
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const save = useSave(value);
   const show = async () => {
     setError(null);
@@ -338,7 +345,7 @@ export function AttachmentPreview({
         setPdf(Uint8Array.from(atob(attachment.data), (char) => char.charCodeAt(0)));
       let previewText: string | null = null;
       if (
-        attachment.mime.startsWith("text/") ||
+        (attachment.mime.startsWith("text/") && !interactive) ||
         ["application/json", "application/xml"].includes(attachment.mime)
       ) {
         try {
@@ -361,10 +368,18 @@ export function AttachmentPreview({
         <button
           type="button"
           onClick={() => void show()}
-          className="flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
+          className={
+            label === undefined
+              ? "flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
+              : "inline cursor-pointer text-primary underline underline-offset-2"
+          }
         >
-          <File className="size-4 shrink-0" />
-          <span className="truncate">{attachment.name}</span>
+          {label ?? (
+            <>
+              <File className="size-4 shrink-0" />
+              <span className="truncate">{attachment.name}</span>
+            </>
+          )}
         </button>
       </DialogTrigger>
       <DialogContent
@@ -384,6 +399,20 @@ export function AttachmentPreview({
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
+          ) : interactive && canOpenPages ? (
+            <Button
+              onClick={() => {
+                setDemoError(null);
+                void openPage(
+                  value.name,
+                  Promise.resolve().then(() => staticDemo(value.data)),
+                ).catch((cause) =>
+                  setDemoError(cause instanceof Error ? cause.message : "Could not open demo."),
+                );
+              }}
+            >
+              Open interactive demo
+            </Button>
           ) : pdf ? (
             <div className="flex min-h-0 flex-col gap-2">
               <div
@@ -431,9 +460,9 @@ export function AttachmentPreview({
               {canSaveFiles ? "; download it to open it." : "."}
             </p>
           )}
-          {save.error && (
+          {(demoError || save.error) && (
             <p role="alert" className="mt-3 text-sm text-destructive">
-              {save.error}
+              {demoError || save.error}
             </p>
           )}
         </DialogBody>
