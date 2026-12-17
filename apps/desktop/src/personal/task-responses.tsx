@@ -51,13 +51,13 @@ function useResponse({ sessionId, pending, canEdit }: RequestProps) {
 export function QuickResponses({ choices, ...props }: RequestProps & { choices: QuickResponse[] }) {
   const { disabled, respond, error } = useResponse(props);
   return (
-    <div className="relative flex min-w-0 flex-wrap items-center gap-ds-1 @3xl:max-w-[30cqw]">
+    <div className="relative flex min-w-0 flex-wrap items-center gap-ds-2 @3xl:max-w-[30cqw]">
       {choices.map(({ label, description, value }) => (
         <Button
           key={label}
           variant="outline"
           size="sm"
-          className="h-auto min-h-(--ds-size-control-sm) max-w-full wrap-anywhere whitespace-normal"
+          className="h-auto min-h-(--ds-size-control-sm) max-w-full rounded-ds-sm wrap-anywhere whitespace-normal"
           title={description}
           disabled={disabled}
           onClick={() => void respond(value)}

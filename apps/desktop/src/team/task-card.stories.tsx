@@ -11,7 +11,7 @@ type Story = StoryObj;
 
 const member = (id: string | null | undefined) => view.members.find((m) => m.id === id);
 
-/** A board column: raised cards on the 16px radius, no outline and no shadow; the open one has the ink edge. */
+/** A board column: raised cards on the 12px radius, no outline and no shadow; the open one has the ink edge. */
 export const Board: Story = {
   render: () => (
     <ul aria-label="Tasks" className="flex w-[300px] flex-col gap-ds-2 bg-surface p-ds-3">
@@ -33,7 +33,7 @@ export const Board: Story = {
     const [card] = within(canvasElement).getAllByRole("listitem");
     if (!card) throw new Error("No card");
     const style = getComputedStyle(card);
-    await expect(style.borderTopLeftRadius).toBe("16px");
+    await expect(style.borderTopLeftRadius).toBe("12px");
     await expect(style.borderTopWidth).toBe("0px");
     await expect(style.boxShadow).toBe("none");
     // The done stage is drawn in the success mark colour.
@@ -142,9 +142,9 @@ export const States: Story = {
       await expect(
         canvasElement.querySelector(`[data-priority-icon="${priority}"]`),
       ).not.toBeNull();
-    // Every card keeps the same 16px radius and no outline, open or not.
+    // Every card keeps the same 12px radius and no outline, open or not.
     for (const card of canvasElement.querySelectorAll<HTMLElement>("[data-card]"))
-      await expect(getComputedStyle(card).borderTopLeftRadius).toBe("16px");
+      await expect(getComputedStyle(card).borderTopLeftRadius).toBe("12px");
     await expect(canvasElement.textContent).not.toContain("·");
   },
 };

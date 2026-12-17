@@ -94,7 +94,7 @@ export function TaskCard({
     ) : (
       primary && (
         <Button
-          className="relative"
+          className="relative rounded-ds-sm"
           variant={stage === "Needs you" ? "attention" : "outline"}
           size="sm"
           onClick={stage === "Needs you" && review ? review : open}
@@ -111,7 +111,6 @@ export function TaskCard({
       className={cn(
         "min-w-0 text-xs wrap-anywhere",
         stage !== "Needs you" && "text-fg-secondary",
-        !list && "rounded-ds-md bg-fill-control px-ds-2 py-ds-2",
         command && "font-mono whitespace-pre-wrap",
         !choices.length && (list ? "line-clamp-2 @3xl:line-clamp-1" : "line-clamp-3"),
       )}
@@ -166,11 +165,11 @@ export function TaskCard({
     >
       <button
         type="button"
-        className={cn(focus, "flex flex-col gap-ds-2 after:rounded-ds-lg")}
+        className={cn(focus, "flex flex-col gap-ds-2 after:rounded-ds-md")}
         {...trigger}
       >
-        <span className="flex min-h-ds-6 min-w-0 items-center text-xs text-fg-secondary">
-          <span className="flex min-w-0 gap-ds-3" title={heading + "\n" + provider}>
+        <span className="flex min-w-0 items-center text-xs text-fg-secondary">
+          <span className="flex min-w-0 gap-ds-2" title={heading + "\n" + provider}>
             <span className="min-w-0 truncate">{heading}</span>
             <span className="shrink-0">{provider}</span>
           </span>
@@ -188,7 +187,7 @@ export function TaskCard({
           ))}
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-x-ds-1 gap-y-ds-2">
+      <div className="flex flex-wrap items-center gap-ds-2">
         {controls}
         <span className="pointer-events-none ml-auto text-xs text-fg-secondary tabular-nums">
           {time}
