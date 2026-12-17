@@ -43,7 +43,7 @@ test("workbooks, delimited text and Word documents open in the file tab", async 
     await seedProject(page, "Office preview", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    const open = (name: string) => tree.getByRole("button", { name, exact: true }).click();
+    const open = (name: string) => tree.getByRole("treeitem", { name, exact: true }).click();
 
     await open("Quarterly budget.xlsx");
     const book = page.getByRole("region", { name: "File Quarterly budget.xlsx" });
@@ -97,7 +97,7 @@ test("large delimited files and binaries fall back to a preview when the editor 
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
     const open = async (name: string) => {
-      await tree.getByRole("button", { name, exact: true }).click();
+      await tree.getByRole("treeitem", { name, exact: true }).click();
       return page.getByRole("region", { name: `File ${name}` });
     };
 
@@ -147,7 +147,7 @@ test("audio and SVG render and unrecognized binary files show their first bytes"
     await seedProject(page, "More previews", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    const open = (name: string) => tree.getByRole("button", { name, exact: true }).click();
+    const open = (name: string) => tree.getByRole("treeitem", { name, exact: true }).click();
 
     await open("silence.wav");
     const audio = page.getByLabel("Audio silence.wav");
