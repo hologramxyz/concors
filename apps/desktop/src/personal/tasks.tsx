@@ -1,3 +1,4 @@
+import { deletionKey, usePendingDeletions } from "@/agents/pending-deletions";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
@@ -113,30 +114,34 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const fleet = useFleet();
   const { user } = useTeam();
   const agents = useAgents();
+  const pendingDeletes = usePendingDeletions();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
   const all = sources
     .flatMap((source) => {
       const machine = source?.host.machineId ?? props.machine;
-      return personalTasks(
-        source?.agents ?? agents,
-        source ? source.connection.workspace : props.workspace,
-      ).map((task) => ({
-        ...task,
-        source,
-        machine,
-        key: resourceKey(machine, task.agent.id),
-        projectKey: resourceKey(machine, task.agent.projectId),
-        origin:
-          multiple && source
-            ? {
-                label: source.host.label,
-                icon: source.icon,
-                local: machine === "local",
-                project: task.project,
-              }
-            : undefined,
-      }));
+      const workspace = source ? source.connection.workspace : props.workspace;
+      return personalTasks(source?.agents ?? agents, workspace)
+        .filter(
+          (task) =>
+            !pendingDeletes.has(deletionKey(workspace?.machineId ?? machine, task.agent.id)),
+        )
+        .map((task) => ({
+          ...task,
+          source,
+          machine,
+          key: resourceKey(machine, task.agent.id),
+          projectKey: resourceKey(machine, task.agent.projectId),
+          origin:
+            multiple && source
+              ? {
+                  label: source.host.label,
+                  icon: source.icon,
+                  local: machine === "local",
+                  project: task.project,
+                }
+              : undefined,
+        }));
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
   const workspaces = [
@@ -172,6 +177,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   if (current !== review) setReview(current);
   const active = current && queue.find((row) => reviewKey(row) === current.key);
   const inspected = rows.find((row) => row.key === detail);
+  if (detail && !inspected) setDetail(null);
   const open = (task: (typeof rows)[number]) => {
     if (fleet && task.source && task.machine !== fleet.focused)
       fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });

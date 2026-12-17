@@ -134,6 +134,7 @@ export function useChatActions(execute: (operation: WorkspaceOperation) => Promi
     });
   };
   return {
+    machineId: connection.workspace?.machineId,
     /** Lists a closed chat under another workspace; an open one moves with its tab. */
     move: (chat: AgentInfo, projectId: string) =>
       request({ kind: "move", sessionId: chat.id, projectId }),
