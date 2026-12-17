@@ -11,7 +11,7 @@ const hex = (rgb: Rgb) =>
 export const PILL_LC = 60;
 
 /**
- * A pill in a bot's colour: its fill and the ink or white on it, whichever reads better by perceived
+ * Attention's pill in Supervisor's colour: its fill and the ink or white on it, whichever reads better by perceived
  * contrast. Where neither reaches PILL_LC the pill, and only the pill, has as little ink mixed into
  * its fill as that takes.
  */
@@ -25,8 +25,8 @@ export function attentionPill(rgb: Rgb): { fill: string; text: string } {
 }
 
 /**
- * A bot's colour for a small mark on light: the colour itself where it reaches 3:1 on the canvas,
- * else with as much ink in it as that takes, as the app's amber is to its yellow.
+ * The colour for a small mark on light: the colour itself where it reaches 3:1 on the canvas, else
+ * with as much ink in it as that takes. The default yellow's is the token color.yellow.mark.
  */
 export function attentionMarkOnLight(rgb: Rgb): string {
   const canvas = resolveSemantic("light").canvas;
@@ -37,13 +37,13 @@ export function attentionMarkOnLight(rgb: Rgb): string {
   return primitive.color.ink;
 }
 
-/** What gives the attention tokens a bot's colour for everything inside (styles.css). */
+/** What [data-attention-colour] (styles.css) takes the attention tokens from. */
 export const attentionVars = (rgb: Rgb) => {
   const { fill, text } = attentionPill(rgb);
   return {
-    "--bot-color": hex(rgb),
-    "--bot-attention": fill,
-    "--bot-attention-text": text,
-    "--bot-attention-mark": attentionMarkOnLight(rgb),
+    "--attention-colour": hex(rgb),
+    "--attention-fill": fill,
+    "--attention-text": text,
+    "--attention-mark": attentionMarkOnLight(rgb),
   } as CSSProperties;
 };

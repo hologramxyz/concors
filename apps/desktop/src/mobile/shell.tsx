@@ -14,6 +14,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
+import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { machineAvailability } from "@concors/client-core";
 import {
   useCallback,
@@ -327,6 +328,7 @@ function MobileWorkspaceContent({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
+  useSupervisorAttention();
   useEffect(() => {
     const dark =
       host.preferences.theme === "dark" || (host.preferences.theme === "system" && host.systemDark);

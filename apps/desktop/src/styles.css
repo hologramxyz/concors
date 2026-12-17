@@ -50,7 +50,7 @@
 
   /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
      bg-action text-on-action, bg-selected text-on-selected, ring-focus… `action` is the primary
-     action (ink, white in dark); `attention` is the yellow, for what needs you; `accent` stays
+     action (ink, white in dark); `attention` is Supervisor's colour, for what needs you; `accent` stays
      shadcn's hover fill. */
   --color-canvas: var(--ds-canvas);
   --color-surface: var(--ds-surface);
@@ -1110,7 +1110,7 @@ html[data-pane-resizing="row"] * {
   color: var(--foreground);
 }
 /* A per-token bill, which should catch the eye where a subscription's label stays quiet: the
-   attention pill, yellow with ink text, 20 tall. It is clicked over the row's whole 28. */
+   attention pill, 20 tall. It is clicked over the row's whole 28. */
 .agent-control.agent-control-warning {
   height: 20px;
   gap: 4px;
@@ -1540,18 +1540,19 @@ html[data-pane-resizing="row"] * {
 [data-bubble-chat] > article:first-child > [data-bubble-row] {
   margin-top: 0;
 }
-/* Attention that belongs to a bot (team/bot-attention.tsx): the same fills and marks in its colour,
-   with ink or white on it, whichever reads better by perceived contrast. On dark the colour itself is
-   the mark. */
-[data-bot-attention] {
-  --ds-attention: var(--bot-attention);
-  --ds-text-on-attention: var(--bot-attention-text);
-  --ds-attention-mark: var(--bot-attention-mark);
-  --ds-needs-you: var(--bot-attention);
-  --ds-on-needs-you: var(--bot-attention-text);
+/* Attention in another colour than the default yellow: Supervisor's, set on the document
+   (team/supervisor-attention.ts), with ink or white on it, whichever reads better by perceived
+   contrast. On dark the colour itself is the mark. */
+[data-attention-colour] {
+  --ds-attention: var(--attention-fill);
+  --ds-text-on-attention: var(--attention-text);
+  --ds-attention-mark: var(--attention-mark);
+  --ds-needs-you: var(--attention-fill);
+  --ds-on-needs-you: var(--attention-text);
 }
-.dark [data-bot-attention] {
-  --ds-attention-mark: var(--bot-color);
+.dark[data-attention-colour],
+.dark [data-attention-colour] {
+  --ds-attention-mark: var(--attention-colour);
 }
 /* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
    own-bubble-tint over the surface, with the ink or white text worked out for each theme. */

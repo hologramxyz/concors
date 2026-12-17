@@ -5,8 +5,8 @@
 
 /* Primitive tokens. */
 :root {
-  --ds-color-yellow-500: #fbff53;
-  --ds-color-amber-light: #a46e01;
+  --ds-color-yellow-500: #fece00;
+  --ds-color-yellow-mark: #967b08;
   --ds-color-lilac-500: #c1b7fe;
   --ds-color-ink: #121212;
   --ds-color-paper: #f5f6f8;
@@ -191,7 +191,7 @@
   --ds-text-on-action: var(--ds-color-white);
   --ds-attention: var(--ds-color-yellow-500);
   --ds-text-on-attention: var(--ds-color-ink);
-  --ds-attention-mark: var(--ds-color-amber-light);
+  --ds-attention-mark: var(--ds-color-yellow-mark);
   --ds-selected: var(--ds-color-ink);
   --ds-on-selected: var(--ds-color-white);
   --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);

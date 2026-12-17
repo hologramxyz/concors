@@ -55,7 +55,7 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     const send = canvas.getByRole("button", { name: "Send message" });
     await expect(send).toBeDisabled();
-    await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(251, 255, 83)");
+    await expect(getComputedStyle(send).backgroundColor).not.toBe("rgb(254, 206, 0)");
   },
 };
 

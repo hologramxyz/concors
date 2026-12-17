@@ -85,8 +85,6 @@ describe("design tokens", () => {
           2,
         );
       }
-    const { amber } = STATUS_SCALE;
-    check("amber", primitive.color.amber.light, amber.l, amber.h, amber.share, 2);
   });
 
   it("spacing sits on a 4px grid", () => {

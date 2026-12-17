@@ -124,7 +124,7 @@ export function OverviewReview({
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
       <div className="flex shrink-0 items-center gap-ds-1">
         <span role="status" className="mr-auto flex items-center gap-ds-2 text-ui">
-          <NeedsYouPill agent={agent} />{" "}
+          <NeedsYouPill />{" "}
           <span className="text-fg-secondary tabular-nums">
             {index + 1} of {count}
           </span>

@@ -58,6 +58,14 @@ export function botPaletteRgb(
   return base ? [base[0] ?? 0, base[1] ?? 0, base[2] ?? 0] : [0, 0, 0];
 }
 
+/** Supervisor's palette colour: the default Supervisor's (the attention yellow) for no or a bad look. */
+export function supervisorRgb(stored?: Record<string, unknown> | null): [number, number, number] {
+  const checked = validateAppearance(stored ?? DEFAULT_APPEARANCE);
+  const { palette } = checked.ok ? checked.appearance : DEFAULT_APPEARANCE;
+  const base = defaultRegistry.palettes.get(palette)?.base;
+  return base ? [base[0] ?? 0, base[1] ?? 0, base[2] ?? 0] : [0, 0, 0];
+}
+
 /** Every palette, for the Own message story. */
 export const BOT_PALETTES = PALETTES.map((palette) => ({
   id: palette.id,

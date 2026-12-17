@@ -109,7 +109,7 @@ export function TaskCard({
     );
   const actions = (
     <>
-      {stage === "Needs you" && <NeedsYouPill agent={agent} />}
+      {stage === "Needs you" && <NeedsYouPill />}
       {controls}
     </>
   );

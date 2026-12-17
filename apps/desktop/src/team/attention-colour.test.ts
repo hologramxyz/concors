@@ -1,8 +1,9 @@
+import { DEFAULT_APPEARANCE } from "@concors/supervisor-character";
 import { expect, it } from "vitest";
 import { contrastRatio, perceivedContrast } from "@/theme/color-math";
 import { primitive, resolveSemantic } from "@/design-system/tokens";
 import { attentionMarkOnLight, attentionPill, PILL_LC } from "./attention-colour";
-import { BOT_PALETTES } from "./bot-palette";
+import { BOT_PALETTES, supervisorRgb } from "./bot-palette";
 
 const { ink, white } = primitive.color;
 const hex = (rgb: readonly number[]) =>
@@ -19,7 +20,19 @@ it("measures perceived contrast as APCA does", () => {
     expect(perceivedContrast(text, background)).toBeCloseTo(lc, 1);
 });
 
-it("puts ink or white on each bot's pill, whichever reads better, at 60 or more", () => {
+it("keeps the default tokens on the default Supervisor's colour", () => {
+  const { yellow } = primitive.color;
+  expect(yellow[500]).toBe(hex(supervisorRgb()));
+  expect(attentionPill(supervisorRgb())).toEqual({ fill: yellow[500], text: ink });
+  expect(yellow.mark).toBe(attentionMarkOnLight(supervisorRgb()));
+});
+
+it("takes the colour of a saved look, and the default's for a bad one", () => {
+  expect(hex(supervisorRgb({ ...DEFAULT_APPEARANCE, palette: "blue" }))).toBe("#336aff");
+  expect(supervisorRgb({ palette: "no such colour" })).toEqual(supervisorRgb());
+});
+
+it("puts ink or white on the pill in each bot colour, whichever reads better, at 60 or more", () => {
   for (const { label, rgb } of BOT_PALETTES) {
     const { fill, text } = attentionPill(rgb);
     const other = text === ink ? white : ink;

@@ -7,7 +7,7 @@ const STATE: Record<WorkState, string> = {
   neutral: "text-fg-secondary",
   success: "text-status-success",
   danger: "text-status-danger",
-  // Waiting for someone's approval needs them: the attention pill (a bot's own colour, team/bot-attention.tsx), the row's height.
+  // Waiting for someone's approval needs them: the attention pill, the row's height.
   attention:
     "inline-flex h-ds-5 items-center rounded-ds-pill bg-attention px-ds-2 font-medium text-on-attention",
 };

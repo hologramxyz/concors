@@ -17,6 +17,7 @@ import { useWindowChrome } from "@/window/context";
 import { isTauri, pickFolder } from "@/tauri";
 import { Button } from "@/components/ui/button";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
+import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { useColorThemePreference } from "@/theme/use-color-theme";
 import { FilesSidebar } from "@/files/sidebar";
 import { ResourceStatus } from "@/host/resource-status";
@@ -222,6 +223,7 @@ function AppContent() {
   // Only the look waits: what `pending` disables is disabled at once, as it always was.
   const busyLook = useSteadyLook(pending);
   const theme = useTheme();
+  useSupervisorAttention();
   const colorTheme = useColorThemePreference();
   const corners = useCornerStyle();
   const auth = useAuth(api);

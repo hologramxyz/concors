@@ -60,6 +60,6 @@ export const Disabled: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("radio", { name: "Board" })).toBeDisabled();
     const thumb = canvasElement.querySelector('[data-slot="segmented-control-thumb"]');
-    await expect(thumb && getComputedStyle(thumb).backgroundColor).not.toBe("rgb(251, 255, 83)");
+    await expect(thumb && getComputedStyle(thumb).backgroundColor).not.toBe("rgb(254, 206, 0)");
   },
 };

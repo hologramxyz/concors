@@ -44,7 +44,7 @@ export function colorThemeTokens(
     "ds-text-tertiary": c.mutedForeground,
     "ds-link": c.accent,
     // A theme's accent colours its primary actions and focus, with its own text colour on it.
-    // The attention yellow is the design system's own and no theme changes it.
+    // Attention is Supervisor's colour and no theme changes it.
     "ds-action": c.accent,
     "ds-action-hover": `color-mix(in srgb, ${c.accent} 88%, ${c.accentForeground})`,
     "ds-action-pressed": `color-mix(in srgb, ${c.accent} 80%, ${c.accentForeground})`,

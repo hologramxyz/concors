@@ -263,7 +263,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                 <span
                   className={cn(
                     "tabular-nums",
-                    // Yellow only for attention: the Needs-you count when something waits.
+                    // The attention colour only for attention: the Needs-you count when something waits.
                     stage === "Needs you" && tasks.length
                       ? "inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
                       : "font-normal text-fg-secondary",

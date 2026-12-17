@@ -1,12 +1,16 @@
+import { DEFAULT_APPEARANCE } from "@concors/supervisor-character";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor } from "storybook/test";
 
 import { contrastReport, type ContrastResult } from "../contrast";
 import { formatOklch } from "../oklch";
 import { primitive, resolveSemantic, semantic, type SemanticToken } from "../tokens";
 import { contrastRatio, perceivedContrast } from "@/theme/color-math";
+import { CountMark } from "@/components/ui/count-mark";
 import { StatusMark } from "@/components/ui/status-mark";
 import { attentionMarkOnLight, attentionPill, attentionVars } from "@/team/attention-colour";
 import { BOT_PALETTES } from "@/team/bot-palette";
+import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { Page, Section } from "./page";
 import { scrollsToEnd } from "./scroll";
 
@@ -54,10 +58,10 @@ const GROUPS: [string, string, [string, string][]][] = [
   ],
   [
     "Attention",
-    "Yellow is for attention from the app. A bot's attention uses its own colour (Bot attention). The yellow, kept as is, and the amber of small marks on light: a golden orange (OKLCH hue 75) that reaches 3:1 on every light surface.",
+    "Attention uses one colour: the Supervisor bot's colour, yellow by default. The yellow, and the same with as much ink as small marks on light take to reach 3:1.",
     [
       ["yellow.500", color.yellow[500]],
-      ["amber.light", color.amber.light],
+      ["yellow.mark", color.yellow.mark],
     ],
   ],
   [
@@ -144,16 +148,16 @@ export const Semantic: Story = {
 const hexOf = (rgb: readonly number[]) =>
   `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
-/** Every bot colour as attention: the pill with the ink or white on it, and the small mark. */
-export const BotAttentionColours: Story = {
-  name: "Bot attention",
+/** Attention in every colour Supervisor can have: the pill with the ink or white on it, and the small mark. */
+export const AttentionColours: Story = {
+  name: "Attention",
   // Pill text is chosen by perceived contrast (APCA), which the WCAG ratio disagrees with on white
   // over a mid-bright colour, so axe's 4.5 rule is off here; attention-colour.test.ts holds the pills.
   parameters: { a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } } },
   render: () => (
     <Page
-      title="Colour: bot attention"
-      lead="Yellow is for attention from the app. A bot's attention uses its own colour. Pill text is ink or white, whichever reads better by perceived contrast: the larger Lc, at 60 or more. Where neither reaches 60 the pill alone is a little darker. The small mark is the colour itself on dark, and on light the colour with as much ink as 3:1 takes."
+      title="Colour: attention"
+      lead="Attention uses one colour: the Supervisor bot's colour, yellow by default. Pill text is ink or white by perceived contrast: the larger Lc, at 60 or more. Where neither reaches 60 the pill alone is a little darker. The small mark is the colour itself on dark, and on light the colour with as much ink as 3:1 takes."
     >
       <table className="w-full text-left text-xs tabular-nums">
         <thead>
@@ -183,7 +187,7 @@ export const BotAttentionColours: Story = {
             const { fill, text } = attentionPill(rgb);
             const mark = attentionMarkOnLight(rgb);
             return (
-              <tr key={id} data-bot-attention="" style={attentionVars(rgb)}>
+              <tr key={id} data-attention-colour="" style={attentionVars(rgb)}>
                 <td className="py-ds-1 pr-ds-3 whitespace-nowrap">
                   <span className="flex items-center gap-ds-2">
                     <span
@@ -218,6 +222,39 @@ export const BotAttentionColours: Story = {
       </table>
     </Page>
   ),
+};
+
+const BLUE_SUPERVISOR = { ...DEFAULT_APPEARANCE, palette: "blue" };
+
+function WithBlueSupervisor() {
+  useSupervisorAttention(BLUE_SUPERVISOR);
+  return (
+    <Page
+      title="Colour: attention follows Supervisor"
+      lead="The same marks once Supervisor is blue: the tokens change on the document, so everything does."
+    >
+      <div className="flex items-center gap-ds-4">
+        <span
+          data-testid="pill"
+          className="inline-flex h-ds-5 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
+        >
+          Needs you
+        </span>
+        <CountMark count={3} tone="needs-you" label="need you" />
+        <StatusMark status="needs-you" label="Needs you" />
+      </div>
+    </Page>
+  );
+}
+
+/** A saved look changes attention everywhere: what team/supervisor-attention.ts does. */
+export const AttentionFollowsSupervisor: Story = {
+  render: () => <WithBlueSupervisor />,
+  play: async ({ canvas }) => {
+    const pill = getComputedStyle(canvas.getByTestId("pill"));
+    await waitFor(() => expect(pill.backgroundColor).toBe("rgb(51, 106, 255)"));
+    await expect(pill.color).toBe("rgb(255, 255, 255)");
+  },
 };
 
 /** Every text and control pair the system promises, measured (the same check runs as a test). */

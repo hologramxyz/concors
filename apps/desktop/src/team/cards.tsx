@@ -24,7 +24,6 @@ import type { Approval } from "./machine";
 import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { operationParts } from "./machine";
-import { BotAttention } from "./bot-attention";
 import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 
@@ -38,7 +37,6 @@ const chip =
  */
 export function MessageCards({
   cards,
-  bot,
   view,
   actions,
   machine,
@@ -47,8 +45,6 @@ export function MessageCards({
   onSettled,
 }: {
   cards: TeamCard[];
-  /** Whose message it is: what waits for approval under it is in the bot's colour. */
-  bot?: TeamView["bots"][number] | undefined;
   view: TeamView;
   actions: TeamAction[];
   machine: string;
@@ -137,20 +133,18 @@ export function MessageCards({
     <div className="mt-ds-2 space-y-ds-2">
       {links.length > 0 && <div className="flex flex-wrap gap-ds-2">{links}</div>}
       {mine.length > 0 && (
-        <BotAttention name={bot?.name} appearance={bot?.appearance}>
-          <WorkLines>
-            {mine.map((action) => (
-              <ActionLine
-                key={action.id}
-                action={action}
-                machine={machine}
-                workspace={workspace}
-                connection={connection}
-                onSettled={onSettled}
-              />
-            ))}
-          </WorkLines>
-        </BotAttention>
+        <WorkLines>
+          {mine.map((action) => (
+            <ActionLine
+              key={action.id}
+              action={action}
+              machine={machine}
+              workspace={workspace}
+              connection={connection}
+              onSettled={onSettled}
+            />
+          ))}
+        </WorkLines>
       )}
     </div>
   );

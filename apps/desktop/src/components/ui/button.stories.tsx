@@ -81,7 +81,7 @@ export const Disabled: Story = {
     await expect(args.onClick).not.toHaveBeenCalled();
     const style = getComputedStyle(button);
     await expect(style.opacity).toBe("1");
-    await expect(style.backgroundColor).not.toBe("rgb(251, 255, 83)");
+    await expect(style.backgroundColor).not.toBe("rgb(254, 206, 0)");
   },
 };
 

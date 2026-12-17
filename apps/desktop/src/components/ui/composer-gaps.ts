@@ -29,7 +29,8 @@ export async function composerGaps(form: Element, png: string) {
   // A filled tool (the API key pill) is a shape of its own, as the send button is, and not ink.
   const fills = [...form.querySelectorAll("button")]
     .filter(
-      (button) => !/^transparent$|, 0\)$|\/ 0\)$/.test(getComputedStyle(button).backgroundColor),
+      (button) =>
+        !/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(getComputedStyle(button).backgroundColor),
     )
     .map((button) => button.getBoundingClientRect())
     .map((rect) => [(rect.left * scale - x) | 0, Math.ceil(rect.right * scale) - x] as const);

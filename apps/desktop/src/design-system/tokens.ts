@@ -29,12 +29,11 @@ interface Tree {
 
 export const primitive = {
   color: {
-    // Signal (brand, kept as is): the yellow (attention), the lilac of text selection, ink, paper
-    // and the board's neutral (never used for text: 4.2:1).
-    yellow: { 500: "#fbff53" },
-    // The amber of small attention marks on light: a golden orange (STATUS_SCALE.amber) that
-    // reaches 3:1 on every light surface. On dark, marks are the yellow itself.
-    amber: { light: "#a46e01" },
+    // The default Supervisor's yellow (attention), and the same with as much ink as a small mark
+    // takes to reach 3:1 on light (attention-colour.test.ts holds both).
+    yellow: { 500: "#fece00", mark: "#967b08" },
+    // Signal (brand, kept as is): the lilac of text selection, ink, paper and the board's neutral
+    // (never used for text: 4.2:1).
     lilac: { 500: "#c1b7fe" },
     ink: "#121212",
     paper: "#f5f6f8",
@@ -284,8 +283,7 @@ const tint = (status: string): Pair => ({
 /**
  * The OKLCH scale of the status colours and their tints: one lightness per theme, and for each hue
  * a share of the most chroma that hue allows at that lightness (in sRGB), so every colour looks
- * equally vivid and none muddy. The amber is a mark, not text: its own lightness, to stay golden
- * at 3:1. tokens.test.ts checks every hex against this.
+ * equally vivid and none muddy. tokens.test.ts checks every hex against this.
  */
 export const STATUS_SCALE = {
   hue: { danger: 27, warning: 65, success: 150, info: 258 },
@@ -293,7 +291,6 @@ export const STATUS_SCALE = {
   // Marks: as light as 3:1 on the light canvas allows (0.578, under the 0.62 aimed for), 0.76 in
   // dark, and all the chroma the gamut gives.
   mark: { light: 0.578, dark: 0.76, share: [0.98, 1] },
-  amber: { l: 0.58, h: 75, share: [0.9, 1] },
 } as const;
 
 export const semantic = {
@@ -333,13 +330,14 @@ export const semantic = {
   "action-hover": { light: "{color.dark.700}", dark: "{color.white}" },
   "action-pressed": { light: "{color.black}", dark: "{color.dark.200}" },
   "text-on-action": { light: "{color.white}", dark: "{color.ink}" },
-  // Attention: yellow means "this needs you", nothing else. The Needs-you count and label, needs-
-  // you marks and attention notices; always a fill with ink text or an ink icon on it. Never a
-  // button, link, focus ring or selection. A small mark (a dot or square) on a light surface is
-  // the amber, which reaches 3:1; on dark it is the yellow itself.
+  // Attention: one colour, the Supervisor bot's, yellow by default (team/supervisor-attention.ts
+  // sets another at run time). It means "this needs you", nothing else: the Needs-you count and
+  // label, needs-you marks, next steps and notices; always a fill with text or an icon on it. Never
+  // any other button, a link, focus ring or selection. A small mark (a dot or square) on a light
+  // surface has ink in it, to reach 3:1; on dark it is the colour itself.
   attention: both("{color.yellow.500}"),
   "text-on-attention": both("{color.ink}"),
-  "attention-mark": { light: "{color.amber.light}", dark: "{color.yellow.500}" },
+  "attention-mark": { light: "{color.yellow.mark}", dark: "{color.yellow.500}" },
   // Selection, one for every selected row (the app sidebar, the Settings sidebar): an ink fill
   // with white text in light; in dark an overlay, white at 10% (as fill-active, the selected tab),
   // so it is a step above whatever the sidebar shows: solid here, the see-through material on the

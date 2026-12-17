@@ -20,7 +20,6 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
-import { BotAttention } from "./bot-attention";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
@@ -45,7 +44,7 @@ function Row({
   current: boolean;
   count?: number;
   unread?: boolean;
-  /** What is unread waits for an answer: the attention mark in the bot's colour. */
+  /** What is unread waits for an answer: the attention mark. */
   needsYou?: boolean;
   onClick: () => void;
 }) {
@@ -87,13 +86,7 @@ function Row({
               title="Unread"
               className="flex size-4 items-center justify-center"
             >
-              {needsYou ? (
-                <BotAttention name={label}>
-                  <SidebarDot dot="attention" />
-                </BotAttention>
-              ) : (
-                <SidebarDot dot="done" />
-              )}
+              <SidebarDot dot={needsYou ? "attention" : "done"} />
             </span>
           ) : count ? (
             <span
@@ -407,7 +400,7 @@ export function TeamConversations({ active }: { active: boolean }) {
           onClick={openSettings}
           className="text-fg-secondary"
           icon={<Users className="size-ds-icon-sm shrink-0" />}
-          // A pending invitation needs you: a small attention mark (the yellow, amber on light).
+          // A pending invitation needs you: a small attention mark (darker on light).
           trailing={<StatusMark status="needs-you" />}
           label={
             <>
