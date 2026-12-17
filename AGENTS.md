@@ -40,6 +40,8 @@ see. It has the principles, the ban list and the do and don't table. The short v
   `EmptyState`, `PaneHeader` (the pane header), `SidebarCard` and `SidebarList`, `EdgeFade`, and
   glass (`ds-glass`, `GlassSurface`), which is only for layers that float.
 - **Empty states.** Every empty state uses EmptyState (full or compact). Never draw your own.
+  EmptyState sits in the same place on every page: centred on the content panel. Pages don't add
+  descriptions under their header.
 - **Layout.** [layout.md](docs/design-system/layout.md). The band above the content is the page's
   header. A side panel has the same pane header as a split pane. Messages and other content start
   and end where the composer does.
