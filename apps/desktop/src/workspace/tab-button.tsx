@@ -22,11 +22,8 @@ import type { PaneNode } from "./tab-panes";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 /**
- * A tab's label: one icon, then its name, then how many panes it has if more than one. The icon is
- * the status of the pane that most wants a look. With nothing pending it is the focused pane's, or
- * until a tab has been shown its main pane's: a chat by the provider it starts with, an agent CLI by
- * its brand, and a terminal by the terminal mark, so every tab carries one. It subscribes to agent
- * and terminal updates itself so a status change repaints the label, not the workspace.
+ * A split chat has no single provider or meaningful provider icon. Keep its name and
+ * accessible status summary, and leave the individual providers in the sidebar.
  *
  * The phone lists each pane of a split tab as a tab of its own, so it can label one `pane` alone:
  * that pane's icon and status, under the name the phone gives it.

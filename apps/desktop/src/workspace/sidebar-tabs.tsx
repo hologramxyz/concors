@@ -52,6 +52,20 @@ import {
  * at work, open or closed (closed rows are told apart by their muted name), shows a spinner at the
  * row's other end instead, where its age would only say "now".
  */
+function sessionColor(status: AgentStatus) {
+  switch (status.status) {
+    case "Done":
+      return "bg-emerald-500";
+    case "Needs input":
+      return "bg-amber-500";
+    case "Failed":
+    case "Interrupted":
+      return "bg-destructive";
+    default:
+      return "bg-muted-foreground/40";
+  }
+}
+
 export function RowDot({
   state,
   status,
@@ -81,7 +95,11 @@ export function RowDot({
               status && "absolute top-0 right-0 rounded-full ring-1 ring-sidebar",
             )}
           >
-            <SidebarDot dot={state} />
+            {status ? (
+              <span className={cn("size-[6px] rounded-full", sessionColor(status))} />
+            ) : (
+              <SidebarDot dot={state} />
+            )}
           </span>
         )
       )}
@@ -453,16 +471,7 @@ export function SidebarTabRow({
                   <span
                     role="img"
                     aria-label={"Agent status: " + status.status}
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      status.status === "Done"
-                        ? "bg-emerald-500"
-                        : status.status === "Needs input"
-                          ? "bg-amber-500"
-                          : status.status === "Failed" || status.status === "Interrupted"
-                            ? "bg-destructive"
-                            : "bg-muted-foreground/40",
-                    )}
+                    className={cn("size-2 shrink-0 rounded-full", sessionColor(status))}
                   />
                 )}
               </button>
