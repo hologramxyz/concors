@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { Settings } from "lucide-react";
+import { AgentStartedContext } from "@/agents/context";
+import { BotSettingsPanel } from "./bot-settings-panel";
+import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
@@ -11,14 +13,7 @@ import { taskOperation } from "@/personal/task-operation";
 import { TeamConversation } from "./conversation";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { useAgentBots, type AgentBot } from "./agent-bots";
 import { BotProfileFields } from "./forms";
@@ -47,51 +42,58 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
     if (remove) go("personal");
   });
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form className="grid gap-4" onSubmit={onSubmit}>
-          <DialogHeader>
-            <DialogTitle>
-              {remove ? "Remove @" + agent.personalBot.name + " from Bots?" : "Bot settings"}
-            </DialogTitle>
-            <DialogDescription>
-              {remove ? (
-                "This bot will disappear from Bots. Its private history stays on this machine."
-              ) : (
-                <span className="inline-flex items-center gap-2">
-                  <ProviderIcon provider={agent.provider} size={14} />
-                  Your agent · {agent.providerLabel ?? agent.provider} · No Concors credits
-                </span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
-          {error && (
-            <p role="alert" className="text-ui text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            {!remove && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mr-auto text-destructive"
-                onClick={() => setRemove(true)}
-              >
-                Remove bot
-              </Button>
-            )}
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
-              {remove ? "Remove bot" : "Save changes"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-t p-5 text-ui"
+      onSubmit={onSubmit}
+    >
+      {remove ? (
+        <p className="font-semibold">Remove @{agent.personalBot.name} from Bots?</p>
+      ) : (
+        <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-5 text-center">
+          <BotAvatar
+            name={agent.personalBot.name}
+            size={72}
+            animate
+            working={agent.status === "working"}
+          />
+          <h3 className="text-base font-semibold wrap-anywhere">@{agent.personalBot.name}</h3>
+        </div>
+      )}
+      <div className="text-muted-foreground">
+        {remove ? (
+          "This bot will disappear from Bots. Its private history stays on this machine."
+        ) : (
+          <span className="inline-flex items-center gap-2">
+            <ProviderIcon provider={agent.provider} size={14} />
+            Your agent · {agent.providerLabel ?? agent.provider} · No Concors credits
+          </span>
+        )}
+      </div>
+      {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
+      {error && (
+        <p role="alert" className="text-ui text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        {!remove && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="mr-auto text-destructive"
+            onClick={() => setRemove(true)}
+          >
+            Remove bot
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy} variant={remove ? "destructive" : "default"}>
+          {remove ? "Remove bot" : "Save changes"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -244,40 +246,35 @@ function MachineConversation({
             ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
             : undefined,
         model: (
-          <AgentModelPicker
-            agent={agent}
-            disabled={disabled || busy || working}
-            onSelect={(model) =>
-              void control({
-                kind: "configure",
-                sessionId,
-                expectedRevision: agent.revision,
-                settings: {
-                  mode: "default",
-                  ...agent.settings,
-                  model,
-                  effort: null,
-                  serviceTier: null,
-                  features: {},
-                },
-              })
-            }
-          />
+          <AgentStartedContext value={undefined}>
+            <AgentModelPicker
+              bot
+              agent={agent}
+              disabled={disabled || busy || working}
+              onSelect={(model) =>
+                void control({
+                  kind: "configure",
+                  sessionId,
+                  expectedRevision: agent.revision,
+                  settings: {
+                    mode: "default",
+                    ...agent.settings,
+                    model,
+                    effort: null,
+                    serviceTier: null,
+                    features: {},
+                  },
+                })
+              }
+            />
+          </AgentStartedContext>
         ),
         settings: (
-          <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Bot settings"
-              title="Bot settings"
-              disabled={disabled}
-              onClick={() => setEditing(true)}
-            >
-              <Settings />
-            </Button>
-            {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
-          </>
+          <Dialog open={editing} onOpenChange={setEditing}>
+            <BotSettingsPanel name={bot.name} disabled={disabled}>
+              {editing && <BotSettings agent={agent} onClose={() => setEditing(false)} />}
+            </BotSettingsPanel>
+          </Dialog>
         ),
         feedback: (
           <>

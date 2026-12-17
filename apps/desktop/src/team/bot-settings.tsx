@@ -1,15 +1,10 @@
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
-import { CalendarClock, Palette, Pencil, Settings, SlidersHorizontal, Users } from "lucide-react";
+import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { BotSettingsPanel } from "./bot-settings-panel";
 import { BotAutomations } from "./automations";
 import { BotAvatar } from "./avatars";
 import { BotAccess } from "./bot-access";
@@ -53,28 +48,7 @@ export function BotSettings({
         if (open) setTab("general");
       }}
     >
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Bot settings"
-          title="Bot settings"
-          className="max-sm:px-1.5"
-        >
-          <Settings />
-          <span className="max-sm:hidden">Settings</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        closeLabel="Close bot settings"
-        className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 shadow-xl sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-xl"
-      >
-        <div className="flex shrink-0 items-center gap-2 px-5 py-4 pr-14 group-data-[mobile-drawer]/settings:pl-0">
-          <DialogTitle className="shrink-0">Bot settings</DialogTitle>
-          <DialogDescription className="min-w-0 truncate border-l pl-2.5 text-ui text-muted-foreground">
-            @{bot.name}
-          </DialogDescription>
-        </div>
+      <BotSettingsPanel name={bot.name}>
         <Tabs.Root
           value={tab}
           onValueChange={setTab}
@@ -176,7 +150,7 @@ export function BotSettings({
           )}
         </Tabs.Root>
         {owner && editing && <EditBotDialog bot={bot} onClose={() => setEditing(false)} />}
-      </DialogContent>
+      </BotSettingsPanel>
     </Dialog>
   );
 }
