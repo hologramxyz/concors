@@ -460,6 +460,9 @@ it("queues beyond the interactive follow-up limit without dropping accepted even
           .events.filter(
             (e) => events.some((original) => original.id === e.id) && e.status === "delivered",
           ).length,
+      // These turns run serially and persist each receipt. Windows can take more
+      // than the suite's ten-second poll budget to deliver all 22 on CI.
+      { timeout: process.platform === "win32" ? 30_000 : 10_000 },
     )
     .toBe(22);
   expect(f.store.pending(first.sessionId!)).toHaveLength(0);

@@ -42,7 +42,7 @@ export function AgentsStep({
     <StepFrame
       step={1}
       title="Your agents"
-      description="Install the coding agents you use and sign in with your own plan. Concors never charges for the AI itself."
+      description="Install the coding agents you use and sign in with your own plan. Concors doesn't charge for them."
       banner={banner}
       primary={{
         label: readyCount || !ready ? "Continue" : "Continue without an agent",

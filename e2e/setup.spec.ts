@@ -38,6 +38,8 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await expect(
       setup(page).getByRole("radio", { name: /A Concors cloud machine/ }),
     ).toHaveAttribute("aria-checked", "true");
+    // Only the chosen one is outlined: opening does not focus another.
+    await expect(setup(page)).toBeFocused();
     await setup(page)
       .getByRole("radio", { name: /This computer/ })
       .click();
@@ -62,10 +64,10 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 3. Projects: the folder Codex was used in is offered, ticked, and added.
-    await step(page, "Add your first project");
+    await step(page, "Add your first workspace");
     const suggestion = setup(page).getByRole("checkbox", { name: new RegExp(project) });
     await expect(suggestion).toBeChecked();
-    await expect(primary(page)).toHaveText("Add 1 project");
+    await expect(primary(page)).toHaveText("Add 1 workspace");
     await page.screenshot({ path: testInfo.outputPath("3-project.png") });
     await primary(page).click();
     await expect(setup(page).getByText("Added")).toBeVisible();
@@ -78,16 +80,35 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 5. The first task goes to the new workspace's chat, and setup closes on it.
-    await step(page, "Give your first agent a task");
+    await step(page, "Start from a chat");
+    const tabs = setup(page).getByRole("tablist", { name: "Ways to start" });
+    await expect(tabs.getByRole("tab", { name: "Your machine" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    // Each way to start plays its clip beside what it asks for.
+    const clip = setup(page).getByRole("tabpanel").locator("video:visible");
+    await expect
+      .poll(() => clip.evaluate((video: HTMLVideoElement) => video.readyState))
+      .toBeGreaterThanOrEqual(2);
     await expect(setup(page).getByRole("button", { name: "Agent and model" })).toBeVisible({
       timeout: 15_000,
     });
     await setup(page)
       .getByRole("button", { name: "Explain how this project is organised" })
       .click();
-    await expect(setup(page).getByRole("textbox", { name: "First task" })).toHaveValue(
+    await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
       "Explain how this project is organised",
     );
+    await tabs.getByRole("tab", { name: "Your machine" }).press("ArrowRight");
+    await expect(tabs.getByRole("tab", { name: "Bots" })).toBeFocused();
+    await expect(primary(page)).toHaveText("Create bot");
+    await tabs.getByRole("tab", { name: "Bots" }).press("ArrowLeft");
+    // What was typed is still there after a look at another tab.
+    await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
+      "Explain how this project is organised",
+    );
+    await expect(primary(page)).toHaveText("Start agent");
     await page.screenshot({ path: testInfo.outputPath("5-first-agent.png") });
     await primary(page).click();
     await expect(setup(page)).toHaveCount(0);
@@ -110,6 +131,55 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
   } finally {
     await rm(project, { recursive: true, force: true });
   }
+});
+
+test("the last step can make a bot instead, and setup closes on its chat", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  // Straight to the last step, on this computer.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "concors.setup.v1",
+      JSON.stringify({ status: "open", step: 4, where: "local" }),
+    ),
+  );
+  await page.reload();
+  await step(page, "Start from a chat");
+  await setup(page)
+    .getByRole("tablist", { name: "Ways to start" })
+    .getByRole("tab", { name: "Bots" })
+    .click();
+  await expect(setup(page).getByRole("tabpanel")).toContainText("A bot runs the agents for you");
+  // Channels says what it is for, and marks the step its clip is on.
+  await setup(page).getByRole("tab", { name: "Channels" }).click();
+  await expect(setup(page).getByRole("tabpanel").getByRole("listitem")).toHaveCount(3);
+  await setup(page)
+    .getByRole("tabpanel")
+    .locator("video:visible")
+    .evaluate((video: HTMLVideoElement) => {
+      video.currentTime = 9;
+    });
+  await expect(setup(page).locator('[role="tabpanel"] li[aria-current="step"]')).toContainText(
+    "Watch",
+  );
+  await page.screenshot({ path: testInfo.outputPath("5-channels.png") });
+  await setup(page).getByRole("tab", { name: "Bots" }).click();
+  await setup(page).getByRole("button", { name: "Review follow-up" }).click();
+  await expect(setup(page).getByRole("textbox", { name: "Bot name" })).toHaveValue("reviewer");
+  await expect(setup(page).getByRole("textbox", { name: "Responsibilities" })).toHaveValue(
+    /review comments/,
+  );
+  await expect(primary(page)).toHaveText("Create bot");
+  await expect(primary(page)).toBeEnabled({ timeout: 15_000 });
+  await page.screenshot({ path: testInfo.outputPath("5-bot.png") });
+  await primary(page).click();
+  await expect(setup(page)).toHaveCount(0);
+  await expect(page.getByText("@reviewer").first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("6-bot-chat.png") });
 });
 
 test("setup can be skipped, comes back from the account menu, and leaves existing users alone", async ({
@@ -160,6 +230,35 @@ test("someone already on a cloud machine carries on with it rather than buying a
   );
   await expect(setup(page)).toContainText("You're on Second machine. Setup carries on with it.");
   await expect(primary(page)).toHaveText("Continue");
+});
+
+// Reported Dec 15: on this computer with a cloud machine already on the account, setup opened on a
+// new cloud machine and its only button was "Continue to payment".
+test("someone with a cloud machine is offered it on this computer, not payment", async ({
+  page,
+}, testInfo) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await managedHost(page);
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  await expect(setup(page).getByRole("radio", { name: /A Concors cloud machine/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  const owned = setup(page).getByRole("radiogroup", { name: "Your cloud machines" });
+  await expect(owned.getByRole("radio", { name: /Second machine/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(primary(page)).toHaveText("Continue with Second machine");
+  await page.screenshot({ path: testInfo.outputPath("owned-machine.png") });
+
+  // Buying another is still a choice, and only it leads to payment.
+  await owned.getByRole("radio", { name: /A new cloud machine/ }).click();
+  await expect(primary(page)).toHaveText("Continue to payment");
+  await owned.getByRole("radio", { name: /Second machine/ }).click();
+  await primary(page).click();
+  await step(page, "Your agents");
 });
 
 test("someone who already has workspaces is not stopped by setup", async ({ page }) => {

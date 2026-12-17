@@ -7,7 +7,7 @@ import { mainPane } from "@/workspace/tab-title";
 export const SETUP_STEPS = [
   "Where agents run",
   "Your agents",
-  "First project",
+  "First workspace",
   "Your phone",
   "First agent",
 ] as const;
@@ -71,4 +71,38 @@ export function currentMachine(
     machineId: selected.machineId,
     name: machine?.name ?? selected.label,
   };
+}
+
+/** Statuses a machine never comes back from, so setup does not offer it. */
+const GONE_STATUSES = new Set<Machine["status"]>(["deleting", "deleted", "error"]);
+
+/**
+ * The machines of one kind the account already has, which setup offers before a new one: someone
+ * who owns a cloud machine is not sent to payment because Concors happens to be on this computer.
+ */
+export function ownedMachines<T extends Pick<Machine, "provider" | "status">>(
+  machines: readonly T[] | null,
+  where: "cloud" | "server",
+): T[] {
+  return (machines ?? []).filter(
+    (machine) =>
+      !GONE_STATUSES.has(machine.status) &&
+      (machine.provider === "external") === (where === "server"),
+  );
+}
+
+/**
+ * Where the first step starts: what was chosen before, then the machine Concors is on, then a
+ * kind of machine the account already has, and only then a new cloud machine.
+ */
+export function initialWhere(
+  chosen: "local" | "cloud" | "server" | undefined,
+  current: { where: "cloud" | "server" } | null,
+  machines: readonly Pick<Machine, "provider" | "status">[] | null,
+): "local" | "cloud" | "server" {
+  if (chosen) return chosen;
+  if (current) return current.where;
+  if (ownedMachines(machines, "cloud").length > 0) return "cloud";
+  if (ownedMachines(machines, "server").length > 0) return "server";
+  return "cloud";
 }
