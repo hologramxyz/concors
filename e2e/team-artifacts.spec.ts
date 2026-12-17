@@ -108,7 +108,13 @@ test("personal artifacts can be edited, copied to one team and deleted independe
     .filter({ hasText: "Shared with Studio" })
     .getByRole("button", { name: "View" })
     .click();
-  const shared = page.getByRole("region", { name: "From the team" });
+  const filter = page.getByLabel("Filter artifacts");
+  await expect(filter).toHaveValue("all");
+  await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(2);
+  await filter.selectOption("mine");
+  await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(1);
+  await filter.selectOption("team");
+  const shared = page.getByRole("article").filter({ hasText: "Release plan" });
   await shared.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByText(/Review on mobile/)).toBeVisible();
   await shared.getByRole("button", { name: "Actions for Release plan" }).click();
@@ -119,7 +125,7 @@ test("personal artifacts can be edited, copied to one team and deleted independe
   await shared.getByRole("button", { name: "Actions for Release plan" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   await button("Delete").click();
-  await expect(page.getByText(/Nothing shared yet/)).toBeVisible();
+  await expect(page.getByText(/No artifacts yet/)).toBeVisible();
   await button("Workspace: Studio").click();
   await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
   await expect(button("Actions for Release plan")).toBeVisible();
