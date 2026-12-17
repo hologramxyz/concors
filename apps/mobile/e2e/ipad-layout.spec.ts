@@ -1,13 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // The app runs on iPad, so the workspace must use a landscape screen without stretching
 // phone-shaped pieces across it: the chat keeps its readable column and sheets stay centered.
 test.use({ viewport: { width: 1180, height: 820 } });
 
-test("iPad keeps the chat and its sheets at a readable width", async ({ page }) => {
+async function openDemoProject(page: Page) {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  return page.frameLocator('iframe[title="Concors project"]');
+}
+
+test("iPad keeps the chat and its sheets at a readable width", async ({ page }) => {
+  const ui = await openDemoProject(page);
   await expect(ui.locator(".mobile-shell")).toBeVisible();
 
   const shell = await ui.locator(".mobile-shell").boundingBox();
@@ -40,9 +44,7 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
 
 test("a phone's sheets still span the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?view=workspaces");
-  await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = await openDemoProject(page);
   await ui.locator(".mobile-header .mobile-picker").click();
   await expect
     .poll(async () => (await ui.locator("[data-mobile-drawer]").boundingBox())?.width)
