@@ -31,7 +31,7 @@ test("existing local channel links reopen in Personal without restoring the grou
   }
   await page.goto("/");
   await page.getByRole("button", { name: "Previous chats", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Edit channel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit personal channel" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New channel" })).toHaveCount(0);
   await expect(page.getByText("Group agent chats")).toHaveCount(0);
 });
