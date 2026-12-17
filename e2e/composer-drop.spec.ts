@@ -88,6 +88,8 @@ test("documents dropped on the composer attach and are sent with the message", a
 test("a chat takes files dropped anywhere on its pane, and only that chat", async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-chat-drop-"));
   try {
+    // A split is there at once, so the panes measured below are still.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Chat drop", directory);

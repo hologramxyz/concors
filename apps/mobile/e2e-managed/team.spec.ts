@@ -83,7 +83,8 @@ test("the phone keeps Tasks personal while team channels still work", async ({
   await sidebar.click();
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
   await ui.getByRole("option", { name: "Studio", exact: true }).click();
-  await ui.getByLabel("Filter artifacts").selectOption("team");
+  await ui.getByLabel("Filter artifacts").click();
+  await ui.getByRole("option", { name: "Team", exact: true }).click();
   await expect(ui.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
   await sidebar.click();
   await ui.getByRole("button", { name: "shipping", exact: true }).click();

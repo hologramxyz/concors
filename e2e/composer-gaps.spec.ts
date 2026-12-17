@@ -102,12 +102,13 @@ test("a personal bot's composer has even gaps to its ink", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("New bot").click();
   await page.getByLabel("Bot name").fill("gaps");
+  await page.getByText("Role and responsibilities (optional)").click();
   await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
   await page.getByRole("combobox", { name: "Agent", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
   await button("Create bot").click();
   await expect(page.getByPlaceholder("Message @gaps")).toBeEnabled();
-  await expectEven(page, page.locator("form.agent-composer-form"), "personal bot");
+  await expectEven(page, page.locator("form[data-team-composer]"), "personal bot");
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();

@@ -158,7 +158,8 @@ test("a split slides its new pane in, the first one never drawn again, and nothi
       expect(frame.panes.filter((pane) => pane.first)).toHaveLength(1);
       // It only ever gives room, down to its half; the new one has its half from the start.
       const own = frame.panes.find((pane) => pane.first)?.height ?? 0;
-      expect(own).toBeLessThanOrEqual(height);
+      // (It moves on whole pixels, from a height that may not be one.)
+      expect(own).toBeLessThanOrEqual(height + (height === whole ? 1 : 0));
       height = own;
       const added = frame.panes.find((pane) => !pane.first);
       if (!added) expect(own).toBe(whole);

@@ -262,7 +262,8 @@ test("the menu acts on what was clicked, and a deleted file can be brought back"
   await page.screenshot({ path: "test-results/files-menu.png" });
   await menu.getByRole("menuitem", { name: /^Delete/ }).click();
   await expect(row("money.ts")).toHaveCount(0);
-  expect(onDisk("lib/money.ts")).toBe(false);
+  // The menu acts once it has shut.
+  await expect.poll(() => onDisk("lib/money.ts")).toBe(false);
   await expect(page.getByRole("textbox", { name: "Code editor: lib/money.ts" })).toHaveCount(0);
   await page.screenshot({ path: "test-results/files-undo.png" });
   await tree.getByRole("button", { name: "Undo" }).click();
@@ -363,7 +364,7 @@ test("changed files are marked in the tree and listed on their own", async ({ pa
   const { tree, row } = await panel(page, { git: true });
   const changed = tree.getByRole("button", { name: /^Changed/ });
   await changed.click();
-  await expect(tree.getByText("No changes since the last commit.")).toBeVisible();
+  await expect(tree.getByText("No changes since the last commit")).toBeVisible();
   writeFileSync(join(root, "lib/money.ts"), "changed\n");
   writeFileSync(join(root, "lib/tax.ts"), "new\n");
   rmSync(join(root, "public/logo.txt"));

@@ -32,6 +32,7 @@ const NOT_EMPTY_STATES: Record<string, readonly string[]> = {
   "team/agent-bot-page.tsx": ["No Concors credits"],
   "team/usage.tsx": ["No charge"],
   // Notes and errors.
+  "files/binary-tab.tsx": ["No viewer for this format. Showing"],
   "machines/machines-view.tsx": [
     "No server was created. Try again or remove it in the Concors desktop app.",
   ],

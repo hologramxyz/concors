@@ -110,11 +110,11 @@ test("personal artifacts can be edited, copied to one team and deleted independe
     .getByRole("button", { name: "View" })
     .click();
   const filter = page.getByLabel("Filter artifacts");
-  await expect(filter).toHaveValue("all");
+  await expect(filter).toHaveText("All");
   await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(2);
-  await filter.selectOption("mine");
+  await chooseOption(filter, "Mine");
   await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(1);
-  await filter.selectOption("team");
+  await chooseOption(filter, "Team");
   const shared = page.getByRole("article").filter({ hasText: "Release plan" });
   await shared.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByText(/Review on mobile/)).toBeVisible();
