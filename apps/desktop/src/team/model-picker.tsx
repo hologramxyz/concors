@@ -283,7 +283,7 @@ function ModelChoices({
                   action={
                     <Button
                       type="button"
-                      size="lg"
+                      size="xl"
                       onClick={() => {
                         setProvider("");
                         setSearch("");

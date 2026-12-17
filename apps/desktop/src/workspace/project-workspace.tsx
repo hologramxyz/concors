@@ -266,14 +266,14 @@ export function ProjectWorkspace({
           icon={<FolderOpen />}
           title="Start working on this machine"
           action={
-            <Button size="lg" onClick={onAddProject} disabled={!canEdit}>
+            <Button size="xl" onClick={onAddProject} disabled={!canEdit}>
               <Plus />
               New project
             </Button>
           }
           secondary={
             <Button
-              size="lg"
+              size="xl"
               variant="ghost"
               onClick={(event) => onOpenFolder("open", event.currentTarget)}
               disabled={!canEdit}

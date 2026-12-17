@@ -11,9 +11,9 @@ type Story = StoryObj;
 
 const panel = "flex h-[480px] w-[768px] flex-col bg-surface";
 const icon = <GitPullRequest aria-hidden="true" />;
-const open = <Button size="lg">Open folder</Button>;
+const open = <Button size="xl">Open folder</Button>;
 const clone = (
-  <Button size="lg" variant="ghost">
+  <Button size="xl" variant="ghost">
     Clone repository
   </Button>
 );
@@ -43,8 +43,8 @@ async function check(canvasElement: HTMLElement) {
   const buttons = [...state.querySelectorAll("button")];
   if (buttons[0]) await expect(gap(text ?? title, buttons[0])).toBe(16);
   for (const button of buttons) {
-    await expect(box(button).height).toBe(32);
-    await expect(getComputedStyle(button).fontSize).toBe("14px");
+    await expect(box(button).height).toBe(40);
+    await expect(getComputedStyle(button).fontSize).toBe("16px");
   }
   // The second action is beside the first, 8 from it, not under it.
   const [first, second] = buttons;

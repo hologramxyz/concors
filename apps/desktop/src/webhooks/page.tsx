@@ -106,7 +106,7 @@ export function WebhooksPage({
   if (compact && form) return form;
   const create = (
     <Button
-      size="lg"
+      size={triggers?.length ? "lg" : "xl"}
       disabled={!available || pending || (triggers?.length ?? 0) >= 64}
       onClick={() => {
         setError(null);

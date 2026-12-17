@@ -111,7 +111,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
           title={home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
           description="A team shares artifacts, channels and bots."
           action={
-            <Button size="lg" onClick={openSettings}>
+            <Button size="xl" onClick={openSettings}>
               {home.data.invitations.length ? "See invitation" : "Create a team"}
             </Button>
           }
@@ -306,7 +306,7 @@ function Previews({
               !!at?.more && (
                 <Button
                   key={key}
-                  size="lg"
+                  size="xl"
                   variant="ghost"
                   // Whose previews they are, when there is more than one machine.
                   title={several ? source?.host.label : undefined}

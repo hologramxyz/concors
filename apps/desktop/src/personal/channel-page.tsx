@@ -230,7 +230,7 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
           title="No chats here yet"
           description="Choose agent chats to follow here."
           action={
-            <Button size="lg" onClick={() => setEditing(true)}>
+            <Button size="xl" onClick={() => setEditing(true)}>
               Add chats
             </Button>
           }

@@ -53,7 +53,7 @@ export function ExistingMachines({
         {!host.machines.length && (
           <MachinesEmptyState
             action={
-              <Button size="lg" disabled={busy} onClick={() => void run()}>
+              <Button size="xl" disabled={busy} onClick={() => void run()}>
                 Refresh
               </Button>
             }

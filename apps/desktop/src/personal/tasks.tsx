@@ -60,7 +60,7 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
       description="Your agent chats show up here."
       action={
         workspace && (
-          <Button size="lg" disabled={!canEdit} onClick={onStartChat}>
+          <Button size="xl" disabled={!canEdit} onClick={onStartChat}>
             {workspace.projects.length ? "Start a chat" : "Open a project"}
           </Button>
         )

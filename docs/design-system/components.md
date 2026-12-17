@@ -69,7 +69,7 @@ test:stories`). Paths are under `apps/desktop/src`.
 ## Empty states
 
 Every empty page and panel is `EmptyState`: an icon in a tile, a title on one line, at most one short
-sentence, one primary button (filled) and at most one more beside it (ghost), both 32 tall. Below, the title comes first, then
+sentence, one primary button (filled) and at most one more beside it (ghost), both 40 tall (`xl`). Below, the title comes first, then
 the sentence.
 
 | Where                        | Old text                                                                                                                                                                                                         | New text                                                                                                                           | Actions                                                     |

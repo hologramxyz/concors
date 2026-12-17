@@ -8,6 +8,7 @@ import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ChevronDown, History, Plus } from "lucide-react";
 import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
 import type { PaneProfile } from "@concors/protocol";
 import {
   DropdownMenu,
@@ -73,14 +74,14 @@ export function NewTabMenu({
             </span>
           ) : (
             <button
-              className={empty ? "mobile-new-empty" : "mobile-icon"}
+              className={empty ? buttonVariants({ size: "xl" }) : "mobile-icon"}
               aria-label={empty ? "Create a tab" : "New tab"}
               disabled={disabled}
               onClick={() => {
                 setOpen(true);
               }}
             >
-              <Plus className="size-ds-icon-md" />
+              <Plus className={empty ? undefined : "size-ds-icon-md"} />
               {empty && "Create a tab"}
             </button>
           )}
@@ -167,11 +168,11 @@ export function NewTabMenu({
               onClick={() => create("chat")}
               className={
                 empty
-                  ? "flex h-(--ds-size-control-lg) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-3 text-ui font-medium hover:bg-action-hover disabled:opacity-40"
+                  ? "flex h-(--ds-size-control-xl) items-center gap-ds-2 rounded-l-ds-pill bg-action px-ds-4 text-[length:var(--ds-font-size-16)] leading-(--ds-font-leading-16) font-medium hover:bg-action-hover disabled:opacity-40"
                   : "rounded-l p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               }
             >
-              <Plus className="size-ds-icon-sm" />
+              <Plus className={empty ? "size-ds-icon-lg" : "size-ds-icon-sm"} />
               {empty && "Create a tab"}
             </button>
           </SidebarTooltip>
@@ -187,7 +188,10 @@ export function NewTabMenu({
                     : "self-stretch rounded-r px-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 data-[state=open]:bg-muted"
                 }
               >
-                <ChevronDown className="size-ds-icon-xs" aria-hidden="true" />
+                <ChevronDown
+                  className={empty ? "size-ds-icon-md" : "size-ds-icon-xs"}
+                  aria-hidden="true"
+                />
               </DropdownMenuTrigger>
             </SidebarTooltip>
             <DropdownMenuContent

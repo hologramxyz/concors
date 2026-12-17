@@ -1474,14 +1474,6 @@ body {
 .mobile-search-drawer [data-slot="command-shortcut"] {
   display: none;
 }
-.mobile-new-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
 .mobile-composer-toolbar {
   flex-wrap: nowrap;
   gap: 0;
