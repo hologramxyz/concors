@@ -64,7 +64,7 @@ class PreviewLauncher {
     number,
     { protocol: PreviewTarget["protocol"]; result: Promise<number> }
   >();
-  readonly #children = new Map<number, ChildProcess>();
+  readonly #starting = new Map<number, ChildProcess>();
 
   constructor(directory: string) {
     this.#directory = directory;
@@ -73,7 +73,7 @@ class PreviewLauncher {
   start(target: PreviewTarget, recipe: PreviewRecipe): Promise<number> {
     if (this.#pending.has(target.port)) return Promise.resolve(409);
     return this.#run(target, async () => {
-      if ((await portState(target.port)) !== "closed" || this.#children.has(target.port))
+      if ((await portState(target.port)) !== "closed" || this.#starting.has(target.port))
         return 409;
       const launch = await this.#launch(target, recipe);
       if (launch === "failed") return 503;
@@ -99,7 +99,10 @@ class PreviewLauncher {
       const recipe = await readRecipe(this.#directory, target);
       if (!recipe) return 404;
       const state = await portState(target.port);
-      if (state === "open") return 204;
+      if (state === "open") {
+        this.#starting.delete(target.port);
+        return 204;
+      }
       if (state !== "closed") return 503;
       return (await this.#launch(target, recipe)) === "ready" ? 204 : 503;
     });
@@ -114,7 +117,7 @@ class PreviewLauncher {
   }
 
   async #launch(target: PreviewTarget, recipe: PreviewRecipe) {
-    let child = this.#children.get(target.port);
+    let child = this.#starting.get(target.port);
     if (!child) {
       const directory = join(this.#directory, "preview-launches");
       await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -132,8 +135,10 @@ class PreviewLauncher {
             [PREVIEW_NAME_VARIABLE]: recipe.name,
           },
         });
-        this.#children.set(target.port, child);
-        const forget = () => this.#children.delete(target.port);
+        this.#starting.set(target.port, child);
+        const forget = () => {
+          if (this.#starting.get(target.port) === child) this.#starting.delete(target.port);
+        };
         child.once("error", forget);
         child.once("exit", forget);
         child.unref();
@@ -143,11 +148,14 @@ class PreviewLauncher {
     }
     // Retain a slow child across requests to avoid starting a second copy on a retry.
     const deadline = Date.now() + PREVIEW_STARTUP_TIMEOUT;
-    while (Date.now() < deadline && this.#children.get(target.port) === child) {
-      if ((await portState(target.port)) === "open") return "ready";
+    while (Date.now() < deadline && this.#starting.get(target.port) === child) {
+      if ((await portState(target.port)) === "open") {
+        this.#starting.delete(target.port);
+        return "ready";
+      }
       await delay(100);
     }
-    return this.#children.get(target.port) === child ? "starting" : "failed";
+    return this.#starting.get(target.port) === child ? "starting" : "failed";
   }
 }
 

@@ -642,6 +642,68 @@ it("registers a preview that is still starting after the initial wait", async ()
   }
 });
 
+it("restarts a stopped listener even if its launch wrapper is still running", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const pidPath = join(f.directory, "preview-wrappers");
+  const listener = `require("node:http").createServer((_req, res) => res.end()).listen(${port}, "127.0.0.1")`;
+  const recipe = {
+    cwd: f.directory,
+    name: "Wrapped preview",
+    command: [
+      process.execPath,
+      "-e",
+      `
+      const {spawn} = require("node:child_process");
+      const child = spawn(process.execPath, ["-e", ${JSON.stringify(listener)}]);
+      require("node:fs").appendFileSync(${JSON.stringify(pidPath)}, process.pid + " " + child.pid + "\\n");
+      setInterval(() => {}, 1000);
+    `,
+    ],
+  };
+  const url = new URL(previewLaunchPath({ port, protocol: "http" }), f.hostUrl);
+  const authorization = "Bearer host-secret";
+  const pairs = async () =>
+    (await readFile(pidPath, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => line.split(" ").map(Number));
+  const stopped = new Set<number>();
+  cleanups.push(async () => {
+    for (const pid of (await pairs().catch(() => [])).flat()) {
+      if (!stopped.has(pid)) process.kill(pid);
+    }
+  });
+  expect(
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { authorization, "content-type": "application/json" },
+        body: JSON.stringify(recipe),
+      })
+    ).status,
+  ).toBe(204);
+  const [[wrapper, child]] = (await pairs()) as [[number, number]];
+  process.kill(child);
+  stopped.add(child);
+  await expect
+    .poll(async () => {
+      const response = await fetch(`http://127.0.0.1:${port}`, {
+        signal: AbortSignal.timeout(100),
+      }).catch(() => null);
+      return response === null;
+    })
+    .toBe(true);
+  expect(process.kill(wrapper, 0)).toBe(true);
+  expect((await fetch(url, { method: "POST", headers: { authorization } })).status).toBe(204);
+  expect(await pairs()).toHaveLength(2);
+}, 20_000);
+
 it("starts a heartbeat after listen using the private host's session snapshot", async () => {
   const f = await fixture();
   const [url, request] = f.heartbeatFetch.mock.calls[0]!;
