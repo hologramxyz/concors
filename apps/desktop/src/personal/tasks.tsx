@@ -317,6 +317,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
       </div>
       {!rows.length && hidden.length ? (
         <EmptyState
+          icon={<ArchiveRestore />}
           title="All tasks dismissed"
           description="Use Dismissed tasks to restore a chat to this board."
         />
