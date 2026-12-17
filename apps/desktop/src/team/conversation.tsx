@@ -4,6 +4,7 @@ import {
   memo,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,6 +38,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
@@ -200,7 +202,11 @@ export function TeamConversation({
   const retry = useRef({ id: crypto.randomUUID(), key: "" });
   const threadRetry = useRef({ id: crypto.randomUUID(), key: "" });
   const composer = useRef<HTMLTextAreaElement>(null);
+  const compact = useContext(CompactLayoutContext);
   const threadComposer = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (activeThreadId && !compact) threadComposer.current?.focus({ preventScroll: true });
+  }, [activeThreadId, compact]);
   const searchInput = useRef<HTMLInputElement>(null);
   const [wasSeen] = useState(() => seen[id]);
   const [away, setAway] = useState(false);

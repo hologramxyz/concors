@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import type { TeamCommand, TeamMessage } from "@concors/api-client";
 import {
   Bookmark,
@@ -74,6 +74,7 @@ export function MessageActions({
   const compact = useContext(CompactLayoutContext);
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
   const [selection, setSelection] = useState("");
+  const openThread = useRef<(() => void) | null>(null);
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
@@ -185,6 +186,15 @@ export function MessageActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
+            onCloseAutoFocus={(event) => {
+              // A modal menu traps focus until it closes. Mount the composer only
+              // after release so it owns the next keystroke, including dictation.
+              const open = openThread.current;
+              if (!open) return;
+              event.preventDefault();
+              openThread.current = null;
+              open();
+            }}
             className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
           >
             {!local && (compact || agentChat) && (
@@ -211,7 +221,11 @@ export function MessageActions({
             {!local && (compact || agentChat) && (
               <>
                 {reply && (
-                  <DropdownMenuItem onSelect={reply}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      openThread.current = reply;
+                    }}
+                  >
                     <MessageSquare />
                     Reply in thread
                   </DropdownMenuItem>

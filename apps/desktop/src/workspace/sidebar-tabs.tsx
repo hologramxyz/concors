@@ -46,12 +46,6 @@ import {
   type SidebarRow,
 } from "./sidebar-rows";
 
-/**
- * Sits under the workspace's icon, one indent in, so the row reads as the workspace's. A grey dot
- * while a terminal runs, its `AgentDot` until it has been opened, and nothing otherwise. An agent
- * at work, open or closed (closed rows are told apart by their muted name), shows a spinner at the
- * row's other end instead, where its age would only say "now".
- */
 function sessionColor(status: AgentStatus) {
   switch (status.status) {
     case "Done":
@@ -66,12 +60,15 @@ function sessionColor(status: AgentStatus) {
   }
 }
 
-export function RowDot({
+/** An expanded session keeps its status even after its unread marker has cleared. */
+function RowDot({
   state,
   status,
+  session = false,
 }: {
   state: ReturnType<typeof rowState>;
   status: AgentStatus | null | undefined;
+  session?: boolean;
 }) {
   const background = status?.background ?? 0;
   return (
@@ -85,33 +82,35 @@ export function RowDot({
       className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
       {status && <ProviderIcon provider={status.provider} size={15} />}
-      {state === "running" ? (
+      {state === "working" ? (
+        <span
+          data-row-working
+          className={cn(
+            "flex items-center justify-center",
+            status &&
+              "absolute -right-px -bottom-px size-[10px] rounded-full bg-sidebar ring-1 ring-sidebar",
+          )}
+        >
+          <AgentLoadingIcon className={status ? "size-[12px] shrink-0" : "size-4"} />
+        </span>
+      ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (state === "attention" || state === "done") && (
+        (session || state === "attention" || state === "done") && (
           <span
             className={cn(
               "flex",
-              status && "absolute top-0 right-0 rounded-full ring-1 ring-sidebar",
+              status && "absolute right-0 bottom-0 rounded-full ring-1 ring-sidebar",
             )}
           >
             {status ? (
               <span className={cn("size-[6px] rounded-full", sessionColor(status))} />
             ) : (
-              <SidebarDot dot={state} />
+              state && <SidebarDot dot={state} />
             )}
           </span>
         )
       )}
-    </span>
-  );
-}
-
-/** The spinner a row shows at its end while an agent replies. */
-export function RowWorking() {
-  return (
-    <span data-row-working className="flex size-4 shrink-0 items-center justify-center">
-      <AgentLoadingIcon className="size-3.5" />
     </span>
   );
 }
@@ -200,7 +199,7 @@ export function SidebarTabRow({
       ? (row.chat.agent.providerLabel ?? agentProviderName(row.chat.agent.provider))
       : undefined);
   const statusLabel = rowStatusLabel(row);
-  const working = rowState(row) === "working";
+  const state = rowState(row);
   const pinned = rowPinned(row);
   const canMove = !!onMove && moveTargets.length > 0;
   const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
@@ -222,7 +221,7 @@ export function SidebarTabRow({
           {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
         </span>
       ) : (
-        <RowDot state={rowState(row)} status={status} />
+        <RowDot state={state} status={status} />
       )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
@@ -242,30 +241,18 @@ export function SidebarTabRow({
       {scheduled && (
         <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
       )}
-      {working ? (
-        <RowWorking />
-      ) : (
+      {state !== "working" && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {shortAge(row.time, now)}
         </span>
       )}
     </button>
   );
-  return (
-    <li
-      data-sidebar-row={row.key}
-      // Where a dragged pane or chat row can join this tab.
-      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
-      draggable={(draggable ?? canMove) && renaming === null}
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = "move";
-        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
-        event.dataTransfer.setData("text/plain", title);
-        onMoveDragStart?.();
-      }}
-      onDragEnd={onMoveDragEnd}
+  // The expanded sessions have their own hover targets. Only the tab reveals its controls.
+  const header = (
+    <div
       className={cn(
-        "group/row flex flex-wrap items-center rounded-md hover:bg-sidebar-accent/70",
+        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70",
         selected &&
           "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
         phone && "mobile-sidebar-tab",
@@ -277,9 +264,23 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-background focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+          className="group/disclosure ml-2 grid size-[20px] shrink-0 place-items-center rounded text-muted-foreground hover:bg-background [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
         >
-          <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
+          {/* The tab summarizes all its agents. It has no single provider logo. */}
+          {state && (
+            <span
+              aria-hidden="true"
+              className="[grid-area:1/1] [@media(hover:hover)]:group-hover/row:invisible [@media(hover:hover)]:group-focus-visible/disclosure:invisible [@media(hover:none)]:order-last"
+            >
+              <RowDot state={state} status={null} />
+            </span>
+          )}
+          <ChevronRight
+            className={cn(
+              "invisible size-3.5 [grid-area:1/1] group-hover/row:visible group-focus-visible/disclosure:visible [@media(hover:none)]:visible",
+              expanded && "rotate-90",
+            )}
+          />
         </button>
       )}
       {renaming !== null ? (
@@ -377,7 +378,7 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
-                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
+                "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
               )}
@@ -457,6 +458,23 @@ export function SidebarTabRow({
       ) : (
         <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
+    </div>
+  );
+  return (
+    <li
+      data-sidebar-row={row.key}
+      // Where a dragged pane or chat row can join this tab.
+      data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
+      draggable={(draggable ?? canMove) && renaming === null}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        // Firefox starts no drag without data, and the row's name is what it is if dropped elsewhere.
+        event.dataTransfer.setData("text/plain", title);
+        onMoveDragStart?.();
+      }}
+      onDragEnd={onMoveDragEnd}
+    >
+      {header}
       {expanded && split && (
         <ul className="mb-1 w-full min-w-0 pl-4">
           {sessions.map(({ name, status }) => (
@@ -469,17 +487,12 @@ export function SidebarTabRow({
                 className="flex h-8 w-full min-w-0 items-center gap-2 rounded px-1.5 text-left text-ui hover:bg-sidebar-accent"
                 onClick={() => onSession(status.id)}
               >
-                <ProviderIcon provider={status.provider} size={15} />
+                <RowDot
+                  session
+                  status={status}
+                  state={status.running || status.background > 0 ? "working" : status.dot}
+                />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                {status.running || status.background > 0 ? (
-                  <RowWorking />
-                ) : (
-                  <span
-                    role="img"
-                    aria-label={"Agent status: " + status.status}
-                    className={cn("size-2 shrink-0 rounded-full", sessionColor(status))}
-                  />
-                )}
               </button>
             </li>
           ))}

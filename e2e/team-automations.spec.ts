@@ -182,6 +182,27 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
   await expect(button("Edit")).toBeVisible();
   await expect(page.getByText(/^Callback failed/)).toHaveCount(0);
   expect(saves[3]).toMatchObject({ callbackUrl: null, callbackSecret: null });
+
+  const replacement = "https://other.example.test/hooks";
+  await button("Edit").click();
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("test-key");
+  await button("Save changes").click();
+  await button("Edit").click();
+  await urlInput.fill(replacement);
+  await expect(page.getByText(/Changing the URL removes/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Clear saved secret" })).toHaveCount(0);
+  await expect(secretInput).toHaveAttribute("placeholder", "Optional");
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  expect(saves[5]).toMatchObject({ callbackUrl: replacement, callbackSecret: null });
+
+  await button("Edit").click();
+  await urlInput.fill(callbackUrl);
+  await secretInput.fill("new-key");
+  await button("Save changes").click();
+  await expect(button("Edit")).toBeVisible();
+  expect(saves[6]).toMatchObject({ callbackUrl, callbackSecret: "new-key" });
 });
 
 test("a shared bot does not expose owner controls", async ({ page }) => {
