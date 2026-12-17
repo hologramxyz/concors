@@ -53,8 +53,8 @@ const option = z.object({
   disabled: z.boolean().optional(),
   /** A workspace's mark before the label: its initial on a tile, or a folder. */
   mark: z.union([z.literal("folder"), z.object({ initial: z.string().min(1).max(4) })]).optional(),
-  /** The sidebar's dot on that mark: a chat wants a look, or finished. */
-  dot: z.enum(["attention", "done"]).optional(),
+  /** Keep active work distinct from a request, an error and a finished chat. */
+  dot: z.enum(["attention", "done", "failed", "working"]).optional(),
 });
 export const NativeControlSchema = z.object({
   id: z.string().max(200),

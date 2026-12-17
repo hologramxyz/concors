@@ -8,6 +8,9 @@ vi.mock("@expo/ui/swift-ui", () => ({
       "BottomSheet",
       "Button",
       "HStack",
+      "ProgressView",
+      "ZStack",
+      "Circle",
       "Image",
       "List",
       "NavigationDestination",
@@ -32,6 +35,9 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => ({
       "accessibilityValue",
       "background",
       "disabled",
+      "frame",
+      "clipShape",
+      "controlSize",
       "font",
       "foregroundStyle",
       "labelStyle",
@@ -53,6 +59,8 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => ({
 }));
 import {
   BottomSheet,
+  Circle,
+  ProgressView,
   Button,
   Image,
   List,
@@ -336,4 +344,29 @@ it("shows a second line and the check on the current row only, and skips disable
   await open();
   await choose("Updating Codex…");
   expect(initial.onSelect).not.toHaveBeenCalled();
+});
+
+it("separates background work from questions, failures and completions in Projects", async () => {
+  const input = props();
+  input.control = {
+    id: "workspace",
+    title: "Projects",
+    options: (["working", "attention", "failed", "done"] as const).map((dot) => ({
+      id: dot,
+      label: dot,
+      dot,
+      selected: false,
+      mark: "folder",
+    })),
+  };
+  await render(input);
+  await open();
+  expect(page().findAllByType(ProgressView)).toHaveLength(1);
+  const colors = () =>
+    page()
+      .findAllByType(Circle)
+      .map((node) => modifier(node, "foregroundStyle"));
+  expect(colors()).toEqual(["#967b08", "#e4031a", "#039242"]);
+  await render({ ...input, dark: true });
+  expect(colors()).toEqual(["#fece00", "#ff8b7f", "#06d463"]);
 });
