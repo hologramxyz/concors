@@ -19,7 +19,7 @@ export function deletionKey(machine: string, session: string) {
 }
 
 export function hideUntilSettled(machine: string | undefined, session: string) {
-  if (!machine) return () => {};
+  if (!machine) return () => undefined;
   const key = deletionKey(machine, session);
   hidden = new Set(hidden).add(key);
   for (const notify of listeners) notify();
