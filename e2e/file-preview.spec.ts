@@ -330,13 +330,22 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
   writeFileSync(join(root, "dot.png"), PNG);
   writeFileSync(join(root, "fake.pdf"), "not really a PDF");
   const errors: string[] = [];
+  const pdfRuntimeRequests: string[] = [];
+  const pdfApiAsset = /\/pdf-(?!view-)[\w-]+\.js$/;
+  const pdfWorkerAsset = /\/pdf\.worker-[\w-]+\.js$/;
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (pdfApiAsset.test(path) || pdfWorkerAsset.test(path)) pdfRuntimeRequests.push(path);
+  });
   try {
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Preview test", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
+    await expect(tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true })).toBeVisible();
+    expect(pdfRuntimeRequests).toEqual([]);
 
     await tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true }).click();
     const pdf = page.getByRole("region", { name: "File Messaging.pdf" });
@@ -354,6 +363,12 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
         }),
       )
       .toBe(true);
+    expect(pdfRuntimeRequests).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(pdfApiAsset),
+        expect.stringMatching(pdfWorkerAsset),
+      ]),
+    );
     await expect(pdf.getByText(/Read-only preview, \d+ B/)).toBeVisible();
 
     await tree.getByRole("treeitem", { name: "dot.png", exact: true }).click();
