@@ -179,7 +179,6 @@ export function AppSidebar(props: AppSidebarProps) {
                               <button
                                 type="button"
                                 {...rows.handle(host.machineId)}
-                                title="Open resources · Drag or press Alt+↑/↓ to reorder"
                                 className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent active:cursor-grabbing"
                                 onClick={() => fleet.visit(host, { kind: "resources" })}
                                 aria-label={host.label}
