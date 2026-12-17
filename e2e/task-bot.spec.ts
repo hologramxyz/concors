@@ -144,3 +144,63 @@ test("a pilot with existing private and shared work sees only coding sessions in
   await expect(page.getByLabel("Task title")).toHaveCount(0);
   expect(sends).toHaveLength(0);
 });
+
+test("minimizing the bot dock leaves an incoming reply unread until reopened", async ({ page }) => {
+  await setup(page);
+  const stamp = "2026-04-21T15:00:00.000Z";
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/mine/rooms/room", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await ready;
+    await route.fulfill({
+      json: {
+        messages: [
+          {
+            id: "late",
+            text: "Your update",
+            userId: null,
+            botId: "private",
+            createdAt: stamp,
+            cards: [],
+            threadId: null,
+          },
+        ],
+        turns: [],
+        actions: [],
+        reactions: [],
+      },
+    });
+  });
+  await page.goto("/?view=teams");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const seen = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("concors:team-seen:e2e-user") ?? "{}").room,
+    );
+  await button("Open bot chats").click();
+  const requested = page.waitForRequest(
+    (r) => r.method() === "GET" && r.url().endsWith("/mine/rooms/room"),
+  );
+  await dock.getByRole("button", { name: /editor/ }).click();
+  await requested;
+  await button("Minimize bot chats").click();
+  const loaded = page.waitForResponse(
+    (r) => r.request().method() === "GET" && r.url().endsWith("/mine/rooms/room"),
+  );
+  release();
+  await (await loaded).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(await seen()).toBeUndefined();
+  await button("Open bot chats").click();
+  await expect(dock.getByRole("log")).toContainText("Your update");
+  await expect.poll(seen).toBe(stamp);
+});
