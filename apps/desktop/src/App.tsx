@@ -857,6 +857,7 @@ function AppContent() {
                             />
                           ) : (
                             <AppSidebar
+                              hostScope={hostScope}
                               canEdit={canEdit && !newWorkspace.busy}
                               onAddProject={startWorkspace}
                               collapsed={sidebarCollapsed}
