@@ -1,5 +1,9 @@
 import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client";
@@ -10,8 +14,11 @@ import { createTokenVerifier } from "../managed/auth.ts";
 import { createLogger } from "../managed/log.ts";
 import { createPersistentGateway } from "./gateway.ts";
 import { ensureSessionHost } from "./session-host.ts";
+import { previewLaunchPath, registerPreviewLaunches } from "./preview-launch.ts";
+import { PREVIEW_RESTART_PATH } from "./preview-proxy.ts";
 
-vi.mock("./session-host.ts", () => ({
+vi.mock(import("./session-host.ts"), async (importOriginal) => ({
+  ...(await importOriginal()),
   ensureSessionHost: vi.fn(),
   hostBuild: vi.fn(async () => "test:build"),
 }));
@@ -24,7 +31,10 @@ const local = { host: "127.0.0.1", port: 0, logLevel: "silent" } as const;
 const launch = { executable: "unused", args: [] };
 
 async function fixture(ttl = "15m") {
+  const directory = await mkdtemp(join(tmpdir(), "concors-preview-gateway-"));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
   const runtime = createDaemonServer(local, { internalToken: "host-secret" });
+  registerPreviewLaunches(runtime.app, directory);
   const forwarded: { url: string; headers: IncomingHttpHeaders }[] = [];
   runtime.app.addHook("onRequest", async (request) => {
     forwarded.push({ url: request.url, headers: request.headers });
@@ -71,7 +81,7 @@ async function fixture(ttl = "15m") {
   const token = await sign(ttl);
   const logs: string[] = [];
   const heartbeatFetch = vi.fn<typeof fetch>(async () => new Response("{}"));
-  const gateway = createPersistentGateway(local, "unused", launch, {
+  const gateway = createPersistentGateway(local, directory, launch, {
     config,
     verifier,
     logger: createLogger((line) => logs.push(line)),
@@ -84,7 +94,19 @@ async function fixture(ttl = "15m") {
   await expect.poll(() => heartbeatFetch.mock.calls.length).toBe(1);
   forwarded.length = 0;
   vi.mocked(ensureSessionHost).mockClear();
-  return { gateway, url, headers, token, sign, logs, forwarded, stop, heartbeatFetch };
+  return {
+    gateway,
+    url,
+    headers,
+    token,
+    sign,
+    logs,
+    forwarded,
+    stop,
+    heartbeatFetch,
+    directory,
+    hostUrl,
+  };
 }
 
 async function refused(
@@ -472,6 +494,357 @@ it("authenticates detected preview hosts once, proxies browser traffic and suppo
   const [message] = await once(socket, "message");
   expect(message.toString()).toBe("ready");
 });
+
+it("offers one-click restart only for registered stopped previews and resumes the original URL", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const headers = { host, cookie };
+  const origin = `http://${host}`;
+  const pageUrl = f.url + "/feature?ready=yes";
+  const document = { headers: { ...headers, accept: "text/html", "sec-fetch-dest": "document" } };
+  const restart = (extraHeaders: Record<string, string> = {}) =>
+    httpFetch(f.url + PREVIEW_RESTART_PATH, {
+      method: "POST",
+      headers: { ...headers, origin, ...extraHeaders },
+    });
+  const missing = await httpFetch(pageUrl, document);
+  expect(missing.status).toBe(503);
+  const missingPage = await missing.text();
+  expect(missingPage).toContain("Preview stopped");
+  expect(missingPage).not.toContain("<button");
+  expect((await restart()).status).toBe(404);
+
+  const pidsFile = join(f.directory, "preview-pids");
+  const pids = async () => (await readFile(pidsFile, "utf8")).trim().split("\n").map(Number);
+  cleanups.push(async () => {
+    for (const pid of await pids().catch(() => [])) {
+      try {
+        process.kill(pid);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
+  });
+  const privatePath = previewLaunchPath({ port, protocol: "http" });
+  const recipe = {
+    cwd: f.directory,
+    name: "Restart test",
+    command: [
+      process.execPath,
+      "-e",
+      `
+      const {appendFileSync} = require("node:fs");
+      require("node:http").createServer((req, res) => res.end(req.url))
+        .listen(${port}, "127.0.0.1", () => appendFileSync(${JSON.stringify(pidsFile)}, process.pid + "\\n"));
+    `,
+    ],
+  };
+  expect(
+    (
+      await httpFetch(f.url + privatePath, {
+        method: "POST",
+        headers: f.headers,
+        body: JSON.stringify(recipe),
+      })
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await fetch(new URL(privatePath, f.hostUrl), {
+        method: "POST",
+        headers: { authorization: "Bearer host-secret", "content-type": "application/json" },
+        body: JSON.stringify(recipe),
+      })
+    ).status,
+  ).toBe(204);
+  const [pid] = await pids();
+  process.kill(pid!);
+  await expect.poll(async () => (await httpFetch(pageUrl, document)).status).toBe(503);
+  const stopped = await httpFetch(pageUrl, document);
+  expect(stopped.headers.get("cache-control")).toBe("no-store");
+  expect(await stopped.text()).toContain('<button type="button">Restart</button>');
+  const api = await httpFetch(pageUrl, { headers: { ...headers, accept: "application/json" } });
+  expect(api.status).toBe(502);
+  expect(await api.text()).toBe("Preview is unavailable.");
+  expect((await restart({ cookie: "" })).status).toBe(401);
+  expect((await restart({ origin: "https://another-preview.example" })).status).toBe(403);
+  expect((await httpFetch(f.url + PREVIEW_RESTART_PATH, { headers })).status).toBe(405);
+  expect(await pids()).toHaveLength(1);
+
+  const [first, second] = await Promise.all([restart(), restart()]);
+  expect([first.status, second.status]).toEqual([204, 204]);
+  expect(await pids()).toHaveLength(2);
+  const reopened = await httpFetch(pageUrl, document);
+  expect(reopened.status).toBe(200);
+  expect(await reopened.text()).toBe("/feature?ready=yes");
+});
+
+it("times out and re-enables Restart when the preview never becomes ready", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const recipes = join(f.directory, "preview-launches");
+  await mkdir(recipes);
+  await writeFile(
+    join(recipes, `${port}.json`),
+    JSON.stringify({
+      cwd: f.directory,
+      name: "Never ready",
+      protocol: "http",
+      command: [process.execPath],
+    }),
+  );
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const response = await httpFetch(f.url + "/", { headers: { host, cookie, accept: "text/html" } });
+  const script = (await response.text()).match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error("Stopped page script was not served");
+
+  const deadline = new AbortController();
+  const timeout = vi.fn(() => deadline.signal);
+  const status = { textContent: "" };
+  let onClick: (() => Promise<void>) | undefined;
+  const button = {
+    disabled: false,
+    addEventListener: (_event: string, listener: () => Promise<void>) => {
+      onClick = listener;
+    },
+  };
+  let notifyWaiting: () => void = () => undefined;
+  const waiting = new Promise<void>((resolve) => {
+    notifyWaiting = resolve;
+  });
+  const reload = vi.fn();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 202 }))
+    .mockImplementation((_url: string, { signal }: { signal?: AbortSignal }) => {
+      notifyWaiting();
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    });
+  runInNewContext(script, {
+    AbortSignal: { timeout },
+    document: { querySelector: (selector: string) => (selector === "button" ? button : status) },
+    fetch,
+    location: { reload },
+  });
+  const clicked = onClick?.();
+  await waiting;
+  expect(button.disabled).toBe(true);
+  expect(status.textContent).toContain("Still starting");
+  deadline.abort();
+  await Promise.race([clicked, new Promise<void>((resolve) => setImmediate(resolve))]);
+  expect(button.disabled).toBe(false);
+  expect(status.textContent).toContain("took too long");
+  expect(timeout).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it("registers and restarts a preview that is still starting after the initial wait", async () => {
+  const f = await fixture();
+  const placeholder = createServer();
+  await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+  const address = placeholder.address();
+  if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+  const { port } = address;
+  await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+  const host = `${port}.${f.headers.host}`;
+  const authorized = await httpFetch(f.url + "/__concors/preview-auth", {
+    method: "POST",
+    headers: { host, "content-type": "text/plain" },
+    body: f.token,
+  });
+  const cookie = authorized.headers.get("set-cookie")!.split(";", 1)[0]!;
+  const restart = (waiting = false) =>
+    httpFetch(f.url + PREVIEW_RESTART_PATH + (waiting ? "?wait=1" : ""), {
+      method: "POST",
+      headers: { host, cookie, origin: `http://${host}` },
+    });
+  const pidPath = join(f.directory, "slow-preview-pid");
+  const readyPath = join(f.directory, "allow-preview-to-listen");
+  const privatePath = previewLaunchPath({ port, protocol: "http" });
+  const recipe = {
+    cwd: f.directory,
+    name: "Slow preview",
+    command: [
+      process.execPath,
+      "-e",
+      `
+      const fs = require("node:fs");
+      fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+      const timer = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(readyPath)})) return;
+        clearInterval(timer);
+        require("node:http").createServer((req, res) => res.end("Ready")).listen(${port}, "127.0.0.1");
+      }, 25);
+      `,
+    ],
+  };
+  const launch = fetch(new URL(privatePath, f.hostUrl), {
+    method: "POST",
+    headers: { authorization: "Bearer host-secret", "content-type": "application/json" },
+    body: JSON.stringify(recipe),
+  });
+  try {
+    await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 13_000);
+    expect((await launch).status).toBe(202);
+    expect(
+      JSON.parse(await readFile(join(f.directory, "preview-launches", `${port}.json`), "utf8")),
+    ).toMatchObject({ name: recipe.name, protocol: "http" });
+    await writeFile(readyPath, "");
+    await expect
+      .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
+      .toBe(200);
+    vi.useRealTimers();
+    const initial = await readFile(pidPath, "utf8");
+    await rm(readyPath);
+    await rm(pidPath);
+    process.kill(Number(initial));
+    await expect
+      .poll(async () => await fetch(`http://127.0.0.1:${port}`).catch(() => null))
+      .toBeNull();
+    const pending = restart();
+    await expect.poll(() => readFile(pidPath, "utf8").catch(() => "")).toMatch(/^\d+$/);
+    const next = await readFile(pidPath, "utf8");
+    expect(next).not.toBe(initial);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 13_000);
+    expect((await pending).status).toBe(202);
+    const waiting = restart(true);
+    await writeFile(readyPath, "");
+    expect((await waiting).status).toBe(204);
+    expect(await readFile(pidPath, "utf8")).toBe(next);
+    await rm(pidPath);
+    process.kill(Number(next));
+    await expect
+      .poll(async () => await fetch(`http://127.0.0.1:${port}`).catch(() => null))
+      .toBeNull();
+    expect((await restart(true)).status).toBe(503);
+  } finally {
+    vi.useRealTimers();
+    const pid = await readFile(pidPath, "utf8").catch(() => "");
+    if (pid) process.kill(Number(pid));
+  }
+});
+
+it.each([false, true])(
+  "restarts a stopped listener behind a live wrapper (late bind: %s)",
+  async (late) => {
+    const f = await fixture();
+    const placeholder = createServer();
+    await new Promise<void>((resolve) => placeholder.listen(0, "127.0.0.1", resolve));
+    const address = placeholder.address();
+    if (!address || typeof address === "string") throw new Error("Preview fixture did not listen");
+    const { port } = address;
+    await new Promise<void>((resolve) => placeholder.close(() => resolve()));
+    const pidPath = join(f.directory, "preview-wrappers");
+    const readyPath = join(f.directory, "allow-wrapper-listen");
+    const checkedPath = join(f.directory, "wrapper-readiness-checked");
+    const listener = `
+    const fs = require("node:fs");
+    const timer = setInterval(() => {
+      if (${late} && !fs.existsSync(${JSON.stringify(readyPath)})) return;
+      clearInterval(timer);
+      const server = require("node:http").createServer((_req, res) => res.end());
+      server.on("connection", (socket) => {
+        let received = false;
+        socket.once("data", () => { received = true; });
+        socket.once("end", () => { if (!received) fs.writeFileSync(${JSON.stringify(checkedPath)}, "checked"); });
+      });
+      server.listen(${port}, "127.0.0.1");
+    }, 25);
+  `;
+    const recipe = {
+      cwd: f.directory,
+      name: "Wrapped preview",
+      command: [
+        process.execPath,
+        "-e",
+        `
+      const {spawn} = require("node:child_process");
+      const child = spawn(process.execPath, ["-e", ${JSON.stringify(listener)}]);
+      require("node:fs").appendFileSync(${JSON.stringify(pidPath)}, process.pid + " " + child.pid + "\\n");
+      setInterval(() => {}, 1000);
+    `,
+      ],
+    };
+    const url = new URL(previewLaunchPath({ port, protocol: "http" }), f.hostUrl);
+    const authorization = "Bearer host-secret";
+    const pairs = async () =>
+      (await readFile(pidPath, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => line.split(" ").map(Number));
+    const stopped = new Set<number>();
+    cleanups.push(async () => {
+      for (const pid of (await pairs().catch(() => [])).flat()) {
+        if (!stopped.has(pid)) process.kill(pid);
+      }
+    });
+    const launched = fetch(url, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body: JSON.stringify(recipe),
+    });
+    if (late) {
+      await expect.poll(() => pairs().catch(() => [])).toHaveLength(1);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(Date.now() + 13_000);
+        expect((await launched).status).toBe(202);
+      } finally {
+        vi.useRealTimers();
+      }
+      await writeFile(readyPath, "");
+      await expect
+        .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
+        .toBe(200);
+      await expect.poll(() => readFile(checkedPath, "utf8").catch(() => "")).toBe("checked");
+    } else {
+      expect((await launched).status).toBe(204);
+    }
+    const [[wrapper, child]] = (await pairs()) as [[number, number]];
+    process.kill(child);
+    stopped.add(child);
+    await expect
+      .poll(async () => {
+        const response = await fetch(`http://127.0.0.1:${port}`, {
+          signal: AbortSignal.timeout(100),
+        }).catch(() => null);
+        return response === null;
+      })
+      .toBe(true);
+    expect(process.kill(wrapper, 0)).toBe(true);
+    expect((await fetch(url, { method: "POST", headers: { authorization } })).status).toBe(204);
+    expect(await pairs()).toHaveLength(2);
+  },
+  20_000,
+);
 
 it("starts a heartbeat after listen using the private host's session snapshot", async () => {
   const f = await fixture();
