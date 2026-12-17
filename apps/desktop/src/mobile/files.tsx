@@ -36,21 +36,24 @@ export function MobileFilesProvider({
 }) {
   const beforeLeave = useRef<(() => boolean | Promise<boolean>) | null>(null);
   const pending = useRef<((answer: boolean) => void) | null>(null);
-  const [prompt, setPrompt] = useState<{ message: string; confirm: boolean } | null>(null);
+  const [prompt, setPrompt] = useState<{
+    message: string;
+    title: string | null;
+  } | null>(null);
   const prompts = useMemo(() => {
-    const ask = (message: string, confirm: boolean) =>
+    const ask = (message: string, title: string | null) =>
       new Promise<boolean>((resolve) => {
         if (pending.current) {
           resolve(false);
           return;
         }
         pending.current = resolve;
-        setPrompt({ message, confirm });
+        setPrompt({ message, title });
       });
     return {
-      confirm: (message: string) => ask(message, true),
+      confirm: (message: string, title = "Unsaved file changes") => ask(message, title),
       notify: (message: string) => {
-        void ask(message, false);
+        void ask(message, null);
       },
     };
   }, []);
@@ -84,20 +87,20 @@ export function MobileFilesProvider({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{prompt?.confirm ? "Unsaved file changes" : "Project files"}</DialogTitle>
+            <DialogTitle>{prompt?.title ?? "Project files"}</DialogTitle>
             <DialogDescription>{prompt?.message}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            {prompt?.confirm && (
+            {prompt?.title && (
               <Button variant="outline" onClick={() => answer(false)}>
                 Cancel
               </Button>
             )}
             <Button
-              variant={prompt?.confirm ? "destructive" : "default"}
+              variant={prompt?.title ? "destructive" : "default"}
               onClick={() => answer(true)}
             >
-              {prompt?.confirm ? "Continue" : "OK"}
+              {prompt?.title ? "Continue" : "OK"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -228,7 +231,13 @@ export function MobileFiles({
           <div className="mobile-files-content">
             <div hidden={!browsing} className="mobile-files-tree">
               {available ? (
-                <FileTree key={scope} project={project} open={open && browsing} onClose={close} />
+                <FileTree
+                  key={scope}
+                  project={project}
+                  scope={scope}
+                  open={open && browsing}
+                  onClose={close}
+                />
               ) : (
                 <div className="space-y-3 p-5 text-sm text-muted-foreground">
                   <EmptyState

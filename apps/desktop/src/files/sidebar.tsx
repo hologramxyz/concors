@@ -3,6 +3,7 @@ import { FolderOpen } from "lucide-react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { useCommand } from "@/shortcuts/context";
 import { useFiles, fileScope, knownWorkspace } from "./context";
 import { fileTree } from "@/startup/desktop-chunks";
 import { DEFAULT_FILE_SIDEBAR_WIDTH } from "./sidebar-state";
@@ -60,6 +61,14 @@ export function FilesSidebar({ project }: { project: WorkspaceProject | undefine
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const open = sidebar.open && !!project;
+  const available =
+    connection?.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes("project-files");
+  useCommand("find-file", available && !!project, () => {
+    void fileTree.preload();
+    if (fileTree.ready()) sidebar.find();
+    else startTransition(sidebar.find);
+  });
   const [visited, setVisited] = useState(open);
   if (open && !visited) setVisited(true);
   const workspace = knownWorkspace(connection);
@@ -135,6 +144,7 @@ export function FilesSidebar({ project }: { project: WorkspaceProject | undefine
           <fileTree.Component
             key={`${scope}:${project.directory}`}
             project={project}
+            scope={scope}
             open={open}
             onClose={sidebar.close}
           />

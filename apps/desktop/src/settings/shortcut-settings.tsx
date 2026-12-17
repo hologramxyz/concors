@@ -26,7 +26,7 @@ const GROUPS: readonly {
 }[] = [
   {
     title: "Project",
-    commands: ["search", "new-project", "settings", "shortcuts"],
+    commands: ["search", "find-file", "new-project", "settings", "shortcuts"],
   },
   {
     title: "Agent chat",

@@ -6,10 +6,10 @@ left edge supports pointer dragging, arrow-key resizing, Home/End limits, and do
 Width is remembered on this client. Opening/closing moves the workspace and Files toggle together;
 reduced motion disables the transition. Narrow screens use a full-height overlay with room for the
 toggle beside it. A separate toolbar below the Files heading provides new file, new folder,
-hidden-file visibility, and refresh actions, with the same icon size as the sidebar toggles.
+hidden-file visibility, and refresh actions on the left, and on the right one that returns to the open
+file and one that closes every folder, with the same icon size as the sidebar toggles.
 Dotfiles are hidden by default; the visibility preference is remembered on this client. Folders
-load on expansion, and the filter searches filenames already loaded. Expanded folders stay open
-when the sidebar closes and reopens or refreshes. The drawer omits the absolute project path footer.
+load on expansion. Expanded folders stay open when the sidebar closes and reopens or refreshes. The drawer omits the absolute project path footer.
 
 Directory listings are cached in memory for the current connection (up to 64 recently used folders),
 isolated by machine, workspace epoch, project, and project root. Reopening a folder within 30 seconds
@@ -18,18 +18,48 @@ during loading does not discard or duplicate its request. First loads leave the 
 of flashing a loading message, with `aria-busy` exposing pending requests to assistive technology.
 Refresh, file/folder creation, and reconnect invalidate listings, including collapsed folders; errors
 still show Retry without hiding the last successful rows. Listings are not persisted to disk, and
-there is no directory watcher: use Refresh for immediate changes made outside this client.
+there is no directory watcher. While the panel is open it asks git every ten seconds, and on window
+focus, what changed; files coming or going there reload the listings. Use Refresh for anything else.
+
+## Finding and moving around
+
+- **Find a file** searches the whole project by name or path, from the machine (`search`). Letters may
+  be skipped. The first letter walks the project and the next ones reuse that list for ten seconds;
+  nothing is indexed on disk. Control+Shift+F, or Command+P (Ctrl+P outside terminals), opens the panel
+  in the field with the files opened this session. Hidden files are counted but not listed.
+- The tree is one stop for Tab and follows the tree keyboard pattern: arrows, Home/End, typing a name,
+  Enter to open, Space to show a file and stay, F2 to rename, Shift+arrows to select more.
+- Open folders stay pinned above their files while scrolling (five at most, not on phones). Clicking
+  a pinned one scrolls back to it. A folder holding only a folder shares its row.
+- **Go into folder** shows only that folder, with the way back above it. Search and new files stay
+  inside. This, the open folders and the scroll position are kept for the session, per project folder.
+- The tree opens to the file that is open, also when a chat link opened it.
+- **Changed** lists what `git status` reports, latest first. The tree marks the same files, and closed
+  folders count theirs. Without git neither is shown.
+
+Rows read what they stand for from data attributes; the tree handles clicks, keys and drags once.
+Selection lives in `TreeStore`, outside React, so moving the cursor redraws two rows, not the folder.
+
+## Creating, renaming, moving and deleting
 
 The file tree and open-file tabs share colored file-type icons on desktop and mobile. Icons match
 extensions and familiar filenames such as `Dockerfile`, `package.json`, and `.gitignore`, with a
 neutral fallback for unknown types. They are bundled with the client and adjusted for light and dark
 themes; file labels remain the accessible names. Folders and symbolic links keep distinct icons.
 
-New files and folders use paths relative to the project, with existing parent folders. A new file
-opens in an editor tab; a new folder expands in the tree. The daemon advertises
+A new entry is named in the tree, in the selected folder; a leading slash starts from the project. Folders
+typed on the way are created with it. A new file opens in an editor tab; a new folder expands in the tree. The daemon advertises
 `project-file-create` separately, so older machines keep browsing/editing and disable creation.
-Creation uses exclusive file opens or non-recursive directory creation, rejects linked/outside
-parents, and never replaces existing entries. Duplicate names keep the form open with an error.
+Creation uses exclusive file opens or directory creation, rejects linked/outside
+parents, and never replaces existing entries. Duplicate names keep the field open with an error.
+
+Right-click, or the "…" on a row, offers the rest. `project-file-manage` covers rename, move, copy,
+delete and copying in files dropped from the computer (50 MB each); older machines do not offer them.
+None of these replaces a file, follows a link, leaves the project or touches `.git`; dropping a file
+over another asks first. An open tab and its unsaved draft follow a renamed or moved file. Deleting
+moves to a `trash` folder in the daemon's data folder, kept for seven days, which is what Undo
+restores from; a folder, several files, or a file with unsaved changes asks first. A row's path can
+be added to the message being written, from its menu or by dragging it there.
 
 ## Viewing and editing
 
@@ -74,8 +104,8 @@ against another process deliberately changing directories during an operation.
 
 - File tabs and unsaved drafts live in this client session; they are not synchronized or restored
   after an app restart. Save before leaving. Undo/cursor history resets when an editor remounts.
-- This is a lightweight file editor, without language servers, rename/delete,
-  binary/image previews, or a full-project search index.
+- This is a lightweight file editor, without language servers or search inside files.
+- A search stops after 200,000 entries or four seconds and says so. Folders cannot be downloaded.
 - Vim uses CodeMirror keybindings, not an embedded Neovim process.
 - Mobile shares this tree, document model, editor and file protocol. Its Files button opens a
   full-page view with a local open-file strip instead of the desktop resizable sidebar. Mobile
@@ -96,6 +126,8 @@ draft retention, and link resolution.
 tabs, discard protection, conflict review, Vim `:w`, full-height sidebar resizing, remembered width,
 reduced motion, text and icon sizes, file/folder creation, hidden-file visibility, refresh preserving
 expanded folders, cached folder reopening, a delayed editor download, and a narrow viewport.
+`e2e/files-panel.spec.ts` covers finding, the keyboard, pinned folders, going into one, creating,
+renaming with a draft, the menu, undo, moving, drops from the computer, adding to a chat and changes.
 `apps/mobile/e2e-direct/files.spec.ts` also holds directory requests to verify quiet first loads,
 in-flight request reuse, cached rows during refresh, collapsed-folder invalidation, and error/retry.
 The browser tests mock

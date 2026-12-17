@@ -4,6 +4,8 @@ const STORAGE_KEY = "concors.files.sidebar-width";
 export const DEFAULT_FILE_SIDEBAR_WIDTH = 320;
 export function useFileSidebar() {
   const [open, setOpen] = useState(false);
+  /** The find shortcut was pressed, and the panel has yet to put the cursor in its field. */
+  const [finding, setFinding] = useState(false);
   const [preferredWidth, setPreferredWidth] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(STORAGE_KEY));
@@ -36,6 +38,12 @@ export function useFileSidebar() {
   return {
     open,
     setOpen,
+    finding,
+    find: () => {
+      setOpen(true);
+      setFinding(true);
+    },
+    found: () => setFinding(false),
     docked,
     minWidth,
     maxWidth,

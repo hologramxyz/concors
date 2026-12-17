@@ -57,7 +57,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
 
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     const tab = page.getByRole("region", { name: "File clip.webm" });
     const video = tab.getByLabel("Video clip.webm");
     await expect(video).toBeVisible();
@@ -96,7 +96,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
 
     await page.screenshot({ path: test.info().outputPath("video.png") });
 
-    await tree.getByRole("button", { name: "wide.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "wide.webm", exact: true }).click();
     const wideTab = page.getByRole("region", { name: "File wide.webm" });
     const wide = wideTab.getByLabel("Video wide.webm");
     await expect
@@ -114,7 +114,7 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
     expect(box.y + box.height).toBeLessThanOrEqual(status.y + 1);
     await page.screenshot({ path: test.info().outputPath("video-wide.png") });
 
-    await tree.getByRole("button", { name: "broken.mp4", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "broken.mp4", exact: true }).click();
     const broken = page.getByRole("region", { name: "File broken.mp4" });
     await expect(broken.getByText("This video can’t play here")).toBeVisible();
     await expect(broken.getByText("not a UTF-8 text file")).toHaveCount(0);
@@ -152,27 +152,27 @@ test("a video read once plays again at once when its tab comes back, unless it c
     const played = () =>
       expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(16);
 
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await played();
     expect(reads.filter((length) => length > 1)).toHaveLength(1);
     const size = await tab.getByText(/Read-only preview/).textContent();
 
     // Away to another file's tab and back: the copy already read plays, checked with one byte.
-    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
     await expect(tab).toHaveCount(0);
     reads.length = 0;
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await played();
     await expect(tab.getByText("Reading video")).toHaveCount(0);
     await expect.poll(() => reads).toEqual([1]);
     await expect(tab.getByText(/Read-only preview/)).toHaveText(size ?? "");
 
     // Changed on disk meanwhile: read again, whole.
-    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
     await expect(tab).toHaveCount(0);
     appendFileSync(join(root, "clip.webm"), Buffer.alloc(64));
     reads.length = 0;
-    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "clip.webm", exact: true }).click();
     await expect(tab.getByText(/Read-only preview/)).not.toHaveText(size ?? "");
     await played();
     expect(reads[0]).toBe(1);
@@ -196,7 +196,7 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
 
-    await tree.getByRole("button", { name: "Messaging.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true }).click();
     const pdf = page.getByRole("region", { name: "File Messaging.pdf" });
     const firstPage = pdf.getByLabel("Page 1", { exact: true });
     await expect(firstPage).toBeVisible();
@@ -214,13 +214,13 @@ test("PDFs and images open in a read-only preview instead of the text editor", a
       .toBe(true);
     await expect(pdf.getByText(/Read-only preview, \d+ B/)).toBeVisible();
 
-    await tree.getByRole("button", { name: "dot.png", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "dot.png", exact: true }).click();
     const image = page.getByRole("img", { name: "dot.png", exact: true });
     await expect(image).toBeVisible();
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
 
     // The machine checks the bytes, so a text file named .pdf explains instead of rendering junk.
-    await tree.getByRole("button", { name: "fake.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "fake.pdf", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "File fake.pdf" }).getByRole("alert"),
     ).toContainText("Concors can preview PDF, PNG, JPEG, GIF and WebP files");
@@ -240,7 +240,7 @@ test("PDF and image previews zoom in and out, and back to fit", async ({ page })
     await seedProject(page, "Zoom test", root);
     await page.getByRole("button", { name: "Toggle project files" }).click();
     const tree = page.getByRole("complementary", { name: "Project files" });
-    await tree.getByRole("button", { name: "Messaging.pdf", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "Messaging.pdf", exact: true }).click();
     const pdf = page.getByRole("region", { name: "File Messaging.pdf" });
     const firstPage = pdf.getByLabel("Page 1", { exact: true });
     await expect(firstPage).toBeVisible();
@@ -273,7 +273,7 @@ test("PDF and image previews zoom in and out, and back to fit", async ({ page })
     expect(await width()).toBeCloseTo(fit, 0);
 
     // An image's fit is its own size when it is small; zooming scales it from there.
-    await tree.getByRole("button", { name: "dot.png", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "dot.png", exact: true }).click();
     const preview = page.getByRole("region", { name: "File dot.png" });
     const image = preview.getByRole("img", { name: "dot.png", exact: true });
     await expect(image).toBeVisible();
