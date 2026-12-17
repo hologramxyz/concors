@@ -1,5 +1,5 @@
 import { managedHost } from "./support/managed-host.ts";
-import { seedProject } from "./support/projects.ts";
+import { projectMenu, seedProject } from "./support/projects.ts";
 import type { WebSocketRoute } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { chooseProvider } from "./support/agents.ts";
@@ -121,11 +121,11 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await first.getByRole("menuitem", { name: "Close tab", exact: true }).click();
     await expect(second.getByLabel("Project tabs").locator("[data-tab-id]")).toHaveCount(1);
 
+    await projectMenu(first);
     await expect(
-      first
-        .getByRole("region", { name: "Second machine", exact: true })
-        .getByRole("button", { name: "Open project menu" }),
+      first.getByRole("menuitem", { name: "Second machine", exact: true }),
     ).toBeEnabled();
+    await first.keyboard.press("Escape");
     await expect(
       second.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
@@ -173,10 +173,7 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       second.getByRole("heading", { name: "Start working on this machine" }),
     ).toBeVisible();
     // A closed workspace comes back from the "+" menu with its tabs.
-    await first
-      .getByRole("region", { name: "This computer", exact: true })
-      .getByRole("button", { name: "Open project menu" })
-      .click();
+    await projectMenu(first, "This computer");
     await first.getByRole("menuitem", { name: "Concors acceptance" }).click();
     await expect(
       second.getByRole("button", { name: "Build and review", exact: true }),

@@ -58,6 +58,20 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
 
     // The sidebar row forks its tab's chat while the tab holds just the one.
     const rowActions = page.getByRole("button", { name: /^Actions for Something worth forking/ });
+    await page.mouse.move(700, 500);
+    await expect(rowActions).toHaveCSS("opacity", "0");
+    const tabRow = page
+      .locator("button[data-sidebar-tab-id]")
+      .filter({ hasText: "Something worth forking" });
+    await tabRow.hover();
+    await expect(rowActions).toHaveCSS("opacity", "1");
+    await tabRow.click();
+    await page.mouse.move(700, 500);
+    await expect(rowActions).toHaveCSS("opacity", "0");
+    await tabRow.focus();
+    await page.keyboard.press("Tab");
+    await expect(rowActions).toBeFocused();
+    await expect(rowActions).toHaveCSS("opacity", "1");
     await rowActions.click();
     await expect(page.getByRole("menuitem", { name: "Fork chat", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -65,6 +79,40 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
     await expect(page.locator("[data-pane-id]").filter({ visible: true })).toHaveCount(2);
+    const expand = page.getByRole("button", {
+      name: /^Expand sessions in Something worth forking/,
+    });
+    await expand.click();
+    const children = page.locator("[data-sidebar-session]");
+    await expect(children).toHaveCount(2);
+    await expect(children.first()).toHaveAttribute("data-provider", "codex");
+    await expect(children.first()).toContainText("Something worth forking");
+    await children.first().hover();
+    await expect(rowActions).toHaveCSS("opacity", "0");
+    await expect(
+      children
+        .first()
+        .getByRole("img", { name: /^Agent status:/ })
+        .locator("svg")
+        .first(),
+    ).toBeVisible();
+    const splitInput = page.getByRole("textbox", { name: "Message Codex" }).last();
+    await splitInput.fill("hold this stream");
+    await splitInput.press("Enter");
+    await expect(children.last().locator("[data-provider] [data-row-working]")).toBeVisible();
+    const collapse = page.getByRole("button", {
+      name: /^Collapse sessions in Something worth forking/,
+    });
+    const tabSpinner = collapse.locator("[data-row-working]");
+    await expect(tabSpinner).toBeVisible();
+    await tabRow.hover();
+    await expect(tabSpinner).toBeHidden();
+    await expect(collapse.locator("svg.lucide-chevron-right")).toBeVisible();
+    await children.first().click();
+    await page
+      .getByRole("button", { name: /^Collapse sessions in Something worth forking/ })
+      .click();
+    await expect(children).toHaveCount(0);
     await rowActions.click();
     await expect(page.getByRole("menuitem", { name: "Pin", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Fork chat", exact: true })).toHaveCount(0);

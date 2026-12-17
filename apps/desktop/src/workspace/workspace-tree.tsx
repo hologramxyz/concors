@@ -378,6 +378,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                 <SidebarTabRow
                   key={row.key}
                   row={row}
+                  onSession={props.onSelectAgent}
                   moveTargets={moveTargets(project.id)}
                   onMove={move}
                   draggable={!!move || !!join}

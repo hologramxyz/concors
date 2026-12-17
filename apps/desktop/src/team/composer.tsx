@@ -1,3 +1,5 @@
+import type { MachineChat } from "./conversation";
+import { Square } from "lucide-react";
 import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
 import type { TeamView } from "@concors/api-client";
 import {
@@ -92,6 +94,7 @@ function prefixLine(
  *   and send button.
  */
 export function TeamComposer({
+  local,
   teamId,
   threadId,
   input,
@@ -112,6 +115,7 @@ export function TeamComposer({
   teamId: string;
   threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
+  local?: Pick<MachineChat, "disabled" | "model" | "stop"> | undefined;
   mode?: "slack" | "agent";
   compact?: boolean;
   room: TeamView["rooms"][number];
@@ -122,13 +126,13 @@ export function TeamComposer({
   draft: string;
   onDraft: (text: string) => void;
   pending: boolean;
-  onSend: () => void;
+  onSend: (alternate?: boolean) => void;
   onEditLast?: () => void;
   placeholder: string;
 }) {
   const { home, openUsage } = useTeam();
   const balanceId = useId();
-  const count = addressedBots(draft, room, view);
+  const count = local ? 0 : addressedBots(draft, room, view);
   const balance = home.data?.micros;
   const hold = count * (home.data?.turnReserve ?? 0);
   const short = balance !== undefined && balance < hold;
@@ -274,7 +278,7 @@ export function TeamComposer({
   };
 
   const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
-  const canSend = !short && !!draft.trim() && draft.length <= 4000 && !pending;
+  const canSend = !local?.disabled && !short && !!draft.trim() && draft.length <= 4000 && !pending;
   const microphone = (
     <ControlTooltip
       text={unavailable ?? "Dictate a message"}
@@ -327,7 +331,7 @@ export function TeamComposer({
         mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
       )}
     >
-      {hold > 0 && balance !== undefined && (
+      {short && balance !== undefined && (
         <button
           type="button"
           aria-label="View bot usage"
@@ -537,7 +541,7 @@ export function TeamComposer({
           }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            onSend();
+            onSend(!mobile && (e.metaKey || e.ctrlKey));
           }
         }}
         className={cn(
@@ -548,11 +552,23 @@ export function TeamComposer({
 
       {mode === "agent" ? (
         <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
+          {local?.model}
           {model && onModel && (
             <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
           <span className="flex-1" />
           {microphone}
+          {local?.stop && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Stop response"
+              onClick={local.stop}
+            >
+              <Square className="fill-current" />
+            </Button>
+          )}
           <Button
             type="submit"
             size="icon-sm"

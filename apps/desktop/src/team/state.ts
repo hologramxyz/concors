@@ -146,9 +146,24 @@ export function useTeamState({
   // Keep the private conversation cache separate even while a team is selected.
   const personalId = user ? (home.data?.personalSpaceId ?? "") : "";
   const solo = personalId && user ? { id: personalId, name: "Personal", owner: user } : undefined;
-  const soloData = useApiResource("personal-space:" + personalId, () => api.teamView(personalId), {
-    enabled: !!personalId,
-  });
+  const personalResource = useApiResource(
+    "personal-space:" + personalId,
+    () => api.teamView(personalId),
+    {
+      enabled: !!personalId,
+    },
+  );
+  // All private DMs use the owner's store. Filter before exposing them to navigation, search and chat.
+  const soloData = useMemo(() => {
+    const view = personalResource.data;
+    if (!view) return personalResource;
+    const bots = view.bots.filter((b) => b.workspaceId === activeTeam?.id);
+    const ids = new Set(bots.map((b) => b.id));
+    const rooms = view.rooms.filter((r) =>
+      r.kind === "channel" ? !activeTeam : r.bots.every((id) => ids.has(id)),
+    );
+    return { ...personalResource, data: { ...view, bots, rooms } };
+  }, [personalResource, activeTeam]);
   const [place, setPlace] = useState<Place>({ section: "personal" });
   if (choice.user !== user || (selected && home.data && !activeTeam)) {
     if (choice.user === user) setChoice({ user, id: null });
@@ -190,13 +205,11 @@ export function useTeamState({
     [user],
   );
   const go = (section: TeamSection, room?: string, item?: string) => {
-    if (section === "agent-bot" || section === "personal-channel") choose(null);
-    else if (team && section !== "personal") choose(team.id);
+    if (team && !["personal", "agent-bot", "personal-channel"].includes(section)) choose(team.id);
     setPlace({ section, ...(room ? { room } : {}), ...(item ? { item } : {}) });
     open();
   };
   const goSolo = (section: TeamSection, room?: string, item?: string) => {
-    choose(null);
     if (section === "personal" || section === "agent-bot" || section === "personal-channel")
       return go(section, room, item);
     setPlace({ section, solo: true, ...(room ? { room } : {}), ...(item ? { item } : {}) });

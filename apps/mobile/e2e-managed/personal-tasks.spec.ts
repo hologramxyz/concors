@@ -42,7 +42,10 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     );
     await phone.screenshot({ path: info.outputPath("phone.png") });
     await ui.locator("[data-session-card] button").filter({ hasText: "Phone review" }).click();
-    await expect(ui.getByRole("dialog")).toHaveCount(0);
+    const task = ui.getByRole("dialog");
+    await expect(task.getByLabel("Message this session")).toBeVisible();
+    await task.getByRole("link").click();
+    await expect(task).toHaveCount(0);
     await expect(ui.locator("[data-team-page]")).toHaveCount(0);
     await expect(ui.locator("[data-pending-input]:visible")).toContainText("Which color?");
     await phone.screenshot({ path: info.outputPath("phone-question.png") });

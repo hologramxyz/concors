@@ -103,7 +103,16 @@ export function useDictation(
         (window as SpeechWindow).webkitSpeechRecognition);
   // Keeps recording while the window is out of view: switching to read something mid-sentence
   // must not end it. Only unmounting the composer does.
-  useEffect(() => () => session.current?.dispose(), []);
+  useEffect(
+    () => () => {
+      // Activity hides the dock by cleaning up effects but retaining state. The draft
+      // already has the captured words. Reopening must not reconnect a disposed recorder.
+      session.current?.dispose();
+      session.current = null;
+      setState(emptyDictation);
+    },
+    [],
+  );
   return {
     ...state,
     supported: daemon.available || !!Constructor,

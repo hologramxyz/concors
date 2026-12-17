@@ -15,7 +15,6 @@ import { describeAuthError } from "@/auth/auth-state";
 import { useApiResource } from "@/data/api-resource";
 import { AuthorAvatar, MentionText, StageIcon } from "./parts";
 import { useTeam, useTeamDraft, authorOf, STAGES } from "./state";
-import { AskTaskBot } from "./ask-task-bot";
 import { TaskEditor } from "./task-editor";
 import { taskKey, priorities, priorityName, type Task } from "./tasks";
 import { LabelChip, PriorityIcon } from "./task-meta";
@@ -172,12 +171,6 @@ export function TaskPanel({
           {taskKey(task)}
           {task.archivedAt && " · Archived"}
         </span>
-        {!task.archivedAt && (
-          <AskTaskBot
-            target={{ kind: "board", id: task.id, key: taskKey(task) }}
-            title={task.title}
-          />
-        )}
         <Button variant="ghost" size="sm" onClick={() => setModal("edit")}>
           Edit task
         </Button>

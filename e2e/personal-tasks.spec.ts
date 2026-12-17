@@ -45,6 +45,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
     await busy.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("[data-team-page]")).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("hold this stream");
@@ -59,38 +60,17 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toHaveCount(0);
     const ready = page.getByRole("region", { name: "Ready for review", exact: true });
     await ready.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await dialog.getByLabel("Message this session").fill("hello again");
+    await dialog.getByRole("button", { name: "Send to session" }).click();
     await expect(dialog).toHaveCount(0);
-    await page.getByRole("textbox", { name: "Message Codex" }).fill("hello again");
-    await button("Send message").click();
-    await expect(page.getByRole("log")).toContainText("Hello from Codex");
-    await button("Tasks").click();
-    const done = page.getByRole("region", { name: "Done", exact: true });
-    await expect(done).toContainText("Hello from Codex");
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
-    await button("New personal channel").click();
-    await page.getByLabel("Channel name").fill("launch");
-    await dialog.getByRole("checkbox", { name: /question Personal studio/ }).check();
-    await button("Create channel").click();
-    await expect(page.getByText("Only you", { exact: true })).toBeVisible();
-    await page.reload();
-    await button("launch").click();
-    const latest = page
-      .getByRole("button")
-      .filter({ hasText: "Open chat to reply" })
-      .filter({ hasText: "Personal studio" });
-    await expect(latest).toContainText("Hello from Codex");
-    await page.screenshot({ path: info.outputPath("channel.png") });
-    await latest.click();
+    await expect(button("New personal channel")).toHaveCount(0);
+    const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
+    await next.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("log")).toContainText("hello again");
-    await page.getByRole("textbox", { name: "Message Codex" }).fill("check the release");
-    await button("Send message").click();
-    await expect(page.getByRole("log")).toContainText("check the release");
-    await button("Edit personal channel").click();
-    await button("Remove channel").click();
-    await button("Remove").click();
-    await expect(button("launch")).toHaveCount(0);
-    await expect(done).toContainText("Personal studio");
+    await button("Tasks").click();
     await busy.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await button("Interrupt agent").click();
     await button("Tasks").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
@@ -100,7 +80,9 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(button("Switch machine")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
     await button("Tasks").click();
-    await expect(done).toContainText("Personal studio");
+    await expect(page.getByRole("region", { name: "Done", exact: true })).toContainText(
+      "Personal studio",
+    );
     expect(requests).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });

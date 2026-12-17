@@ -175,6 +175,7 @@ describe("WebSocket handshake", () => {
           "folder-workspaces",
           "agent-chat",
           "personal-agent-bots-v2",
+          "workspace-private-bots-v1",
           "agent-resume-sessions",
           "recent-agent-folders",
           "agent-message-navigation",

@@ -29,7 +29,8 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     await expect(row("Artifacts")).not.toHaveAttribute("aria-current", "page");
     expect(await background("Pull requests")).not.toBe(plain);
 
-    await page.getByRole("button", { name: "Open resources", exact: true }).click();
+    await page.getByRole("button", { name: /^Workspace: / }).click();
+    await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
     await page.mouse.move(800, 500);
     await expect(page.getByRole("heading", { name: "Resources", level: 2 })).toBeVisible();
     await expect(page.locator('#app-sidebar [aria-current="page"]')).toHaveCount(0);

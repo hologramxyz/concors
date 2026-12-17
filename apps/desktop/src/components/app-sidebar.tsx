@@ -1,3 +1,4 @@
+import { useMachineRows } from "./machine-rows";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { MachineIcon } from "@/machines/machine-icon";
@@ -7,6 +8,19 @@ import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
+import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
+import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "./ui/dropdown-menu";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
@@ -28,6 +42,7 @@ import { WorkspaceSwitcher } from "@/team/workspace-switcher";
 import { settings, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
+  hostScope: string;
   collapsed: boolean;
   onCollapse: () => void;
   view: View;
@@ -56,7 +71,13 @@ interface AppSidebarProps {
 
 export function AppSidebar(props: AppSidebarProps) {
   const fleet = useFleet();
-  const multiple = (fleet?.sources.length ?? 0) > 1;
+  const rows = useMachineRows(props.hostScope, fleet?.sources ?? []);
+  const multiple = rows.sources.length > 1;
+  const folded = useCollapsedWorkspaces();
+  // Machine preferences live alongside project expansion, scoped to the signed-in account.
+  const foldKey = (id: string) => JSON.stringify(["machine", props.auth?.user.id, id]);
+  const collapsed = (id: string) => multiple && folded.has(foldKey(id));
+  const fold = (id: string, value: boolean) => setWorkspaceExpanded(foldKey(id), !value);
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
   const switcher = (
@@ -118,7 +139,72 @@ export function AppSidebar(props: AppSidebarProps) {
                 title="Projects"
                 compact={false}
                 action={
-                  !multiple && (
+                  multiple && fleet ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label="Open project menu"
+                        title="Add project"
+                        className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent"
+                      >
+                        <Plus className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-48">
+                        <DropdownMenuLabel>Choose a machine</DropdownMenuLabel>
+                        {rows.sources.map(({ host, icon, canEdit, connection }) => {
+                          const recent = recentlyClosed(connection.workspace);
+                          const visit = (kind: "new" | "open" | "clone") => {
+                            fold(host.machineId, false);
+                            fleet.visit(host, { kind });
+                          };
+                          return (
+                            <DropdownMenuSub key={host.machineId}>
+                              <DropdownMenuSubTrigger disabled={!canEdit}>
+                                <MachineIcon
+                                  local={host.machineId === "local"}
+                                  icon={icon}
+                                  className="size-4"
+                                />
+                                {host.label}
+                              </DropdownMenuSubTrigger>
+                              <DropdownMenuSubContent>
+                                <DropdownMenuItem onSelect={() => visit("new")}>
+                                  <Plus />
+                                  New project
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => visit("open")}>
+                                  <FolderOpen />
+                                  Open folder
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => visit("clone")}>
+                                  <GitBranch />
+                                  Clone repository
+                                </DropdownMenuItem>
+                                {!!recent.length && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel>Recently closed</DropdownMenuLabel>
+                                  </>
+                                )}
+                                {recent.map((p) => (
+                                  <DropdownMenuItem
+                                    key={p.id}
+                                    onSelect={() => {
+                                      fold(host.machineId, false);
+                                      void connection
+                                        .execute({ kind: "project.reopen", projectId: p.id })
+                                        .catch(fleet.report);
+                                    }}
+                                  >
+                                    {p.name}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
                     <NewWorkspaceMenu
                       rail={false}
                       disabled={!props.canEdit}
@@ -132,80 +218,96 @@ export function AppSidebar(props: AppSidebarProps) {
                   )
                 }
               >
-                {fleet?.sources.map((source) => {
-                  const { host, connection, canEdit } = source;
-                  const here = host.machineId === fleet.focused;
-                  const workspace = here ? props.workspace : connection.workspace;
-                  const execute = here ? props.execute : connection.execute;
-                  const command = here
-                    ? props.onCommand
-                    : (operation: WorkspaceOperation) =>
-                        void execute(operation).catch(fleet.report);
-                  return (
-                    <MachineScope source={source} key={host.machineId}>
-                      <section aria-label={host.label} className="mb-1">
-                        {multiple && (
-                          <div className="flex items-center justify-end gap-1 px-1 pt-1">
-                            <button
-                              type="button"
-                              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent"
-                              onClick={() => fleet.visit(host, { kind: "resources" })}
-                              aria-label={host.label}
-                              aria-description="Open resources"
-                            >
-                              <MachineIcon
-                                local={host.machineId === "local"}
-                                icon={source.icon}
-                                className="size-3.5"
-                              />
-                              <span className="truncate">{host.label}</span>
-                              {connection.link !== "connected" && (
-                                <span className="text-[10px]">
-                                  {connection.failed ? "Offline" : "Connecting…"}
-                                </span>
-                              )}
-                            </button>
-                            <NewWorkspaceMenu
-                              rail={false}
-                              disabled={!canEdit}
-                              onNew={() => fleet.visit(host, { kind: "new" })}
-                              onOpen={(mode, trigger) =>
-                                here
-                                  ? props.onOpenFolder(mode, trigger)
-                                  : fleet.visit(host, { kind: mode })
+                {fleet &&
+                  rows.sources.map((source) => {
+                    const { host, connection, canEdit } = source;
+                    const here = host.machineId === fleet.focused;
+                    const workspace = here ? props.workspace : connection.workspace;
+                    const execute = here ? props.execute : connection.execute;
+                    const command = here
+                      ? props.onCommand
+                      : (operation: WorkspaceOperation) =>
+                          void execute(operation).catch(fleet.report);
+                    return (
+                      <MachineScope source={source} key={host.machineId}>
+                        <section
+                          aria-label={host.label}
+                          {...rows.dropTarget(host.machineId)}
+                          className={cn(
+                            "mb-1 rounded-md",
+                            rows.over === host.machineId && "ring-1 ring-primary",
+                          )}
+                        >
+                          {multiple && (
+                            <div className="group/host flex items-center px-1 pt-1">
+                              <button
+                                type="button"
+                                aria-expanded={!collapsed(host.machineId)}
+                                aria-label={
+                                  (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
+                                }
+                                className="group/fold grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-sidebar-accent"
+                                onClick={() => fold(host.machineId, !collapsed(host.machineId))}
+                              >
+                                <MachineIcon
+                                  local={host.machineId === "local"}
+                                  icon={source.icon}
+                                  className="size-3.5 [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
+                                />
+                                <ChevronRight
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "invisible size-3.5 transition-transform [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible [@media(hover:none)]:visible",
+                                    !collapsed(host.machineId) && "rotate-90",
+                                  )}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                {...rows.handle(host.machineId)}
+                                className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent active:cursor-grabbing"
+                                onClick={() => fleet.visit(host, { kind: "resources" })}
+                                aria-label={host.label}
+                                aria-description="Open resources. Drag or press Alt and the up or down arrow to reorder."
+                              >
+                                <span className="truncate">{host.label}</span>
+                                {connection.link !== "connected" && (
+                                  <span className="text-[10px]">
+                                    {connection.failed ? "Offline" : "Connecting…"}
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                          {!collapsed(host.machineId) && (
+                            <WorkspaceTree
+                              workspace={workspace}
+                              canEdit={canEdit}
+                              collapsed={false}
+                              selection={
+                                here && props.view === "projects"
+                                  ? (workspace?.selection ?? null)
+                                  : null
                               }
-                              closed={recentlyClosed(workspace)}
-                              onReopen={(projectId) =>
-                                command({ kind: "project.reopen", projectId })
+                              onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
+                              onSelectTab={(id, tab) =>
+                                fleet.visit(host, { kind: "project", id, tab })
                               }
+                              onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
+                              onOpenPullRequests={(projectId, repository) =>
+                                fleet.visit(host, { kind: "pull-requests", projectId, repository })
+                              }
+                              execute={execute}
+                              onCommand={command}
                             />
-                          </div>
-                        )}
-                        <WorkspaceTree
-                          workspace={workspace}
-                          canEdit={canEdit}
-                          collapsed={false}
-                          selection={
-                            here && props.view === "projects"
-                              ? (workspace?.selection ?? null)
-                              : null
-                          }
-                          onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
-                          onSelectTab={(id, tab) => fleet.visit(host, { kind: "project", id, tab })}
-                          onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
-                          onOpenPullRequests={(projectId, repository) =>
-                            fleet.visit(host, { kind: "pull-requests", projectId, repository })
-                          }
-                          execute={execute}
-                          onCommand={command}
-                        />
-                        {workspace?.projects.length === 0 && (
-                          <SidebarEmpty>No projects yet.</SidebarEmpty>
-                        )}
-                      </section>
-                    </MachineScope>
-                  );
-                })}
+                          )}
+                          {!collapsed(host.machineId) && workspace?.projects.length === 0 && (
+                            <SidebarEmpty>No projects yet.</SidebarEmpty>
+                          )}
+                        </section>
+                      </MachineScope>
+                    );
+                  })}
               </SidebarSection>
             </div>
           </>
