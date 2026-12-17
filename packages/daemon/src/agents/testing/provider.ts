@@ -662,7 +662,7 @@ export class TestAgentProvider implements AgentProvider {
               "Coverage is 82%.",
             ),
           });
-        }, 3500);
+        }, text === "background pinned controls" ? 7000 : 3500);
       }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {

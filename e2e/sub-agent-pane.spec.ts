@@ -117,7 +117,8 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await chooseProvider(page);
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
-    await composer.fill("background");
+    // Allow time for three panel transitions before the fixture reports completion.
+    await composer.fill("background pinned controls");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
 
     // The turn that started it is over, yet the sub-agent is still working.
