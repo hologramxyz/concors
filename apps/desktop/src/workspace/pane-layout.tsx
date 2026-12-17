@@ -11,7 +11,7 @@ import { paneProfiles, TAB_PROFILES } from "./tab-profiles";
 import { StartOptions } from "./start-options";
 import { useCommand } from "@/shortcuts/context";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import type { PaneFocusRequest } from "./session-pane";
 import {
   DropdownMenu,
@@ -923,7 +923,7 @@ function Pane({
               >
                 <Columns2 className="size-ds-icon-md" />
                 <span className="whitespace-nowrap">Split horizontally</span>
-                <MenuKeyChips id="split-horizontal" />
+                <MenuShortcutKeys id="split-horizontal" />
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!canEdit || tab.nodes.length >= 63}
@@ -931,7 +931,7 @@ function Pane({
               >
                 <Rows2 className="size-ds-icon-md" />
                 <span className="whitespace-nowrap">Split vertically</span>
-                <MenuKeyChips id="split-vertical" />
+                <MenuShortcutKeys id="split-vertical" />
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Pane profile</DropdownMenuLabel>

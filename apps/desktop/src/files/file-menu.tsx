@@ -1,5 +1,6 @@
 import { useRef, type ReactElement } from "react";
 import { ContextMenu } from "radix-ui";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import type { FileMenuItem } from "./file-menu-items";
 
 /** One menu for the whole tree; `groups` are for the row that was pressed. */
@@ -53,11 +54,7 @@ export function FileMenu({
                   >
                     <Icon aria-hidden />
                     <span className="flex-1">{label}</span>
-                    {keys && (
-                      <span aria-hidden className="pl-ds-4 text-xs text-fg-secondary">
-                        {keys}
-                      </span>
-                    )}
+                    {keys && <MenuShortcutKeys text={keys} />}
                   </ContextMenu.Item>
                 ))}
               </ContextMenu.Group>

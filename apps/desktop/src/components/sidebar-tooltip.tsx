@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CommandId } from "@/shortcuts/bindings";
-import { BoundKeyChips, TextKeyChips } from "@/shortcuts/key-chips";
+import { BoundShortcutKeys, ShortcutKeys } from "@/shortcuts/shortcut-keys";
 
 /**
  * Where a tooltip sits. Sidebar rows and their icons open beside the sidebar, level with the row,
@@ -164,8 +164,8 @@ function TooltipBox({
             })}
     >
       <div className="min-w-0 break-words">{children}</div>
-      {shortcut && <BoundKeyChips id={shortcut} />}
-      {keys && <TextKeyChips text={keys} />}
+      {shortcut && <BoundShortcutKeys id={shortcut} />}
+      {keys && <ShortcutKeys text={keys} />}
     </TooltipContent>
   );
 }

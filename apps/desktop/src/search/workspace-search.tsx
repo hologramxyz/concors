@@ -8,7 +8,7 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommands } from "@/shortcuts/context";
 import { isCompactCommand, type CommandId } from "@/shortcuts/bindings";
-import { BoundKeyChips } from "@/shortcuts/key-chips";
+import { BoundShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { PaneProfileIcon } from "@/workspace/profile-icon";
@@ -389,7 +389,7 @@ function SearchContent({
                 {action.title}
                 {action.shortcut && (
                   <CommandShortcut className="flex">
-                    <BoundKeyChips id={action.shortcut} />
+                    <BoundShortcutKeys id={action.shortcut} />
                   </CommandShortcut>
                 )}
               </CommandItem>

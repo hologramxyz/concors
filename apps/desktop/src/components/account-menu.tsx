@@ -28,7 +28,7 @@ import {
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
 import { PersonAvatar } from "@/team/avatars";
 import { TeamContext } from "@/team/state";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { startSetup } from "@/setup/store";
 import {
   DropdownMenu,
@@ -168,7 +168,7 @@ export function AccountMenu({
           >
             <Settings aria-hidden="true" />
             Settings
-            <MenuKeyChips id="settings" />
+            <MenuShortcutKeys id="settings" />
           </DropdownMenuItem>
           {auth && team?.user && !team.team && (
             <DropdownMenuItem onSelect={team.openSettings}>

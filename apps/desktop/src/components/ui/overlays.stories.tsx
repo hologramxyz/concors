@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 
 import { Button } from "./button";
 import {
@@ -19,7 +20,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
@@ -92,7 +92,7 @@ const ActionsMenu = ({ onRename, modal = true }: { onRename: () => void; modal?:
       <DropdownMenuLabel>Chat</DropdownMenuLabel>
       <DropdownMenuItem onSelect={onRename}>
         Rename
-        <DropdownMenuShortcut>⌘R</DropdownMenuShortcut>
+        <MenuShortcutKeys text="⌘R" />
       </DropdownMenuItem>
       <DropdownMenuItem disabled>Archive</DropdownMenuItem>
       <DropdownMenuSeparator />

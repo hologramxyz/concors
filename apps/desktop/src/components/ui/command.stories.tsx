@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 
 import {
   Command,
@@ -29,7 +30,9 @@ const Example = () => (
       <CommandGroup heading="Commands">
         <CommandItem>
           New chat
-          <CommandShortcut>⌘N</CommandShortcut>
+          <CommandShortcut>
+            <ShortcutKeys text="⌘N" />
+          </CommandShortcut>
         </CommandItem>
       </CommandGroup>
     </CommandList>

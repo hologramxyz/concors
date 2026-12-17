@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { BINDINGS, type CommandId } from "./bindings";
-import { KeyChips } from "./key-chips";
+import { ShortcutKeys } from "./shortcut-keys";
 import {
   bindingError,
   browserWarning,
@@ -221,7 +221,7 @@ export function ShortcutEditor({ id, onClose }: { id: CommandId; onClose(): void
                     key={`${conflict.id}:${conflict.index}`}
                     className="flex flex-wrap items-center gap-1.5"
                   >
-                    {conflict.label}: <KeyChips strokes={conflict.binding.keys} mac={mac} />
+                    {conflict.label}: <ShortcutKeys strokes={conflict.binding.keys} mac={mac} />
                   </li>
                 ))}
               </ul>

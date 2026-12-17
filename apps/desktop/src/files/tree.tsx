@@ -35,7 +35,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { PLATFORM } from "@/lib/platform";
-import { BoundKeyChips } from "@/shortcuts/key-chips";
+import { BoundShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { canSaveFiles } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { carriesFiles } from "@/window/file-drops";
@@ -838,7 +838,7 @@ export function FileTree({
             searchable &&
             !compact && (
               <span className="pointer-events-none absolute top-1/2 right-1.5 flex -translate-y-1/2">
-                <BoundKeyChips id="find-file" />
+                <BoundShortcutKeys id="find-file" />
               </span>
             )
           )}

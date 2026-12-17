@@ -1,6 +1,6 @@
 import { useCommand } from "@/shortcuts/context";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { RowMenuGroup, RowMenuSeparator } from "@/components/row-menu-sheet";
 import { paneProfiles } from "./tab-profiles";
 import { useTerminalProfiles } from "@/terminal/profiles-context";
@@ -217,7 +217,7 @@ export function NewTabMenu({
                     >
                       <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
                       <span className="truncate">{label}</span>
-                      {profile === "chat" && <MenuKeyChips id="new-tab" />}
+                      {profile === "chat" && <MenuShortcutKeys id="new-tab" />}
                     </DropdownMenuItem>
                     {profile === "chat" && <DropdownMenuSeparator />}
                   </Fragment>
@@ -235,7 +235,7 @@ export function NewTabMenu({
                   >
                     <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
                     <span className="truncate">Resume a chat</span>
-                    <MenuKeyChips id="resume-chat" />
+                    <MenuShortcutKeys id="resume-chat" />
                   </DropdownMenuItem>
                 </>
               )}

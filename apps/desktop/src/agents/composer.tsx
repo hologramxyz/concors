@@ -85,6 +85,7 @@ import { readDraggedFiles } from "@/files/dropped-files";
 import { useChatInsert } from "./chat-insert";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { rememberSentAttachments } from "./attachment-cache";
@@ -1225,8 +1226,10 @@ export function AgentComposer({
         {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
           <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
             {followUps === "steer"
-              ? `Enter steers the current turn. ${MOD_KEY}+Enter queues it for after`
-              : `Enter queues it for after this turn. ${MOD_KEY}+Enter steers the current turn`}
+              ? "Enter steers the current turn. "
+              : "Enter queues it for after this turn. "}
+            <ShortcutKeys text={`${MOD_KEY}+Enter`} plain />
+            {followUps === "steer" ? " queues it for after" : " steers the current turn"}
           </p>
         )}
         {durableQueue && !!agent.queue?.length && (

@@ -130,7 +130,7 @@ export function Row({
   inline = false,
 }: {
   readonly label: string;
-  readonly hint?: string;
+  readonly hint?: ReactNode;
   readonly children: ReactNode;
   readonly inline?: boolean;
 }) {

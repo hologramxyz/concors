@@ -5,7 +5,9 @@ import { Search } from "lucide-react";
 
 import { Input } from "./input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./input-group";
-import { Kbd, KbdGroup } from "./kbd";
+import { Kbd } from "./kbd";
+import type { ShortcutStroke } from "@concors/client-core";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { Select, SelectOption } from "./select";
 import { Separator } from "./separator";
 import { Textarea } from "./textarea";
@@ -209,13 +211,16 @@ export const TextArea: Story = {
   render: () => <Textarea aria-label="Prompt" placeholder="Ask the agent…" />,
 };
 
+const ALL_MODIFIERS: ShortcutStroke = { key: "n", modifiers: ["Meta", "Shift", "Alt", "Control"] };
+
+/** Modifiers are icons in the Mac's order, as tall as the letter: 12, and 14 in Settings. */
 export const Keys: Story = {
   render: () => (
     <div className="flex items-center gap-3">
-      <KbdGroup>
-        <Kbd>⌘</Kbd>
-        <Kbd>K</Kbd>
-      </KbdGroup>
+      <ShortcutKeys strokes={[{ key: "k", modifiers: ["Meta"] }]} mac />
+      <ShortcutKeys strokes={[ALL_MODIFIERS]} mac />
+      <ShortcutKeys strokes={[ALL_MODIFIERS]} mac size="md" />
+      <ShortcutKeys strokes={[ALL_MODIFIERS]} mac={false} />
       <Separator orientation="vertical" className="h-4" />
       <Kbd>Esc</Kbd>
     </div>

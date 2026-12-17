@@ -7,7 +7,7 @@ import { fileTab, fileTabLabel } from "@/startup/desktop-chunks";
 import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import type { PaneFocusRequest } from "./session-pane";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { NewTabMenu } from "./new-tab-menu";
@@ -547,7 +547,7 @@ export function ProjectWorkspace({
                             className="flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40"
                           >
                             <X className="size-ds-icon-sm" /> Close tab
-                            <MenuKeyChips id="close-tab" />
+                            <MenuShortcutKeys id="close-tab" />
                           </ContextMenu.Item>
                         </ContextMenu.Content>
                       </ContextMenu.Portal>

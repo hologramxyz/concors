@@ -1,5 +1,5 @@
 import { Folder, FolderOpen, GitBranch, Plus } from "lucide-react";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { useContext, useRef, useState } from "react";
 import type { RecentlyClosed } from "./closed-workspaces";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -141,7 +141,7 @@ export function NewWorkspaceMenu({
           <DropdownMenuItem onSelect={onNew}>
             <Plus />
             <span className="whitespace-nowrap">New project</span>
-            <MenuKeyChips id="new-project" />
+            <MenuShortcutKeys id="new-project" />
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onOpen("open", trigger.current)}>
             <FolderOpen />

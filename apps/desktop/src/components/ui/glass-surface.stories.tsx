@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 
 import { Button } from "./button";
 import { CountMark } from "./count-mark";
@@ -7,7 +8,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { GlassSurface } from "./glass-surface";
@@ -137,7 +137,7 @@ export const MenuOverContent: Story = {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
             <DropdownMenuItem>
-              New chat <DropdownMenuShortcut>⌘N</DropdownMenuShortcut>
+              New chat <MenuShortcutKeys text="⌘N" />
             </DropdownMenuItem>
             <DropdownMenuItem>Group by status</DropdownMenuItem>
             <DropdownMenuItem>Show finished chats</DropdownMenuItem>
