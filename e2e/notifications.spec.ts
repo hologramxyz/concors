@@ -13,6 +13,7 @@ test("notifications deduplicate across windows, open chat, and sync unread witho
   page,
   context,
 }) => {
+  test.setTimeout(60000);
   const directory = await mkdtemp(join(tmpdir(), "concors-notifications-"));
   const control = new DaemonConnection({
     endpoint: describeDaemonEndpoint("ws://127.0.0.1:7429/ws"),
@@ -151,6 +152,42 @@ test("notifications deduplicate across windows, open chat, and sync unread witho
         return true;
       })
       .toBe(true);
+    // A personal bot has no workspace pane. Its notification opens the bot itself.
+    await second.close();
+    assert(control.workspace);
+    const created = await control.requestAgent(
+      {
+        kind: "create-personal-bot",
+        epoch: control.workspace.epoch,
+        provider: "codex",
+        profile: { name: "reporter", role: "", instructions: "Summarize updates." },
+      },
+      randomUUID(),
+    );
+    assert(created.outcome.status === "ok");
+    const botId = created.outcome.conversation.agent.id;
+    const bot = () => control.agents.find((a) => a.id === botId);
+    await expect.poll(() => bot()?.status).toBe("idle");
+    const before = await count();
+    await control.requestAgent({ kind: "send", sessionId: botId, text: "hello" }, randomUUID());
+    await expect.poll(count).toBe(before + 1);
+    await page.evaluate(() => {
+      const records = (Notification as unknown as { records: { onclick: () => void }[] }).records;
+      records.at(-1)?.onclick();
+    });
+    await expect(page.getByPlaceholder("Message @reporter")).toBeVisible();
+    await expect.poll(() => bot()?.attention?.seen).toBe(true);
+    const current = bot();
+    assert(current);
+    await control.requestAgent(
+      {
+        kind: "edit-personal-bot",
+        sessionId: botId,
+        expectedRevision: current.revision,
+        profile: null,
+      },
+      randomUUID(),
+    );
     expect(errors).toEqual([]);
   } finally {
     control.disconnect();

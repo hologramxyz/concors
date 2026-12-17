@@ -126,6 +126,13 @@ export function announcementMode(
   return cards.length ? "walkthrough" : "toast";
 }
 
+export function hasUnreadHighlights(
+  announcement: Announcement | undefined,
+  cards: readonly Highlight[],
+): boolean {
+  return cards.length > 0 && announcement !== undefined && announcement.status !== "seen";
+}
+
 export function acknowledgeUpdate(state: ReleaseState, viewed: boolean): ReleaseState {
   if (!state.announcement || state.announcement.status === "seen") return state;
   if (!viewed && state.announcement.status === "toast-dismissed") return state;

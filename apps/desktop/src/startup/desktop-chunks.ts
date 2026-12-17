@@ -156,7 +156,14 @@ const fileTabModule = () => import("@/files/file-tab");
 export const fileTab = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTab);
 export const fileTabLabel = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTabLabel);
 
+export const teamPage = feature(
+  "src/team/page.tsx",
+  () => import("@/team/page"),
+  (m) => m.TeamPage,
+);
+
 const routes = {
+  teams: teamPage,
   settings,
   schedules,
   webhooks,

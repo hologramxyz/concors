@@ -1,11 +1,23 @@
 # Previews and Resources
 
-The sidebar's Previews section is automatic. There is no add, edit, or remove action.
+Choose **Personal** at the top of the sidebar and open **Artifacts** to see
+running previews across your connected machines.
+This includes servers in your projects and previews you or an agent named,
+even when an agent runs a server from a temporary folder. Agents set
+`CONCORS_PREVIEW_NAME` when starting the server. Use **Show more** to find
+unnamed servers outside your projects. You can rename one to include it in
+the default list.
+
+The sidebar counts each port once per machine, plus saved personal artifacts.
+Stopping a server removes its preview from the list and count.
+Use **Open** in Concors to sign in to a remote preview. **Copy link** copies
+only its address, so it works in a browser that already has access.
+Sharing a preview with a team requires a separate deployed HTTPS link.
+
 The daemon checks listening ports with a bounded `HEAD /` probe and promotes only
-HTTP(S) responses that look like browser content or redirects. It does not show
-agents, daemon infrastructure, arbitrary TCP listeners, or CPU/RAM values. A
-positive or negative probe is cached for ten seconds; process identity and port
-ownership still refresh every three seconds while the sidebar is mounted.
+HTTP(S) responses that look like browser content or redirects. It caches the probe
+result for ten seconds and refreshes process identity and port ownership every
+three seconds while the sidebar is mounted.
 
 Clicking a local preview opens its loopback URL. A managed VPS opens an authenticated
 per-port hostname such as `3000.m-example.concors.app`; HTTPS upstreams use an
@@ -16,14 +28,13 @@ proxies normal HTTP and WebSocket/HMR traffic to loopback. Per-machine wildcard 
 and the existing wildcard certificate keep those routes private to authorized
 Concors users without publishing every server port directly.
 
-The collapsed rail retains square preview buttons and rail-only tooltips. Mobile
-uses the same automatic inventory and its existing external-link confirmation flow.
+Mobile uses the same automatic inventory and its existing external-link confirmation flow.
 
 ## On-demand process monitoring
 
-Open Resources from the computer menu, CPU/RAM indicator, or workspace search.
-Desktop uses a centered page; mobile uses the same view in a drawer. Resources and
-automatic Previews share one connection-scoped process snapshot and polling loop.
+Open Resources from the workspace menu, CPU/RAM indicator, or search.
+Desktop uses a centered page and mobile uses the same view in a drawer. Resources and
+Artifacts share one process snapshot and polling loop per connection.
 
 Linux daemons inspect processes visible to their OS user. The full Resources list
 intentionally includes infrastructure and agents when diagnosing machine usage.
@@ -33,7 +44,7 @@ PID, or folder and sort by RAM, CPU, or name. Workspace association is based on
 working directories, not authoritative workload ownership.
 
 A process row exposes Preview only after the daemon confirms browser content. It
-opens the same automatically routed address as the sidebar; it never opens an editor.
+opens the same automatically routed address as Artifacts.
 
 Process inspection polls every three seconds while either the application sidebar
 or Resources is mounted. The daemon coalesces readings for two seconds. Disconnects

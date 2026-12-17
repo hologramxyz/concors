@@ -22,6 +22,7 @@ export function Walkthrough({
   const last = Math.max(0, cards.length - 1);
   const index = Math.min(step, last);
   const card = cards[index];
+  if (!card) return null;
   const move = (next: number) => {
     const to = Math.min(last, Math.max(0, next));
     if (to === 0 && index > 0 && document.activeElement?.hasAttribute("data-walkthrough-back"))
@@ -56,29 +57,21 @@ export function Walkthrough({
           <Sparkles className="size-[18px] shrink-0 text-[color:var(--link)]" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
-        {card && <HighlightPreview key={index} demo={card.demo} title={card.title} />}
-        <div aria-live="polite" aria-atomic="true" className={card ? "min-h-[74px]" : undefined}>
-          {card && (
-            <>
-              <span className="sr-only">
-                Step {index + 1} of {cards.length}
-              </span>
-              <h2 className="mb-1 text-[24px] leading-tight font-semibold tracking-tight">
-                {card.title}
-              </h2>
-            </>
-          )}
-          <DialogDescription className="text-sm leading-relaxed">
-            {card?.body ?? "There are no featured changes for this release."}
-          </DialogDescription>
+        <HighlightPreview key={index} demo={card.demo} title={card.title} />
+        <div aria-live="polite" aria-atomic="true" className="min-h-[74px]">
+          <span className="sr-only">
+            Step {index + 1} of {cards.length}
+          </span>
+          <h2 className="mb-1 text-[24px] leading-tight font-semibold tracking-tight">
+            {card.title}
+          </h2>
+          <DialogDescription className="text-sm leading-relaxed">{card.body}</DialogDescription>
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 border-t pt-3">
           <div>
-            {card && (
-              <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
-                Skip
-              </Button>
-            )}
+            <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
+              Skip
+            </Button>
           </div>
           <div className="flex" role="group" aria-label="Walkthrough steps">
             {cards.length > 1 &&
@@ -124,7 +117,7 @@ export function UpdatedToast({
   onDismiss,
 }: {
   version: string;
-  onOpen: () => void;
+  onOpen?: () => void;
   onDismiss: () => void;
 }) {
   return (
@@ -136,12 +129,16 @@ export function UpdatedToast({
       <span role="status" className="font-medium">
         Updated to v{version}
       </span>
-      <span className="text-muted-foreground" aria-hidden="true">
-        ·
-      </span>
-      <Button variant="ghost" onClick={onOpen}>
-        What’s new
-      </Button>
+      {onOpen && (
+        <>
+          <span className="text-muted-foreground" aria-hidden="true">
+            ·
+          </span>
+          <Button variant="ghost" onClick={onOpen}>
+            What’s new
+          </Button>
+        </>
+      )}
       <Button
         variant="ghost"
         size="icon"

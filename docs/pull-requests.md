@@ -3,9 +3,10 @@
 Each workspace shows how many GitHub pull requests are open in its repositories, at the far
 right of its sidebar row. Hovering the count lists each repository's share; a repository opens
 the Pull requests page filtered to it, and **View all** opens it for the whole workspace. The
-**Pull requests** entry under Schedules opens every workspace's pull requests and shows the total.
-Filters carry each workspace's logo. The phone sidebar shows the same counts; tapping one opens
-the page for that workspace.
+**Pull requests** sidebar entry opens every workspace's pull requests and shows the total.
+Open **All workspaces** beside the page title to choose a workspace by name, logo or pull request
+count. Type the first letters of a workspace name to jump to it. Changing the workspace keeps your
+status and author filters. The phone sidebar shows the same counts. Tap one to open that workspace.
 
 The page lists **Open** pull requests by default. **Merged** and **Closed** start with the ten most
 recently updated pull requests per repository. **Load more** adds the next ten for that repository.

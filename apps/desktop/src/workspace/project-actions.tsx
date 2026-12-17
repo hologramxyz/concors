@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { Ellipsis, FolderX, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, FolderX, Pencil, Plus, SquareTerminal, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import {
   PROJECT_CLOSE_CAPABILITY,
@@ -7,6 +7,7 @@ import {
   type WorkspaceProject,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { BackgroundTerminalsContext, backgroundTerminals } from "@/terminal/background-terminals";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
 import {
   DropdownMenu,
@@ -56,8 +57,15 @@ export function ProjectActions({
   const keeps =
     connection?.state.status === "ready" &&
     !!connection.state.daemon.capabilities?.includes(PROJECT_CLOSE_CAPABILITY);
+  const terminals = useTerminalSessions();
+  const background = useContext(BackgroundTerminalsContext);
+  // An idle CLI has no sidebar row. It must still be possible to reopen or stop it.
+  const manage =
+    background && backgroundTerminals({ projects: [project] }, terminals).length
+      ? background.manage
+      : undefined;
   // Shown in its tabs or running in the background, every one stops with the workspace.
-  const running = useTerminalSessions().filter(
+  const running = terminals.filter(
     (terminal) =>
       terminal.projectId === project.id &&
       (terminal.status === "running" || terminal.status === "starting"),
@@ -87,8 +95,13 @@ export function ProjectActions({
               New tab
             </RowMenuItem>
           )}
+          {manage && (
+            <RowMenuItem icon={<SquareTerminal />} disabled={!canEdit} onSelect={manage}>
+              Background terminals
+            </RowMenuItem>
+          )}
           <RowMenuItem icon={<Pencil />} disabled={!onRename} onSelect={() => onRename?.()}>
-            Rename workspace
+            Rename project
           </RowMenuItem>
           <RowMenuItem
             icon={keeps ? <FolderX /> : <Trash2 />}
@@ -96,12 +109,12 @@ export function ProjectActions({
             destructive={!keeps}
             onSelect={confirm}
           >
-            Close workspace
+            Close project
           </RowMenuItem>
         </RowMenuSheet>
       ) : (
         <DropdownMenu>
-          <SidebarTooltip content="Workspace options">
+          <SidebarTooltip content="Project options">
             <DropdownMenuTrigger
               aria-label={`Actions for ${project.name}`}
               className={triggerClass}
@@ -110,15 +123,20 @@ export function ProjectActions({
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
+            {manage && (
+              <DropdownMenuItem disabled={!canEdit} onSelect={manage}>
+                <SquareTerminal /> Background terminals
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={!onRename} onSelect={() => onRename?.()}>
-              <Pencil /> Rename workspace
+              <Pencil /> Rename project
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!canEdit}
               variant={keeps ? "default" : "destructive"}
               onSelect={confirm}
             >
-              {keeps ? <FolderX /> : <Trash2 />} Close workspace
+              {keeps ? <FolderX /> : <Trash2 />} Close project
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -151,7 +169,7 @@ export function ProjectActions({
               </DialogDescription>
             ) : (
               <DialogDescription>
-                This closes the workspace and its tabs on all connected devices. Files and running
+                This closes the project and its tabs on all connected devices. Files and running
                 sessions are kept.
               </DialogDescription>
             )}
@@ -183,12 +201,12 @@ export function ProjectActions({
                 })
                   .then(() => setConfirming(false))
                   .catch((cause: unknown) =>
-                    setError(cause instanceof Error ? cause.message : "Could not close workspace"),
+                    setError(cause instanceof Error ? cause.message : "Could not close project"),
                   )
                   .finally(() => setPending(false));
               }}
             >
-              {pending ? "Closing…" : "Close workspace"}
+              {pending ? "Closing…" : "Close project"}
             </Button>
           </DialogFooter>
         </DialogContent>

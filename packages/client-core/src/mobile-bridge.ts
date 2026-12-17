@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  teamAutomationCommandSchema,
+  teamCommandSchema,
   MachineSchema,
   MachineIconSchema,
   MeSchema,
@@ -7,7 +9,11 @@ import {
   OrganizationSchema,
 } from "@concors/api-client";
 import {
+  AgentInfoSchema,
+  WorkspaceSnapshotSchema,
+  WorkspacePullRequestsSchema,
   ClientMessageSchema,
+  KanbanInputSchema,
   DaemonMessageSchema,
   ProcessPreviewSchema,
   ThemeSelectionSchema,
@@ -21,6 +27,46 @@ const empty = z.tuple([]);
 const page = z.number().int().positive().max(10000);
 /** Deliberately no generic fetch, token access, sign-in, or connection-ticket RPC. */
 export const MobileApiCallSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("teamHome"), args: empty }),
+  z.object({ method: z.literal("ensurePersonalSpace"), args: empty }),
+  z.object({ method: z.literal("createTeam"), args: z.tuple([z.string().min(1).max(80)]) }),
+  z.object({ method: z.literal("joinTeam"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamView"), args: z.tuple([z.uuid()]) }),
+  z.object({ method: z.literal("teamCommand"), args: z.tuple([z.uuid(), teamCommandSchema]) }),
+  z.object({ method: z.literal("teamKanban"), args: z.tuple([z.uuid(), KanbanInputSchema]) }),
+  z.object({ method: z.literal("teamAutomations"), args: z.tuple([z.uuid(), z.uuid()]) }),
+  z.object({
+    method: z.literal("changeTeamAutomation"),
+    args: z.tuple([z.uuid(), z.uuid(), teamAutomationCommandSchema]),
+  }),
+  z.object({
+    method: z.literal("teamRoom"),
+    args: z.tuple([z.uuid(), z.uuid(), z.uuid().nullish()]),
+  }),
+  z.object({
+    method: z.literal("sendTeamMessage"),
+    args: z.tuple([
+      z.uuid(),
+      z.uuid(),
+      z.object({
+        id: z.uuid(),
+        text: z.string().min(1).max(4000),
+        binding: z.object({ machine: id, daemonId: z.uuid() }).nullable(),
+        threadId: z.uuid().nullish(),
+      }),
+    ]),
+  }),
+  z.object({
+    method: z.literal("teamAction"),
+    args: z.tuple([
+      z.uuid(),
+      id,
+      z.uuid(),
+      z.enum(["claimed", "manual", "done", "failed"]),
+      // What a read returned. A missing argument crosses the WebView as JSON null.
+      z.string().max(20000).nullish(),
+    ]),
+  }),
   z.object({ method: z.literal("getMachineCatalog"), args: empty }),
   z.object({ method: z.literal("listMachines"), args: scoped }),
   z.object({ method: z.literal("getMachine"), args: z.tuple([id]) }),
@@ -110,6 +156,27 @@ export const MobileStateSchema = z.object({
   direct: z.boolean().default(false),
   organizations: z.array(OrganizationSchema),
   machines: z.array(MachineSchema),
+  // Background sessions supply the navigation index only. The native host
+  // grants one interactive relay, including its per-machine consent checks.
+  inventory: z
+    .array(
+      z.object({
+        machineId: id,
+        workspace: WorkspaceSnapshotSchema,
+        agents: z.array(AgentInfoSchema),
+        previews: z
+          .array(z.object({ name: z.string(), port: z.number().int(), projectId: id.optional() }))
+          .optional(),
+        pulls: z
+          .object({
+            viewer: z.string().nullable(),
+            fetchedAt: z.number(),
+            workspaces: z.array(WorkspacePullRequestsSchema),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
   machineId: id.nullable(),
   connectionId: id.nullable(),
   phase: z.enum(["idle", "connecting", "ready", "reconnecting", "paused", "error"]),
@@ -130,6 +197,7 @@ export const MobileStateSchema = z.object({
   preferences: MobilePreferencesSchema,
   pushEnabled: z.boolean(),
   aiSharing: z.enum(["ask", "allowed", "blocked"]).optional(),
+  teamSharing: z.boolean().optional(),
   target: MobileTargetSchema,
   /** The tab last opened on this phone on the current machine, reopened at launch. */
   lastTarget: MobileTargetSchema.nullable().optional(),
@@ -154,6 +222,7 @@ export const MobileActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("retry") }),
   z.object({ kind: z.literal("refresh") }),
   z.object({ kind: z.literal("ai-sharing"), action: z.enum(["withdraw", "review"]) }),
+  z.object({ kind: z.literal("team-sharing"), action: z.enum(["withdraw", "review"]) }),
   z.object({ kind: z.literal("report-content") }),
   z.object({ kind: z.literal("sign-out") }),
   z.object({ kind: z.literal("open-profile") }),

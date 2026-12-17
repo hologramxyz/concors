@@ -17,17 +17,17 @@ test("closing a workspace stops its terminals and keeps it for the + menu to reo
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
     await expect(page.getByLabel("Terminal output").filter({ visible: true })).toBeVisible();
     await page.getByRole("button", { name: "Actions for Closing project" }).click();
-    const item = page.getByRole("menuitem", { name: "Close workspace" });
+    const item = page.getByRole("menuitem", { name: "Close project" });
     await expect(item).not.toHaveAttribute("data-variant", "destructive");
     await item.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading")).toHaveText("Close “Closing project”?");
     await expect(dialog).toContainText("Its chats are kept. Reopen it from the + menu.");
     await expect(dialog).toContainText(/\d running terminals? will be stopped\./);
-    await dialog.getByRole("button", { name: "Close workspace", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close project", exact: true }).click();
     await expect(page.getByRole("button", { name: "Closing project", exact: true })).toHaveCount(0);
-    await expect(page.getByText("Unavailable workspace")).toHaveCount(0);
-    await page.getByRole("button", { name: "Open workspace menu" }).click();
+    await expect(page.getByText("Unavailable project")).toHaveCount(0);
+    await page.getByRole("button", { name: "Open project menu" }).click();
     await expect(page.getByRole("menuitem", { name: "Closing project" })).toBeVisible();
     // Its folder shows on hover, in the same plain box as the sidebar's tooltips.
     await page.getByRole("menuitem", { name: "Closing project" }).hover();
@@ -69,7 +69,7 @@ test("chats of a closed workspace are unavailable only on a daemon that removes 
     });
   });
   const cut = () => Promise.all([...sockets].map((socket) => socket.close({ code: 1006 })));
-  const unavailable = page.getByText("Unavailable workspace");
+  const unavailable = page.getByText("Unavailable project");
   const dot = page.locator("[data-connection]");
   try {
     await signedIn(page);
@@ -86,8 +86,8 @@ test("chats of a closed workspace are unavailable only on a daemon that removes 
       .click();
     await expect(page.getByRole("log").filter({ visible: true })).toContainText("Hello from");
     await page.getByRole("button", { name: "Actions for Closed while away" }).click();
-    await page.getByRole("menuitem", { name: "Close workspace" }).click();
-    await page.getByRole("button", { name: "Close workspace", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Close project" }).click();
+    await page.getByRole("button", { name: "Close project", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Closed while away", exact: true })).toHaveCount(
       0,

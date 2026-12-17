@@ -71,7 +71,9 @@ it("labels current, missing and fresh chat targets", () => {
   } as AgentTrigger;
   expect(triggerTargetLabel(trigger, [{ id: "chat", name: "Builds" } as AgentInfo])).toBe("Builds");
   expect(triggerTargetLabel(trigger, [])).toBe("Chat unavailable");
-  expect(triggerTargetLabel({ ...trigger, target: { kind: "supervisor" } }, [])).toBe("Supervisor");
+  expect(triggerTargetLabel({ ...trigger, target: { kind: "supervisor" } }, [])).toBe(
+    "Supervisor (removed)",
+  );
   expect(
     triggerTargetLabel(
       { ...trigger, target: { kind: "agent", provider: "codex", model: null } },

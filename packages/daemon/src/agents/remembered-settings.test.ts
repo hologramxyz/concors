@@ -92,6 +92,7 @@ it("drops remembered choices the provider no longer offers", () => {
           mcpStatus: false,
           mcpSignIn: false,
           mcp: false,
+          billing: null,
         },
       },
     ),

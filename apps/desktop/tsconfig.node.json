@@ -4,5 +4,10 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vite.mobile.config.ts", "scripts/**/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.mobile.config.ts",
+    "vitest.storybook.config.ts",
+    "scripts/**/*.ts"
+  ]
 }

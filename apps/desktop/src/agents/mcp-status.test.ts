@@ -10,4 +10,6 @@ it("reads each agent's MCP status words as one set of labels", () => {
   expect(mcpStatusLabel("oAuth").label).toBe("Signed in");
   expect(mcpStatusLabel("unsupported").label).toBe("Configured");
   expect(mcpStatusLabel("something new").label).toBe("Configured");
+  // Antigravity says which of its own servers were added since its chat started.
+  expect(mcpStatusLabel("reload")).toEqual({ label: "Reload to load", tone: "warning" });
 });

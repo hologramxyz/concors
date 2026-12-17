@@ -2,16 +2,26 @@ import { UNNAMED_SUBSCRIPTION } from "@/agents/account-name";
 import type { ProviderSubscription } from "@concors/api-client";
 import {
   ProviderConfigSchema,
+  providerPresets,
   SUBSCRIPTION_ENGINES,
+  subscriptionEngine,
   type ProviderConfig,
   type ProviderStatus,
+  type SubscriptionEngine,
 } from "@concors/protocol";
 
-export type SubscriptionEngine = (typeof SUBSCRIPTION_ENGINES)[number];
+export type { SubscriptionEngine };
 export const subscriptionEngineLabels: Record<SubscriptionEngine, string> = {
   claude: "Claude",
   codex: "ChatGPT",
+  antigravity: "Antigravity",
 };
+/** The provider engine and command an account of this kind runs: Antigravity's is ACP, `agy`. */
+function accountRuntime(engine: SubscriptionEngine): Pick<ProviderConfig, "engine" | "command"> {
+  if (engine !== "antigravity") return { engine, command: [engine] };
+  const preset = providerPresets.find((p) => p.id === "antigravity");
+  return { engine: "acp", command: preset?.command ?? ["agy", "acp", "--process-per-session"] };
+}
 export interface SubscriptionGroup {
   engine: SubscriptionEngine;
   label: string;
@@ -25,7 +35,7 @@ export function subscriptionGroups(providers: ProviderStatus[]): SubscriptionGro
     label: subscriptionEngineLabels[engine],
     base: providers.find((p) => p.id === engine && !p.subscription),
     // The registry preserves creation order: oldest first, newly added accounts last.
-    subscriptions: providers.filter((p) => p.subscription && p.engine === engine),
+    subscriptions: providers.filter((p) => p.subscription && subscriptionEngine(p) === engine),
   }));
 }
 export function subscriptionId(
@@ -52,8 +62,8 @@ export function subscriptionConfig(
   return ProviderConfigSchema.parse({
     id: subscriptionId(engine, internalName, random),
     label: `${subscriptionEngineLabels[engine]} — ${internalName}`,
-    engine,
-    command: base?.command ?? [engine],
+    ...accountRuntime(engine),
+    ...(base?.command ? { command: base.command } : {}),
     enabled: true,
     subscription: { nickname: internalName },
     ...(chosenName ? { accountNickname: chosenName } : {}),
@@ -110,18 +120,19 @@ export function libraryFromServer(rows: readonly ProviderSubscription[]): Librar
 
 /** Subscriptions a machine holds, as library accounts. */
 export function libraryFromProviders(providers: readonly ProviderStatus[]): LibraryAccount[] {
-  return providers.flatMap((provider) =>
-    provider.subscription && isSubscriptionEngine(provider.engine)
+  return providers.flatMap((provider) => {
+    const engine = provider.subscription ? subscriptionEngine(provider) : undefined;
+    return engine
       ? [
           {
             id: provider.id,
-            engine: provider.engine,
-            nickname: provider.subscription.nickname,
+            engine,
+            nickname: provider.subscription?.nickname ?? UNNAMED_SUBSCRIPTION,
             ...(provider.accountNickname ? { accountNickname: provider.accountNickname } : {}),
           },
         ]
-      : [],
-  );
+      : [];
+  });
 }
 
 /** The configuration that installs a library account on a machine, without moving secrets. */
@@ -129,8 +140,7 @@ export function libraryConfig(account: LibraryAccount): ProviderConfig {
   return ProviderConfigSchema.parse({
     id: account.id,
     label: `${subscriptionEngineLabels[account.engine]} — ${account.nickname}`,
-    engine: account.engine,
-    command: [account.engine],
+    ...accountRuntime(account.engine),
     enabled: true,
     subscription: { nickname: account.nickname },
     ...(account.accountNickname ? { accountNickname: account.accountNickname } : {}),

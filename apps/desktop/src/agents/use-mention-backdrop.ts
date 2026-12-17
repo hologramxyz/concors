@@ -1,5 +1,3 @@
-import { useEffect, useLayoutEffect, type RefObject } from "react";
-
 /**
  * The text styles a backdrop copies from the message box, so its words land exactly where the
  * box's do: everything that decides a glyph's width, a line's height or where a line breaks.
@@ -38,7 +36,7 @@ const COPIED = [
 ] as const;
 
 /** Lays `copy` over `input`'s box with its text styles and scroll position. */
-function syncBackdrop(input: HTMLTextAreaElement | null, copy: HTMLDivElement | null) {
+export function syncBackdrop(input: HTMLTextAreaElement | null, copy: HTMLDivElement | null) {
   const parent = copy?.offsetParent;
   if (!input || !copy || !(parent instanceof HTMLElement)) return;
   const style = getComputedStyle(input);
@@ -52,38 +50,4 @@ function syncBackdrop(input: HTMLTextAreaElement | null, copy: HTMLDivElement | 
   copy.style.width = `${input.clientWidth + sides(style.borderLeftWidth, style.borderRightWidth)}px`;
   copy.style.height = `${input.clientHeight + sides(style.borderTopWidth, style.borderBottomWidth)}px`;
   copy.scrollTop = input.scrollTop;
-}
-
-/**
- * Keeps `backdrop`, a copy of the message drawn behind `textarea`, in step with it: the same text
- * styles, laid over the box's own border box less any scrollbar, scrolled with it. It follows
- * every draft change, the box's scrolling, any resize (the box growing as it is typed into, the
- * window, the zoom) and fonts loading. The box itself is left exactly as it is.
- */
-export function useMentionBackdrop(
-  textarea: RefObject<HTMLTextAreaElement | null>,
-  backdrop: RefObject<HTMLDivElement | null>,
-  enabled: boolean,
-) {
-  useLayoutEffect(() => {
-    if (enabled) syncBackdrop(textarea.current, backdrop.current);
-  });
-  useEffect(() => {
-    const input = textarea.current;
-    if (!enabled || !input) return;
-    const scrolled = () => {
-      if (backdrop.current) backdrop.current.scrollTop = input.scrollTop;
-    };
-    const resized = new ResizeObserver(() => syncBackdrop(input, backdrop.current));
-    resized.observe(input);
-    if (input.parentElement) resized.observe(input.parentElement);
-    input.addEventListener("scroll", scrolled, { passive: true });
-    let live = true;
-    void document.fonts?.ready.then(() => live && syncBackdrop(input, backdrop.current));
-    return () => {
-      live = false;
-      resized.disconnect();
-      input.removeEventListener("scroll", scrolled);
-    };
-  }, [enabled, textarea, backdrop]);
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import type { WorkspaceOperation } from "../packages/protocol/src/index.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 test("a webhook's target lists every workspace's chats by the names the sidebar shows", async ({
   page,
@@ -78,7 +79,7 @@ test("a webhook's target lists every workspace's chats by the names the sidebar 
 
     await signedIn(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Webhooks", exact: true }).click();
+    await openSettingsPage(page, "Webhooks");
     await page.getByRole("button", { name: "New webhook" }).first().click();
     await page.getByRole("combobox", { name: "Target chat" }).click();
     // Its tab's name, with its workspace, though the workspace picker started on another.
@@ -87,7 +88,7 @@ test("a webhook's target lists every workspace's chats by the names the sidebar 
     await option.click();
     await expect(page.getByRole("combobox", { name: "Target chat" })).toContainText("Router V2");
     // A chat brings its workspace; only a new chat asks for one.
-    await expect(page.getByRole("combobox", { name: "Workspace" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Project" })).toHaveCount(0);
 
     // A new chat's model is chosen from what its provider offers, not typed.
     await page.getByRole("combobox", { name: "Target chat" }).click();

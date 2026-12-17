@@ -37,7 +37,7 @@ async function setup(page: Page, projectName = "Mobile file test", favicon = fal
   await desktop.connect();
   await expect.poll(() => desktop.workspace?.machineId).toBeTruthy();
   const snapshot = desktop.workspace;
-  if (!snapshot) throw new Error("Daemon workspace was not received");
+  if (!snapshot) throw new Error("Daemon project was not received");
   const projectId = crypto.randomUUID(),
     tabId = crypto.randomUUID(),
     paneId = crypto.randomUUID();
@@ -68,7 +68,7 @@ async function setup(page: Page, projectName = "Mobile file test", favicon = fal
     `/session?machineId=${snapshot.machineId}&projectId=${projectId}&tabId=${tabId}&paneId=${paneId}`,
   );
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await chooseProvider(ui);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
   return {

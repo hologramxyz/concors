@@ -883,6 +883,9 @@ function Composer({
             />
           ) : null}
           <View style={styles.spacer} />
+          {content.billing ? (
+            <BillingControl billing={content.billing} corners={corners} dark={dark} />
+          ) : null}
           {content.usage ? (
             <ContextControl
               usage={content.usage}
@@ -944,6 +947,43 @@ function toneColor(tone: NativeUsage["context"]["tone"], dark: boolean) {
  * what is left of the plan the provider bills. Opening the sheet is what asks for plan usage,
  * as opening the desktop popover does, and the sheet follows the answer while it is open.
  */
+/**
+ * An amber key when the chat is charged per token to an API key, as desktop's composer shows it.
+ * Pressing it says where the charge goes and how to use the subscription instead.
+ */
+function BillingControl({
+  billing,
+  corners,
+  dark,
+}: {
+  billing: NonNullable<NativeComposerContent["billing"]>;
+  corners: CornerStyle;
+  dark: boolean;
+}) {
+  const label = `Billing: ${billing.label}`;
+  return (
+    <Host
+      style={styles.control}
+      colorScheme={dark ? "dark" : "light"}
+      seedColor={dark ? "#ededed" : "#20211f"}
+      ignoreSafeArea="all"
+    >
+      <Button
+        testID="native-composer-billing"
+        onPress={() => Alert.alert("Billed per token", billing.detail)}
+        modifiers={controlModifiers({
+          label,
+          color: toneColors[dark ? "dark" : "light"].warning,
+        })}
+      >
+        <ControlFace corners={corners} dark={dark}>
+          <Image systemName="key.fill" size={18} />
+        </ControlFace>
+      </Button>
+    </Host>
+  );
+}
+
 function ContextControl({
   usage,
   corners,

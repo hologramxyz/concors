@@ -78,7 +78,7 @@ function lead(
   const key = TARGETS.find((name) => value(name));
   const target = key && value(key);
   if (!target) return { lead: tool };
-  // The joined form stays for plain-text uses (the Supervisor reads its verb and path from it).
+  // The joined form stays for plain-text uses.
   return {
     lead: [tool, target].filter(Boolean).join(" · ").slice(0, 600),
     ...(tool ? { tool } : {}),

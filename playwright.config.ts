@@ -31,6 +31,7 @@ export default defineConfig({
         CONCORS_DATA_DIR: join(dataDir, "second"),
         CONCORS_E2E_UI_ORIGIN: baseURL,
         CONCORS_E2E_DAEMON_PORT: "7430",
+        CONCORS_E2E_GOOGLE_ACCOUNTS: "1",
       },
       reuseExistingServer: false,
     },

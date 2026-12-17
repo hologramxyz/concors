@@ -254,8 +254,8 @@ it("creates separate one-click workspaces and browses folders on this machine", 
     await expect.poll(() => store.projectSetups()[i]?.status).toBe("done");
   }
   expect(store.snapshot().projects.map((project) => project.name)).toEqual([
-    "Workspace 1",
-    "Workspace 2",
+    "Project 1",
+    "Project 2",
   ]);
   for (const project of store.snapshot().projects)
     expect(project).toMatchObject({

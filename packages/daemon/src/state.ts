@@ -1,5 +1,6 @@
 import type { DaemonInfo, DaemonStatus } from "@concors/protocol";
 import {
+  PERSONAL_BOTS_CAPABILITY,
   ATTACHMENT_UPLOADS_CAPABILITY,
   HOST_USAGE_CAPABILITY,
   RESOURCES_CAPABILITY,
@@ -10,6 +11,7 @@ import {
   FILE_DOWNLOAD_CAPABILITY,
   CHAT_MOVE_CAPABILITY,
   FILE_LOCATE_CAPABILITY,
+  LARGE_FILES_CAPABILITY,
   PANE_TRANSFER_CAPABILITY,
   PANE_TRANSFER_WORKSPACE_CAPABILITY,
   SCHEDULE_FOLLOWS_CHAT_CAPABILITY,
@@ -23,6 +25,7 @@ import {
   AGENT_USAGE_CAPABILITY,
   PROVIDER_SUBSCRIPTIONS_CAPABILITY,
   PROVIDER_USAGE_CAPABILITY,
+  ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY,
   RECENT_AGENT_FOLDERS_CAPABILITY,
   PROTOCOL_VERSION,
   DICTATION_CAPABILITY,
@@ -33,14 +36,17 @@ import {
   PROJECT_CLOSE_CAPABILITY,
   TERMINAL_IMAGE_PASTE_CAPABILITY,
   TERMINAL_BIND_NEW_TAB_CAPABILITY,
+  KANBAN_CAPABILITY,
   SCHEDULE_FILES_CAPABILITY,
   SUPERVISOR_CAPABILITY,
   SUPERVISOR_BRIEFS_CAPABILITY,
+  TEAM_DISCOVERY_CAPABILITY,
   SUPERVISOR_EXPLAIN_CAPABILITY,
   SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
 } from "@concors/protocol";
 
 import { DAEMON_VERSION } from "./version.ts";
+import { holdsGoogleAccounts } from "./agents/providers/registry.ts";
 
 /**
  * Process-wide daemon state. Deliberately tiny: it is the single source of truth for what the
@@ -49,10 +55,12 @@ import { DAEMON_VERSION } from "./version.ts";
 export class DaemonState {
   #status: DaemonStatus = "starting";
   readonly #dictation: boolean;
+  readonly #googleAccounts: boolean;
 
   /** Dictation is advertised only where the daemon has somewhere durable to keep its model. */
-  constructor(options: { dictation?: boolean } = {}) {
+  constructor(options: { dictation?: boolean; googleAccounts?: boolean } = {}) {
     this.#dictation = options.dictation ?? false;
+    this.#googleAccounts = options.googleAccounts ?? holdsGoogleAccounts();
   }
 
   get status(): DaemonStatus {
@@ -72,9 +80,11 @@ export class DaemonState {
       capabilities: [
         "agent-schedules-v1",
         "webhook-triggers-v1",
+        KANBAN_CAPABILITY,
         SCHEDULE_FILES_CAPABILITY,
         SUPERVISOR_CAPABILITY,
         SUPERVISOR_BRIEFS_CAPABILITY,
+        TEAM_DISCOVERY_CAPABILITY,
         SUPERVISOR_EXPLAIN_CAPABILITY,
         SUPERVISOR_AGENT_SETTINGS_CAPABILITY,
         HOST_USAGE_CAPABILITY,
@@ -89,6 +99,7 @@ export class DaemonState {
         FILE_DOWNLOAD_CAPABILITY,
         FILE_RANGE_DOWNLOAD_CAPABILITY,
         FILE_LOCATE_CAPABILITY,
+        LARGE_FILES_CAPABILITY,
         HEARTBEAT_CAPABILITY,
         MACHINE_MCP_SERVERS_CAPABILITY,
         MACHINE_PLUGINS_CAPABILITY,
@@ -98,6 +109,7 @@ export class DaemonState {
         "project-file-create",
         "folder-workspaces",
         "agent-chat",
+        PERSONAL_BOTS_CAPABILITY,
         "agent-resume-sessions",
         RECENT_AGENT_FOLDERS_CAPABILITY,
         "agent-message-navigation",
@@ -111,6 +123,7 @@ export class DaemonState {
         "provider-settings",
         PROVIDER_SUBSCRIPTIONS_CAPABILITY,
         PROVIDER_USAGE_CAPABILITY,
+        ...(this.#googleAccounts ? [ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY] : []),
         "agent-native-controls",
         "agent-plan-implementation",
         "pane-rearrangement",

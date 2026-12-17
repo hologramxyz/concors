@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 // Capture the public mobile surfaces in both appearances. Native SwiftUI drawing and the software
 // keyboard still require device acceptance; the same bridge has separate interaction coverage.
@@ -32,7 +33,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       .evaluate((image: HTMLImageElement) => image.decode());
     await capture("welcome");
     await page.getByRole("button", { name: "Explore demo" }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     const input = ui.getByRole("textbox", { name: "Message Codex" });
     await expect(input).toBeVisible();
     await capture("chat-approval");
@@ -55,7 +56,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await ui.getByRole("button", { name: "Browse your messages", exact: true }).click();
     await capture("message-history");
     await page.keyboard.press("Escape");
-    await ui.getByRole("button", { name: /^Workspace: / }).click();
+    await ui.getByRole("button", { name: /^Project: / }).click();
     await capture("workspaces");
     await page.keyboard.press("Escape");
     await ui.getByRole("button", { name: "New tab", exact: true }).click();
@@ -69,10 +70,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await capture("terminal");
     await ui.locator("#mobile-sidebar-toggle").click();
     await capture("sidebar");
-    await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
+    await ui.getByRole("button", { name: "Search project", exact: true }).click();
     await capture("search");
     await page.keyboard.press("Escape");
-    await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
+    await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
     await capture("machines");
     await ui.getByRole("button", { name: "Resources", exact: true }).click();
     await expect(ui.getByRole("dialog", { name: "Resources", exact: true })).toContainText(
@@ -138,7 +139,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         .first()
         .click();
     };
-    await openPage("Schedules");
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByText("Morning review")).toBeVisible();
     await capture("schedules");
     await ui.getByRole("button", { name: "New schedule", exact: true }).click();

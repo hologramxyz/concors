@@ -152,10 +152,100 @@ it("refreshes from a changed history revision found in a page response", async (
   await history.load("earlier");
   await vi.waitFor(() => expect(history.getSnapshot().items).toEqual([item(900)]));
 });
-it("keeps history on failure and retries the same forward cursor", async () => {
+it("reuses adjacent pages in both directions, including streamed revisions and a new tail", async () => {
+  const { history, read, all } = fixture();
+  await history.load("latest");
+  history.setFollowing(false);
+  for (let i = 0; i < 5; i++) await history.load("earlier");
+  const calls = read.mock.calls.length;
+  const revised = { ...item(750), revision: 2, text: "Finished" };
+  history.receive(revised);
+  history.receive(item(750));
+  all.push(item(800));
+  history.receive(item(800));
+  for (let i = 0; i < 3; i++) await history.load("newer");
+  expect(read).toHaveBeenCalledTimes(calls);
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(799);
+  expect(history.getSnapshot().items).toContainEqual(revised);
+  expect(history.getSnapshot().hasNewer).toBe(true);
+  await history.load("earlier");
+  await history.load("newer");
+  expect(read).toHaveBeenCalledTimes(calls);
+  await history.load("newer");
+  expect(read).toHaveBeenLastCalledWith({ after: 799 });
+  expect(history.getSnapshot().items.at(-1)?.position).toBe(800);
+  expect(history.getSnapshot().hasNewer).toBe(false);
+});
+it("reserves a full page for an unknown read and only the actual rows for a cached reversal", async () => {
+  const { history } = fixture(245);
+  await history.load("latest");
+  await history.load("earlier");
+  expect(history.evictionBoundary("earlier")).toBeUndefined();
+  await history.load("earlier");
+  // The window holds 5..244. Up to 80 rows could leave, starting with 165.
+  expect(history.evictionBoundary("earlier")).toBe(165);
+  await history.load("earlier");
+  // Only five older items existed. Both directions can now use the short page.
+  expect(history.evictionBoundary("newer")).toBe(4);
+  await history.load("newer");
+  expect(history.evictionBoundary("earlier")).toBe(240);
+  history.cancel();
+  expect(history.evictionBoundary("earlier")).toBe(165);
+});
+it("returns to a cached page without waiting for an opposite read", async () => {
+  const { history, read, page } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  const slow = deferred<AgentConversation>();
+  read.mockReturnValueOnce(slow.promise);
+  const pending = history.load("earlier");
+  expect(history.getSnapshot().loading).toBe("earlier");
+  await history.load("newer");
+  const restored = history.getSnapshot();
+  expect(restored.loading).toBeNull();
+  expect(restored.items.at(-1)?.position).toBe(799);
+  slow.resolve(page({ before: 480 }));
+  await pending;
+  expect(history.getSnapshot()).toBe(restored);
+  expect(read).toHaveBeenCalledTimes(5);
+});
+it("drops cached pages on disconnect and reloads any changes made while offline", async () => {
+  const { history, read, all } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  history.cancel();
+  all[799] = { ...item(799), text: "Changed offline", revision: 1 };
+  await history.resume();
+  await history.load("newer");
+  expect(read).toHaveBeenLastCalledWith({ after: 719 });
+  expect(history.getSnapshot().items.at(-1)?.text).toBe("Changed offline");
+});
+it("does not join a cached page across a gap left by a live append", async () => {
   const { history, read } = fixture();
   await history.load("latest");
-  for (let i = 0; i < 4; i++) await history.load("earlier");
+  for (let i = 0; i < 3; i++) await history.load("earlier");
+  await history.load("newer");
+  history.receive(item(800));
+  await history.load("earlier");
+  expect(read).toHaveBeenLastCalledWith({ before: 561 });
+  expect(history.getSnapshot().items).toContainEqual(item(560));
+});
+it("ignores a late page or error when the reader has left that edge", async () => {
+  const { history, read } = fixture();
+  await history.load("latest");
+  const items = history.getSnapshot().items;
+  await history.load("earlier", () => false);
+  expect(history.getSnapshot().items).toBe(items);
+  read.mockRejectedValueOnce(new Error("Offline"));
+  await history.load("earlier", () => false);
+  expect(history.getSnapshot()).toMatchObject({ loading: null, error: null });
+  expect(history.getSnapshot().items).toBe(items);
+});
+it("keeps history on failure and retries the same forward cursor beyond the cache", async () => {
+  const { history, read } = fixture();
+  await history.load("latest");
+  for (let i = 0; i < 6; i++) await history.load("earlier");
+  for (let i = 0; i < 3; i++) await history.load("newer");
   const before = history.getSnapshot().items;
   read.mockRejectedValueOnce(new Error("Connection interrupted"));
   await history.load("newer");
@@ -191,6 +281,7 @@ it("retains loaded history with legacy daemons instead of issuing unsupported fo
   await history.load("latest");
   while (history.getSnapshot().hasEarlier) await history.load("earlier");
   expect(history.getSnapshot().items).toHaveLength(800);
+  expect(history.evictionBoundary("earlier")).toBeUndefined();
   await history.load("newer");
   expect(read.mock.calls.every(([cursor]) => cursor.after === undefined)).toBe(true);
 });
@@ -487,4 +578,24 @@ it("keeps what it tracked when an older daemon's read does not report sub-agents
   history.receive(subAgent(5));
   await history.resume();
   expect(history.getSnapshot().subAgents.map((entry) => entry.id)).toEqual(["sub-5"]);
+});
+it("keeps showing the chat while a changed history reloads, then replaces it whole", async () => {
+  const { history, read, page } = fixture();
+  await history.load("latest");
+  const shown = history.getSnapshot();
+  const pending = deferred<AgentConversation>();
+  read.mockImplementationOnce(() => pending.promise);
+  history.invalidate({ ...agent, historyRevision: 1 });
+  // Emptying the window here dropped a reader mid-chat to its top until the machine answered.
+  expect(history.getSnapshot().items).toBe(shown.items);
+  expect(history.getSnapshot().reset).toBe(shown.reset);
+  // Items of the new history wait for its page, as do the window's edges.
+  history.receive(item(900));
+  expect(history.getSnapshot().items).toBe(shown.items);
+  await history.load("earlier");
+  await expect(history.reveal(10)).rejects.toThrow("Conversation changed");
+  expect(read).toHaveBeenCalledTimes(2);
+  pending.resolve({ ...page(), agent: { ...agent, historyRevision: 1 }, items: [item(900)] });
+  await vi.waitFor(() => expect(history.getSnapshot().items).toEqual([item(900)]));
+  expect(history.getSnapshot().reset).toBe(shown.reset + 1);
 });

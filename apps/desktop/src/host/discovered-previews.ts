@@ -1,42 +1,13 @@
-import type { DaemonConnection } from "@concors/daemon-client";
-import type { MachineProcess, ProcessPreview } from "@concors/protocol";
+import type { MachineProcess } from "@concors/protocol";
 import { formatMemory } from "./usage-display";
 
-export interface DiscoveredPreview {
-  id: string;
-  name: string;
-  port: number;
-  preview: ProcessPreview;
-  url: string;
-  /** The listener, which stopping the preview stops. */
-  process: MachineProcess;
-}
-
-type PreviewConnection = Pick<DaemonConnection, "previewUrl">;
-
-export function discoveredPreviews(
-  processes: readonly MachineProcess[],
-  connection: PreviewConnection,
-): DiscoveredPreview[] {
-  const items = new Map<number, DiscoveredPreview>();
-  for (const process of processes) {
-    for (const preview of process.previews) {
-      if (items.has(preview.port)) continue;
-      const url = connection.previewUrl(preview);
-      if (!url) continue;
-      items.set(preview.port, {
-        id: `${process.id}:${preview.port}`,
-        name:
-          preview.name ??
-          (process.previews.length > 1 ? `${process.name} :${preview.port}` : process.name),
-        port: preview.port,
-        preview,
-        url,
-        process,
-      });
-    }
-  }
-  return [...items.values()].sort((a, b) => a.port - b.port || a.name.localeCompare(b.name));
+// The router may append a login path and a bearer fragment. Only Open needs the
+// authenticated URL. On a phone the renderer has a placeholder and native opens it.
+export function previewAddress(url: string) {
+  const { protocol, hostname, origin } = new URL(url);
+  if (hostname === "preview.invalid" || (protocol !== "https:" && protocol !== "http:"))
+    return null;
+  return origin + "/";
 }
 
 const DAY = 86_400_000;

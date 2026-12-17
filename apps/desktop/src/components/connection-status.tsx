@@ -36,17 +36,11 @@ export function ConnectionStatus({ state, endpoint, onReconnect }: ConnectionSta
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="font-normal text-muted-foreground"
-          aria-label={`Daemon connection: ${label}`}
-        >
-          <span
-            aria-hidden="true"
-            className={cn("size-[5px] rounded-full", DOT_CLASS[tone])}
-            role="status"
-          />
+        <Button variant="ghost" size="sm" className="font-normal text-muted-foreground">
+          <span aria-hidden="true" className={cn("size-[5px] rounded-full", DOT_CLASS[tone])} />
+          {/* Spoken before the visible text rather than replacing it, so the button's name still
+              contains what is on screen, endpoint kind included (voice control matches on it). */}
+          <span className="sr-only">Daemon connection: </span>
           <span className="text-foreground">{label}</span>
           {endpoint !== null && (
             <Badge

@@ -1,6 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { AgentItem, AgentMessageIndex } from "@concors/protocol";
-import { splitSupervisorReferences } from "@/supervisor/reference-text";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
 export type MessageEntry = AgentMessageIndex["messages"][number];
@@ -8,19 +7,24 @@ export function messageEntry(item: AgentItem): MessageEntry {
   return {
     id: item.id,
     position: item.position,
-    preview:
-      // A message to Supervisor is previewed without the references it carries for the model.
-      (
-        splitSupervisorReferences(item.text).text.replace(/\s+/g, " ").trim() ||
-        item.attachments?.[0]?.name ||
-        "Attachment"
-      ).slice(0, 240),
+    preview: (
+      item.text.replace(/\s+/g, " ").trim() ||
+      item.attachments?.[0]?.name ||
+      "Attachment"
+    ).slice(0, 240),
   };
 }
 
 export function mergeMessageIndex(index: MessageEntry[], items: AgentItem[]) {
   const entries = new Map(index.map((entry) => [entry.id, entry]));
-  for (const item of items) if (item.kind === "user") entries.set(item.id, messageEntry(item));
+  for (const item of items) {
+    if (item.kind !== "user") continue;
+    const previous = entries.get(item.id);
+    const entry = messageEntry(item);
+    // Preserve the rail mark while the agent streams changes to other rows.
+    if (previous?.position !== entry.position || previous.preview !== entry.preview)
+      entries.set(item.id, entry);
+  }
   return [...entries.values()].sort((a, b) => a.position - b.position);
 }
 

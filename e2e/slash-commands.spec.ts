@@ -80,7 +80,7 @@ test("/clear starts over in the same pane and the old chat can be resumed", asyn
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     const log = page.getByRole("log");
     await expect(log).toContainText("Hello from");
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
     const pane = page.getByRole("region", { name: "Agent pane", exact: true });
     const paneId = await pane.getAttribute("data-pane-id");
 

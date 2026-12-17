@@ -2,7 +2,7 @@ import { GitPullRequest } from "lucide-react";
 import { cn } from "cn";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { totalOpenCount } from "./store";
-import { usePullRequests } from "./use-pull-requests";
+import { useInventory } from "./inventory";
 
 export function PullRequestsNav({
   workspace,
@@ -17,7 +17,7 @@ export function PullRequestsNav({
   onClick: () => void;
   onIntent?: () => void;
 }) {
-  const { workspaces } = usePullRequests(workspace);
+  const { workspaces } = useInventory(workspace);
   const count = totalOpenCount(workspaces.values());
   return (
     <button

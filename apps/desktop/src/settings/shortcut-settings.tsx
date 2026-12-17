@@ -25,7 +25,7 @@ const GROUPS: readonly {
   commands: readonly CommandId[];
 }[] = [
   {
-    title: "Workspace",
+    title: "Project",
     commands: ["search", "new-project", "settings", "shortcuts"],
   },
   {
@@ -35,7 +35,7 @@ const GROUPS: readonly {
   },
   {
     title: "Tabs",
-    description: "Switch between tabs and organize your workspace.",
+    description: "Switch between tabs and organize your project.",
     commands: [
       "new-tab",
       "resume-chat",

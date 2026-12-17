@@ -31,6 +31,12 @@ it("merges live prompts into the full index by stable identity, preserving chron
     { id: "new", position: 9, preview: "Newest" },
   ]);
 });
+it("keeps unchanged prompts stable as replies stream", () => {
+  const prompt = item("prompt", 2, "Hello");
+  const index = [messageEntry(prompt)];
+  const reply = { ...item("reply", 3, "Hi"), kind: "assistant" as const };
+  expect(mergeMessageIndex(index, [prompt, reply])[0]).toBe(index[0]);
+});
 it("previews attachment-only prompts and bounds multiline text without markup interpretation", () => {
   expect(
     messageEntry({
@@ -42,13 +48,4 @@ it("previews attachment-only prompts and bounds multiline text without markup in
     "<script> hello </script>",
   );
   expect(messageEntry(item("long", 3, "x".repeat(300))).preview).toHaveLength(240);
-});
-
-it("previews a message to Supervisor without the references it carries", () => {
-  const text = `Ask @Docs\n\nConcors references (resolve by ID):\n${JSON.stringify({
-    id: "00000000-0000-4000-8000-000000000001",
-    kind: "Agent",
-    label: "Docs",
-  })}`;
-  expect(messageEntry(item("mention", 3, text)).preview).toBe("Ask @Docs");
 });

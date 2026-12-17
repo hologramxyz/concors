@@ -31,10 +31,9 @@ export function knownSubAgentRows(items: readonly AgentItem[], tracked: readonly
 const FAILED = /fail|error|interrupt|cancel|abort|kill/i;
 
 /**
- * The sub-agents a chat pins above its composer, in the order they started: those working now, and
- * those of its latest batch that have finished, so they can be found and checked without
- * scrolling back to the rows that started them. A newer batch takes over from an older one's
- * finished sub-agents, so the pin holds one batch's worth, not the whole chat's.
+ * A chat's sub-agents in the order they started: those working now, and those of its latest batch
+ * that have finished. A newer batch takes over from an older one's finished sub-agents. The strip
+ * above the composer shows only the working ones (`runningSubAgents`).
  *
  * A row alone cannot say what is working: a finished turn leaves nothing running except what was
  * sent to the background, and Codex reports one child across several calls (spawn, then wait), so

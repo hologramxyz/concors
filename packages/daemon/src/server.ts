@@ -35,6 +35,8 @@ export interface DaemonServerOptions {
   readonly speechModelsDirectory?: string;
   /** Test-only stand-in for the machine's Claude directory, which subscriptions link into. */
   readonly claudeHome?: string;
+  /** Test-only: whether this machine can hold Google accounts, whatever its platform. */
+  readonly googleAccounts?: boolean;
 }
 
 export interface DaemonServer {
@@ -60,7 +62,10 @@ export function createDaemonServer(
     throw new Error(
       "Terminal-enabled daemons must bind to loopback until authenticated remote access is configured. Use an SSH tunnel for remote development.",
     );
-  const state = new DaemonState({ dictation: options.speechModelsDirectory !== undefined });
+  const state = new DaemonState({
+    dictation: options.speechModelsDirectory !== undefined,
+    ...(options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts }),
+  });
   const workspace = new WorkspaceStore(options.workspacePath);
 
   const app = Fastify({
@@ -83,8 +88,10 @@ export function createDaemonServer(
     options: {
       // Handshake messages are small, uploads arrive in chunks of a fraction of this, and agent
       // output is streamed in frames well below it. Older clients still send up to three
-      // attachments of 1 MB inline in one message, which this leaves room for.
-      maxPayload: 8 * 1024 * 1024,
+      // attachments of 1 MB inline in one message, which this leaves room for. Saving a file
+      // sends it whole: up to 4 MB of text (MAX_FILE_BYTES), which JSON escaping can grow by
+      // half or more in code full of quotes and backslashes.
+      maxPayload: 16 * 1024 * 1024,
     },
   });
 
@@ -104,6 +111,7 @@ export function createDaemonServer(
         ? { speechModelsDirectory: options.speechModelsDirectory }
         : {}),
       ...(options.claudeHome ? { claudeHome: options.claudeHome } : {}),
+      ...(options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts }),
       ...(options.handshakeTimeoutMs === undefined
         ? {}
         : { handshakeTimeoutMs: options.handshakeTimeoutMs }),

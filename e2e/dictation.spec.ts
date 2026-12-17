@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 async function workspace(page: Page) {
   const directory = await mkdtemp(join(tmpdir(), "concors-dictation-"));
-  await seedProject(page, "Dictation workspace", directory);
+  await seedProject(page, "Dictation project", directory);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
@@ -188,7 +188,7 @@ test("Send submits the dictated words, and Ctrl+Enter does too", async ({ page }
     await page.evaluate(() => window.testDictation.end());
     await expect(composer).toHaveValue("");
     await expect(log.getByText("Send this one", { exact: true })).toHaveCount(1);
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
 
     await page.getByRole("button", { name: "Start dictation", exact: true }).click();
     await page.evaluate(() => window.testDictation.result("And this one", true));

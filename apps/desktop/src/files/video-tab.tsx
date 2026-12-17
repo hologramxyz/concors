@@ -7,14 +7,23 @@ import { Button } from "@/components/ui/button";
 import { canSaveFiles, saveFile } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import type { OpenFile } from "./context";
-import { downloadProjectFile, FileTooLargeError } from "./download";
+import { downloadProjectFile, FileTooLargeError, projectFileStat } from "./download";
 import { formatSize } from "./file-size";
 import { videoMime } from "./preview-kind";
 import { useFileRequest } from "./use-file-request";
+import { VideoCache } from "./video-cache";
 
 /** The most a video tab holds in memory; a phone's webview is killed long before a computer's. */
 const MAX_VIDEO_BYTES = 512 * 1024 * 1024;
 const MAX_COMPACT_VIDEO_BYTES = 128 * 1024 * 1024;
+/** What the videos kept for coming back to may hold together, as much as one may on its own. */
+let cacheBudget = MAX_VIDEO_BYTES;
+const caches = new WeakMap<object, VideoCache>();
+function videoCache(machine: object) {
+  let cache = caches.get(machine);
+  if (!cache) caches.set(machine, (cache = new VideoCache(() => cacheBudget)));
+  return cache;
+}
 
 type Loaded =
   | { attempt: number; status: "ready"; url: string; size: number }
@@ -46,37 +55,73 @@ export function VideoFileTab({ file }: { file: OpenFile }) {
 
   useEffect(() => {
     if (!ready || !connection) return;
+    cacheBudget = maxBytes;
     const abort = new AbortController();
-    let url: string | null = null;
-    downloadProjectFile(connection, { ...target, directory }, setProgress, {
-      signal: abort.signal,
-      maxBytes,
-    }).then(
-      (bytes) => {
-        if (abort.signal.aborted) return;
-        url = URL.createObjectURL(
-          new Blob([bytes as Uint8Array<ArrayBuffer>], { type: videoMime(target.path) ?? "" }),
-        );
-        setUnplayable(false);
-        setLoaded({ attempt, status: "ready", url, size: bytes.length });
-      },
-      (cause: unknown) => {
-        if (abort.signal.aborted) return;
-        setLoaded(
-          cause instanceof FileTooLargeError
-            ? { attempt, status: "too-large", size: cause.size }
-            : {
-                attempt,
-                status: "failed",
-                message: cause instanceof Error ? cause.message : "Could not open this file.",
-              },
-        );
-      },
-    );
+    // Kept per machine and file, so switching back to the tab, or opening the file again, plays
+    // the copy already read. Reload reads the file again.
+    const cache = videoCache(connection);
+    const key = JSON.stringify([target.projectId, directory, target.path]);
+    if (attempt > 0) cache.drop(key);
+    let shown: string | null = null;
+    const show = (url: string, size: number) => {
+      if (shown) cache.release(shown);
+      shown = url;
+      setUnplayable(false);
+      setLoaded({ attempt, status: "ready", url, size });
+    };
+    const read = () => {
+      let stat: { size: number; modified: number } | undefined;
+      setProgress(0);
+      downloadProjectFile(connection, { ...target, directory }, setProgress, {
+        signal: abort.signal,
+        maxBytes,
+        onStat: (value) => (stat = value),
+      }).then(
+        (bytes) => {
+          if (abort.signal.aborted) return;
+          const url = URL.createObjectURL(
+            new Blob([bytes as Uint8Array<ArrayBuffer>], { type: videoMime(target.path) ?? "" }),
+          );
+          cache.put(key, url, stat ?? { size: bytes.length, modified: -1 });
+          show(url, bytes.length);
+        },
+        (cause: unknown) => {
+          if (abort.signal.aborted) return;
+          setLoaded(
+            cause instanceof FileTooLargeError
+              ? { attempt, status: "too-large", size: cause.size }
+              : {
+                  attempt,
+                  status: "failed",
+                  message: cause instanceof Error ? cause.message : "Could not open this file.",
+                },
+          );
+        },
+      );
+    };
+    const cached = cache.take(key);
+    if (!cached) read();
+    else {
+      show(cached.url, cached.size);
+      // Plays at once, and is read again only if the file changed since, which one byte tells.
+      projectFileStat(connection, { ...target, directory }).then(
+        (stat) => {
+          if (abort.signal.aborted) return;
+          if (stat?.size === cached.size && stat.modified === cached.modified) return;
+          cache.drop(key);
+          read();
+        },
+        () => {
+          if (abort.signal.aborted) return;
+          cache.drop(key);
+          read();
+        },
+      );
+    }
     return () => {
       // Closing a tab halfway stops the transfer; what was asked for is not read for nothing.
       abort.abort();
-      if (url) URL.revokeObjectURL(url);
+      if (shown) cache.release(shown);
     };
   }, [ready, connection, target, directory, attempt, maxBytes]);
 

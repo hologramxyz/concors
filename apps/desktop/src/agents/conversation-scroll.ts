@@ -1,21 +1,54 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useConversation } from "./conversation";
-import type { ConversationHistory } from "./conversation-history";
+import {
+  HISTORY_PAGE_LIMIT,
+  HISTORY_WINDOW,
+  type ConversationHistory,
+} from "./conversation-history";
+import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
 
-const EDGE = 200;
 /** How long after a wheel or key press its scroll (smooth or kinetic) is still the user's. */
 const INPUT = 400;
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
-interface ReadingPosition {
+interface RowOffset {
   id: string;
   top: number;
+}
+
+interface ReadingPosition extends RowOffset {
+  fallback: RowOffset | undefined;
   reset: number;
 }
 
 /** The anchor lives as long as its cached message window, even if the workspace unmounts. */
 const readingPositions = new WeakMap<ConversationHistory, ReadingPosition>();
+
+// Folded runs keep their boxes under the closed panel, outside reading order.
+const ROW = "[data-message-id]:not([data-collapsed] *)";
+function findMessage(viewport: HTMLElement, id: string) {
+  return viewport.querySelector<HTMLElement>(`${ROW}[data-message-id="${CSS.escape(id)}"]`);
+}
+
+// A screen of text can be followed or preceded by hundreds of folded calls.
+// Near one end of the scroll range the other page may still be on screen.
+function wouldDisplace(
+  viewport: HTMLElement,
+  history: ConversationHistory,
+  direction: "earlier" | "newer",
+) {
+  const boundary = history.evictionBoundary(direction);
+  if (boundary === undefined) return false;
+  const rows = viewport.querySelectorAll<HTMLElement>(ROW);
+  const rect = viewport.getBoundingClientRect();
+  if (direction === "earlier") {
+    const last = rows[firstBelow(rows, rect.bottom, "top") - 1];
+    return Number(last?.dataset.messagePosition) >= boundary;
+  }
+  const first = rows[firstBelow(rows, rect.top, "bottom")];
+  return Number(first?.dataset.messagePosition) <= boundary;
+}
 
 /** Anchor a visible message, not total height: either edge may be trimmed as pages move. */
 export function useConversationScroll(
@@ -71,37 +104,102 @@ export function useConversationScroll(
       return;
     }
     const top = viewport.getBoundingClientRect().top;
-    const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-      (item) => item.getBoundingClientRect().bottom > top,
-    );
+    const rows = viewport.querySelectorAll<HTMLElement>(ROW);
+    const index = firstBelow(rows, top, "bottom");
+    const item = rows[index];
     if (!item?.dataset.messageId || !restored.current) return;
+    // A page can start mid-turn. When earlier calls join its first folded group,
+    // the header takes a new ID. The next row still identifies the same place.
+    const next = index === 0 ? rows[1] : undefined;
     anchor.current = {
       id: item.dataset.messageId,
       top: item.getBoundingClientRect().top - top,
+      fallback: next?.dataset.messageId
+        ? { id: next.dataset.messageId, top: next.getBoundingClientRect().top - top }
+        : undefined,
       reset: restored.current.reset,
     };
     readingPositions.set(history, anchor.current);
   }, [history]);
+  const [manualPaging, setManualPaging] = useState(false);
+  // Movement is toward one particular page boundary. A prepend can leave us in
+  // the buffer (even at the top) when calls fold together. Neither its resize
+  // nor the scroll event from restoring the anchor asks for another page.
+  const travel = useRef<{ direction: "earlier" | "newer"; boundary: string } | null>(null);
+  const first = items[0]?.id;
+  const last = items.at(-1)?.id;
+  const roomForPage = items.length + HISTORY_PAGE_LIMIT <= HISTORY_WINDOW;
   const edges = useCallback(() => {
     const viewport = scroll.current;
-    if (!visible || !viewport?.clientHeight || !ready || loading || error || jumping.current)
-      return;
-    const short = viewport.scrollHeight <= viewport.clientHeight + 1;
-    if (hasEarlier && viewport.scrollTop < EDGE && (!following.current || short))
-      void load("earlier");
-    else if (hasNewer && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < EDGE)
-      void load("newer");
-  }, [visible, ready, loading, error, hasEarlier, hasNewer, load]);
+    if (!visible || !viewport?.clientHeight || !ready || error || jumping.current) return;
+    const edge = () => {
+      const range = viewport.scrollHeight - viewport.clientHeight;
+      // A long run of folded tools can fit on one screen. Fill an initial short page,
+      // but never automatically evict the tail or bounce between two short windows.
+      if (range <= 1) return hasEarlier && roomForPage && !hasNewer ? "earlier" : null;
+      // Give the daemon a screen of runway, without overlapping the two trigger zones.
+      const buffer = Math.min(range / 3, Math.max(320, viewport.clientHeight * 1.5));
+      if (
+        hasEarlier &&
+        !following.current &&
+        travel.current?.direction === "earlier" &&
+        travel.current.boundary === first &&
+        viewport.scrollTop < buffer &&
+        !wouldDisplace(viewport, history, "earlier")
+      )
+        return "earlier";
+      if (
+        hasNewer &&
+        travel.current?.direction === "newer" &&
+        travel.current.boundary === last &&
+        range - viewport.scrollTop < buffer &&
+        !wouldDisplace(viewport, history, "newer")
+      )
+        return "newer";
+      return null;
+    };
+    const direction = edge();
+    // If a page added no height, further scrolling at that end is impossible.
+    // Keep the explicit paging controls available there, as on a short screen.
+    setManualPaging(
+      !direction &&
+        ((hasEarlier && viewport.scrollTop <= 1) ||
+          (hasNewer && viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1)),
+    );
+    if (direction && direction !== loading)
+      void load(
+        direction,
+        () => scroll.current === viewport && !!viewport.clientHeight && edge() === direction,
+      );
+  }, [
+    visible,
+    ready,
+    loading,
+    error,
+    hasEarlier,
+    hasNewer,
+    roomForPage,
+    first,
+    last,
+    history,
+    load,
+  ]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
     if (!visible || !viewport?.clientHeight || jumping.current) return;
     const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
     const user = userScrolling();
+    if (user && viewport.scrollTop !== lastTop.current && first && last)
+      travel.current =
+        viewport.scrollTop < lastTop.current
+          ? { direction: "earlier", boundary: first }
+          : { direction: "newer", boundary: last };
     // At the very bottom a lower scrollTop is a clamp (the viewport grew), never a scroll up.
     if (hasNewer) following.current = false;
     else if (distance < 2) following.current = true;
-    else if (user && viewport.scrollTop < lastTop.current - 1) following.current = false;
-    else if (user && distance < 80) following.current = true;
+    else if (user && viewport.scrollTop < lastTop.current) following.current = false;
+    else if (user && viewport.scrollTop > lastTop.current && distance < 80)
+      following.current = true;
     // Anything else that moved a follower (the composer resizing, a clamp) snaps back before paint.
     if (following.current && !hasNewer && !user && distance >= 2) pin();
     lastTop.current = viewport.scrollTop;
@@ -109,7 +207,7 @@ export function useConversationScroll(
     setAtBottom(following.current);
     remember();
     edges();
-  }, [visible, hasNewer, history, remember, edges, userScrolling, pin]);
+  }, [visible, hasNewer, history, remember, edges, userScrolling, pin, first, last]);
   useLayoutEffect(() => {
     newer.current = hasNewer;
     const viewport = scroll.current;
@@ -117,18 +215,24 @@ export function useConversationScroll(
     if (restored.current?.history !== history || restored.current.reset !== historyReset) {
       restored.current = { history, reset: historyReset };
       const saved = readingPositions.get(history);
-      anchor.current = saved?.reset === historyReset ? saved : null;
+      // A reloaded window (the history changed under it) keeps the reader on the message they
+      // were reading when it is still there; only a window that lost it goes to the bottom.
+      anchor.current =
+        saved && (saved.reset === historyReset || findMessage(viewport, saved.id))
+          ? { ...saved, reset: historyReset }
+          : null;
       following.current = !anchor.current && !hasNewer;
     }
     if (following.current && !hasNewer) pin();
     else if (anchor.current) {
-      const saved = anchor.current;
-      const item = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-        (item) => item.dataset.messageId === saved.id,
-      );
-      if (item)
-        viewport.scrollTop +=
-          item.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.top;
+      for (const saved of [anchor.current, anchor.current.fallback]) {
+        if (!saved) continue;
+        const item = findMessage(viewport, saved.id);
+        if (!item) continue;
+        const offset = item.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        if (offset !== saved.top) viewport.scrollTop += offset - saved.top;
+        break;
+      }
     }
     lastTop.current = viewport.scrollTop;
     history.setFollowing(following.current && !hasNewer);
@@ -222,6 +326,7 @@ export function useConversationScroll(
     };
   }, [pin]);
   const latest = () => {
+    travel.current = null;
     following.current = true;
     history.setFollowing(true);
     anchor.current = null;
@@ -233,41 +338,52 @@ export function useConversationScroll(
       setAtBottom(true);
     }
   };
-  const jumpToMessage = async (entry: MessageEntry) => {
-    following.current = false;
-    history.setFollowing(false);
-    setAtBottom(false);
-    anchor.current = null;
-    jumping.current = true;
-    try {
-      await history.reveal(entry.position);
-      // Commit the fetched window before measuring or resuming edge loading.
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const viewport = scroll.current;
-      const target = viewport?.querySelector<HTMLElement>(
-        `[data-user-message="${CSS.escape(entry.id)}"]`,
-      );
-      if (!viewport || !target) throw new Error("This message is no longer available.");
-      const inset = Math.max(
-        16,
-        Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
-      );
-      viewport.scrollTop +=
-        target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
-      target.focus({ preventScroll: true });
-      target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
-        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
-      });
-      remember();
-    } finally {
-      requestAnimationFrame(() => {
-        jumping.current = false;
-        // The DOM may contain a different window than this callback's render.
-        scroll.current?.dispatchEvent(new Event("scroll"));
-      });
-    }
+  const jumpToMessage = useCallback(
+    async (entry: MessageEntry) => {
+      following.current = false;
+      history.setFollowing(false);
+      setAtBottom(false);
+      anchor.current = null;
+      travel.current = null;
+      jumping.current = true;
+      try {
+        await history.reveal(entry.position);
+        // Commit the fetched window before measuring or resuming edge loading.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        const viewport = scroll.current;
+        const target = viewport?.querySelector<HTMLElement>(
+          `[data-user-message="${CSS.escape(entry.id)}"]`,
+        );
+        if (!viewport || !target) throw new Error("This message is no longer available.");
+        const inset = Math.max(
+          16,
+          Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0,
+        );
+        viewport.scrollTop +=
+          target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - inset;
+        target.focus({ preventScroll: true });
+        target.animate([{ backgroundColor: "var(--muted)" }, { backgroundColor: "transparent" }], {
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700,
+        });
+        remember();
+      } finally {
+        requestAnimationFrame(() => {
+          jumping.current = false;
+          // The DOM may contain a different window than this callback's render.
+          scroll.current?.dispatchEvent(new Event("scroll"));
+        });
+      }
+    },
+    [history, remember],
+  );
+  return {
+    scroll,
+    onScroll,
+    atBottom,
+    latest,
+    jumpToMessage,
+    manualPaging: manualPaging && !loading && !error,
   };
-  return { scroll, onScroll, atBottom, latest, jumpToMessage };
 }

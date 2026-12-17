@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "@playwright/test";
@@ -120,6 +120,63 @@ test("videos play in a file tab, and one that cannot play says so", async ({ pag
     await expect(broken.getByText("not a UTF-8 text file")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("video-unplayable.png") });
     expect(errors).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a video read once plays again at once when its tab comes back, unless it changed", async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), "concors-video-cache-"));
+  writeFileSync(join(root, "clip.webm"), WEBM);
+  writeFileSync(join(root, "notes.txt"), "notes");
+  // Every piece of a file asked of the machine, by its length: a whole read, or a one-byte check.
+  const reads: number[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const text = typeof payload === "string" ? payload : payload.toString();
+      if (!text.includes('"download-range"') || !text.includes("clip.webm")) return;
+      const length = /"length":(\d+)/.exec(text)?.[1];
+      if (length) reads.push(Number(length));
+    }),
+  );
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Video cache test", root);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    const tab = page.getByRole("region", { name: "File clip.webm" });
+    const video = tab.getByLabel("Video clip.webm");
+    const played = () =>
+      expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBe(16);
+
+    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await played();
+    expect(reads.filter((length) => length > 1)).toHaveLength(1);
+    const size = await tab.getByText(/Read-only preview/).textContent();
+
+    // Away to another file's tab and back: the copy already read plays, checked with one byte.
+    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await expect(tab).toHaveCount(0);
+    reads.length = 0;
+    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await played();
+    await expect(tab.getByText("Reading video")).toHaveCount(0);
+    await expect.poll(() => reads).toEqual([1]);
+    await expect(tab.getByText(/Read-only preview/)).toHaveText(size ?? "");
+
+    // Changed on disk meanwhile: read again, whole.
+    await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+    await expect(tab).toHaveCount(0);
+    appendFileSync(join(root, "clip.webm"), Buffer.alloc(64));
+    reads.length = 0;
+    await tree.getByRole("button", { name: "clip.webm", exact: true }).click();
+    await expect(tab.getByText(/Read-only preview/)).not.toHaveText(size ?? "");
+    await played();
+    expect(reads[0]).toBe(1);
+    expect(reads.filter((length) => length > 1)).toHaveLength(1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

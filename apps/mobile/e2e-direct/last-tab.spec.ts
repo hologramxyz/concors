@@ -7,9 +7,7 @@ import { DaemonConnection, describeDaemonEndpoint } from "@concors/daemon-client
 import type { WorkspaceOperation } from "@concors/protocol";
 import { mobileDesktopSocket } from "../../../e2e/support/mobile-direct-ports.cjs";
 
-test("a launch reopens the last tab, and each workspace keeps its own last tab", async ({
-  page,
-}) => {
+test("a launch reopens the last tab, and each project keeps its own last tab", async ({ page }) => {
   test.setTimeout(180_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-mobile-last-tab-"));
   const desktop = new DaemonConnection({
@@ -19,7 +17,7 @@ test("a launch reopens the last tab, and each workspace keeps its own last tab",
   const unsubscribe = desktop.subscribeWorkspace(() => undefined);
   const execute = async (operation: WorkspaceOperation) => {
     const current = desktop.workspace;
-    if (!current) throw new Error("Missing desktop workspace");
+    if (!current) throw new Error("Missing desktop project");
     const result = await desktop.executeWorkspace({
       type: "workspace.command",
       commandId: crypto.randomUUID(),
@@ -30,7 +28,7 @@ test("a launch reopens the last tab, and each workspace keeps its own last tab",
   };
   const version = (projectId: string) => {
     const project = desktop.workspace?.projects.find((item) => item.id === projectId);
-    if (!project) throw new Error("Missing workspace");
+    if (!project) throw new Error("Missing project");
     return project.version;
   };
   const addWorkspace = async (name: string) => {
@@ -60,13 +58,13 @@ test("a launch reopens the last tab, and each workspace keeps its own last tab",
   const launch = async (target: Page) => {
     await target.goto("/?view=workspaces");
     await target.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    return target.frameLocator('iframe[title="Concors workspace"]');
+    return target.frameLocator('iframe[title="Concors project"]');
   };
   try {
     await desktop.connect();
     await expect.poll(() => desktop.workspace).toBeTruthy();
-    const alpha = await addWorkspace("Alpha workspace");
-    const beta = await addWorkspace("Beta workspace");
+    const alpha = await addWorkspace("Alpha project");
+    const beta = await addWorkspace("Beta project");
     // The desktop's selection is what a launch used to open.
     await execute({ kind: "selection.set", projectId: alpha.projectId, tabId: alpha.firstTab });
 
@@ -80,8 +78,8 @@ test("a launch reopens the last tab, and each workspace keeps its own last tab",
     // The sidebar's workspace rows only fold now, so a workspace is opened from search.
     const openWorkspace = async (name: string) => {
       await ui.locator("#mobile-sidebar-toggle").click();
-      await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
-      await ui.getByRole("combobox", { name: "Search workspaces and tabs" }).fill(name);
+      await ui.getByRole("button", { name: "Search project", exact: true }).click();
+      await ui.getByRole("combobox", { name: "Search projects and tabs" }).fill(name);
       await ui.locator('[data-search-result="workspace"]', { hasText: name }).click();
     };
     await expect(picker()).toHaveAttribute("data-value", alpha.first);
@@ -92,14 +90,14 @@ test("a launch reopens the last tab, and each workspace keeps its own last tab",
     await expect(picker()).toHaveAttribute("data-value", alpha.second);
 
     // So does the last workspace, even though the desktop still selects the other one.
-    await openWorkspace("Beta workspace");
+    await openWorkspace("Beta project");
     await expect(picker()).toHaveAttribute("data-value", beta.first);
     await pick(beta.second);
     ui = await launch(page);
     await expect(picker()).toHaveAttribute("data-value", beta.second);
 
     // Returning to a workspace after a launch finds the tab it was left on, not its first.
-    await openWorkspace("Alpha workspace");
+    await openWorkspace("Alpha project");
     await expect(picker()).toHaveAttribute("data-value", alpha.second);
     ui = await launch(page);
     await expect(picker()).toHaveAttribute("data-value", alpha.second);

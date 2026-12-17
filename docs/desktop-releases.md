@@ -33,8 +33,9 @@ Releasing in AGENTS.md). It commits the bumped version to `main`, tags that comm
 before updating, so write them for the person who will read them there.
 
 For the post-update walkthrough, the workflow looks for optional **Release highlight** sections
-on PRs merged since the last desktop tag. It selects up to three: new capabilities before
-improvements before fixes. If the repository has a `RELEASE_HIGHLIGHTS_OPENAI_API_KEY` Actions
+on PRs merged since the last desktop tag. Each `Type:` line in the section starts a card, so one
+PR (a batch of fixes, say) can offer several. It selects up to three: new capabilities before
+improvements before fixes. A release with no cards shows no walkthrough at all. If the repository has a `RELEASE_HIGHLIGHTS_OPENAI_API_KEY` Actions
 secret, the script sends the eligible highlight copy (not full PR bodies) to OpenAI to rank
 within each category; otherwise it uses the newest PR numbers first.
 
@@ -233,8 +234,8 @@ own, for a release held back or to roll back to an earlier one.
 check answering 502 until it does. Nothing is user-visible while that lasts — a failed check is
 silence, and the rest of the API is untouched — but there is no reason to arrange it.
 
-Rolling out sets `DESKTOP_VERSION` on the production `concors-server` (with the `RAILWAY_TOKEN`
-secret), then marks the release GitHub's Latest, which is what new downloads follow: the website
+Rolling out sets `DESKTOP_VERSION` for the production server (an SSM parameter on AWS, followed by
+a redeploy of its ECS service; see Releasing in AGENTS.md), then marks the release GitHub's Latest, which is what new downloads follow: the website
 links to `releases/latest/download/Concors-mac-arm64.dmg` and
 `releases/latest/download/Concors-linux-x86_64.AppImage`, copies of the disk image and the AppImage
 every release also publishes under those fixed names. Releases are published with `--latest=false` so that this,

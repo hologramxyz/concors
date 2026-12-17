@@ -1,5 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X } from "lucide-react";
+import { RefreshCw, Save, WrapText, Search, Ellipsis, Copy, X, Globe } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -21,6 +21,9 @@ import { previewKind } from "./preview-kind";
 import { VideoFileTab } from "./video-tab";
 import { useFileRequest } from "./use-file-request";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { canOpenPages, openPage } from "@/tauri/open-page";
+import { isHtmlPath, projectPage } from "./html-page";
 const CodeEditor = lazy(loadCodeEditor);
 
 export function FileTabLabel({ file }: { file: OpenFile }) {
@@ -103,6 +106,26 @@ function TextFileTab({ file }: { file: OpenFile }) {
     };
   }, [file.document, available, request]);
   const dirty = state.base !== null && state.content !== state.base.content;
+  // The editor refuses files past its limit; a page that big can still open in the browser.
+  const tooLarge = !state.base && /editor (limit|opens)/.test(state.error ?? "");
+  const connection = useContext(TerminalConnectionContext);
+  const [opening, setOpening] = useState(false);
+  // The page as it is in the editor, drafts included, with the files beside it from the machine.
+  const openInBrowser = () => {
+    if (!connection || !available) return;
+    setOpening(true);
+    const target = { ...file.document.target, directory: file.directory };
+    openPage(
+      file.path.split("/").pop() || "page.html",
+      projectPage(connection, target, state.base ? state.content : undefined),
+    )
+      .catch((cause: unknown) =>
+        prompts.notify(
+          cause instanceof Error ? cause.message : "Could not open this page in your browser.",
+        ),
+      )
+      .finally(() => setOpening(false));
+  };
   const save = () => {
     if (available) void file.document.save(request);
   };
@@ -129,6 +152,17 @@ function TextFileTab({ file }: { file: OpenFile }) {
             onClick={() => setMode({ preview: !preview, navigation: file.navigation })}
           >
             {preview ? "Edit source" : "Preview"}
+          </Button>
+        )}
+        {isHtmlPath(file.path) && canOpenPages && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!available || opening}
+            onClick={openInBrowser}
+          >
+            <Globe />
+            {opening ? "Opening…" : "Open in browser"}
           </Button>
         )}
         {compact ? (
@@ -338,13 +372,30 @@ function TextFileTab({ file }: { file: OpenFile }) {
             </Suspense>
           )
         ) : (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            {state.busy
-              ? "Reading file…"
-              : state.error
-                ? "Choose another file or retry with Reload."
-                : "Waiting for the machine…"}
-          </p>
+          <div role="status" className="space-y-3 p-4 text-sm text-muted-foreground">
+            <p>
+              {state.busy
+                ? "Reading file…"
+                : !state.error
+                  ? "Waiting for the machine…"
+                  : tooLarge && isHtmlPath(file.path) && canOpenPages
+                    ? "You can still see the page in your browser."
+                    : tooLarge
+                      ? "Open it in a terminal instead."
+                      : "Choose another file or retry with Reload."}
+            </p>
+            {!state.busy && tooLarge && isHtmlPath(file.path) && canOpenPages && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!available || opening}
+                onClick={openInBrowser}
+              >
+                <Globe />
+                {opening ? "Opening…" : "Open in browser"}
+              </Button>
+            )}
+          </div>
         )}
       </div>
       <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-muted-foreground">

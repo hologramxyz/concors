@@ -5,17 +5,15 @@ import { AgentAccountPrompt } from "./account-prompt";
 import { AgentLimitPrompt } from "./limit-prompt";
 import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
+import { AgentDraftScopeContext, usePendingPrompt } from "./draft";
 import { TimelineItem } from "./timeline-item";
 import { TurnActivity } from "./turn-activity";
 import { activeTurnPlan, currentToolLabel } from "./turn-status";
 import { TurnStatusDock } from "./turn-status-dock";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScrollbar } from "./overlay-scrollbar";
 import { activitySteps, groupTurnActivity } from "./step-groups";
-import { answeredRuns } from "@/supervisor/answered-notice";
-import { finishedFolds, finishedRuns } from "@/supervisor/finished-notice";
-import { pausedRuns, queueNeedsReview } from "@/supervisor/paused-notice";
-import { SupervisorReferences, type SupervisorReference } from "@/supervisor/reference-context";
 import { useViewedAgent } from "@/notifications/context";
 import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import {
@@ -62,7 +60,7 @@ import { hasConversation } from "./provider-switch";
 import { timelineView, type TimelineEntry } from "./thinking";
 import { keep, sameList, sameMap, sameSet } from "./stable-rows";
 import { PinnedSubAgents } from "./pinned-sub-agents";
-import { knownSubAgentRows, pinnedSubAgents } from "./running-sub-agents";
+import { knownSubAgentRows, runningSubAgents } from "./running-sub-agents";
 import { SubAgentViewContext, type SubAgentTarget } from "./sub-agent-context";
 import { SubAgentPanel } from "./sub-agent-view";
 
@@ -480,10 +478,12 @@ export function Chat({
   sessionId,
   canEdit,
   start,
+  welcome,
 }: {
   sessionId: string;
   canEdit: boolean;
   start?: ReactNode;
+  welcome?: ReactNode;
 }) {
   const compact = useContext(CompactLayoutContext);
   const paneVisible = useContext(PaneVisibilityContext);
@@ -492,12 +492,20 @@ export function Chat({
   const connection = useContext(TerminalConnectionContext);
   const agent = useAgents().find((a) => a.id === sessionId);
   const conversation = useConversation(sessionId);
+  const pending = usePendingPrompt(useContext(AgentDraftScopeContext) ?? connection, sessionId);
+  // The timeline event can beat the receipt. Match the daemon's ID even for identical prompts.
+  const pendingId =
+    pending && `${pending.operation.kind === "steer" ? "steer" : "prompt"}:${pending.id}`;
+  const outgoing =
+    pending && !conversation.hasNewer && !conversation.items.some((item) => item.id === pendingId)
+      ? pending.draft
+      : null;
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const { scroll, onScroll, atBottom, latest, jumpToMessage } = useConversationScroll(
+  const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
     visible,
   );
@@ -519,8 +527,7 @@ export function Chat({
     ? undefined
     : conversation.items.findLast((item) => item.kind === "assistant")?.id;
   const forkChat = useForkChat();
-  const references = useContext(SupervisorReferences);
-  const view = useTimelineRows(conversation.items, agent, references);
+  const view = useTimelineRows(conversation.items, agent);
   const activityByTurn = useMemo(
     () => new Map(view.flatMap((row) => (row.activity ? [[row.turnId, row.id] as const] : []))),
     [view],
@@ -531,7 +538,10 @@ export function Chat({
         conversation.history,
         "footers",
         completedTurnFooters(conversation.items, activityByTurn),
-        (a, b) => sameMap(a.durations, b.durations) && sameSet(a.hidden, b.hidden),
+        (a, b) =>
+          sameMap(a.durations, b.durations) &&
+          sameSet(a.hidden, b.hidden) &&
+          sameSet(a.interrupted, b.interrupted),
       ),
     [conversation.history, conversation.items, activityByTurn],
   );
@@ -539,7 +549,7 @@ export function Chat({
     () => knownSubAgentRows(conversation.items, conversation.subAgents),
     [conversation.items, conversation.subAgents],
   );
-  const pinnedAgents = agent ? pinnedSubAgents(subAgentRows, agent) : [];
+  const pinnedAgents = agent ? runningSubAgents(subAgentRows, agent) : [];
   const latestPlan = conversation.items.findLast((item) => item.kind === "plan");
   const proposal = conversation.items.findLast(
     (item) => item.kind === "plan" && item.text.trim() && !item.presentation?.steps?.length,
@@ -555,12 +565,14 @@ export function Chat({
     connection.state.daemon.capabilities?.includes("agent-plan-implementation");
   const active = agent && ["working", "needs_input"].includes(agent.status);
   // Nothing was said yet: the pane is still the start screen.
-  const fresh = !!agent && !hasConversation(agent) && !conversation.items.length;
+  const fresh = !!agent && !pending && !hasConversation(agent) && !conversation.items.length;
   // A new chat has nothing to load.
   const slowLoad = useSlowLoad(conversation.loading === "latest" && !fresh);
   const connected = canEdit && connection?.state.status === "ready";
+  const reachable = connection?.state.status === "ready";
   const canResume =
     agent &&
+    !pending &&
     conversation.ready &&
     !conversation.error &&
     !conversation.loading &&
@@ -682,14 +694,12 @@ export function Chat({
           Implement plan
         </Button>
       )}
+      {/* They hide only while the machine is not ready, not while a workspace change saves:
+          their buttons ask the machine about accounts and touch nothing a save could race. */}
       {agent && (
-        <AgentAccountPrompt
-          agent={agent}
-          canEdit={!!connected}
-          onInstallPrompt={setInstallPrompt}
-        />
+        <AgentAccountPrompt agent={agent} canEdit={reachable} onInstallPrompt={setInstallPrompt} />
       )}
-      {agent && <AgentLimitPrompt agent={agent} canEdit={!!connected} />}
+      {agent && <AgentLimitPrompt agent={agent} canEdit={reachable} />}
     </>
   );
   const composer = agent && (
@@ -698,13 +708,19 @@ export function Chat({
       agent={agent}
       connected={!!connected && !busy}
       reachable={connection?.state.status === "ready"}
-      // `canEdit` is also false whenever the machine is not ready. The draft is kept on this
-      // device, so typing goes on while it reconnects; sending still waits for it.
-      writable={(canEdit || connection?.state.status !== "ready") && !busy}
+      // The draft is kept on this device, so typing goes on while the machine reconnects and while
+      // a workspace change (a resize, a new tab) is saving; only sending waits, through `connected`.
+      writable={!busy}
       onSend={latest}
       onInterrupt={interrupt}
       // The phone has no start screen, only the composer to say what a new chat is for.
-      placeholder={(start || compact) && fresh ? START_PLACEHOLDER : undefined}
+      placeholder={
+        agent.personalBot
+          ? "Message @" + agent.personalBot.name
+          : (start || compact) && fresh
+            ? START_PLACEHOLDER
+            : undefined
+      }
       history={sent}
     />
   );
@@ -725,6 +741,9 @@ export function Chat({
       compact={compact}
     />
   );
+  const forkReady = connected && !busy && !!agent && canFork(agent);
+  // A quick workspace save leaves the fork button in place, unusable, rather than hiding it.
+  const forkShown = useShownThroughQuickSave(forkReady);
   // Stable while its inputs are, so a turn whose rows did not change skips rendering.
   const renderRow = useCallback(
     (item: TimelineEntry) => {
@@ -746,19 +765,19 @@ export function Chat({
             // A turn still running has not said its last word yet.
             final={replies.has(item.id) && !(active && item.turnId === agent.turnId)}
             onFork={
-              connected &&
-              !busy &&
-              canFork(agent) &&
+              forkShown &&
+              agent &&
               replies.has(item.id) &&
               (agent.controls?.forkFromTurn || item.id === latestReply)
                 ? forkFrom
                 : undefined
             }
+            forkDisabled={!forkReady}
           />
         </div>
       );
     },
-    [footers, active, agent, connected, busy, replies, latestReply, forkFrom],
+    [footers, active, agent, forkShown, forkReady, replies, latestReply, forkFrom],
   );
   return (
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
@@ -795,11 +814,20 @@ export function Chat({
                   )}
                 {(conversation.hasEarlier || slowLoad) && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "earlier"
-                      ? "Loading earlier messages…"
-                      : slowLoad
-                        ? "Loading messages…"
-                        : ""}
+                    {manualPaging && conversation.hasEarlier ? (
+                      <button
+                        className="hover:underline"
+                        onClick={() => void conversation.load("earlier")}
+                      >
+                        Load earlier messages
+                      </button>
+                    ) : conversation.loading === "earlier" ? (
+                      "Loading earlier messages…"
+                    ) : slowLoad ? (
+                      "Loading messages…"
+                    ) : (
+                      ""
+                    )}
                   </div>
                 )}
                 {conversation.error && conversation.error.direction !== "newer" && (
@@ -818,15 +846,44 @@ export function Chat({
                       history={conversation.history}
                       rows={item.activity}
                       duration={footers.durations.get(item.id)}
+                      interrupted={footers.interrupted.has(item.id)}
                       renderRow={renderRow}
                     />
                   ) : (
                     renderRow(item)
                   ),
                 )}
+                {outgoing && (
+                  <article
+                    data-pending-prompt={pendingId}
+                    aria-label="Sending message"
+                    aria-busy="true"
+                    className="mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3 opacity-70"
+                  >
+                    {!!outgoing.attachments.length && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {outgoing.attachments.map((file) => file.name).join(", ")}
+                      </p>
+                    )}
+                    <div className="chat-markdown break-words">
+                      <p className="whitespace-pre-wrap">{outgoing.message}</p>
+                    </div>
+                  </article>
+                )}
                 {conversation.hasNewer && (
                   <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                    {conversation.loading === "newer" ? "Loading newer messages…" : ""}
+                    {manualPaging ? (
+                      <button
+                        className="hover:underline"
+                        onClick={() => void conversation.load("newer")}
+                      >
+                        Load newer messages
+                      </button>
+                    ) : conversation.loading === "newer" ? (
+                      "Loading newer messages…"
+                    ) : (
+                      ""
+                    )}
                   </div>
                 )}
                 {conversation.error?.direction === "newer" && (
@@ -877,6 +934,7 @@ export function Chat({
             )}
           </div>
           {start && fresh && <StartHeading provider={agent.provider} />}
+          {fresh && welcome}
           {compact ? (
             <div data-chat-footer className="shrink-0 px-3 pb-3">
               <div className="mx-auto flex min-h-0 w-full max-w-chat flex-col gap-3">
@@ -953,34 +1011,14 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
 
 /**
  * What the timeline shows: `timelineView`, with each turn's activity grouped and approvals attached
- * first, so outstanding requests stay reachable. In Supervisor, runs of answered-request notices
- * fold, and so do runs of its chats' result rows, down to the latest.
+ * first, so outstanding requests stay reachable.
  */
-function useTimelineRows(
-  items: AgentItem[],
-  agent: AgentInfo | undefined,
-  references: readonly SupervisorReference[],
-) {
+function useTimelineRows(items: AgentItem[], agent: AgentInfo | undefined) {
   const pending = agent?.pending;
-  const supervisor = !!agent?.supervisor;
-  // The chats whose paused queue waits on the person, as text: agents change far more often.
-  const agents = useAgents();
-  const review = references.length
-    ? agents.flatMap((a) => (queueNeedsReview(a) ? [a.id] : [])).join(" ")
-    : "";
   return useMemo(() => {
     const waiting = new Set(
       pending?.flatMap((request) => (request.sourceItemId ? [request.sourceItemId] : [])),
     );
-    const chats = new Set(references.flatMap((ref) => (ref.kind === "Agent" ? [ref.id] : [])));
-    const reviews = new Set(review.split(" "));
-    const known = (id: string) => chats.has(id);
-    const rows = activitySteps(timelineView(items, undefined, supervisor), waiting);
-    return groupTurnActivity(
-      answeredRuns(
-        finishedFolds(finishedRuns(pausedRuns(rows)), known, (id) => reviews.has(id)),
-        known,
-      ),
-    );
-  }, [items, pending, supervisor, references, review]);
+    return groupTurnActivity(activitySteps(timelineView(items), waiting));
+  }, [items, pending]);
 }

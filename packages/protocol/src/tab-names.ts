@@ -24,10 +24,10 @@ export function nextWorkspaceTabName(tabs: readonly Pick<WorkspaceTab, "name">[]
   return `Tab ${next}`;
 }
 
-/** A one-click workspace's name until it moves into a folder: the lowest unused "Workspace N". */
+/** A one-click workspace's name until it moves into a folder: the lowest unused "Project N". */
 export function nextWorkspaceName(projects: readonly Pick<WorkspaceProject, "name">[]): string {
   const names = new Set(projects.map((project) => project.name.toLowerCase()));
   let next = 1;
-  while (names.has(`workspace ${next}`)) next++;
-  return `Workspace ${next}`;
+  while (names.has(`project ${next}`)) next++;
+  return `Project ${next}`;
 }

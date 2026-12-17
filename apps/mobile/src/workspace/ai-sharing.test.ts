@@ -476,7 +476,7 @@ describe("AI sharing platform scope", () => {
   it.each(["web", "android", "macos", "windows"])("does not gate AI requests on %s", (platform) => {
     expect(requiresAISharingPermission(platform, false)).toBe(false);
   });
-  it("requires consent only in the real iOS workspace", () => {
+  it("requires consent only in the real iOS project", () => {
     expect(requiresAISharingPermission("ios", false)).toBe(true);
     expect(requiresAISharingPermission("ios", true)).toBe(false);
   });

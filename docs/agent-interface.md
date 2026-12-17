@@ -33,9 +33,15 @@ Source provenance, adaptation notes, and license locations are recorded in
   calls the provider's actual compaction operation and shows running, completed,
   interrupted, or failed activity. Concors never presents an ordinary prompt as
   successful compaction.
-- Open **Working…** or **Worked for** to see a turn's tool activity. Failed calls
-  and retries stay together, with the failure count visible when the group is
-  closed. Individual calls open to native output or file changes when supplied.
+- A turn's tool activity sits under one line that says what the turn has done
+  so far, such as **Ran 1 command and read 2 files**, and grows as calls arrive.
+  Once the turn ends it reads **Worked for** and the time; a turn under a second
+  keeps the sentence, and a stopped turn adds **Interrupted**. A turn that has
+  only thought so far shows its thinking without this line. Open the line to see
+  the calls; when replies split the turn, each run of two calls or more between
+  them has its own line. Failed calls and retries stay together, with the
+  failure count shown once beside the line. Individual calls open to native
+  output or file changes when supplied.
   Plans, sub-agent updates, and pending requests stay visible. Supported child
   conversations can be opened read-only. Thinking cards show summaries the
   provider supplies for display.
@@ -61,10 +67,14 @@ Source provenance, adaptation notes, and license locations are recorded in
 - Enter sends; Shift+Enter adds a line. While working, Enter queues a follow-up
   on the daemon. Up to 20 queued messages can continue after all clients close.
   Stop, failure, and a daemon restart pause delivery until explicitly resumed.
+- Sending a typed or dictated message clears the field immediately. You can
+  type the next draft while waiting for delivery. If the machine rejects the
+  message, it returns to the field or appears beside your newer draft. Use
+  **Swap drafts** to edit either one with its own attachments.
 - Unsent drafts are scoped to machine and conversation. They survive view
-  unmounts; browser storage also preserves them for seven days when available.
-  Restricted webviews fall back to scoped memory. Uncertain sends retain their
-  request ID and require an explicit retry.
+  unmounts, and browser storage also preserves them for seven days when available.
+  Restricted webviews fall back to scoped memory. Retrying an uncertain send
+  reuses its request ID.
 - Attach any number of files, each up to 50 MB (see
   [Attachment uploads](#attachment-uploads)). Each uploads as soon as it is
   attached; a message sent meanwhile goes once the uploads finish. Images reach

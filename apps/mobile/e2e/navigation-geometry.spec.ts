@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { MobileRendererMessage } from "@concors/client-core";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 type Snapshot = Extract<MobileRendererMessage, { type: "native-surfaces" }>;
 type TestWindow = Window & { nativeSnapshot?: Snapshot };
@@ -19,7 +20,7 @@ async function enter(page: Page, native: boolean) {
   }, native);
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.locator(".mobile-shell")).toBeVisible();
   return ui;
 }
@@ -44,7 +45,7 @@ test("iPhone backgrounds fill the screen while controls respect notch and home i
         tabs: rect(".mobile-header .mobile-picker"),
         strip: rect(".mobile-tab-strip"),
         sidebar: rect(".mobile-sidebar"),
-        search: rect('[aria-label="Search workspace"]'),
+        search: rect('[aria-label="Search project"]'),
         picker: rect(".mobile-sidebar-machine button"),
         footer: rect(".mobile-sidebar-footer"),
         footerPadding: getComputedStyle(element(".mobile-sidebar-footer")).paddingBottom,
@@ -119,9 +120,9 @@ test("native header surfaces follow both panels throughout real touch drags", as
     await move(310);
     await expect(ui.locator(".mobile-workspace")).toHaveAttribute("data-dragging", "true");
     await expect
-      .poll(async () => (await button("Search workspace"))?.clip?.width ?? 0)
+      .poll(async () => (await button("Search project"))?.clip?.width ?? 0)
       .toBeGreaterThan(0);
-    const search = await button("Search workspace");
+    const search = await button("Search project");
     const menu = await button("Open sidebar");
     if (!menu || !search?.clip) throw new Error("Expected both partially revealed headers");
     expect(search.clip.x + search.clip.width).toBeLessThanOrEqual(menu.frame.x);
@@ -132,11 +133,11 @@ test("native header surfaces follow both panels throughout real touch drags", as
     await start(340);
     await move(275);
     await expect
-      .poll(async () => (await button("Search workspace"))?.clip?.width ?? 0)
+      .poll(async () => (await button("Search project"))?.clip?.width ?? 0)
       .toBeLessThan(44);
     await move(30);
     await end();
-    await expect.poll(async () => await button("Search workspace")).toBeUndefined();
+    await expect.poll(async () => await button("Search project")).toBeUndefined();
     await expect.poll(async () => (await button("Open sidebar"))?.interactive).toBe(true);
     // Incoming Files controls are visible before the drag commits (panel is still inert). Left of
     // the messages button, which sits at this height under the tab strip and keeps its own touches.
@@ -177,12 +178,7 @@ for (const native of [false, true]) {
     expect(await header.evaluate((el) => getComputedStyle(el, "::before").height)).toBe("183px");
     if (native) return;
     // Pages keep their content below the header, so nothing scrolls under for a fade to soften.
-    await ui.locator("#mobile-sidebar-toggle").click();
-    await ui
-      .getByRole("dialog", { name: "Workspace sidebar" })
-      .getByRole("button", { name: "Schedules" })
-      .first()
-      .click();
+    await openMobileSettingsPage(ui, "Schedules");
     await expect(ui.getByText("Morning review")).toBeVisible();
     expect(await fade()).toBe("none");
   });

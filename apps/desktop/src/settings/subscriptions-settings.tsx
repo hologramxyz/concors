@@ -5,6 +5,8 @@ import {
   AGENT_USAGE_TTL_MS,
   PROVIDER_SUBSCRIPTIONS_CAPABILITY,
   PROVIDER_USAGE_CAPABILITY,
+  ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY,
+  subscriptionEngine,
   type AgentAccount,
   type AgentPlanUsage,
   type ProviderConfig,
@@ -56,7 +58,6 @@ import {
   libraryConfig,
   libraryFromProviders,
   libraryFromServer,
-  isSubscriptionEngine,
   subscriptionConfig,
   renamedAccountConfig,
   subscriptionEngineLabels,
@@ -174,6 +175,10 @@ export function SubscriptionsSettings({
   const connectedIds = subscriptions
     .filter((provider) => accounts[provider.id]?.status === "connected")
     .map((provider) => provider.id);
+  // Only a Linux machine holds Google accounts of its own; a Mac or Windows computer has one.
+  const localGoogle =
+    localState?.status === "ready" &&
+    !!localState.daemon.capabilities?.includes(ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY);
   const reportedUsageSupport =
     localState?.status === "ready"
       ? !!localState.daemon.capabilities?.includes(PROVIDER_USAGE_CAPABILITY)
@@ -550,7 +555,12 @@ export function SubscriptionsSettings({
               connection={localConnection}
               entry={entry}
               provider={localHolds(entry.id)}
-              localSupported={local.supported && !!local.data}
+              localSupported={
+                local.supported && !!local.data && (entry.engine !== "antigravity" || localGoogle)
+              }
+              {...(entry.engine === "antigravity" && !localGoogle && !localHolds(entry.id)
+                ? { elsewhere: "Signs in on a Linux machine it is assigned to" }
+                : {})}
               account={accounts[entry.id]}
               epoch={accountEpoch}
               busy={local.busy}
@@ -600,16 +610,19 @@ export function SubscriptionsSettings({
         <AddSubscriptionDialog
           providers={local.data.providers}
           revision={local.data.revision}
+          googleHere={localGoogle}
+          libraryOnline={signedIn}
           onSave={local.execute}
-          onCreated={(config) => {
+          onCreated={(config, here) => {
             setAdding(false);
-            setConnecting(config.id);
-            if (signedIn && config.subscription && isSubscriptionEngine(config.engine)) {
+            if (here) setConnecting(config.id);
+            const engine = subscriptionEngine(config);
+            if (signedIn && config.subscription && engine) {
               // Saved directly; the import of what this computer holds need not race it.
               importing.current.add(config.id);
               void api
                 .saveProviderSubscription(config.id, {
-                  engine: config.engine,
+                  engine,
                   nickname: config.subscription.nickname,
                   ...(config.accountNickname ? { accountNickname: config.accountNickname } : {}),
                 })
@@ -620,7 +633,13 @@ export function SubscriptionsSettings({
                       saved,
                     ]),
                   // Kept on this computer, it is imported on the next try.
-                  () => importing.current.delete(config.id),
+                  (cause: unknown) => {
+                    importing.current.delete(config.id);
+                    if (!here)
+                      setPageError(
+                        cause instanceof Error ? cause.message : "Could not add the subscription.",
+                      );
+                  },
                 );
             }
           }}
@@ -1114,7 +1133,9 @@ function MachineAssignmentCard({
         const activeId =
           snapshot.providers.find(
             (provider) =>
-              provider.engine === change.engine && provider.subscription && provider.active,
+              subscriptionEngine(provider) === change.engine &&
+              provider.subscription &&
+              provider.active,
           )?.id ?? "";
         if (activeId === change.id) continue;
         if (change.id && !snapshot.providers.some((provider) => provider.id === change.id)) {
@@ -1142,6 +1163,19 @@ function MachineAssignmentCard({
     onRegister(machineId, applyAssignments);
     return () => onRegister(machineId, null);
   }, [applyAssignments, machineId, onRegister]);
+  const googleAccounts =
+    machine.state?.status === "ready" &&
+    !!machine.state.daemon.capabilities?.includes(ANTIGRAVITY_SUBSCRIPTIONS_CAPABILITY);
+  // Antigravity is listed where the machine can switch Google accounts, and, to say why it
+  // cannot, where `agy` is installed.
+  const antigravityInstalled = !!machine.data?.providers.some(
+    (provider) => provider.id === "antigravity" && provider.installed,
+  );
+  const engines = [
+    "claude",
+    "codex",
+    ...(googleAccounts || antigravityInstalled ? (["antigravity"] as const) : []),
+  ] as const;
   const status = unavailable
     ? "Provisioning"
     : machine.state?.status === "ready"
@@ -1160,25 +1194,42 @@ function MachineAssignmentCard({
           <span className="text-xs text-muted-foreground">{status}</span>
         </div>
         <div className="divide-y">
-          {(["claude", "codex"] as const).map((engine) => (
-            <ProviderAssignment
-              key={engine}
-              machineId={machineId}
-              machineName={name}
-              engine={engine}
-              connection={connection}
-              machine={machine}
-              cacheKey={cacheKey}
-              subscriptions={subscriptions}
-              accountLabels={accountLabels}
-              usages={usages}
-              draftId={drafts[`${machineId}:${engine}`]?.id}
-              epoch={accountEpoch}
-              onConnect={setConnecting}
-              onDraft={onDraft}
-              onLabel={onLabel}
-            />
-          ))}
+          {engines.map((engine) =>
+            engine === "antigravity" && !googleAccounts ? (
+              <div
+                key={engine}
+                className="grid gap-2 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-center"
+              >
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <ProviderIcon provider={engine} />
+                  {subscriptionEngineLabels[engine]}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {machine.supported
+                    ? `${local ? "This computer" : name} keeps one Google account, its own Antigravity sign-in. Extra Google accounts need a Linux machine.`
+                    : `Update ${local ? "this computer" : name} to choose its Google account here.`}
+                </p>
+              </div>
+            ) : (
+              <ProviderAssignment
+                key={engine}
+                machineId={machineId}
+                machineName={name}
+                engine={engine}
+                connection={connection}
+                machine={machine}
+                cacheKey={cacheKey}
+                subscriptions={subscriptions}
+                accountLabels={accountLabels}
+                usages={usages}
+                draftId={drafts[`${machineId}:${engine}`]?.id}
+                epoch={accountEpoch}
+                onConnect={setConnecting}
+                onDraft={onDraft}
+                onLabel={onLabel}
+              />
+            ),
+          )}
         </div>
         {machine.error && (
           <p role="alert" className="border-t px-4 py-2 text-xs text-destructive">
@@ -1237,7 +1288,8 @@ function ProviderAssignment({
 }) {
   const choices = subscriptions.filter((provider) => provider.engine === engine);
   const active = machine.data?.providers.find(
-    (provider) => provider.engine === engine && provider.subscription && provider.active,
+    (provider) =>
+      subscriptionEngine(provider) === engine && provider.subscription && provider.active,
   );
   const managed = active && choices.some((provider) => provider.id === active.id);
   const [accountResult, setAccountResult] = useState<{
@@ -1542,6 +1594,7 @@ function SubscriptionLibraryRow({
   usedOn,
   usage,
   usageSupported,
+  elsewhere,
   onAccount,
   onConnect,
   onRename,
@@ -1552,6 +1605,8 @@ function SubscriptionLibraryRow({
   /** The account as this computer holds it; absent until it is set up here. */
   provider: ProviderStatus | undefined;
   localSupported: boolean;
+  /** Where the account is signed in instead, when this computer cannot hold it. */
+  elsewhere?: string;
   account: AgentAccount | undefined;
   epoch: number;
   busy: boolean;
@@ -1602,7 +1657,7 @@ function SubscriptionLibraryRow({
   const name = accountName(entry, account?.label ? { [entry.id]: account.label } : {});
   const { accountNickname: _, ...unnamed } = entry;
   const status = !provider
-    ? "Not set up on this computer"
+    ? (elsewhere ?? "Not set up on this computer")
     : !provider.installed
       ? "Not installed on this machine"
       : !provider.enabled
@@ -1881,28 +1936,40 @@ function RenameAccountDialog({
 function AddSubscriptionDialog({
   providers,
   revision,
+  googleHere,
+  libraryOnline,
   onSave,
   onCreated,
   onClose,
 }: {
   providers: ProviderStatus[];
   revision: number;
+  /** Whether this computer can hold Google accounts of its own (a Linux machine). */
+  googleHere: boolean;
+  /** Whether the library is kept online, so an account can be added without this computer. */
+  libraryOnline: boolean;
   onSave: (op: ProviderOperation) => Promise<unknown>;
-  onCreated: (config: ProviderConfig) => void;
+  /** `here` when this computer holds it and signs in now; else it is only in the library. */
+  onCreated: (config: ProviderConfig, here: boolean) => void;
   onClose: () => void;
 }) {
   const [engine, setEngine] = useState<SubscriptionEngine>("claude");
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false);
+  // A Google account this computer cannot hold joins the library, to sign in on a Linux machine.
+  const elsewhere = engine === "antigravity" && !googleHere;
+  const offered = (["claude", "codex", "antigravity"] as const).filter(
+    (provider) => provider !== "antigravity" || googleHere || libraryOnline,
+  );
   const submit = async () => {
     setError(null);
     setBusy(true);
     try {
       const base = providers.find((p) => p.id === engine && !p.subscription);
       const config = subscriptionConfig(engine, nickname, base);
-      await onSave({ kind: "save", config, expectedRevision: revision });
-      onCreated(config);
+      if (!elsewhere) await onSave({ kind: "save", config, expectedRevision: revision });
+      onCreated(config, !elsewhere);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add the subscription");
     } finally {
@@ -1930,8 +1997,8 @@ function AddSubscriptionDialog({
         >
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Provider</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(["claude", "codex"] as const).map((provider) => {
+            <div className={cn("grid gap-2", offered.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
+              {offered.map((provider) => {
                 const selected = engine === provider;
                 return (
                   <label
@@ -1957,7 +2024,11 @@ function AddSubscriptionDialog({
                         {subscriptionEngineLabels[provider]}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {provider === "codex" ? "Codex" : "Claude Code"}
+                        {provider === "codex"
+                          ? "Codex"
+                          : provider === "antigravity"
+                            ? "Google account"
+                            : "Claude Code"}
                       </span>
                     </span>
                   </label>
@@ -1965,6 +2036,12 @@ function AddSubscriptionDialog({
               })}
             </div>
           </fieldset>
+          {elsewhere && (
+            <p className="text-xs text-muted-foreground">
+              This computer keeps one Google account, so this one is added to your library. Choose
+              it for a Linux machine below, then connect it there.
+            </p>
+          )}
           <label className="block space-y-1 text-sm">
             Name <span className="text-muted-foreground">(optional)</span>
             <Input

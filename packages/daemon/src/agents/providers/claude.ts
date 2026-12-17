@@ -1,3 +1,4 @@
+import { claudeBilling } from "../usage/billing.ts";
 import { toolSummary } from "./tool-items.ts";
 import { randomUUID } from "node:crypto";
 import { unsupportedPlanUsage, type AgentPlanUsage } from "@concors/protocol";
@@ -380,6 +381,7 @@ export class ClaudeProvider extends EventProvider {
       }
     }
     this.controls = AgentControlsSchema.parse({
+      billing: claudeBilling(object(initial)["account"]),
       history: true,
       childHistory: true,
       steer: true,
@@ -776,6 +778,14 @@ export class ClaudeProvider extends EventProvider {
   private event(m: Record<string, unknown>) {
     const turnStart = m["type"] === "system" && m["subtype"] === "init" && !m["parent_tool_use_id"];
     if (turnStart && m["model"]) this.reportModel(string(m["model"]));
+    // Each turn names the key it is charged to; an older CLI's initialization did not.
+    if (turnStart && !this.controls.billing) {
+      const billing = claudeBilling({ apiKeySource: m["apiKeySource"] });
+      if (billing) {
+        this.controls.billing = billing;
+        this.controlsChanged();
+      }
+    }
     // Claude Code starts a turn of its own when a background command, monitor or sub-agent it
     // left running reports back. Without a turn here, all of that work would go unseen.
     if (turnStart && !this.turnId) this.selfStartedTurn = this.startTurn().turn.id;

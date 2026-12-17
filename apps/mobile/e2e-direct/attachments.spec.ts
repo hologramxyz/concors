@@ -22,7 +22,7 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
     paneId = crypto.randomUUID();
   const execute = async (operation: WorkspaceOperation) => {
     const workspace = desktop.workspace;
-    if (!workspace) throw new Error("Missing desktop workspace");
+    if (!workspace) throw new Error("Missing desktop project");
     const result = await desktop.executeWorkspace({
       type: "workspace.command",
       commandId: crypto.randomUUID(),
@@ -49,7 +49,7 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
     await page.goto("/?view=workspaces");
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
     // The workspace runs in a frame whose protocol the host relays over its own socket.
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     await chooseProvider(ui);
     const composer = ui.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
@@ -132,7 +132,7 @@ test("mobile uploads more than three files, and files over 1 MB, through the nat
       if (!found) throw new Error("Not on screen");
       return found;
     };
-    const screen = await box(page.locator('iframe[title="Concors workspace"]'));
+    const screen = await box(page.locator('iframe[title="Concors project"]'));
     await expect
       .poll(async () => (await viewer.boundingBox())?.height)
       .toBeCloseTo(screen.height, 0);

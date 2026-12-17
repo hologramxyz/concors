@@ -1,12 +1,11 @@
-import type { SupervisorReference } from "@/supervisor/reference-text";
+import { createContext, useCallback, useSyncExternalStore, type SetStateAction } from "react";
 import {
-  createContext,
-  useCallback,
-  useMemo,
-  useSyncExternalStore,
-  type SetStateAction,
-} from "react";
-import { draftStorageKey, readDraft, savedAttachments, writeDraft } from "./draft-storage";
+  draftStorageKey,
+  readDraft,
+  savedAttachments,
+  writeDraft,
+  type SavedDraft,
+} from "./draft-storage";
 import type { AgentOperation } from "@concors/protocol";
 import type { DraftAttachment } from "./attachment-uploads";
 /** Mobile keeps a per-machine draft scope while its native socket pauses/reconnects. */
@@ -22,22 +21,26 @@ const saveable = (draft: InputDraft) => ({
 export interface ComposerAttempt {
   id: string;
   draft: InputDraft;
+  /** A local queue entry stays in place until the receipt, including across a reload. */
+  source: "composer" | number;
   operation: Extract<AgentOperation, { kind: "send" | "queue-add" | "steer" }>;
 }
 interface Draft extends InputDraft {
-  references?: SupervisorReference[] | undefined;
   queue: InputDraft[];
   uncertain: boolean;
-  busy: boolean;
-}
-interface Session {
   attempt: ComposerAttempt | null;
-  sending: boolean;
+  recovered: InputDraft[];
 }
-const empty: Draft = { message: "", attachments: [], queue: [], uncertain: false, busy: false };
+const empty: Draft = {
+  message: "",
+  attachments: [],
+  queue: [],
+  recovered: [],
+  uncertain: false,
+  attempt: null,
+};
 interface DraftStore {
   values: Map<string, Draft>;
-  sessions: Map<string, Session>;
   listeners: Map<string, Set<() => void>>;
   restored: Set<string>;
 }
@@ -47,7 +50,7 @@ function storeFor(connection: object | null): DraftStore {
   const key = connection ?? disconnected;
   let cached = stores.get(key);
   if (!cached) {
-    cached = { values: new Map(), sessions: new Map(), listeners: new Map(), restored: new Set() };
+    cached = { values: new Map(), listeners: new Map(), restored: new Set() };
     stores.set(key, cached);
   }
   return cached;
@@ -61,23 +64,22 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
   if (
     !draft.message &&
     !draft.attachments.length &&
-    !draft.references?.length &&
     !draft.queue.length &&
-    !draft.uncertain &&
-    !draft.busy
+    !draft.recovered.length &&
+    !draft.attempt
   )
     store.values.delete(id);
   else store.values.set(id, draft);
   if (storageKey)
     try {
-      const attempt = store.sessions.get(id)?.attempt;
+      const attempt = draft.attempt;
       writeDraft(localStorage, storageKey, {
         version: 1,
         updatedAt: Date.now(),
         draft: {
           ...saveable(draft),
           queue: draft.queue.map(saveable),
-          references: draft.references,
+          ...(draft.recovered.length ? { recovered: draft.recovered.map(saveable) } : {}),
         },
         attempt: attempt ? { ...attempt, draft: saveable(attempt.draft) } : null,
       });
@@ -101,19 +103,88 @@ export function moveAgentDraft(
   const key = (id: string) => (machineId ? draftStorageKey(machineId, id) : null);
   const source = store.values.get(from);
   const target = store.values.get(to) ?? empty;
-  if (!source || (!source.message && !source.attachments.length && !source.references?.length))
-    return;
-  if (target.message || target.attachments.length || target.references?.length) return;
+  if (!source || (!source.message && !source.attachments.length)) return;
+  if (target.message || target.attachments.length) return;
   save(store, to, key(to), {
     ...target,
     message: source.message,
     attachments: source.attachments,
-    references: source.references,
   });
-  save(store, from, key(from), { ...source, message: "", attachments: [], references: [] });
+  save(store, from, key(from), { ...source, message: "", attachments: [] });
   notify(store, to);
   notify(store, from);
 }
+function useDraftSubscription(store: DraftStore, id: string) {
+  return useCallback(
+    (listener: () => void) => {
+      let listeners = store.listeners.get(id);
+      if (!listeners) {
+        listeners = new Set();
+        store.listeners.set(id, listeners);
+      }
+      listeners.add(listener);
+      return () => {
+        if (listeners.delete(listener) && !listeners.size) store.listeners.delete(id);
+      };
+    },
+    [store, id],
+  );
+}
+
+function inFlight(value: Draft | undefined) {
+  return value && !value.uncertain ? value.attempt : null;
+}
+
+/** The timeline subscribes only to the outgoing prompt, never to keystrokes in the next draft. */
+export function usePendingPrompt(connection: object | null, id: string) {
+  const store = storeFor(connection);
+  return useSyncExternalStore(
+    useDraftSubscription(store, id),
+    () => {
+      const attempt = inFlight(store.values.get(id));
+      return attempt?.operation.kind === "queue-add" ? null : attempt;
+    },
+    () => null,
+  );
+}
+
+function hasContent(input: InputDraft) {
+  return !!input.message || input.attachments.length > 0;
+}
+
+/** Never splice two prompts together or send a failed message as an automatic follow-up. */
+function recover(prior: Draft, input: InputDraft): Draft {
+  return hasContent(prior)
+    ? { ...prior, recovered: [...prior.recovered, input] }
+    : { ...prior, ...input };
+}
+
+function restore({ draft, attempt }: SavedDraft): Draft {
+  const value: Draft = { ...empty, ...draft, recovered: draft.recovered ?? [] };
+  if (!attempt) return value;
+  const { operation } = attempt;
+  if (operation.kind !== "send" && operation.kind !== "queue-add" && operation.kind !== "steer")
+    return value;
+
+  let source = attempt.source;
+  if (source === undefined) {
+    // Older clients left a copy in the locked field or queue. Only match by content for
+    // those clients, since a fresh draft can intentionally repeat the pending message.
+    const matches = (input: InputDraft) =>
+      input.message === attempt.draft.message &&
+      JSON.stringify(input.attachments) === JSON.stringify(attempt.draft.attachments);
+    if (matches(draft)) {
+      value.message = "";
+      value.attachments = [];
+      source = "composer";
+    } else {
+      const index = draft.queue.findIndex(matches);
+      source = index < 0 ? "composer" : index;
+    }
+  }
+  return { ...value, uncertain: true, attempt: { ...attempt, operation, source } };
+}
+
 /** Drafts are scoped to a machine/session; storage restores uncertain request IDs without resending. */
 export function useAgentDraft(connection: object | null, id: string, machineId?: string) {
   const store = storeFor(connection);
@@ -122,33 +193,13 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
     store.restored.add(storageKey);
     try {
       const saved = readDraft(localStorage, storageKey);
-      if (saved && !store.values.has(id)) {
-        const attempt =
-          saved.attempt && ["send", "queue-add", "steer"].includes(saved.attempt.operation.kind)
-            ? (saved.attempt as ComposerAttempt)
-            : null;
-        store.values.set(id, { ...saved.draft, busy: false, uncertain: !!attempt });
-        store.sessions.set(id, { attempt, sending: false });
-      }
+      if (saved && !store.values.has(id)) store.values.set(id, restore(saved));
     } catch {
       /* Native webviews without storage retain the in-memory draft scope. */
     }
   }
   const value = useSyncExternalStore(
-    useCallback(
-      (listener: () => void) => {
-        let listeners = store.listeners.get(id);
-        if (!listeners) {
-          listeners = new Set();
-          store.listeners.set(id, listeners);
-        }
-        listeners.add(listener);
-        return () => {
-          if (listeners.delete(listener) && !listeners.size) store.listeners.delete(id);
-        };
-      },
-      [store, id],
-    ),
+    useDraftSubscription(store, id),
     useCallback(() => store.values.get(id) ?? empty, [store, id]),
     () => empty,
   );
@@ -156,49 +207,54 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
     save(store, id, storageKey, change(store.values.get(id) ?? empty));
     notify(store, id);
   };
-  const sessionRefs = useMemo(() => {
-    let session = store.sessions.get(id);
-    if (!session) {
-      session = { attempt: null, sending: false };
-      store.sessions.set(id, session);
-    }
-    const current = session;
-    return {
-      attempt: {
-        get current() {
-          return current.attempt;
-        },
-        set current(next: ComposerAttempt | null) {
-          current.attempt = next;
-        },
-      },
-      sending: {
-        get current() {
-          return current.sending;
-        },
-        set current(next: boolean) {
-          current.sending = next;
-        },
-      },
-    };
-  }, [store, id]);
+  const { attempt, uncertain } = value;
+  // Show a timed-out prompt locked for retry unless another draft already occupies the field.
+  const showAttempt = uncertain && attempt?.source === "composer" && !hasContent(value);
+  const field = showAttempt ? attempt.draft : value;
   return {
-    draft: value.message,
-    attachments: value.attachments,
-    references: value.references,
+    draft: field.message,
+    attachments: field.attachments,
     queue: value.queue,
-    uncertain: value.uncertain,
-    busy: value.busy,
-    ...sessionRefs,
+    recovered: value.recovered,
+    uncertain,
+    showAttempt,
+    busy: !!inFlight(value),
+    attempt,
+    // A second submit can arrive before React renders the busy state.
+    isSending: () => !!inFlight(store.values.get(id)),
+    beginSend: (next: ComposerAttempt) =>
+      update((prior) => ({
+        ...prior,
+        // Retrying a receipt or draining an older machine's queue never consumes the new draft.
+        ...(!prior.attempt && next.source === "composer" ? { message: "", attachments: [] } : {}),
+        attempt: next,
+        uncertain: false,
+      })),
+    finishSend: (outcome: "accepted" | "uncertain" | "rejected") =>
+      update((prior) => {
+        const pending = prior.attempt;
+        if (!pending) return prior;
+        if (outcome === "uncertain") return { ...prior, uncertain: true };
+        const next = { ...prior, attempt: null, uncertain: false };
+        if (outcome === "rejected")
+          return pending.source === "composer" ? recover(next, pending.draft) : next;
+        return typeof pending.source === "number"
+          ? { ...next, queue: prior.queue.filter((_, i) => i !== pending.source) }
+          : next;
+      }),
+    restoreDraft: (index: number) =>
+      update((prior) => {
+        const input = prior.recovered[index];
+        if (!input) return prior;
+        const recovered = prior.recovered.filter((_, i) => i !== index);
+        if (hasContent(prior))
+          recovered.push({ message: prior.message, attachments: prior.attachments });
+        return { ...prior, ...input, recovered };
+      }),
     setDraft: (next: SetStateAction<string>) =>
       update((prior) => ({
         ...prior,
         message: typeof next === "function" ? next(prior.message) : next,
-      })),
-    setReferences: (next: SetStateAction<SupervisorReference[]>) =>
-      update((prior) => ({
-        ...prior,
-        references: typeof next === "function" ? next(prior.references ?? []) : next,
       })),
     setAttachments: (next: SetStateAction<DraftAttachment[]>) =>
       update((prior) => ({
@@ -210,7 +266,5 @@ export function useAgentDraft(connection: object | null, id: string, machineId?:
         ...prior,
         queue: typeof next === "function" ? next(prior.queue) : next,
       })),
-    setUncertain: (uncertain: boolean) => update((prior) => ({ ...prior, uncertain })),
-    setBusy: (busy: boolean) => update((prior) => ({ ...prior, busy })),
   };
 }

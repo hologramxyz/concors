@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
+import { openSettingsPage } from "./support/settings-pages.ts";
 
 /** The first shape of the logo mark, which index.html's startup screen is built with. */
 const MARK_PATH = /\sd="([^"]+)"/.exec(
@@ -25,6 +26,11 @@ const TERMINAL_CHUNK = /\/assets\/terminal-pane-[\w-]+\.js$/;
 test("a cold chat opens before desktop feature chunks and keeps painting during first navigation", async ({
   page,
 }) => {
+  // The first document can start idle downloads while Chromium is beginning the reload.
+  // Keep both documents cold so the observed requests belong to the tested navigation.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+  });
   await signedIn(page);
   await page.goto("/?view=workspaces");
   await seedProject(page, "Startup chat", process.cwd(), { initialPane: "default" });
@@ -46,9 +52,6 @@ test("a cold chat opens before desktop feature chunks and keeps painting during 
     },
   );
   try {
-    await page.addInitScript(() => {
-      window.requestIdleCallback = () => 0;
-    });
     await page.reload();
     await expect(composer).toBeEnabled();
     expect(requests).toEqual([]);
@@ -254,7 +257,7 @@ test("one branded splash stays mounted through auth, saved machine restoration a
     ).toBe(true);
     await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
     await expect(
-      page.getByText(/Restoring your session|Connect to your workspace|Sign in to Concors/),
+      page.getByText(/Restoring your session|Connect to your project|Sign in to Concors/),
     ).toHaveCount(0);
   };
   await quiet();
@@ -275,11 +278,9 @@ test("one branded splash stays mounted through auth, saved machine restoration a
   await quiet();
   await page.screenshot({ path: test.info().outputPath("startup-splash.png") });
   snapshot.release();
-  await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
-    "Second machine",
-  );
+  await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
   await expect(splash).toHaveCount(0);
-  expect(connections.some((url) => url.includes(":7429/ws"))).toBe(false);
+  await expect.poll(() => connections.some((url) => url.includes(":7429/ws"))).toBe(true);
 });
 
 test("the first HTML paint already has the mark and saved dark appearance before React downloads", async ({
@@ -369,9 +370,7 @@ test("a removed saved machine resolves directly to this computer", async ({ page
     localStorage.setItem("concors.selected-machine.v1:e2e-user:e2e-org", "removed-machine"),
   );
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Switch machine", exact: true })).toContainText(
-    "This computer",
-  );
+  await expect(page.getByRole("region", { name: "This computer", exact: true })).toBeVisible();
   await expect(page.locator("[data-startup-screen]")).toHaveCount(0);
 });
 
@@ -470,7 +469,9 @@ for (const [name, message] of [
       disconnect = () => client.close({ code: 1001, reason: "Test reconnect" });
     });
     await page.goto("/");
-    await page.getByRole("button", { name, exact: true }).click();
+    // Schedules is listed in Settings; Pull requests in the sidebar.
+    if (name === "Schedules") await openSettingsPage(page, name);
+    else await page.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
     hold = true;
     disconnect();

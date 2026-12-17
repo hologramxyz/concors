@@ -55,7 +55,7 @@ test("unnamed tabs show their pane's title and keep custom names across pane cha
     await page.reload();
     await expect.poll(labels).toEqual(["Codex", "Build and review", "Terminal"]);
     await mkdir(join(directory, "other"));
-    await seedProject(page, "Another workspace", join(directory, "other"));
+    await seedProject(page, "Another project", join(directory, "other"));
     await expect.poll(labels).toEqual(["Terminal"]);
   } finally {
     await rm(directory, { recursive: true, force: true });

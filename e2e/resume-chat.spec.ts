@@ -5,7 +5,6 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 import { closeTab } from "./support/tabs.ts";
-import { showClosedChats } from "./support/closed-chats.ts";
 
 test("a closed chat is found by its pane name and reopens with its name, model and history", async ({
   page,
@@ -70,7 +69,7 @@ test("a closed chat is found by its pane name and reopens with its name, model a
   }
 });
 
-test("a closed chat stays in the sidebar and in Search, and both reopen it", async ({ page }) => {
+test("an idle chat leaves the sidebar and can still be reopened from Search", async ({ page }) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-closed-chat-"));
   try {
@@ -89,19 +88,10 @@ test("a closed chat stays in the sidebar and in Search, and both reopen it", asy
     await closeTab(page, 1).click();
     await expect(pane).toHaveCount(0);
 
-    // A closed chat stays under its workspace, in its folded "Closed chats".
-    await showClosedChats(page, "Closed chats");
-    const closed = page
-      .getByRole("list", { name: "Closed chats tabs", exact: true })
-      .locator("button[data-agent-closed]");
-    await expect(closed).toHaveCount(1);
-    await expect(closed).toContainText("draft the launch notes");
-    await closed.click();
-    await expect(page.getByRole("log")).toContainText("draft the launch notes");
+    const list = page.getByRole("list", { name: "Closed chats tabs", exact: true });
+    const closed = list.locator("button[data-agent-closed]");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(closed).toHaveCount(0);
-
-    await closeTab(page, 1).click();
-    await expect(pane).toHaveCount(0);
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("button", { name: "Search", exact: true })

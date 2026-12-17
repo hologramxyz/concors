@@ -55,6 +55,8 @@ export const SupervisorBriefSchema = z.object({
   turnId: z.string().nullable(),
   prompt: z.string().max(600).default(""),
   reply: z.string().max(1200),
+  /** Distinct files changed by completed tools this turn. Older daemons omit it. */
+  files: z.number().int().min(0).optional(),
 });
 export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
 /**
@@ -98,11 +100,26 @@ export const SupervisorDeliverySchema = z.object({
   error: z.string().max(4000).optional(),
 });
 export type SupervisorDelivery = z.infer<typeof SupervisorDeliverySchema>;
+/** Read-only discovery shared by Supervisor's MCP tool and the signed-in team client. */
+export const TEAM_DISCOVERY_CAPABILITY = "team-discovery-v1";
+export const SupervisorDiscoverySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("workspaces") }),
+  z.object({ kind: z.literal("layout"), projectId: Id }),
+  z.object({
+    kind: z.literal("sessions"),
+    projectId: Id.optional(),
+    query: z.string().max(500).optional(),
+    offset: z.number().int().min(0).default(0),
+  }),
+]);
+export type SupervisorDiscovery = z.infer<typeof SupervisorDiscoverySchema>;
+
 export const SupervisorRequestSchema = z.object({
   type: z.literal("supervisor.request"),
   requestId: Id,
   operation: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open") }),
+    z.object({ kind: z.literal("team-discovery"), operation: SupervisorDiscoverySchema }),
     z.object({ kind: z.literal("status") }),
     z.object({ kind: z.literal("briefs"), sessionIds: z.array(Id).max(64) }),
     z.object({ kind: z.literal("revoke-sharing") }),
@@ -123,6 +140,7 @@ export const SupervisorResultSchema = z.object({
       status: z.literal("ok"),
       project: WorkspaceProjectSchema.optional(),
       deliveries: z.array(SupervisorDeliverySchema).max(128),
+      discovery: z.string().max(8000).optional(),
       briefs: z.array(SupervisorBriefSchema).max(64).optional(),
       /**
        * What "explain" asked for: its text; "skipped" for a question's that would only restate the
@@ -133,6 +151,20 @@ export const SupervisorResultSchema = z.object({
           key: z.string().max(300),
           status: z.enum(["ready", "failed", "skipped"]),
           text: z.string().max(300).optional(),
+          /**
+           * The Supervisor's pick: "allow", "decline" or one of a question's choices. Absent when
+           * the small model gave none or failed, and never "allow" for a risky request.
+           */
+          pick: z.string().max(200).optional(),
+          /** Safe or risky (see the daemon's rules); risky whenever the model step failed. */
+          risk: z.enum(["safe", "risky"]).optional(),
+          /** One line: why it is risky, or why the pick. */
+          why: z.string().max(400).optional(),
+          /**
+           * For a question with no choices, the answer Supervisor would give, which the Needs you
+           * dialog offers on Tab. Absent from older daemons and when it has none.
+           */
+          answer: z.string().max(400).optional(),
         })
         .optional(),
     }),
@@ -146,14 +178,7 @@ export const SupervisorControlSchema = z.object({
   /** Optional: names a change so that retrying it returns the first result instead of repeating it. */
   requestId: Id.optional(),
   operation: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("workspaces") }),
-    z.object({ kind: z.literal("layout"), projectId: Id }),
-    z.object({
-      kind: z.literal("sessions"),
-      projectId: Id.optional(),
-      query: z.string().max(500).optional(),
-      offset: z.number().int().min(0).default(0),
-    }),
+    ...SupervisorDiscoverySchema.options,
     z.object({
       kind: z.literal("read"),
       sessionId: Id,

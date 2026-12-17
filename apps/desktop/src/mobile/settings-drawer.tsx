@@ -87,6 +87,10 @@ export function SettingsDrawer({
                 .filter((item) => item.page !== "billing")
                 .filter(
                   (item) =>
+                    host.me?.user.teamPilot || (item.page !== "team" && item.page !== "usage"),
+                )
+                .filter(
+                  (item) =>
                     !host.direct ||
                     [
                       "appearance",
@@ -95,6 +99,8 @@ export function SettingsDrawer({
                       "subscriptions",
                       "machines",
                       "account",
+                      "schedules",
+                      "webhooks",
                     ].includes(item.page),
                 )
                 .map(({ page, label, icon: Icon }) => ({
@@ -268,6 +274,31 @@ export function SettingsDrawer({
                   </Button>
                 </SettingsCard>
               </Section>
+              {host.teamSharing !== undefined && (
+                <Section
+                  title="Team bot sharing"
+                  description="Team bots use OpenRouter and the selected AI providers. This permission applies to this session, including when no machine is connected."
+                >
+                  <p className="py-3 text-sm text-muted-foreground">
+                    {host.teamSharing ? "Sharing is allowed." : "Sharing is off."} Pause or delete
+                    saved schedules and webhooks in Bot settings to stop them running on the server.
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() =>
+                        hostAction({
+                          kind: "team-sharing",
+                          action: host.teamSharing ? "withdraw" : "review",
+                        }),
+                      )
+                    }
+                  >
+                    {host.teamSharing ? "Withdraw team bot permission" : "Review team bot sharing"}
+                  </Button>
+                </Section>
+              )}
               {host.aiSharing !== undefined && (
                 <Section
                   title="AI data sharing"
@@ -276,7 +307,7 @@ export function SettingsDrawer({
                   <p className="py-3 text-sm text-muted-foreground">
                     {host.aiSharing === "allowed"
                       ? "You have allowed sharing with this machine’s configured services. Agents need it: withdrawing asks again right away."
-                      : "Not allowed yet. Agents on this machine need it to work from this iPhone."}{" "}
+                      : "Not allowed yet. Agents on this machine need it to work from this device."}{" "}
                     Work already running on your machine continues until you stop it there.
                   </p>
                   <div className="flex flex-wrap gap-3 pb-3">

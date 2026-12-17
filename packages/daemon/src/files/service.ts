@@ -10,6 +10,7 @@ import { readProjectDownload, readProjectPreview, readProjectRange } from "./pre
 import {
   MAX_DIRECTORY_ENTRIES,
   MAX_FILE_BYTES,
+  LEGACY_FILE_BYTES,
   type FileEntry,
   type FileRequest,
   type FileResult,
@@ -89,7 +90,15 @@ export class ProjectFiles {
         );
         outcome = { status: "listed", entries, truncated };
       } else if (operation.kind === "read") {
-        outcome = { status: "read", file: await readProjectFile(file, operation.path) };
+        const read = await readProjectFile(
+          file,
+          operation.path,
+          operation.large ? MAX_FILE_BYTES : LEGACY_FILE_BYTES,
+        );
+        outcome =
+          operation.known && operation.known === read.revision
+            ? { status: "unchanged" }
+            : { status: "read", file: read };
       } else if (operation.kind === "preview") {
         outcome = { status: "preview", preview: await readProjectPreview(file, operation.path) };
       } else if (operation.kind === "download") {
@@ -163,7 +172,15 @@ async function createProjectEntry(
   return { name: basename(file), path: relative(root, file).split(sep).join("/"), kind };
 }
 
-async function readProjectFile(file: string, path: string): Promise<ProjectFile> {
+/** "This file is larger than 4 MB…": the limit as the person reads it. */
+const editorLimit = (limit: number) =>
+  `This file is larger than ${limit / (1024 * 1024)} MB, the most the editor opens.`;
+
+async function readProjectFile(
+  file: string,
+  path: string,
+  limit = MAX_FILE_BYTES,
+): Promise<ProjectFile> {
   const handle = await open(
     file,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -171,17 +188,15 @@ async function readProjectFile(file: string, path: string): Promise<ProjectFile>
   try {
     const before = await handle.stat();
     if (!before.isFile()) throw new Error("Only regular text files can be opened.");
-    if (before.size > MAX_FILE_BYTES)
-      throw new Error("This file exceeds the 1 MB editor limit. Open it in a terminal.");
-    const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
+    if (before.size > limit) throw new Error(editorLimit(limit));
+    const buffer = Buffer.alloc(limit + 1);
     let size = 0;
     while (size < buffer.length) {
       const { bytesRead } = await handle.read(buffer, size, buffer.length - size, size);
       if (!bytesRead) break;
       size += bytesRead;
     }
-    if (size > MAX_FILE_BYTES)
-      throw new Error("This file exceeds the 1 MB editor limit. Open it in a terminal.");
+    if (size > limit) throw new Error(editorLimit(limit));
     const after = await handle.stat();
     if (before.mtimeMs !== after.mtimeMs || before.size !== after.size)
       throw new Error("File changed while loading. Try again.");
@@ -207,7 +222,7 @@ async function writeProjectFile(
   expected: string,
 ): Promise<ProjectFile> {
   const bytes = Buffer.from(content, "utf8");
-  if (bytes.length > MAX_FILE_BYTES) throw new Error("This file exceeds the 1 MB editor limit.");
+  if (bytes.length > MAX_FILE_BYTES) throw new Error(editorLimit(MAX_FILE_BYTES));
   if (content.includes("\0")) throw new Error("Binary files cannot be edited here.");
   const current = await readProjectFile(file, path);
   const nextRevision = revision(bytes);

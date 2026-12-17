@@ -15,6 +15,7 @@ mod downloads;
 mod menu;
 mod microphone;
 mod notifications;
+mod pages;
 mod sign_in;
 mod sound;
 mod ssh_key;
@@ -31,6 +32,8 @@ pub fn run() {
         // Opens links (Stripe Checkout, invoices) in the system browser instead of the webview.
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        // The system's folder window for Open folder; only `dialog:allow-open` is granted.
+        .plugin(tauri_plugin_dialog::init())
         // Size, position and maximized state only: Linux keeps its own decorations setting.
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -73,6 +76,7 @@ pub fn run() {
             update::app_installation,
             update::install_app_update,
             downloads::save_download,
+            pages::open_page,
             title_bar::title_bar_double_click,
         ])
         .build(tauri::generate_context!())

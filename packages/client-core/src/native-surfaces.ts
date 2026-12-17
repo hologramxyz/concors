@@ -155,6 +155,18 @@ export const NativeSurfaceContentSchema = z.discriminatedUnion("kind", [
     dictationHelp: z.string().max(500).nullable().optional(),
     /** Null when the provider reports neither context nor plan usage: there is no sheet. */
     usage: NativeUsageSchema.nullable(),
+    /**
+     * Set only when the chat's turns are charged per token to an API key, as the composer warns of
+     * it. A subscription, or a harness that does not say, has none.
+     */
+    billing: z
+      .object({
+        label: z.string().max(80),
+        detail: z.string().max(500),
+        warning: z.boolean(),
+      })
+      .nullable()
+      .optional(),
   }),
 ]);
 export type NativeSurfaceContent = z.infer<typeof NativeSurfaceContentSchema>;

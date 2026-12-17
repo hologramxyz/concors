@@ -35,6 +35,7 @@ import {
 } from "@/components/row-menu-sheet";
 import { BackgroundTerminalsContext } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import {
   rowAgentStatus,
   rowPinned,
@@ -167,7 +168,9 @@ export function SidebarTabRow({
   const working = rowState(row) === "working";
   const pinned = rowPinned(row);
   const canMove = !!onMove && moveTargets.length > 0;
-  const actions = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
+  const usable = !!onRename || !!onFork || !!onPin || !!onDelete || !!terminal || canMove;
+  // A quick workspace save leaves the "…" menu in place, unusable, rather than hiding it.
+  const actions = useShownThroughQuickSave(usable);
   const button = (
     <button
       type="button"
@@ -260,6 +263,7 @@ export function SidebarTabRow({
         // A phone opens row menus as sheets, with the same items; each runs once the sheet has gone.
         <RowMenuSheet
           label={`Actions for ${title}`}
+          disabled={!usable}
           title={title}
           className={cn(
             "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground",
@@ -283,7 +287,7 @@ export function SidebarTabRow({
             </RowMenuItem>
           )}
           {canMove && (
-            <RowMenuGroup label="Move to workspace">
+            <RowMenuGroup label="Move to project">
               {moveTargets.map((target) => (
                 <RowMenuItem
                   key={target.id}
@@ -319,6 +323,7 @@ export function SidebarTabRow({
           <SidebarTooltip content="Tab options">
             <DropdownMenuTrigger
               aria-label={`Actions for ${title}`}
+              disabled={!usable}
               className={cn(
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:text-sidebar-foreground aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
@@ -366,7 +371,7 @@ export function SidebarTabRow({
               // Dragging has no keyboard or touch equivalent; this is the same move.
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <ArrowRightLeft /> Move to workspace
+                  <ArrowRightLeft /> Move to project
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
                   {moveTargets.map((target) => (
@@ -410,7 +415,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
   return (
     <li>
       <p className="flex h-8 items-center px-2 text-ui text-muted-foreground">
-        Unavailable workspace
+        Unavailable project
       </p>
       <ul className="space-y-0.5">
         {chats.map((chat) => (

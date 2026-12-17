@@ -61,6 +61,8 @@ export interface ProtocolEndpointOptions {
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
   readonly claudeHome?: string;
+  /** Test-only: whether this machine can hold Google accounts, whatever its platform. */
+  readonly googleAccounts?: boolean;
   readonly state: DaemonState;
   readonly workspace: WorkspaceStore;
   /** How long a freshly-opened socket may stay silent before we drop it. */
@@ -187,6 +189,7 @@ export function registerProtocolEndpoint(
       ? join(dirname(attachments), "providers")
       : attachments + "-providers",
     options.claudeHome,
+    options.googleAccounts === undefined ? {} : { googleAccounts: options.googleAccounts },
   );
   const plugins = new AgentPlugins(providers);
   const themes = new ThemeRegistry(
@@ -205,7 +208,38 @@ export function registerProtocolEndpoint(
     },
     () => providers.terminalEnvironment(),
   );
-  const scheduleTools = new ScheduleTools();
+  // Reply only through the client that started this team session. Other
+  // workspace subscribers cannot see calls or answer a pending request.
+  const boards = new Map<string, WebSocket>();
+  interface BoardResult {
+    text: string;
+    isError: boolean;
+  }
+  const pendingBoard = new Map<
+    string,
+    { socket: WebSocket; finish: (result: BoardResult) => void }
+  >();
+  const unavailable = {
+    text: "Reconnect the team session before using the board. Check existing tasks before retrying.",
+    isError: true,
+  };
+  const scheduleTools = new ScheduleTools(
+    (sessionId, input) =>
+      new Promise<BoardResult>((resolve) => {
+        const socket = boards.get(sessionId);
+        if (!socket || !subscribers.has(socket) || pendingBoard.size >= 64)
+          return resolve(unavailable);
+        const requestId = randomUUID();
+        const finish = (result: BoardResult) => {
+          clearTimeout(timeout);
+          pendingBoard.delete(requestId);
+          resolve(result);
+        };
+        const timeout = setTimeout(() => finish(unavailable), 15000);
+        pendingBoard.set(requestId, { socket, finish });
+        send(socket, { type: "kanban.call", requestId, sessionId, input });
+      }),
+  );
   const supervisorTools = new SupervisorTools();
   const agents = new AgentManager(
     options.workspace,
@@ -232,7 +266,10 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) => (info.supervisor ? supervisorTools.context(info) : scheduleTools.context(info)),
+    (info) =>
+      info.supervisor || info.personalBot
+        ? supervisorTools.context(info)
+        : scheduleTools.context(info),
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(
@@ -354,6 +391,9 @@ export function registerProtocolEndpoint(
       unsubscribeUsage?.();
       connections.delete(socket);
       subscribers.delete(socket);
+      for (const [id, owner] of boards) if (owner === socket) boards.delete(id);
+      for (const request of pendingBoard.values())
+        if (request.socket === socket) request.finish(unavailable);
       dictationClients.delete(socket);
       dictation?.detach(viewer.id);
       uploads.detach(viewer.id);
@@ -446,6 +486,23 @@ export function registerProtocolEndpoint(
         }
         return;
       }
+      if (message.type === "kanban.bind") {
+        if (subscribers.has(socket) && !boards.has(message.sessionId)) {
+          try {
+            options.workspace.agent(message.sessionId);
+            boards.set(message.sessionId, socket);
+          } catch {
+            /* session no longer exists */
+          }
+        }
+        return;
+      }
+      if (message.type === "kanban.result") {
+        const request = pendingBoard.get(message.requestId);
+        if (request?.socket === socket)
+          request.finish({ text: message.text, isError: message.isError });
+        return;
+      }
       if (
         message.type === "terminal.request" ||
         message.type === "terminal.input" ||
@@ -476,8 +533,9 @@ export function registerProtocolEndpoint(
             .then((result) => send(socket, result));
         else if (message.type === "supervisor.request") {
           if (supervisor && supervisorClients.has(socket)) {
-            // An explanation can take a model call; everything else answers at once.
-            if (message.operation.kind === "explain")
+            if (message.operation.kind === "team-discovery")
+              void supervisor.teamDiscovery(message).then((result) => send(socket, result));
+            else if (message.operation.kind === "explain")
               void supervisor.explain(message).then((result) => send(socket, result));
             else send(socket, supervisor.request(message));
           } else

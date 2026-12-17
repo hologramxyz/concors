@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { Check, Folder, LayoutDashboard, PanelsTopLeft, Sparkles } from "lucide-react";
+import { Check, Folder, PanelsTopLeft, Sparkles } from "lucide-react";
 
 import { ConversationHistory } from "@/agents/conversation-history";
 import { TurnActivity } from "@/agents/turn-activity";
 import type { TimelineEntry } from "@/agents/thinking";
-import { Badge } from "@/components/ui/badge";
 import { PaneProfileIcon } from "@/workspace/profile-icon";
 
 function MiniWindow({
@@ -41,7 +40,7 @@ function SplitPanes() {
           </div>
           <div className="p-2 text-muted-foreground">
             <Prompt>Check the desktop build.</Prompt>
-            The workspace tests pass. You can inspect the output beside this chat.
+            The project tests pass. You can inspect the output beside this chat.
           </div>
         </div>
         <div className="min-w-0 ring-1 ring-[color:var(--link)]/25 ring-inset">
@@ -54,45 +53,10 @@ function SplitPanes() {
               <span className="text-success">❯</span> pnpm test
             </p>
             <p className="text-muted-foreground">
-              <span className="text-success">✓</span> Workspace tests passed
+              <span className="text-success">✓</span> Project tests passed
             </p>
           </div>
         </div>
-      </div>
-    </MiniWindow>
-  );
-}
-
-function SupervisorPreview() {
-  const sessions = [
-    {
-      name: "Review auth changes",
-      project: "concors",
-      status: "Needs input",
-      color: "text-warning",
-    },
-    {
-      name: "Run workspace tests",
-      project: "concors",
-      status: "Working",
-      color: "text-muted-foreground",
-    },
-    { name: "Update release notes", project: "concors-web", status: "Done", color: "text-success" },
-  ];
-  return (
-    <MiniWindow title="Supervisor" icon={<LayoutDashboard />}>
-      <div className="space-y-1.5 p-2">
-        {sessions.map(({ name, project, status, color }) => (
-          <div key={name} className="flex items-center gap-2 rounded-md border px-2 py-1">
-            <span className="min-w-0 flex-1 truncate">
-              <span className="block font-medium">{name}</span>
-              <span className="text-[10px] text-muted-foreground">{project}</span>
-            </span>
-            <Badge variant="outline" className={color}>
-              {status}
-            </Badge>
-          </div>
-        ))}
       </div>
     </MiniWindow>
   );
@@ -139,7 +103,7 @@ function QuietSteps() {
           />
         </div>
         <p className="flex items-center gap-1">
-          <Check className="size-3 text-success" aria-hidden="true" /> Open it once the workspace is
+          <Check className="size-3 text-success" aria-hidden="true" /> Open it once the project is
           ready.
         </p>
       </div>
@@ -149,7 +113,6 @@ function QuietSteps() {
 
 const previews = new Map<string, ReactNode>([
   ["split-panes", <SplitPanes />],
-  ["supervisor", <SupervisorPreview />],
   ["quiet-steps", <QuietSteps />],
 ]);
 

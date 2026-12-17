@@ -1,4 +1,5 @@
 import { expect as baseExpect, test } from "@playwright/test";
+import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 const expect = baseExpect.configure({ timeout: 15000 });
 test.setTimeout(120000);
 
@@ -7,7 +8,7 @@ test("settings choices use nested drawers, preserve the parent and reset section
 }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await ui.getByRole("button", { name: /^Account:/ }).click();
   await ui.getByRole("button", { name: "Settings", exact: true }).click();
@@ -82,14 +83,13 @@ test("schedule field drawers preserve the form and support rich-label typeahead"
 }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("button", { name: "Schedules", exact: true }).click();
+  const ui = page.frameLocator('iframe[title="Concors project"]');
+  await openMobileSettingsPage(ui, "Schedules");
   await ui.getByRole("button", { name: "New schedule", exact: true }).click();
   const form = ui.getByRole("form", { name: "New schedule", exact: true });
   await form.getByLabel("Name", { exact: true }).fill("Keep this schedule draft");
-  await form.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  const workspace = ui.getByRole("dialog", { name: "Workspace", exact: true });
+  await form.getByRole("combobox", { name: "Project", exact: true }).click();
+  const workspace = ui.getByRole("dialog", { name: "Project", exact: true });
   await expect(workspace).toHaveAttribute("data-mobile-drawer", "true");
   await workspace.getByRole("option", { name: /Concors/ }).press("c");
   await expect(workspace.getByRole("option", { name: /Concors/ })).toBeFocused();

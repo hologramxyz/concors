@@ -100,12 +100,16 @@
   --secondary: var(--raised-fill);
   --secondary-foreground: var(--foreground);
   --muted: var(--raised-fill);
-  --muted-foreground: #65665f;
+  /* At least 4.5:1 (WCAG AA) on the page, the sidebar and the raised fills over both; the Storybook
+     story tests check it. */
+  --muted-foreground: #545550;
   /* Selected and raised surfaces. Tinted from the theme's own text color, so any theme and surface works. */
   --raised-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
   --accent: oklch(0.955 0 0);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.6 0.2 25);
+  /* Dark enough for 4.5:1 as text on its own 10% tint (destructive buttons and badges) and on the
+     page; oklch(0.6 …) read 3.3:1 there. */
+  --destructive: oklch(0.5 0.2 25);
   --border: #d3d3cb;
   --input: #d3d3cb;
   --ring: var(--foreground);
@@ -509,14 +513,25 @@
 .agent-shimmer {
   animation: agent-working-fade 2s ease-in-out infinite;
 }
-/* `BrailleSpinner`: its frames, one above the other, step up through the one-line window. */
-@keyframes braille-frames {
-  to {
-    transform: translateY(-100%);
-  }
+.braille-spinner {
+  grid-template-columns: repeat(2, 3px);
 }
-.braille-frames {
-  animation: braille-frames 0.9s steps(10) infinite;
+.braille-spinner > span {
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: braille-pulse linear infinite;
+}
+@keyframes braille-pulse {
+  0%,
+  8%,
+  100% {
+    opacity: 1;
+  }
+  55%,
+  80% {
+    opacity: 0.2;
+  }
 }
 .pane-resize-handle {
   position: relative;
@@ -559,14 +574,20 @@
   top: calc(50% - 0.5px);
   height: 1px;
 }
-.pane-resize-handle[aria-disabled="false"]:hover::after {
+.pane-resize-handle:is(
+    [aria-disabled="false"],
+    :root[data-quick-save] [data-steady-while-saving]
+  ):hover::after {
   opacity: 0.35;
 }
-.pane-resize-handle[aria-disabled="false"]:is(:focus-visible, [data-resizing="true"])::after {
+.pane-resize-handle:is(
+    [aria-disabled="false"],
+    :root[data-quick-save] [data-steady-while-saving]
+  ):is(:focus-visible, [data-resizing="true"])::after {
   background: var(--primary);
   opacity: 0.7;
 }
-.pane-resize-handle[aria-disabled="true"] {
+.pane-resize-handle[aria-disabled="true"]:not(:root[data-quick-save] [data-steady-while-saving]) {
   cursor: default;
 }
 /* The workspace a dragged chat would move to if dropped now. */
@@ -811,6 +832,14 @@ html[data-pane-resizing="row"] * {
   background: var(--muted);
   color: var(--foreground);
 }
+/* A per-token bill, which should catch the eye where a subscription's label stays quiet. */
+.agent-control.agent-control-warning {
+  color: var(--color-amber-600);
+  font-weight: 500;
+}
+.dark .agent-control.agent-control-warning {
+  color: var(--color-amber-400);
+}
 .agent-control:disabled {
   opacity: 0.4;
   cursor: default;
@@ -822,6 +851,14 @@ html[data-pane-resizing="row"] * {
 /* These are disabled only for the moment a new tab takes to be confirmed: too short to dim. */
 :root[data-creating-tab] [data-steady-while-creating]:disabled {
   opacity: 1;
+}
+/* A control a workspace save disables keeps its look until the save has taken half a second
+   (see `markSteadyControls`). It is disabled all the same. */
+:root[data-quick-save] [data-steady-while-saving]:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+}
+:root[data-quick-save] button[data-steady-while-saving]:disabled {
+  cursor: pointer;
 }
 .agent-control:focus-visible:not([data-pointer-focus]) {
   outline: 2px solid var(--ring);
@@ -866,7 +903,7 @@ html[data-pane-resizing="row"] * {
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-shimmer,
-  .braille-frames {
+  .braille-spinner > span {
     animation: none;
   }
 }
@@ -1252,5 +1289,114 @@ html[data-pane-resizing="row"] * {
 @media (prefers-reduced-motion: reduce) {
   .sidebar-collapse {
     transition: none;
+  }
+}
+
+.team-typing > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: team-typing 1.35s ease-in-out infinite;
+}
+.team-typing > span:nth-child(2) {
+  animation-delay: 150ms;
+}
+.team-typing > span:nth-child(3) {
+  animation-delay: 300ms;
+}
+@keyframes team-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes team-bot-move {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  14% {
+    transform: translateY(1.5px) rotate(-3deg) scale(1.06, 0.94);
+  }
+  32% {
+    transform: translateY(-4px) rotate(5deg) scale(0.95, 1.06);
+  }
+  50% {
+    transform: translateY(0.5px) rotate(1deg) scale(1.03, 0.97);
+  }
+  68% {
+    transform: translateY(-3px) rotate(-6deg) scale(0.96, 1.04);
+  }
+  84% {
+    transform: translateY(1px) rotate(2deg) scale(1.04, 0.96);
+  }
+}
+.team-bot-working-body {
+  transform-origin: center 85%;
+  animation: team-bot-move 1.8s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-typing > span,
+  .team-bot-working-body {
+    animation: none;
+  }
+}
+
+/* Needs you opens over the workspace, with only a fade for reduced motion. */
+@keyframes needs-you-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes needs-you-zoom-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes needs-you-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes needs-you-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+[data-needs-you-dialog] {
+  /* The dialog's shared duration would tween each new top and left as the first
+     request loads. Keep the controls at their measured position during the zoom. */
+  transition-property: none;
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-fill-mode: forwards;
+}
+[data-needs-you-dialog][data-state="closed"] {
+  animation-duration: 100ms;
+  pointer-events: none;
+}
+/* A dialog's open time and its 95% zoom. */
+[data-needs-you-dialog="centre"][data-state="open"] {
+  animation-name: needs-you-zoom-in;
+  animation-duration: 100ms;
+}
+[data-needs-you-dialog="centre"][data-state="closed"] {
+  animation-name: needs-you-zoom-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-needs-you-dialog][data-state="open"] {
+    animation-name: needs-you-fade-in;
+  }
+  [data-needs-you-dialog][data-state="closed"] {
+    animation-name: needs-you-fade-out;
   }
 }

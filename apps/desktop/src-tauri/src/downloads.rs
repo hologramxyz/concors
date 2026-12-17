@@ -12,7 +12,7 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager};
 
 /// Decodes the UI's `encodeURIComponent` output. Malformed escapes are kept as they are.
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -37,7 +37,7 @@ fn percent_decode(value: &str) -> String {
 
 /// The requested name reduced to one file name that cannot leave the Downloads folder or be
 /// rejected by Windows.
-fn file_name(requested: &str) -> String {
+pub(crate) fn file_name(requested: &str) -> String {
     let base = requested.rsplit(['/', '\\']).next().unwrap_or_default();
     let cleaned: String = base
         .chars()

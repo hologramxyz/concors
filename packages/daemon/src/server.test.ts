@@ -27,7 +27,11 @@ let server: DaemonServer;
 let baseUrl: string;
 
 beforeEach(async () => {
-  server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}));
+  // Google accounts for Antigravity are offered on Linux only; fixed here, so the advertised
+  // capabilities are the same on every machine the tests run on.
+  server = createDaemonServer(loadDaemonConfig({ port: 0, logLevel: "silent" }, {}), {
+    googleAccounts: true,
+  });
   baseUrl = await server.listen();
 });
 
@@ -141,9 +145,11 @@ describe("WebSocket handshake", () => {
         capabilities: [
           "agent-schedules-v1",
           "webhook-triggers-v1",
+          "team-kanban-v1",
           "schedule-files",
           "supervisor-v1",
           "supervisor-briefs-v1",
+          "team-discovery-v1",
           "supervisor-explain-v1",
           "supervisor-agent-settings-v1",
           "host-usage",
@@ -158,6 +164,7 @@ describe("WebSocket handshake", () => {
           "file-downloads",
           "file-range-downloads",
           "file-locate",
+          "project-files-large",
           "heartbeat",
           "machine-mcp-servers",
           "machine-plugins",
@@ -167,6 +174,7 @@ describe("WebSocket handshake", () => {
           "project-file-create",
           "folder-workspaces",
           "agent-chat",
+          "personal-agent-bots-v2",
           "agent-resume-sessions",
           "recent-agent-folders",
           "agent-message-navigation",
@@ -180,6 +188,7 @@ describe("WebSocket handshake", () => {
           "provider-settings",
           "provider-subscriptions",
           "provider-plan-usage",
+          "antigravity-subscriptions",
           "agent-native-controls",
           "agent-plan-implementation",
           "pane-rearrangement",

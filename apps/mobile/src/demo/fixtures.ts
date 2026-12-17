@@ -165,7 +165,7 @@ export const demoItems = [
     revision: 0,
     kind: "assistant",
     title: "Codex",
-    text: "The mobile workspace is connected. You can review my progress, respond to a request, or open the terminal—all from here.",
+    text: "The mobile project is connected. You can review my progress, respond to a request, or open the terminal—all from here.",
     detail: "",
     status: "completed",
     createdAt: date,
@@ -183,7 +183,7 @@ demoItems.push(
     {
       kind: "plan",
       title: "Mobile plan",
-      text: "Bring the workspace to mobile.",
+      text: "Bring the project to mobile.",
       detail: "",
       presentation: {
         type: "plan",
@@ -219,7 +219,7 @@ demoItems.push(
     {
       kind: "tool",
       title: "mcp.workspace.inspect",
-      text: "Inspect workspace",
+      text: "Inspect project",
       detail: "Two panes found",
       presentation: {
         type: "mcp",
@@ -381,7 +381,7 @@ const treeItems = (agent: AgentInfo) =>
   );
 export function sidebarTreeDemo() {
   const [concors] = demoWorkspace.projects;
-  if (!concors) throw new Error("The demo has no workspace");
+  if (!concors) throw new Error("The demo has no project");
   const workspace = WorkspaceSnapshotSchema.parse({
     ...demoWorkspace,
     projects: [
@@ -411,7 +411,7 @@ export function sidebarTreeDemo() {
     // Working until the app is watching: a failure from before it opened counts as seen.
     treeChat(treeIds.failed, ids.project, "Flaky upload test", "working", 25),
     treeChat(treeIds.pinned, ids.project, "Roadmap", "idle", 180, { pinned: true }),
-    // No tab shows it, so it is listed closed, muted, under its workspace.
+    // An idle closed chat stays out of the sidebar.
     treeChat(treeIds.closed, ids.project, "Old onboarding copy", "idle", 60 * 26),
     treeChat(treeIds.forkAgent, treeIds.fork, "Try the new parser", "done", 40),
   ];

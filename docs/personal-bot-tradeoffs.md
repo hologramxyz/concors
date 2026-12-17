@@ -1,0 +1,25 @@
+# Personal bot choices
+
+The decision belongs to the person creating the bot. **Your agent** runs a private bot on your connected machine, independent of any project. **Concors Managed** runs the bot through the Concors service. A managed bot can still be private. Joining a team never shares either kind of personal bot.
+
+## What changes when you use your own agent?
+
+| Question                            | Your agent                                                                                                                                         | Concors Managed                                                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Who pays for a reply?               | The provider account active on the selected machine. A subscription can run out of quota. API usage can cost money. No Concors bot credits.        | The person asking spends their Concors bot credits.                                                              |
+| What happens if the machine is off? | Reconnect the original machine to use that bot. Keep it on for delegated work.                                                                     | The bot can reply while the machine is offline. Coding still requires a connected machine.                       |
+| What if I switch accounts?          | As with a coding chat, changing the active subscription for a provider on a machine can change which account pays for the next turn.               | The managed model and the sender’s credit balance determine whether it can reply.                                |
+| What can it access?                 | It can find and read coding chats and direct work across your projects on this machine. Users retain control of approvals and settings.            | It uses the managed bot tools. Machine operations go through the sender’s connection.                            |
+| Where does the history go?          | The chat lives on the machine. Relevant content can reach your provider. Removal archives the history locally, subject to normal retention limits. | The service stores the bot and room. Other people can participate only in team spaces where they have access.    |
+| Can I change machines or models?    | Other clients need to connect to the same machine. Switching harnesses uses each provider’s own chat history.                                      | The same bot is available through the signed-in account. The model comes from the managed catalog.               |
+| Can other people use it?            | Single-player only. Other bots cannot target your private bot chat.                                                                                | Private bots can participate in private bot channels. Create a team bot to work with people in a shared channel. |
+| How does it handle background work? | Keep the machine online for delegated work. The bot can watch for replies. Use a coding chat for project schedules.                                | Managed automations run through the service and need credits. Machine actions still depend on connectivity.      |
+
+## Decisions to revisit
+
+- **Sharing a bot.** A future “Copy to team” action could preview the name, role and instructions, allow edits and ask for a managed model. Create a separate bot with fresh history. Exclude account credentials, transcripts, workspace access, files, approvals, schedules and webhook secrets. Review instructions for sensitive project details before sharing. The original should remain private.
+- **Changing who pays.** Require an explicit choice before changing billing or moving context. A failed sign-in, provider limit or disconnected machine should never start a paid managed request automatically.
+- **Using a different agent for each teammate.** A shared persona could run each request on the sender’s own machine. That needs separate authorization for each sender, disclosure of which room messages reach each provider, a way to order simultaneous replies and an explicit identity for unattended work. Keep team execution managed for now.
+- **A team-funded alternative.** A team could fund managed usage centrally or configure a dedicated organization API account. That would require spending limits, audit records and a clear policy for access when a teammate leaves.
+- **Choosing an account per bot.** The current workspace model selects an active account per provider on the machine. Pinning a specific account to one bot would need a separate choice and an explicit recovery path when the account is removed.
+- **Provider support.** Verify authentication, subscription eligibility, tool support and unattended use for each provider. Keep sign-in in the provider’s normal client. Never copy a personal login into shared infrastructure.

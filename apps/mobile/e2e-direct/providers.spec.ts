@@ -66,7 +66,7 @@ for (const native of [false, true]) {
     };
     const execute = async (operation: WorkspaceOperation) => {
       const workspace = desktop.workspace;
-      if (!workspace) throw new Error("Missing desktop workspace");
+      if (!workspace) throw new Error("Missing desktop project");
       const result = await desktop.executeWorkspace({
         type: "workspace.command",
         commandId: crypto.randomUUID(),
@@ -106,7 +106,7 @@ for (const native of [false, true]) {
       await page.goto("/?view=workspaces");
       await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
       await expect(page.getByRole("button", { name: "Allow AI data sharing" })).toHaveCount(0);
-      const ui = page.frameLocator('iframe[title="Concors workspace"]');
+      const ui = page.frameLocator('iframe[title="Concors project"]');
       await chooseProvider(ui);
       let sequence = 0;
       const send = async (label: string, text: string) => {

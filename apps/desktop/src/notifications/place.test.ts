@@ -40,9 +40,3 @@ it("places a chat in its workspace, and in its tab when someone named the tab", 
   });
   expect(noticePlace(workspace, { id: "gone", projectId: "removed" }).workspace).toBe("");
 });
-
-it("places the Supervisor's chat, which is in no workspace, by name", () => {
-  expect(
-    noticePlace(workspace, { id: "supervisor", projectId: "supervisor-project", supervisor: true }),
-  ).toEqual({ projectId: "supervisor-project", workspace: "Supervisor", tab: "" });
-});

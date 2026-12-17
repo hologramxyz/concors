@@ -278,9 +278,10 @@ test("repository picker switches personal and organization repos and prepares th
   try {
     const github = await githubApi(page);
     await page.goto("/");
-    await page.getByRole("button", { name: "Switch machine" }).click();
-    await page.getByRole("menuitem", { name: /Second machine/ }).click();
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page
+      .getByRole("region", { name: "Second machine", exact: true })
+      .getByRole("button", { name: "Open project menu", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: /alice\/project/ })).toBeVisible();
@@ -400,9 +401,10 @@ test("clone dialog keeps its layout, rows and selection through focus and slow o
     return route.fallback();
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch machine" }).click();
-  await page.getByRole("menuitem", { name: /Second machine/ }).click();
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Second machine", exact: true })
+    .getByRole("button", { name: "Open project menu", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(
@@ -507,9 +509,10 @@ test("organization repositories scroll, paginate and retry a failed page", async
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch machine" }).click();
-  await page.getByRole("menuitem", { name: /Second machine/ }).click();
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Second machine", exact: true })
+    .getByRole("button", { name: "Open project menu", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "GitHub account: alice" }).click();
@@ -545,10 +548,11 @@ test("reopening the clone dialog reuses GitHub accounts and repositories", async
     return route.fallback();
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch machine" }).click();
-  await page.getByRole("menuitem", { name: /Second machine/ }).click();
   const open = async () => {
-    await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+    await page
+      .getByRole("region", { name: "Second machine", exact: true })
+      .getByRole("button", { name: "Open project menu", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   };
   await open();
@@ -580,9 +584,10 @@ test("repository access rejection removes cached rows instead of treating them a
   await managedHost(page);
   await githubApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Switch machine" }).click();
-  await page.getByRole("menuitem", { name: /Second machine/ }).click();
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Second machine", exact: true })
+    .getByRole("button", { name: "Open project menu", exact: true })
+    .click();
   await page.getByRole("menuitem", { name: "Clone repository", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const repository = dialog.getByRole("button", { name: /alice\/project/ });
@@ -641,6 +646,66 @@ test("GitHub avatar is shared by the sidebar and settings without loading reposi
   await page.getByRole("button", { name: "Back to app" }).click();
   await expect(account.locator("[data-account-avatar]")).toHaveText("E");
   await expect(avatar).toHaveCount(0);
+});
+
+test("the sidebar and settings keep the signed-in team member's photo when GitHub differs", async ({
+  page,
+}) => {
+  await signedIn(page, "Maya", undefined, { teamPilot: true });
+  await githubApi(page);
+  const image = "https://github.com/maya.png?size=96";
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/team/**", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    if (new URL(route.request().url()).pathname.endsWith("/studio")) {
+      await pending;
+      return route.fulfill({
+        json: {
+          members: [
+            { id: "other", name: "Maya", image: "https://github.com/other.png" },
+            { id: "e2e-user", name: "Maya", image },
+          ],
+          rooms: [],
+          bots: [],
+          tasks: [],
+          artifacts: [],
+          pulls: [],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        teams: [{ id: "studio", name: "Studio", owner: "e2e-user" }],
+        models: [],
+        invitations: [],
+        held: 0,
+        spent: 0,
+        turnReserve: 250000,
+        micros: 0,
+        ledger: [],
+      },
+    });
+  });
+  await page.goto("/");
+  const account = page.getByRole("button", { name: "Account: Maya" });
+  const avatar = account.locator("[data-account-avatar]");
+  await expect(avatar).toHaveAttribute("data-loading", "true");
+  await expect(avatar.locator("img")).toHaveCount(0);
+  release();
+  await expect(avatar.locator("img")).toHaveAttribute("src", image);
+  await page.locator("html").evaluate((el) => el.setAttribute("data-corner-style", "square"));
+  await expect(avatar).toHaveCSS("border-radius", "0px");
+  await account.click();
+  await expect(page.getByRole("menu").locator('[data-team-avatar="other"]')).toHaveCSS(
+    "border-radius",
+    "0px",
+  );
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("group", { name: "GitHub integration" })).toContainText("Connected");
+  await expect(page.locator("[data-account-avatar] img")).toHaveAttribute("src", image);
 });
 
 test("connecting GitHub updates the profile and sidebar avatar without a reload", async ({

@@ -26,6 +26,20 @@ export const AgentFeatureSchema = z.object({
     .optional(),
 });
 
+/**
+ * What a chat's turns are paid with, as the harness itself reports it. A subscription draws on a
+ * plan's limits; an API key (or a cloud provider such as Bedrock or Vertex) is charged per token,
+ * which a person should not run into by mistake.
+ */
+export const AgentBillingSchema = z.object({
+  kind: z.enum(["subscription", "api"]),
+  /** The plan, as the provider names it: `Max`, `Plus`. */
+  plan: z.string().max(80).nullable().default(null),
+  /** Where an API charge goes: `ANTHROPIC_API_KEY`, `Gemini API key`, `Amazon Bedrock`. */
+  source: z.string().max(120).nullable().default(null),
+});
+export type AgentBilling = z.infer<typeof AgentBillingSchema>;
+
 /** Provider-owned controls. Absence means unsupported, not an instruction to guess. */
 export const AgentControlsSchema = z.object({
   modes: z.array(AgentModeSchema).max(128).default([]),
@@ -48,6 +62,8 @@ export const AgentControlsSchema = z.object({
   /** Whether an MCP server that needs sign-in can be signed in to from the app. */
   mcpSignIn: z.boolean().default(false),
   mcp: z.boolean().default(false),
+  /** Null where the harness does not say, which is not the same as a subscription. */
+  billing: AgentBillingSchema.nullable().default(null),
 });
 export type AgentControls = z.infer<typeof AgentControlsSchema>;
 export type AgentCommand = z.infer<typeof AgentCommandSchema>;

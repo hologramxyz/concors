@@ -20,7 +20,7 @@ export async function seedProject(
   const { initialPane = "terminal", url = "ws://127.0.0.1:7429/ws" } = options;
   const connection = new DaemonConnection({
     endpoint: describeDaemonEndpoint(url),
-    client: { kind: "test", name: "workspace fixture", version: "0.0.0" },
+    client: { kind: "test", name: "project fixture", version: "0.0.0" },
   });
   const unsubscribe = connection.subscribeWorkspace(() => undefined);
   try {
@@ -75,9 +75,12 @@ export async function seedProject(
         name: "Tab 1",
         profile: "shell",
       });
-      // Seeding through the daemon does not navigate away from Supervisor.
-      if (await page.getByTestId("supervisor-page").isVisible())
-        await page.locator(`button[data-workspace-id="${projectId}"]`).click();
+      // Seeding through the daemon does not navigate away from the team's pages.
+      if ((await page.locator("[data-team-page]").isVisible()) || options.url) {
+        const row = page.locator(`button[data-workspace-id="${projectId}"]`);
+        await row.waitFor();
+        if ((await row.getAttribute("aria-current")) !== "page") await row.click();
+      }
       // The heading appears with the empty project; the spec's own edits need the page to have
       // the tab as well, or they are rejected as based on an outdated project.
       await expect(page.locator(`[data-pane-id="${paneId}"]`)).toBeVisible();
@@ -87,18 +90,29 @@ export async function seedProject(
         () => connection.workspace?.projects.find((project) => project.id === projectId)?.tabs[0],
       )
       .toBeTruthy();
+    if (options.url && initialPane === "default") {
+      const row = page.locator(`button[data-workspace-id="${projectId}"]`);
+      if ((await row.getAttribute("aria-current")) !== "page") await row.click();
+    }
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   } finally {
     unsubscribe();
     connection.disconnect();
   }
 }
-export async function openFolder(page: Page, directory: string) {
-  await page.getByRole("button", { name: "Open workspace menu", exact: true }).click();
+export async function openFolder(page: Page, directory: string, machine?: string) {
+  const origin = machine ? page.getByRole("region", { name: machine, exact: true }) : page;
+  await origin.getByRole("button", { name: "Open project menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open folder", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Go", exact: true })).toBeEnabled();
+  // The breadcrumb's empty end turns into the path field.
+  await page.getByRole("button", { name: "Type a path", exact: true }).click();
   await page.getByRole("textbox", { name: "Folder path", exact: true }).fill(directory);
-  await page.getByRole("button", { name: "Go", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open folder", exact: true }).click();
+  await page.getByRole("textbox", { name: "Folder path", exact: true }).press("Enter");
+  // The dialog's button names the folder it opens.
+  const name = directory.split(/[\\/]/).filter(Boolean).at(-1) ?? directory;
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: `Open ${name}`, exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }

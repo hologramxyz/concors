@@ -1,12 +1,12 @@
-import { SupervisorNav } from "@/supervisor/nav";
-import { SchedulesNav } from "@/schedules/nav";
-import { WebhooksNav } from "@/webhooks/nav";
+import { MachineScope } from "@/machines/fleet";
+import { useFleet } from "@/machines/fleet-context";
+import { MachineIcon } from "@/machines/machine-icon";
+import { TeamConversations, TeamNav } from "@/team/sidebar";
 import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
 import { useRef } from "react";
-import { PreviewsSidebar } from "@/host/previews-sidebar";
 import { SidebarEmpty, SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
@@ -17,40 +17,29 @@ import { cn } from "cn";
 import { useWindowChrome } from "@/window/context";
 import type { WorkspaceSnapshot, WorkspaceOperation } from "@concors/protocol";
 import type { View } from "@/navigation";
-import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
+import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileAppCard } from "@/components/mobile-app";
 import { GuestSignInCard } from "@/auth/guest-sign-in-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
-import { MachineSwitcher } from "@/workspace/machine-switcher";
-import type { Host } from "@/workspace/machines";
-import { settings, schedules, webhooks, pullRequests } from "@/startup/desktop-chunks";
+import { WorkspaceSwitcher } from "@/team/workspace-switcher";
+
+import { settings, pullRequests } from "@/startup/desktop-chunks";
 
 interface AppSidebarProps {
   collapsed: boolean;
   onCollapse: () => void;
-  onSelectAgent: (id: string) => void;
-  /** Switches to one tab of a workspace, as clicking it in that workspace's tab bar does. */
-  onSelectTab: (projectId: string, tabId: string) => void;
   view: View;
   onOpenSettings: () => void;
-  onOpenSupervisor: () => void;
-  onOpenSchedules: () => void;
-  onOpenWebhooks: () => void;
   /** Opens the Pull requests page, for one workspace or one of its repositories when given. */
   onOpenPullRequests: (projectId?: string, repository?: string) => void;
   onOpenSearch: () => void;
   onOpenResources: () => void;
   workspace: WorkspaceSnapshot | null;
-  canEdit: boolean;
-  onSelectProject: (id: string) => void;
   onAddProject: () => void;
+  canEdit: boolean;
   onOpenFolder: (mode: "open" | "clone", trigger?: HTMLElement | null) => void;
-  hostScope: string;
-  selectedHost: Host;
-  machineConnected: boolean;
-  onSelectMachine: (host: Host) => void;
   onViewCloud: (machineId?: string) => void;
   auth: SignedInAuth | null;
   /** Using this computer without an account; a session that could not be checked is not one. */
@@ -66,20 +55,12 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar(props: AppSidebarProps) {
+  const fleet = useFleet();
+  const multiple = (fleet?.sources.length ?? 0) > 1;
   const windowChrome = useWindowChrome();
   const trafficLights = windowChrome.inset && !windowChrome.fullscreen;
-  const machineSwitcher = (
-    <MachineSwitcher
-      compact={false}
-      key={props.auth ? activeOrganization(props.auth)?.id : undefined}
-      organizationId={props.auth ? activeOrganization(props.auth)?.id : undefined}
-      onViewCloud={props.onViewCloud}
-      scope={props.hostScope}
-      selected={props.selectedHost}
-      connected={props.machineConnected}
-      onSelect={props.onSelectMachine}
-      onOpenResources={props.onOpenResources}
-    />
+  const switcher = (
+    <WorkspaceSwitcher machines={props.onViewCloud} resources={props.onOpenResources} />
   );
   const search = <SearchButton onOpenSearch={props.onOpenSearch} />;
   const toggle = <SidebarToggle collapsed={false} onToggle={props.onCollapse} className="p-1.5" />;
@@ -106,11 +87,11 @@ export function AppSidebar(props: AppSidebarProps) {
               {toggle}
               {search}
             </div>
-            <div className="mx-2 flex h-9 shrink-0 items-center">{machineSwitcher}</div>
+            <div className="mx-2 flex h-9 shrink-0 items-center">{switcher}</div>
           </>
         ) : (
           <div className="m-2 flex h-11 shrink-0 items-center gap-1">
-            {machineSwitcher}
+            {switcher}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
               {search}
               {toggle}
@@ -118,23 +99,9 @@ export function AppSidebar(props: AppSidebarProps) {
           </div>
         )}
         <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+          {/* The team's layer first, as the agreed layout has it, then this person's workspaces. */}
           <div className="space-y-0.5">
-            <SupervisorNav
-              workspace={props.workspace}
-              selected={props.view === "supervisor"}
-              onClick={props.onOpenSupervisor}
-            />
-            <SchedulesNav
-              selected={props.view === "schedules"}
-              compact={false}
-              onClick={props.onOpenSchedules}
-              onIntent={schedules.preload}
-            />
-            <WebhooksNav
-              selected={props.view === "webhooks"}
-              onClick={props.onOpenWebhooks}
-              onIntent={webhooks.preload}
-            />
+            <TeamNav section="tasks" active={props.view === "teams"} />
             <PullRequestsNav
               workspace={props.workspace}
               selected={props.view === "pull-requests"}
@@ -142,43 +109,105 @@ export function AppSidebar(props: AppSidebarProps) {
               onClick={() => props.onOpenPullRequests()}
               onIntent={pullRequests.preload}
             />
+            <TeamNav section="artifacts" active={props.view === "teams"} />
           </div>
+          <TeamConversations active={props.view === "teams"} />
           <>
             <div>
               <SidebarSection
-                title="Workspaces"
+                title="Projects"
                 compact={false}
                 action={
-                  <NewWorkspaceMenu
-                    rail={false}
-                    disabled={!props.canEdit}
-                    onNew={props.onAddProject}
-                    onOpen={props.onOpenFolder}
-                    closed={recentlyClosed(props.workspace)}
-                    onReopen={(projectId) => props.onCommand({ kind: "project.reopen", projectId })}
-                  />
+                  !multiple && (
+                    <NewWorkspaceMenu
+                      rail={false}
+                      disabled={!props.canEdit}
+                      onNew={props.onAddProject}
+                      onOpen={props.onOpenFolder}
+                      closed={recentlyClosed(props.workspace)}
+                      onReopen={(projectId) =>
+                        props.onCommand({ kind: "project.reopen", projectId })
+                      }
+                    />
+                  )
                 }
               >
-                <WorkspaceTree
-                  workspace={props.workspace}
-                  canEdit={props.canEdit}
-                  collapsed={false}
-                  selection={
-                    props.view === "projects" ? (props.workspace?.selection ?? null) : null
-                  }
-                  onSelectAgent={props.onSelectAgent}
-                  onSelectTab={props.onSelectTab}
-                  onSelectProject={props.onSelectProject}
-                  onOpenPullRequests={props.onOpenPullRequests}
-                  execute={props.execute}
-                  onCommand={props.onCommand}
-                />
-                {props.workspace?.projects.length === 0 && (
-                  <SidebarEmpty>No workspaces yet.</SidebarEmpty>
-                )}
+                {fleet?.sources.map((source) => {
+                  const { host, connection, canEdit } = source;
+                  const here = host.machineId === fleet.focused;
+                  const workspace = here ? props.workspace : connection.workspace;
+                  const execute = here ? props.execute : connection.execute;
+                  const command = here
+                    ? props.onCommand
+                    : (operation: WorkspaceOperation) =>
+                        void execute(operation).catch(fleet.report);
+                  return (
+                    <MachineScope source={source} key={host.machineId}>
+                      <section aria-label={host.label} className="mb-1">
+                        {multiple && (
+                          <div className="flex items-center justify-end gap-1 px-1 pt-1">
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent"
+                              onClick={() => fleet.visit(host, { kind: "resources" })}
+                              aria-label={host.label}
+                              aria-description="Open resources"
+                            >
+                              <MachineIcon
+                                local={host.machineId === "local"}
+                                icon={source.icon}
+                                className="size-3.5"
+                              />
+                              <span className="truncate">{host.label}</span>
+                              {connection.link !== "connected" && (
+                                <span className="text-[10px]">
+                                  {connection.failed ? "Offline" : "Connecting…"}
+                                </span>
+                              )}
+                            </button>
+                            <NewWorkspaceMenu
+                              rail={false}
+                              disabled={!canEdit}
+                              onNew={() => fleet.visit(host, { kind: "new" })}
+                              onOpen={(mode, trigger) =>
+                                here
+                                  ? props.onOpenFolder(mode, trigger)
+                                  : fleet.visit(host, { kind: mode })
+                              }
+                              closed={recentlyClosed(workspace)}
+                              onReopen={(projectId) =>
+                                command({ kind: "project.reopen", projectId })
+                              }
+                            />
+                          </div>
+                        )}
+                        <WorkspaceTree
+                          workspace={workspace}
+                          canEdit={canEdit}
+                          collapsed={false}
+                          selection={
+                            here && props.view === "projects"
+                              ? (workspace?.selection ?? null)
+                              : null
+                          }
+                          onSelectAgent={(id) => fleet.visit(host, { kind: "agent", id })}
+                          onSelectTab={(id, tab) => fleet.visit(host, { kind: "project", id, tab })}
+                          onSelectProject={(id) => fleet.visit(host, { kind: "project", id })}
+                          onOpenPullRequests={(projectId, repository) =>
+                            fleet.visit(host, { kind: "pull-requests", projectId, repository })
+                          }
+                          execute={execute}
+                          onCommand={command}
+                        />
+                        {workspace?.projects.length === 0 && (
+                          <SidebarEmpty>No projects yet.</SidebarEmpty>
+                        )}
+                      </section>
+                    </MachineScope>
+                  );
+                })}
               </SidebarSection>
             </div>
-            <PreviewsSidebar compact={false} />
           </>
         </div>
         <SidebarChatLimit workspace={props.workspace} execute={props.execute} />

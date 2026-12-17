@@ -43,7 +43,7 @@ describe("subscriptionGroups", () => {
       }),
     ];
     const groups = subscriptionGroups(providers);
-    expect(groups.map((g) => g.engine)).toEqual(["claude", "codex"]);
+    expect(groups.map((g) => g.engine)).toEqual(["claude", "codex", "antigravity"]);
     expect(groups[0]?.base?.id).toBe("claude");
     expect(groups[0]?.subscriptions.map((s) => s.id)).toEqual([
       "claude-work-1",
@@ -58,6 +58,41 @@ describe("subscriptionGroups", () => {
     ]);
     expect(groups[1]?.base).toBeUndefined();
     expect(groups[1]?.subscriptions.map((s) => s.id)).toEqual(["codex"]);
+  });
+});
+
+describe("Google accounts for Antigravity", () => {
+  const agy = ["agy", "acp", "--process-per-session"];
+  it("are told apart from other ACP agents by being Antigravity's", () => {
+    const groups = subscriptionGroups([
+      status({ id: "antigravity", label: "Antigravity", engine: "acp", command: agy }),
+      status({ id: "copilot", label: "GitHub Copilot", engine: "acp", command: ["copilot"] }),
+      status({
+        id: "antigravity-work-1",
+        label: "Antigravity — Work",
+        engine: "acp",
+        command: agy,
+        subscription: { nickname: "Work" },
+      }),
+    ]);
+    const google = groups.find((group) => group.engine === "antigravity");
+    expect(google?.base?.id).toBe("antigravity");
+    expect(google?.subscriptions.map((s) => s.id)).toEqual(["antigravity-work-1"]);
+    expect(libraryFromProviders(google?.subscriptions ?? [])).toEqual([
+      { id: "antigravity-work-1", engine: "antigravity", nickname: "Work" },
+    ]);
+  });
+  it("run Antigravity's own CLI, on its ACP engine, wherever they are installed", () => {
+    expect(subscriptionConfig("antigravity", "Work", undefined, "ab12")).toMatchObject({
+      id: "antigravity-work-ab12",
+      label: "Antigravity — Work",
+      engine: "acp",
+      command: agy,
+      subscription: { nickname: "Work" },
+    });
+    expect(
+      libraryConfig({ id: "antigravity-work-ab12", engine: "antigravity", nickname: "Work" }),
+    ).toMatchObject({ engine: "acp", command: agy, subscription: { nickname: "Work" } });
   });
 });
 

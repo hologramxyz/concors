@@ -198,6 +198,10 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       ((needs.plan.outputs.desktop != '' && inputs.roll_out_desktop) ||
        (needs.plan.outputs.daemon != '' && inputs.roll_out_daemon))
+    # A called workflow gets no more than its caller grants: id-token lets it sign in to AWS.
+    permissions:
+      contents: write
+      id-token: write
     uses: ./.github/workflows/roll-out.yml
     with:
       desktop_version: ${{ inputs.roll_out_desktop && needs.plan.outputs.desktop || '' }}

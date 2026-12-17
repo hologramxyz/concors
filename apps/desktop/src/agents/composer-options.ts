@@ -28,7 +28,7 @@ export const codexPermissionModes = [
   {
     id: "default",
     label: "Default permissions",
-    description: "Workspace access; asks when approval is needed.",
+    description: "Project access; asks when approval is needed.",
   },
   {
     id: "auto-review",
@@ -41,9 +41,3 @@ export const codexPermissionModes = [
     description: "File and network access without approval prompts.",
   },
 ] as const;
-
-export const supervisorApprovalOption = (enabled: boolean | undefined) => ({
-  id: "delegate-approvals",
-  label: enabled ? "Stop delegating approvals" : "Allow Supervisor to set approvals",
-  description: "For other Codex chats without per-chat confirmation, up to Supervisor’s own mode.",
-});

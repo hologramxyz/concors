@@ -131,6 +131,8 @@ test("directional pane sequences, tab cycling, project memory and immediate Agen
     await expect.poll(() => focusedPane(page)).toBe(left);
     // The new-tab sequence opens a tab on the start screen, a new chat.
     await sequence(page, "t", "Enter");
+    // Wait for the new tab before typing. The previous tab also contains a Codex composer.
+    await expect(upper).toBeHidden();
     await chooseProvider(page);
     await expect(page.getByRole("menu")).toHaveCount(0);
     const input = page.getByRole("textbox", { name: "Message Codex" });
@@ -157,7 +159,7 @@ test("directional pane sequences, tab cycling, project memory and immediate Agen
       page.getByRole("heading", { name: "Other navigation project", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Control+Shift+k");
-    await page.getByPlaceholder("Search workspaces and tabs…").fill("Navigation project");
+    await page.getByPlaceholder("Search projects and tabs…").fill("Navigation project");
     await page
       .locator('[data-search-result="workspace"]')
       .filter({ hasText: /^Navigation project/ })

@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("machine picker leads directly to machine settings", async ({ page }) => {
+test("workspace picker leads directly to machine settings", async ({ page }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await ui.getByRole("combobox", { name: "Machine", exact: true }).click();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
   await ui
-    .getByRole("dialog", { name: "Machine", exact: true })
+    .getByRole("dialog", { name: "Workspace", exact: true })
     .getByRole("button", { name: "Manage machines", exact: true })
     .click();
   const settings = ui.getByRole("dialog", { name: "Settings", exact: true });
@@ -36,7 +36,7 @@ test("an account with no machines gets machine setup navigation instead of proje
   });
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Explore demo" }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   await expect(ui.getByRole("heading", { name: "Connect a machine to get started" })).toBeVisible();
   await ui.getByRole("button", { name: "Manage machines", exact: true }).click();
   const settings = ui.getByRole("dialog", { name: "Settings", exact: true });

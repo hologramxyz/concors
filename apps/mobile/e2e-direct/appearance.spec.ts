@@ -2,12 +2,12 @@ import { expect, test } from "./fixtures";
 
 test.use({ actionTimeout: 15_000 });
 
-test("direct profile sheet follows workspace shape preferences without a cloud login", async ({
+test("direct profile sheet follows project shape preferences without a cloud login", async ({
   page,
 }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-  const ui = page.frameLocator('iframe[title="Concors workspace"]');
+  const ui = page.frameLocator('iframe[title="Concors project"]');
   for (const [name, radius] of [
     ["Square", 0],
     ["Rounded", 48],
@@ -45,12 +45,12 @@ test("direct profile sheet follows workspace shape preferences without a cloud l
       "border-radius",
       `${fieldRadius}px`,
     );
-    for (const label of ["Sign in", "Back to workspace"]) {
+    for (const label of ["Sign in", "Back to project"]) {
       const button = page.getByRole("button", { name: label, exact: true });
       await expect(button).toHaveCSS("padding", "4px 8px");
       await expect(button).toHaveCSS("min-height", "46px");
     }
-    await page.getByRole("button", { name: "Back to workspace", exact: true }).click();
-    await ui.getByRole("button", { name: "Return to workspace", exact: true }).click();
+    await page.getByRole("button", { name: "Back to project", exact: true }).click();
+    await ui.getByRole("button", { name: "Return to project", exact: true }).click();
   }
 });

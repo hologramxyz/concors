@@ -20,7 +20,9 @@ if (!directory) throw new Error("Set an isolated acceptance-test directory");
 await mkdir(directory, { recursive: true });
 process.env["PATH"] = installTestCodexProfile(directory) + delimiter + (process.env["PATH"] ?? "");
 installTestClaudeProfile(directory);
-for (const provider of ["opencode", "pi"]) {
+// The second machine stands in for a Linux one with Antigravity, which holds Google accounts.
+const google = process.env["CONCORS_E2E_GOOGLE_ACCOUNTS"] === "1";
+for (const provider of ["opencode", "pi", ...(google ? ["agy"] : [])]) {
   const suffix = process.platform === "win32" ? ".cmd" : "";
   copyFileSync(
     join(directory, "test-bin", "codex" + suffix),
@@ -35,6 +37,7 @@ if (![7429, 7430].includes(port)) throw new Error("Invalid fixture daemon port")
 const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {}), {
   workspacePath: join(directory, "workspace.sqlite"),
   claudeHome: join(directory, "claude-home"),
+  googleAccounts: google,
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
   // Explanations of waiting items, written from what the model is given, only for a turn whose
@@ -49,6 +52,22 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
         ?.slice(label.length)
         .trim() ?? "";
     const trigger = line("Trigger:");
+    // The same structured answer as the provider, with no live model in acceptance tests.
+    if (trigger.includes("primitive-open-question"))
+      return {
+        text: "NONE\nANSWER: Winter update\nRISK: safe - an answer to its question",
+        model: "test-small",
+      };
+    if (trigger.includes("EXPLAIN-PICK"))
+      return {
+        text: "It wants to check the desktop build before sharing the results.\nPICK: allow\nRISK: safe - it only runs a check in its workspace",
+        model: "test-small",
+      };
+    if (trigger.includes("EXPLAIN-CHOICE"))
+      return {
+        text: "NONE\nPICK: Blue\nRISK: safe - one of the choices it offered",
+        model: "test-small",
+      };
     if (!trigger.includes("EXPLAIN-")) throw new Error("No explanation asked for");
     await new Promise((resolve) => setTimeout(resolve, 1200));
     if (signal.aborted || trigger.includes("EXPLAIN-FAIL")) throw new Error("No explanation");

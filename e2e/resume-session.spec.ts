@@ -28,7 +28,7 @@ test("one list holds closed chats and older CLI sessions, and takes one over in 
   try {
     await signedIn(page);
     await page.goto("/");
-    await seedProject(page, "Resume workspace", directory);
+    await seedProject(page, "Resume project", directory);
     const dialog = await openResume(page);
     const search = dialog.getByRole("combobox", { name: "Search chats" });
     await expect(search).toBeFocused();
@@ -42,9 +42,9 @@ test("one list holds closed chats and older CLI sessions, and takes one over in 
     // Rows never show folder paths.
     await expect(row(dialog, "codex", /^CLI session/)).not.toContainText(directory);
     // This workspace and every agent to start with; the agent filter narrows the list.
-    const workspaceFilter = dialog.getByRole("button", { name: "Workspace", exact: true });
+    const workspaceFilter = dialog.getByRole("button", { name: "Project", exact: true });
     const agentFilter = dialog.getByRole("button", { name: "Agent", exact: true });
-    await expect(workspaceFilter).toHaveText("This workspace");
+    await expect(workspaceFilter).toHaveText("This project");
     await expect(agentFilter).toHaveText("All agents");
     await agentFilter.click();
     await expect(page.getByRole("menuitemradio")).toHaveText([
@@ -63,13 +63,13 @@ test("one list holds closed chats and older CLI sessions, and takes one over in 
     // Nothing here offers every workspace, where each row names its workspace.
     await search.fill("no such chat");
     await expect(dialog.getByRole("option")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Show all workspaces", exact: true }).click();
-    await expect(workspaceFilter).toHaveText("All workspaces");
+    await dialog.getByRole("button", { name: "Show all projects", exact: true }).click();
+    await expect(workspaceFilter).toHaveText("All projects");
     await search.fill("");
-    await expect(row(dialog, "codex").first()).toContainText("Resume workspace");
+    await expect(row(dialog, "codex").first()).toContainText("Resume project");
     await workspaceFilter.click();
-    await page.getByRole("menuitemradio", { name: "This workspace", exact: true }).click();
-    await expect(row(dialog, "codex").first()).not.toContainText("Resume workspace");
+    await page.getByRole("menuitemradio", { name: "This project", exact: true }).click();
+    await expect(row(dialog, "codex").first()).not.toContainText("Resume project");
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );

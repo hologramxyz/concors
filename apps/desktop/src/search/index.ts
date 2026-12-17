@@ -121,8 +121,8 @@ export function matchScore(query: string, title: string, detail = "", keywords =
   return terms.every((term) => name.includes(term)) ? 40 : 20;
 }
 
-export function searchEntries(
-  entries: readonly SearchEntry[],
+export function searchEntries<T extends SearchEntry>(
+  entries: readonly T[],
   query: string,
   category: SearchCategory,
   activeProjectId?: string | undefined,

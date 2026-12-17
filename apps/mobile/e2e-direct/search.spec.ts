@@ -18,11 +18,11 @@ test("mobile Search is a sidebar-preserving drawer with real pane navigation and
       `/session?machineId=${fixture.snapshot().machineId}&projectId=${fixture.projectId}&tabId=${fixture.otherTabId}&paneId=${fixture.otherPaneId}`,
     );
     await page.getByRole("button", { name: "Connect to desktop", exact: true }).click();
-    const ui = page.frameLocator('iframe[title="Concors workspace"]');
+    const ui = page.frameLocator('iframe[title="Concors project"]');
     const shell = ui.locator(".mobile-shell");
     const open = async () => {
       await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-      await ui.getByRole("button", { name: "Search workspace", exact: true }).click();
+      await ui.getByRole("button", { name: "Search project", exact: true }).click();
     };
     await open();
     const dialog = ui.getByRole("dialog", { name: "Search", exact: true });
@@ -36,7 +36,7 @@ test("mobile Search is a sidebar-preserving drawer with real pane navigation and
       true,
     );
     await input.fill("backend");
-    await dialog.getByRole("button", { name: "Workspaces", exact: true }).click();
+    await dialog.getByRole("button", { name: "Projects", exact: true }).click();
     await expect(dialog.locator('[data-search-result="workspace"]')).toHaveCount(1);
     await expect(dialog.locator('[data-search-result="workspace"]')).toHaveAttribute(
       "data-search-project-id",
@@ -45,7 +45,7 @@ test("mobile Search is a sidebar-preserving drawer with real pane navigation and
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(shell).toHaveAttribute("data-sidebar-open", "true");
-    const searchButton = ui.getByRole("button", { name: "Search workspace", exact: true });
+    const searchButton = ui.getByRole("button", { name: "Search project", exact: true });
     await expect(searchButton).toBeFocused();
     await searchButton.click();
     await expect(input).toHaveValue("");

@@ -35,7 +35,7 @@ const workspaceName = (
 ) =>
   [...(workspace?.projects ?? []), ...(workspace?.closedProjects ?? [])].find(
     (project) => project.id === id,
-  )?.name ?? "Unavailable workspace";
+  )?.name ?? "Unavailable project";
 
 /** The chat a delete was asked for: its ID, and its name as the menu showed it. */
 export interface ChatToDelete {

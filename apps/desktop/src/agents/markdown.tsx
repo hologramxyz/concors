@@ -1,6 +1,3 @@
-import { MentionIcon } from "@/supervisor/mention-menu";
-import { copyChips, type SupervisorReference } from "@/supervisor/reference-text";
-import { SessionLinkContext, sessionLink } from "@/supervisor/session-link";
 import { useContext } from "react";
 import { FileLinkContext, FileLinkTargetContext } from "@/files/context";
 import {
@@ -19,6 +16,8 @@ import { Check, Copy, ImageOff } from "lucide-react";
 import type { AgentItem } from "@concors/protocol";
 import { downloadProjectFile } from "@/files/download";
 import { locateFileTarget } from "@/files/locate";
+import { isHtmlPath, projectPage } from "@/files/html-page";
+import { canOpenPages, openPage } from "@/tauri/open-page";
 import { copyText } from "@/lib/clipboard";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { openExternal, openPreview } from "@/tauri/open-external";
@@ -145,79 +144,16 @@ function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   );
 }
 
-/**
- * A linked chat's name, led by its tab's mark. The mark is 16px, 4px before the name, centred on
- * the name's capitals (it sits 3px below the baseline), and kept on one line with the name's first
- * word. Only the name is underlined, as the link was, so the line never runs under the mark or the
- * gap.
- */
-function ChatLinkName({
-  reference,
-  content,
-}: {
-  reference: SupervisorReference;
-  content: ReactNode;
-}) {
-  const parts = Children.toArray(content);
-  const [first, ...rest] = parts;
-  const [, word = "", after = ""] =
-    typeof first === "string" ? (/^(\S*)([\s\S]*)$/.exec(first) ?? []) : [];
-  const lead = typeof first === "string" ? word : first;
-  const tail = typeof first === "string" ? [after, ...rest] : rest;
-  return (
-    <>
-      <span className="whitespace-nowrap">
-        <span
-          data-link-icon=""
-          className="mr-[4px] inline-block size-[16px] align-[-3px] select-none *:size-auto"
-        >
-          <MentionIcon reference={reference} />
-        </span>
-        <span className="underline underline-offset-2">{lead}</span>
-      </span>
-      <span className="underline underline-offset-2">{tail}</span>
-    </>
-  );
-}
-
 function MarkdownLink({ children: content, href, node: _node, ...props }: LinkProps) {
-  const openSession = useContext(SessionLinkContext);
   const openFile = useContext(FileLinkContext);
   const fileTarget = useContext(FileLinkTargetContext);
   const connection = useContext(TerminalConnectionContext);
-  const { sourcePath, item } = useContext(MarkdownScope);
+  const { sourcePath } = useContext(MarkdownScope);
   const preview = href && connection ? localPreviewLink(href) : null;
   const previewUrl =
     preview && connection?.endpoint.kind === "remote"
       ? connection.previewUrl(preview.preview)
       : null;
-  const targetSession = sessionLink(href);
-  // A chat Supervisor links in its reply keeps the plain link, led by its tab's mark: not a
-  // mention, so not a mention's chip. Its notices, and the replies they quote, show no mark.
-  if (targetSession && openSession && item?.kind === "assistant")
-    return (
-      <button
-        type="button"
-        data-chat-link=""
-        className="text-link"
-        onClick={() => openSession(targetSession)}
-      >
-        <ChatLinkName
-          reference={{ id: targetSession, kind: "Agent", label: codeText(content) }}
-          content={content}
-        />
-      </button>
-    );
-  if (targetSession && openSession)
-    return (
-      <button
-        type="button"
-        className="text-link underline underline-offset-2"
-        onClick={() => openSession(targetSession)}
-      >
-        {content}
-      </button>
-    );
   // The preview address carries access in its fragment, so it is only used on click and never
   // lands in the DOM. A preview that stopped listening simply does not open.
   if (href && previewUrl && preview) {
@@ -268,6 +204,16 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
             ),
           }))
       : undefined;
+  const browse =
+    target && connection && canOpenPages && isHtmlPath(target.path)
+      ? () =>
+          openPage(
+            target.path.split("/").pop() || "page.html",
+            locateFileTarget(connection, target).then((located) =>
+              projectPage(connection, located),
+            ),
+          )
+      : undefined;
   return (
     <LinkMenu
       open={open ?? (() => void openExternal(href).catch(() => undefined))}
@@ -275,6 +221,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
       copy={target?.path ?? href}
       copyLabel={open ? "Copy path" : "Copy link"}
       download={download}
+      browse={browse}
     >
       <a
         {...props}
@@ -321,13 +268,12 @@ export function AgentMarkdown({
   const openFile = useContext(FileLinkContext);
   return (
     <MarkdownScope value={{ item, sourcePath, source: children }}>
-      <div className="chat-markdown min-w-0 break-words" onCopy={copyChips}>
+      <div className="chat-markdown min-w-0 break-words">
         <Markdown
           remarkPlugins={openFile ? WITH_FILE_MENTIONS : PLAIN}
           // Image sources are only matched against the images the daemon kept, never loaded.
           urlTransform={(url, key) =>
             key === "src" ||
-            !!sessionLink(url) ||
             (openFile &&
               (/^file:\/\//i.test(url) ||
                 /^[a-z]:[\\/]/i.test(url) ||

@@ -1,8 +1,19 @@
 import { test, expect, signedIn } from "./signed-in.ts";
+import { managedHost } from "./support/managed-host.ts";
 import type { Page } from "@playwright/test";
-import type { MachineProcess, ResourceOperation } from "@concors/protocol";
+import type { MachineProcess, ResourceOperation } from "../packages/protocol/src/index.ts";
 
-async function resources(page: Page, supported = true) {
+/** Expand the list to include unnamed listeners outside any workspace. */
+async function previewList(page: Page) {
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Artifacts", exact: true })
+    .click();
+  await page.getByRole("button", { name: /more running on this machine/ }).click();
+  return page.getByRole("region", { name: "Previews" });
+}
+
+async function resources(page: Page, { supported = true, withSecondMachine = false } = {}) {
   await signedIn(page);
   const operations: ResourceOperation[] = [];
   const template: MachineProcess = {
@@ -19,19 +30,29 @@ async function resources(page: Page, supported = true) {
     previews: [],
     stopBlocked: null,
   };
+  if (withSecondMachine) {
+    const second = await managedHost(page);
+    second.setProcesses([
+      {
+        ...template,
+        ports: [5173],
+        previews: [{ port: 5173, protocol: "http", name: "Agent dashboard" }],
+      },
+    ]);
+  }
   let processes: MachineProcess[] = [
     template,
     {
       ...template,
       id: "11:100",
       pid: 11,
-      name: "Vite preview",
-      directory: "/repo/main",
+      name: "Vite",
+      directory: "/tmp/landing",
       memoryBytes: 256 * 1024 ** 2,
       cpuPercent: 2,
       state: "sleeping",
       ports: [5173],
-      previews: [{ port: 5173, protocol: "http" }],
+      previews: [{ port: 5173, protocol: "http", name: "Vite preview" }],
       startedAt: Date.now() - 2 * 3_600_000,
       swapBytes: 0,
     },
@@ -108,14 +129,14 @@ test("detected previews stay separate from the process inventory and Resources o
 }) => {
   const operations = await resources(page);
   const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+  const previews = await previewList(page);
   await expect(
-    sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
+    previews.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
   ).toBeVisible();
   await expect(sidebar.getByRole("button", { name: "Processes", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("button", { name: "View all processes" })).toHaveCount(0);
   expect(operations.some((operation) => operation.kind === "processes")).toBe(true);
-  await sidebar.getByRole("button", { name: "Switch machine" }).click();
+  await sidebar.getByRole("button", { name: "Workspace: Personal" }).click();
   await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
   const main = page.getByRole("main");
   const rows = main.getByRole("list", { name: "Running processes" });
@@ -141,19 +162,38 @@ test("detected previews stay separate from the process inventory and Resources o
   await page.screenshot({ path: "test-results/resources-processes.png" });
 });
 
-test("detected previews stop from the sidebar after a confirmation", async ({ page }) => {
+test("Personal Artifacts counts a named preview outside workspaces and hides other listeners", async ({
+  page,
+}) => {
+  await resources(page);
+  const nav = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(nav).toHaveText("Artifacts1");
+  await nav.click();
+  const previews = page.getByRole("region", { name: "Previews" });
+  await expect(previews.getByRole("button", { name: "Open preview: Vite preview" })).toBeVisible();
+  await expect(previews.getByRole("listitem")).toHaveCount(1);
+  await previews.getByRole("button", { name: "Show 1 more running on this machine" }).click();
+  await expect(previews.getByRole("button", { name: "Open preview: next-server" })).toBeVisible();
+  await expect(nav).toHaveText("Artifacts1");
+  await previews.getByRole("button", { name: "Show only personal previews" }).click();
+  await expect(previews.getByRole("listitem")).toHaveCount(1);
+});
+
+test("detected previews stop from Artifacts after a confirmation", async ({ page }) => {
   const operations = await resources(page);
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
-  await sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }).hover();
+  const sidebar = await previewList(page);
   await sidebar.getByRole("button", { name: "Stop Vite preview", exact: true }).click();
   const stop = page.getByRole("dialog", { name: "Stop process?" });
-  await expect(stop).toContainText("Vite preview, PID 11");
+  await expect(stop).toContainText("Vite, PID 11");
   await stop.getByRole("button", { name: "Cancel" }).click();
   expect(operations.some((op) => op.kind === "stop")).toBe(false);
   await sidebar.getByRole("button", { name: "Stop Vite preview", exact: true }).click();
   await stop.getByRole("button", { name: "Stop process", exact: true }).click();
   await expect(stop).toHaveCount(0);
   expect(operations).toContainEqual({ kind: "stop", id: "11:100" });
+  await expect(page.getByRole("button", { name: "Artifacts", exact: true })).toHaveText(
+    "Artifacts",
+  );
   await expect(
     sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true }),
   ).toHaveCount(0);
@@ -167,7 +207,7 @@ test("automatically detected previews open directly, say how long they ran and w
   await context.route("http://127.0.0.1:5173/**", (route) =>
     route.fulfill({ body: "Preview fixture" }),
   );
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const sidebar = await previewList(page);
   await expect(sidebar.getByRole("button", { name: "Add preview" })).toHaveCount(0);
   const link = sidebar.getByRole("button", { name: "Open preview: Vite preview", exact: true });
   await link.hover();
@@ -185,10 +225,7 @@ test("automatically detected previews open directly, say how long they ran and w
   await link.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: /preview/i })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  // Collapsed, the sidebar and its previews are hidden.
-  await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(link).toBeHidden();
-  await page.screenshot({ path: "test-results/previews-sidebar.png" });
+  await page.screenshot({ path: "test-results/previews-artifacts.png" });
 });
 
 test("Resources opens the same automatically detected preview without an editor", async ({
@@ -201,7 +238,7 @@ test("Resources opens the same automatically detected preview without an editor"
 });
 
 test("older daemons show an upgrade state without unsupported requests", async ({ page }) => {
-  const operations = await resources(page, false);
+  const operations = await resources(page, { supported: false });
   await page.getByRole("button", { name: "Open resources" }).click();
   await expect(page.getByRole("alert")).toContainText("Update the machine daemon");
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeDisabled();
@@ -212,7 +249,7 @@ test("a preview left running for days, or holding a lot of memory, is flagged wi
   page,
 }) => {
   await resources(page);
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
+  const sidebar = await previewList(page);
   // RAM alone (40 MiB) would hide it: the memory it holds counts its swap.
   const warning = sidebar.getByRole("img", {
     name: "Running for 22 days and holding 2.3 GiB of memory, most of it in swap. Stop it if you no longer need it.",
@@ -285,4 +322,32 @@ test("Resources uses the page header, and a machine without process inspection s
   await expect(main.getByRole("textbox", { name: "Filter resources" })).toBeVisible();
   await expect(main.getByRole("combobox", { name: "Sort processes" })).toBeVisible();
   await expect(main.getByRole("list", { name: "Running processes" })).toBeVisible();
+});
+
+test("Personal Artifacts counts the same named port separately on each machine", async ({
+  page,
+}, info) => {
+  await resources(page, { withSecondMachine: true });
+  const nav = page.getByRole("button", { name: "Artifacts", exact: true });
+  await expect(nav).toHaveText("Artifacts2");
+  await nav.click();
+  await expect(page.getByText("Previews · This computer", { exact: true })).toBeVisible();
+  await expect(page.getByText("Previews · Second machine", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
+  const remote = page.getByRole("listitem").filter({ hasText: "Agent dashboard" });
+  await expect(remote).toContainText("https://5173.second.example/");
+  await expect(remote).not.toContainText("access_token");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await remote.getByRole("button", { name: "Copy link" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("https://5173.second.example/");
+  const stop = page.getByRole("button", { name: "Stop Vite preview", exact: true });
+  await expect(stop).toBeVisible();
+  await page.screenshot({ path: info.outputPath("previews.png"), animations: "disabled" });
+  await stop.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop process", exact: true }).click();
+  await expect(nav).toHaveText("Artifacts1");
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
 });

@@ -1,3 +1,86 @@
 {
-  "0.20.11": []
+  "0.20.11": [],
+  "0.20.12": [],
+  "0.20.13": [
+    {
+      "title": "Google accounts for Antigravity",
+      "body": "Add and switch between Google accounts for Antigravity in Subscriptions, as you do for Claude and ChatGPT."
+    },
+    {
+      "title": "Steer Antigravity while it works",
+      "body": "A message sent while Antigravity works now joins the task it is doing, instead of waiting its turn."
+    },
+    {
+      "title": "Links in terminals open",
+      "body": "Click a link in a terminal to open it, or right-click to copy it whole, even when it wraps."
+    }
+  ],
+  "0.20.14": [
+    {
+      "title": "Know when a chat bills an API key",
+      "body": "Chats charged per token to an API key show an amber badge in the composer, with how to switch back to your subscription."
+    },
+    {
+      "title": "Chats work right after connecting Antigravity",
+      "body": "A chat opened before signing in to Antigravity is ready as soon as the account connects."
+    }
+  ],
+  "0.20.15": [
+    {
+      "title": "Antigravity sub-agents",
+      "body": "Sub-agents Antigravity starts show as a live sub-agent row, with the steps each one takes, instead of mixing into the chat."
+    },
+    {
+      "title": "Easier-to-read red and grey text",
+      "body": "Delete buttons, error messages and secondary labels have stronger contrast in light mode, so they are easier to read."
+    },
+    {
+      "title": "Antigravity chats stay in order",
+      "body": "Reopening an Antigravity chat no longer brings back old answers at the bottom, and a stalled reply now says why."
+    }
+  ],
+  "0.20.16": [
+    {
+      "title": "Open web pages in your browser",
+      "body": "HTML files the agent makes open in your browser with one click, styles, scripts and images included."
+    },
+    {
+      "title": "Antigravity replies show up",
+      "body": "After reopening an Antigravity chat, new replies appear at the bottom again instead of replacing older ones."
+    },
+    {
+      "title": "The chat keeps your place",
+      "body": "Scrolling a working chat no longer jumps back to the top when its history reloads or loads more."
+    }
+  ],
+  "0.20.17": [
+    {
+      "title": "Bigger files open",
+      "body": "Text files up to 4 MB now open in the editor, and larger web pages open straight in your browser."
+    }
+  ],
+  "0.20.18": [
+    {
+      "title": "Choose how personal bots run",
+      "body": "Use your own agent across projects without choosing a workspace, or pick Concors Managed for a private bot that can reply while your machine is offline."
+    },
+    {
+      "title": "Ask a bot from Tasks",
+      "body": "Open a task and choose Ask a bot to start work in a private bot chat without losing your draft."
+    },
+    {
+      "title": "Your chats become tasks",
+      "body": "Follow work across your agent chats and answer questions directly from Tasks, even without a team."
+    }
+  ],
+  "0.20.19": [
+    {
+      "title": "Review requests in Tasks",
+      "body": "Step through waiting requests, inspect commands and confirm suggested answers without leaving the board."
+    },
+    {
+      "title": "Find agent previews in Artifacts",
+      "body": "Personal Artifacts now lists and counts named previews even when your agent starts them outside a workspace."
+    }
+  ]
 }

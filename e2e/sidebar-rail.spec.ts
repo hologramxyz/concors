@@ -16,7 +16,7 @@ async function hoverControl(page: Page, control: Locator) {
 }
 
 // While the sidebar is open only its icon-only controls explain themselves; the rest are labelled.
-const ICON_ONLY = ["Search", "Collapse sidebar", "Open workspace menu"];
+const ICON_ONLY = ["Search", "Collapse sidebar", "Open project menu"];
 
 async function expectOnlyIconControlTooltips(page: Page, sidebar: Locator) {
   await page.keyboard.press("Escape");
@@ -49,12 +49,12 @@ test("a collapsed sidebar hides entirely and its toggle brings it back", async (
     await signedIn(page);
     await managedHost(page);
     await page.goto("/");
-    await seedProject(page, "Alpha workspace", directory);
+    await seedProject(page, "Alpha project", directory);
     await mkdir(join(directory, "beta"));
-    await seedProject(page, "Beta workspace", join(directory, "beta"));
+    await seedProject(page, "Beta project", join(directory, "beta"));
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const shell = page.locator(".sidebar-shell");
-    await expect(sidebar.getByRole("button", { name: "Previews", exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("button", { name: "Artifacts", exact: true })).toBeVisible();
     await expectOnlyIconControlTooltips(page, sidebar);
     const tabs = await page.getByLabel("Project tabs", { exact: true }).boundingBox();
     await sidebar.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
@@ -74,7 +74,7 @@ test("a collapsed sidebar hides entirely and its toggle brings it back", async (
     expect(collapsedTabs?.x).toBeLessThan(tabs?.x ?? 0);
     await hoverControl(page, expand);
     await expect(page.getByRole("tooltip").filter({ hasText: "Expand sidebar" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Beta workspace", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Beta project", exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("collapsed-light.png") });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 340 });
@@ -91,7 +91,7 @@ test("a collapsed sidebar hides entirely and its toggle brings it back", async (
       sidebar.getByRole("button", { name: "Collapse sidebar", exact: true }),
     ).toBeFocused();
     await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toHaveCount(0);
-    const beta = sidebar.getByRole("button", { name: "Beta workspace", exact: true });
+    const beta = sidebar.getByRole("button", { name: "Beta project", exact: true });
     await expect(beta).toHaveAttribute("aria-current", "page");
     await expectOnlyIconControlTooltips(page, sidebar);
     await hoverControl(page, beta);
@@ -111,7 +111,7 @@ test("sidebar rows open tooltips beside the sidebar and title-bar icons below th
   try {
     await signedIn(page);
     await page.goto("/");
-    await seedProject(page, "Tooltip workspace", directory);
+    await seedProject(page, "Tooltip project", directory);
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
     await chooseProvider(page);
@@ -138,9 +138,9 @@ test("sidebar rows open tooltips beside the sidebar and title-bar icons below th
       expect(box.x + box.width).toBeGreaterThan(controlBox.x);
     };
 
-    const workspace = sidebar.getByRole("button", { name: "Tooltip workspace", exact: true });
+    const workspace = sidebar.getByRole("button", { name: "Tooltip project", exact: true });
     await expectBesideSidebar(
-      workspace.getByText("Tooltip workspace", { exact: true }),
+      workspace.getByText("Tooltip project", { exact: true }),
       workspace.locator("xpath=ancestor::li[1]"),
     );
     await expect(tooltip).toHaveText(`~/${basename(directory)}`);
@@ -148,7 +148,7 @@ test("sidebar rows open tooltips beside the sidebar and title-bar icons below th
     const chat = sidebar.locator("button[data-agent-id]").first();
     await expectBesideSidebar(chat.locator("[data-state]"), chat.locator("xpath=ancestor::li[1]"));
 
-    const add = sidebar.getByRole("button", { name: "Open workspace menu", exact: true });
+    const add = sidebar.getByRole("button", { name: "Open project menu", exact: true });
     await expectBesideSidebar(add, add);
 
     const search = sidebar.getByRole("button", { name: "Search", exact: true });
@@ -180,7 +180,7 @@ test("only one sidebar tooltip shows, even when two were waiting out their delay
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     await page.mouse.move(700, 700);
     // Tabbing between controls without tooltips makes the focus that follows count as keyboard.
-    await sidebar.getByRole("button", { name: "Schedules", exact: true }).focus();
+    await sidebar.getByRole("button", { name: "Pull requests", exact: true }).focus();
     await page.keyboard.press("Tab");
     await sidebar.getByRole("button", { name: "Search", exact: true }).focus();
     await sidebar
@@ -218,7 +218,7 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
     await codex.fill("hello from the compact rail");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     // The open chat has seen its finished turn, so its tab carries no badge.
-    await expect(page.getByText(/^Worked for /)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Copy message", exact: true })).toHaveCount(1);
     await expect(codexTab.locator('[data-provider="codex"]')).toBeVisible();
     await expect(codexTab.locator("[data-agent-status-badge]")).toHaveCount(0);
     await codex.fill("Keep this draft");

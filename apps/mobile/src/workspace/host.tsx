@@ -35,18 +35,20 @@ import {
 import { createProtocolError } from "@concors/protocol";
 import { useAuth } from "../auth/provider";
 import { api } from "../auth/runtime";
-import { useMachine } from "../connection/provider";
+import { MachineSession, useMachine } from "../connection/provider";
 import { useCapabilities, useMachines } from "../queries";
 import { config } from "../config";
 import { useAppearance } from "../appearance-provider";
 import { disablePush, enablePush, pushEnabled } from "../platform/notifications";
 import { Button, Copy } from "../ui";
+import { readMachineIndex } from "./machine-index";
 import { WorkspaceRenderer } from "./renderer";
 import { openPreviewInApp } from "./open-preview";
 import { AISharingDrawer } from "./ai-sharing-drawer";
 import { useAISharingPrompt } from "./use-ai-sharing-prompt";
 import type { WorkspaceRendererHandle } from "./renderer-types";
 import { dispatchMobileApi } from "./api";
+import { createTeamSharingPermission, teamSharingDisclosure } from "./team-sharing";
 import { assertWorkspaceActionAllowed } from "./access";
 import { deviceStorage } from "../platform/storage";
 import {
@@ -62,6 +64,55 @@ import {
   rememberVisit,
   type LastTargets,
 } from "./last-target";
+
+type InventoryItem = NonNullable<MobileState["inventory"]>[number];
+
+function IndexMachine({
+  id,
+  record,
+}: {
+  id: string;
+  record: (id: string, item: InventoryItem | null) => void;
+}) {
+  const { connection, scope } = useMachine();
+  const { agents, phase, workspace, transport } = connection;
+  const index = useQuery({
+    queryKey: [
+      "machine-index",
+      scope,
+      id,
+      workspace?.epoch,
+      workspace?.projects.map((p) => [p.id, p.directory]),
+    ],
+    enabled: phase === "ready" && !!workspace && !!transport,
+    queryFn: () => (transport ? readMachineIndex(transport) : {}),
+    refetchInterval: 60000,
+    gcTime: 0,
+    retry: false,
+  });
+  // Send only the latest metadata during a burst of streaming updates.
+  const latest = useRef<InventoryItem | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    latest.current =
+      phase === "ready" && workspace
+        ? { machineId: id, workspace, agents: [...agents], ...index.data }
+        : null;
+    timer.current ??= setTimeout(() => {
+      timer.current = undefined;
+      record(id, latest.current);
+    }, 250);
+  }, [id, phase, workspace, agents, record, index.data]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      record(id, null);
+    },
+    [id, record],
+  );
+  return null;
+}
 
 export function WorkspaceHost() {
   const auth = useAuth();
@@ -97,6 +148,20 @@ async function openExternalLink(value: string, hideFragment = false) {
   if (approved) await Linking.openURL(url.href);
 }
 
+function askTeamSharing() {
+  return new Promise<boolean>((resolve) =>
+    Alert.alert(
+      "Share with team bots?",
+      teamSharingDisclosure,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Allow sharing", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
 function SignedInWorkspace() {
   const insets = useSafeAreaInsets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -118,7 +183,33 @@ function SignedInWorkspace() {
   const query = useQueryClient();
   const machines = useMachines();
   const capabilities = useCapabilities();
-  const { machineId, selectMachine, connection, retry } = useMachine();
+  const {
+    machineId,
+    selectMachine,
+    connection,
+    retry,
+    scope: accountScope,
+    enabled,
+  } = useMachine();
+  const [inventory, updateInventory] = useState(new Map<string, InventoryItem>());
+  const record = useCallback(
+    (id: string, item: InventoryItem | null) =>
+      updateInventory((old) => {
+        if (!item && !old.has(id)) return old;
+        const next = new Map(old);
+        if (item) next.set(id, item);
+        else next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  const background =
+    auth.direct || !auth.me || !enabled || !machineId || config.developmentDaemon
+      ? []
+      : (machines.data ?? []).filter(
+          (m) =>
+            m.id !== machineId && machineAvailability(m, machines.dataUpdatedAt) === "connectable",
+        );
   const params = useLocalSearchParams();
   const systemDark = useColorScheme() === "dark";
   const [scope] = useState(newRequestId);
@@ -134,6 +225,12 @@ function SignedInWorkspace() {
   const renderer = useRef<WorkspaceRendererHandle>(null);
   const ready = useRef(false);
   const alive = useRef(true);
+  const [teamSharing, setTeamSharing] = useState(false);
+  const [teamPermission] = useState(() =>
+    createTeamSharingPermission(askTeamSharing, setTeamSharing),
+  );
+  useEffect(() => teamPermission.invalidate, [teamPermission]);
+  const nativeTeams = Platform.OS !== "web" && !config.demo && !auth.direct;
   const pending = useRef(new Set<string>());
   const fileGuard = useRef(false);
   useEffect(() => {
@@ -255,6 +352,7 @@ function SignedInWorkspace() {
           direct: auth.direct,
           organizations: organizations.data ?? [],
           machines: machines.data ?? [],
+          inventory: background.flatMap((m) => inventory.get(m.id) ?? []),
           machineId,
           connectionId,
           phase: connection.phase,
@@ -278,6 +376,7 @@ function SignedInWorkspace() {
           preferences,
           pushEnabled: push,
           aiSharing,
+          ...(nativeTeams && auth.me?.user.teamPilot ? { teamSharing } : {}),
           target: target.success ? target.data : {},
           ...(machineId && lastTargets
             ? {
@@ -337,6 +436,7 @@ function SignedInWorkspace() {
         }
         const machineKey = ["machines", auth.me?.user.id, auth.me?.session.activeOrganizationId];
         if (editsMachine) await query.cancelQueries({ queryKey: machineKey, exact: true });
+        if (nativeTeams) await teamPermission.authorize(call, api);
         const result = await dispatchMobileApi(api, call);
         if (editsMachine && alive.current) {
           const updated = MachineSchema.parse(result);
@@ -391,6 +491,11 @@ function SignedInWorkspace() {
         if (capabilities.data?.accountDeletionFlow !== "reauth-plan-v1")
           throw new Error("Account deletion is not available on this server");
         router.push("/account/delete");
+        return;
+      case "team-sharing":
+        if (!nativeTeams || !auth.me?.user.teamPilot) return;
+        if (action.action === "withdraw") teamPermission.withdraw();
+        else await teamPermission.review();
         return;
       case "ai-sharing":
         if (!requiresAISharing) return;
@@ -532,6 +637,18 @@ function SignedInWorkspace() {
   const backgroundColor = mobileThemeBackground(colorTheme, dark ? "dark" : "light");
   return (
     <View testID="workspace-safe-area" style={{ flex: 1, backgroundColor }}>
+      {background.map((m) => (
+        <MachineSession
+          key={m.id}
+          scope={accountScope}
+          machineId={m.id}
+          selectMachine={selectMachine}
+          enabled={enabled}
+          direct={false}
+        >
+          <IndexMachine id={m.id} record={record} />
+        </MachineSession>
+      ))}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
@@ -539,7 +656,7 @@ function SignedInWorkspace() {
         <View style={{ flex: 1, minHeight: 0 }}>
           {failed ? (
             <SafeAreaView style={{ padding: 24, gap: 16 }}>
-              <Copy>The workspace renderer stopped. Your machine sessions are still running.</Copy>
+              <Copy>The project renderer stopped. Your machine sessions are still running.</Copy>
               <Button
                 onPress={() => {
                   ready.current = false;
@@ -547,7 +664,7 @@ function SignedInWorkspace() {
                   setFailed(false);
                 }}
               >
-                Reload workspace
+                Reload project
               </Button>
             </SafeAreaView>
           ) : (

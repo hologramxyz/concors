@@ -1,6 +1,6 @@
 {
   "name": "@concors/desktop",
-  "version": "0.20.11",
+  "version": "0.20.19",
   "private": true,
   "description": "Concors desktop client (Tauri 2 + React).",
   "license": "MIT",
@@ -13,7 +13,10 @@
     "web:build": "vite build",
     "web:preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "storybook": "storybook dev -p 6006",
+    "storybook:build": "storybook build -o dist/storybook",
+    "test:stories": "vitest run --config vitest.storybook.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.10.4",
@@ -25,6 +28,7 @@
     "@concors/client-core": "workspace:*",
     "@concors/daemon-client": "workspace:*",
     "@concors/protocol": "workspace:*",
+    "@concors/supervisor-character": "file:vendor/concors-supervisor-character-0.1.0.tgz",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@getpaseo/highlight": "0.7.2",
@@ -32,8 +36,10 @@
     "@replit/codemirror-vim": "6.3.0",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-clipboard-manager": "^2.3.3",
+    "@tauri-apps/plugin-dialog": "~2.7.3",
     "@tauri-apps/plugin-opener": "^2.5.5",
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-web-links": "0.12.0",
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
@@ -49,13 +55,19 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@storybook/addon-a11y": "^11.0.4",
+    "@storybook/addon-vitest": "^11.0.4",
+    "@storybook/react-vite": "^11.0.4",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.11.4",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "@vitest/browser-playwright": "~5.0.0",
+    "playwright": "1.63.0",
     "shadcn": "^4.21.0",
+    "storybook": "^11.0.4",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "vite": "^8.2.2",

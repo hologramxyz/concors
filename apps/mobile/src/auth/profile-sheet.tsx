@@ -187,7 +187,7 @@ function ProfileForm({
         </>
       )}
       <Button secondary disabled={busy} onPress={onClose}>
-        Back to workspace
+        Back to project
       </Button>
     </View>
   );

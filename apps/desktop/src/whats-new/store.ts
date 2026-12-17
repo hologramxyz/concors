@@ -5,6 +5,7 @@ import bundledHighlights from "./highlights.json";
 import {
   acknowledgeUpdate,
   announcementMode,
+  hasUnreadHighlights,
   highlightsSchema,
   recordLaunch,
   releaseStateSchema,
@@ -81,7 +82,7 @@ export function useWhatsNew(ready: boolean, establishedDevice: boolean) {
   return {
     cards,
     mode: ready ? announcementMode(announcement, cards) : null,
-    unread: announcement !== undefined && announcement.status !== "seen",
+    unread: hasUnreadHighlights(announcement, cards),
   };
 }
 
