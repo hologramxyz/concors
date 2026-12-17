@@ -1305,12 +1305,11 @@ export function AgentComposer({
         >
           {dropArea &&
             createPortal(
-              // It takes the pointer, so a reply streaming in underneath cannot remove the element
-              // being dragged over, whose dragleave would then never arrive.
+              // Keep the original drop target under the pointer even on an immediate release.
               <div
                 aria-hidden
                 data-chat-drop
-                className="absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-primary ring-1 ring-primary ring-inset"
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-primary ring-1 ring-primary ring-inset"
               >
                 Drop files to attach
               </div>,

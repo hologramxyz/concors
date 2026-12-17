@@ -18,39 +18,52 @@ export function useFileDrop(
   useEffect(() => {
     const area = inside.current?.closest<HTMLElement>("[data-pane-id]") ?? inside.current;
     if (!area) return;
-    // dragenter and dragleave fire for every child the pointer crosses, so count them.
-    let depth = 0;
-    const enter = (event: DragEvent) => {
-      if (!accepts(event)) return;
-      depth++;
-      setOver(area);
-    };
+    const reset = () => setOver(null);
+    const contains = (target: EventTarget | null) =>
+      target instanceof Node && area.contains(target);
     const leave = (event: DragEvent) => {
-      if (!carriesFiles(event.dataTransfer) || depth === 0) return;
-      if (--depth === 0) setOver(null);
+      if (!contains(event.relatedTarget)) reset();
     };
     const hover = (event: DragEvent) => {
       if (!accepts(event)) return;
+      // A file can be released before the browser dispatches its first dragover.
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      setOver(area);
+    };
+    const outside = (event: DragEvent) => {
+      if (!contains(event.target)) reset();
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") reset();
     };
     const drop = (event: DragEvent) => {
-      depth = 0;
-      setOver(null);
+      reset();
       if (!accepts(event) || !event.dataTransfer) return;
       event.preventDefault();
       take(event.dataTransfer);
     };
-    area.addEventListener("dragenter", enter);
+    // A stream update can remove a hovered node before it dispatches dragleave.
+    window.addEventListener("dragover", outside, true);
+    window.addEventListener("dragend", reset, true);
+    window.addEventListener("drop", reset, true);
+    window.addEventListener("blur", reset);
+    window.addEventListener("keydown", cancel, true);
+    area.addEventListener("dragenter", hover);
     area.addEventListener("dragleave", leave);
     area.addEventListener("dragover", hover);
     area.addEventListener("drop", drop);
     return () => {
-      area.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragover", outside, true);
+      window.removeEventListener("dragend", reset, true);
+      window.removeEventListener("drop", reset, true);
+      window.removeEventListener("blur", reset);
+      window.removeEventListener("keydown", cancel, true);
+      area.removeEventListener("dragenter", hover);
       area.removeEventListener("dragleave", leave);
       area.removeEventListener("dragover", hover);
       area.removeEventListener("drop", drop);
     };
   }, [inside]);
-  return over;
+  return enabled ? over : null;
 }
