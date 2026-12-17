@@ -61,7 +61,7 @@ export function SubAgentCard({
           <span
             data-sub-agent-badge
             aria-hidden="true"
-            className={`flex size-5 shrink-0 items-center justify-center rounded-ds-xs ${
+            className={`flex size-5 shrink-0 items-center justify-center rounded-ds-sm ${
               failed ? "bg-destructive text-white" : "bg-primary text-primary-foreground"
             } ${running ? "animate-pulse" : ""}`}
           >
