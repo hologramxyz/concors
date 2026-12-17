@@ -137,6 +137,7 @@ function ReactionBar({
 
 /** Machine chats share the DM renderer, but keep history, approvals and writes on the daemon. */
 export interface MachineChat {
+  attachments: (id: string) => ReactNode;
   data: TeamRoomView | null;
   working: boolean;
   revision: number;
@@ -732,6 +733,7 @@ export function TeamConversation({
               </time>
             </header>
           )}
+          {mine && !m.deletedAt && local?.attachments(m.id)}
           {m.deletedAt ? (
             <p className="text-muted-foreground italic">Message deleted</p>
           ) : editing === m.id ? (

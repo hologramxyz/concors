@@ -1,10 +1,12 @@
+import { machineHistory } from "./machine-history";
+import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
-import type { TeamRoomView, TeamView } from "@concors/api-client";
+import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
@@ -187,28 +189,10 @@ function MachineConversation({
     invites: [],
     actions: [],
   };
-  const data = useMemo<TeamRoomView | null>(() => {
-    if (!history.ready && !history.error) return null;
-    const messages = history.items
-      .filter(
-        (item) =>
-          item.text &&
-          (item.kind === "user" ||
-            item.kind === "assistant" ||
-            item.kind === "plan" ||
-            (item.kind === "system" && item.status === "failed")),
-      )
-      .map((item) => ({
-        id: item.id,
-        userId: item.kind === "user" ? owner : null,
-        botId: item.kind === "user" ? null : bot.id,
-        text: item.text,
-        createdAt: item.createdAt,
-        threadId: null,
-        cards: [],
-      }));
-    return { messages, turns: [], actions: [], reactions: [] };
-  }, [history.items, history.ready, history.error, bot.id, owner]);
+  const { data, attachments } = useMemo(
+    () => machineHistory(history.items, owner, bot.id),
+    [history.items, owner, bot.id],
+  );
   async function perform(op: AgentOperation, id: string) {
     if (!connection || !canEdit) throw new Error("Reconnect this machine to message this bot.");
     const { outcome } = await connection.requestAgent(op, id);
@@ -235,7 +219,11 @@ function MachineConversation({
       workspace={workspace}
       docked={docked}
       local={{
-        data,
+        data: history.ready || history.error ? data : null,
+        attachments: (id) => {
+          const item = attachments.get(id);
+          return item ? <MessageAttachments item={item} className="mt-1" /> : null;
+        },
         working,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
