@@ -138,7 +138,14 @@ export function RunningPreviews({
                       onClick={() => open(preview)}
                       className="min-w-0 flex-1 basis-2/3 text-left @min-[360px]:basis-0"
                     >
-                      <span className="block truncate font-medium">{preview.name}</span>
+                      <span className="block truncate font-medium">
+                        {preview.name}
+                        {machine && (
+                          <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            {machine}
+                          </span>
+                        )}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {preview.projectName && (
                           <span className="font-sans">{preview.projectName} · </span>

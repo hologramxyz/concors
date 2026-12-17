@@ -334,8 +334,12 @@ test("Personal Artifacts counts the same named port separately on each machine",
   const nav = page.getByRole("button", { name: "Artifacts", exact: true });
   await expect(nav).toHaveText("Artifacts2");
   await nav.click();
-  await expect(page.getByText("Previews · This computer", { exact: true })).toBeVisible();
-  await expect(page.getByText("Previews · Second machine", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open preview: Vite preview" })).toContainText(
+    "This computer",
+  );
+  await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toContainText(
+    "Second machine",
+  );
   await expect(page.getByRole("button", { name: "Open preview: Agent dashboard" })).toBeVisible();
   const remote = page.getByRole("listitem").filter({ hasText: "Agent dashboard" });
   await expect(remote).toContainText("https://5173.second.example/");
