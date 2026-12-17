@@ -50,7 +50,7 @@ import { useDaemonConnection } from "@/daemon/use-daemon-connection";
 import { AccountConnectDialog } from "@/agents/account-connect-dialog";
 import { requestAccount } from "@/agents/account-requests";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
-import { Section, SettingsCard } from "@/views/settings-primitives";
+import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { currentWindow, percentLabel, resetLabel, usageTone } from "@/agents/usage-labels";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -473,12 +473,10 @@ export function SubscriptionsSettings({
         </p>
       )}
 
-      <div>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-medium">Machine assignments</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">One account per provider.</p>
-          </div>
+      <PageSection
+        title="Machine assignments"
+        description="One account per provider."
+        action={
           <Button
             size="md"
             disabled={!pendingAssignmentCount || savingAssignments}
@@ -489,7 +487,8 @@ export function SubscriptionsSettings({
           >
             Save changes
           </Button>
-        </div>
+        }
+      >
         <div className="space-y-3">
           <MachineAssignmentCard
             machineId="local"
@@ -534,20 +533,21 @@ export function SubscriptionsSettings({
             Could not load machines.
           </p>
         )}
-      </div>
+      </PageSection>
 
-      <div className="mt-8">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-medium">Your subscriptions</h3>
+      <PageSection
+        title="Your subscriptions"
+        action={
           <Button
-            variant="outline"
+            variant="secondary"
             size="md"
             disabled={!local.supported || !local.data || !libraryReady}
             onClick={() => setAdding(true)}
           >
             <Plus /> Add subscription
           </Button>
-        </div>
+        }
+      >
         <SettingsCard className="divide-y">
           {subscriptions.map((entry) => (
             <SubscriptionLibraryRow
@@ -602,7 +602,7 @@ export function SubscriptionsSettings({
           )}
           {!libraryReady && <p className="px-4 py-5 text-sm text-muted-foreground">Connecting…</p>}
         </SettingsCard>
-      </div>
+      </PageSection>
 
       {adding && local.data && (
         <AddSubscriptionDialog

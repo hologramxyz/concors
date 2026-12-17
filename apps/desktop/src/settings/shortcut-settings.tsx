@@ -1,5 +1,4 @@
 import { EmptyState } from "@/components/ui/empty-state";
-import { Search } from "lucide-react";
 import { useContext, useState } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { BINDINGS, isCompactCommand, type CommandId } from "@/shortcuts/bindings";
@@ -229,7 +228,7 @@ export function ShortcutSettings() {
       {!compact && <FollowUpSettings />}
       {!BINDINGS.some(
         (binding) => matches(binding.id) && (!compact || isCompactCommand(binding.id)),
-      ) && <EmptyState role="status" icon={<Search />} title="No matching shortcuts" />}
+      ) && <EmptyState compact role="status" inset="flush" title="No matching shortcuts" />}
       {GROUPS.filter((group) =>
         group.commands.some((id) => matches(id) && (!compact || isCompactCommand(id))),
       ).map((group) => (

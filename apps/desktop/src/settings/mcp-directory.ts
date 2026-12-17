@@ -23,7 +23,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "linear",
     label: "Linear",
-    description: "Find, create and update issues and projects.",
+    description: "Find, create and update issues.",
     url: "https://mcp.linear.app/mcp",
     type: "http",
     signIn: true,
@@ -31,7 +31,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "notion",
     label: "Notion",
-    description: "Search, read and edit your pages and databases.",
+    description: "Search and edit pages and databases.",
     url: "https://mcp.notion.com/mcp",
     type: "http",
     signIn: true,
@@ -47,7 +47,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "sentry",
     label: "Sentry",
-    description: "Errors, issues and traces from your projects.",
+    description: "Errors, issues and traces.",
     url: "https://mcp.sentry.dev/mcp",
     type: "http",
     signIn: true,
@@ -87,7 +87,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "posthog",
     label: "PostHog",
-    description: "Product analytics, feature flags and insights.",
+    description: "Analytics, feature flags and insights.",
     url: "https://mcp.posthog.com/mcp",
     type: "http",
     signIn: true,
@@ -111,7 +111,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "intercom",
     label: "Intercom",
-    description: "Conversations and contacts from your workspace.",
+    description: "Conversations and contacts.",
     url: "https://mcp.intercom.com/mcp",
     type: "http",
     signIn: true,
@@ -143,7 +143,7 @@ export const MCP_DIRECTORY: readonly McpDirectoryEntry[] = [
   {
     name: "context7",
     label: "Context7",
-    description: "Current documentation for libraries and frameworks.",
+    description: "Current docs for code libraries.",
     url: "https://mcp.context7.com/mcp",
     type: "http",
     signIn: false,

@@ -24,6 +24,8 @@ What was settled, and why. To change one, change it here in the same pull reques
 - **Empty states are EmptyState, in one fixed position.** Centred on the content panel, with the icon at
   the same height on every page, so it does not jump from page to page. What else the page shows never
   moves it unless the two would overlap.
+- **A page with something on it is not empty.** The full empty state is for a page with nothing else to
+  show. Otherwise the empty section keeps its heading and action, and says so in one compact line.
 - **Pages have no descriptions.** The title and the content say what a page is for. What someone must
   know goes in the empty state's sentence or in a notice.
 - **No "·".** Space separates things with less to read.

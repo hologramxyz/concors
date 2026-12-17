@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "cn";
 
@@ -101,6 +101,46 @@ export function SettingsSectionHeader({
         <Separator className="my-ds-group" />
       )}
     </>
+  );
+}
+
+/**
+ * One part of a page with several: its heading with its action on the right, then its content. 24
+ * between parts. A part with nothing in it keeps its heading and shows EmptyState's compact line;
+ * the full EmptyState is only for a page with nothing else on it.
+ */
+export function PageSection({
+  title,
+  description,
+  action,
+  label,
+  children,
+}: {
+  readonly title: string;
+  readonly description?: string | undefined;
+  readonly action?: ReactNode;
+  /** The section's name for assistive tech, when the heading alone does not say. */
+  readonly label?: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section
+      data-page-section
+      {...(label ? { "aria-label": label } : { "aria-labelledby": id })}
+      className="min-w-0 not-first:mt-ds-6"
+    >
+      <div className="mb-ds-2 flex min-h-(--ds-size-control) items-center justify-between gap-ds-3">
+        <div className="min-w-0">
+          <h3 id={id} className="text-ui font-medium">
+            {title}
+          </h3>
+          {description && <p className="mt-0.5 text-xs text-fg-secondary">{description}</p>}
+        </div>
+        {action && <div className="flex shrink-0 items-center gap-ds-2">{action}</div>}
+      </div>
+      {children}
+    </section>
   );
 }
 

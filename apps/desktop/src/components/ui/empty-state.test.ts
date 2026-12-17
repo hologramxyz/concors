@@ -36,7 +36,7 @@ const NOT_EMPTY_STATES: Record<string, readonly string[]> = {
   "machines/machines-view.tsx": [
     "No server was created. Try again or remove it in the Concors desktop app.",
   ],
-  "settings/mcp-settings.tsx": ["No sign-in needed."],
+  "settings/mcp-settings.tsx": ["No sign-in needed"],
   "team/automations.tsx": ["Choose at least one day."],
 };
 

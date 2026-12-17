@@ -1132,7 +1132,7 @@
     "name": "MapPin",
     "sizes": [
       "12",
-      "inherits"
+      "14"
     ],
     "colors": [
       "inherits",
@@ -1374,7 +1374,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "Plus",
@@ -1388,7 +1388,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 37
+    "uses": 36
   },
   {
     "name": "Puzzle",
@@ -1485,7 +1485,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 17
+    "uses": 16
   },
   {
     "name": "SendHorizontal",
