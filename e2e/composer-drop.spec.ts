@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
@@ -124,6 +124,66 @@ test("a chat takes files dropped anywhere on its pane, and only that chat", asyn
       await expect(pane.getByRole("button", attached)).toBeVisible();
       await expect(other.getByRole("button", attached)).toHaveCount(0);
     }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a file let go as soon as the hint appears is attached, and dragging it out clears the hint", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-quick-drop-"));
+  try {
+    const file = join(directory, "quick.md");
+    await writeFile(file, "Meeting notes");
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Quick drop", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
+    const timeline = await page.getByRole("log", { name: "Chat timeline" }).boundingBox();
+    if (!timeline) throw new Error("Expected the chat timeline");
+    const at = { x: timeline.x + timeline.width / 2, y: timeline.y + 40 };
+
+    // Whether the page took each step: on release the browser opens the file itself if the last
+    // one was not taken. A simulated release skips that, so the steps are what to check.
+    await page.evaluate(() => {
+      const steps: string[] = [];
+      Object.assign(window, { dragSteps: steps });
+      for (const type of ["dragenter", "dragover"])
+        window.addEventListener(type, (event) =>
+          steps.push(`${type} ${event.defaultPrevented ? "taken" : "refused"}`),
+        );
+    });
+    // The browser's own drag handling, which notices an element appearing under the pointer.
+    const browser = await page.context().newCDPSession(page);
+    const drag = (type: "dragEnter" | "dragOver" | "drop", to = at) =>
+      browser.send("Input.dispatchDragEvent", {
+        type,
+        ...to,
+        data: { items: [], files: [file], dragOperationsMask: 1 },
+      });
+    const hint = page.getByText("Drop files to attach", { exact: true });
+    await drag("dragEnter");
+    await expect(hint).toBeVisible();
+    await drag("dragOver");
+    const steps = await page.evaluate(
+      () => (window as unknown as { dragSteps: string[] }).dragSteps,
+    );
+    expect(steps[0]).toBe("dragenter taken");
+    expect(steps.filter((step) => step.endsWith("refused"))).toEqual([]);
+    // Nothing new to enter: the hint did not put itself in the way.
+    expect(steps.filter((step) => step.startsWith("dragenter"))).toHaveLength(1);
+    await drag("drop");
+    await expect(page.getByRole("button", { name: "Remove quick.md", exact: true })).toBeVisible();
+    await expect(hint).toHaveCount(0);
+
+    await drag("dragEnter");
+    await expect(hint).toBeVisible();
+    await drag("dragOver", { x: 40, y: timeline.y + 40 });
+    await expect(hint).toHaveCount(0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
