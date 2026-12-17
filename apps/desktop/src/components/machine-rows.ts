@@ -36,8 +36,12 @@ export function useMachineRows(scope: string, fleet: Source[]) {
   function move(id: string, to: number) {
     const from = ids.indexOf(id);
     if (from < 0 || to < 0 || to >= ids.length || from === to) return;
-    const order = ids.filter((item) => item !== id);
-    order.splice(to, 0, id);
+    const visible = ids.filter((item) => item !== id);
+    visible.splice(to, 0, id);
+    // Offline machines keep their saved positions while the visible ones swap slots around them.
+    const slots = [...saved.order, ...ids.filter((item) => !rank.has(item))];
+    let next = 0;
+    const order = slots.map((item) => (ids.includes(item) ? (visible[next++] ?? item) : item));
     save({ ...saved, order });
   }
 
