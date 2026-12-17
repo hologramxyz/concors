@@ -1464,7 +1464,7 @@ export class AgentManager {
           throw new Error("Keep the original bot name.");
         const next = {
           ...info,
-          personalBot: op.profile ? { ...op.profile, id: info.personalBot.id } : undefined,
+          personalBot: op.profile ? { ...info.personalBot, ...op.profile } : undefined,
           privateBotHistory: op.profile ? undefined : (true as const),
           revision: info.revision + 1,
         };
@@ -1683,7 +1683,11 @@ export class AgentManager {
           projectId,
           ...(op.kind === "create-personal-bot"
             ? {
-                personalBot: { ...op.profile, id: request.requestId },
+                personalBot: {
+                  ...op.profile,
+                  id: request.requestId,
+                  ...(op.workspaceId ? { workspaceId: op.workspaceId } : {}),
+                },
                 supervisorSharing: request.sharing,
               }
             : {}),
