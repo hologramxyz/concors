@@ -146,7 +146,10 @@ export interface MachineChat {
   model: ReactNode;
   feedback: ReactNode;
   stop: (() => void) | undefined;
-  send: (text: string, id: string, alternate: boolean) => Promise<void>;
+  prepare: (
+    text: string,
+    alternate: boolean,
+  ) => { key: string; send: (id: string) => Promise<void> };
   earlier: (() => Promise<void>) | undefined;
   newer: (() => Promise<void>) | undefined;
   loading: boolean;
@@ -454,14 +457,16 @@ export function TeamConversation({
     }
     const binding = botCount ? target : null;
     const ref = threadId ? threadRetry : retry;
-    const key = JSON.stringify([text, binding, threadId, local && alternate]);
+    // Equivalent keyboard gestures must replay a lost machine receipt, even for queue-only commands.
+    const prompt = local?.prepare(text, alternate);
+    const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
     setSending({ id: ref.current.id, draft: submitted, threadId });
     setError("");
     try {
-      if (local) {
-        await local.send(text, ref.current.id, alternate);
+      if (prompt) {
+        await prompt.send(ref.current.id);
         clearDraft(submitted);
         ref.current.key = "";
         return;
