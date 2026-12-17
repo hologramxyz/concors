@@ -244,7 +244,11 @@ function MachineConversation({
         newer: history.hasNewer ? () => history.load("newer") : undefined,
         send: (text, id) => perform(taskOperation(agent, text, followUps), id),
         stop:
-          working && agent.turnId && !disabled && !busy
+          (working || agent.status === "needs_input") &&
+          agent.turnId &&
+          !agent.turnId.startsWith("pending:") &&
+          !disabled &&
+          !busy
             ? () => void control({ kind: "interrupt", sessionId, turnId: agent.turnId ?? "" })
             : undefined,
         model: (
@@ -280,11 +284,39 @@ function MachineConversation({
         ),
         feedback: (
           <>
-            {agent.queue?.map((item) => (
-              <p key={item.id} className="truncate text-xs text-muted-foreground">
-                Queued · {item.text}
-              </p>
-            ))}
+            {!!agent.queue?.length && (
+              <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{agent.queuePaused ? "Queue paused" : "Queued follow-ups"}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled || busy}
+                    onClick={() =>
+                      void control({ kind: "queue-pause", sessionId, paused: !agent.queuePaused })
+                    }
+                  >
+                    {agent.queuePaused ? "Resume queue" : "Pause queue"}
+                  </Button>
+                </div>
+                {agent.queue.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate">{item.text || item.attachments?.[0]?.name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={disabled || busy}
+                      aria-label={`Remove queued message: ${item.text || item.attachments?.[0]?.name}`}
+                      onClick={() => void control({ kind: "queue-remove", sessionId, id: item.id })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
             {agent.pending.map((pending) => (
               <PendingInput
                 key={pending.id}
