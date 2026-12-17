@@ -52,6 +52,9 @@ test("review a desktop agent’s question and continue its chat on a phone", asy
     // Reload without the explicit workspace link. A pilot account with a live
     // bookmark should resume this chat instead of landing on the task board.
     await phone.goto("http://localhost:8088/?view=teams");
+    await expect(ui.getByRole("button", { name: "Open sidebar", exact: true })).toBeVisible({
+      timeout: 30000,
+    });
     await expect(ui.locator("[data-pending-input]:visible")).toContainText("Which color?");
     await expect(ui.locator("[data-team-page]")).toHaveCount(0);
     await ui.getByRole("radio", { name: "Blue Use blue" }).click();
