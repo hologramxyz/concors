@@ -134,7 +134,7 @@ function SignedInWhere({
           <div
             role="radiogroup"
             aria-label={where === "cloud" ? "Your cloud machines" : "Your servers"}
-            className="mt-3 space-y-1.5"
+            className="mt-ds-3 space-y-ds-2"
           >
             {owned.map((machine) => (
               <OwnedChoice
@@ -274,12 +274,12 @@ function OwnedChoice({
       aria-checked={checked}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
-        checked ? "border-foreground ring-2 ring-foreground/10" : "hover:bg-muted/50",
+        "flex min-h-(--ds-size-row) w-full items-center justify-between gap-ds-3 rounded-ds-md px-ds-3 py-ds-1 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-focus",
+        optionCard(checked),
       )}
     >
       <span className="min-w-0 truncate font-medium">{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>
+      <span className="shrink-0 text-xs text-fg-secondary">{detail}</span>
     </button>
   );
 }

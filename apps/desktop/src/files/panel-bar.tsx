@@ -48,11 +48,11 @@ export function PanelBar({
         {notice.kind === "working" && (
           <LoaderCircle
             aria-hidden
-            className="size-4 shrink-0 animate-spin text-muted-foreground"
+            className="size-ds-icon-sm shrink-0 animate-spin text-fg-secondary"
           />
         )}
         <span
-          className={`min-w-0 flex-1 py-1 ${notice.kind === "error" ? "text-destructive" : "truncate"}`}
+          className={`min-w-0 flex-1 py-1 ${notice.kind === "error" ? "text-status-danger" : "truncate"}`}
         >
           {notice.text}
         </span>
@@ -89,7 +89,7 @@ export function PanelBar({
   );
 }
 const bar =
-  "absolute inset-x-2 bottom-2 z-20 flex min-h-[38px] items-center gap-1 rounded-md border bg-popover px-2 py-1 text-ui text-popover-foreground shadow-md";
+  "absolute inset-x-ds-2 bottom-ds-2 z-20 flex min-h-(--ds-size-row) items-center gap-ds-1 rounded-ds-lg ds-glass py-ds-1 pr-ds-1 pl-ds-3 text-ui text-fg-primary";
 
 function BarButton({
   label,
@@ -105,14 +105,14 @@ function BarButton({
   return (
     <SidebarTooltip place="above" content={label}>
       <Button
-        size="icon-sm"
+        size="icon"
         variant="ghost"
         aria-label={label}
         disabled={disabled}
         onClick={run}
-        className="text-muted-foreground"
+        className="text-fg-secondary"
       >
-        <Icon className="size-4" />
+        <Icon className="size-ds-icon-sm" />
       </Button>
     </SidebarTooltip>
   );

@@ -8,7 +8,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
 import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
 import {
@@ -298,7 +298,7 @@ export function AppSidebar(props: AppSidebarProps) {
                               </button>
                             </div>
                           )}
-                          <Collapse open={!collapsed(host.machineId)}>
+                          <MachineFold open={!collapsed(host.machineId)}>
                             <WorkspaceTree
                               workspace={workspace}
                               canEdit={canEdit}
@@ -322,7 +322,7 @@ export function AppSidebar(props: AppSidebarProps) {
                             {workspace?.projects.length === 0 && (
                               <EmptyState compact title="No projects yet" />
                             )}
-                          </Collapse>
+                          </MachineFold>
                         </section>
                       </MachineScope>
                     );
@@ -346,6 +346,26 @@ export function AppSidebar(props: AppSidebarProps) {
         </div>
       </nav>
     </div>
+  );
+}
+
+/** A machine's projects, which leave the page once they have folded shut. */
+function MachineFold({ open, children }: { open: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(open);
+  const [appear, setAppear] = useState(!open);
+  if (open && !shown) setShown(true);
+  if (!shown) return null;
+  return (
+    <Collapse
+      open={open}
+      appear={appear}
+      onClosed={() => {
+        setShown(false);
+        setAppear(true);
+      }}
+    >
+      {children}
+    </Collapse>
   );
 }
 

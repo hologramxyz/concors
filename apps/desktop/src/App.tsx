@@ -951,10 +951,10 @@ function AppContent() {
                                 data-content-panel=""
                                 className={cn(
                                   "workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
-                                  // Settings has no machine status under it, so it is that much taller
-                                  // than the other pages: the status's one line of 11px text, its
+                                  // Only Resources has the machine status under it, so the others are
+                                  // that much taller: the status's one line of 11px text, its
                                   // padding being the margin here (empty-position.ts).
-                                  view === "settings" && "scroll-pb-[calc(11px*1.5)]",
+                                  view !== "resources" && "scroll-pb-[calc(11px*1.5)]",
                                 )}
                               >
                                 {(error || localStartupError) && (

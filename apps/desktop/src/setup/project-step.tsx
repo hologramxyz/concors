@@ -47,22 +47,22 @@ export function ProjectStep({
   const [now] = useState(() => Date.now());
   const primary = chosen.length
     ? {
-        label: `Add ${chosen.length} ${chosen.length === 1 ? "workspace" : "workspaces"}`,
+        label: `Add ${chosen.length} ${chosen.length === 1 ? "project" : "projects"}`,
         busy: adding.busy,
         onClick: () => void adding.add(chosen.map((folder) => folder.directory)),
       }
     : {
-        label: projects.length || !ready ? "Continue" : "Continue without a workspace",
+        label: projects.length || !ready ? "Continue" : "Continue without a project",
         onClick: onNext,
       };
   return (
     <StepFrame
       step={2}
-      title={projects.length ? "Your workspaces" : "Add your first workspace"}
+      title={projects.length ? "Your projects" : "Add your first project"}
       description={
         suggestions.length
           ? "These are folders where you already used Claude Code or Codex on this machine. Pick the ones your agents should work in, or bring another."
-          : "Agents work inside a workspace: a folder on this machine. Open one, clone a repository, or start an empty one."
+          : "Agents work inside a project: a folder on this machine. Open one, clone a repository, or start an empty one."
       }
       banner={banner}
       primary={primary}
@@ -74,7 +74,7 @@ export function ProjectStep({
       ) : (
         <div className="space-y-4">
           {(projects.length > 0 || suggestions.length > 0) && (
-            <ul aria-label="Workspaces" className="divide-y rounded-xl border">
+            <ul aria-label="Projects" className="divide-y rounded-xl border">
               {projects.map((project) => (
                 <li key={project.id} className="flex items-center gap-3 px-4 py-3">
                   <Folder
@@ -222,7 +222,7 @@ function useAddFolders() {
           `Could not open ${failed.map((setup) => folderName(setup.directory)).join(", ")}.`,
         );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not add the workspaces");
+      setError(cause instanceof Error ? cause.message : "Could not add the projects");
     } finally {
       stop();
       setBusy(false);

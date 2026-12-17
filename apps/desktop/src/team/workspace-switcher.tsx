@@ -44,7 +44,7 @@ export function WorkspaceSwitcher({
         {user &&
           home.data?.teams.map((t) => (
             <DropdownMenuItem key={t.id} onSelect={() => switchWorkspace(t.id)}>
-              <TeamLogo team={t} />
+              <TeamLogo team={t} size={16} />
               <span className="truncate">{t.name}</span>
               {activeTeam?.id === t.id && <Check className="ml-auto" />}
             </DropdownMenuItem>

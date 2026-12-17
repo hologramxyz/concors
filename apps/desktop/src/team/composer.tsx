@@ -297,8 +297,8 @@ export function TeamComposer({
       </Button>
     </ControlTooltip>
   );
-  // What the bots' replies can draw on, before the microphone: the whole group opens Usage.
-  const usage = hold > 0 && balance !== undefined && (
+  // Only when the credits fall short of what the replies need: the whole group opens Usage.
+  const usage = short && balance !== undefined && (
     <button
       type="button"
       aria-label="View bot usage"
@@ -309,12 +309,10 @@ export function TeamComposer({
       <span
         id={balanceId}
         role="status"
-        className={cn("min-w-0 truncate", short && "font-medium text-status-danger")}
+        className="min-w-0 truncate font-medium text-status-danger"
       >
         <span className="mr-ds-1">{money(balance)} available</span>{" "}
-        <span>
-          {money(hold)} {short ? "required" : "hold"}
-        </span>
+        <span>{money(hold)} required</span>
       </span>
       <ChevronRight aria-hidden="true" className="size-ds-icon-xs shrink-0" />
     </button>

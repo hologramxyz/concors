@@ -48,7 +48,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
   });
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-ds-6 pb-ds-6 text-ui group-data-[mobile-drawer]/settings:px-0"
+      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0"
       onSubmit={onSubmit}
     >
       {remove ? (

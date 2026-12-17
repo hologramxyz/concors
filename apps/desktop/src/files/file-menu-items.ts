@@ -5,8 +5,8 @@ import {
   ArrowRight,
   FolderPlus,
   MessageSquarePlus,
-  PencilLine,
-  SquareArrowOutUpRight,
+  Pencil,
+  ExternalLink,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -20,13 +20,13 @@ export interface FileMenuItem {
   run(): void;
 }
 export const menuIcons = {
-  open: SquareArrowOutUpRight,
+  open: ExternalLink,
   enter: ArrowRight,
   chat: MessageSquarePlus,
   copy: Copy,
   download: Download,
   newFile: FilePlus2,
   newFolder: FolderPlus,
-  rename: PencilLine,
+  rename: Pencil,
   remove: Trash2,
 };

@@ -1,5 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Check, Folder, X } from "lucide-react";
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { FileTypeIcon } from "./file-type-icon";
 
@@ -76,14 +78,14 @@ export function NameField({
       onContextMenu={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       style={{ paddingLeft: indent }}
-      className="pr-2"
+      className="mx-ds-1 pr-ds-1"
     >
-      <div className="flex min-h-[30px] items-center gap-1.5">
-        <span className="w-3 shrink-0" />
+      <div className="flex min-h-[30px] items-center gap-ds-1">
+        <span className="w-ds-icon-xs shrink-0" />
         {kind === "file" ? (
           <FileTypeIcon path={value.trim() || "file"} />
         ) : (
-          <Folder aria-hidden className="size-[20px] shrink-0 text-muted-foreground" />
+          <Folder aria-hidden className="size-ds-icon-lg shrink-0 text-fg-secondary" />
         )}
         <input
           ref={input}
@@ -104,7 +106,10 @@ export function NameField({
             // Clicking away from an empty or untouched name means never mind. A typed one stays.
             if (!busy && !compact && (!value.trim() || value === initial)) onCancel();
           }}
-          className="h-[26px] w-full min-w-0 rounded-sm border border-ring bg-transparent px-1.5 text-ui text-foreground outline-none aria-invalid:border-destructive"
+          className={cn(
+            fieldEdge,
+            "h-[26px] w-full min-w-0 rounded-ds-sm px-ds-2 text-ui text-fg-primary outline-none",
+          )}
         />
         {compact && (
           // A phone's keyboard has no Escape, and may be put away before the name is done.
@@ -115,7 +120,7 @@ export function NameField({
               disabled={busy || !!error || !value.trim()}
               className="flex w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
             >
-              <Check className="size-4" />
+              <Check className="size-ds-icon-md" />
             </button>
             <button
               type="button"
@@ -124,7 +129,7 @@ export function NameField({
               onClick={onCancel}
               className="flex w-[44px] shrink-0 items-center justify-center"
             >
-              <X className="size-4" />
+              <X className="size-ds-icon-md" />
             </button>
           </>
         )}
@@ -133,7 +138,7 @@ export function NameField({
         <p
           id={id}
           role={error ? "alert" : undefined}
-          className={`pb-1.5 pl-[44px] text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+          className={`pb-1.5 pl-[44px] text-xs ${error ? "text-status-danger" : "text-fg-secondary"}`}
         >
           {note}
         </p>

@@ -2,6 +2,7 @@ import { useRef, useCallback, useEffect, useState, type CSSProperties } from "re
 import type { SupervisorBrief } from "@concors/protocol";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { X } from "lucide-react";
 import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
@@ -94,6 +95,7 @@ export function TaskDialog({
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
+  const summary = reply || taskSummary(agent, briefs?.get(agent.id));
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -186,9 +188,13 @@ export function TaskDialog({
                 >
                   {title}
                 </button>
-                <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
-                  {reply || taskSummary(agent, briefs?.get(agent.id)) || "No session summary yet."}
-                </p>
+                {summary ? (
+                  <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
+                    {summary}
+                  </p>
+                ) : (
+                  <EmptyState compact inset="flush" title="No session summary yet" />
+                )}
                 <Button
                   className="justify-self-end"
                   variant="outline"

@@ -1280,6 +1280,12 @@ body {
   overscroll-behavior: contain;
   box-shadow: 0 -12px 48px #00000018;
 }
+/* The task popup draws its own two cards (the request and the prompt under it), so its sheet is only
+   what holds them: no shadow of its own. */
+[data-mobile-drawer][data-needs-you-dialog] {
+  gap: var(--ds-space-2);
+  box-shadow: none;
+}
 /* An iPad's sheets rise from the bottom like a phone's, but at a readable width, centered,
    rather than stretched across a landscape screen. */
 @media (min-width: 700px) {

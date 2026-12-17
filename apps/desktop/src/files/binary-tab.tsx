@@ -78,12 +78,12 @@ export function BinaryFileTab({
         <span
           data-file-path
           title={`${file.directory}/${file.path}`}
-          className="min-w-20 flex-1 truncate font-mono text-ui text-muted-foreground"
+          className="min-w-20 flex-1 truncate font-mono text-ui text-fg-secondary"
         >
           {file.path}
         </span>
         <Button
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           aria-label="Reload file from disk"
           disabled={!ready || busy}
@@ -93,7 +93,7 @@ export function BinaryFileTab({
         </Button>
       </div>
       {result?.error && (
-        <p role="alert" className="border-b px-3 py-2 text-ui text-destructive">
+        <p role="alert" className="border-b px-3 py-2 text-ui text-status-danger">
           {result.error}
         </p>
       )}
@@ -120,7 +120,7 @@ export function BinaryFileTab({
           )}
         </Suspense>
       </div>
-      <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-muted-foreground">
+      <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-fg-secondary">
         Read-only preview{result?.size !== undefined ? `, ${formatSize(result.size)}` : ""}
       </div>
     </section>
@@ -134,7 +134,7 @@ export function ImagePreview({ src, name }: { src: string; name: string }) {
       <Message>This image couldn’t be displayed. It may be damaged or unsupported here.</Message>
     );
   return (
-    <div className="flex h-full items-center justify-center bg-muted/50 p-4">
+    <div className="flex h-full items-center justify-center bg-surface-sunken p-ds-4">
       <img
         src={src}
         alt={name}
@@ -157,7 +157,7 @@ function HexPreview({ bytes, size }: { bytes: Uint8Array; size: number }) {
   }
   return (
     <div className="selectable h-full overflow-auto p-4">
-      <p className="mb-3 text-sm text-muted-foreground">
+      <p className="mb-3 text-ui text-fg-secondary">
         No viewer for this format. Showing {bytes.length < size ? "the first " : ""}
         {bytes.length} bytes.
       </p>
@@ -170,7 +170,7 @@ function HexPreview({ bytes, size }: { bytes: Uint8Array; size: number }) {
 
 function Message({ children }: { children: React.ReactNode }) {
   return (
-    <p role="status" className="p-4 text-sm text-muted-foreground">
+    <p role="status" className="p-ds-4 text-ui text-fg-secondary">
       {children}
     </p>
   );

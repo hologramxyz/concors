@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   Check,
+  ChevronRight,
   Clock3,
   Copy,
   Pause,
@@ -17,6 +18,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/choice";
+import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
@@ -254,8 +257,8 @@ function AutomationForm({
         <p>Saving will revoke the current webhook token.</p>
       )}
       <fieldset className="grid gap-2">
-        <legend className="mb-1.5">Callback webhook</legend>
-        <p className="text-xs text-muted-foreground">
+        <legend className="mb-ds-2 font-medium">Callback webhook</legend>
+        <p className="-mt-ds-1 text-xs text-fg-secondary">
           Send the bot’s reply and run status to an HTTPS endpoint.
         </p>
         <label className="grid gap-1.5">
@@ -281,15 +284,15 @@ function AutomationForm({
           />
         </label>
         {initial?.hasCallbackSecret && changed && (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-fg-secondary">
             {url.trim()
               ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
               : "Removing the URL also removes the saved secret."}
           </p>
         )}
         {keepsSecret && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" name="clearCallbackSecret" />
+          <label className="flex w-fit cursor-pointer items-center gap-ds-2 text-xs text-fg-secondary">
+            <Checkbox name="clearCallbackSecret" />
             Clear saved secret
           </label>
         )}
@@ -465,15 +468,20 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       <div
                         className={
                           item.lastCallbackError && item.lastCallbackAt
-                            ? "text-destructive"
-                            : "text-muted-foreground"
+                            ? "text-status-danger"
+                            : "text-fg-secondary"
                         }
                       >
-                        {!item.lastCallbackAt
-                          ? "Callback configured"
-                          : item.lastCallbackError
-                            ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError}) · ${dateLabel(item.lastCallbackAt)}`
-                            : `Callback delivered (${item.lastCallbackStatus ?? "OK"}) · ${dateLabel(item.lastCallbackAt)}`}
+                        <span className="flex flex-wrap gap-x-ds-2">
+                          <span>
+                            {!item.lastCallbackAt
+                              ? "Callback configured"
+                              : item.lastCallbackError
+                                ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError})`
+                                : `Callback delivered (${item.lastCallbackStatus ?? "OK"})`}
+                          </span>
+                          {item.lastCallbackAt && <span>{dateLabel(item.lastCallbackAt)}</span>}
+                        </span>
                         {item.lastCallbackAt &&
                           item.lastCallbackError &&
                           item.lastCallbackStatus != null && (
@@ -483,34 +491,44 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                     )}
                   </div>
                   {!!item.runs?.length && (
-                    <details className="min-w-0 rounded-lg border px-3 py-2 text-xs">
-                      <summary className="cursor-pointer font-medium">
+                    <Details className="group/runs min-w-0 text-xs">
+                      <summary className="flex w-fit cursor-pointer list-none items-center gap-ds-1 rounded-ds-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-focus [&::-webkit-details-marker]:hidden">
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/runs:rotate-90 motion-reduce:transition-none"
+                        />
                         Recent runs ({item.runs.length})
                       </summary>
-                      <ol className="mt-2 max-h-52 divide-y overflow-auto">
+                      <ol className="mt-ds-2 max-h-52 space-y-ds-3 overflow-auto pl-ds-5">
                         {item.runs.map((run) => (
-                          <li key={run.id} className="grid gap-1 py-2">
-                            <div className="flex flex-wrap justify-between gap-2">
-                              <span className={run.error ? "text-destructive" : ""}>
+                          <li key={run.id} className="grid gap-ds-1">
+                            <div className="flex flex-wrap justify-between gap-ds-2">
+                              <span className={run.error ? "text-status-danger" : ""}>
                                 {run.status === "done"
                                   ? "Completed"
                                   : run.status === "failed"
                                     ? "Failed"
                                     : "Running"}
                               </span>
-                              <time dateTime={run.at} title={new Date(run.at).toLocaleString()}>
+                              <time
+                                dateTime={run.at}
+                                className="text-fg-secondary"
+                                title={new Date(run.at).toLocaleString()}
+                              >
                                 {dateLabel(run.at)}
                               </time>
                             </div>
                             {run.error && (
-                              <p className="wrap-anywhere text-destructive">{run.error}</p>
+                              <p className="wrap-anywhere text-status-danger">{run.error}</p>
                             )}
                             {run.callbackError ? (
-                              <p className="text-destructive">{run.callbackError}</p>
+                              <p className="wrap-anywhere text-status-danger">
+                                {run.callbackError}
+                              </p>
                             ) : (
                               run.callbackStatus != null && (
-                                <p className="text-muted-foreground">
-                                  Callback delivered · HTTP {run.callbackStatus}
+                                <p className="text-fg-secondary">
+                                  Callback delivered (HTTP {run.callbackStatus})
                                 </p>
                               )
                             )}
@@ -521,7 +539,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                           </li>
                         ))}
                       </ol>
-                    </details>
+                    </Details>
                   )}
                   {item.trigger.kind === "webhook" && (
                     <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />

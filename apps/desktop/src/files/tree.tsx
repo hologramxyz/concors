@@ -1,5 +1,7 @@
 import { WindowControls } from "@/window/controls";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
 import { useWindowChrome } from "@/window/context";
 import {
   useCallback,
@@ -746,7 +748,7 @@ export function FileTree({
       <div
         role="group"
         aria-label="File actions"
-        className="mx-2 flex shrink-0 items-center gap-1 border-b px-1 pb-2 text-muted-foreground"
+        className="mx-ds-2 flex shrink-0 items-center gap-ds-1 px-ds-1 text-fg-secondary"
       >
         <ToolButton
           label="New file"
@@ -786,13 +788,13 @@ export function FileTree({
           }}
         />
       </div>
-      <div className="shrink-0 p-2">
+      <div className="shrink-0 p-ds-2">
         <div className="relative">
           <Search
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-2 size-ds-icon-sm -translate-y-1/2 text-fg-secondary"
           />
-          <input
+          <Input
             ref={field}
             type="text"
             role={searchable ? "combobox" : undefined}
@@ -818,7 +820,7 @@ export function FileTree({
                 tree.current?.focus({ preventScroll: true });
               }
             }}
-            className="peer h-8 w-full rounded-md border bg-transparent pr-12 pl-7 text-ui outline-none focus-visible:ring-1 focus-visible:ring-primary"
+            className="peer w-full pr-12 pl-7 text-ui"
           />
           {query ? (
             <button
@@ -828,9 +830,9 @@ export function FileTree({
                 setQuery("");
                 focusField();
               }}
-              className="absolute inset-y-0 right-0 flex w-8 items-center justify-center text-muted-foreground hover:text-foreground"
+              className="absolute inset-y-0 right-0 flex w-8 items-center justify-center rounded-ds-sm text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
             >
-              <X className="size-3.5" />
+              <X className="size-ds-icon-sm" />
             </button>
           ) : (
             searchable &&
@@ -858,7 +860,7 @@ export function FileTree({
       {(searching || recents) && (
         <div data-file-directory className="min-h-0 flex-1 overflow-auto pb-3">
           {recents && (
-            <p className="px-3 pt-1 pb-1.5 text-xs text-muted-foreground">Recently opened</p>
+            <p className="px-ds-3 pt-ds-1 pb-ds-2 text-xs text-fg-secondary">Recently opened</p>
           )}
           <FoundFiles
             list={list}
@@ -936,7 +938,7 @@ export function FileTree({
             store.drag([]);
             endDrag();
           }}
-          className="min-h-0 flex-1 overflow-auto pb-14 outline-none data-[drop-root=true]:ring-1 data-[drop-root=true]:ring-primary data-[drop-root=true]:ring-inset"
+          className="min-h-0 flex-1 overflow-auto pb-14 outline-none data-[drop-root=true]:ring-1 data-[drop-root=true]:ring-focus data-[drop-root=true]:ring-inset"
         >
           <TreeContext value={context}>
             {changedView ? (
@@ -956,9 +958,7 @@ export function FileTree({
                   ))}
                 </ul>
               ) : (
-                <p className="px-3 py-2 text-ui text-muted-foreground">
-                  No changes since the last commit.
-                </p>
+                <EmptyState compact title="No changes since the last commit" />
               )
             ) : (
               <TreeDirectory key={root} path={root} depth={0} />

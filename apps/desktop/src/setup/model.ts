@@ -7,7 +7,7 @@ import { mainPane } from "@/workspace/tab-title";
 export const SETUP_STEPS = [
   "Where agents run",
   "Your agents",
-  "First workspace",
+  "First project",
   "Your phone",
   "First agent",
 ] as const;

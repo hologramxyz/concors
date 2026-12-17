@@ -39,16 +39,16 @@ export function FoundFiles({
                 onMouseMove={() => index !== list.index && list.highlight(index)}
                 onClick={() => list.onOpen(path)}
                 className={cn(
-                  "flex min-h-[30px] cursor-pointer items-center gap-1.5 px-3 text-ui",
-                  path === activePath && "text-foreground",
-                  index === list.index && "bg-foreground/8 text-foreground",
+                  "mx-ds-1 flex min-h-[30px] cursor-pointer items-center gap-ds-2 rounded-ds-sm px-ds-2 text-ui",
+                  path === activePath && "text-fg-primary",
+                  index === list.index && "bg-fill-active text-fg-primary",
                 )}
               >
                 <FileTypeIcon path={baseName(path)} />
                 <span className="max-w-full shrink-0 truncate">
                   <Matched text={baseName(path)} from={nameStart} positions={positions} />
                 </span>
-                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                <span className="min-w-0 truncate text-xs text-fg-secondary">
                   <Matched text={parentOf(path)} from={0} positions={positions} />
                 </span>
               </div>
@@ -81,7 +81,10 @@ function Matched({
   }
   return parts.map((part, index) =>
     part.match ? (
-      <mark key={index} className="bg-transparent font-semibold text-primary">
+      <mark
+        key={index}
+        className="bg-transparent font-medium text-fg-primary underline underline-offset-2"
+      >
         {part.text}
       </mark>
     ) : (
@@ -104,7 +107,7 @@ export function SearchSummary({
   const { found, error, pending } = search;
   if (error)
     return (
-      <p role="alert" className="px-3 py-2 text-ui text-muted-foreground">
+      <p role="alert" className="px-ds-3 py-ds-2 text-ui text-fg-secondary">
         {error}
       </p>
     );
@@ -117,7 +120,7 @@ export function SearchSummary({
   const { files, total, hidden, partial } = found;
   const are = hidden === 1 ? "1 hidden file does." : `${hidden} hidden files do.`;
   return (
-    <div role="status" className="space-y-2 px-3 py-2 text-ui text-muted-foreground">
+    <div role="status" className="space-y-ds-2 px-ds-3 py-ds-2 text-ui text-fg-secondary">
       {files.length ? (
         <p className="text-xs">
           {total > files.length

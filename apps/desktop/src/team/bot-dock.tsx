@@ -2,6 +2,7 @@ import { Activity, useContext, useState } from "react";
 import { ArrowUpRight, ChevronLeft, MessagesSquare, Minus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
@@ -41,7 +42,7 @@ function Dock(props: Props) {
           key,
           name: bot.name,
           scope: source?.host.label ?? "",
-          avatar: <BotAvatar name={bot.name} size={25} working={agent.status === "working"} />,
+          avatar: <BotAvatar name={bot.name} size={24} working={agent.status === "working"} />,
           enter: () => Promise.resolve(),
           expand: () =>
             source && fleet
@@ -76,7 +77,7 @@ function Dock(props: Props) {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
           scope: "",
-          avatar: <BotAvatar name={bot.name} size={25} appearance={bot.appearance} />,
+          avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
           enter: async () => {
             if (!room) {
               await ensureBotRoom(team.id, view, user, bot.id);
@@ -105,7 +106,9 @@ function Dock(props: Props) {
                 />
               </TeamContext>
             ) : (
-              <p className="p-4 text-ui">Chat unavailable. Reopen it from the bot list.</p>
+              <p className="px-ds-4 py-ds-3 text-ui text-fg-secondary">
+                Chat unavailable. Reopen it from the bot list.
+              </p>
             ),
         };
       });
@@ -115,7 +118,14 @@ function Dock(props: Props) {
   if (!entries.length) return null;
   return (
     <aside
-      className="absolute right-4 bottom-0 z-20 max-w-[calc(100%-2rem)] overflow-hidden rounded-t-xl border border-b-0 bg-background shadow-[0_6px_32px_#0002]"
+      // Shut, it is a label floating over the board, so glass. Open, it is read in: the page's own
+      // surface with the floating shadow, as the bubbles in it are the raised one.
+      className={cn(
+        "absolute right-ds-4 bottom-0 z-20 max-w-[calc(100%-2*var(--ds-space-4))] overflow-hidden rounded-t-ds-lg rounded-b-none!",
+        open
+          ? "border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating)"
+          : "ds-glass",
+      )}
       aria-label="Bot chats"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
@@ -126,30 +136,41 @@ function Dock(props: Props) {
     >
       {!open ? (
         <button
-          className="flex h-11 items-center gap-2 px-4 text-ui font-medium hover:bg-muted"
+          type="button"
+          className="flex h-(--ds-size-row) items-center gap-ds-2 px-ds-4 text-ui font-medium text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
           onClick={() => setOpen(true)}
           aria-label="Open bot chats"
         >
-          {current?.avatar ?? <MessagesSquare className="size-4" />}
+          {current?.avatar ?? <MessagesSquare className="size-ds-icon-sm text-fg-secondary" />}
           {current?.name ?? "Bot chats"}
-          <span className="text-xs text-muted-foreground">{current ? "" : entries.length}</span>
+          {!current && (
+            <span className="text-xs text-fg-secondary tabular-nums">{entries.length}</span>
+          )}
         </button>
       ) : null}
-      <div className={open ? "flex h-[min(35rem,75dvh)] w-[26rem] max-w-full flex-col" : "hidden"}>
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2 text-ui">
+      <div
+        className={
+          open
+            ? "flex h-[min(480px,75dvh)] w-[360px] max-w-full flex-col duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
+            : "hidden"
+        }
+      >
+        <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
           {current && (
-            <Button variant="ghost" size="icon-sm" aria-label="All bots" onClick={() => pick(null)}>
+            <Button variant="ghost" size="icon" aria-label="All bots" onClick={() => pick(null)}>
               <ChevronLeft />
             </Button>
           )}
-          {current?.avatar ?? <MessagesSquare className="ml-2 size-4" />}
-          <span className="min-w-0 flex-1 truncate font-medium">
+          {current?.avatar ?? (
+            <MessagesSquare className="mx-ds-2 size-ds-icon-sm text-fg-secondary" />
+          )}
+          <span className={cn("min-w-0 flex-1 truncate font-medium", current && "pl-ds-1")}>
             {current?.name ?? "Bot chats"}
           </span>
           {current && (
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label="Open full chat"
               onClick={current.expand}
             >
@@ -158,7 +179,7 @@ function Dock(props: Props) {
           )}
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label="Minimize bot chats"
             onClick={() => setOpen(false)}
           >
@@ -166,7 +187,7 @@ function Dock(props: Props) {
           </Button>
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label="Close bot chats"
             onClick={() => {
               pick(null);
@@ -182,7 +203,7 @@ function Dock(props: Props) {
             <Activity mode={open ? "visible" : "hidden"}>{current.chat()}</Activity>
           </div>
         ) : (
-          <div className="overflow-auto p-2">
+          <div className="min-h-0 flex-1 space-y-px overflow-auto px-ds-2 pb-ds-2">
             {entries.map((e) => (
               <button
                 type="button"
@@ -200,20 +221,20 @@ function Dock(props: Props) {
                     start(false);
                   }
                 }}
-                className="flex w-full items-center gap-3 rounded-lg p-3 text-left text-ui hover:bg-muted"
+                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)"
               >
                 {e.avatar}
                 <span className="flex-1 truncate font-medium">{e.name}</span>
                 {e.scope &&
                   entries.some((other) => other.key !== e.key && other.name === e.name) && (
-                    <span className="max-w-[45%] truncate text-xs text-muted-foreground">
+                    <span className="max-w-[45%] truncate text-xs text-fg-secondary">
                       {e.scope}
                     </span>
                   )}
               </button>
             ))}
             {error && (
-              <p role="alert" className="p-3 text-ui text-destructive">
+              <p role="alert" className="px-ds-2 py-ds-2 text-ui text-status-danger">
                 {error}
               </p>
             )}
