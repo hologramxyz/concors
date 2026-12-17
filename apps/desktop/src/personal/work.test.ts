@@ -52,6 +52,9 @@ it("routes a prompt to the session without responding to permissions or a provis
     text: "next",
     turnId: "turn",
   });
+  expect(taskOperation(working, "next", "queue", true).kind).toBe("steer");
+  expect(taskOperation(working, "next", "steer", true).kind).toBe("queue-add");
+  expect(taskOperation(working, "/review", "queue", true).kind).toBe("queue-add");
   for (const agent of [
     { ...working, turnId: "pending:1" },
     { ...working, controls: undefined },

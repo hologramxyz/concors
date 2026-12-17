@@ -126,7 +126,7 @@ export function TeamComposer({
   draft: string;
   onDraft: (text: string) => void;
   pending: boolean;
-  onSend: () => void;
+  onSend: (alternate?: boolean) => void;
   onEditLast?: () => void;
   placeholder: string;
 }) {
@@ -541,7 +541,7 @@ export function TeamComposer({
           }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            onSend();
+            onSend(!mobile && (e.metaKey || e.ctrlKey));
           }
         }}
         className={cn(

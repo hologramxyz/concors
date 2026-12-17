@@ -3,10 +3,15 @@ import type { AgentInfo, AgentOperation } from "@concors/protocol";
 import type { FollowUpMode } from "@/agents/follow-ups";
 
 // A follow-up must never grant a permission or answer a different pending question.
-export function taskOperation(agent: AgentInfo, text: string, mode: FollowUpMode): AgentOperation {
+export function taskOperation(
+  agent: AgentInfo,
+  text: string,
+  mode: FollowUpMode,
+  alternate = false,
+): AgentOperation {
   const sessionId = agent.id;
   if (
-    mode === "steer" &&
+    (mode === "steer") !== alternate &&
     agent.status === "working" &&
     agent.turnId &&
     agent.controls?.steer &&
