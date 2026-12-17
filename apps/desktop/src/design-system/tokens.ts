@@ -171,7 +171,7 @@ export const primitive = {
     "edge-4": "29%",
     "edge-5": "49%",
     "edge-6": "72%",
-    "edge-7": "91%",
+    "edge-7": "92%",
   },
   z: {
     base: 0,
