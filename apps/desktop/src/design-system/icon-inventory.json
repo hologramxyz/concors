@@ -17,7 +17,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ArchiveRestore",
@@ -27,7 +27,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 5
   },
   {
     "name": "ArrowBigUp",

@@ -37,6 +37,43 @@ async function openSource(page: Page) {
   return tree;
 }
 
+test("first source open skips the plain-text fallback when the editor was preloaded", async ({
+  page,
+}) => {
+  const root = await project(page);
+  try {
+    const editorChunk = page.waitForResponse(/\/assets\/code-editor-[^/]+\.js$/);
+    await page.getByRole("button", { name: "Toggle project files" }).click();
+    const response = await editorChunk;
+    await page.evaluate(async (url) => {
+      await import(url);
+    }, response.url());
+    const sourceFallback = await page.evaluateHandle(() => {
+      const state = { shown: false };
+      const observer = new MutationObserver((records) => {
+        state.shown ||= records.some((record) =>
+          [...record.addedNodes].some(
+            (node) =>
+              node instanceof HTMLElement &&
+              (node.matches('pre[aria-label="Source of src/main.ts"]') ||
+                node.querySelector('pre[aria-label="Source of src/main.ts"]') !== null),
+          ),
+        );
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return state;
+    });
+
+    const tree = page.getByRole("complementary", { name: "Project files" });
+    await tree.getByRole("treeitem", { name: "src", exact: true }).click();
+    await tree.getByRole("treeitem", { name: "main.ts", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Code editor: src/main.ts" })).toBeVisible();
+    expect(await sourceFallback.evaluate((state) => state.shown)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("desktop reopens cached folders without another listing request", async ({ page }) => {
   let sourceRequests = 0;
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
@@ -234,7 +271,8 @@ test("an open file shows an agent's edit by itself while nothing is typed in it"
     await expect(code).toContainText("export const answer = 42;");
     writeFileSync(join(root, "src/main.ts"), "export const answer = 43;\n");
     // No "changed on the machine" notice to act on: the tab now shows the file as it is.
-    await expect(code).toContainText("export const answer = 43;");
+    // Allow a full five-second poll plus the read and render.
+    await expect(code).toContainText("export const answer = 43;", { timeout: 10_000 });
     await expect(
       page.getByText("This file changed on the machine. Your version is kept."),
     ).toHaveCount(0);

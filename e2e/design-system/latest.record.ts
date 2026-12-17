@@ -401,11 +401,7 @@ test("design system latest capture: Tasks", async ({ page }) => {
     await openTasks(page);
     // One finished session read, one still to review.
     const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
-    await review
-      .locator("[data-session-card]")
-      .filter({ hasText: "Docs" })
-      .getByRole("button", { name: "Open chat" })
-      .click();
+    await review.getByRole("button").filter({ hasText: "Docs" }).click();
     await expect(page.getByRole("dialog").getByRole("log")).toContainText("Hello from");
     await button("Close task").click();
     await expect(tasks.getByRole("region", { name: "Done", exact: true })).toContainText("Docs");

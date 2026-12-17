@@ -107,6 +107,10 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
     await page.screenshot({ path: test.info().outputPath("composer-permission-tooltip.png") });
     await composer.fill("hold tooltip turn");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
+    // The provisional send can already show Stop while the toolbar is sliding
+    // and the pending turn is being replaced. Hover the settled controls.
+    await expect(page.getByRole("button", { name: "Interrupt agent", exact: true })).toBeEnabled();
+    await expect(page.getByRole("log")).toContainText("Hello from");
     expect(await hover("Interrupt agent", /^Stop agent/, "Esc")).toEqual(planStyle);
     expect(await hover("Queue message", /^Queue message/, "Enter")).toEqual(planStyle);
     await composer.press("Control+d");

@@ -45,6 +45,20 @@ test("answer a personal task and follow up in the same session without a team", 
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
+    await busy.hover();
+    const dismiss = working.getByRole("button", { name: /Dismiss task:/ });
+    await dismiss.click();
+    await expect(busy).toHaveCount(0);
+    await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+    await expect(busy).toHaveCount(1);
+    await button("List").click();
+    await working.hover();
+    await dismiss.click();
+    await button("Board").click();
+    await expect(busy).toHaveCount(0);
+    await button("Dismissed tasks (1)").click();
+    await page.getByRole("menuitem", { name: /hold this stream/ }).click();
+    await expect(busy).toHaveCount(1);
     await busy.click();
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -67,7 +81,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
     const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
-    await next.getByRole("button", { name: "Open chat" }).click();
+    await next.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("log")).toContainText("hello again");
     await button("Tasks").click();
     await busy.click();
@@ -148,11 +163,8 @@ test("filter sessions, step through requests and review an unread result once", 
     await waiting.getByRole("button", { name: "Allow once" }).click();
     await expect(review.locator("[data-session-card]")).toHaveCount(2);
     await expect(dialog).toHaveCount(0);
-    await review
-      .locator("[data-session-card]")
-      .filter({ hasText: "Desktop" })
-      .getByRole("button", { name: "Open chat" })
-      .click();
+    await review.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("All checks passed.");
     await button("Tasks").click();
@@ -329,9 +341,7 @@ test("a long command can be declined in the review but has no board shortcut", a
   }
 });
 
-test("the next step of a card that needs the person is in the attention colour", async ({
-  page,
-}) => {
+test("a failed task opens from the card without a redundant action button", async ({ page }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-session-"));
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   try {
@@ -343,18 +353,15 @@ test("the next step of a card that needs the person is in the attention colour",
     await button("Send message").click();
     await button("Tasks").click();
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
-    const step = waiting.getByRole("button", { name: "Check error", exact: true });
-    const colours = (element: Locator) =>
-      element.evaluate((node) => {
-        const { backgroundColor, color } = getComputedStyle(node);
-        return [backgroundColor, color];
-      });
     for (const view of ["Board", "List"]) {
       await button(view).click();
-      // The default Supervisor's yellow, with ink on it.
-      await page.mouse.move(0, 0);
-      await expect.poll(() => colours(step)).toEqual(["rgb(254, 206, 0)", "rgb(18, 18, 18)"]);
-      await expect(waiting.locator("[data-needs-you-pill]")).toHaveCount(0);
+      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
+      await expect(card).toBeVisible();
+      await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
+      await card.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });

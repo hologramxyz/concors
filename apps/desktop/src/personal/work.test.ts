@@ -1,3 +1,4 @@
+import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
 import { expect, it } from "vitest";
@@ -271,4 +272,19 @@ it("distinguishes identical requests restored on different machines", () => {
   const selected = toggleReview(null, queue, reviewKey(local), order);
   expect(currentReview([remote], selected)?.key).toBe(reviewKey(remote));
   expect(reviewKey(local)).not.toBe(reviewKey(remote));
+});
+
+it("only dismisses a single machine's turn, and never conceals a new permission", () => {
+  const row = personalTasks([{ ...session, status: "working" }], workspace)[0]!;
+  const stamp = activityKey(row);
+  const dismissed = changeDismissal(new Map(), "mac/chat", stamp);
+  const saved = readDismissals(JSON.stringify([...dismissed]));
+  expect(saved.get("mac/chat")).toBe(stamp);
+  expect(saved.has("pc/chat")).toBe(false);
+  expect(activityKey({ ...row, agent: { ...row.agent, turnId: "next" } })).not.toBe(stamp);
+  const approval = { id: "approve", kind: "approval" } as AgentInfo["pending"][number];
+  expect(activityKey({ ...row, agent: { ...row.agent, pending: [approval] } })).not.toBe(stamp);
+  expect(changeDismissal(saved, "mac/chat", null).size).toBe(0);
+  expect(readDismissals("not-json").size).toBe(0);
+  expect(readDismissals('[["bad",1]]').size).toBe(0);
 });

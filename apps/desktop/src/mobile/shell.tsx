@@ -67,7 +67,7 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
-import { resolveMobileSelection, projectPanes } from "./selection";
+import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -168,23 +168,22 @@ function MobileWorkspaceContent({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
-  const [page, setPage] = useState<
+  const [route, setPage] = useState<
     | { kind: "teams" }
     | { kind: "schedules" }
     | { kind: "webhooks" }
     | { kind: "pull-requests"; view: PullRequestsView }
     | null
+    | undefined
   >(() =>
     host.target.view === "workspaces" ||
     host.target.projectId ||
     host.target.tabId ||
     host.target.paneId ||
     host.target.sessionId ||
-    host.direct ||
-    !host.me?.user.teamPilot
+    host.direct
       ? null
-      : // Pilot users start on their own agent tasks.
-        { kind: "teams" },
+      : undefined,
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
@@ -264,19 +263,40 @@ function MobileWorkspaceContent({
       local.target.paneId ||
       local.target.sessionId
     );
-  const selected = workspace
-    ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
-    : null;
+  // Only decide the default route once a live layout can verify the bookmark.
+  // Explicit navigation (including a notification or a tap on Tasks) always wins.
+  const resume =
+    route === undefined && workspace && !picked
+      ? rememberedChat(workspace, host.lastChatTarget ?? host.lastTarget)
+      : null;
+  const page =
+    route === undefined
+      ? resume || !host.me?.user.teamPilot
+        ? null
+        : { kind: "teams" as const }
+      : route;
+  const selected =
+    resume ??
+    (workspace
+      ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
+      : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
-    const key = `${host.machineId}:${project.id}:${tab.id}:${pane.id}`;
+    const sessionId = pane.profile === "chat" ? (pane.sessionId ?? undefined) : undefined;
+    const key = `${host.machineId}:${project.id}:${tab.id}:${pane.id}:${sessionId ?? ""}`;
     if (remembered.current === key) return;
     remembered.current = key;
     void hostAction({
       kind: "remember-target",
-      target: { machineId: host.machineId, projectId: project.id, tabId: tab.id, paneId: pane.id },
+      target: {
+        machineId: host.machineId,
+        projectId: project.id,
+        tabId: tab.id,
+        paneId: pane.id,
+        sessionId,
+      },
     }).catch(() => undefined);
   }, [picked, local.target.sessionId, host.machineId, project, tab, pane]);
   useEffect(() => {
@@ -460,11 +480,16 @@ function MobileWorkspaceContent({
     setSidebarOpen(false);
     setError(null);
   };
-  const selectProject = (projectId: string) =>
-    select(
+  const selectProject = (projectId: string) => {
+    const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
-        host.lastWorkspaceTargets?.[projectId] ?? { projectId },
+      host.lastWorkspaceTargets?.[projectId];
+    select(
+      target && workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
+        ? target
+        : { projectId },
     );
+  };
   const openAgent = useCallback(
     (sessionId: string) => {
       // Supervisor's own chat has no place in the app any more.

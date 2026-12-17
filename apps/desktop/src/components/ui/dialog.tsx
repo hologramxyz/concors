@@ -49,13 +49,16 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 
 function DialogOverlay({
   className,
+  skipExitAnimation,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay> & { skipExitAnimation?: boolean }) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-scrim duration-(--ds-motion-duration-slow) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-scrim duration-(--ds-motion-duration-slow) data-open:animate-in data-open:fade-in-0",
+        !skipExitAnimation &&
+          "data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0",
         className,
       )}
       {...props}
@@ -70,6 +73,7 @@ function DialogContent({
   showCloseButton = true,
   closeLabel = "Close",
   headerActions,
+  skipExitAnimation = false,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ref: forwardedRef,
@@ -84,6 +88,7 @@ function DialogContent({
   showCloseButton?: boolean;
   closeLabel?: string;
   headerActions?: React.ReactNode;
+  skipExitAnimation?: boolean;
 }) {
   const phone = React.useContext(CompactLayoutContext);
   const fullscreen = phone && size === "fullscreen";
@@ -104,7 +109,11 @@ function DialogContent({
   const returnFocus = React.useRef<HTMLElement | null>(null);
   return (
     <DialogPortal>
-      <DialogOverlay ref={overlay} className={compact ? "mobile-drawer-overlay" : undefined} />
+      <DialogOverlay
+        ref={overlay}
+        className={compact ? "mobile-drawer-overlay" : undefined}
+        skipExitAnimation={skipExitAnimation}
+      />
       <DialogPrimitive.Content
         ref={contentRef}
         data-slot="dialog-content"
@@ -135,7 +144,9 @@ function DialogContent({
           });
         }}
         className={cn(
-          "chat-scroll fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating p-6 text-sm text-fg-primary duration-(--ds-motion-duration-slow) ease-ds-out outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0 data-closed:zoom-out-95",
+          "chat-scroll fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating p-6 text-sm text-fg-primary duration-(--ds-motion-duration-slow) ease-ds-out outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+          !skipExitAnimation &&
+            "data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0 data-closed:zoom-out-95",
           (size === "default" || size === "wide") && "overflow-x-hidden wrap-anywhere",
           fullscreen
             ? "inset-0 h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none bg-black p-0 ring-0"

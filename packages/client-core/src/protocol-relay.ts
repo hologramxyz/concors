@@ -17,6 +17,7 @@ export type RelayConnection = Pick<
   | "state"
   | "workspace"
   | "terminals"
+  | "agents"
   | "subscribeWorkspace"
   | "onSchedules"
   | "requestSchedule"
@@ -133,8 +134,14 @@ export function createProtocolRelay(
           }
           break;
         case "workspace.subscribe":
-          if (connection.workspace)
+          if (connection.workspace) {
+            // The renderer reconciles session IDs at the snapshot boundary, just like a
+            // socket client. Replaying only the layout would retire every live session.
+            for (const session of connection.terminals) emit({ type: "terminal.state", session });
+            emit({ type: "agent.list", agents: [] });
+            for (const agent of connection.agents) emit({ type: "agent.state", agent });
             emit({ type: "workspace.snapshot", snapshot: connection.workspace });
+          }
           break;
         case "workspace.command":
           emit(await connection.executeWorkspace(message));

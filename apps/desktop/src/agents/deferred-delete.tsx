@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { hideUntilSettled } from "./pending-deletions";
 import type { ChatActions, TabPlace } from "./chat-actions";
 import type { ChatToDelete } from "./chat-limit";
 
@@ -11,6 +12,7 @@ export const UNDO_MS = 10_000;
 
 interface Pending {
   readonly chat: ChatToDelete;
+  readonly settle: () => void;
   /** Where its tab was, if it was open, and whether that tab was selected, so Undo can put it back. */
   readonly place: TabPlace | null;
   readonly selected: boolean;
@@ -63,12 +65,17 @@ export function useDeferredDelete({
       pending.current.delete(id);
       setNotice((current) => (current?.id === id ? null : current));
       if (!remove) {
+        entry.settle();
         show(id, true);
         return;
       }
       remove(id).then(
-        () => show(id, true),
+        () => {
+          entry.settle();
+          show(id, true);
+        },
         (cause: unknown) => {
+          entry.settle();
           show(id, true);
           setNotice({
             kind: "failed",
@@ -89,11 +96,13 @@ export function useDeferredDelete({
       // One notice at a time: the chat deleted before this one is deleted now.
       for (const id of [...pending.current.keys()]) commit(id);
       const selected = isSelected(chat.id);
+      const settle = hideUntilSettled(current.machineId, chat.id);
       show(chat.id, false);
       let place: TabPlace | null;
       try {
         place = await current.closePanes(chat.id);
       } catch (cause) {
+        settle();
         show(chat.id, true);
         setNotice({
           kind: "failed",
@@ -104,7 +113,7 @@ export function useDeferredDelete({
         return;
       }
       const timer = setTimeout(() => commit(chat.id), UNDO_MS);
-      pending.current.set(chat.id, { chat, place, selected, timer });
+      pending.current.set(chat.id, { chat, place, selected, timer, settle });
       setNotice({ kind: "deleted", id: chat.id });
     },
     [commit, isSelected, show],
@@ -117,6 +126,7 @@ export function useDeferredDelete({
       clearTimeout(entry.timer);
       pending.current.delete(id);
       setNotice((current) => (current?.id === id ? null : current));
+      entry.settle();
       show(id, true);
       const { place } = entry;
       const actions = latest.current.actions;

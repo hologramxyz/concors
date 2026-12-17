@@ -47,6 +47,9 @@ test("projects on both machines stay visible when opening and searching across h
   await expect(local).toContainText("Local test studio");
   await expect(cloud).toContainText("Remote test studio");
   await cloud.getByText("Remote test studio", { exact: true }).first().click();
+  await expect(
+    page.getByRole("heading", { name: "Remote test studio", exact: true }),
+  ).toBeVisible();
   await expect(local).toContainText("Local test studio");
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("dialog", { name: "Search" });
@@ -54,6 +57,7 @@ test("projects on both machines stay visible when opening and searching across h
   await expect(search).toContainText("Second machine");
   await search.getByText("Local test studio", { exact: false }).first().click();
   await expect(search).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Local test studio", exact: true })).toBeVisible();
   const create = page.getByRole("button", { name: "Open project menu" });
   await expect(create).toHaveCount(1);
   await create.click();

@@ -7,6 +7,7 @@ import { useNativeSurface } from "@/components/native-surface";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -35,6 +36,7 @@ const optionText = (option: MobileSelectOption) =>
 /** Shared selection behavior for phone drawers and compact inline popovers. */
 export function MobileSelect({
   label,
+  sheetDescription,
   value,
   onValueChange,
   groups,
@@ -49,6 +51,7 @@ export function MobileSelect({
   nativeMark,
 }: {
   label: string;
+  sheetDescription?: string | undefined;
   value: string;
   onValueChange(value: string): void;
   groups: { label?: string; options: MobileSelectOption[] }[];
@@ -243,6 +246,7 @@ export function MobileSelect({
         >
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
+            {sheetDescription && <DialogDescription>{sheetDescription}</DialogDescription>}
           </DialogHeader>
           <div
             ref={content}

@@ -241,6 +241,9 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(button(page, "private-reviewer")).toBeVisible();
     await expect(button(other, "private-reviewer")).toHaveCount(0);
     await button(page, "Workspace: Hologram").click();
+    await expect(page.getByRole("menu")).toContainText(
+      "Your projects, chats and tasks stay private.",
+    );
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await expect(button(page, "private-reviewer")).toHaveCount(0);
     await expect(button(page, "editor")).toBeVisible();

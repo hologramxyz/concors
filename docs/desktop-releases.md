@@ -27,8 +27,13 @@ to a version it is not, and would never stop offering the one it already has.
 ## Publishing
 
 Releases are made by the Release workflow (Actions → Release → Run workflow on `main`; see
-Releasing in AGENTS.md). It commits the bumped version to `main`, tags that commit
-`desktop-v<version>` with the notes, and hands the version to
+Releasing in AGENTS.md). When the checks finish, follow **Open the version PR** in the run
+summary. Create the PR and merge it after CI passes. Keep other merges off `main` until this
+PR lands. The workflow checks that the merged files match the prepared release, including
+when you squash or rebase. If the hour-long wait expires, merge the same PR and choose
+**Re-run failed jobs** on the original run.
+
+The workflow tags the verified merge `desktop-v<version>` with the notes and hands the version to
 `.github/workflows/desktop-release.yml`. The notes become the release notes shown in the app
 before updating, so write them for the person who will read them there.
 

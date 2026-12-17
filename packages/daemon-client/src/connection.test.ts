@@ -633,6 +633,20 @@ describe("workspace replica lifecycle", () => {
     expect(lists).toEqual([1]);
     expect(connection.agents.map((a) => a.id)).toEqual([kept]);
     expect(connection.terminals.map((t) => t.id)).toEqual([kept]);
+
+    // On foreground the socket can still be alive, but a chat was deleted in the meantime.
+    const sent = sockets[1]!.sent.length;
+    connection.refreshWorkspace();
+    connection.refreshWorkspace();
+    expect(sockets[1]!.sent.slice(sent).map((raw) => JSON.parse(raw))).toEqual([
+      { type: "workspace.subscribe" },
+    ]);
+    sockets[1]!.serverSend({ type: "workspace.snapshot", snapshot });
+    expect(lists).toEqual([1]);
+    sync(sockets[1]!, 1, []);
+    sockets[1]!.serverSend({ type: "workspace.snapshot", snapshot });
+    expect(lists).toEqual([1, 0]);
+    expect(connection.terminals).toEqual([]);
   });
 
   it("keeps agent requests through a disconnect made to reconnect, and fails them on a final one", async () => {

@@ -30,7 +30,7 @@ export function PinnedSubAgents({
   return (
     <section
       aria-label="Sub-agents"
-      className="chat-scroll max-h-40 divide-y overflow-y-auto rounded-xl border bg-muted/50"
+      className="chat-scroll max-h-40 overflow-y-auto rounded-ds-md bg-surface-raised"
     >
       {agents.map((agent) => {
         const selected = !!open && (open.childId ?? open.item.id) === agent.key;
@@ -74,7 +74,7 @@ function PinnedRow({
         data-pinned-sub-agent={agent.key}
         data-sub-agent-state="running"
         onClick={onPress}
-        className={`flex w-full min-w-0 items-start gap-2 px-3 py-1.5 text-left ${selected ? "bg-muted" : "hover:bg-muted/70"}`}
+        className={`flex w-full min-w-0 items-start gap-ds-2 p-ds-3 text-left ${selected ? "bg-fill-active" : "hover:bg-fill-hover"}`}
       >
         <span
           aria-hidden="true"
@@ -82,8 +82,8 @@ function PinnedRow({
         >
           <Bot className="size-ds-icon-xs" />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2 text-xs">
+        <span className="flex min-w-0 flex-1 flex-col gap-ds-1">
+          <span className="flex min-w-0 items-center gap-ds-2 text-xs">
             <span className="shrink-0 font-medium">{label}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{agent.task}</span>
             {summary.length > 0 && (

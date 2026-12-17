@@ -71,6 +71,8 @@ it("carries a header button's workspace sheet, with each row's mark and dot", ()
       options: [
         { id: "a", label: "Concors", selected: true, mark: { initial: "C" } },
         { id: "b", label: "notes", selected: false, mark: "folder", dot: "done" },
+        { id: "c", label: "Build", selected: false, mark: "folder", dot: "working" },
+        { id: "d", label: "Deploy", selected: false, mark: "folder", dot: "failed" },
         { id: "open", label: "Open workspace…", selected: false, section: true },
       ],
     },
@@ -94,7 +96,7 @@ it("carries a header button's workspace sheet, with each row's mark and dot", ()
       label: "Workspace",
       icon: "chevron",
       disabled: false,
-      options: [{ id: "a", label: "A", selected: false, dot: "working" }],
+      options: [{ id: "a", label: "A", selected: false, dot: "unknown" }],
     }).success,
   ).toBe(false);
 });

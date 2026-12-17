@@ -25,6 +25,7 @@ function setup(beforeSend?: Parameters<typeof createProtocolRelay>[2]) {
       selection: null,
     },
     terminals: [],
+    agents: [],
     subscribeWorkspace: vi.fn(() => off),
     onAgent: vi.fn(() => off),
     onSchedules: vi.fn(() => off),
@@ -234,6 +235,20 @@ describe("offline UI protocol relay", () => {
     const count = messages.length;
     listener(null);
     expect(messages).toHaveLength(count);
+  });
+  it("replays current sessions before the snapshot when the renderer subscribes", async () => {
+    const { connection, relay, messages } = setup();
+    await relay.receive(hello);
+    connection.agents.push({ id } as RelayConnection["agents"][number]);
+    Object.assign(connection, { terminals: [{ id }] });
+    await relay.receive({ type: "workspace.subscribe" });
+    expect(messages.slice(-4)).toEqual([
+      { type: "terminal.state", session: { id } },
+      { type: "agent.list", agents: [] },
+      { type: "agent.state", agent: { id } },
+      { type: "workspace.snapshot", snapshot: connection.workspace },
+    ]);
+    relay.dispose();
   });
   it("requires a valid handshake and refuses unknown messages", async () => {
     const { relay } = setup();

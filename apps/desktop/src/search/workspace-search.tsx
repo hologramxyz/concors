@@ -52,6 +52,10 @@ interface Action {
   shortcut?: CommandId;
   run(): void;
 }
+interface ActionOptions {
+  ownsFocus?: boolean;
+  skipExitAnimation?: boolean;
+}
 const CATEGORIES = [
   { id: "all", label: "All" },
   { id: "workspaces", label: "Projects" },
@@ -67,17 +71,20 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
   // Held here, where it outlives the dialog: a search opened during a quick save says to reconnect
   // only if it would have before the save.
   const reconnect = useShownThroughQuickSave(!props.canSelectProject);
+  const [skipExitAnimation, setSkipExitAnimation] = useState(false);
   return (
     <CommandDialog
       open={props.open}
       onOpenChange={props.onOpenChange}
       title="Search"
+      skipExitAnimation={skipExitAnimation}
       // At the top, so it stays put as results come and go. The mobile drawer sits at the bottom.
       className={compact ? "" : "top-[12dvh] max-h-[76dvh] translate-y-0"}
       onOpenAutoFocus={() => {
         returnFocus.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
         ranAction.current = false;
+        setSkipExitAnimation(false);
       }}
       onCloseAutoFocus={(event) => {
         // Wait for Radix to release its focus trap, not just for open=false. Otherwise
@@ -107,10 +114,12 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
       <SearchContent
         {...props}
         reconnect={reconnect}
-        run={(action, ownsFocus = true) => {
+        run={(action, { ownsFocus = true, skipExitAnimation = false } = {}) => {
           if (pendingAction.current) return;
           ranAction.current = ownsFocus;
           pendingAction.current = action;
+          // Release the focus trap and backdrop without waiting for an exit animation.
+          setSkipExitAnimation(!compact && skipExitAnimation);
           props.onOpenChange(false);
         }}
       />
@@ -124,7 +133,7 @@ function SearchContent({
   reconnect,
   ...props
 }: WorkspaceSearchProps & {
-  run(action: () => void, ownsFocus?: boolean): void;
+  run(action: () => void, options?: ActionOptions): void;
   /** Whether to say that the results open once reconnected. */
   reconnect: boolean;
 }) {
@@ -208,7 +217,7 @@ function SearchContent({
             id: "setup",
             title: "Set up Concors",
             keywords: "onboarding welcome setup tour help getting started machine agents",
-            run: () => run(startSetup, false),
+            run: () => run(startSetup, { ownsFocus: false }),
           },
         ]
       : []),
@@ -218,7 +227,7 @@ function SearchContent({
             id: "reconnect",
             title: "Reconnect to machine",
             keywords: "daemon connection retry",
-            run: () => run(props.onReconnect, false),
+            run: () => run(props.onReconnect, { ownsFocus: false }),
           },
         ]
       : []),
@@ -238,7 +247,7 @@ function SearchContent({
       id: `theme:${item.theme}`,
       title: `${item.label} theme`,
       keywords: "appearance theme",
-      run: () => run(() => props.onSetTheme(item.theme), false),
+      run: () => run(() => props.onSetTheme(item.theme), { ownsFocus: false }),
     })),
   ];
   const matches =
@@ -320,21 +329,23 @@ function SearchContent({
                       !entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)
                     }
                     onSelect={() =>
-                      run(() =>
-                        entry.source && fleet
-                          ? fleet.visit(
-                              entry.source.host,
-                              entry.target
-                                ? { kind: "pane", pane: entry.target }
-                                : entry.kind === "closed-chat" && entry.agent
-                                  ? { kind: "agent", id: entry.agent.id }
-                                  : { kind: "project", id: entry.projectId },
-                            )
-                          : entry.target
-                            ? props.onSelectPane(entry.target)
-                            : entry.kind === "closed-chat" && entry.agent && openAgent
-                              ? openAgent(entry.agent.id)
-                              : props.onSelectProject(entry.projectId),
+                      run(
+                        () =>
+                          entry.source && fleet
+                            ? fleet.visit(
+                                entry.source.host,
+                                entry.target
+                                  ? { kind: "pane", pane: entry.target }
+                                  : entry.kind === "closed-chat" && entry.agent
+                                    ? { kind: "agent", id: entry.agent.id }
+                                    : { kind: "project", id: entry.projectId },
+                              )
+                            : entry.target
+                              ? props.onSelectPane(entry.target)
+                              : entry.kind === "closed-chat" && entry.agent && openAgent
+                                ? openAgent(entry.agent.id)
+                                : props.onSelectProject(entry.projectId),
+                        { skipExitAnimation: entry.kind === "workspace" },
                       )
                     }
                     className="flex-nowrap gap-3"

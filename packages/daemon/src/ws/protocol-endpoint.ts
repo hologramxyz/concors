@@ -567,6 +567,7 @@ export function registerProtocolEndpoint(
             void agents.providerUsage(message).then((result) => send(socket, result));
           else if (
             message.operation.kind === "plugins" ||
+            message.operation.kind === "plugins-list" ||
             message.operation.kind === "plugin-enable"
           )
             void plugins.request(message).then((result) => send(socket, result));

@@ -16,6 +16,10 @@ export function lastTargetKey(account: string, machineId: string) {
   return `${account}:${machineId}`;
 }
 
+export function lastChatKey(account: string, machineId: string) {
+  return `chat:${lastTargetKey(account, machineId)}`;
+}
+
 export function parseLastTargets(raw: string | null): LastTargets {
   if (!raw) return {};
   try {
@@ -53,7 +57,14 @@ export function rememberVisit(
   const visited = target.projectId
     ? rememberTarget(targets, lastWorkspaceKey(account, machineId, target.projectId), target)
     : targets;
-  return rememberTarget(visited, lastTargetKey(account, machineId), target);
+  const latest = rememberTarget(visited, lastTargetKey(account, machineId), target);
+  // The renderer only supplies a session ID for a chat. Visiting a terminal must not
+  // overwrite this separate, session-based bookmark.
+  if (!target.sessionId) return latest;
+  const key = lastChatKey(account, machineId);
+  const entries = Object.entries(latest).filter(([existing]) => existing !== key);
+  entries.push([key, { sessionId: target.sessionId }]);
+  return Object.fromEntries(entries.slice(-LIMIT));
 }
 
 /** Records `target` as the newest entry for `key`, keeping at most LIMIT entries. */

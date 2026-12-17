@@ -157,11 +157,13 @@ describe("mobile connection lifecycle", () => {
     controller.setAvailable(true);
     await Promise.resolve();
     sockets[0]!.ready();
-    // Back within a heartbeat: nothing can have been missed, so nothing is asked.
+    // Even a healthy socket gets a fresh layout on return, without a liveness probe.
     await vi.advanceTimersByTimeAsync(0);
     const sent = sockets[0]!.sent.length;
     controller.wake();
-    expect(sockets[0]!.sent).toHaveLength(sent);
+    expect(sockets[0]!.sent.slice(sent)).toEqual([{ type: "workspace.subscribe" }]);
+    sockets[0]!.message({ type: "agent.list", agents: [] });
+    sockets[0]!.message({ type: "workspace.snapshot", snapshot });
     // Suspended past a heartbeat on a socket that still answers: it is kept.
     await vi.advanceTimersByTimeAsync(20_000);
     controller.wake();

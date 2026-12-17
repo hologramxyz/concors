@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  lastChatKey,
   lastTargetKey,
   lastWorkspaceTargets,
   parseLastTargets,
@@ -46,6 +47,17 @@ it("remembers a tab per project, apart from the machine's last tab and other mac
     b: { projectId: "b", tabId: "b2", paneId: "q" },
   });
   expect(parseLastTargets(JSON.stringify(targets))).toEqual(targets);
+});
+
+it("keeps the last chat across terminal visits, scoped to its account and machine", () => {
+  let targets = rememberVisit({}, "me", "mac", { paneId: "chat", sessionId: "abc" });
+  targets = rememberVisit(targets, "me", "mac", { paneId: "shell" });
+  targets = rememberVisit(targets, "me", "pc", { sessionId: "other" });
+  expect(targets[lastTargetKey("me", "mac")]).toEqual({ paneId: "shell" });
+  expect(parseLastTargets(JSON.stringify(targets))[lastChatKey("me", "mac")]).toEqual({
+    sessionId: "abc",
+  });
+  expect(targets[lastChatKey("you", "mac")]).toBeUndefined();
 });
 
 it("reads what an earlier version stored, which has no project entries", () => {
