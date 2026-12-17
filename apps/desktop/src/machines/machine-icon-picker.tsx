@@ -1,3 +1,5 @@
+import { fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { useContext, useId, useState } from "react";
 import { Popover } from "radix-ui";
 import { MachineIconSchema, type Machine } from "@concors/api-client";
@@ -157,8 +159,8 @@ function IconEditor({
           </button>
         ))}
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={inputId} className="text-xs text-muted-foreground">
+      <div>
+        <label htmlFor={inputId} className={cn("mb-ds-2 block", fieldLabel)}>
           Or paste any emoji
         </label>
         <Input
@@ -174,7 +176,7 @@ function IconEditor({
           }}
           aria-invalid={!valid}
         />
-        {!valid && <p className="text-xs text-destructive">Choose a single emoji.</p>}
+        {!valid && <p className="mt-ds-1 text-xs text-status-danger">Choose a single emoji.</p>}
       </div>
       {error && (
         <p role="alert" className="text-xs text-destructive">

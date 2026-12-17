@@ -1,3 +1,4 @@
+import { fieldLabel } from "@/components/ui/form-field";
 import { Check, Cloud, Laptop } from "lucide-react";
 import { subscriptionEngine } from "@concors/protocol";
 import { cn } from "cn";
@@ -11,7 +12,7 @@ type Runtime = ReturnType<typeof useBotRuntime>;
 export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
   return (
     <fieldset className="grid min-w-0 grid-cols-2 gap-ds-2">
-      <legend className="mb-ds-2 text-ui font-medium">How should it run?</legend>
+      <legend className={cn("mb-ds-2", fieldLabel)}>How should it run?</legend>
       {(
         [
           [true, Laptop, "Your agent", "Subscription or API key"],

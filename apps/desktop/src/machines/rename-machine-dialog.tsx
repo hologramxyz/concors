@@ -1,3 +1,5 @@
+import { fieldHelp, fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import type { Machine } from "@concors/api-client";
 import { Pencil } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -83,8 +85,8 @@ export function RenameMachineDialog({
               .finally(() => setPending(false));
           }}
         >
-          <div className="space-y-2">
-            <label htmlFor={id} className="text-sm font-medium">
+          <div>
+            <label htmlFor={id} className={cn("mb-ds-2 block", fieldLabel)}>
               Machine name
             </label>
             <Input
@@ -103,11 +105,11 @@ export function RenameMachineDialog({
               aria-invalid={!valid || !!error}
               aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
             />
-            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+            <p id={`${id}-hint`} className={cn("mt-ds-1", fieldHelp)}>
               Use 1–63 lowercase letters, numbers or hyphens. Start and end with a letter or number.
             </p>
             {error && (
-              <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+              <p id={`${id}-error`} role="alert" className="mt-ds-1 text-xs text-status-danger">
                 {error}
               </p>
             )}

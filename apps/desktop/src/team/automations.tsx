@@ -1,3 +1,4 @@
+import { Field, fieldHelp, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
@@ -143,8 +144,7 @@ function AutomationForm({
   };
   return (
     <form onSubmit={submit} className="@container grid grid-cols-1 gap-4 text-ui">
-      <label className="grid gap-1.5">
-        Name
+      <Field label="Name">
         <Input
           name="name"
           required
@@ -152,9 +152,8 @@ function AutomationForm({
           defaultValue={initial?.name}
           placeholder="Morning briefing"
         />
-      </label>
-      <label className="grid gap-1.5">
-        Prompt
+      </Field>
+      <Field label="Prompt">
         <Textarea
           name="prompt"
           required
@@ -163,9 +162,9 @@ function AutomationForm({
           defaultValue={initial?.prompt}
           placeholder="Summarize the latest notes and flag anything blocked since yesterday."
         />
-      </label>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1.5">Trigger</legend>
+      </Field>
+      <fieldset>
+        <legend className={cn("mb-ds-2", fieldLabel)}>Trigger</legend>
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
           {(
             [
@@ -216,7 +215,7 @@ function AutomationForm({
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-ds-2 font-medium">
               Run at
               <Input
                 type="time"
@@ -232,8 +231,7 @@ function AutomationForm({
         </>
       )}
       {kind === "interval" && (
-        <label className="grid gap-1.5">
-          Repeat
+        <Field label="Repeat">
           <Select
             name="minutes"
             defaultValue={String(rule?.kind === "interval" ? rule.minutes : 60)}
@@ -244,7 +242,7 @@ function AutomationForm({
               </SelectOption>
             ))}
           </Select>
-        </label>
+        </Field>
       )}
       {kind === "webhook" && (
         <p className="text-muted-foreground">
@@ -256,13 +254,10 @@ function AutomationForm({
       {rule?.kind === "webhook" && kind !== "webhook" && (
         <p>Saving will revoke the current webhook token.</p>
       )}
-      <fieldset className="grid gap-2">
-        <legend className="mb-ds-2 font-medium">Callback webhook</legend>
-        <p className="-mt-ds-1 text-xs text-fg-secondary">
-          Send the bot’s reply and run status to an HTTPS endpoint.
-        </p>
-        <label className="grid gap-1.5">
-          Callback URL
+      <fieldset className={fieldStack}>
+        <legend className={cn("mb-ds-2", fieldLabel)}>Callback webhook</legend>
+        <p className={fieldHelp}>Send the bot’s reply and run status to an HTTPS endpoint.</p>
+        <Field label="Callback URL">
           <Input
             name="callbackUrl"
             type="url"
@@ -271,9 +266,8 @@ function AutomationForm({
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://..."
           />
-        </label>
-        <label className="grid gap-1.5">
-          Callback secret
+        </Field>
+        <Field label="Callback secret">
           <Input
             name="callbackSecret"
             disabled={!url.trim()}
@@ -282,7 +276,7 @@ function AutomationForm({
             maxLength={500}
             placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
           />
-        </label>
+        </Field>
         {initial?.hasCallbackSecret && changed && (
           <p role="status" className="text-xs text-fg-secondary">
             {url.trim()

@@ -1,3 +1,4 @@
+import { Field, fieldHelp, fieldLabel } from "@/components/ui/form-field";
 import { useState, type FormEvent } from "react";
 import type { TeamView } from "@concors/api-client";
 import { Bell, BellOff, Globe, Hash, Lock, UserPlus } from "lucide-react";
@@ -147,10 +148,9 @@ export function ChannelSettingsDialog({
         {tab === "about" ? (
           <form
             onSubmit={(e) => void save(e)}
-            className="grid max-h-[70dvh] grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto p-6"
+            className="grid max-h-[70dvh] grid-cols-1 gap-ds-4 overflow-x-hidden overflow-y-auto p-6"
           >
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Channel name</span>
+            <Field label="Channel name">
               <Input
                 required
                 name="name"
@@ -161,9 +161,8 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Topic</span>
+            </Field>
+            <Field label="Topic">
               <Input
                 name="topic"
                 maxLength={250}
@@ -174,9 +173,8 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Description</span>
+            </Field>
+            <Field label="Description">
               <Textarea
                 name="description"
                 className="min-w-0 resize-y"
@@ -189,16 +187,11 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
+            </Field>
 
             {!place.solo && (
-              <fieldset disabled={!canChangeVisibility} className="grid min-w-0 gap-1.5">
-                <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
-                {!canChangeVisibility && (
-                  <p className="text-xs text-muted-foreground">
-                    Only the team owner can change visibility.
-                  </p>
-                )}
+              <fieldset disabled={!canChangeVisibility} className="min-w-0">
+                <legend className={cn("mb-ds-2", fieldLabel)}>Visibility</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
@@ -239,11 +232,16 @@ export function ChannelSettingsDialog({
                     </button>
                   ))}
                 </div>
+                {!canChangeVisibility && (
+                  <p className={cn("mt-ds-1", fieldHelp)}>
+                    Only the team owner can change visibility.
+                  </p>
+                )}
               </fieldset>
             )}
 
-            <fieldset className="grid min-w-0 gap-1.5">
-              <legend className="text-xs font-medium text-muted-foreground">
+            <fieldset className="min-w-0">
+              <legend className={cn("mb-ds-2", fieldLabel)}>
                 Unread indicators on this device
               </legend>
               <div className="space-y-px">

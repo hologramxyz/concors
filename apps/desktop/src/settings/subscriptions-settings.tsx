@@ -1,3 +1,4 @@
+import { Field, fieldLabel } from "@/components/ui/form-field";
 import { undotted } from "@concors/client-core";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -1974,7 +1975,7 @@ function AddSubscriptionDialog({
           }}
         >
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">Provider</legend>
+            <legend className={cn("mb-ds-2", fieldLabel)}>Provider</legend>
             <div className={cn("grid gap-2", offered.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
               {offered.map((provider) => {
                 const selected = engine === provider;
@@ -2020,15 +2021,14 @@ function AddSubscriptionDialog({
               it for a Linux machine below, then connect it there.
             </p>
           )}
-          <label className="block space-y-1 text-sm">
-            Name <span className="text-muted-foreground">(optional)</span>
+          <Field label="Name" optional>
             <Input
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               placeholder="Defaults to account email"
               maxLength={100}
             />
-          </label>
+          </Field>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

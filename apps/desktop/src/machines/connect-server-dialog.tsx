@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import type { Machine } from "@concors/api-client";
 import { cn } from "cn";
 import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, LoaderCircle } from "lucide-react";
@@ -109,8 +110,10 @@ export function ConnectServerDialog({
                   .finally(() => setPending(false));
               }}
             >
-              <label className="block space-y-2 text-sm">
-                <span className="block font-medium">Name</span>
+              <Field
+                label="Name"
+                help={<>How it appears in Concors. Lowercase letters, digits and hyphens.</>}
+              >
                 <Input
                   name="name"
                   aria-label="Name"
@@ -122,12 +125,8 @@ export function ConnectServerDialog({
                   maxLength={MACHINE_NAME_MAX_LENGTH}
                   disabled={pending}
                   aria-invalid={name !== "" && !nameOk}
-                  size="lg"
                 />
-                <span className="block text-xs text-muted-foreground">
-                  How it appears in Concors. Lowercase letters, digits and hyphens.
-                </span>
-              </label>
+              </Field>
               <Disclosure summary="Which servers work?">
                 <p>Most do. Your server needs:</p>
                 <ul className="list-disc space-y-1 pl-5">

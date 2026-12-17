@@ -1,3 +1,5 @@
+import { Field, fieldStack } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Bot, Download, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw } from "lucide-react";
@@ -393,12 +395,10 @@ function ProviderEditor({
             void submit();
           }}
         >
-          <label className="block space-y-1 text-sm">
-            Name
+          <Field label="Name">
             <Input value={label} onChange={(e) => setLabel(e.target.value)} required />
-          </label>
-          <label className="block space-y-1 text-sm">
-            Protocol
+          </Field>
+          <Field label="Protocol">
             <Select
               className="w-full"
               value={engine}
@@ -410,32 +410,30 @@ function ProviderEditor({
                 </SelectOption>
               ))}
             </Select>
-          </label>
-          <label className="block space-y-1 text-sm">
-            Executable
+          </Field>
+          <Field label="Executable">
             <Input
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               placeholder="agent-cli or /path/to/agent"
               required
             />
-          </label>
-          <label className="block space-y-1 text-sm">
-            Arguments, one per line
+          </Field>
+          <Field label="Arguments, one per line">
             <Textarea
               className="font-mono text-sm"
               value={args}
               onChange={(e) => setArgs(e.target.value)}
               placeholder="--acp"
             />
-          </label>
+          </Field>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable in
             the agent picker
           </label>
           <Details>
             <summary className="cursor-pointer text-sm">Credentials and model filter</summary>
-            <div className="mt-3 space-y-3">
+            <div className={cn("mt-ds-3", fieldStack)}>
               <p className="text-xs text-muted-foreground">
                 Credential values stay on the machine. Existing values are preserved unless replaced
                 or removed.
@@ -453,33 +451,30 @@ function ProviderEditor({
                   Remove {key}
                 </label>
               ))}
-              <label className="block space-y-1 text-sm">
-                Environment variable
+              <Field label="Environment variable">
                 <Input
                   value={envKey}
                   onChange={(e) => setEnvKey(e.target.value)}
                   placeholder="PROVIDER_API_KEY"
                   autoComplete="off"
                 />
-              </label>
-              <label className="block space-y-1 text-sm">
-                New value
+              </Field>
+              <Field label="New value">
                 <Input
                   type="password"
                   value={envValue}
                   onChange={(e) => setEnvValue(e.target.value)}
                   autoComplete="new-password"
                 />
-              </label>
-              <label className="block space-y-1 text-sm">
-                Model IDs, one per line
+              </Field>
+              <Field label="Model IDs, one per line">
                 <Textarea
                   className="font-mono text-sm"
                   value={models}
                   onChange={(e) => setModels(e.target.value)}
                   placeholder="Leave blank to show the provider’s full catalog"
                 />
-              </label>
+              </Field>
             </div>
           </Details>
           {!["pi", "omp"].includes(engine) && provider?.params?.supportsMcpServers !== false && (
@@ -492,8 +487,7 @@ function ProviderEditor({
                 Leave blank to keep the current servers. Enter [] to remove these overrides. The
                 agent also loads its own MCP configuration.
               </p>
-              <label className="mt-3 block space-y-1 text-sm">
-                Replace MCP configuration
+              <Field label="Replace MCP configuration" className="mt-ds-4">
                 <Textarea
                   aria-label="MCP server configuration"
                   className="min-h-28 font-mono text-xs"
@@ -502,7 +496,7 @@ function ProviderEditor({
                   spellCheck={false}
                   placeholder={'[{"name":"docs","type":"http","url":"https://example.com/mcp"}]'}
                 />
-              </label>
+              </Field>
               <p className="mt-2 text-xs text-muted-foreground">
                 HTTP/SSE: name, type, url, optional headers. Stdio: name, type, command, args,
                 optional env. Credential values stay on the machine.

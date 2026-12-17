@@ -1,3 +1,4 @@
+import { Field, fieldStack } from "@/components/ui/form-field";
 import { useContext, useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { AgentSettings } from "@concors/protocol";
@@ -206,9 +207,8 @@ export function FirstAgentStep({
       </>
     ),
     bots: (
-      <div className="grid gap-3">
-        <label className="grid gap-ds-2 text-ui">
-          Bot name
+      <div className={fieldStack}>
+        <Field label="Bot name">
           <div className="relative">
             <span
               aria-hidden="true"
@@ -225,9 +225,8 @@ export function FirstAgentStep({
               className="pl-7"
             />
           </div>
-        </label>
-        <label className="grid gap-ds-2 text-ui">
-          Responsibilities
+        </Field>
+        <Field label="Responsibilities">
           <Textarea
             value={bot.instructions}
             rows={4}
@@ -235,7 +234,7 @@ export function FirstAgentStep({
             onChange={(event) => setBot({ ...bot, instructions: event.target.value })}
             className="resize-none"
           />
-        </label>
+        </Field>
         <Templates
           label="Bot templates"
           items={BOT_TEMPLATES.map((template) => ({

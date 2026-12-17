@@ -19,6 +19,20 @@ test:stories`). Paths are under `apps/desktop/src`.
 | Tabs                         | UI/Tabs                                      | Bot settings uses Radix tabs with its own classes                                                                                                                     | Use the component.                                                                                                                                                                                        |
 | Kbd, ShortcutKeys            | UI/Fields / Keys                             | Menus, tooltips, the command palette and Settings                                                                                                                     | Every shortcut is ShortcutKeys (`shortcuts/shortcut-keys.tsx`). Modifiers are icons, never font glyphs: 12 in menus, 14 in Settings, in the Mac's order ⌃ ⌥ ⇧ ⌘ then the key.                             |
 
+## Forms
+
+Every form uses one field layout, `Field` with `fieldStack` and `fieldColumns`
+(`components/ui/form-field.tsx`). Never space a form by hand.
+
+- **Label**: 14, medium. 8 between it and the control.
+- **Help or error**: 12, muted, 4 below the control. A field's error keeps the danger colour, like its edge.
+- **Between fields, and between columns**: 16.
+- **Controls**: inputs, selects and menu fields are one height (`size.control`, 28), and text areas
+  grow from the same padding. All have the 8 radius and the soft fill (`fill-control`) at rest. Focus is
+  the 1px full-ink edge, with no ring.
+- **Footer**: `DialogFooter`, with no line or strip above it. A form that scrolls does so in
+  `DialogBody`, which never shows a sideways scrollbar.
+
 ## Overlays
 
 | Component     | Story                        | Where the app uses it                         | Gaps left |

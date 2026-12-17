@@ -1,3 +1,4 @@
+import { Field, fieldColumns } from "@/components/ui/form-field";
 import { useState } from "react";
 import type { TaskStage } from "@concors/api-client";
 import { api } from "@/auth/api";
@@ -49,7 +50,7 @@ export function TaskEditor({
     >
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
-          className="grid min-w-0 grid-cols-1 gap-3 text-ui"
+          className="grid min-w-0 grid-cols-1 gap-ds-4 text-ui"
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
@@ -127,8 +128,7 @@ export function TaskEditor({
                 : "Visible to everyone on the team board."}
             </DialogDescription>
           </DialogHeader>
-          <label className="grid gap-1.5">
-            Task title
+          <Field label="Task title">
             <Input
               defaultValue={base.title}
               name="title"
@@ -136,9 +136,8 @@ export function TaskEditor({
               maxLength={120}
               required
             />
-          </label>
-          <label className="grid gap-1.5">
-            Description
+          </Field>
+          <Field label="Description">
             <Textarea
               className="min-w-0 resize-y"
               defaultValue={base.description ?? ""}
@@ -147,10 +146,9 @@ export function TaskEditor({
               maxLength={4000}
               rows={3}
             />
-          </label>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5">
-              Status
+          </Field>
+          <div className={fieldColumns}>
+            <Field label="Status">
               <Select name="stage" defaultValue={base.stage ?? "todo"}>
                 {STAGES.map((s) => (
                   <SelectOption key={s.id} value={s.id}>
@@ -158,9 +156,8 @@ export function TaskEditor({
                   </SelectOption>
                 ))}
               </Select>
-            </label>
-            <label className="grid gap-1.5">
-              Priority
+            </Field>
+            <Field label="Priority">
               <Select name="priority" defaultValue={base.priority ?? "none"}>
                 {priorities.map((p) => (
                   <SelectOption value={p} key={p}>
@@ -168,9 +165,8 @@ export function TaskEditor({
                   </SelectOption>
                 ))}
               </Select>
-            </label>
-            <label className="grid gap-1.5">
-              Assignee
+            </Field>
+            <Field label="Assignee">
               <Select name="assignee" defaultValue={base.assigneeId ?? ""}>
                 <SelectOption value="">Unassigned</SelectOption>
                 {base.assigneeId && !data.data?.members.some((m) => m.id === base.assigneeId) && (
@@ -182,9 +178,8 @@ export function TaskEditor({
                   </SelectOption>
                 ))}
               </Select>
-            </label>
-            <label className="grid gap-1.5">
-              Estimate
+            </Field>
+            <Field label="Estimate">
               <Input
                 name="estimate"
                 type="number"
@@ -193,24 +188,22 @@ export function TaskEditor({
                 placeholder="Points"
                 defaultValue={base.estimate ?? ""}
               />
-            </label>
-            <label className="grid gap-1.5">
-              Due date
+            </Field>
+            <Field label="Due date">
               <Input
                 className="block min-w-0"
                 name="due"
                 type="date"
                 defaultValue={base.dueDate ?? ""}
               />
-            </label>
-            <label className="grid gap-1.5">
-              Labels
+            </Field>
+            <Field label="Labels">
               <Input
                 name="labels"
                 placeholder="Design, Bug"
                 defaultValue={base.labels?.join(", ")}
               />
-            </label>
+            </Field>
           </div>
           {error && (
             <p role="alert" className="text-status-danger">

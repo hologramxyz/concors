@@ -1,3 +1,4 @@
+import { Field, fieldColumns } from "@/components/ui/form-field";
 import { useContext, useEffect, useState, type FormEvent } from "react";
 import {
   TriggerDefinitionSchema,
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -108,9 +110,8 @@ export function TriggerForm({
   };
   const title = trigger ? "Edit webhook" : "New webhook";
   const fields = (
-    <fieldset disabled={pending} className="space-y-4 text-ui">
-      <label className="block space-y-1.5">
-        <span>Name</span>
+    <fieldset disabled={pending} className="space-y-ds-4 text-ui">
+      <Field label="Name">
         <Input
           required
           maxLength={100}
@@ -118,7 +119,7 @@ export function TriggerForm({
           onChange={(e) => setName(e.target.value)}
           placeholder="CI build notifications"
         />
-      </label>
+      </Field>
       <ScheduleSelect
         label="Target chat"
         value={target}
@@ -163,7 +164,7 @@ export function TriggerForm({
         />
       )}
       {target === "agent" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={fieldColumns}>
           <ScheduleSelect
             label="Provider"
             value={provider}
@@ -203,8 +204,17 @@ export function TriggerForm({
         ]}
         onChange={setMode}
       />
-      <label className="block space-y-1.5">
-        <span>Prompt (optional)</span>
+      <Field
+        label="Prompt"
+        optional
+        help={
+          <>
+            Your instructions go here. Event bodies are framed as untrusted data. Normal chat
+            permissions and human approvals still apply, and chats that run without approvals
+            (Bypass permissions or Full access) don&rsquo;t receive webhook events.
+          </>
+        }
+      >
         <Textarea
           value={prompt}
           maxLength={16000}
@@ -212,12 +222,7 @@ export function TriggerForm({
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Review the event and summarize what needs attention."
         />
-        <span className="text-xs text-muted-foreground">
-          Your instructions go here. Event bodies are framed as untrusted data. Normal chat
-          permissions and human approvals still apply, and chats that run without approvals (Bypass
-          permissions or Full access) don&rsquo;t receive webhook events.
-        </span>
-      </label>
+      </Field>
       <label className="flex items-center gap-2">
         <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Enabled
@@ -233,7 +238,7 @@ export function TriggerForm({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
       )}
-      <div className="min-h-0 overflow-y-auto p-1">{fields}</div>
+      <DialogBody className="-m-1 p-1">{fields}</DialogBody>
       {error && (
         <p role="alert" className="text-ui text-destructive">
           {error}

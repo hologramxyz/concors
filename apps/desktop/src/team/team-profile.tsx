@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import { useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
 import { cn } from "cn";
@@ -141,8 +142,7 @@ export function TeamProfile({ team }: { team: Team }) {
         )}
       </div>
       <div className="flex flex-wrap items-end gap-ds-3">
-        <label className="grid min-w-40 flex-1 gap-ds-2 text-ui">
-          Team name
+        <Field label="Team name" className="min-w-40 flex-1">
           <Input
             value={name}
             disabled={save.busy}
@@ -150,7 +150,7 @@ export function TeamProfile({ team }: { team: Team }) {
             maxLength={80}
             onChange={(e) => rename(e.target.value)}
           />
-        </label>
+        </Field>
         <Button
           disabled={
             loading ||

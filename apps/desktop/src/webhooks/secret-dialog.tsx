@@ -1,3 +1,5 @@
+import { fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { useState } from "react";
 import { Copy, Check } from "lucide-react";
 import { writeClipboardText } from "@/tauri";
@@ -38,8 +40,8 @@ export function SecretDialog({
     }
   };
   const field = (label: string, value: string) => (
-    <div className="space-y-1.5">
-      <label className="text-ui" htmlFor={`webhook-${label}`}>
+    <div>
+      <label className={cn("mb-ds-2 block", fieldLabel)} htmlFor={`webhook-${label}`}>
         {label}
       </label>
       <div className="flex gap-2">
@@ -82,7 +84,7 @@ export function SecretDialog({
         {url && (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-ui">Ready-to-use curl</span>
+              <span className={fieldLabel}>Ready-to-use curl</span>
               <Button variant="outline" size="md" onClick={() => void copy("curl", curl)}>
                 <Copy />
                 {copied === "curl" ? "Copied" : "Copy curl"}

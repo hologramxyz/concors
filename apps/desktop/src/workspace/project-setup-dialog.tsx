@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import { ArrowLeft, ArrowRight, Check, Folder, GitBranch, LoaderCircle, Link } from "lucide-react";
 import { GitHubIcon } from "@/github/icon";
 import { prepareClone } from "@/github/prepare-clone";
@@ -263,8 +264,10 @@ export function ProjectSetupDialog({
                 {source === "url" && (
                   <div className="flex min-h-0 flex-1 flex-col justify-center gap-4 rounded-xl border bg-muted/50 p-6">
                     <GitBranch className="size-ds-icon-lg text-fg-secondary" aria-hidden="true" />
-                    <label className="block space-y-2 text-sm">
-                      <span>Repository URL or local path</span>
+                    <Field
+                      label="Repository URL or local path"
+                      help="Paste a Git URL, or a repository path on this machine."
+                    >
                       <Input
                         name="repository"
                         value={repository}
@@ -272,12 +275,8 @@ export function ProjectSetupDialog({
                         maxLength={4096}
                         placeholder="https://github.com/owner/repository.git"
                         disabled={busy || !choosing}
-                        size="lg"
                       />
-                    </label>
-                    <p className="text-xs text-muted-foreground">
-                      Paste a Git URL, or a repository path on this machine.
-                    </p>
+                    </Field>
                   </div>
                 )}
               </div>
@@ -295,11 +294,15 @@ export function ProjectSetupDialog({
                       {repository.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "")}
                     </span>
                   </div>
-                  <label className="block space-y-2 text-sm">
-                    <span className="inline-flex items-center gap-2">
-                      <Folder className="size-ds-icon-sm" />
-                      Destination folder
-                    </span>
+                  <Field
+                    label={
+                      <span className="inline-flex items-center gap-ds-2">
+                        <Folder className="size-ds-icon-sm" />
+                        Destination folder
+                      </span>
+                    }
+                    help="Existing folders are never overwritten."
+                  >
                     <Input
                       name="directory"
                       autoFocus
@@ -309,13 +312,9 @@ export function ProjectSetupDialog({
                       onChange={(event) => setCustomDirectory(event.target.value)}
                       placeholder="~/repos/owner/my-project"
                       disabled={busy}
-                      size="lg"
                       className="font-mono"
                     />
-                    <span className="block text-xs text-muted-foreground">
-                      Existing folders are never overwritten.
-                    </span>
-                  </label>
+                  </Field>
                   {machineId === "local" && (
                     <p className="text-xs text-muted-foreground">
                       {githubEnabled

@@ -31,14 +31,14 @@ export const EmptyRequiredField: Story = {
       }}
     >
       <div className="grid gap-1.5 text-ui">
-        <label className="grid gap-1.5">
+        <label className="grid gap-ds-2">
           Bot name
           <Input required name="name" placeholder="chief" />
         </label>
         <InlineError name="name" />
       </div>
       <div className="grid gap-1.5 text-ui">
-        <label className="grid gap-1.5">
+        <label className="grid gap-ds-2">
           Responsibilities
           <Textarea required name="instructions" placeholder="Track release blockers" />
         </label>

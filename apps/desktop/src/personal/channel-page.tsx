@@ -1,3 +1,5 @@
+import { Field, fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { useContext, useState } from "react";
 import { Hash, MessageSquarePlus, Settings2, UserRound } from "lucide-react";
 import { agentProviderName } from "@concors/protocol";
@@ -85,8 +87,7 @@ function ChannelEditor({
           </DialogHeader>
           {!removing && (
             <>
-              <label className="grid gap-2 text-ui">
-                Channel name
+              <Field label="Channel name">
                 <Input
                   autoFocus
                   required
@@ -95,9 +96,9 @@ function ChannelEditor({
                   maxLength={80}
                   defaultValue={channel?.name}
                 />
-              </label>
+              </Field>
               <fieldset className="min-h-0 overflow-y-auto">
-                <legend className="mb-2 text-ui font-medium">Agent chats</legend>
+                <legend className={cn("mb-ds-2", fieldLabel)}>Agent chats</legend>
                 {!rows.length && <EmptyState compact title="No agent chats yet" />}
                 {rows.map(({ agent, title, project }) => (
                   <label

@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import { useState, type ReactNode } from "react";
 import { Ellipsis, Pencil, Share2, Trash2 } from "lucide-react";
 import type { TeamView } from "@concors/api-client";
@@ -26,8 +27,6 @@ import { Select, SelectOption } from "@/components/ui/select";
 
 type Artifact = TeamView["artifacts"][number];
 
-const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
-
 function required(form: FormData, key: string) {
   const value = String(form.get(key) ?? "").trim();
   if (!value) throw new Error("Enter a " + key + ".");
@@ -51,8 +50,7 @@ function link(form: FormData) {
 
 function LinkField({ url }: { url: string }) {
   return (
-    <label className={field}>
-      HTTPS link
+    <Field label="HTTPS link">
       <Input
         required
         name="url"
@@ -61,7 +59,7 @@ function LinkField({ url }: { url: string }) {
         maxLength={2048}
         placeholder="https://…"
       />
-    </label>
+    </Field>
   );
 }
 
@@ -154,8 +152,7 @@ export function ShareArtifactDialog({
         onShared(destination);
       }}
     >
-      <label className={field}>
-        Team
+      <Field label="Team">
         <Select
           name="team"
           required
@@ -169,7 +166,7 @@ export function ShareArtifactDialog({
             </SelectOption>
           ))}
         </Select>
-      </label>
+      </Field>
       {saved ? (
         source.url && (
           <p className="text-xs wrap-anywhere text-fg-secondary">
@@ -240,15 +237,13 @@ export function ArtifactActions({
             refresh();
           }}
         >
-          <label className={field}>
-            Title
+          <Field label="Title">
             <Input required name="title" defaultValue={artifact.title} maxLength={120} />
-          </label>
+          </Field>
           {artifact.url ? (
             <LinkField url={artifact.url} />
           ) : (
-            <label className={field}>
-              Note
+            <Field label="Note">
               <Textarea
                 required
                 name="note"
@@ -256,7 +251,7 @@ export function ArtifactActions({
                 maxLength={4000}
                 className="max-h-[40dvh] min-h-36"
               />
-            </label>
+            </Field>
           )}
         </ArtifactDialog>
       )}

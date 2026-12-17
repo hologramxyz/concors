@@ -1,3 +1,4 @@
+import { Field, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import { Check, Pencil, Plug, Plus, Trash2 } from "lucide-react";
@@ -327,9 +328,8 @@ function McpServerEditor({
             Run a command on the machine, or connect to a server by URL.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 text-sm">
-          <label className="grid gap-1">
-            <span className="font-medium">Name</span>
+        <div className={fieldStack}>
+          <Field label="Name">
             <Input
               aria-label="Name"
               value={name}
@@ -338,9 +338,8 @@ function McpServerEditor({
               placeholder="github"
               onChange={(event) => setName(event.target.value)}
             />
-          </label>
-          <label className="grid gap-1">
-            <span className="font-medium">Type</span>
+          </Field>
+          <Field label="Type">
             <Select
               aria-label="Type"
               value={type}
@@ -355,11 +354,10 @@ function McpServerEditor({
               <SelectOption value="http">URL (HTTP)</SelectOption>
               <SelectOption value="sse">URL (SSE)</SelectOption>
             </Select>
-          </label>
+          </Field>
           {type === "stdio" ? (
             <>
-              <label className="grid gap-1">
-                <span className="font-medium">Command</span>
+              <Field label="Command">
                 <Input
                   aria-label="Command"
                   className="font-mono"
@@ -367,9 +365,8 @@ function McpServerEditor({
                   placeholder="npx"
                   onChange={(event) => setCommand(event.target.value)}
                 />
-              </label>
-              <label className="grid gap-1">
-                <span className="font-medium">Arguments, one per line</span>
+              </Field>
+              <Field label="Arguments, one per line">
                 <Textarea
                   aria-label="Arguments"
                   className="min-h-16 font-mono text-xs"
@@ -377,11 +374,10 @@ function McpServerEditor({
                   placeholder={"-y\n@modelcontextprotocol/server-github"}
                   onChange={(event) => setArgs(event.target.value)}
                 />
-              </label>
+              </Field>
             </>
           ) : (
-            <label className="grid gap-1">
-              <span className="font-medium">URL</span>
+            <Field label="URL">
               <Input
                 aria-label="URL"
                 className="font-mono"
@@ -389,10 +385,13 @@ function McpServerEditor({
                 placeholder="https://example.com/mcp"
                 onChange={(event) => setUrl(event.target.value)}
               />
-            </label>
+            </Field>
           )}
-          <div className="grid gap-1.5">
-            <span className="font-medium">{secretLabel}</span>
+          <Field
+            group
+            label={secretLabel}
+            help="Values are saved on the machine and never shown again."
+          >
             {secrets.map((row, index) => (
               <div key={index} className="flex gap-2">
                 <Input
@@ -438,10 +437,7 @@ function McpServerEditor({
             >
               <Plus /> Add {type === "stdio" ? "a variable" : "a header"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Values are saved on the machine and never shown again.
-            </p>
-          </div>
+          </Field>
           {error && (
             <p role="alert" className="text-destructive">
               {error}

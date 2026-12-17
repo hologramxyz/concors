@@ -1,3 +1,6 @@
+import { Field, fieldColumns, fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
+import { fieldClass } from "@/components/ui/field";
 import type { MachineCatalog, CreateMachineInput, DevelopmentTools } from "@concors/api-client";
 import { ChevronDown, CreditCard, MapPin, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -183,9 +186,8 @@ export function CreateMachineDialog({
             </h3>
             {step === 0 && (
               <>
-                <div className="grid min-w-0 gap-5 sm:grid-cols-2">
-                  <label className="block min-w-0 space-y-2 text-sm">
-                    <span className="block font-medium">Name</span>
+                <div className={fieldColumns}>
+                  <Field label="Name" help={<>Lowercase letters, digits and hyphens.</>}>
                     <Input
                       name="name"
                       aria-label="Name"
@@ -197,29 +199,32 @@ export function CreateMachineDialog({
                       maxLength={MACHINE_NAME_MAX_LENGTH}
                       disabled={pending}
                       aria-invalid={name !== "" && !nameOk}
-                      size="lg"
                     />
-                    <span className="block text-xs text-muted-foreground">
-                      Lowercase letters, digits and hyphens.
-                    </span>
-                  </label>
-                  <div className="min-w-0 space-y-2 text-sm">
-                    <div className="font-medium">Region</div>
+                  </Field>
+                  <Field group label="Region" help="Choose a location close to you.">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
+                        <button
                           type="button"
-                          variant="outline"
                           aria-label="Region"
                           disabled={pending}
-                          className="w-full min-w-0 justify-start font-normal"
+                          className={cn(
+                            fieldClass,
+                            "flex w-full cursor-pointer items-center gap-ds-2 text-left data-[state=open]:border-focus",
+                          )}
                         >
-                          <MapPin className="shrink-0 text-fg-secondary" aria-hidden="true" />
+                          <MapPin
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                            aria-hidden="true"
+                          />
                           <span className="min-w-0 flex-1 truncate text-left">
                             {chosenRegion?.location ?? "Choose a region"}
                           </span>
-                          <ChevronDown className="shrink-0 text-fg-secondary" aria-hidden="true" />
-                        </Button>
+                          <ChevronDown
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                            aria-hidden="true"
+                          />
+                        </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="start"
@@ -260,11 +265,10 @@ export function CreateMachineDialog({
                         </DropdownMenuRadioGroup>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                    <p className="text-xs text-muted-foreground">Choose a location close to you.</p>
-                  </div>
+                  </Field>
                 </div>
-                <fieldset className="min-w-0 space-y-3 text-sm" disabled={pending}>
-                  <legend className="font-medium">Server size</legend>
+                <fieldset className="min-w-0 space-y-ds-3 text-sm" disabled={pending}>
+                  <legend className={cn("mb-ds-2", fieldLabel)}>Server size</legend>
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     {catalog.sizes.map((candidate) => {
                       const candidatePrice = billing.status?.prices.find(

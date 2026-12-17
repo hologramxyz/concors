@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ApiError, type Organization } from "@concors/api-client";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
@@ -188,8 +189,7 @@ function AddSshKeyDialog({
               .finally(() => setPending(false));
           }}
         >
-          <label className="block space-y-2 text-sm">
-            <span>Name</span>
+          <Field label="Name">
             <Input
               name="name"
               placeholder="Work laptop"
@@ -198,9 +198,8 @@ function AddSshKeyDialog({
               autoFocus
               disabled={pending}
             />
-          </label>
-          <label className="block space-y-2 text-sm">
-            <span>Public key</span>
+          </Field>
+          <Field label="Public key">
             <Textarea
               name="publicKey"
               required
@@ -210,7 +209,7 @@ function AddSshKeyDialog({
               className="font-mono text-xs"
               disabled={pending}
             />
-          </label>
+          </Field>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

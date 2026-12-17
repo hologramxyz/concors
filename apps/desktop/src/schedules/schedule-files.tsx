@@ -1,3 +1,4 @@
+import { fieldHelp, fieldLabel } from "@/components/ui/form-field";
 import { useId, useRef } from "react";
 import { CircleAlert, File as FileIcon, Paperclip, X } from "lucide-react";
 import { MAX_SCHEDULE_FILES } from "@concors/protocol";
@@ -20,16 +21,17 @@ export function ScheduleFiles({
   const picker = useRef<HTMLInputElement>(null);
   const labelId = useId();
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-ds-1">
       <div className="flex items-center justify-between gap-2">
-        <span id={labelId}>Files</span>
+        <span id={labelId} className={fieldLabel}>
+          Files
+        </span>
         <Button
           type="button"
           variant="ghost"
           size="md"
           disabled={disabled || files.length >= MAX_SCHEDULE_FILES}
           onClick={() => picker.current?.click()}
-          className="-mr-2"
         >
           <Paperclip />
           Attach files
@@ -101,7 +103,7 @@ export function ScheduleFiles({
           })}
         </ul>
       ) : (
-        <p className="text-muted-foreground">
+        <p className={fieldHelp}>
           Sent with every run, as if attached to its message. Up to {MAX_SCHEDULE_FILES} files,{" "}
           {UPLOAD_LIMIT} each.
         </p>
