@@ -147,7 +147,7 @@ function ResourceContent() {
                 </p>
               ) : (
                 <EmptyState
-                  icon={<Cpu />}
+                  compact
                   title={query ? "No matching processes" : "No processes to show"}
                 />
               )}
