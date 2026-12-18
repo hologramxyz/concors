@@ -63,6 +63,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await dialog.getByLabel("Message this session").fill("hello again");
     await dialog.getByRole("button", { name: "Send to session" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Message sent" })).toBeVisible();
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
     const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
@@ -88,6 +89,33 @@ test("answer a personal task and follow up in the same session without a team", 
       "Personal studio",
     );
     expect(requests).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("queuing a task follow-up confirms delivery without answering the question", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-queued-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Website", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await button("Tasks").click();
+    const card = page.locator("[data-session-card]").filter({ hasText: "Which color?" });
+    await card.getByRole("button").filter({ hasText: "Website" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Message this session").fill("Check the page after that");
+    await dialog.getByRole("button", { name: "Queue follow-up" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Message queued" })).toBeVisible();
+    await expect(card).toBeVisible();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

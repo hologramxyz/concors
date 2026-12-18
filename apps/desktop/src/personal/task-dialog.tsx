@@ -18,6 +18,7 @@ export function TaskDialog({
   active,
   keys,
   open,
+  onDelivered,
   review,
   setReview,
   briefs,
@@ -28,6 +29,7 @@ export function TaskDialog({
   active: PersonalTask & { source: Source | undefined };
   keys: string[];
   open: () => void;
+  onDelivered: (result: "sent" | "queued") => void;
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
@@ -193,7 +195,13 @@ export function TaskDialog({
               </div>
             )}
           </div>
-          <TaskPrompt key={review.key} agent={agent} canEdit={canEdit} close={close} />
+          <TaskPrompt
+            key={review.key}
+            agent={agent}
+            canEdit={canEdit}
+            close={close}
+            onDelivered={onDelivered}
+          />
         </MachineScope>
       </DialogContent>
     </Dialog>
