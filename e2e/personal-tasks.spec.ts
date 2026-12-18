@@ -76,6 +76,9 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await expect(dialog).toContainText("Work stopped.");
+    await expect(dialog).toContainText("Last update");
+    await expect(dialog).toContainText("Hello from");
+    await expect(dialog).toContainText("where to pick up");
     await dialog.getByRole("link").click();
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await expect(button("Switch machine")).toHaveCount(0);
@@ -108,7 +111,16 @@ test("failed sessions open from the card on the board and in the list", async ({
       await expect(card).toBeVisible();
       await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
       await card.click();
-      await expect(page.getByRole("dialog")).toBeVisible();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Your request");
+      await expect(dialog).toContainText("Fixture failure");
+      await expect(dialog).toContainText("Send a revised request");
+      await expect(dialog.getByRole("button", { name: "Try again" })).toBeEnabled();
+      await button("More actions").click();
+      await page.getByRole("menuitem", { name: "Show details" }).click();
+      await expect(dialog.locator("[data-overview-review-details]")).toContainText(
+        "Fixture failure",
+      );
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }

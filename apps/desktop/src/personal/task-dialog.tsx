@@ -92,7 +92,7 @@ export function TaskDialog({
   const { agent, title } = active;
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
-  const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
+  const brief = currentBrief(agent, briefs?.get(agent.id));
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -134,7 +134,7 @@ export function TaskDialog({
               <OverviewReview
                 row={active}
                 workspace={several ? active.project : ""}
-                reply={reply}
+                brief={brief}
                 canEdit={canEdit}
                 waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
                 index={position}
@@ -177,7 +177,7 @@ export function TaskDialog({
                   {title}
                 </button>
                 <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
-                  {reply || taskSummary(agent, briefs?.get(agent.id)) || "No session summary yet."}
+                  {brief?.reply || taskSummary(agent, brief) || "No session summary yet."}
                 </p>
                 <Button
                   className="justify-self-end"
