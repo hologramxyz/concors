@@ -9,6 +9,7 @@ import {
   personalTasks,
   stageFor,
   taskProgress,
+  taskRecovery,
   taskSummary,
 } from "./work";
 
@@ -150,6 +151,51 @@ it("shows only the matching turn's summary and prioritizes the live question", (
   ];
   expect(stageFor({ ...session, status: "working", pending })).toBe("Needs you");
   expect(taskSummary({ ...session, pending }, brief)).toBe("Which branch?");
+  expect(taskRecovery({ ...session, status: "failed", pending }, brief, true)).toBeNull();
+});
+
+it("shows a stopped turn's last update or its own request and never an earlier turn", () => {
+  const stopped = { ...session, status: "interrupted" as const };
+  const brief = {
+    sessionId: "chat",
+    turnId: "turn",
+    prompt: "Check the build",
+    reply: "**Summary:** Compiled.",
+  };
+  expect(taskRecovery(stopped, brief, true)).toMatchObject({
+    label: "Last update",
+    summary: "Compiled.",
+  });
+  expect(taskRecovery(stopped, { ...brief, reply: "No response requested." }, true)).toMatchObject({
+    label: "Your request",
+    summary: "Check the build",
+  });
+  for (const stale of [{ ...brief, turnId: "old" }, { ...brief, sessionId: "other" }, undefined]) {
+    expect(taskRecovery(stopped, stale, true)).toMatchObject({
+      summary: "",
+      next: expect.stringContaining("pick up"),
+    });
+  }
+  expect(
+    taskRecovery({ ...stopped, turnId: null }, { ...brief, turnId: null }, false)?.summary,
+  ).toBe("");
+});
+
+it("keeps the failure reason separate from the request and respects paused or read-only chats", () => {
+  const failed = { ...session, status: "failed" as const, error: "Build failed\ninternal details" };
+  const brief = { sessionId: "chat", turnId: "turn", prompt: "Run build", reply: "Build failed" };
+  expect(taskRecovery(failed, brief, false)).toEqual({
+    label: "Your request",
+    summary: "Run build",
+    reason: "Build failed",
+    next: "Open the chat to review the last turn.",
+  });
+  const queue = [{ id: "q", text: "Review", queuedAt: session.startedAt, attachments: [] }];
+  expect(taskRecovery({ ...failed, queue }, brief, true)?.next).toContain("queued messages");
+  expect(
+    taskRecovery({ ...session, status: "interrupted", queue, queuePaused: true }, brief, true),
+  ).toBeNull();
+  expect(taskRecovery(session, brief, true)).toBeNull();
 });
 
 it("keeps background work and queued messages on one session card", () => {
