@@ -287,7 +287,7 @@ export class ScheduleTools {
         .map((event) => ({
           id: event.id,
           receivedAt: event.receivedAt,
-          source: event.source,
+          source: canReadExternalData ? event.source : null,
           status: event.status,
           sessionId: event.sessionId,
           message:

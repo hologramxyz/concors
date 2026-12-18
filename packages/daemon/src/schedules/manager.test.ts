@@ -618,7 +618,13 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     ...f.workspace.agent(agent.id),
     settings: { model: null, effort: null, mode: "full-access" },
   });
-  const refusedEvent = triggers.accept(trigger!.id, secret, "not delivered", 13).event;
+  const refusedEvent = triggers.accept(
+    trigger!.id,
+    secret,
+    "not delivered",
+    13,
+    "Sender text",
+  ).event;
   await expect
     .poll(async () => (await events()).body)
     .toMatchObject({
@@ -626,10 +632,11 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
         {
           id: refusedEvent.id,
           status: "failed",
+          source: null,
           message: expect.stringContaining("without approvals"),
           untrustedPayloadPreview: null,
         },
-        { id: event.id, status: "delivered", untrustedPayloadPreview: null },
+        { id: event.id, status: "delivered", source: null, untrustedPayloadPreview: null },
       ],
     });
   // An agent can never take one, not even by asking the manager to rotate.
