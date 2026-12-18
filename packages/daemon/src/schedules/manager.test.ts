@@ -687,4 +687,50 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     (tool) => tool.name,
   );
   expect(names).toEqual(["concors_schedules", "concors_kanban", "concors_webhooks"]);
+
+  const bound = triggers.request({
+    type: "trigger.request",
+    requestId: randomUUID(),
+    operation: {
+      kind: "create",
+      trigger: {
+        name: "Same chat",
+        projectId: f.definition.projectId,
+        prompt: "",
+        target: { kind: "agent", provider: "codex", model: "fixture" },
+        mode: "same",
+        enabled: true,
+      },
+    },
+  });
+  if (bound.outcome.status !== "ok" || !bound.outcome.secret)
+    throw new Error("Missing webhook secret");
+  const boundId = bound.outcome.triggers[0]!.id;
+  const { event: first } = triggers.accept(boundId, bound.outcome.secret, "started chat", 12);
+  await expect.poll(() => triggers.list()[0]?.sessionId).toBeTruthy();
+  const receivingId = triggers.list()[0]!.sessionId!;
+  await expect.poll(() => f.workspace.agent(receivingId).status).toBe("done");
+  triggers.observe(f.workspace.agent(receivingId));
+  const receivingToken = bridge.context(f.workspace.agent(receivingId)).env?.CONCORS_SCHEDULE_TOKEN;
+  const forReceivingChat = (action: string) =>
+    fetch(url, {
+      method: "POST",
+      headers: { ...headers, Authorization: `Bearer ${receivingToken}` },
+      body: JSON.stringify({ action, id: boundId }),
+    });
+  expect(await (await forReceivingChat("list")).json()).toMatchObject({
+    webhooks: [{ id: boundId }],
+  });
+  expect(await (await forReceivingChat("events")).json()).toMatchObject({
+    recentEvents: [
+      {
+        id: first.id,
+        status: "delivered",
+        sessionId: receivingId,
+        untrustedPayloadPreview: "started chat",
+      },
+    ],
+  });
+  expect((await call({ action: "events", id: boundId })).status).toBe(400);
+  expect((await forReceivingChat("delete")).status).toBe(400);
 });
