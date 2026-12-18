@@ -6,6 +6,29 @@ import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
 
+test("the first Tasks visit leads from an empty board to a project and a chat", async ({
+  page,
+}, info) => {
+  await signedIn(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Tasks").click();
+  const intro = page.getByRole("heading", { name: "Your first task starts with a chat" });
+  await expect(intro).toBeVisible();
+  await page.screenshot({ path: info.outputPath("first-task.png") });
+  await button("Start a project").click();
+  await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
+  await button("Tasks").click();
+  await button("Start a chat").click();
+  await chooseProvider(page);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Review my changes");
+  await button("Send message").click();
+  await expect(page.getByRole("log")).toContainText("Hello from");
+  await button("Tasks").click();
+  await expect(page.locator("[data-session-card]")).toHaveCount(1);
+  await expect(intro).toHaveCount(0);
+});
+
 test("answer a personal task and follow up in the same session without a team", async ({
   page,
 }, info) => {
