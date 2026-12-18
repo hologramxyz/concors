@@ -45,16 +45,11 @@ import {
   truncationMode,
 } from "@expo/ui/swift-ui/modifiers";
 import type { NativeControl } from "@concors/client-core";
+import { statusColors } from "./status-colors";
 
 type Option = NonNullable<NativeControl["options"]>[number];
 type Page = Pick<NativeControl, "id" | "title" | "options"> & { disabled?: boolean };
 
-// SwiftUI cannot read the webview's CSS variables. Match the status marks in tokens.ts.
-const DOT = {
-  attention: { light: "#967b08", dark: "#fece00" },
-  failed: { light: "#e4031a", dark: "#ff8b7f" },
-  done: { light: "#039242", dark: "#06d463" },
-} as const;
 const statusLabel = {
   attention: "Needs input",
   failed: "Failed",
@@ -64,7 +59,7 @@ const statusLabel = {
 
 /**
  * A workspace's mark as the sidebar draws it without a favicon: its initial on a tile, or a folder;
- * a dot on its corner when a chat in it wants a look.
+ * on its corner a spinner while a chat in it works, or a dot when one waits, failed or is done.
  */
 function RowMark({ option, dark }: { option: Option; dark: boolean }) {
   if (!option.mark) return null;
@@ -92,11 +87,19 @@ function RowMark({ option, dark }: { option: Option; dark: boolean }) {
         </Text>
       )}
       {option.dot === "working" ? (
-        <ProgressView modifiers={[controlSize("mini")]} />
+        // Cut out of the row as on desktop, so its spokes don't run into the folder's lines.
+        <ProgressView
+          modifiers={[
+            controlSize("mini"),
+            frame({ width: 14, height: 14 }),
+            background(dark ? "#292929" : "#e8e8e3"),
+            clipShape("circle"),
+          ]}
+        />
       ) : option.dot ? (
         <Circle
           modifiers={[
-            foregroundStyle(DOT[option.dot][dark ? "dark" : "light"]),
+            foregroundStyle(statusColors(dark)[option.dot]),
             frame({ width: 9, height: 9 }),
             background(dark ? "#292929" : "#e8e8e3"),
             clipShape("circle"),

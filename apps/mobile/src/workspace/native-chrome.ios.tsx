@@ -78,6 +78,7 @@ import {
   type NativeChromeProps,
 } from "./native-chrome-types";
 import { NativeControlPicker } from "./native-control-picker.ios";
+import { statusColors } from "./status-colors";
 
 const symbols = {
   menu: "line.3.horizontal",
@@ -933,13 +934,10 @@ function Composer({
   );
 }
 
-const toneColors = {
-  light: { warning: "#fe9a00", danger: "#de3b3d" },
-  dark: { warning: "#fe9a00", danger: "#f75d59" },
-} as const;
-// The desktop ring's amber and destructive red; an ordinary share keeps the control's own color.
+// As the desktop ring: warning, then danger; an ordinary share keeps the control's own color.
 function toneColor(tone: NativeUsage["context"]["tone"], dark: boolean) {
-  return tone === "warning" || tone === "danger" ? toneColors[dark ? "dark" : "light"][tone] : null;
+  const { warning, failed } = statusColors(dark);
+  return tone === "warning" ? warning : tone === "danger" ? failed : null;
 }
 
 /**
@@ -948,7 +946,7 @@ function toneColor(tone: NativeUsage["context"]["tone"], dark: boolean) {
  * as opening the desktop popover does, and the sheet follows the answer while it is open.
  */
 /**
- * An amber key when the chat is charged per token to an API key, as desktop's composer shows it.
+ * A key in the attention color when the chat is charged per token to an API key, as desktop's pill.
  * Pressing it says where the charge goes and how to use the subscription instead.
  */
 function BillingControl({
@@ -973,7 +971,7 @@ function BillingControl({
         onPress={() => Alert.alert("Billed per token", billing.detail)}
         modifiers={controlModifiers({
           label,
-          color: toneColors[dark ? "dark" : "light"].warning,
+          color: statusColors(dark).attention,
         })}
       >
         <ControlFace corners={corners} dark={dark}>
@@ -1129,12 +1127,7 @@ function UsageSheet({
             />
           </HStack>
           {plan.error ? (
-            <Text
-              modifiers={[
-                font({ size: 13 }),
-                foregroundStyle(toneColors[dark ? "dark" : "light"].danger),
-              ]}
-            >
+            <Text modifiers={[font({ size: 13 }), foregroundStyle(statusColors(dark).errorText)]}>
               {plan.error}
             </Text>
           ) : null}

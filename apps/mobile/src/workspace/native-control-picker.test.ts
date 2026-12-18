@@ -71,6 +71,7 @@ import {
   Text,
   Toggle,
 } from "@expo/ui/swift-ui";
+import { resolveSemantic } from "../../../desktop/src/design-system/tokens";
 import { NativeControlPicker } from "./native-control-picker.ios";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -366,7 +367,14 @@ it("separates background work from questions, failures and completions in Projec
     page()
       .findAllByType(Circle)
       .map((node) => modifier(node, "foregroundStyle"));
-  expect(colors()).toEqual(["#967b08", "#e4031a", "#039242"]);
+  // The shared tokens' own values, and three different ones: they were once all one red.
+  const tokens = (mode: "light" | "dark") => {
+    const token = resolveSemantic(mode);
+    return [token["attention-mark"], token["status-danger-mark"], token["status-success-mark"]];
+  };
+  expect(new Set(tokens("light")).size).toBe(3);
+  expect(colors()).toEqual(tokens("light"));
   await render({ ...input, dark: true });
-  expect(colors()).toEqual(["#fece00", "#ff8b7f", "#06d463"]);
+  expect(new Set(tokens("dark")).size).toBe(3);
+  expect(colors()).toEqual(tokens("dark"));
 });
