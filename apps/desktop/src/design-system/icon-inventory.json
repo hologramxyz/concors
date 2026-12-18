@@ -290,14 +290,13 @@
     "sizes": [
       "12",
       "14",
-      "16",
       "inherits"
     ],
     "colors": [
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 26
+    "uses": 27
   },
   {
     "name": "ChevronLeft",
@@ -572,7 +571,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 2
   },
   {
     "name": "CreditCard",
@@ -1382,13 +1381,12 @@
       "12",
       "14",
       "16",
-      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 36
+    "uses": 37
   },
   {
     "name": "Puzzle",

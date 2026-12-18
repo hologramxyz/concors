@@ -71,7 +71,7 @@ import {
 } from "./format.ts";
 import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
-import { SettingsSectionHeader } from "@/views/settings-primitives";
+import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settings-primitives";
 import { Notice } from "@/components/ui/notice";
 import { Details } from "@/components/ui/details";
 
@@ -165,6 +165,71 @@ export function MachinesView({
     );
   };
 
+  const list = (
+    <ul aria-label="Cloud machines" className="flex flex-col gap-5">
+      {machines.map((machine) => (
+        <li
+          key={machine.id}
+          id={`cloud-machine-${machine.id}`}
+          className={cn(machine.id === focusedMachineId && "rounded-lg ring-1 ring-focus")}
+        >
+          <MachineCard
+            machine={machine}
+            ssh={ssh}
+            connection={selectedMachineId === machine.id ? connection : undefined}
+            paymentFailed={purchases && billing.data?.paymentFailedAt != null}
+            purchases={purchases}
+            {...(onOpen && canOpen(machine)
+              ? {
+                  opening: opening === machine.id,
+                  onOpen: () => {
+                    setOpening(machine.id);
+                    setActionError(null);
+                    void onOpen(machine)
+                      .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                      .finally(() => setOpening(null));
+                  },
+                }
+              : {})}
+            onRename={(name) => state.rename(machine.id, name)}
+            onIconChange={(icon) => state.setIcon(machine.id, icon)}
+            location={
+              isExternal(machine)
+                ? "Your own server"
+                : (state.catalog?.regions.find((region) => region.id === machine.region)
+                    ?.location ?? readableRegion(machine.region))
+            }
+            onCancel={() => setCancelling(machine)}
+            onShowConnectCommand={() => showConnectCommand(machine)}
+            onUpdateDaemon={() =>
+              state.updateDaemon(machine.id).catch((cause: unknown) => {
+                throw new Error(describeMachinesError(cause));
+              })
+            }
+            removing={removing === machine.id}
+            onRemove={() => void remove(machine)}
+            onRetry={() => {
+              void remove(machine).then((removed) => {
+                if (!removed) return;
+                setDraft({ name: machine.name, region: machine.region, size: machine.size });
+                setCreating(true);
+              });
+            }}
+            resuming={resuming === machine.id}
+            onResume={() => {
+              setResuming(machine.id);
+              setActionError(null);
+              void state
+                .resume(machine.id)
+                .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                .finally(() => setResuming(null));
+            }}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <section
       data-machines-view
@@ -175,19 +240,8 @@ export function MachinesView({
         title="Machines"
         inlineActions={!purchases}
         actions={
-          (purchases || !empty) && (
-            <>
-              <MachinesRefreshButton busy={state.loading} onRefresh={state.reload} />
-              {purchases && !empty && (
-                <NewMachineMenu
-                  variant="outline"
-                  size="md"
-                  disabled={state.catalog === null || !organization}
-                  onNewVps={newVps}
-                  onConnectServer={connectServer}
-                />
-              )}
-            </>
+          (purchases || !empty || !!onSelectLocal) && (
+            <MachinesRefreshButton busy={state.loading} onRefresh={state.reload} />
           )
         }
       />
@@ -215,125 +269,73 @@ export function MachinesView({
         />
       )}
 
-      {onSelectLocal && (
-        <div
-          className="mb-5 overflow-hidden rounded-xl border bg-card/40"
-          aria-label="Local machine"
-        >
-          <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <MachineIcon local className="size-6 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h3 className="text-base font-semibold">This computer</h3>
-                  {localSelected && <Badge variant="secondary">Current</Badge>}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Your local files, terminals, and agents.
-                </p>
-              </div>
-            </div>
-            <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
-              {localSelected ? "Open project" : "Use this computer"}
-            </Button>
-          </div>
-          <AdvancedDetails>
-            <DaemonDetails connection={localSelected ? connection : undefined} />
-          </AdvancedDetails>
-        </div>
-      )}
-
-      {state.machines === null && !state.error ? (
-        purchases && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading machines…
-          </p>
-        )
-      ) : empty && purchases ? (
-        <MachinesEmptyState
-          title="No cloud machines yet"
-          description="Create one to run agents and keep your work in one place."
-          action={
-            <NewMachineMenu
-              size="xl"
-              disabled={state.catalog === null || !organization}
-              onNewVps={newVps}
-              onConnectServer={connectServer}
-            />
-          }
-        />
-      ) : empty ? (
-        <MachinesEmptyState
-          action={
-            <Button size="xl" disabled={state.loading} onClick={state.reload}>
-              Refresh
-            </Button>
-          }
-        />
-      ) : (
-        <ul aria-label="Cloud machines" className="flex flex-col gap-5">
-          {machines.map((machine) => (
-            <li
-              key={machine.id}
-              id={`cloud-machine-${machine.id}`}
-              className={cn(machine.id === focusedMachineId && "rounded-lg ring-1 ring-focus")}
+      <div>
+        {onSelectLocal && (
+          <PageSection title="This computer">
+            <div
+              className="overflow-hidden rounded-xl border bg-card/40"
+              aria-label="Local machine"
             >
-              <MachineCard
-                machine={machine}
-                ssh={ssh}
-                connection={selectedMachineId === machine.id ? connection : undefined}
-                paymentFailed={purchases && billing.data?.paymentFailedAt != null}
-                purchases={purchases}
-                {...(onOpen && canOpen(machine)
-                  ? {
-                      opening: opening === machine.id,
-                      onOpen: () => {
-                        setOpening(machine.id);
-                        setActionError(null);
-                        void onOpen(machine)
-                          .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                          .finally(() => setOpening(null));
-                      },
-                    }
-                  : {})}
-                onRename={(name) => state.rename(machine.id, name)}
-                onIconChange={(icon) => state.setIcon(machine.id, icon)}
-                location={
-                  isExternal(machine)
-                    ? "Your own server"
-                    : (state.catalog?.regions.find((region) => region.id === machine.region)
-                        ?.location ?? readableRegion(machine.region))
-                }
-                onCancel={() => setCancelling(machine)}
-                onShowConnectCommand={() => showConnectCommand(machine)}
-                onUpdateDaemon={() =>
-                  state.updateDaemon(machine.id).catch((cause: unknown) => {
-                    throw new Error(describeMachinesError(cause));
-                  })
-                }
-                removing={removing === machine.id}
-                onRemove={() => void remove(machine)}
-                onRetry={() => {
-                  void remove(machine).then((removed) => {
-                    if (!removed) return;
-                    setDraft({ name: machine.name, region: machine.region, size: machine.size });
-                    setCreating(true);
-                  });
-                }}
-                resuming={resuming === machine.id}
-                onResume={() => {
-                  setResuming(machine.id);
-                  setActionError(null);
-                  void state
-                    .resume(machine.id)
-                    .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                    .finally(() => setResuming(null));
-                }}
+              <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <MachineIcon local className="size-6 text-muted-foreground" />
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2.5 text-ui">
+                      Your local files, terminals, and agents.
+                      {localSelected && <Badge variant="secondary">Current</Badge>}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
+                  {localSelected ? "Open project" : "Use this computer"}
+                </Button>
+              </div>
+              <AdvancedDetails>
+                <DaemonDetails connection={localSelected ? connection : undefined} />
+              </AdvancedDetails>
+            </div>
+          </PageSection>
+        )}
+
+        {purchases ? (
+          <PageSection
+            title="Cloud machines"
+            action={
+              <NewMachineMenu
+                variant="outline"
+                size="md"
+                disabled={state.catalog === null || !organization}
+                onNewVps={newVps}
+                onConnectServer={connectServer}
               />
-            </li>
-          ))}
-        </ul>
-      )}
+            }
+          >
+            {state.machines === null ? (
+              !state.error && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading machines…
+                </p>
+              )
+            ) : empty ? (
+              <SettingsCard>
+                <EmptyState compact inset="card" title="No cloud machines yet" />
+              </SettingsCard>
+            ) : (
+              list
+            )}
+          </PageSection>
+        ) : empty ? (
+          <MachinesEmptyState
+            action={
+              <Button size="xl" disabled={state.loading} onClick={state.reload}>
+                Refresh
+              </Button>
+            }
+          />
+        ) : (
+          state.machines !== null && list
+        )}
+      </div>
 
       {creating && state.catalog && organization && (
         <CreateMachineDialog
@@ -493,7 +495,7 @@ function MachineCard({
                 )}
                 aria-hidden="true"
               />
-              <h3 className="min-w-0 text-base font-semibold break-all">{machine.name}</h3>
+              <h4 className="min-w-0 text-base font-semibold break-all">{machine.name}</h4>
               {!undeployed && <RenameMachineDialog machine={machine} onRename={onRename} />}
               <Badge variant="outline" className={BADGE_TONE_CLASS[tone]}>
                 {undeployed ? "Not deployed" : describeStatus(machine)}
