@@ -24,11 +24,11 @@ function TurnTime({ since }: { since: string }) {
 function nextStep({ agent, stage }: PersonalTask) {
   if (stage === "Ready for review") return "Open chat";
   if (stage !== "Needs you") return null;
-  if (agent.pending[0]?.kind === "approval") return "Review request";
-  if (agent.status === "failed") return "Check error";
+  const pending = agent.pending[0];
+  if (pending) return pending.kind === "approval" ? "Review request" : "Answer";
+  if (agent.status === "failed") return null;
   if (agent.queuePaused && agent.queue?.length) return "Review queue";
-  if (agent.status === "interrupted") return "Continue chat";
-  return "Answer";
+  return agent.status === "interrupted" ? null : "Answer";
 }
 
 /** The session and its actions are sibling buttons. A quick answer never opens the chat. */

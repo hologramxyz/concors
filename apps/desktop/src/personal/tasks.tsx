@@ -77,6 +77,26 @@ const empty = {
   Done: "No finished chats.",
 };
 
+function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
+  const hasProject = !!workspace?.projects.length;
+  return (
+    <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <div className="m-auto flex max-w-md flex-col items-center gap-3 p-6 text-center">
+        <div className="rounded-xl bg-muted p-3">
+          <SquareKanban aria-hidden="true" className="size-6" />
+        </div>
+        <h3 className="text-lg font-semibold">Your first task starts with a chat</h3>
+        <p className="text-ui leading-relaxed text-muted-foreground">
+          {hasProject ? "Message an agent" : "Start a project and message an agent"} to create a
+          task here automatically. Open the task to follow progress, answer questions, and review
+          the result.
+        </p>
+        <Button onClick={onStartChat}>{hasProject ? "Start a chat" : "Start a project"}</Button>
+      </div>
+    </div>
+  );
+}
+
 type BriefMap = ReturnType<typeof useBriefs>;
 
 // One batched subscription per daemon, even when cards from many machines interleave.
@@ -106,6 +126,12 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ result: "sent" | "queued"; title: string } | null>(null);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(() => setReceipt(null), 5000);
+    return () => clearTimeout(timer);
+  }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
@@ -155,6 +181,14 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
     compact ? "list" : "board",
   );
   const list = view === "list";
+  const [seen, setSeen] = usePref(
+    "concors.tasks.seen." + (user ?? "offline"),
+    ["new", "seen"] as const,
+    "new",
+  );
+  useEffect(() => {
+    if (all.length && seen === "new") setSeen("seen");
+  }, [all.length, seen, setSeen]);
   const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
   const [briefs, record] = useState(new Map<string, BriefMap>());
   const waiting = rows.filter(
@@ -223,7 +257,27 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           ))}
         </div>
       </TeamHeader>
-      {!rows.length ? (
+      <div
+        role="status"
+        aria-atomic="true"
+        className="pointer-events-none fixed top-14 left-1/2 z-50 max-w-[90vw] -translate-x-1/2"
+      >
+        {receipt && (
+          <div className="flex items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-ui text-popover-foreground shadow-md motion-safe:animate-in motion-safe:fade-in-0">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+            <span className="shrink-0 font-medium">
+              {receipt.result === "queued" ? "Message queued" : "Message sent"}
+            </span>
+            <span className="max-w-48 truncate text-muted-foreground">{receipt.title}</span>
+          </div>
+        )}
+      </div>
+      {!all.length && seen === "new" && props.workspace && props.canEdit ? (
+        <FirstTask {...props} />
+      ) : !rows.length ? (
         <StartChat {...props} />
       ) : (
         <div
@@ -359,6 +413,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
       {current && active && (
         <TaskDialog
           active={active}
+          onDelivered={(result) => setReceipt({ result, title: active.title })}
           keys={queue.map(reviewKey)}
           review={current}
           setReview={setReview}
@@ -373,6 +428,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
         <TaskDialog
           key={inspected.key}
           active={inspected}
+          onDelivered={(result) => setReceipt({ result, title: inspected.title })}
           keys={[inspected.key]}
           review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}

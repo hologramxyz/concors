@@ -1,4 +1,9 @@
-import type { AgentInfo, SupervisorBrief, WorkspaceSnapshot } from "@concors/protocol";
+import {
+  emptyReply,
+  type AgentInfo,
+  type SupervisorBrief,
+  type WorkspaceSnapshot,
+} from "@concors/protocol";
 import { chatDot } from "@/agents/agent-status";
 import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
@@ -77,6 +82,36 @@ export function taskProgress({ agent, stage }: PersonalTask) {
 /** Only show the current turn. A new instruction invalidates the previous turn's preview. */
 export function currentBrief(agent: AgentInfo, brief?: SupervisorBrief) {
   return brief?.sessionId === agent.id && brief.turnId === agent.turnId ? brief : undefined;
+}
+
+/** A stopped turn may have only a prompt. Label it so it never reads like completed work. */
+export function taskRecovery(
+  agent: AgentInfo,
+  brief: SupervisorBrief | undefined,
+  canEdit: boolean,
+) {
+  const failed = agent.status === "failed";
+  if (agent.pending.length || (!failed && agent.status !== "interrupted")) return null;
+  if (!failed && agent.queuePaused && agent.queue?.length) return null;
+
+  const turn = agent.turnId && currentBrief(agent, brief);
+  const reason = failed ? briefLine(agent.error ?? "", 180) : "";
+  const reply = turn && !emptyReply(turn.reply) ? briefLine(turn.reply, 200) : "";
+  const prompt = turn ? briefLine(turn.prompt, 200) : "";
+  const update = reply && reply !== reason ? reply : "";
+  const next = !canEdit
+    ? "Open the chat to review the last turn."
+    : agent.queue?.length
+      ? "Open the chat to review queued messages before continuing."
+      : failed
+        ? "Send a revised request below or open the chat to investigate."
+        : "Tell the agent where to pick up in the message below.";
+  return {
+    label: update ? "Last update" : "Your request",
+    summary: update || (prompt !== reason ? prompt : ""),
+    reason,
+    next,
+  };
 }
 
 export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
