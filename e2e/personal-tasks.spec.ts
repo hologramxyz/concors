@@ -73,6 +73,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await button("Interrupt agent").click();
     await button("Tasks").click();
+    await expect(waiting.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await expect(dialog).toContainText("Work stopped.");
     await dialog.getByRole("link").click();
@@ -84,6 +85,33 @@ test("answer a personal task and follow up in the same session without a team", 
       "Personal studio",
     );
     expect(requests).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("failed sessions open from the card on the board and in the list", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-failed-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Website", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Please fail this");
+    await button("Send message").click();
+    await button("Tasks").click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    for (const view of ["Board", "List"]) {
+      await button(view).click();
+      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
+      await expect(card).toBeVisible();
+      await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
+      await card.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
