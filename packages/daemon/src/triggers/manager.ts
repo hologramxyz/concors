@@ -138,6 +138,12 @@ export class TriggerManager {
   list() {
     return this.store.list().map((t) => ({ ...t, events: t.events.slice(0, 50) }));
   }
+  recentDeliveries(triggerId: string, sessionId: string): TriggerEvent[] {
+    const trigger = this.all().find((t) => t.id === triggerId);
+    return (trigger?.events ?? [])
+      .filter((event) => event.sessionId === sessionId && event.status !== "duplicate")
+      .slice(0, 5);
+  }
   payloadPreview(sessionId: string, event: TriggerEvent): string | null {
     if (event.status !== "delivered" || event.sessionId !== sessionId) return null;
     const text = this.workspace.triggerPrompt(sessionId, event.id)?.text;

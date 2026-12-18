@@ -584,7 +584,14 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     queuePaused: true,
   });
   const body = `{"content":"${"x".repeat(1200)}"}`;
-  const { event } = triggers.accept(trigger!.id, secret, body, Buffer.byteLength(body));
+  const { event } = triggers.accept(
+    trigger!.id,
+    secret,
+    body,
+    Buffer.byteLength(body),
+    undefined,
+    "event-key",
+  );
   const events = () => call({ action: "events", id: trigger!.id });
   await expect
     .poll(async () => (await events()).body)
@@ -609,6 +616,10 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
   });
   await expect.poll(() => f.workspace.agent(agent.id).status).toBe("done");
   triggers.observe(f.workspace.agent(agent.id));
+  for (let i = 0; i < 50; i++)
+    expect(triggers.accept(trigger!.id, secret, "", 0, undefined, "event-key").duplicate).toBe(
+      true,
+    );
   expect((await events()).body).toMatchObject({
     queuePaused: false,
     recentEvents: [{ status: "delivered", untrustedPayloadPreview: body.slice(0, 1000) + "…" }],

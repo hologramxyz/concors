@@ -288,21 +288,17 @@ export class ScheduleTools {
     if (request.action === "events") {
       const agent = this.agentOf?.(scope.sessionId);
       const canReadExternalData = agent && !runsUnattended(agent);
-      const recentEvents = t.events
-        .filter((event) => event.sessionId === scope.sessionId)
-        .slice(0, 5)
-        .map((event) => ({
-          id: event.id,
-          receivedAt: event.receivedAt,
-          source: canReadExternalData ? event.source : null,
-          status: event.status,
-          sessionId: event.sessionId,
-          message:
-            canReadExternalData || event.message === UNATTENDED_REFUSAL ? event.message : null,
-          untrustedPayloadPreview: canReadExternalData
-            ? triggers.payloadPreview(scope.sessionId, event)
-            : null,
-        }));
+      const recentEvents = triggers.recentDeliveries(t.id, scope.sessionId).map((event) => ({
+        id: event.id,
+        receivedAt: event.receivedAt,
+        source: canReadExternalData ? event.source : null,
+        status: event.status,
+        sessionId: event.sessionId,
+        message: canReadExternalData || event.message === UNATTENDED_REFUSAL ? event.message : null,
+        untrustedPayloadPreview: canReadExternalData
+          ? triggers.payloadPreview(scope.sessionId, event)
+          : null,
+      }));
       return { recentEvents, queuePaused: agent?.queuePaused ?? false };
     }
     if (request.action === "delete")
