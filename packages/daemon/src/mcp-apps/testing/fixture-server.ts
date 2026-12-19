@@ -4,6 +4,7 @@
 // app-only `increment` tool through the host, and can post a chat message. `model_only` exists so
 // tests can prove the host refuses app calls to a tool the model alone may use. The card speaks the
 // MCP Apps postMessage protocol by hand so the fixture needs no bundler.
+import { pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -111,6 +112,6 @@ export function counterServer(): McpServer {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await counterServer().connect(new StdioServerTransport());
 }
