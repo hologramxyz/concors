@@ -396,6 +396,12 @@ export const AgentConversationSchema = z.object({
   liveSubAgents: z.array(AgentItemSchema).max(MAX_LIVE_SUB_AGENTS).optional(),
 });
 export type AgentConversation = z.infer<typeof AgentConversationSchema>;
+const QueuedCompletionSchema = z.object({
+  status: z.enum(["done", "failed", "interrupted"]),
+  result: z.string().max(7000).optional(),
+});
+export type QueuedCompletion = z.infer<typeof QueuedCompletionSchema>;
+export const QUEUED_COMPLETION_CAPABILITY = "queued-completion-v1";
 export const AgentMessageIndexSchema = z.object({
   messages: z
     .array(
@@ -535,6 +541,7 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("queue-add"),
       origin: AgentOriginSchema.optional(),
+      trackCompletion: z.boolean().optional(),
       sessionId: Id,
       text: z.string().trim().max(16000),
       ...messageFiles,
@@ -542,6 +549,7 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     .refine(hasContent, "Add a message or attachment")
     .refine(withinBound, tooMany),
   z.object({ kind: z.literal("queue-remove"), sessionId: Id, id: Id }),
+  z.object({ kind: z.literal("queue-completion"), sessionId: Id, id: Id }),
   /** Moves a queued follow-up into the running turn instead of waiting for it to end. */
   z.object({
     kind: z.literal("queue-steer"),
@@ -676,6 +684,7 @@ export const AgentResultSchema = z.object({
       file: AgentFileSchema.optional(),
       messageIndex: AgentMessageIndexSchema.optional(),
       usage: AgentPlanUsageSchema.optional(),
+      queuedCompletion: QueuedCompletionSchema.optional(),
       /** `mcp-app-view`: the card, or null when the tool has none. */
       mcpApp: McpAppViewSchema.nullable().optional(),
       /** `mcp-app-call`: the tool's result; `mcp-app-read`: the resource's `contents`. */

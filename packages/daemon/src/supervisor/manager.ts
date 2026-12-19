@@ -760,13 +760,17 @@ export class SupervisorManager {
     const updated = this.store.agent(target.id);
     this.observe({ type: "agent.state", agent: updated });
     const kind = receipt.agentRequest.operation.kind;
+    const queued =
+      kind === "queue-add" ||
+      (kind === "steer" &&
+        result.outcome.conversation.agent.queue?.some((entry) => entry.id === receipt.id));
     return {
       sessionId: target.id,
       projectId: target.projectId,
       delivery: this.deliveries().find((d) => d.id === receipt.id),
       status: result.outcome.conversation?.agent.status,
       ...(op.kind === "send"
-        ? { delivered: kind === "steer" ? "steered" : kind === "queue-add" ? "queued" : "sent" }
+        ? { delivered: queued ? "queued" : kind === "steer" ? "steered" : "sent" }
         : {}),
       ...(op.kind === "configure"
         ? {

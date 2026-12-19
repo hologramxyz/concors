@@ -834,6 +834,27 @@ export class ApiClient {
       })
     ).data;
   }
+  async teamSessionCompletion(
+    id: string,
+    body: {
+      machine: string;
+      project: string;
+      sessionId: string;
+      status: "done" | "failed" | "interrupted";
+      result?: string;
+    },
+  ) {
+    return (
+      await this.#request(
+        "POST",
+        "/api/v1/team/actions/" + encodeURIComponent(id) + "/completion",
+        {
+          body,
+          schema: teamReceipt,
+        },
+      )
+    ).data;
+  }
   private teamRoomPath(id: string, room: string) {
     return "/api/v1/team/" + encodeURIComponent(id) + "/rooms/" + encodeURIComponent(room);
   }
