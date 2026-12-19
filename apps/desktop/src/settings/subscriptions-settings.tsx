@@ -1,4 +1,6 @@
-import { EmptyState } from "@/components/empty-state";
+import { Field, fieldLabel } from "@/components/ui/form-field";
+import { undotted } from "@concors/client-core";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleOff, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import {
@@ -48,7 +50,7 @@ import { useDaemonConnection } from "@/daemon/use-daemon-connection";
 import { AccountConnectDialog } from "@/agents/account-connect-dialog";
 import { requestAccount } from "@/agents/account-requests";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
-import { Section, SettingsCard } from "@/views/settings-primitives";
+import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { currentWindow, percentLabel, resetLabel, usageTone } from "@/agents/usage-labels";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -64,6 +66,7 @@ import {
   type LibraryAccount,
   type SubscriptionEngine,
 } from "./subscriptions";
+import { Progress } from "@/components/ui/progress";
 
 /**
  * One account exchange at a time per subscription: the daemon rejects concurrent flows for the
@@ -453,34 +456,29 @@ export function SubscriptionsSettings({
   const visibleError = pageError ?? libraryError ?? local.error;
   if (compact && libraryUnavailable)
     return (
-      <Section
-        title="Subscriptions"
-        description="Choose which account your machine uses for each agent."
-      >
-        <EmptyState icon={Users} title="Update your machine">
-          Update this machine’s Concors service to manage subscriptions.
-        </EmptyState>
+      <Section title="Subscriptions">
+        <EmptyState
+          role="status"
+          icon={<Users />}
+          title="Update this machine"
+          description="Update its Concors service to manage subscriptions."
+        />
       </Section>
     );
   return (
-    <Section
-      title="Subscriptions"
-      description="Add your accounts, then choose which one each machine uses."
-    >
+    <Section title="Subscriptions">
       {visibleError && (
         <p role="alert" className="mb-4 text-sm text-destructive">
           {visibleError}
         </p>
       )}
 
-      <div>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-medium">Machine assignments</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">One account per provider.</p>
-          </div>
+      <PageSection
+        title="Machine assignments"
+        description="One account per provider."
+        action={
           <Button
-            size="sm"
+            size="md"
             disabled={!pendingAssignmentCount || savingAssignments}
             onClick={() => {
               setAssignmentError(null);
@@ -489,7 +487,8 @@ export function SubscriptionsSettings({
           >
             Save changes
           </Button>
-        </div>
+        }
+      >
         <div className="space-y-3">
           <MachineAssignmentCard
             machineId="local"
@@ -534,20 +533,21 @@ export function SubscriptionsSettings({
             Could not load machines.
           </p>
         )}
-      </div>
+      </PageSection>
 
-      <div className="mt-8">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-medium">Your subscriptions</h3>
+      <PageSection
+        title="Your subscriptions"
+        action={
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
+            size="md"
             disabled={!local.supported || !local.data || !libraryReady}
             onClick={() => setAdding(true)}
           >
             <Plus /> Add subscription
           </Button>
-        </div>
+        }
+      >
         <SettingsCard className="divide-y">
           {subscriptions.map((entry) => (
             <SubscriptionLibraryRow
@@ -593,18 +593,16 @@ export function SubscriptionsSettings({
             />
           ))}
           {libraryUnavailable ? (
-            <p className="px-4 py-5 text-sm text-muted-foreground">
-              Update this machine’s Concors service to manage subscriptions.
-            </p>
+            <EmptyState compact title="Update this machine to manage subscriptions" inset="card" />
           ) : (
             libraryReady &&
             subscriptions.length === 0 && (
-              <p className="px-4 py-5 text-sm text-muted-foreground">No subscriptions added yet.</p>
+              <EmptyState compact title="No subscriptions yet" inset="card" />
             )
           )}
           {!libraryReady && <p className="px-4 py-5 text-sm text-muted-foreground">Connecting…</p>}
         </SettingsCard>
-      </div>
+      </PageSection>
 
       {adding && local.data && (
         <AddSubscriptionDialog
@@ -1370,7 +1368,7 @@ function ProviderAssignment({
         {draftId === undefined && active && managed && account?.status === "disconnected" && (
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!machine.supported || machine.busy}
             aria-label={`Connect ${subscriptionEngineLabels[engine]} on ${machineName}`}
             onClick={() => onConnect(active.id)}
@@ -1417,7 +1415,7 @@ function SubscriptionPicker({
         >
           <span className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background">
             {unavailable ? (
-              <CircleOff className="size-3.5 text-muted-foreground" />
+              <CircleOff className="size-ds-icon-xs text-fg-secondary" />
             ) : (
               <ProviderIcon provider={engine} />
             )}
@@ -1435,7 +1433,7 @@ function SubscriptionPicker({
             </span>
           </span>
           {selectedUsage && <SelectedUsageSummary usage={selectedUsage} />}
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/picker:rotate-180 motion-reduce:transition-none" />
+          <ChevronDown className="size-ds-icon-sm shrink-0 text-fg-secondary transition-transform group-data-[state=open]/picker:rotate-180 motion-reduce:transition-none" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -1449,14 +1447,14 @@ function SubscriptionPicker({
         >
           <DropdownMenuRadioItem value="not-assigned" className="gap-3 px-2 py-2.5 pr-8">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-background">
-              <CircleOff className="size-3.5 text-muted-foreground" />
+              <CircleOff className="size-ds-icon-xs text-fg-secondary" />
             </span>
             <span className="font-medium">Not assigned</span>
           </DropdownMenuRadioItem>
           {unavailable && (
             <DropdownMenuRadioItem value={selectedId} disabled className="gap-3 px-2 py-2.5 pr-8">
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-background">
-                <CircleOff className="size-3.5 text-muted-foreground" />
+                <CircleOff className="size-ds-icon-xs text-fg-secondary" />
               </span>
               <span>
                 <span className="block font-medium">Unavailable subscription</span>
@@ -1499,20 +1497,17 @@ function SelectedUsageSummary({ usage }: { usage: AgentPlanUsage }) {
   return (
     <span className="hidden w-36 shrink-0 md:block">
       <span className="flex items-baseline justify-between gap-1 text-[10px] text-muted-foreground">
-        <span className="truncate">{window.label}</span>
+        <span className="truncate">{undotted(window.label)}</span>
         <span className="shrink-0 whitespace-nowrap tabular-nums">
           {percentLabel(window.usedPercent)}
         </span>
       </span>
-      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
-        <span
-          className={cn(
-            "block h-full rounded-full",
-            tone ? usageBarColors[tone] : "bg-transparent",
-          )}
-          style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-        />
-      </span>
+      <Progress
+        decorative
+        className="mt-ds-1"
+        value={window.usedPercent ?? 0}
+        tone={tone ? usageBarTone[tone] : "none"}
+      />
     </span>
   );
 }
@@ -1560,18 +1555,15 @@ function PickerUsage({ usage: state }: { usage: SubscriptionUsageState | undefin
         return (
           <span key={window.id} className="min-w-0">
             <span className="flex items-baseline justify-between gap-1 text-[10px]">
-              <span className="truncate text-muted-foreground">{window.label}</span>
+              <span className="truncate text-muted-foreground">{undotted(window.label)}</span>
               <span className="shrink-0 tabular-nums">{percentLabel(window.usedPercent)}</span>
             </span>
-            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
-              <span
-                className={cn(
-                  "block h-full rounded-full",
-                  tone ? usageBarColors[tone] : "bg-transparent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-              />
-            </span>
+            <Progress
+              decorative
+              className="mt-ds-1"
+              value={window.usedPercent ?? 0}
+              tone={tone ? usageBarTone[tone] : "none"}
+            />
             {reset && (
               <span className="mt-1 block truncate text-[9px] text-muted-foreground">{reset}</span>
             )}
@@ -1700,7 +1692,7 @@ function SubscriptionLibraryRow({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {(usable || (!provider && localSupported)) && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={onConnect}>
+          <Button variant="outline" size="md" disabled={busy} onClick={onConnect}>
             {connected ? "Manage" : "Connect"}
           </Button>
         )}
@@ -1717,7 +1709,7 @@ function SubscriptionLibraryRow({
           <>
             <Button
               variant="destructive"
-              size="sm"
+              size="md"
               disabled={busy}
               onClick={() => {
                 setConfirming(false);
@@ -1791,11 +1783,7 @@ function MachineAssignmentsHover({ machines }: { machines: AssignedMachine[] }) 
   );
 }
 
-const usageBarColors = {
-  ok: "bg-foreground/65",
-  warning: "bg-amber-500",
-  danger: "bg-destructive",
-} as const;
+const usageBarTone = { ok: "neutral", warning: "warning", danger: "danger" } as const;
 
 function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | undefined }) {
   if (!state || (!state.usage && state.loading))
@@ -1836,28 +1824,19 @@ function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | u
         return (
           <li key={window.id} className="w-44 max-w-full">
             <p className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="min-w-0 truncate font-medium">{window.label}</span>
+              <span className="min-w-0 truncate font-medium">{undotted(window.label)}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
                 {percentLabel(window.usedPercent)}
               </span>
             </p>
-            <div
-              role="progressbar"
-              aria-label={window.label}
+            <Progress
+              aria-label={undotted(window.label)}
               aria-valuenow={window.usedPercent ?? undefined}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-1 h-1 overflow-hidden rounded-full bg-muted"
-            >
-              <div
-                data-usage-tone={tone ?? "unknown"}
-                className={cn(
-                  "h-full rounded-full",
-                  tone ? usageBarColors[tone] : "bg-transparent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, window.usedPercent ?? 0))}%` }}
-              />
-            </div>
+              className="mt-ds-1"
+              value={window.usedPercent ?? 0}
+              tone={tone ? usageBarTone[tone] : "none"}
+              fillProps={{ "data-usage-tone": tone ?? "unknown" }}
+            />
             {reset && (
               <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{reset}</p>
             )}
@@ -1996,7 +1975,7 @@ function AddSubscriptionDialog({
           }}
         >
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">Provider</legend>
+            <legend className={cn("mb-ds-2", fieldLabel)}>Provider</legend>
             <div className={cn("grid gap-2", offered.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
               {offered.map((provider) => {
                 const selected = engine === provider;
@@ -2042,15 +2021,14 @@ function AddSubscriptionDialog({
               it for a Linux machine below, then connect it there.
             </p>
           )}
-          <label className="block space-y-1 text-sm">
-            Name <span className="text-muted-foreground">(optional)</span>
+          <Field label="Name" optional>
             <Input
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
               placeholder="Defaults to account email"
               maxLength={100}
             />
-          </label>
+          </Field>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

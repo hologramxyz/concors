@@ -1,3 +1,4 @@
+import { Field, fieldColumns } from "@/components/ui/form-field";
 import { useState } from "react";
 import type { TaskStage } from "@concors/api-client";
 import { api } from "@/auth/api";
@@ -23,7 +24,8 @@ import {
   type Task,
   type TaskDraft,
 } from "./tasks";
-const selectClass = "h-9 min-w-0 rounded-md border bg-background px-2 text-ui";
+import { Select, SelectOption } from "@/components/ui/select";
+// A select drawn as a field (components/ui/input.tsx): a faint fill inside a 3:1 outline.
 export function TaskEditor({
   task,
   initial,
@@ -48,7 +50,7 @@ export function TaskEditor({
     >
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <form
-          className="grid min-w-0 grid-cols-1 gap-3 text-ui"
+          className="grid min-w-0 grid-cols-1 gap-ds-4 text-ui"
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
@@ -122,12 +124,11 @@ export function TaskEditor({
             <DialogTitle>{task ? "Edit task" : parent ? "New subtask" : "New task"}</DialogTitle>
             <DialogDescription>
               {parent
-                ? taskKey(parent) + " · " + parent.title
+                ? taskKey(parent) + " / " + parent.title
                 : "Visible to everyone on the team board."}
             </DialogDescription>
           </DialogHeader>
-          <label className="grid gap-1.5">
-            Task title
+          <Field label="Task title">
             <Input
               defaultValue={base.title}
               name="title"
@@ -135,9 +136,8 @@ export function TaskEditor({
               maxLength={120}
               required
             />
-          </label>
-          <label className="grid gap-1.5">
-            Description
+          </Field>
+          <Field label="Description">
             <Textarea
               className="min-w-0 resize-y"
               defaultValue={base.description ?? ""}
@@ -146,48 +146,40 @@ export function TaskEditor({
               maxLength={4000}
               rows={3}
             />
-          </label>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5">
-              Status
-              <select name="stage" className={selectClass} defaultValue={base.stage ?? "todo"}>
+          </Field>
+          <div className={fieldColumns}>
+            <Field label="Status">
+              <Select name="stage" defaultValue={base.stage ?? "todo"}>
                 {STAGES.map((s) => (
-                  <option key={s.id} value={s.id}>
+                  <SelectOption key={s.id} value={s.id}>
                     {s.name}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
-            </label>
-            <label className="grid gap-1.5">
-              Priority
-              <select
-                name="priority"
-                className={selectClass}
-                defaultValue={base.priority ?? "none"}
-              >
+              </Select>
+            </Field>
+            <Field label="Priority">
+              <Select name="priority" defaultValue={base.priority ?? "none"}>
                 {priorities.map((p) => (
-                  <option value={p} key={p}>
+                  <SelectOption value={p} key={p}>
                     {priorityName[p]}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
-            </label>
-            <label className="grid gap-1.5">
-              Assignee
-              <select name="assignee" className={selectClass} defaultValue={base.assigneeId ?? ""}>
-                <option value="">Unassigned</option>
+              </Select>
+            </Field>
+            <Field label="Assignee">
+              <Select name="assignee" defaultValue={base.assigneeId ?? ""}>
+                <SelectOption value="">Unassigned</SelectOption>
                 {base.assigneeId && !data.data?.members.some((m) => m.id === base.assigneeId) && (
-                  <option value={base.assigneeId}>Former member</option>
+                  <SelectOption value={base.assigneeId}>Former member</SelectOption>
                 )}
                 {data.data?.members.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <SelectOption key={m.id} value={m.id}>
                     {m.name}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
-            </label>
-            <label className="grid gap-1.5">
-              Estimate
+              </Select>
+            </Field>
+            <Field label="Estimate">
               <Input
                 name="estimate"
                 type="number"
@@ -196,27 +188,25 @@ export function TaskEditor({
                 placeholder="Points"
                 defaultValue={base.estimate ?? ""}
               />
-            </label>
-            <label className="grid gap-1.5">
-              Due date
+            </Field>
+            <Field label="Due date">
               <Input
                 className="block min-w-0"
                 name="due"
                 type="date"
                 defaultValue={base.dueDate ?? ""}
               />
-            </label>
-            <label className="grid gap-1.5">
-              Labels
+            </Field>
+            <Field label="Labels">
               <Input
                 name="labels"
                 placeholder="Design, Bug"
                 defaultValue={base.labels?.join(", ")}
               />
-            </label>
+            </Field>
           </div>
           {error && (
-            <p role="alert" className="text-destructive">
+            <p role="alert" className="text-status-danger">
               {error}
             </p>
           )}

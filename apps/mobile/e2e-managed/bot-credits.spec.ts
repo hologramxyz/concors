@@ -86,8 +86,8 @@ test("the phone shows bot costs before sending and leaves room to choose a model
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await button("chief").tap();
   const balance = button("View bot usage");
-  await expect(balance).toContainText("$0.125 available · $0.25 required");
-  await expect(balance).toHaveAccessibleDescription("$0.125 available · $0.25 required");
+  await expect(balance).toContainText("$0.125 available $0.25 required");
+  await expect(balance).toHaveAccessibleDescription("$0.125 available $0.25 required");
   const draft = ui.getByPlaceholder("Message @chief");
   await draft.fill("Keep my draft");
   await expect(button("Send message")).toBeDisabled();

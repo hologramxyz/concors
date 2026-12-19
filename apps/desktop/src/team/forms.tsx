@@ -1,7 +1,9 @@
+import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
-import { Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
@@ -15,8 +17,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
+import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
@@ -27,10 +32,13 @@ import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
 import { useSubmit } from "./use-submit";
 import { shortModelName, useTeam } from "./state";
+import { Checkbox } from "@/components/ui/choice";
 
 const value = (f: FormData, key: string) => String(f.get(key) ?? "").trim();
 const values = (f: FormData, key: string) => f.getAll(key).map(String);
-const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
+/** The line that opens a form's optional part. */
+const optional =
+  "flex w-fit cursor-pointer list-none items-center gap-ds-1 rounded-ds-sm text-ui text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus [&::-webkit-details-marker]:hidden";
 
 function Choice({
   name,
@@ -49,13 +57,7 @@ function Choice({
   return (
     <div className="flex items-center gap-2 rounded-lg pr-2 hover:bg-muted has-checked:bg-muted/60">
       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-ui wrap-anywhere">
-        <input
-          type="checkbox"
-          name={name}
-          value={id}
-          defaultChecked={checked}
-          className="size-4 shrink-0 accent-[var(--foreground)]"
-        />
+        <Checkbox name={name} value={id} defaultChecked={checked} />
         {children}
       </label>
       {aside && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{aside}</span>}
@@ -76,7 +78,7 @@ function Picker({
   if (!people.length && !bots?.length) return null;
   return (
     <fieldset className="grid min-w-0 grid-cols-1 gap-0.5">
-      {title && <legend className="mb-1 text-xs font-medium text-muted-foreground">{title}</legend>}
+      {title && <legend className={cn("mb-ds-2", fieldLabel)}>{title}</legend>}
       {people.map((p) => (
         <Choice key={p.id} name="people" value={p.id} checked={selected.includes(p.id)}>
           <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
@@ -95,7 +97,8 @@ function Picker({
             </span>
           }
         >
-          <BotAvatar name={b.name} appearance={b.appearance} size={20} />@{b.name}
+          <BotAvatar name={b.name} appearance={b.appearance} size={20} />
+          <span className="min-w-0 truncate">@{b.name}</span>
         </Choice>
       ))}
     </fieldset>
@@ -103,6 +106,11 @@ function Picker({
 }
 
 type Bot = TeamView["bots"][number];
+
+/** The longest bot name (api-client's botName: a letter and up to 30 more). */
+const BOT_NAME_MAX = 31;
+/** The count shows once a name is this long. */
+const BOT_NAME_COUNT_FROM = 24;
 
 export function BotProfileFields({
   bot,
@@ -113,11 +121,12 @@ export function BotProfileFields({
   personal?: boolean;
   fixedName?: boolean;
 }) {
+  const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
+  const counting = nameLength >= BOT_NAME_COUNT_FROM;
   return (
     <>
-      <div className="grid min-w-0 gap-3">
-        <label className={field}>
-          Bot name
+      <div className={fieldStack}>
+        <Field label="Bot name" error={<InlineError name="name" />}>
           <div className="relative">
             <span
               aria-hidden="true"
@@ -128,39 +137,53 @@ export function BotProfileFields({
             <Input
               required
               name="name"
-              className="pl-7"
+              className={counting ? "pr-12 pl-7" : "pl-7"}
               readOnly={fixedName}
               defaultValue={bot?.name}
-              maxLength={31}
+              maxLength={BOT_NAME_MAX}
+              onInput={(event) => setNameLength(event.currentTarget.value.length)}
               pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
               title="Start with a letter. Use letters, numbers, underscores or hyphens."
               autoCapitalize="none"
               spellCheck={false}
               placeholder="chief"
             />
+            {counting && (
+              <span
+                aria-live="polite"
+                data-name-count=""
+                className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-fg-tertiary tabular-nums"
+              >
+                {nameLength}/{BOT_NAME_MAX}
+                <span className="sr-only"> characters</span>
+              </span>
+            )}
           </div>
-        </label>
-        <details open={!!bot} className="group/profile">
-          <summary className="cursor-pointer text-ui text-muted-foreground hover:text-foreground">
+        </Field>
+        <Details defaultOpen={!!bot} className="group/profile">
+          <summary className={optional}>
+            <ChevronRight
+              aria-hidden="true"
+              className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/profile:rotate-90 motion-reduce:transition-none"
+            />
             Role and responsibilities (optional)
           </summary>
-          <div className="mt-3 grid gap-3">
-            <label className={field}>
-              <span>
-                Role{" "}
-                <span aria-hidden="true" className="text-xs text-muted-foreground">
-                  (optional)
-                </span>
-              </span>
+          <div className={cn("mt-ds-3", fieldStack)}>
+            <Field label="Role" optional>
               <Input
                 name="role"
                 maxLength={80}
                 defaultValue={bot?.role}
                 placeholder="Release manager"
               />
-            </label>
-            <label className={field}>
-              Responsibilities
+            </Field>
+            <Field
+              label="Responsibilities"
+              help={
+                !personal &&
+                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
+              }
+            >
               <Textarea
                 name="instructions"
                 className="min-w-0 resize-y"
@@ -169,15 +192,9 @@ export function BotProfileFields({
                 defaultValue={bot?.instructions}
                 placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
               />
-            </label>
-            {!personal && (
-              <p className="-mt-2 text-xs leading-relaxed text-muted-foreground">
-                The bot uses this role and these instructions on every request. People who can use
-                the bot can read both.
-              </p>
-            )}
+            </Field>
           </div>
-        </details>
+        </Details>
       </div>
     </>
   );
@@ -208,7 +225,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
       }}
     >
       <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+        <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>Edit bot</DialogTitle>
             <DialogDescription>
@@ -217,7 +234,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
           </DialogHeader>
           <BotProfileFields bot={bot} />
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
@@ -229,7 +246,7 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
               {busy ? "Saving…" : "Save changes"}
             </Button>
           </DialogFooter>
-        </form>
+        </InlineErrorForm>
       </DialogContent>
     </Dialog>
   );
@@ -363,16 +380,15 @@ export function ConversationDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
+        <InlineErrorForm className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           {mode === "channel" && (
-            <label className={field}>
-              Channel name
+            <Field label="Channel name" error={<InlineError name="name" />}>
               <Input required name="name" maxLength={80} placeholder="release" />
-            </label>
+            </Field>
           )}
           {mode === "bot" && (
             <>
@@ -381,68 +397,74 @@ export function ConversationDialog({
               {runtime.own ? (
                 <MachineScope source={runtime.source}>
                   {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
-                    <label className={field}>
-                      Machine
-                      <select
-                        className="h-9 rounded-md border bg-background px-2"
-                        value={runtime.machine}
-                        onChange={(e) => runtime.pick(e.target.value)}
+                    <Field label="Machine">
+                      <Select
+                        aria-label="Machine"
+                        value={runtime.machine ?? ""}
+                        onValueChange={runtime.pick}
                         disabled={busy}
                       >
                         {!runtime.source && (
-                          <option value={runtime.machine} disabled>
+                          <SelectOption value={runtime.machine ?? ""} disabled>
                             Disconnected
-                          </option>
+                          </SelectOption>
                         )}
                         {runtime.machines.map(({ host, canEdit, indexed }) => (
-                          <option
+                          <SelectOption
                             key={host.machineId}
                             value={host.machineId}
                             disabled={!canEdit && !indexed}
                           >
                             {host.label}
-                          </option>
+                          </SelectOption>
                         ))}
-                      </select>
-                    </label>
+                      </Select>
+                    </Field>
                   )}
                   <AgentBotSetup runtime={runtime} />
                 </MachineScope>
               ) : (
-                <div className={field}>
-                  <span className="text-ui">Model</span>
+                <Field group label="Model">
                   {models.length > 0 ? (
                     <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
                   ) : (
-                    <p role="status" className="text-xs text-muted-foreground">
-                      Managed models are not configured on this server yet.
-                    </p>
+                    <EmptyState
+                      compact
+                      role="status"
+                      title="No models on this server yet"
+                      inset="flush"
+                    />
                   )}
-                </div>
+                </Field>
               )}
               {!solo && !!peers.length && (
-                <details>
-                  <summary className="cursor-pointer text-ui text-muted-foreground">
+                <Details className="group/share">
+                  <summary className={optional}>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/share:rotate-90 motion-reduce:transition-none"
+                    />
                     Share with teammates (optional)
                   </summary>
-                  <Picker title="Who else can message it" people={peers} />
-                </details>
+                  <div className="mt-ds-3">
+                    <Picker title="Who else can message it" people={peers} />
+                  </div>
+                </Details>
               )}
             </>
           )}
           {mode === "channel" && (
-            <div className="grid gap-3">
-              <label className={field}>
-                Topic <span className="text-xs text-muted-foreground">(optional)</span>
+            <div className={fieldStack}>
+              <Field label="Topic" optional>
                 <Input
                   name="topic"
                   maxLength={250}
                   placeholder="What is this channel working on?"
                 />
-              </label>
+              </Field>
               {!solo && (
-                <fieldset className="grid min-w-0 gap-1.5">
-                  <legend className="text-ui">Visibility</legend>
+                <fieldset className="min-w-0">
+                  <legend className={cn("mb-ds-2", fieldLabel)}>Visibility</legend>
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
@@ -471,16 +493,14 @@ export function ConversationDialog({
               )}
               {!solo && <Picker title="People" people={peers} />}
               {solo && !usable.length ? (
-                <p className="text-ui text-muted-foreground">
-                  Create a personal bot with Concors Managed to add it here.
-                </p>
+                <EmptyState compact title="No Concors Managed bots yet" inset="flush" />
               ) : (
                 <Picker title="Bots" people={[]} bots={usable} />
               )}
             </div>
           )}
           {mode === "add" && room && (
-            <div className="grid gap-3">
+            <div className={fieldStack}>
               {!solo && (
                 <Picker title="People" people={peers.filter((p) => !room.people.includes(p.id))} />
               )}
@@ -492,7 +512,7 @@ export function ConversationDialog({
             </div>
           )}
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
@@ -513,7 +533,7 @@ export function ConversationDialog({
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>
-        </form>
+        </InlineErrorForm>
       </DialogContent>
     </Dialog>
   );
@@ -539,7 +559,7 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         type="submit"
         name="action"
         value="resend"
-        size="sm"
+        size="md"
         variant="ghost"
         disabled={manage.busy}
         aria-label={"Resend invitation to " + email}
@@ -550,7 +570,7 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         type="submit"
         name="action"
         value="revoke"
-        size="sm"
+        size="md"
         variant="ghost"
         disabled={manage.busy}
         aria-label={"Revoke invitation to " + email}
@@ -558,12 +578,12 @@ function InvitationActions({ teamId, id, email }: { teamId: string; id: string; 
         Revoke
       </Button>
       {sent && (
-        <span role="status" className="text-xs text-muted-foreground">
+        <span role="status" className="text-xs text-fg-secondary">
           Email resent
         </span>
       )}
       {manage.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {manage.error}
         </p>
       )}
@@ -580,16 +600,19 @@ function JoinInvitation({ id, name }: { id: string; name: string }) {
     go("personal");
   });
   return (
-    <form className="flex flex-wrap items-center gap-3 px-4 py-3" onSubmit={join.onSubmit}>
-      <Users className="size-4 text-muted-foreground" />
+    <form
+      className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
+      onSubmit={join.onSubmit}
+    >
+      <Users className="size-ds-icon-sm text-fg-secondary" />
       <span className="flex-1 text-ui">
         You’re invited to <b>{name}</b>
       </span>
-      <Button type="submit" size="sm" disabled={join.busy}>
+      <Button type="submit" size="md" disabled={join.busy}>
         Join {name}
       </Button>
       {join.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {join.error}
         </p>
       )}
@@ -623,16 +646,15 @@ export function TeamSettings() {
   });
   if (!info) return <p className="text-muted-foreground">Loading your team…</p>;
   const createForm = (
-    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3.5">
-      <label className={cn(field, "min-w-48 flex-1")}>
-        Team name
+    <form onSubmit={create.onSubmit} className="flex flex-wrap items-end gap-ds-2 px-ds-4 py-ds-3">
+      <Field label="Team name" className="min-w-48 flex-1">
         <Input required name="name" maxLength={80} placeholder="Hologram" />
-      </label>
+      </Field>
       <Button type="submit" disabled={create.busy}>
         Create team
       </Button>
       {create.error && (
-        <p role="alert" className="w-full text-ui text-destructive">
+        <p role="alert" className="w-full text-ui text-status-danger">
           {create.error}
         </p>
       )}
@@ -642,10 +664,9 @@ export function TeamSettings() {
     <>
       <SettingsSection
         title="Team"
-        description="Your team shares artifacts, channels and bots. Everyone keeps their own machines and chats."
         actions={
           info.teams.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setCreating(true)}>
+            <Button variant="outline" size="md" onClick={() => setCreating(true)}>
               <Plus />
               New team
             </Button>
@@ -677,36 +698,39 @@ export function TeamSettings() {
           <SettingsCard>
             <div className={box}>
               {view.members.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={24} />
+                <div
+                  key={m.id}
+                  className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
+                >
+                  <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
                   <span className="min-w-0 flex-1 truncate text-ui">
                     {m.name}
-                    {m.id === user && <span className="text-muted-foreground"> (you)</span>}
+                    {m.id === user && <span className="text-fg-secondary"> (you)</span>}
                   </span>
-                  {m.id === team.owner && (
-                    <span className="text-xs text-muted-foreground">Owner</span>
-                  )}
+                  {m.id === team.owner && <span className="text-xs text-fg-secondary">Owner</span>}
                 </div>
               ))}
               {view.invites.map((i) => (
                 <div
                   key={i.id}
                   data-team-invite
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5"
+                  className="flex min-h-(--ds-size-row) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-4 py-ds-1"
                 >
-                  <Mail className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate text-ui text-muted-foreground">
+                  <Mail className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+                  <span className="min-w-0 flex-1 truncate text-ui text-fg-secondary">
                     {i.email}
                   </span>
-                  <span className="text-xs text-muted-foreground">Pending</span>
+                  <span className="text-xs text-fg-secondary">Pending</span>
                   {i.canRevoke && (
                     <InvitationActions key={i.id} teamId={team.id} id={i.id} email={i.email} />
                   )}
                 </div>
               ))}
-              <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-2 px-4 py-3">
-                <label className={cn(field, "min-w-48 flex-1")}>
-                  Teammate’s email
+              <form
+                onSubmit={invite.onSubmit}
+                className="flex flex-wrap items-end gap-ds-2 px-ds-4 py-ds-3"
+              >
+                <Field label="Teammate’s email" className="min-w-48 flex-1">
                   <Input
                     name="email"
                     type="email"
@@ -715,18 +739,18 @@ export function TeamSettings() {
                     placeholder="name@company.com"
                     onChange={() => setNotice("")}
                   />
-                </label>
-                <Button type="submit" disabled={invite.busy}>
+                </Field>
+                <Button type="submit" variant="secondary" disabled={invite.busy}>
                   <UserPlus />
                   {invite.busy ? "Sending…" : "Send invite"}
                 </Button>
                 {invite.error && (
-                  <p role="alert" className="w-full text-ui text-destructive">
+                  <p role="alert" className="w-full text-ui text-status-danger">
                     {invite.error}
                   </p>
                 )}
                 {notice && (
-                  <p role="status" className="w-full text-xs text-muted-foreground">
+                  <p role="status" className="w-full text-xs text-fg-secondary">
                     {notice}
                   </p>
                 )}
@@ -740,7 +764,7 @@ export function TeamSettings() {
           title="Bots"
           description="Bots can start coding sessions on the machine of the person who asks them."
           actions={
-            <Button size="sm" variant="outline" onClick={() => setNewBot(true)}>
+            <Button size="md" variant="outline" onClick={() => setNewBot(true)}>
               <Plus />
               New bot
             </Button>
@@ -749,11 +773,14 @@ export function TeamSettings() {
           <SettingsCard>
             <div className={box}>
               {view.bots.map((b) => (
-                <div key={b.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <BotAvatar name={b.name} appearance={b.appearance} size={32} />
+                <div
+                  key={b.id}
+                  className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-ds-3 px-ds-4 py-ds-2"
+                >
+                  <BotAvatar name={b.name} appearance={b.appearance} size={36} />
                   <div className="min-w-0 flex-1 basis-32">
                     <div className="truncate font-medium">@{b.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate text-xs text-fg-secondary">
                       {b.role || b.instructions}
                     </div>
                   </div>
@@ -772,14 +799,14 @@ export function TeamSettings() {
                       }}
                     />
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-ds-2 font-mono text-xs text-fg-secondary">
                       <ModelLogo model={b.model} size={14} />
                       {shortModelName(b.model)}
                     </span>
                   )}
                   {b.owner === user && (
                     <Button
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       aria-label={`Edit @${b.name}`}
                       onClick={() => setEditing(b)}
@@ -788,22 +815,18 @@ export function TeamSettings() {
                     </Button>
                   )}
                   {b.owner === user && (
-                    <Button size="sm" variant="ghost" onClick={() => setCustomizing(b)}>
+                    <Button size="md" variant="ghost" onClick={() => setCustomizing(b)}>
                       Character
                     </Button>
                   )}
                   {b.owner === user && (
-                    <Button size="sm" variant="ghost" onClick={() => setSharing(b)}>
+                    <Button size="md" variant="ghost" onClick={() => setSharing(b)}>
                       Sharing
                     </Button>
                   )}
                 </div>
               ))}
-              {!view.bots.length && (
-                <p className="px-4 py-3.5 text-ui text-muted-foreground">
-                  Create a bot, describe its responsibilities, then mention it in a channel.
-                </p>
-              )}
+              {!view.bots.length && <EmptyState compact title="No bots yet" inset="card" />}
             </div>
           </SettingsCard>
         </SettingsSection>
@@ -866,7 +889,7 @@ export function ShareBotDialog({
       <DialogContent className="sm:max-w-md">
         <form className="grid grid-cols-1 gap-4" onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle>Who can message @{bot.name}</DialogTitle>
+            <DialogTitle className="truncate">Who can message @{bot.name}</DialogTitle>
             <DialogDescription>
               Anyone in a channel with it can mention it there. These people can also message it
               directly.
@@ -874,7 +897,7 @@ export function ShareBotDialog({
           </DialogHeader>
           <Picker people={people} selected={bot.sharedWith} />
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}

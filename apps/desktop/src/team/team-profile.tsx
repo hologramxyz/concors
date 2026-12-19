@@ -1,5 +1,7 @@
+import { Field } from "@/components/ui/form-field";
 import { useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
+import { cn } from "cn";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +9,9 @@ import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
 
 type Team = TeamHome["teams"][number];
+/** Beside a name it has the small corner; larger, in its settings, the fields'. */
+const corner = (size: number) => (size > 24 ? "rounded-ds-md" : "rounded-ds-sm");
+
 export function TeamLogo({
   team,
   size = 20,
@@ -16,11 +21,19 @@ export function TeamLogo({
 }) {
   const style = { width: size, height: size, fontSize: size / 2 };
   return team.logo?.startsWith("data:image/png;base64,") ? (
-    <img alt="" src={team.logo} className="shrink-0 rounded-md object-cover" style={style} />
+    <img
+      alt=""
+      src={team.logo}
+      className={cn("shrink-0 object-cover", corner(size))}
+      style={style}
+    />
   ) : (
     <span
       aria-hidden
-      className="grid shrink-0 place-items-center rounded-md bg-foreground font-semibold text-background"
+      className={cn(
+        "grid shrink-0 place-items-center bg-fg-primary font-medium text-surface",
+        corner(size),
+      )}
       style={style}
     >
       {Array.from(team.name.trim())[0]?.toUpperCase()}
@@ -71,17 +84,17 @@ export function TeamProfile({ team }: { team: Team }) {
   });
   if (team.owner !== user)
     return (
-      <div className="flex items-center gap-3 p-4">
+      <div className="flex items-center gap-ds-3 p-ds-4 text-ui">
         <TeamLogo team={team} size={40} />
         <div>
           {team.name}
-          <p className="text-xs text-muted-foreground">Only the owner can edit this team.</p>
+          <p className="text-xs text-fg-secondary">Only the owner can edit this team.</p>
         </div>
       </div>
     );
   return (
-    <form className="grid gap-4 p-4" onSubmit={save.onSubmit}>
-      <div className="flex items-center gap-3">
+    <form className="grid gap-ds-4 p-ds-4" onSubmit={save.onSubmit}>
+      <div className="flex items-center gap-ds-3">
         <TeamLogo team={{ name, logo }} size={48} />
         <input
           className="hidden"
@@ -106,7 +119,7 @@ export function TeamProfile({ team }: { team: Team }) {
         />
         <Button
           type="button"
-          size="sm"
+          size="md"
           variant="outline"
           disabled={loading || save.busy}
           onClick={() => input.current?.click()}
@@ -117,7 +130,7 @@ export function TeamProfile({ team }: { team: Team }) {
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="md"
             disabled={loading || save.busy}
             onClick={() => {
               change(null);
@@ -128,9 +141,8 @@ export function TeamProfile({ team }: { team: Team }) {
           </Button>
         )}
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid min-w-40 flex-1 gap-1.5 text-ui">
-          Team name
+      <div className="flex flex-wrap items-end gap-ds-3">
+        <Field label="Team name" className="min-w-40 flex-1">
           <Input
             value={name}
             disabled={save.busy}
@@ -138,7 +150,7 @@ export function TeamProfile({ team }: { team: Team }) {
             maxLength={80}
             onChange={(e) => rename(e.target.value)}
           />
-        </label>
+        </Field>
         <Button
           disabled={
             loading ||
@@ -152,7 +164,7 @@ export function TeamProfile({ team }: { team: Team }) {
         </Button>
       </div>
       {(error || save.error) && (
-        <span role="alert" className="text-ui text-destructive">
+        <span role="alert" className="text-ui text-status-danger">
           {error || save.error}
         </span>
       )}

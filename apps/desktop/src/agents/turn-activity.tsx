@@ -1,6 +1,9 @@
 import { memo, type ReactNode, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { Collapse } from "./collapse";
+import { cn } from "cn";
+import { AVATAR_COLUMN } from "@/team/bubble-classes";
+import { sameSpot, type BubbleSpot } from "./bubble-groups";
+import { Collapse } from "@/components/ui/collapse";
 import {
   activityFailureLabel,
   isActivityStep,
@@ -37,6 +40,7 @@ export const TurnActivity = memo(
     before.history === next.history &&
     before.duration === next.duration &&
     before.interrupted === next.interrupted &&
+    sameSpot(before.spot, next.spot) &&
     before.renderRow === next.renderRow,
 );
 function TurnActivityGroup({
@@ -45,6 +49,7 @@ function TurnActivityGroup({
   rows,
   duration,
   interrupted = false,
+  spot,
   renderRow,
 }: {
   item: TimelineEntry;
@@ -53,6 +58,8 @@ function TurnActivityGroup({
   duration: string | undefined;
   /** The turn was stopped before it ended. */
   interrupted?: boolean;
+  /** Set in a bot's conversation: its fold lines up with the bubbles' left edge. */
+  spot?: BubbleSpot | undefined;
   renderRow: (row: TimelineEntry) => ReactNode;
 }) {
   const [open, toggle] = useDisclosure(history, item.id);
@@ -76,24 +83,31 @@ function TurnActivityGroup({
     (section) => !section.folded && section.rows.some((row) => row.kind === "assistant"),
   );
   return (
-    <article aria-label="Turn activity" className="text-sm">
-      <div data-message-id={item.id} data-message-position={item.position}>
+    <article
+      aria-label="Turn activity"
+      className={cn("text-sm", spot && (spot.first ? "mt-ds-4" : "mt-ds-1"))}
+    >
+      <div
+        data-message-id={item.id}
+        data-message-position={item.position}
+        className={cn(spot && AVATAR_COLUMN)}
+      >
         {/* Nothing done yet, so nothing to open: the header waits for the first call. */}
         {(label || failure) && (
           <button
             type="button"
             aria-expanded={open}
             onClick={toggle}
-            className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
+            className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
           >
             {label && <span>{label}</span>}
             {/* The spaces keep the words apart in the button's name; the gap does it on screen. */}
             {label && interrupted && " "}
-            {interrupted && <span className="text-xs">Interrupted</span>}
+            {interrupted && <span>Interrupted</span>}
             {(label || interrupted) && failure && " "}
-            {failure && <span className="text-xs text-destructive">{failure}</span>}
+            {failure && <span className="text-status-danger">{failure}</span>}
             <ChevronRight
-              className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+              className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
             />
           </button>
         )}
@@ -101,16 +115,18 @@ function TurnActivityGroup({
       {sections.map(({ id, folded, rows: section }) =>
         folded ? (
           <Collapse key={id} open={open}>
-            <StepRun
-              id={id}
-              history={history}
-              rows={section}
-              renderRow={renderRow}
-              summed={split}
-            />
+            <div className={cn(spot && AVATAR_COLUMN)}>
+              <StepRun
+                id={id}
+                history={history}
+                rows={section}
+                renderRow={renderRow}
+                summed={split}
+              />
+            </div>
           </Collapse>
         ) : (
-          <div key={id} className="my-5 space-y-5">
+          <div key={id} className={cn(!spot && "my-5 space-y-5")}>
             {section.map(renderRow)}
           </div>
         ),
@@ -152,11 +168,11 @@ function StepRun({
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="mobile-tap-target flex max-w-full items-center gap-2 py-0.5 pr-2 text-left text-muted-foreground hover:text-foreground"
+        className="mobile-tap-target flex max-w-full items-center gap-ds-2 py-0.5 pr-ds-2 text-left text-xs leading-[16px] text-fg-secondary hover:text-fg-primary"
       >
         <span className="min-w-0 truncate">{stepSummary(rows)}</span>
         <ChevronRight
-          className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
       </button>
       <Collapse open={open}>{list}</Collapse>

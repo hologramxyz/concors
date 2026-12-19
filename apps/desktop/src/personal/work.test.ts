@@ -1,3 +1,4 @@
+import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
 import { expect, it } from "vitest";
@@ -202,16 +203,16 @@ it("keeps background work and queued messages on one session card", () => {
   const queue = [{ id: "q", text: "Review", queuedAt: session.startedAt, attachments: [] }];
   const agent = { ...session, status: "done" as const, backgroundAgents: 2, queue };
   const cards = personalTasks([agent], workspace);
-  expect(cards.map(taskProgress)).toEqual(["2 background agents · 1 queued"]);
+  expect(cards.map(taskProgress)).toEqual([["2 background agents", "1 queued"]]);
   expect(personalTasks([{ ...agent, queuePaused: true }], workspace).map(taskProgress)).toEqual([
-    "",
+    [],
   ]);
   expect(
     personalTasks([{ ...agent, backgroundAgents: 1, queue: [] }], workspace).map(taskProgress),
-  ).toEqual(["1 background agent"]);
+  ).toEqual([["1 background agent"]]);
   expect(
     personalTasks([{ ...agent, backgroundAgents: 0, queue: [] }], workspace).map(taskProgress),
-  ).toEqual([""]);
+  ).toEqual([[]]);
 });
 
 it("separates unread results from history until their own chat is seen", () => {
@@ -317,4 +318,19 @@ it("distinguishes identical requests restored on different machines", () => {
   const selected = toggleReview(null, queue, reviewKey(local), order);
   expect(currentReview([remote], selected)?.key).toBe(reviewKey(remote));
   expect(reviewKey(local)).not.toBe(reviewKey(remote));
+});
+
+it("only dismisses a single machine's turn, and never conceals a new permission", () => {
+  const row = personalTasks([{ ...session, status: "working" }], workspace)[0]!;
+  const stamp = activityKey(row);
+  const dismissed = changeDismissal(new Map(), "mac/chat", stamp);
+  const saved = readDismissals(JSON.stringify([...dismissed]));
+  expect(saved.get("mac/chat")).toBe(stamp);
+  expect(saved.has("pc/chat")).toBe(false);
+  expect(activityKey({ ...row, agent: { ...row.agent, turnId: "next" } })).not.toBe(stamp);
+  const approval = { id: "approve", kind: "approval" } as AgentInfo["pending"][number];
+  expect(activityKey({ ...row, agent: { ...row.agent, pending: [approval] } })).not.toBe(stamp);
+  expect(changeDismissal(saved, "mac/chat", null).size).toBe(0);
+  expect(readDismissals("not-json").size).toBe(0);
+  expect(readDismissals('[["bad",1]]').size).toBe(0);
 });

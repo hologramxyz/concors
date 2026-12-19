@@ -28,7 +28,7 @@ export default function SpreadsheetView({
 
   if (!book)
     return (
-      <p role="alert" className="p-4 text-sm text-muted-foreground">
+      <p role="alert" className="p-ds-4 text-ui text-fg-secondary">
         This spreadsheet couldn’t be opened. It may be damaged, encrypted, or use an unsupported
         format.
       </p>
@@ -40,12 +40,12 @@ export default function SpreadsheetView({
         <div
           role="group"
           aria-label="Worksheets"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/50 px-3 py-1.5"
+          className="flex shrink-0 gap-ds-1 overflow-x-auto px-ds-3 py-ds-1"
         >
           {book.sheetNames.map((sheetName) => (
             <Button
               key={sheetName}
-              size="sm"
+              size="md"
               variant={name === sheetName ? "outline" : "ghost"}
               aria-pressed={name === sheetName}
               className="shrink-0"
@@ -65,11 +65,15 @@ export default function SpreadsheetView({
             className="selectable min-h-0 flex-1 overflow-auto"
           >
             <table aria-label={name} className="border-separate border-spacing-0 text-left text-ui">
-              <thead className="sticky top-0 z-20 bg-muted text-muted-foreground">
+              <thead className="sticky top-0 z-20 bg-surface-sunken text-fg-secondary">
                 <tr>
-                  <td className="sticky left-0 border-r border-b bg-muted" />
+                  <td className="sticky left-0 border-r border-b border-border-default bg-surface-sunken" />
                   {preview.columns.map((letter) => (
-                    <th key={letter} scope="col" className="min-w-24 border-r border-b px-3 py-1.5">
+                    <th
+                      key={letter}
+                      scope="col"
+                      className="min-w-24 border-r border-b border-border-default px-ds-3 py-ds-1 font-medium"
+                    >
                       {letter}
                     </th>
                   ))}
@@ -79,10 +83,10 @@ export default function SpreadsheetView({
                 {preview.rows.map((row, index) => {
                   const rowNumber = preview.firstRow + index;
                   return (
-                    <tr key={rowNumber} className="odd:bg-muted/30">
+                    <tr key={rowNumber}>
                       <th
                         scope="row"
-                        className="sticky left-0 border-r border-b bg-muted px-3 py-1.5 text-right font-normal text-muted-foreground"
+                        className="sticky left-0 border-r border-b border-border-default bg-surface-sunken px-ds-3 py-ds-1 text-right font-normal text-fg-secondary"
                       >
                         {rowNumber}
                       </th>
@@ -90,7 +94,7 @@ export default function SpreadsheetView({
                         <td
                           key={letter}
                           title={row[column]}
-                          className="max-w-80 truncate border-r border-b px-3 py-1.5"
+                          className="max-w-80 truncate border-r border-b border-border-default px-ds-3 py-ds-1"
                         >
                           {row[column]}
                         </td>
@@ -102,7 +106,7 @@ export default function SpreadsheetView({
             </table>
           </div>
           {(preview.truncated || book.limitNotice) && (
-            <p role="status" className="shrink-0 border-t px-3 py-1 text-xs text-muted-foreground">
+            <p role="status" className="shrink-0 border-t px-3 py-1 text-xs text-fg-secondary">
               {preview.truncated
                 ? `Showing the first ${preview.rows.length} rows and ${preview.columns.length} columns.`
                 : book.limitNotice}
@@ -110,11 +114,11 @@ export default function SpreadsheetView({
           )}
         </>
       ) : error ? (
-        <p role="alert" className="p-4 text-sm text-muted-foreground">
+        <p role="alert" className="p-ds-4 text-ui text-fg-secondary">
           This worksheet couldn’t be opened.
         </p>
       ) : (
-        <p role="status" className="p-4 text-sm text-muted-foreground">
+        <p role="status" className="p-ds-4 text-ui text-fg-secondary">
           This worksheet is empty.
         </p>
       )}

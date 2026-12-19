@@ -29,7 +29,7 @@ export function billingView(billing: AgentBilling | null | undefined): BillingVi
   const source = billing.source ?? "an API key";
   const key = /key|token/i.test(source);
   return {
-    label: key ? "API key" : `API · ${source}`,
+    label: key ? "API key" : `${source} API`,
     detail: [`Charged per token to ${source}, not a subscription.`, SWITCH[source]]
       .filter(Boolean)
       .join(" "),

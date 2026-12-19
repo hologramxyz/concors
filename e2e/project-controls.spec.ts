@@ -15,7 +15,8 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.goto("/");
     await seedProject(page, "Profile controls", directory, { initialPane: "default" });
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("banner")).toHaveCount(0);
+    // The window's band is the page's one banner, and holds the tabs.
+    await expect(page.getByRole("banner").getByLabel("Project tabs")).toBeVisible();
     await expect(page.getByRole("region", { name: "Agent pane", exact: true })).toBeVisible();
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
@@ -36,7 +37,7 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await expect(page.getByRole("button", { name: "Start terminal", exact: true })).toHaveCount(0);
     const tab = page.getByLabel("Project tabs").locator("[data-tab-id]").last();
     const bounds = await tab.boundingBox();
-    expect(bounds?.height).toBeLessThanOrEqual(25);
+    expect(bounds?.height).toBeLessThanOrEqual(28);
     await page.getByLabel("Terminal output").filter({ visible: true }).click();
     await page.keyboard.type("printf 'configured-%s\\n' session");
     await page.keyboard.press("Enter");

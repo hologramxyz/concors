@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { duration } from "@/lib/motion";
 
 /**
  * Keeps the composer's clipped controls out of the Tab order. A narrow toolbar wraps its lowest
@@ -25,7 +26,11 @@ export function useClippedControls(toolbar: RefObject<HTMLElement | null>, enabl
     const changed = new MutationObserver(update);
     changed.observe(row, { childList: true, subtree: true });
     update();
+    // From here on, words a wider pane brings back fade in (styles.css).
+    const settled = setTimeout(() => (row.dataset.settled = ""), duration("slow"));
     return () => {
+      clearTimeout(settled);
+      delete row.dataset.settled;
       resized.disconnect();
       changed.disconnect();
     };

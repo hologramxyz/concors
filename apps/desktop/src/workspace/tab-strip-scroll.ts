@@ -1,5 +1,7 @@
-/** How wide each edge fade is; matches `.tab-strip-fade` in styles.css. */
-export const TAB_FADE_PX = 28;
+import { EDGE_FADE } from "@/components/ui/edge-fade";
+
+/** How wide each end's fade is. */
+export const TAB_FADE_PX = EDGE_FADE.small;
 
 /** How far the strip moves per dragover while a dragged tab is held at one of its edges. */
 const DRAG_SCROLL_PX = 12;
@@ -15,11 +17,6 @@ interface StripView {
 interface StripRange {
   left: number;
   right: number;
-}
-
-/** Which edges have tabs past them. A pixel of slack absorbs fractional scrolling on Retina. */
-export function tabStripFades({ scrollLeft, clientWidth, scrollWidth }: StripView) {
-  return { start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 };
 }
 
 /**

@@ -21,6 +21,8 @@ import { isTauri } from "@/tauri";
 import { playAgentSound, unlockAudio } from "./sound";
 import { Row, Section, SettingsCard } from "@/views/settings-primitives";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/choice";
+import { Switch } from "@/components/ui/switch";
 
 export function NotificationSettings({
   native = false,
@@ -64,24 +66,18 @@ export function NotificationSettings({
   };
   const hint = accessHint(access, isTauri());
   return (
-    <Section
-      title="Agent notifications"
-      description="Alerts when an agent finishes or needs your input while you aren’t looking at it."
-    >
+    <Section title="Agent notifications">
       <SettingsCard className="divide-y">
         <div className="p-4">
           <label className="mobile-tap-target flex items-center justify-between gap-6">
             <span>
               <span className="text-sm font-medium">Sound</span>
             </span>
-            <input
-              type="checkbox"
-              className="mobile-setting-toggle"
+            <Switch
               aria-label="Agent sounds"
               disabled={busy}
               checked={preferences.sound}
-              onChange={(event) => {
-                const sound = event.target.checked;
+              onCheckedChange={(sound) => {
                 void run(async () => {
                   if (sound) await unlockAudio();
                   await onSetSound?.(sound);
@@ -138,8 +134,7 @@ export function NotificationSettings({
                   Agents in a terminal pane play a sound only.
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label="Desktop notifications"
                 checked={preferences.desktop}
                 disabled={busy || access === "unsupported"}
@@ -162,7 +157,7 @@ export function NotificationSettings({
                 {hint.text}
                 {hint.action && (
                   <Button
-                    size="sm"
+                    size="md"
                     variant="outline"
                     disabled={busy}
                     className="mt-2 block"
@@ -179,7 +174,7 @@ export function NotificationSettings({
               </div>
             )}
             <Button
-              size="sm"
+              size="md"
               // The desktop app asks on the first notification; a browser only asks from the switch.
               disabled={
                 busy ||

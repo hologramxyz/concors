@@ -115,7 +115,8 @@ test("shared chat streams, handles approvals and removes detached sidebar entrie
     await fold.click();
     await expect(fold).toHaveAttribute("aria-expanded", "true");
     await expect(folded).toHaveCount(0);
-    expect((await row.boundingBox())?.height).toBeLessThanOrEqual(28);
+    // A nav row: 36px (design system: size.row).
+    expect((await row.boundingBox())?.height).toBeLessThanOrEqual(36);
     await expect(row.locator(".truncate")).toHaveCSS("white-space", "nowrap");
     await expect(row.locator(".truncate")).toHaveCSS("text-overflow", "ellipsis");
 

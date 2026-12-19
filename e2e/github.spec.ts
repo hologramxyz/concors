@@ -524,7 +524,8 @@ test("organization repositories scroll, paginate and retry a failed page", async
   expect(pages).toEqual([1, 2, 2]);
   const search = dialog.getByRole("textbox", { name: "Search repositories" });
   await search.fill("SERVICE-112");
-  await expect(dialog.getByText("1 match · 112 loaded")).toBeVisible();
+  await expect(dialog.getByText("1 match", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("112 loaded", { exact: true })).toBeVisible();
   await expect(repositories.getByRole("button")).toHaveCount(1);
   await repositories.getByRole("button", { name: /^acme\/service-112\b/ }).click();
   await expect(dialog.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();

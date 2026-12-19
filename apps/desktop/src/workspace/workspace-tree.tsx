@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
+  type ReactElement,
 } from "react";
 import {
   CHAT_MOVE_CAPABILITY,
@@ -20,6 +21,8 @@ import {
 import { usePullRequests } from "@/pull-requests/use-pull-requests";
 import { pullRequestKey } from "@/pull-requests/store";
 import { useAgents } from "@/agents/context";
+import { Collapse } from "@/components/ui/collapse";
+import { RevealItemContext, RevealItems } from "@/components/ui/reveal";
 import { DeleteChatDialog, type ChatToDelete } from "@/agents/chat-limit";
 import { chatName } from "@/agents/chat-actions";
 import { useChatRowActions } from "@/agents/chat-row-actions";
@@ -361,121 +364,154 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
             endMove();
           }}
         >
-          {props.workspace.projects.map((project) => {
-            const expanded = !props.collapsed && isExpanded(project.id);
-            // Rendered while the workspace is folded too, so the list can ease open and shut.
-            const listed = props.collapsed
-              ? []
-              : stableOrder(rows.get(project.id) ?? [], shownOrder.get(project.id));
-            const selectedRow = listed.find(
-              (row) => row.kind === "tab" && row.tabId === selectedTabId,
-            );
-            const current = currentProjectId === project.id;
-            const renderRow = (row: SidebarRow) => {
-              const move = moveRow(project, row);
-              const join = joinRow(project, row);
-              return (
-                <SidebarTabRow
-                  key={row.key}
-                  row={row}
-                  onSession={props.onSelectAgent}
-                  moveTargets={moveTargets(project.id)}
-                  onMove={move}
-                  draggable={!!move || !!join}
-                  onMoveDragStart={
-                    move || join
-                      ? () =>
-                          setMoving({
-                            projectId: project.id,
-                            tabId: row.kind === "tab" ? row.tabId : undefined,
-                            move,
-                            join,
-                          })
-                      : undefined
-                  }
-                  onMoveDragEnd={endMove}
-                  now={now}
-                  selected={row === selectedRow && current}
-                  scheduled={scheduledChats.has(rowChatId(row) ?? "")}
-                  onOpen={() => {
-                    // A background terminal comes back into a new tab.
-                    if (row.kind === "terminal") {
-                      background?.reopen(row.terminal);
-                      return;
-                    }
-                    // Opening a session focuses its pane, as the tab bar does;
-                    // a pane that has not started yet just has its tab selected.
-                    const session =
-                      row.kind === "tab" ? (row.chat?.id ?? row.terminal?.id) : row.chat.agent.id;
-                    if (session) props.onSelectAgent(session);
-                    else if (row.kind === "tab") props.onSelectTab(row.projectId, row.tabId);
-                  }}
-                  onRename={row.kind === "tab" ? rename(project, row) : undefined}
-                  onFork={
-                    row.kind === "terminal"
-                      ? undefined
-                      : row.kind === "closed"
-                        ? fork(row.chat.agent)
-                        : // A tab of several chats would fork just the first; each pane forks its own.
-                          row.chats === 1
-                          ? fork(row.chat)
-                          : undefined
-                  }
-                  onPin={pin(rowChat(row))}
-                  onDelete={remove(rowChat(row))}
-                />
+          <RevealItems key={props.workspace.machineId}>
+            {props.workspace.projects.map((project) => {
+              const expanded = !props.collapsed && isExpanded(project.id);
+              // Rendered while the workspace is folded too, so the list can ease open and shut.
+              const listed = props.collapsed
+                ? []
+                : stableOrder(rows.get(project.id) ?? [], shownOrder.get(project.id));
+              const selectedRow = listed.find(
+                (row) => row.kind === "tab" && row.tabId === selectedTabId,
               );
-            };
-            return (
-              <Fragment key={project.id}>
-                <WorkspaceSidebarItem
-                  project={project}
-                  parent={parents.get(project.id)}
-                  compact={props.collapsed}
-                  selected={current && !(expanded && selectedRow)}
-                  current={current}
-                  expanded={expanded}
-                  canEdit={props.canEdit}
-                  dropTarget={dropWorkspace === project.id}
-                  icon={
-                    props.workspace
-                      ? icons.get(projectIconKey(props.workspace.epoch, project))
-                      : undefined
-                  }
-                  pullRequests={
-                    props.workspace
-                      ? pullRequests.workspaces.get(pullRequestKey(props.workspace.epoch, project))
-                      : undefined
-                  }
-                  onSelect={selectWorkspace}
-                  toggles={props.workspaceTap === "toggle"}
-                  onNewTab={props.onNewTab}
-                  onToggleExpanded={() => setWorkspaceExpanded(project.id, !expanded)}
-                  onOpenPullRequests={props.onOpenPullRequests}
-                  execute={props.execute}
-                  onCommand={props.onCommand}
-                />
-                {listed.length > 0 && (
-                  <li
-                    data-drop-workspace={project.id}
-                    className="sidebar-collapse"
-                    data-collapsed={!expanded || undefined}
-                  >
-                    <div>
-                      <ul aria-label={`${project.name} tabs`} className="space-y-0.5">
-                        {listed.map(renderRow)}
-                      </ul>
-                    </div>
-                  </li>
-                )}
-              </Fragment>
-            );
-          })}
+              const current = currentProjectId === project.id;
+              const renderRow = (row: SidebarRow) => {
+                const move = moveRow(project, row);
+                const join = joinRow(project, row);
+                return (
+                  <SidebarTabRow
+                    key={row.key}
+                    row={row}
+                    onSession={props.onSelectAgent}
+                    moveTargets={moveTargets(project.id)}
+                    onMove={move}
+                    draggable={!!move || !!join}
+                    onMoveDragStart={
+                      move || join
+                        ? () =>
+                            setMoving({
+                              projectId: project.id,
+                              tabId: row.kind === "tab" ? row.tabId : undefined,
+                              move,
+                              join,
+                            })
+                        : undefined
+                    }
+                    onMoveDragEnd={endMove}
+                    now={now}
+                    selected={row === selectedRow && current}
+                    scheduled={scheduledChats.has(rowChatId(row) ?? "")}
+                    onOpen={() => {
+                      // A background terminal comes back into a new tab.
+                      if (row.kind === "terminal") {
+                        background?.reopen(row.terminal);
+                        return;
+                      }
+                      // Opening a session focuses its pane, as the tab bar does;
+                      // a pane that has not started yet just has its tab selected.
+                      const session =
+                        row.kind === "tab" ? (row.chat?.id ?? row.terminal?.id) : row.chat.agent.id;
+                      if (session) props.onSelectAgent(session);
+                      else if (row.kind === "tab") props.onSelectTab(row.projectId, row.tabId);
+                    }}
+                    onRename={row.kind === "tab" ? rename(project, row) : undefined}
+                    onFork={
+                      row.kind === "terminal"
+                        ? undefined
+                        : row.kind === "closed"
+                          ? fork(row.chat.agent)
+                          : // A tab of several chats would fork just the first; each pane forks its own.
+                            row.chats === 1
+                            ? fork(row.chat)
+                            : undefined
+                    }
+                    onPin={pin(rowChat(row))}
+                    onDelete={remove(rowChat(row))}
+                  />
+                );
+              };
+              return (
+                <Fragment key={project.id}>
+                  <WorkspaceSidebarItem
+                    project={project}
+                    parent={parents.get(project.id)}
+                    compact={props.collapsed}
+                    selected={current && !(expanded && selectedRow)}
+                    current={current}
+                    expanded={expanded}
+                    canEdit={props.canEdit}
+                    dropTarget={dropWorkspace === project.id}
+                    icon={
+                      props.workspace
+                        ? icons.get(projectIconKey(props.workspace.epoch, project))
+                        : undefined
+                    }
+                    pullRequests={
+                      props.workspace
+                        ? pullRequests.workspaces.get(
+                            pullRequestKey(props.workspace.epoch, project),
+                          )
+                        : undefined
+                    }
+                    onSelect={selectWorkspace}
+                    toggles={props.workspaceTap === "toggle"}
+                    onNewTab={props.onNewTab}
+                    onToggleExpanded={() => setWorkspaceExpanded(project.id, !expanded)}
+                    onOpenPullRequests={props.onOpenPullRequests}
+                    execute={props.execute}
+                    onCommand={props.onCommand}
+                  />
+                  <WorkspaceTabs project={project} open={expanded}>
+                    {listed.map(renderRow)}
+                  </WorkspaceTabs>
+                </Fragment>
+              );
+            })}
+          </RevealItems>
           {!props.collapsed && removesWorkspaces && (
             <UnavailableChats chats={unavailable} now={now} />
           )}
         </ul>
       ) : null}
     </>
+  );
+}
+
+/**
+ * A workspace's rows, under it. They are there while it is folded too, so the list can open and shut;
+ * a workspace that is closing takes its rows with it.
+ */
+function WorkspaceTabs({
+  project,
+  open,
+  children,
+}: {
+  project: WorkspaceProject;
+  open: boolean;
+  children: ReactElement[];
+}) {
+  const workspace = useContext(RevealItemContext);
+  const some = children.length > 0;
+  const [there, setThere] = useState(some);
+  const [arrives, setArrives] = useState(!some);
+  if (some && !there) setThere(true);
+  if (!there) return null;
+  return (
+    <Collapse
+      as="li"
+      keep
+      data-drop-workspace={project.id}
+      open={open && some && workspace?.open !== false}
+      appear={arrives}
+      onClosed={() => {
+        if (some) return;
+        setThere(false);
+        setArrives(true);
+      }}
+    >
+      <ul aria-label={`${project.name} tabs`} className="space-y-0.5">
+        <RevealItems>{children}</RevealItems>
+      </ul>
+    </Collapse>
   );
 }

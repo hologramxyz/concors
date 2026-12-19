@@ -24,6 +24,7 @@ test("chats are pinned to the top of their workspace, and deleted after a confir
 
     for (const message of ["hello there", "hello again"]) {
       await page.getByRole("button", { name: "New tab", exact: true }).click();
+      await newChatShown(page);
       await chooseProvider(page);
       const composer = page.getByRole("textbox", { name: "Message Codex" });
       await expect(composer).toBeEnabled();
@@ -94,6 +95,11 @@ interface Message {
   operation?: { kind?: string; sessionId?: string };
 }
 
+/** The new tab is on screen, so what is typed next is not typed in the chat it took the place of. */
+async function newChatShown(page: Page) {
+  await expect(page.locator("[data-active-tab]")).toContainText("New chat");
+}
+
 /** Starts a chat in a new tab for each message and returns the workspace's sidebar rows. */
 async function startChats(page: Page, workspace: string, directory: string, messages: string[]) {
   await signedIn(page);
@@ -101,6 +107,7 @@ async function startChats(page: Page, workspace: string, directory: string, mess
   await seedProject(page, workspace, directory);
   for (const message of messages) {
     await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await newChatShown(page);
     await chooseProvider(page);
     await send(page, message);
   }
@@ -136,6 +143,25 @@ async function askToDelete(page: Page, row: Locator) {
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   return page.getByRole("dialog", { name: `Delete “${name}”?` });
 }
+
+test("the board removes a deleted chat during its undo window and restores it on Undo", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-board-delete-"));
+  try {
+    const rows = await startChats(page, "Board deletion", directory, ["first", "second"]);
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const cards = page.locator("[data-session-card]");
+    await expect(cards).toHaveCount(2);
+    const row = rows.filter({ has: page.locator("button[data-agent-id]") }).first();
+    await (await askToDelete(page, row)).getByRole("button", { name: "Delete" }).click();
+    await expect(cards).toHaveCount(1);
+    await deletedNotice(page).getByRole("button", { name: "Undo" }).click();
+    await expect(cards).toHaveCount(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 /** The "Chat deleted" notice. */
 const deletedNotice = (page: Page) => page.getByRole("status").filter({ hasText: "Chat deleted" });
@@ -444,6 +470,9 @@ test("only the chat whose dialog was confirmed is deleted, whatever changed mean
       .getByRole("navigation", { name: "Primary" })
       .locator(`button[data-agent-id]:not([data-agent-id="${chosen}"])[data-agent-closed]`)
       .click();
+    // In a tab of its own: until that is shown, the chat before it is still the one typed in.
+    await expect(tabs(second)).toHaveCount(3);
+    await expect(tabs(second).last()).toHaveAttribute("data-active-tab", "");
     await send(second, "moving");
     const before = connections;
     await current?.close();

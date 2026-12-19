@@ -7,7 +7,6 @@ import {
   useContext,
   useEffect,
   useState,
-  type ReactNode,
 } from "react";
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
@@ -293,7 +292,6 @@ export const STAGES = [
 export function shortTime(at: string) {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
-export const TeamHeaderLeadingContext = createContext<ReactNode>(null);
 
 export type ChannelNotif = "all" | "mentions" | "muted";
 const notifKey = (roomId: string, user: string | null) =>

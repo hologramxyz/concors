@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import { Pin, X } from "lucide-react";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@concors/protocol";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +24,7 @@ import { shownSessions } from "@/terminal/background-terminals";
 import { shortAge } from "@/lib/format-date";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { chatName, type ChatActions } from "./chat-actions";
+import { Checkbox } from "@/components/ui/choice";
 
 const ACTIVE = ["starting", "working", "needs_input"];
 
@@ -103,8 +106,8 @@ function snoozedAt(): number {
 }
 
 /**
- * A quiet line at the bottom of the sidebar once the machine holds AGENT_SESSION_WARNING chats.
- * "Keep all" in the review hides it until another chat is saved.
+ * A card at the foot of the sidebar once the machine holds AGENT_SESSION_WARNING chats. Its × and
+ * "Keep all" in the review hide it until another chat is saved.
  */
 export function ChatLimitBanner({
   workspace,
@@ -119,28 +122,37 @@ export function ChatLimitBanner({
   const [reviews, setReviews] = useState(0);
   const [keptAt, setKeptAt] = useState(snoozedAt);
   const near = chats.length >= AGENT_SESSION_WARNING && chats.length > keptAt;
-  if (!actions || (!near && !reviewing)) return null;
+  if (!actions) return null;
+  const keepAll = () => {
+    try {
+      localStorage.setItem(SNOOZE_KEY, String(chats.length));
+    } catch {
+      // Hidden for this window only.
+    }
+    setKeptAt(chats.length);
+  };
   return (
     <>
-      {near && (
-        <div
+      <SidebarCardPlace show={near}>
+        <SidebarCard
           role="status"
-          className="mx-2 mb-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted-foreground"
-        >
-          <span className="min-w-0 flex-1 truncate">Close to the chat limit</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setReviews((count) => count + 1);
-              setReviewing(true);
-            }}
-          >
-            Review
-          </Button>
-        </div>
-      )}
+          title="Close to the chat limit"
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setReviews((count) => count + 1);
+                setReviewing(true);
+              }}
+            >
+              Review
+            </Button>
+          }
+          onDismiss={keepAll}
+        />
+      </SidebarCardPlace>
       <ReviewChatsDialog
         key={reviews}
         open={reviewing}
@@ -149,12 +161,7 @@ export function ChatLimitBanner({
         chats={chats}
         actions={actions}
         onKeepAll={() => {
-          try {
-            localStorage.setItem(SNOOZE_KEY, String(chats.length));
-          } catch {
-            // Hidden for this window only.
-          }
-          setKeptAt(chats.length);
+          keepAll();
           setReviewing(false);
         }}
       />
@@ -217,9 +224,7 @@ function ReviewChatsDialog({
           </DialogDescription>
         </DialogHeader>
         {closed.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Every chat is open, running or pinned. Close some to review them here.
-          </p>
+          <EmptyState compact title="No closed chats to review" inset="flush" />
         ) : (
           <ul aria-label="Closed chats" className="-mx-2 max-h-80 space-y-0.5 overflow-y-auto">
             {closed.map((chat) => (
@@ -229,9 +234,7 @@ function ReviewChatsDialog({
                 className="flex items-center gap-2 rounded-md px-2 py-1 text-ui hover:bg-muted/70"
               >
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
+                  <Checkbox
                     checked={selected.has(chat.id)}
                     disabled={busy}
                     onChange={(event) => {
@@ -334,7 +337,7 @@ export function RetiredChatsNotice({
       {!listing && (
         <div
           role="status"
-          className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+          className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md ds-glass p-3 text-ui duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
         >
           <span className="min-w-0 truncate">
             Removed {retired.length} old {retired.length === 1 ? "chat" : "chats"}

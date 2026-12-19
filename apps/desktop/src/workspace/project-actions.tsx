@@ -88,7 +88,7 @@ export function ProjectActions({
           label={`Actions for ${project.name}`}
           title={project.name}
           className={triggerClass}
-          icon={<Ellipsis className="size-4" />}
+          icon={<Ellipsis className="size-ds-icon-sm" />}
         >
           {onNewTab && (
             <RowMenuItem icon={<Plus />} disabled={!canEdit} onSelect={onNewTab}>
@@ -119,7 +119,7 @@ export function ProjectActions({
               aria-label={`Actions for ${project.name}`}
               className={triggerClass}
             >
-              <Ellipsis className="size-4" />
+              <Ellipsis className="size-ds-icon-sm" />
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>

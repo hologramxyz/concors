@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
-import { quickChoices, type SupervisorBrief } from "@concors/protocol";
+import { agentProviderName, quickChoices, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -14,17 +14,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
+import { useStepMotion, type LastStep } from "./use-step-motion";
+import { NeedsYouPill } from "./needs-you-pill";
 import { quickCommand } from "./quick-responses";
 import { reviewTitle } from "./review-title";
 import { taskRecovery, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
-import { ReviewRequest, TryAgain } from "./task-responses";
+import { ReviewActions, ReviewRequest, TryAgain } from "./task-responses";
 
 /** The body of Dekid's Needs you popup. Keep the request details separate
  * from the explanation, with the decision always at the foot of the review. */
 export function OverviewReview({
   row,
   workspace,
+  machine,
   brief,
   index,
   count,
@@ -37,6 +40,7 @@ export function OverviewReview({
 }: {
   row: PersonalTask;
   workspace: string;
+  machine: string | undefined;
   brief: SupervisorBrief | undefined;
   index: number;
   count: number;
@@ -112,13 +116,17 @@ export function OverviewReview({
   const itemKey = step.key;
   const [shownFor, setShownFor] = useState<string | null>(null);
   const shown = shownFor === itemKey;
+  const last = useRef<LastStep | null>(null);
+  // An approval's suggested answer is marked on its button, as a question's is on its choice.
+  const decided = !!choices && !!pick && /^(allow|decline)$/i.test(pick);
+  const provider =
+    agent.personalBot?.name ?? agent.providerLabel ?? agentProviderName(agent.provider);
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-4">
-      <div className="flex shrink-0 items-center gap-1">
-        {/* A label, at the body's size: the item's title under it leads. */}
-        <span role="status" className="mr-auto text-ui font-medium text-foreground">
-          Needs you{" "}
-          <span className="text-muted-foreground">
+    <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
+      <div className="flex shrink-0 items-center gap-ds-1">
+        <span role="status" className="mr-auto flex items-center gap-ds-2 text-ui">
+          <NeedsYouPill />{" "}
+          <span className="text-fg-secondary tabular-nums">
             {index + 1} of {count}
           </span>
         </span>
@@ -140,7 +148,7 @@ export function OverviewReview({
         >
           <ChevronDown />
         </Button>
-        {/* Only the raw request: the chat's name under the title already opens the chat. */}
+        {/* Only the raw request: the project above the title already opens the chat. */}
         {hasDetails && !alwaysShow && (
           <DropdownMenu key={itemKey}>
             <DropdownMenuTrigger asChild>
@@ -159,68 +167,54 @@ export function OverviewReview({
           <X />
         </Button>
       </div>
-      <div
-        key={step.key}
-        data-overview-review-step={step.direction ?? "none"}
-        className={cn(
-          "flex min-h-0 min-w-0 flex-col gap-4",
-          step.direction && "duration-200 motion-safe:animate-in motion-safe:fade-in-0",
-          step.direction === "next" && "motion-safe:slide-in-from-bottom-2",
-          step.direction === "previous" && "motion-safe:slide-in-from-top-2",
-        )}
-      >
-        <div className="flex shrink-0 flex-col gap-1">
-          {/* The most prominent words in the popup: the dialog title's size, semibold. */}
-          {title && (
-            <h3 className="font-heading text-base leading-snug font-semibold break-words text-foreground">
-              {title}
-            </h3>
-          )}
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-            {workspace && (
-              <span data-overview-review-workspace="" className="-mr-1 min-w-0 wrap-anywhere">
-                {workspace}
-                <span aria-hidden="true" className="pl-1">
-                  /
-                </span>
-              </span>
-            )}
+      <Step key={step.key} direction={step.direction} last={last}>
+        <div className="flex shrink-0 flex-col gap-ds-2">
+          <p className="flex min-w-0 flex-wrap items-baseline gap-x-ds-3 text-xs text-fg-secondary">
+            {/* The project opens the chat, which its tooltip names. */}
             <button
               type="button"
               role="link"
+              title={row.title}
+              data-overview-review-workspace=""
               onClick={onOpen}
-              className="text-link min-w-0 rounded-sm text-left break-words underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
             >
-              {row.title}
+              {workspace || provider}
             </button>
+            {workspace && <span className="min-w-0 wrap-anywhere">{provider}</span>}
+            {machine && <span className="min-w-0 wrap-anywhere">{machine}</span>}
             {waited && (
               <span data-overview-review-waited="" className="shrink-0">
                 {waited}
               </span>
             )}
           </p>
+          {/* The most prominent words in the popup. */}
+          {title && (
+            <h3 className="text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium break-words text-fg-primary">
+              {title}
+            </h3>
+          )}
         </div>{" "}
-        <div data-overview-review-body="" className="flex shrink-0 flex-col gap-2 empty:hidden">
-          {lead && <p className="selectable text-ui break-words text-foreground">{lead}</p>}
+        <div data-overview-review-body="" className="flex shrink-0 flex-col gap-ds-2 empty:hidden">
+          {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
           {recovery ? (
             <>
               {recovery.summary && (
-                <div className="selectable grid gap-1 text-ui wrap-anywhere">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {recovery.label}
-                  </span>
+                <div className="selectable grid gap-ds-1 text-ui wrap-anywhere">
+                  <span className="text-xs font-medium text-fg-secondary">{recovery.label}</span>
                   <p>{recovery.summary}</p>
                 </div>
               )}
               {recovery.reason && (
-                <p className="selectable text-ui wrap-anywhere text-destructive">
+                <p className="selectable text-ui wrap-anywhere text-status-danger">
                   {recovery.reason}
                 </p>
               )}
               {specific && specific !== recovery.reason && specific !== recovery.summary && (
                 <p className="selectable text-ui wrap-anywhere">{specific}</p>
               )}
-              <p className="text-ui text-muted-foreground">{recovery.next}</p>
+              <p className="text-ui text-fg-secondary">{recovery.next}</p>
             </>
           ) : explanation.status === "pending" ? (
             // Two quiet lines where the explanation will be, as tall as one of two lines, so
@@ -228,23 +222,23 @@ export function OverviewReview({
             <span
               data-overview-review-explanation-loading=""
               aria-hidden="true"
-              className="flex h-10 shrink-0 flex-col justify-center gap-1.5"
+              className="flex h-10 shrink-0 flex-col justify-center gap-ds-1"
             >
-              <span className="block h-3.5 w-full rounded bg-muted/60 motion-safe:animate-pulse" />
-              <span className="block h-3.5 w-2/3 rounded bg-muted/60 motion-safe:animate-pulse" />
+              <span className="block h-3.5 w-full rounded-ds-sm bg-fill-control motion-safe:animate-pulse" />
+              <span className="block h-3.5 w-2/3 rounded-ds-sm bg-fill-control motion-safe:animate-pulse" />
             </span>
           ) : explained ? (
             <p
               key={agent.id}
               data-overview-review-explanation=""
-              className="selectable shrink-0 text-ui break-words text-foreground duration-200 motion-safe:animate-in motion-safe:fade-in-0"
+              className="selectable shrink-0 text-ui break-words text-fg-primary duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0"
             >
               {explained}
             </p>
           ) : (
             <>
               {explanation.status !== "skipped" && message && (
-                <div className="selectable min-w-0 space-y-2 text-ui wrap-anywhere">
+                <div className="selectable min-w-0 space-y-ds-2 text-ui wrap-anywhere">
                   {plainParagraphs(message).map((paragraph, i) => (
                     <p key={i}>{paragraph}</p>
                   ))}
@@ -254,12 +248,12 @@ export function OverviewReview({
           )}
         </div>
         {inline && !shown && (
-          <code className="selectable rounded-lg bg-muted p-2 text-xs wrap-anywhere whitespace-pre-wrap">
+          <code className="selectable rounded-ds-sm bg-fill-control p-ds-2 text-xs wrap-anywhere whitespace-pre-wrap">
             {inline}
           </code>
         )}
         {(shown || alwaysShow) && hasDetails && (
-          <div className="flex min-h-0 flex-col gap-2" data-overview-review-details="">
+          <div className="flex min-h-0 flex-col gap-ds-2" data-overview-review-details="">
             {error && <ApprovalDetailsView view={{ kind: "input", text: error }} />}
             {(review || fallback || waiting) && (
               <ApprovalDetailsView
@@ -269,7 +263,7 @@ export function OverviewReview({
               />
             )}
             {grants.map((grant) => (
-              <p key={grant} className="text-xs break-words text-muted-foreground">
+              <p key={grant} className="text-xs break-words text-fg-secondary">
                 {grant}
               </p>
             ))}
@@ -278,9 +272,9 @@ export function OverviewReview({
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
-        {pick && !marked && (
-          <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-foreground">
-            <span className="text-muted-foreground">My pick:</span>{" "}
+        {pick && !marked && !decided && (
+          <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-fg-primary">
+            <span className="text-fg-secondary">My pick:</span>{" "}
             {pickLine(pick).replace(/^My pick: /, "")}
           </p>
         )}
@@ -293,22 +287,47 @@ export function OverviewReview({
             recommended={recommended}
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
             choices={choices}
+            pick={decided ? pick : undefined}
           />
         ) : (
-          <div
-            data-overview-review-actions=""
-            className="sticky bottom-0 -mx-5 -mt-2 flex shrink-0 flex-wrap items-center justify-end gap-2 bg-popover px-5 pt-2 pb-5"
-          >
+          <ReviewActions>
             {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
             ) : (
-              <Button variant="outline" onClick={onOpen}>
-                {paused ? "Review queue" : "Open chat"}
-              </Button>
+              <Button onClick={onOpen}>{paused ? "Review queue" : "Open chat"}</Button>
             )}
-          </div>
+          </ReviewActions>
         )}
-      </div>
+      </Step>
+    </div>
+  );
+}
+
+/** One item: it fades in from the way it came, as the popup takes its height (useStepMotion). */
+function Step({
+  direction,
+  last,
+  children,
+}: {
+  direction: ReviewState["direction"];
+  last: RefObject<LastStep | null>;
+  children: ReactNode;
+}) {
+  const step = useRef<HTMLDivElement>(null);
+  useStepMotion(step, last);
+  return (
+    <div
+      ref={step}
+      data-overview-review-step={direction ?? "none"}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col gap-ds-4 ease-ds-move",
+        direction &&
+          "duration-(--ds-motion-duration-base) motion-safe:animate-in motion-safe:fade-in-0",
+        direction === "next" && "motion-safe:slide-in-from-bottom-2",
+        direction === "previous" && "motion-safe:slide-in-from-top-2",
+      )}
+    >
+      {children}
     </div>
   );
 }

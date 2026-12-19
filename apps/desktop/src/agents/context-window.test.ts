@@ -96,7 +96,7 @@ it("words context and plan usage once for the popover and the phone's native she
         },
         {
           id: "weekly-fable",
-          label: "Weekly · Fable",
+          label: "Weekly Fable",
           summary: "91%",
           percent: 91,
           tone: "danger",

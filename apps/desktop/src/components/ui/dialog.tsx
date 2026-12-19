@@ -56,8 +56,9 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0",
-        !skipExitAnimation && "data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-scrim duration-(--ds-motion-duration-slow) data-open:animate-in data-open:fade-in-0",
+        !skipExitAnimation &&
+          "data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0",
         className,
       )}
       {...props}
@@ -143,9 +144,9 @@ function DialogContent({
           });
         }}
         className={cn(
-          "chat-scroll fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-xl bg-popover p-6 text-[15px] text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
+          "chat-scroll fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating p-6 text-sm text-fg-primary duration-(--ds-motion-duration-slow) ease-ds-out outline-none motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           !skipExitAnimation &&
-            "data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "data-closed:animate-out data-closed:duration-(--ds-motion-duration-slow-out) data-closed:fade-out-0 data-closed:zoom-out-95",
           (size === "default" || size === "wide") && "overflow-x-hidden wrap-anywhere",
           fullscreen
             ? "inset-0 h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none bg-black p-0 ring-0"
@@ -171,7 +172,7 @@ function DialogContent({
             {showCloseButton && (
               <DialogPrimitive.Close data-slot="dialog-close" asChild>
                 <Button variant="ghost" size="icon">
-                  <XIcon className="size-4.5" />
+                  <XIcon className="size-ds-icon-sm" />
                   <span className="sr-only">{closeLabel}</span>
                 </Button>
               </DialogPrimitive.Close>
@@ -218,7 +219,8 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-6 -mb-6 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-6 sm:flex-row sm:justify-end",
+        // No strip of its own (one surface per dialog): the actions sit apart by spacing.
+        "-mx-6 -mb-6 flex shrink-0 flex-col-reverse gap-2 rounded-b-ds-xl p-6 pt-2 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}
@@ -237,7 +239,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-heading text-base leading-snug font-medium break-words", className)}
+      className={cn("font-heading ds-page-title break-words", className)}
       {...props}
     />
   );
@@ -251,7 +253,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-[15px] leading-relaxed text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-fg-secondary *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}

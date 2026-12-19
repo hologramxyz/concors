@@ -80,6 +80,16 @@ export function clearSteadyControls(root: ParentNode = document) {
 }
 
 /**
+ * For a control the save alone disables that can first appear during a quick save, such as a
+ * split's new pane or the search opened just after a resize: `markSteadyControls` only sees what
+ * is already there, so such a control is marked as it is drawn and keeps its look the same way.
+ * Its own attribute, so clearing the marks as a save starts never takes it off.
+ */
+export function useSteadyInSave(): { "data-steady-in-save"?: "" } {
+  return useQuickSave() ? { "data-steady-in-save": "" } : {};
+}
+
+/**
  * `shown` as it was before a quick save started, for a control that hides while saving: it stays
  * in place for that moment and hides only once the save looks busy. Whether it can be used still
  * follows the save itself.

@@ -1,5 +1,6 @@
 import { useRef, type ReactElement } from "react";
 import { ContextMenu } from "radix-ui";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import type { FileMenuItem } from "./file-menu-items";
 
 /** One menu for the whole tree; `groups` are for the row that was pressed. */
@@ -28,13 +29,19 @@ export function FileMenu({
             chosen.current = null;
             onClosed(run);
           }}
-          className="z-50 min-w-48 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md"
+          // The menu stays for its way out, so the key that shut it would go on to the panel.
+          onKeyDown={(event) => {
+            if (event.key === "Escape") event.stopPropagation();
+          }}
+          className="z-50 min-w-48 origin-(--radix-context-menu-content-transform-origin) rounded-ds-lg ds-glass p-ds-1 text-fg-primary duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-98 data-closed:animate-out data-closed:duration-(--ds-motion-duration-quick-out) data-closed:fade-out-0 data-closed:zoom-out-98"
         >
           {groups
             .filter((group) => group.length)
             .map((group, index) => (
               <ContextMenu.Group key={index}>
-                {index > 0 && <ContextMenu.Separator className="-mx-1 my-1 h-px bg-border" />}
+                {index > 0 && (
+                  <ContextMenu.Separator className="mx-0 my-ds-1 h-px bg-border-default" />
+                )}
                 {group.map(({ label, icon: Icon, keys, disabled, destructive, run }) => (
                   <ContextMenu.Item
                     key={label}
@@ -43,15 +50,11 @@ export function FileMenu({
                     onSelect={() => {
                       chosen.current = run;
                     }}
-                    className={`flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40 [&>svg]:size-4 ${destructive ? "text-destructive" : ""}`}
+                    className={`flex min-h-(--ds-size-menu-item) cursor-pointer items-center gap-ds-2 rounded-ds-sm px-ds-2 py-[6px] text-sm leading-[20px] outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--ds-opacity-40) [&>svg]:size-ds-icon-sm ${destructive ? "text-status-danger focus:bg-status-danger-bg" : "focus:bg-accent focus:text-accent-foreground"}`}
                   >
                     <Icon aria-hidden />
                     <span className="flex-1">{label}</span>
-                    {keys && (
-                      <span aria-hidden className="pl-4 text-xs text-muted-foreground">
-                        {keys}
-                      </span>
-                    )}
+                    {keys && <MenuShortcutKeys text={keys} />}
                   </ContextMenu.Item>
                 ))}
               </ContextMenu.Group>

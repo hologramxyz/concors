@@ -31,7 +31,18 @@ test("a sub-agent's conversation opens beside its chat, read-only, and follows i
 
     const panel = page.getByRole("complementary", { name: "Sub-agent details" });
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole("status").filter({ hasText: "Working" }).first()).toBeVisible();
+    // Beside the chat its header shares the pane's own row, on one line, as the card names it.
+    const header = page.getByRole("group", { name: "Sub-agent details" });
+    await expect(header.getByRole("status")).toHaveText("Working");
+    await expect(header).toContainText("Check the test coverage");
+    const rowOf = async (locator: typeof header) => {
+      const box = await locator.boundingBox();
+      if (!box) throw new Error("Header missing");
+      return [Math.round(box.y), Math.round(box.height)];
+    };
+    expect(await rowOf(header)).toEqual(
+      await rowOf(page.locator("[data-pane-id] header").filter({ visible: true }).first()),
+    );
     // Progress first: how far it has got, and the plan it set itself.
     const progress = panel.getByRole("log", { name: "Sub-agent progress" });
     await expect(progress.getByRole("list", { name: "Steps" })).toContainText(
@@ -106,7 +117,8 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await chooseProvider(page);
     const composer = page.getByRole("textbox", { name: "Message Codex" });
     await expect(composer).toBeEnabled();
-    await composer.fill("background");
+    // Allow time for three panel transitions before the fixture reports completion.
+    await composer.fill("background pinned controls");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
 
     // The turn that started it is over, yet the sub-agent is still working.
@@ -137,7 +149,8 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await page.screenshot({ path: test.info().outputPath("sub-agent-pinned.png") });
     await pin.click();
     const panel = page.getByRole("complementary", { name: "Sub-agent details" });
-    await expect(panel.getByRole("status").filter({ hasText: "Working" }).first()).toBeVisible();
+    const header = page.getByRole("group", { name: "Sub-agent details" });
+    await expect(header.getByRole("status")).toHaveText("Working");
     await expect(pin).toHaveAttribute("aria-pressed", "true");
     // Pressing it again closes the panel, and once more brings it back.
     await pin.click();
@@ -151,7 +164,7 @@ test("a sub-agent sent to the background stays live after its turn ends, until i
     await expect(marker).toHaveCount(0);
     await expect(pinned).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("sub-agent-pinned-done.png") });
-    await expect(panel.getByRole("status").filter({ hasText: "Working" })).toHaveCount(0);
+    await expect(header.getByRole("status")).toHaveText("Done");
     await expect(panel.getByRole("log", { name: "Sub-agent progress" })).toContainText(
       "Coverage is 82%.",
     );

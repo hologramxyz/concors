@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { X } from "lucide-react";
 import { useContext, useEffect } from "react";
 import type { TerminalInfo, WorkspaceSnapshot } from "@concors/protocol";
@@ -61,7 +62,7 @@ export function ClosedTerminalNotice({
   return (
     <div
       role="status"
-      className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+      className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md ds-glass p-3 text-ui duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
     >
       <span className="min-w-0 truncate">
         <TerminalName terminal={live} /> is still running
@@ -135,9 +136,7 @@ export function ManageTerminalsDialog({
           <DialogDescription>Still running after their tab was closed.</DialogDescription>
         </DialogHeader>
         {groups.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No terminals are running in the background.
-          </p>
+          <EmptyState compact title="No background terminals" inset="flush" />
         )}
         {groups.map((group) => (
           <section key={group.key} aria-label={group.name} className="space-y-1">

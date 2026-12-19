@@ -322,7 +322,7 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     // Drafts count as open; merged and closed pull requests never count.
     const count = sidebar.getByRole("button", { name: "3 open pull requests in Rows" });
-    await expect(count.locator("svg")).toHaveClass(/text-emerald-600/);
+    await expect(count.locator("svg")).toHaveClass(/text-status-info/);
     await count.click();
 
     await expect(page.getByRole("tab", { name: /^Open/, selected: true })).toContainText("3");
@@ -360,7 +360,7 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     await expect(merged.locator("[data-pull-request-state]")).toHaveCount(2);
     await expect(merged.locator('[data-pull-request-state="merged"]')).toHaveCount(2);
     await expect(merged.locator('[data-pull-request="31"] svg').first()).toHaveClass(
-      /text-violet-600/,
+      /text-status-success/,
     );
     await expect(merged.getByRole("button", { name: /^Merge #/ })).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("pull-request-merged-tab.png") });
@@ -452,7 +452,7 @@ test("back returns to the filtered pull request list at the same scroll position
     const main = page.getByRole("main");
     const merged = main.getByRole("tab", { name: /^Merged/ });
     await merged.click();
-    await main.getByRole("button", { name: "Project: All projects" }).click();
+    await page.getByRole("button", { name: "Project: All projects" }).click();
     await page.getByRole("menuitemradio", { name: /^History/ }).click();
 
     const card = main.getByRole("article", { name: "hologram/history" });
@@ -476,7 +476,7 @@ test("back returns to the filtered pull request list at the same scroll position
     await expect(back).toBeInViewport();
     await back.click();
     await expect(merged).toHaveAttribute("aria-selected", "true");
-    await expect(main.getByRole("button", { name: "Project: History" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Project: History" })).toBeVisible();
     await expect(main.getByRole("article", { name: "hologram/app" })).toHaveCount(0);
     await expect(rows).toHaveCount(20);
     await expect.poll(scrollTop).toBe(before);

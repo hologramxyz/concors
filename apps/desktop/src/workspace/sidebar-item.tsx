@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { AgentLoadingIcon } from "@/agents/activity";
 import { ChevronRight } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { useRevealItem } from "@/components/ui/reveal";
 import { ProjectActions } from "./project-actions";
 import { ProjectImage } from "./project-image";
 import { useContext, useRef, useState } from "react";
@@ -88,6 +89,8 @@ export function WorkspaceSidebarItem({
     !!connection.state.daemon.capabilities?.includes(PROJECT_RENAME_CAPABILITY);
   // Mirrors the agent rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const item = useRef<HTMLLIElement>(null);
+  useRevealItem(item);
   const renameRef = useRef<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   const setRename = (value: string | null) => {
@@ -151,7 +154,9 @@ export function WorkspaceSidebarItem({
       aria-expanded={toggles ? !!expanded : undefined}
       className={cn(
         "flex min-w-0 flex-1 items-center rounded-md text-ui disabled:opacity-50",
-        compact ? "sidebar-rail-control font-semibold" : "h-8 gap-2 px-2",
+        compact
+          ? "sidebar-rail-control font-semibold"
+          : "h-(--ds-sidebar-row-height) gap-ds-2 px-ds-2",
       )}
     >
       {image}
@@ -191,7 +196,7 @@ export function WorkspaceSidebarItem({
         >
           <ChevronRight
             className={cn(
-              "size-[16px] transition-transform duration-200 motion-reduce:transition-none",
+              "size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
               expanded && "rotate-90",
             )}
           />
@@ -201,6 +206,7 @@ export function WorkspaceSidebarItem({
   );
   return (
     <li
+      ref={item}
       data-drop-workspace={project.id}
       data-workspace-row={project.id}
       data-drop-target={dropTarget || undefined}
@@ -211,9 +217,10 @@ export function WorkspaceSidebarItem({
         // An open menu is matched by `aria-expanded`, as the tooltip around its trigger keeps
         // `data-state` closed, and by its popup, as the fold chevron is `aria-expanded` too.
         // `data-state` still marks the pull request count's open hover card.
-        "group relative flex items-center rounded-md hover:bg-sidebar-accent/70 has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-accent/70 has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent/70 has-[[data-state=open]]:bg-sidebar-accent/70",
-        selected &&
-          "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent",
+        "group relative flex items-center rounded-(--ds-sidebar-row-radius)",
+        selected
+          ? "ds-row-selected has-[:focus-visible:not([data-pointer-focus])]:ring-1 has-[:focus-visible:not([data-pointer-focus])]:ring-focus"
+          : "hover:bg-sidebar-row-hover has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-row-hover has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-row-hover has-[[data-state=open]]:bg-sidebar-row-hover",
         mobile && "mobile-project",
       )}
     >
@@ -226,13 +233,13 @@ export function WorkspaceSidebarItem({
             aria-expanded={!!expanded}
             data-workspace-toggle={project.id}
             onClick={onToggleExpanded}
-            className="absolute inset-y-0 left-0 z-10 flex w-[calc(0.5rem+22px)] items-center rounded-md pl-2 text-muted-foreground opacity-0 group-hover:opacity-100 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-100 hover:text-sidebar-foreground"
+            className="absolute inset-y-0 left-0 z-10 flex w-[30px] items-center rounded-(--ds-sidebar-row-radius) pl-ds-2 text-muted-foreground opacity-0 group-hover:opacity-100 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-100 hover:text-sidebar-foreground"
           >
             {/* In pixels, as `ProjectImage` is: the folder glyph it replaces is 16 of its 20. */}
             <span className="flex size-[20px] items-center justify-center">
               <ChevronRight
                 className={cn(
-                  "size-[16px] transition-transform duration-200 motion-reduce:transition-none",
+                  "size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
                   expanded && "rotate-90",
                 )}
               />
@@ -241,7 +248,7 @@ export function WorkspaceSidebarItem({
         </SidebarTooltip>
       )}
       {renaming !== null ? (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2">
+        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           {image}
           <input
             ref={renameInput}
@@ -324,12 +331,12 @@ export function AttentionBadge({
       className="workspace-badge-surface pointer-events-none absolute -right-1 -bottom-1 z-20 flex size-[10px] items-center justify-center rounded-full"
     >
       {attention.kind === "working" ? (
-        <AgentLoadingIcon className="size-3" />
+        <AgentLoadingIcon className="size-ds-icon-xs" />
       ) : (
         <span
           className={cn(
             "size-[6px] rounded-full",
-            AGENT_DOT_COLOR[attention.kind === "done" ? "done" : "attention"],
+            AGENT_DOT_COLOR[attention.kind === "needs_input" ? "attention" : attention.kind],
           )}
         />
       )}

@@ -4,14 +4,17 @@ import { applyColorTheme, colorThemeTokens } from "./color-theme";
 
 it("preserves desktop theme surfaces", () => {
   const original = colorThemeTokens(DEFAULT_COLOR_THEME, "light");
-  expect(original["background"]).toBeUndefined();
-  expect(original["primary"]).toBeUndefined();
-  expect(original["terminal-background"]).toBe(DEFAULT_COLOR_THEME.light.background);
+  expect(original["ds-surface"]).toBeUndefined();
+  expect(original["ds-action"]).toBeUndefined();
+  // Concors terminals share the design system's work-area surface.
+  expect(original["terminal-background"]).toBe("#eaebed");
   expect(original["terminal-selection"]).toBe("#00000020");
   expect(original["syntax-keyword"]).toBe("#cf222e");
   for (const theme of COLOR_THEMES.filter((theme) => theme.id !== "concors")) {
     const tokens = colorThemeTokens(theme, "dark");
-    expect(tokens["background"]).toBe(theme.dark.background);
+    expect(tokens["ds-surface"]).toBe(theme.dark.background);
+    expect(tokens["ds-action"]).toBe(theme.dark.accent);
+    expect(tokens["ds-text-on-action"]).toBe(theme.dark.accentForeground);
     expect(tokens["terminal-background"]).toBe(theme.dark.background);
   }
 });
@@ -36,7 +39,7 @@ it("cleans up all palette overrides before restoring Concors", () => {
     const cleanupDefault = applyColorTheme(DEFAULT_COLOR_THEME, "light");
     expect(properties.get("--terminal-red")).toBe("#b42332");
     expect(properties.get("--syntax-keyword")).toBe("#cf222e");
-    expect(properties.has("--primary")).toBe(false);
+    expect(properties.has("--ds-action")).toBe(false);
     cleanupDefault();
     expect(properties.size).toBe(0);
   } finally {
@@ -46,11 +49,11 @@ it("cleans up all palette overrides before restoring Concors", () => {
 
 it("keeps the original phone canvas in both modes", () => {
   for (const [mode, background] of [
-    ["light", "#f4f3ef"],
-    ["dark", "#141414"],
+    ["light", "#eaebed"],
+    ["dark", "#1a1a1a"],
   ] as const) {
     const tokens = colorThemeTokens(DEFAULT_COLOR_THEME, mode, true);
-    expect(tokens["background"]).toBe(background);
+    expect(tokens["ds-surface"]).toBe(background);
     expect(tokens["terminal-background"]).toBe(background);
   }
 });
@@ -59,7 +62,7 @@ it("uses one mobile canvas for named palettes unless terminal colors are customi
   for (const theme of COLOR_THEMES.filter((theme) => theme.id !== "concors"))
     for (const mode of ["light", "dark"] as const) {
       const tokens = colorThemeTokens(theme, mode, true);
-      expect(tokens["background"]).toBe(theme[mode].background);
+      expect(tokens["ds-surface"]).toBe(theme[mode].background);
       expect(tokens["terminal-background"]).toBe(theme[mode].background);
     }
   const custom = customColorTheme({
@@ -70,7 +73,7 @@ it("uses one mobile canvas for named palettes unless terminal colors are customi
     dark: { background: "#203040", terminal: { background: "#102030", red: "#ef8899" } },
   });
   const tokens = colorThemeTokens(custom, "dark", true);
-  expect(tokens["background"]).toBe("#203040");
+  expect(tokens["ds-surface"]).toBe("#203040");
   expect(tokens["terminal-background"]).toBe("#102030");
   expect(tokens["terminal-red"]).toBe("#ef8899");
 });

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useMachineRows } from "./machine-rows";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
@@ -7,7 +8,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { WorkspaceTree } from "@/workspace/workspace-tree";
-import { useRef } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { setWorkspaceExpanded, useCollapsedWorkspaces } from "@/workspace/collapsed-workspaces";
 import { ChevronRight, Plus, FolderOpen, GitBranch } from "lucide-react";
 import {
@@ -21,7 +22,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
-import { SidebarEmpty, SidebarSection } from "./sidebar-section";
+import { Collapse } from "./ui/collapse";
+import { SidebarSection } from "./sidebar-section";
 import { SearchButton } from "@/components/search-button";
 import { ChatLimitBanner } from "@/agents/chat-limit";
 import { useChatActions } from "@/agents/chat-actions";
@@ -35,6 +37,7 @@ import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
 import { MobileAppCard } from "@/components/mobile-app";
 import { GuestSignInCard } from "@/auth/guest-sign-in-card";
+import { SidebarList } from "@/components/ui/sidebar-card";
 import { SidebarNotice } from "@/notifications/provider";
 import { UpdateBadge } from "@/update/update-badge";
 import { WorkspaceSwitcher } from "@/team/workspace-switcher";
@@ -119,7 +122,22 @@ export function AppSidebar(props: AppSidebarProps) {
             </div>
           </div>
         )}
-        <div className={cn("min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 py-3")}>
+        <SidebarList
+          className="space-y-4 pt-3"
+          cards={
+            <>
+              <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
+              <SidebarNotice />
+              {props.guest && (
+                <GuestSignInCard
+                  onSignIn={props.onSignIn}
+                  onDismissed={() => footer.current?.querySelector("button")?.focus()}
+                />
+              )}
+              <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
+            </>
+          }
+        >
           {/* The team's layer first, as the agreed layout has it, then this person's workspaces. */}
           <div className="space-y-0.5">
             <TeamNav section="tasks" active={props.view === "teams"} />
@@ -144,9 +162,9 @@ export function AppSidebar(props: AppSidebarProps) {
                       <DropdownMenuTrigger
                         aria-label="Open project menu"
                         title="Add project"
-                        className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent"
+                        className="flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-active"
                       >
-                        <Plus className="size-4" />
+                        <Plus className="size-ds-icon-sm" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-48">
                         <DropdownMenuLabel>Choose a machine</DropdownMenuLabel>
@@ -162,7 +180,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                 <MachineIcon
                                   local={host.machineId === "local"}
                                   icon={icon}
-                                  className="size-4"
+                                  className="size-ds-icon-sm"
                                 />
                                 {host.label}
                               </DropdownMenuSubTrigger>
@@ -234,30 +252,31 @@ export function AppSidebar(props: AppSidebarProps) {
                           aria-label={host.label}
                           {...rows.dropTarget(host.machineId)}
                           className={cn(
-                            "mb-1 rounded-md",
-                            rows.over === host.machineId && "ring-1 ring-primary",
+                            "rounded-(--ds-sidebar-row-radius)",
+                            multiple && "pb-ds-2",
+                            rows.over === host.machineId && "ring-1 ring-focus",
                           )}
                         >
                           {multiple && (
-                            <div className="group/host flex items-center px-1 pt-1">
+                            <div className="group/host flex h-(--ds-sidebar-row-height) items-center rounded-(--ds-sidebar-row-radius) pl-[6px] text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-sidebar-row-hover">
                               <button
                                 type="button"
                                 aria-expanded={!collapsed(host.machineId)}
                                 aria-label={
                                   (collapsed(host.machineId) ? "Expand " : "Collapse ") + host.label
                                 }
-                                className="group/fold grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-sidebar-accent"
+                                className="group/fold grid size-ds-6 shrink-0 place-items-center rounded-ds-sm outline-none focus-visible:ring-1 focus-visible:ring-focus"
                                 onClick={() => fold(host.machineId, !collapsed(host.machineId))}
                               >
                                 <MachineIcon
                                   local={host.machineId === "local"}
                                   icon={source.icon}
-                                  className="size-3.5 [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
+                                  className="size-ds-icon-xs [grid-area:1/1] group-hover/host:invisible group-focus-visible/fold:invisible [@media(hover:none)]:invisible"
                                 />
                                 <ChevronRight
                                   aria-hidden="true"
                                   className={cn(
-                                    "invisible size-3.5 transition-transform [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible [@media(hover:none)]:visible",
+                                    "invisible size-ds-icon-xs transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/host:visible group-focus-visible/fold:visible motion-reduce:transition-none [@media(hover:none)]:visible",
                                     !collapsed(host.machineId) && "rotate-90",
                                   )}
                                 />
@@ -265,21 +284,21 @@ export function AppSidebar(props: AppSidebarProps) {
                               <button
                                 type="button"
                                 {...rows.handle(host.machineId)}
-                                className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent active:cursor-grabbing"
+                                className="flex h-full min-w-0 flex-1 cursor-grab items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-1 text-xs outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus active:cursor-grabbing"
                                 onClick={() => fleet.visit(host, { kind: "resources" })}
                                 aria-label={host.label}
                                 aria-description="Open resources. Drag or press Alt and the up or down arrow to reorder."
                               >
                                 <span className="truncate">{host.label}</span>
                                 {connection.link !== "connected" && (
-                                  <span className="text-[10px]">
+                                  <span className="ml-auto shrink-0 pr-ds-1 text-fg-tertiary">
                                     {connection.failed ? "Offline" : "Connecting…"}
                                   </span>
                                 )}
                               </button>
                             </div>
                           )}
-                          {!collapsed(host.machineId) && (
+                          <MachineFold open={!collapsed(host.machineId)}>
                             <WorkspaceTree
                               workspace={workspace}
                               canEdit={canEdit}
@@ -300,10 +319,10 @@ export function AppSidebar(props: AppSidebarProps) {
                               execute={execute}
                               onCommand={command}
                             />
-                          )}
-                          {!collapsed(host.machineId) && workspace?.projects.length === 0 && (
-                            <SidebarEmpty>No projects yet.</SidebarEmpty>
-                          )}
+                            {workspace?.projects.length === 0 && (
+                              <EmptyState compact title="No projects yet" />
+                            )}
+                          </MachineFold>
                         </section>
                       </MachineScope>
                     );
@@ -311,17 +330,8 @@ export function AppSidebar(props: AppSidebarProps) {
               </SidebarSection>
             </div>
           </>
-        </div>
-        <SidebarChatLimit workspace={props.workspace} execute={props.execute} />
-        <SidebarNotice />
-        {props.guest && (
-          <GuestSignInCard
-            onSignIn={props.onSignIn}
-            onDismissed={() => footer.current?.querySelector("button")?.focus()}
-          />
-        )}
-        <MobileAppCard onDismissed={() => footer.current?.querySelector("button")?.focus()} />
-        <div ref={footer} className="space-y-1 p-2">
+        </SidebarList>
+        <div ref={footer} className="shrink-0 space-y-1 p-2">
           <UpdateBadge collapsed={false} />
           <AccountMenu
             collapsed={false}
@@ -339,7 +349,27 @@ export function AppSidebar(props: AppSidebarProps) {
   );
 }
 
-/** The near-limit line, apart from the sidebar so chat updates repaint only it. */
+/** A machine's projects, which leave the page once they have folded shut. */
+function MachineFold({ open, children }: { open: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(open);
+  const [appear, setAppear] = useState(!open);
+  if (open && !shown) setShown(true);
+  if (!shown) return null;
+  return (
+    <Collapse
+      open={open}
+      appear={appear}
+      onClosed={() => {
+        setShown(false);
+        setAppear(true);
+      }}
+    >
+      {children}
+    </Collapse>
+  );
+}
+
+/** The near-limit card, apart from the sidebar so chat updates repaint only it. */
 function SidebarChatLimit({ workspace, execute }: Pick<AppSidebarProps, "workspace" | "execute">) {
   const chats = useAgents();
   const actions = useChatActions(execute);

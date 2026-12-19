@@ -1,6 +1,9 @@
+import { Field, fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { useContext, useState } from "react";
-import { Hash, Settings2, UserRound } from "lucide-react";
+import { Hash, MessageSquarePlus, Settings2, UserRound } from "lucide-react";
 import { agentProviderName } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Chat } from "@/agents/chat";
 import { useAgents } from "@/agents/context";
 import { Button } from "@/components/ui/button";
@@ -22,6 +25,8 @@ import { type PersonalChannel } from "./channels";
 import { type PersonalWorkspace, StartChat } from "./tasks";
 import { personalTasks, taskSummary, type PersonalTask } from "./work";
 import { useBriefs } from "./use-briefs";
+import { Checkbox } from "@/components/ui/choice";
+import { Select, SelectOption } from "@/components/ui/select";
 
 function ChannelEditor({
   channel,
@@ -82,8 +87,7 @@ function ChannelEditor({
           </DialogHeader>
           {!removing && (
             <>
-              <label className="grid gap-2 text-ui">
-                Channel name
+              <Field label="Channel name">
                 <Input
                   autoFocus
                   required
@@ -92,29 +96,25 @@ function ChannelEditor({
                   maxLength={80}
                   defaultValue={channel?.name}
                 />
-              </label>
+              </Field>
               <fieldset className="min-h-0 overflow-y-auto">
-                <legend className="mb-2 text-ui font-medium">Agent chats</legend>
-                {!rows.length && (
-                  <p className="text-ui text-muted-foreground">
-                    Start a chat in a project, then add it here.
-                  </p>
-                )}
+                <legend className={cn("mb-ds-2", fieldLabel)}>Agent chats</legend>
+                {!rows.length && <EmptyState compact title="No agent chats yet" />}
                 {rows.map(({ agent, title, project }) => (
                   <label
                     key={agent.id}
-                    className="flex items-center gap-3 rounded-lg p-2 text-ui hover:bg-muted"
+                    className="flex items-center gap-3 rounded-ds-sm p-ds-2 text-ui hover:bg-fill-hover"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       name="session"
                       value={agent.id}
                       defaultChecked={channel?.sessions.includes(agent.id)}
                     />
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="truncate">{title}</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
+                      <span className="truncate text-xs text-fg-secondary">
+                        <span className="mr-ds-3">{project}</span>
+                        {agent.providerLabel ?? agentProviderName(agent.provider)}
                       </span>
                     </span>
                   </label>
@@ -123,14 +123,14 @@ function ChannelEditor({
             </>
           )}
           {error && (
-            <p role="alert" className="text-ui text-destructive">
+            <p role="alert" className="text-ui text-status-danger">
               {error}
             </p>
           )}
           <DialogFooter>
             {channel && !removing && (
               <Button
-                className="mr-auto text-destructive"
+                className="mr-auto text-status-danger"
                 type="button"
                 variant="ghost"
                 onClick={() => setRemoving(true)}
@@ -182,9 +182,13 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
     );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Hash className="size-4" />} title={channel.name} detail="Personal channel">
+      <TeamHeader
+        icon={<Hash className="size-ds-icon-sm" />}
+        title={channel.name}
+        detail="Personal channel"
+      >
         <Button
-          size="sm"
+          size="md"
           variant="ghost"
           aria-label="Edit personal channel"
           onClick={() => setEditing(true)}
@@ -194,22 +198,23 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
         </Button>
       </TeamHeader>
       <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2 text-ui">
-        <UserRound className="size-4 text-muted-foreground" />
-        <span className="text-muted-foreground">Only you</span>
+        <UserRound className="size-ds-icon-sm text-fg-secondary" />
+        <span className="text-fg-secondary">Only you</span>
         {!!members.length && (
-          <select
+          <Select
             aria-label="Channel conversation"
-            className="ml-auto max-w-[65%] min-w-0 truncate rounded-md border bg-background px-2 py-1"
+            className="ml-auto max-w-[65%]"
             value={current?.agent.id ?? ""}
-            onChange={(e) => setSelected(e.target.value)}
+            onValueChange={setSelected}
           >
-            <option value="">Latest updates</option>
+            <SelectOption value="">Latest updates</SelectOption>
             {members.map((t) => (
-              <option key={t.agent.id} value={t.agent.id}>
-                {t.title} · {t.project}
-              </option>
+              <SelectOption key={t.agent.id} value={t.agent.id}>
+                <span className="mr-ds-3">{t.title}</span>
+                {t.project}
+              </SelectOption>
             ))}
-          </select>
+          </Select>
         )}
       </div>
       {current ? (
@@ -217,31 +222,41 @@ export function PersonalChannelPage(props: PersonalWorkspace) {
       ) : !rows.length ? (
         <StartChat {...props} />
       ) : !members.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-ui">
-          <p>Choose agent chats to follow here.</p>
-          <Button onClick={() => setEditing(true)}>Add chats</Button>
-        </div>
+        <EmptyState
+          icon={<MessageSquarePlus />}
+          title="No chats here yet"
+          description="Choose agent chats to follow here."
+          action={
+            <Button size="xl" onClick={() => setEditing(true)}>
+              Add chats
+            </Button>
+          }
+        />
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto max-w-chat divide-y p-4">
             {members.map(({ agent, project, title, stage }) => (
               <button
                 type="button"
-                className="flex w-full flex-col gap-1 rounded-lg px-3 py-4 text-left text-ui hover:bg-muted/60"
+                className="flex w-full flex-col gap-1 rounded-ds-sm px-ds-3 py-ds-4 text-left text-ui hover:bg-fill-hover"
                 key={agent.id}
                 onClick={() => setSelected(agent.id)}
               >
-                <span className="flex w-full items-center gap-2 text-xs text-muted-foreground">
+                <span className="flex w-full items-center gap-2 text-xs text-fg-secondary">
                   <span className="min-w-0 flex-1 truncate">
-                    {project} · {agent.providerLabel ?? agentProviderName(agent.provider)}
+                    <span className="mr-ds-3">{project}</span>
+                    {agent.providerLabel ?? agentProviderName(agent.provider)}
                   </span>
-                  {stage} · {shortAge(agent.updatedAt, now)}
+                  <span className="flex shrink-0 gap-ds-3">
+                    <span>{stage}</span>
+                    {shortAge(agent.updatedAt, now)}
+                  </span>
                 </span>
                 <span className="font-medium wrap-anywhere">{title}</span>
                 <span className="line-clamp-3 wrap-anywhere">
                   {taskSummary(agent, briefs?.get(agent.id))}
                 </span>
-                <span className="mt-1 text-xs text-muted-foreground">Open chat to reply →</span>
+                <span className="mt-1 text-xs text-fg-secondary">Open chat to reply →</span>
               </button>
             ))}
           </div>

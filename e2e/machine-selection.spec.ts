@@ -51,7 +51,7 @@ test("projects on both machines stay visible when opening and searching across h
     page.getByRole("heading", { name: "Remote test studio", exact: true }),
   ).toBeVisible();
   await expect(local).toContainText("Local test studio");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("dialog", { name: "Search" });
   await expect(search).toContainText("This computer");
   await expect(search).toContainText("Second machine");

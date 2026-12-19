@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import {
   MACHINE_PLUGINS_CAPABILITY,
@@ -8,8 +8,9 @@ import {
   type ProviderStatus,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { Section, SettingsCard } from "@/views/settings-primitives";
+import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { Puzzle } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 /** Where each CLI installs plugins, since Concors leaves installing them to the CLI. */
 const INSTALL_HINTS: Record<string, string> = {
@@ -72,19 +73,18 @@ export function PluginsSettings() {
     };
   }, [supported, canBatch, connection]);
   return (
-    <Section
-      title="Plugins"
-      description="Skills, commands and tools for every chat on this machine."
-    >
+    <Section title="Plugins">
       {!supported ? (
         <EmptyState
-          icon={Puzzle}
-          title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
-        >
-          {state?.status === "ready"
-            ? "Update this machine’s Concors service to see its plugins here."
-            : "Connect to a machine to see its plugins."}
-        </EmptyState>
+          role="status"
+          icon={<Puzzle />}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to see its plugins here."
+              : "Connect a machine to see its plugins."
+          }
+        />
       ) : !data ? (
         !error && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -92,11 +92,14 @@ export function PluginsSettings() {
           </p>
         )
       ) : data.providers.length === 0 ? (
-        <EmptyState icon={Puzzle} title="No agent providers installed">
-          Neither Claude Code nor Codex is installed on this machine.
-        </EmptyState>
+        <EmptyState
+          role="status"
+          icon={<Puzzle />}
+          title="No agent providers installed"
+          description="Neither Claude Code nor Codex is installed on this machine."
+        />
       ) : (
-        <div className="space-y-6">
+        <div>
           {data.providers.map((provider) => (
             <ProviderPlugins
               key={`${data.requestId}:${provider.id}`}
@@ -104,7 +107,7 @@ export function PluginsSettings() {
               initial={data.pluginLists?.find((list) => list.id === provider.id)?.outcome}
             />
           ))}
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-ds-6 text-xs text-fg-secondary">
             Changes apply to new chats. Open chats keep the plugins they started with.
           </p>
         </div>
@@ -170,62 +173,55 @@ function ProviderPlugins({
       .finally(() => setBusy(null));
   };
   return (
-    <section aria-label={`${provider.label} plugins`} className="space-y-2">
-      <h3 className="text-sm font-medium">{provider.label}</h3>
-      <SettingsCard className="divide-y">
-        {!plugins && !error && (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            Loading plugins…
-          </p>
-        )}
-        {plugins?.length === 0 && (
-          <p className="p-4 text-sm text-muted-foreground">
-            No plugins yet. {INSTALL_HINTS[provider.id]}
-          </p>
-        )}
-        {plugins?.map((plugin) => (
-          <label
-            key={plugin.id}
-            data-plugin={plugin.id}
-            className="flex items-start gap-3 p-4 has-[:disabled]:cursor-default"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{plugin.name}</span>
-              <span className="mt-0.5 flex gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">{plugin.marketplace}</span>
-                {plugin.version && <span className="shrink-0">v{plugin.version}</span>}
-              </span>
-              {plugin.description && (
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {plugin.description}
+    <PageSection title={provider.label} label={`${provider.label} plugins`}>
+      <div className="space-y-ds-2">
+        <SettingsCard className="divide-y">
+          {!plugins && !error && (
+            <p role="status" className="p-4 text-sm text-muted-foreground">
+              Loading plugins…
+            </p>
+          )}
+          {plugins?.length === 0 && <EmptyState compact inset="card" title="No plugins yet" />}
+          {plugins?.map((plugin) => (
+            <label
+              key={plugin.id}
+              data-plugin={plugin.id}
+              className="flex items-start gap-3 p-4 has-[:disabled]:cursor-default"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{plugin.name}</span>
+                <span className="mt-0.5 flex gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">{plugin.marketplace}</span>
+                  {plugin.version && <span className="shrink-0">v{plugin.version}</span>}
                 </span>
-              )}
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={plugin.name}
-              checked={plugin.enabled}
-              disabled={!plugin.canToggle || busy !== null}
-              onChange={(event) => toggle(plugin, event.target.checked)}
-              className="mobile-setting-toggle mt-1 size-4 shrink-0 accent-primary"
-            />
-          </label>
-        ))}
-      </SettingsCard>
-      {plugins?.some((plugin) => !plugin.canToggle) && (
-        <p className="text-xs text-muted-foreground">
-          Plugins that can’t be switched here are managed by a project or your organization.
-        </p>
-      )}
-      {plugins && plugins.length > 0 && (
-        <p className="text-xs text-muted-foreground">{INSTALL_HINTS[provider.id]}</p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </section>
+                {plugin.description && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {plugin.description}
+                  </span>
+                )}
+              </span>
+              <Switch
+                aria-label={plugin.name}
+                checked={plugin.enabled}
+                disabled={!plugin.canToggle || busy !== null}
+                onCheckedChange={(enabled) => toggle(plugin, enabled)}
+                className="mt-1"
+              />
+            </label>
+          ))}
+        </SettingsCard>
+        {plugins?.some((plugin) => !plugin.canToggle) && (
+          <p className="text-xs text-muted-foreground">
+            Plugins that can’t be switched here are managed by a project or your organization.
+          </p>
+        )}
+        {plugins && <p className="text-xs text-muted-foreground">{INSTALL_HINTS[provider.id]}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </PageSection>
   );
 }

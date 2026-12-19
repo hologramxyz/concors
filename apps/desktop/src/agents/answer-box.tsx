@@ -1,12 +1,12 @@
+import { fieldEdge } from "@/components/ui/field";
 import { useRef, type ComponentProps } from "react";
 import { SuggestionKey } from "./suggestion-key";
 import { useTextareaAutosize } from "./use-textarea-autosize";
 
 /**
- * The Needs you dialog's answer box: the composer's field, its radius, border and fill, with no
- * resize handle. It grows with its words as the composer does, from two lines to about six, then
- * scrolls. A click or typing leaves its look as it is; reached with Tab, its edge takes the
- * keyboard-focus colour. With a suggestion, its words are the placeholder and Tab follows them (`SuggestionKey`).
+ * The Needs you dialog's answer box: a field as every other (field.ts), with no resize handle. It
+ * grows with its words as the composer does, from two lines to about six, then scrolls. With a
+ * suggestion, its words are the placeholder and Tab follows them (`SuggestionKey`).
  */
 export function AnswerBox({
   value,
@@ -30,7 +30,7 @@ export function AnswerBox({
         data-answer-box=""
         data-suggestion={hint}
         aria-describedby={hint ? hintId : undefined}
-        className={`block max-h-38 min-h-16 w-full min-w-0 resize-none appearance-none overflow-y-auto rounded-2xl border bg-background px-3 py-2 outline-none placeholder:text-muted-foreground disabled:opacity-50 data-tab-focus:border-ring ${className ?? ""}`}
+        className={`block max-h-38 min-h-16 w-full min-w-0 resize-none appearance-none overflow-y-auto rounded-ds-sm px-ds-3 py-ds-2 text-fg-primary outline-none placeholder:text-fg-tertiary ${fieldEdge} ${className ?? ""}`}
       />
       {hint && <SuggestionKey textarea={box} text={hint} id={hintId} />}
     </>

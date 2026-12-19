@@ -1,9 +1,10 @@
+import { fieldEdge } from "@/components/ui/field";
 import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
-import { Collapse } from "./collapse";
+import { Collapse } from "@/components/ui/collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
@@ -12,6 +13,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
+import { optionCard } from "@/components/ui/option-card";
 export function PendingInput({
   pending,
   item,
@@ -376,7 +378,7 @@ export function PendingInput({
                   q.placeholder ?? (q.options?.length ? "Something else…" : "Type your answer…"),
                 required: q.required !== false && !answers[q.id]?.length,
                 disabled,
-                className: `w-full min-w-0 rounded-lg ${plain ? "bg-muted" : "border bg-background"} px-3 py-2 ${textSize} outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50`,
+                className: `w-full min-w-0 rounded-ds-sm px-3 py-2 ${textSize} outline-none placeholder:text-fg-tertiary ${fieldEdge}`,
                 maxLength: 16000,
               };
               // Codex labels its questions "Question N" itself; that only repeats the numbering.
@@ -512,7 +514,7 @@ export function PendingInput({
                                 choices[index]?.click();
                               }}
                               key={option.label}
-                              className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
+                              className={`group/option flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 ${selected ? "border-foreground/50 bg-muted" : "bg-background hover:bg-muted/70"}`}
                               disabled={disabled}
                               onClick={() => {
                                 setAnswers((current) => ({
@@ -533,7 +535,7 @@ export function PendingInput({
                               >
                                 {selected &&
                                   (q.multiSelect ? (
-                                    <Check className="size-[10px]" strokeWidth={3.5} />
+                                    <Check className="size-ds-icon-xs" />
                                   ) : (
                                     <span className="size-[6px] rounded-full bg-background" />
                                   ))}
@@ -665,8 +667,8 @@ function pickRow(row: HTMLElement) {
 /**
  * A question's choices in the Needs you dialog, as plain rows: a small letter key, the label, the
  * Supervisor's pick marked "Recommended", and a choice's description muted under its label, on
- * as many lines as it needs. The chosen row keeps a quiet fill and its letter key is the marker, in the primary colour
- * at full contrast; nothing is drawn as a line. "Something else" is the last row,
+ * as many lines as it needs. Each row is an option card, as setup's are: a soft fill, and the 1px ink
+ * edge once chosen, with its letter key in the primary colour. "Something else" is the last row,
  * with its own letter; chosen, the answer box opens under the rows (a secret answer is typed in
  * the row itself). Up and Down move the choice and
  * Enter confirms it.
@@ -699,11 +701,11 @@ function PlainChoices({
 }) {
   const options = q.options ?? [];
   const row =
-    "flex w-full min-w-0 items-start gap-2 rounded-lg p-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50";
+    "flex w-full min-w-0 items-start gap-ds-3 rounded-ds-sm p-ds-3 text-left outline-none transition-colors duration-(--ds-motion-duration-fast) focus-visible:border-focus disabled:pointer-events-none disabled:opacity-(--ds-opacity-40)";
   const key = (index: number, selected: boolean) => (
     <span
       aria-hidden
-      className={`flex size-[18px] shrink-0 items-center justify-center rounded text-xs tabular-nums transition-colors ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+      className={`flex size-[18px] shrink-0 items-center justify-center rounded-[4px] text-xs tabular-nums transition-colors duration-(--ds-motion-duration-fast) ${selected ? "bg-action text-on-action" : "bg-fill-control text-fg-secondary"}`}
     >
       {letterOf(index)}
     </span>
@@ -713,7 +715,7 @@ function PlainChoices({
       role={q.multiSelect ? "group" : "radiogroup"}
       aria-label={q.question}
       data-plain-choices=""
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-ds-2"
       onKeyDown={(event) => {
         const target = event.target as HTMLElement;
         if (event.key === "Enter" && target.matches('[role="radio"], [role="checkbox"]')) {
@@ -745,24 +747,24 @@ function PlainChoices({
             data-choice-row=""
             tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
             disabled={disabled}
-            className={`${row} ${selected ? "bg-muted" : "hover:bg-muted/60"}`}
+            className={`${row} ${optionCard(selected)}`}
             onClick={() => onChoose(option.label)}
           >
             {key(index, selected)}
             <span className="min-w-0 flex-1">
-              <span className="block text-ui font-medium break-words text-foreground">
+              <span className="block text-ui font-medium break-words text-fg-primary">
                 {recommended === option.label ? withoutRecommended(option.label) : option.label}
                 {recommended === option.label && (
                   <span
                     data-recommended=""
-                    className="ml-1.5 text-xs font-normal text-muted-foreground"
+                    className="ml-ds-2 text-xs font-normal text-fg-secondary"
                   >
                     {" Recommended"}
                   </span>
                 )}
               </span>
               {option.description && (
-                <span className="block text-xs break-words text-muted-foreground">
+                <span className="block text-xs break-words text-fg-secondary">
                   {option.description}
                 </span>
               )}
@@ -773,7 +775,11 @@ function PlainChoices({
       {q.allowOther !== false &&
         // A secret answer is typed in the row itself; any other opens the answer box under them.
         (otherOpen && q.isSecret ? (
-          <div data-choice-row="" data-other-row="" className={`${row} items-center bg-muted`}>
+          <div
+            data-choice-row=""
+            data-other-row=""
+            className={`${row} items-center ${optionCard(true)}`}
+          >
             {key(options.length, true)}
             <input
               {...field}
@@ -781,7 +787,7 @@ function PlainChoices({
               // Chosen, the row is the field, focused to type in.
               autoFocus
               placeholder="Something else"
-              className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground disabled:opacity-50"
+              className="min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-fg-tertiary"
               onChange={(event) => onOtherText(event.target.value)}
             />
           </div>
@@ -794,11 +800,11 @@ function PlainChoices({
             data-other-row={otherOpen ? "" : undefined}
             tabIndex={q.multiSelect || otherOpen ? 0 : -1}
             disabled={disabled}
-            className={`${row} ${otherOpen ? "bg-muted" : "hover:bg-muted/60"}`}
+            className={`${row} ${optionCard(otherOpen)}`}
             onClick={(event) => onOther(event.detail > 0)}
           >
             {key(options.length, otherOpen)}
-            <span className="min-w-0 flex-1 text-ui font-medium text-foreground">
+            <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
               Something else
             </span>
           </button>
@@ -868,7 +874,7 @@ export function ApprovalReview({
       >
         <ChevronRight
           aria-hidden
-          className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
         {label}
       </button>
@@ -965,9 +971,9 @@ export function DiffLines({ diff }: { diff: string }) {
           key={i}
           className={
             line.startsWith("+")
-              ? "bg-emerald-500/10 text-emerald-600"
+              ? "bg-status-success-bg text-status-success"
               : line.startsWith("-")
-                ? "bg-red-500/10 text-red-500"
+                ? "bg-status-danger-bg text-status-danger"
                 : ""
           }
         >

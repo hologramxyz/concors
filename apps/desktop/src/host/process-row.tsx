@@ -1,7 +1,9 @@
+import { undotted } from "@concors/client-core";
 import { Activity, ChevronRight, ExternalLink, Square } from "lucide-react";
 import type { MachineProcess } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { formatMemory } from "./usage-display";
+import { Details } from "@/components/ui/details";
 
 /** Keep the running list scannable; maintenance actions live behind a disclosure. */
 export function ResourceProcessRow({
@@ -24,13 +26,13 @@ export function ResourceProcessRow({
   const Icon = item.previews.length ? ExternalLink : Activity;
   return (
     <li className="flex min-w-0 items-start gap-1 rounded-md hover:bg-muted/70">
-      <details className="group/process min-w-0 flex-1">
+      <Details className="group/process min-w-0 flex-1">
         <summary
-          aria-label={`Details for ${item.name} (PID ${item.pid})`}
-          className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-2 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
+          aria-label={`Details for ${undotted(item.name)} (PID ${item.pid})`}
+          className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-md px-2 py-2 focus-visible:outline-1 focus-visible:outline-ring sm:min-h-9 [&::-webkit-details-marker]:hidden"
         >
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-sm">{item.name}</span>
+          <span className="min-w-0 flex-1 truncate text-sm">{undotted(item.name)}</span>
           <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:flex sm:gap-3">
             <span className="block">
               {item.memoryBytes === null ? "—" : formatMemory(item.memoryBytes)} RAM
@@ -41,10 +43,10 @@ export function ResourceProcessRow({
           </span>
           <span
             aria-label={item.state}
-            className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
+            className={`size-[5px] shrink-0 rounded-full ${item.state === "running" ? "bg-status-success-mark" : "bg-muted-foreground/50"}`}
           />
           <ChevronRight
-            className="size-3 shrink-0 text-muted-foreground group-open/process:rotate-90"
+            className="size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/process:rotate-90 motion-reduce:transition-none"
             aria-hidden="true"
           />
         </summary>
@@ -59,26 +61,26 @@ export function ResourceProcessRow({
           {/* On a phone the buttons' icons line up with the text above them. */}
           <div className={`flex flex-wrap gap-1 ${compact ? "-ml-2.5 pt-1" : ""}`}>
             {compact && item.previews.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={onPreview}>
+              <Button variant="ghost" size="md" onClick={onPreview}>
                 <ExternalLink />
                 Preview
               </Button>
             )}
             <Button
               variant="ghost"
-              size="sm"
-              aria-label={`Stop ${item.name} (PID ${item.pid})`}
+              size="md"
+              aria-label={`Stop ${undotted(item.name)} (PID ${item.pid})`}
               disabled={!!item.stopBlocked || !canStop}
               onClick={onStop}
             >
-              <Square className="size-3.5" />
+              <Square className="size-ds-icon-xs" />
               Stop
             </Button>
           </div>
         </div>
-      </details>
+      </Details>
       {!compact && item.previews.length > 0 && (
-        <Button variant="ghost" size="sm" className="mt-1" onClick={onPreview}>
+        <Button variant="ghost" size="md" className="mt-1" onClick={onPreview}>
           <ExternalLink />
           Preview
         </Button>

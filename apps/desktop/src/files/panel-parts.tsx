@@ -27,10 +27,10 @@ export function ToolButton({
         aria-label={label}
         aria-pressed={pressed}
         disabled={disabled}
-        className={pressed ? "bg-muted text-foreground" : undefined}
+        className={pressed ? "bg-fill-active text-fg-primary" : undefined}
         onClick={onClick}
       >
-        <Icon className="size-4" />
+        <Icon className="size-ds-icon-sm" />
       </Button>
     </SidebarTooltip>
   );
@@ -54,7 +54,7 @@ export function FilesSwitch({
       role="group"
       aria-label="Files shown"
       className={cn(
-        "mx-2 mb-2 flex shrink-0 gap-0.5 rounded-md bg-foreground/6 p-0.5 text-ui",
+        "mx-ds-2 mb-ds-2 flex shrink-0 gap-0.5 rounded-ds-md bg-(--ds-segmented-track) p-0.5 text-ui",
         !ready && "invisible",
       )}
     >
@@ -65,13 +65,15 @@ export function FilesSwitch({
           aria-pressed={changed === value}
           onClick={() => onChange(value)}
           className={cn(
-            "flex h-[24px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-            changed === value && "bg-background text-foreground shadow-xs",
+            "flex h-(--ds-size-control-sm) flex-1 cursor-pointer items-center justify-center gap-ds-2 rounded-ds-pill outline-none focus-visible:ring-1 focus-visible:ring-focus",
+            changed === value
+              ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
+              : "text-fg-secondary hover:text-fg-primary",
           )}
         >
           {value ? "Changed" : "All files"}
           {value && count !== "0" && (
-            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+            <span className="text-xs tabular-nums opacity-70">{count}</span>
           )}
         </button>
       ))}
@@ -91,10 +93,10 @@ export function FolderCrumbs({
   return (
     <nav
       aria-label="Folder shown"
-      className="mx-2 mb-1 flex min-h-[28px] shrink-0 items-center gap-1 px-1 text-ui text-muted-foreground"
+      className="mx-ds-2 mb-ds-1 flex min-h-(--ds-size-control) shrink-0 items-center gap-ds-1 px-ds-1 text-ui text-fg-secondary"
     >
       <button type="button" onClick={() => onEnter("")} className={cn(crumb, "shrink-0")}>
-        <ArrowLeft aria-hidden className="size-3.5 shrink-0" />
+        <ArrowLeft aria-hidden className="size-ds-icon-xs shrink-0" />
         All folders
       </button>
       <ol className="m-0 flex min-w-0 list-none items-center gap-1 p-0">
@@ -104,7 +106,7 @@ export function FolderCrumbs({
             <li key={index} className={cn("flex min-w-0 items-center gap-1", last && "shrink-0")}>
               <span aria-hidden>/</span>
               {last ? (
-                <span aria-current="page" className="max-w-[140px] truncate text-foreground">
+                <span aria-current="page" className="max-w-[140px] truncate text-fg-primary">
                   {name}
                 </span>
               ) : (
@@ -124,4 +126,4 @@ export function FolderCrumbs({
   );
 }
 const crumb =
-  "flex min-w-0 cursor-pointer items-center gap-1 rounded-sm px-0.5 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring";
+  "flex min-w-0 cursor-pointer items-center gap-ds-1 rounded-ds-sm px-0.5 outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus";

@@ -52,9 +52,12 @@ export function UpdateBadge({
           )}
         >
           {busy ? (
-            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+            <Loader2 className="size-ds-icon-sm shrink-0 animate-spin" aria-hidden="true" />
           ) : (
-            <ArrowUpCircle className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <ArrowUpCircle
+              className="size-ds-icon-sm shrink-0 text-fg-primary"
+              aria-hidden="true"
+            />
           )}
           {!collapsed && (
             <span className="flex-1 truncate text-left">

@@ -297,7 +297,8 @@ test("the first HTML paint already has the mark and saved dark appearance before
   await page.goto("/", { waitUntil: "commit" });
   const splash = page.getByRole("status", { name: "Opening Concors", exact: true });
   await expect(splash).toBeVisible();
-  await expect(splash).toHaveCSS("background-color", "rgb(17, 17, 17)");
+  // The dark work surface (#1a1a1a), the app's background once it loads (tokens.test.ts).
+  await expect(splash).toHaveCSS("background-color", "rgb(22, 22, 22)");
   expect(MARK_PATH).toBeTruthy();
   expect(await splash.locator("path").first().getAttribute("d")).toBe(MARK_PATH);
   const shimmer = splash.locator(".concors-startup-shimmer");
@@ -454,8 +455,8 @@ test("direct settings links can open without waiting for a workspace connection"
 });
 
 for (const [name, message] of [
-  ["Schedules", "Connect to a machine to manage its schedules."],
-  ["Pull requests", "Connect to a machine to see its pull requests."],
+  ["Schedules", "Connect a machine to manage its schedules."],
+  ["Pull requests", "Connect a machine to see its pull requests."],
 ] as const)
   test(`${name} stays quiet while connecting and only then says it cannot connect`, async ({
     page,

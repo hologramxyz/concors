@@ -1,0 +1,8 @@
+/* Storybook pages scroll. The app fixes its body to the window with no page scroll (a native-app
+   feel, styles.css); here the body grows with a story or a Foundations page, and the window scrolls
+   to its end (the window, not the body: a scrolling body is a region a keyboard cannot reach). */
+body {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}

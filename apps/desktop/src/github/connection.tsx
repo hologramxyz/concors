@@ -61,7 +61,7 @@ export function GitHubConnection({ github }: { readonly github: ReturnType<typeo
           {status?.configured && (
             <Button
               type="button"
-              size="sm"
+              size="md"
               variant={status.connected ? "outline" : "default"}
               disabled={busy}
               onClick={() => void github.connect()}
@@ -77,7 +77,7 @@ export function GitHubConnection({ github }: { readonly github: ReturnType<typeo
             <>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 onClick={() => void github.manage()}
               >
@@ -85,7 +85,7 @@ export function GitHubConnection({ github }: { readonly github: ReturnType<typeo
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="ghost"
                 disabled={busy}
                 onClick={() => void github.disconnect()}
@@ -102,7 +102,7 @@ export function GitHubConnection({ github }: { readonly github: ReturnType<typeo
               aria-label="Refresh GitHub"
               onClick={github.refresh}
             >
-              <RefreshCw className="size-4" />
+              <RefreshCw className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>

@@ -14,14 +14,15 @@ import {
 import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
+import { Button } from "@/components/ui/button";
+import { SidebarItem } from "@/components/ui/sidebar-item";
+import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
-
-const row =
-  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70 text-left";
+import { RevealList } from "@/components/ui/reveal";
 
 function Row({
   label,
@@ -31,6 +32,7 @@ function Row({
   current,
   count,
   unread,
+  needsYou,
   onClick,
 }: {
   label: string;
@@ -40,6 +42,8 @@ function Row({
   current: boolean;
   count?: number;
   unread?: boolean;
+  /** What is unread waits for an answer: the attention mark. */
+  needsYou?: boolean;
   onClick: () => void;
 }) {
   const { drafts, team, starred } = useTeam();
@@ -48,43 +52,44 @@ function Row({
     () => !!roomId && !!team && drafts.hasDraft(team.id, roomId),
   );
   return (
-    <button
+    <SidebarItem
       type="button"
       aria-label={label}
       aria-description={runtime}
       title={runtime}
-      aria-current={current ? "page" : undefined}
+      selected={current}
       data-unread={unread || undefined}
       onClick={onClick}
-      className={cn(
-        row,
-        current
-          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
-          : unread
-            ? "font-medium text-sidebar-foreground"
-            : "text-muted-foreground",
-      )}
-    >
-      <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {draft && !current && (
-        <span title="Unsent draft">
-          <Pencil size={12} />
-        </span>
-      )}
-      {roomId && starred.includes(roomId) && (
-        <Star className="size-3 fill-amber-400 text-amber-500" />
-      )}
-      {unread ? (
-        <span aria-hidden="true" title="Unread" className="flex size-4 items-center justify-center">
-          <SidebarDot dot="done" />
-        </span>
-      ) : count ? (
-        <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
-          {count}
-        </span>
-      ) : null}
-    </button>
+      className={cn(!current && (unread ? "font-medium text-fg-primary" : "text-fg-secondary"))}
+      icon={<span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>}
+      label={label}
+      trailing={
+        <>
+          {draft && !current && (
+            <span title="Unsent draft">
+              <Pencil className="size-ds-icon-xs" />
+            </span>
+          )}
+          {roomId && starred.includes(roomId) && <Star className="size-ds-icon-xs fill-current" />}
+          {unread ? (
+            <span
+              aria-hidden="true"
+              title="Unread"
+              className="flex size-4 items-center justify-center"
+            >
+              <SidebarDot dot={needsYou ? "attention" : "done"} />
+            </span>
+          ) : count ? (
+            <span
+              aria-hidden="true"
+              className={cn("text-xs tabular-nums", !current && "text-fg-secondary")}
+            >
+              {count}
+            </span>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -103,7 +108,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
     return (
       <Row
         label="Tasks"
-        icon={<SquareKanban className="size-4" />}
+        icon={<SquareKanban className="size-ds-icon-sm" />}
         current={current}
         onClick={() => go("personal")}
       />
@@ -111,7 +116,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   return (
     <Row
       label="Artifacts"
-      icon={<Box className="size-4" />}
+      icon={<Box className="size-ds-icon-sm" />}
       current={current}
       count={
         previews +
@@ -163,7 +168,7 @@ function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "ch
 
   if (kind === "channel")
     return (
-      <>
+      <RevealList>
         {channels.map((room) => (
           <Row
             key={room.id}
@@ -171,9 +176,9 @@ function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "ch
             label={room.name}
             icon={
               room.visibility === "private" ? (
-                <Lock className="size-3.5" />
+                <Lock className="size-ds-icon-xs" />
               ) : (
-                <Hash className="size-4" />
+                <Hash className="size-ds-icon-sm" />
               )
             }
             current={on(room.id)}
@@ -181,33 +186,35 @@ function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "ch
             onClick={() => go("room", room.id)}
           />
         ))}
-      </>
+      </RevealList>
     );
   return (
     <>
-      {bots.map((bot) => {
-        const room = botRoom(view, user, bot.id);
-        return (
-          <Row
-            key={bot.id}
-            roomId={room?.id}
-            label={bot.name}
-            icon={
-              <BotAvatar
-                name={bot.name}
-                appearance={bot.appearance}
-                size={24}
-                className="-mx-0.5"
-              />
-            }
-            current={!!room && on(room.id)}
-            unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-            onClick={() => void openBot(bot.id)}
-          />
-        );
-      })}
+      <RevealList>
+        {bots.map((bot) => {
+          const room = botRoom(view, user, bot.id);
+          return (
+            <Row
+              key={bot.id}
+              roomId={room?.id}
+              label={bot.name}
+              icon={
+                <BotAvatar
+                  name={bot.name}
+                  appearance={bot.appearance}
+                  size={24}
+                  className="-mx-0.5"
+                />
+              }
+              current={!!room && on(room.id)}
+              unread={!!room && !on(room.id) && isUnread(room, seen, user)}
+              onClick={() => void openBot(bot.id)}
+            />
+          );
+        })}
+      </RevealList>
       {error && (
-        <p role="alert" className="px-2 text-xs text-destructive">
+        <p role="alert" className="px-ds-2 text-xs text-status-danger">
           {error}
         </p>
       )}
@@ -225,16 +232,17 @@ function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]
   const first = choices[0];
   if (!first) return null;
   const trigger = (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-sm"
       disabled={busy}
       aria-label={name}
       title={name}
       onClick={choices.length === 1 ? first.select : undefined}
-      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+      className="text-fg-secondary hover:text-fg-primary"
     >
-      <Plus className="size-3.5" />
-    </button>
+      <Plus className="size-ds-icon-xs" />
+    </Button>
   );
   if (choices.length === 1) return trigger;
   return (
@@ -355,7 +363,7 @@ export function TeamConversations({ active }: { active: boolean }) {
       type="button"
       disabled={opening}
       onClick={select}
-      className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-sidebar-foreground"
+      className="rounded-ds-sm px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
     >
       {label}
     </button>
@@ -363,21 +371,24 @@ export function TeamConversations({ active }: { active: boolean }) {
   return (
     <>
       {invitations.length > 0 && (
-        <button
+        <SidebarItem
           type="button"
           onClick={openSettings}
-          className="flex w-full items-center gap-2 rounded-md border border-dashed px-2 py-2 text-left text-ui text-sidebar-foreground hover:bg-sidebar-accent/70"
-        >
-          <Users className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">
-            Join {invitations[0]?.name}
-            {invitations.length > 1 && " and " + (invitations.length - 1) + " more"}
-          </span>
-        </button>
+          className="text-fg-secondary"
+          icon={<Users className="size-ds-icon-sm shrink-0" />}
+          // A pending invitation needs you: a small attention mark (darker on light).
+          trailing={<StatusMark status="needs-you" />}
+          label={
+            <>
+              Join {invitations[0]?.name}
+              {invitations.length > 1 && " and " + (invitations.length - 1) + " more"}
+            </>
+          }
+        />
       )}
 
       {error && (
-        <p role="alert" className="px-2 text-xs text-destructive">
+        <p role="alert" className="px-ds-2 text-xs text-status-danger">
           {error}
         </p>
       )}
@@ -387,29 +398,32 @@ export function TeamConversations({ active }: { active: boolean }) {
           action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
         >
           <div className="space-y-0.5">
-            {bots.map(({ agent, source }) => (
-              <Row
-                key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
-                label={agent.personalBot.name}
-                runtime={multiple ? source?.host.label : (agent.providerLabel ?? agent.provider)}
-                icon={
-                  <BotAvatar
-                    name={agent.personalBot.name}
-                    working={agent.status === "working"}
-                    size={24}
-                    className="-mx-0.5"
-                  />
-                }
-                current={
-                  active &&
-                  source?.host.machineId === fleet?.focused &&
-                  place.section === "agent-bot" &&
-                  place.room === agent.personalBot.id
-                }
-                unread={!!agent.attention && !agent.attention.seen}
-                onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
-              />
-            ))}
+            <RevealList key={activeTeam?.id ?? "personal"}>
+              {bots.map(({ agent, source }) => (
+                <Row
+                  key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
+                  label={agent.personalBot.name}
+                  runtime={multiple ? source?.host.label : (agent.providerLabel ?? agent.provider)}
+                  icon={
+                    <BotAvatar
+                      name={agent.personalBot.name}
+                      working={agent.status === "working"}
+                      size={24}
+                      className="-mx-0.5"
+                    />
+                  }
+                  current={
+                    active &&
+                    source?.host.machineId === fleet?.focused &&
+                    place.section === "agent-bot" &&
+                    place.room === agent.personalBot.id
+                  }
+                  unread={!!agent.attention && !agent.attention.seen}
+                  needsYou={agent.attention?.kind === "needs_input"}
+                  onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
+                />
+              ))}
+            </RevealList>
             {conversations("bot")}
             {!hasPrivate &&
               !views.some((v) => v?.bots.some((b) => b.canDm)) &&
@@ -429,21 +443,23 @@ export function TeamConversations({ active }: { active: boolean }) {
           }
         >
           <div className="space-y-0.5">
-            {groups.map(({ channel, source }) => (
-              <Row
-                key={resourceKey(source?.host.machineId ?? "", channel.id)}
-                runtime={multiple ? source?.host.label : undefined}
-                label={channel.name}
-                icon={<Lock aria-label="Personal" className="size-3.5" />}
-                current={
-                  active &&
-                  source?.host.machineId === fleet?.focused &&
-                  place.section === "personal-channel" &&
-                  place.room === channel.id
-                }
-                onClick={() => openLocal(source, "personal-channel", channel.id)}
-              />
-            ))}
+            <RevealList key={activeTeam?.id ?? "personal"}>
+              {groups.map(({ channel, source }) => (
+                <Row
+                  key={resourceKey(source?.host.machineId ?? "", channel.id)}
+                  runtime={multiple ? source?.host.label : undefined}
+                  label={channel.name}
+                  icon={<Lock aria-label="Personal" className="size-ds-icon-xs" />}
+                  current={
+                    active &&
+                    source?.host.machineId === fleet?.focused &&
+                    place.section === "personal-channel" &&
+                    place.room === channel.id
+                  }
+                  onClick={() => openLocal(source, "personal-channel", channel.id)}
+                />
+              ))}
+            </RevealList>
             {conversations("channel")}
             {!groups.length &&
               !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&

@@ -78,6 +78,7 @@ import {
   type NativeChromeProps,
 } from "./native-chrome-types";
 import { NativeControlPicker } from "./native-control-picker.ios";
+import { statusColors } from "./status-colors";
 
 const symbols = {
   menu: "line.3.horizontal",
@@ -318,8 +319,8 @@ function HeaderButton({
                   ...(content.icon === "account"
                     ? [
                         frame({ width: 28, height: 28 }),
-                        foregroundStyle(dark ? "#141414" : "#ffffff"),
-                        background(dark ? "#ededed" : "#20211f"),
+                        foregroundStyle(dark ? "#121212" : "#ffffff"),
+                        background(dark ? "#ededed" : "#121212"),
                         clipShape(...nativeButtonShape(corners)),
                       ]
                     : []),
@@ -441,8 +442,8 @@ function ControlFace({
         frame({ width: 44, height: 44 }),
         ...(primary
           ? [
-              foregroundStyle(dark ? "#141414" : "#ffffff"),
-              background(dark ? "#ededed" : "#20211f"),
+              foregroundStyle(dark ? "#121212" : "#ffffff"),
+              background(dark ? "#ededed" : "#121212"),
               clipShape(...nativeButtonShape(corners)),
               opacity(blocked ? 0.3 : 1),
             ]
@@ -515,7 +516,7 @@ function Control({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       {id && options ? (
@@ -811,7 +812,7 @@ function Composer({
         accessibilityLabel={content.placeholder}
         placeholder={content.placeholder}
         placeholderTextColor={dark ? "#a3a3a3" : "#666"}
-        selectionColor={dark ? "#ededed" : "#20211f"}
+        selectionColor={dark ? "#ededed" : "#121212"}
         value={draft}
         editable={content.editable}
         multiline
@@ -820,7 +821,7 @@ function Composer({
         textAlignVertical="top"
         style={[
           styles.input,
-          { color: dark ? "#f5f5f5" : "#20211f" },
+          { color: dark ? "#f5f5f5" : "#121212" },
           expanded ? { height: height - toolbarHeight } : styles.collapsedInput,
         ]}
         onContentSizeChange={(event) => setTextHeight(event.nativeEvent.contentSize.height)}
@@ -933,13 +934,10 @@ function Composer({
   );
 }
 
-const toneColors = {
-  light: { warning: "#fe9a00", danger: "#de3b3d" },
-  dark: { warning: "#fe9a00", danger: "#f75d59" },
-} as const;
-// The desktop ring's amber and destructive red; an ordinary share keeps the control's own color.
+// As the desktop ring: warning, then danger; an ordinary share keeps the control's own color.
 function toneColor(tone: NativeUsage["context"]["tone"], dark: boolean) {
-  return tone === "warning" || tone === "danger" ? toneColors[dark ? "dark" : "light"][tone] : null;
+  const { warning, failed } = statusColors(dark);
+  return tone === "warning" ? warning : tone === "danger" ? failed : null;
 }
 
 /**
@@ -948,7 +946,7 @@ function toneColor(tone: NativeUsage["context"]["tone"], dark: boolean) {
  * as opening the desktop popover does, and the sheet follows the answer while it is open.
  */
 /**
- * An amber key when the chat is charged per token to an API key, as desktop's composer shows it.
+ * A key in the attention color when the chat is charged per token to an API key, as desktop's pill.
  * Pressing it says where the charge goes and how to use the subscription instead.
  */
 function BillingControl({
@@ -965,7 +963,7 @@ function BillingControl({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       <Button
@@ -973,7 +971,7 @@ function BillingControl({
         onPress={() => Alert.alert("Billed per token", billing.detail)}
         modifiers={controlModifiers({
           label,
-          color: toneColors[dark ? "dark" : "light"].warning,
+          color: statusColors(dark).attention,
         })}
       >
         <ControlFace corners={corners} dark={dark}>
@@ -1005,7 +1003,7 @@ function ContextControl({
     <Host
       style={styles.control}
       colorScheme={dark ? "dark" : "light"}
-      seedColor={dark ? "#ededed" : "#20211f"}
+      seedColor={dark ? "#ededed" : "#121212"}
       ignoreSafeArea="all"
     >
       <BottomSheet
@@ -1129,12 +1127,7 @@ function UsageSheet({
             />
           </HStack>
           {plan.error ? (
-            <Text
-              modifiers={[
-                font({ size: 13 }),
-                foregroundStyle(toneColors[dark ? "dark" : "light"].danger),
-              ]}
-            >
+            <Text modifiers={[font({ size: 13 }), foregroundStyle(statusColors(dark).errorText)]}>
               {plan.error}
             </Text>
           ) : null}

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { BUILTIN_THEME_IDS } from "@concors/protocol";
 import { useState } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
@@ -32,7 +33,7 @@ export function ColorThemeSettings() {
             return (
               <label
                 key={theme.id}
-                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                className="group relative min-w-0 cursor-pointer rounded-lg border p-2 transition-colors hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring"
               >
                 <input
                   className="sr-only"
@@ -80,18 +81,20 @@ export function ColorThemeSettings() {
                 </span>
                 <span className="mt-2 flex items-center gap-2 px-1 pb-1 text-sm font-medium">
                   <span className="truncate">{theme.name}</span>
-                  {active && <Check className="ml-auto size-4 shrink-0" aria-hidden="true" />}
+                  {active && (
+                    <Check className="ml-auto size-ds-icon-sm shrink-0" aria-hidden="true" />
+                  )}
                 </span>
               </label>
             );
           })}
         </div>
       </fieldset>
-      <SettingsCard className="mt-5 space-y-3 bg-muted/50 p-4">
+      <SettingsCard className="mt-5 space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">Custom themes</h3>
           {catalog && (
-            <Button variant="ghost" size="sm" onClick={refresh}>
+            <Button variant="ghost" size="md" onClick={refresh}>
               <RefreshCw /> Refresh themes
             </Button>
           )}
@@ -107,7 +110,7 @@ export function ColorThemeSettings() {
             >
               {catalog.directory}
             </code>
-            <Button variant="outline" size="sm" onClick={() => void copyExample()}>
+            <Button variant="outline" size="md" onClick={() => void copyExample()}>
               <Copy /> {copied ? "Instructions copied" : "Copy theme instructions"}
             </Button>
             {catalog.issues.map((issue, index) => (
@@ -117,9 +120,7 @@ export function ColorThemeSettings() {
             ))}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            Connect to a machine with custom-theme support to load its files.
-          </p>
+          <EmptyState compact title="No machine with custom themes connected" inset="flush" />
         )}
         {(error || copyError) && (
           <p role="status" className="text-sm text-destructive">

@@ -72,6 +72,7 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { ComposerSurfaceContext, useComposerExpansion } from "./composer-expansion";
 import { useComposerMotion } from "./composer-motion";
 import { NativeSurfaceContext, useNativeSurface } from "@/components/native-surface";
+import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { matchCommands, needsArguments, slashQuery } from "./slash-commands";
 import { McpStatusDialog } from "./mcp-status-dialog";
@@ -84,6 +85,7 @@ import { readDraggedFiles } from "@/files/dropped-files";
 import { useChatInsert } from "./chat-insert";
 import { useFollowUpMode } from "./follow-ups";
 import { MOD_KEY } from "@/lib/platform";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { rememberSentAttachments } from "./attachment-cache";
@@ -104,6 +106,7 @@ import {
   type UploadAttachment,
   type UploadOutcome,
 } from "./attachment-uploads";
+import { CrossFade, Reveal, RevealInline, RevealList } from "@/components/ui/reveal";
 /** What an older machine is told when a file is past its limits; it has no uploads. */
 const UPDATE_FOR_MORE = "This machine needs a Concors update to attach more or larger files.";
 const UPLOAD_LIMIT = `${MAX_UPLOAD_BYTES / 1024 / 1024} MB`;
@@ -248,6 +251,8 @@ export function AgentComposer({
     (!!text.trim() || files > 0) &&
     !text.trim().startsWith("/") &&
     (!files || !!agent.controls.steerAttachments);
+  // A quick workspace save leaves a queued message's Steer in place, unusable, rather than hiding it.
+  const steerShown = useShownThroughQuickSave(connected);
   const showStop = looksActive && (!compact || (!draft.trim() && !attachments.length));
   const sendLabel = !looksActive
     ? "Send message"
@@ -927,7 +932,7 @@ export function AgentComposer({
             disabled={!connected || busy || configuring}
             onClick={() => void configure({ ...settings, planMode: !settings.planMode })}
           >
-            <ListTodo className="size-4" />
+            <ListTodo className="size-ds-icon-sm" />
           </button>
         </ControlTooltip>
       )}
@@ -936,13 +941,17 @@ export function AgentComposer({
           label="Speed"
           showValue={!!compact}
           value={settings.serviceTier ?? ""}
-          icon={<Zap className={`size-4 ${settings.serviceTier ? "text-amber-500" : ""}`} />}
+          icon={
+            <Zap
+              className={`size-ds-icon-sm ${settings.serviceTier ? "text-status-warning-mark" : ""}`}
+            />
+          }
           disabled={!connected || busy || configuring}
           options={[
-            { id: "", label: "Default speed", icon: <Zap className="size-4" /> },
+            { id: "", label: "Default speed", icon: <Zap className="size-ds-icon-sm" /> },
             ...effortModel.serviceTiers.map((tier) => ({
               ...tier,
-              icon: <Zap className="size-4" />,
+              icon: <Zap className="size-ds-icon-sm" />,
             })),
           ]}
           onSelect={(serviceTier) =>
@@ -959,18 +968,18 @@ export function AgentComposer({
           label="Thinking effort"
           showValue
           value={settings.effort ?? ""}
-          icon={<Brain className="size-4" />}
+          icon={<Brain className="size-ds-icon-sm" />}
           disabled={!advanced || !connected || busy || configuring}
           options={[
             {
               id: "",
               label: `Default (${effortModel?.defaultEffort ?? "automatic"})`,
-              icon: <Brain className="size-4" />,
+              icon: <Brain className="size-ds-icon-sm" />,
             },
             ...(effortModel?.efforts ?? []).map((effort) => ({
               id: effort,
               label: effortName(effort),
-              icon: <Brain className="size-4" />,
+              icon: <Brain className="size-ds-icon-sm" />,
             })),
           ]}
           onSelect={(effort) => void configure({ ...settings, effort: effort || null })}
@@ -983,9 +992,9 @@ export function AgentComposer({
           value={settings.nativeMode ?? agent.controls.currentMode ?? ""}
           icon={
             (settings.nativeMode ?? agent.controls.currentMode) === "bypassPermissions" ? (
-              <ShieldOff className="size-4 text-amber-500" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
             ) : (
-              <Shield className="size-4" />
+              <Shield className="size-ds-icon-sm" />
             )
           }
           disabled={controlsDisabled}
@@ -1016,7 +1025,7 @@ export function AgentComposer({
             label={feature.label}
             showValue
             value={String(settings.features?.[feature.id] ?? feature.value)}
-            icon={<SlidersHorizontal className="size-4" />}
+            icon={<SlidersHorizontal className="size-ds-icon-sm" />}
             searchable={!!feature.options}
             disabled={controlsDisabled}
             options={
@@ -1045,11 +1054,11 @@ export function AgentComposer({
           value={settings.mode}
           icon={
             settings.mode === "auto-review" ? (
-              <ShieldCheck className="size-4" />
+              <ShieldCheck className="size-ds-icon-sm" />
             ) : settings.mode === "full-access" ? (
-              <ShieldOff className="size-4 text-amber-500" />
+              <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
             ) : (
-              <Shield className="size-4" />
+              <Shield className="size-ds-icon-sm" />
             )
           }
           disabled={!advanced || !connected || busy || configuring}
@@ -1058,11 +1067,11 @@ export function AgentComposer({
               ...mode,
               icon:
                 mode.id === "auto-review" ? (
-                  <ShieldCheck className="size-4" />
+                  <ShieldCheck className="size-ds-icon-sm" />
                 ) : mode.id === "full-access" ? (
-                  <ShieldOff className="size-4 text-amber-500" />
+                  <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
                 ) : (
-                  <Shield className="size-4" />
+                  <Shield className="size-ds-icon-sm" />
                 ),
             })),
           ]}
@@ -1105,7 +1114,7 @@ export function AgentComposer({
             : "agent-control text-muted-foreground hover:bg-muted"
         }
       >
-        <Mic className="size-4" />
+        <Mic className="size-ds-icon-sm" />
       </button>
     </ControlTooltip>
   );
@@ -1157,18 +1166,72 @@ export function AgentComposer({
           void queueAction({ kind: "queue-remove", sessionId: agent.id, id: entry.id })
         }
       >
-        <X className="size-3" />
+        <X className="size-ds-icon-xs" />
       </button>
     </div>
   ));
+  const stopButton = (
+    <ControlTooltip text="Stop agent" shortcut="Esc">
+      <button
+        type="button"
+        aria-label="Interrupt agent"
+        disabled={!connected || !agent.turnId || agent.turnId.startsWith("pending:")}
+        onClick={onInterrupt}
+        className="rounded-lg border p-2"
+      >
+        <Square className="size-ds-icon-sm" />
+      </button>
+    </ControlTooltip>
+  );
+  // Keep the tooltip anchored while the send button is disabled between turns.
+  const sendDisabled =
+    !connected ||
+    attaching ||
+    !!failedUpload ||
+    !!deferred ||
+    busy ||
+    configuring ||
+    uncertain ||
+    (!draft.trim() && !attachments.length) ||
+    (!agent.threadId && !agentStarting);
+  const sendButton = (
+    <ControlTooltip
+      disabled={sendDisabled}
+      text={
+        failedUpload
+          ? "Remove or retry the attachments that did not upload"
+          : waiting
+            ? `${sendLabel} once the attachments finish uploading`
+            : agentStarting
+              ? `${sendLabel} once ${agentProviderName(agent.provider)} is ready`
+              : sendLabel
+      }
+      shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
+    >
+      <button
+        type="submit"
+        aria-label={sendLabel}
+        disabled={sendDisabled}
+        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
+      >
+        {busy || deferred ? (
+          <LoaderCircle className="size-ds-icon-sm animate-spin" />
+        ) : (
+          <ArrowUp className="size-ds-icon-sm" />
+        )}
+      </button>
+    </ControlTooltip>
+  );
   return (
     <ComposerSurfaceContext value={owner}>
       <div className="space-y-2">
         {!dictation.active && !compact && active && canSteer(draft, attachments.length) && (
           <p data-follow-up-hint className="px-2 text-xs text-muted-foreground">
             {followUps === "steer"
-              ? `Enter steers the current turn. ${MOD_KEY}+Enter queues it for after`
-              : `Enter queues it for after this turn. ${MOD_KEY}+Enter steers the current turn`}
+              ? "Enter steers the current turn. "
+              : "Enter queues it for after this turn. "}
+            <ShortcutKeys text={`${MOD_KEY}+Enter`} plain />
+            {followUps === "steer" ? " queues it for after" : " steers the current turn"}
           </p>
         )}
         {durableQueue && !!agent.queue?.length && (
@@ -1217,7 +1280,7 @@ export function AgentComposer({
                     Send now
                   </button>
                 )}
-                {connected &&
+                {steerShown &&
                   !busy &&
                   !uncertain &&
                   canSteer(entry.message, entry.attachments.length) && (
@@ -1228,6 +1291,7 @@ export function AgentComposer({
                       <button
                         type="button"
                         className="mobile-tap-target text-primary"
+                        disabled={!connected}
                         onClick={() => void submit(entry, true, true)}
                       >
                         Steer
@@ -1241,7 +1305,7 @@ export function AgentComposer({
                   disabled={busy || uncertain}
                   onClick={() => setQueue((q) => q.filter((_, index) => index !== i))}
                 >
-                  <X className="size-3" />
+                  <X className="size-ds-icon-xs" />
                 </button>
               </div>
             ))}
@@ -1342,7 +1406,7 @@ export function AgentComposer({
           {pathArea && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-background/90 text-sm font-medium text-primary"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-(--ds-composer-radius) bg-background/90 text-sm font-medium text-fg-primary"
             >
               Drop to add the path
             </div>
@@ -1353,39 +1417,46 @@ export function AgentComposer({
               <div
                 aria-hidden
                 data-chat-drop
-                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-primary ring-1 ring-primary ring-inset"
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/90 text-sm font-medium text-fg-primary ring-1 ring-focus ring-inset"
               >
                 Drop files to attach
               </div>,
               dropArea,
             )}
-          {(attachments.length > 0 || reading > 0) && (
-            <div data-composer-attachments className="flex flex-wrap gap-2 px-2 pt-1 pb-2">
-              {attachments.map((file, i) => (
-                <AttachmentChip
-                  key={isUpload(file) ? file.id : i}
-                  file={file}
-                  compact={!!compact}
-                  disabled={busy || uncertain}
-                  onRemove={() => removeAttachment(i)}
-                  {...(isUpload(file) && file.error && hasFile(file.id)
-                    ? { onRetry: () => retryUpload(file.id) }
-                    : {})}
-                />
-              ))}
-              {Array.from({ length: reading }, (_, i) => (
-                <div
-                  key={`reading-${i}`}
-                  role="status"
-                  aria-label="Reading attachment"
-                  data-composer-attachment-reading
-                  className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
-                >
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                </div>
-              ))}
+          <Reveal show={attachments.length > 0 || reading > 0}>
+            <div
+              data-composer-attachments
+              className={`flex flex-wrap gap-2 pb-2 ${compact ? "px-2 pt-1" : "pt-[5px]"}`}
+            >
+              <RevealList inline>
+                {[
+                  ...attachments.map((file, i) => (
+                    <AttachmentChip
+                      key={isUpload(file) ? file.id : i}
+                      file={file}
+                      compact={!!compact}
+                      disabled={busy || uncertain}
+                      onRemove={() => removeAttachment(i)}
+                      {...(isUpload(file) && file.error && hasFile(file.id)
+                        ? { onRetry: () => retryUpload(file.id) }
+                        : {})}
+                    />
+                  )),
+                  ...Array.from({ length: reading }, (_, i) => (
+                    <div
+                      key={`reading-${i}`}
+                      role="status"
+                      aria-label="Reading attachment"
+                      data-composer-attachment-reading
+                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground"
+                    >
+                      <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
+                    </div>
+                  )),
+                ]}
+              </RevealList>
             </div>
-          )}
+          </Reveal>
           {dictation.active ? (
             <DictationRecording
               state={dictation}
@@ -1410,7 +1481,7 @@ export function AgentComposer({
                 aria-label={`Message ${agentProviderName(agent.provider)}`}
                 placeholder={prompt}
                 value={draft}
-                rows={compact && !expanded ? 1 : 2}
+                rows={compact && expanded ? 2 : 1}
                 onFocus={compact ? expand : undefined}
                 onClick={compact ? expand : undefined}
                 enterKeyHint={compact ? "enter" : "send"}
@@ -1523,11 +1594,11 @@ export function AgentComposer({
                     if (!uncertain) void followUp(undefined, !compact && (e.metaKey || e.ctrlKey));
                   }
                 }}
-                className={`agent-composer-input relative ${compact ? "max-h-48" : "max-h-[min(40cqh,26rem)]"} min-h-16 w-full resize-none bg-transparent px-3 py-3 outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
+                className={`agent-composer-input relative ${compact ? "max-h-48 min-h-16 px-3 py-3" : "max-h-[min(40cqh,26rem)] ds-composer-text"} block w-full resize-none bg-transparent outline-none ${preparing ? "" : "read-only:opacity-50 disabled:opacity-50"}`}
               />
               <div
                 ref={toolbar}
-                className={`flex items-center gap-1 px-1 ${compact ? "mobile-composer-toolbar" : "agent-composer-toolbar"}`}
+                className={`flex items-center gap-1 ${compact ? "mobile-composer-toolbar px-1" : "agent-composer-toolbar"}`}
               >
                 <input
                   ref={picker}
@@ -1557,7 +1628,7 @@ export function AgentComposer({
                       }
                       onClick={() => picker.current?.click()}
                     >
-                      <Plus className="size-4" />
+                      <Plus className="size-ds-icon-sm" />
                     </button>
                   </ControlTooltip>
                   {compact && clipboardImage && (
@@ -1570,7 +1641,7 @@ export function AgentComposer({
                       }
                       onClick={() => void pasteNativeImage()}
                     >
-                      <ClipboardPaste className="size-4" />
+                      <ClipboardPaste className="size-ds-icon-sm" />
                     </button>
                   )}
                   <div
@@ -1602,7 +1673,7 @@ export function AgentComposer({
                             className="agent-control"
                             aria-label="More composer options"
                           >
-                            <SlidersHorizontal className="size-4" />
+                            <SlidersHorizontal className="size-ds-icon-sm" />
                           </Popover.Trigger>
                         </ControlTooltip>
                         <Popover.Portal>
@@ -1631,58 +1702,16 @@ export function AgentComposer({
                 )}
                 <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
                   {!compact && <div className="agent-composer-utilities">{utilityControls}</div>}
-                  {showStop && (
-                    <ControlTooltip text="Stop agent" shortcut="Esc">
-                      <button
-                        type="button"
-                        aria-label="Interrupt agent"
-                        disabled={
-                          !connected || !agent.turnId || agent.turnId.startsWith("pending:")
-                        }
-                        onClick={onInterrupt}
-                        className="rounded-lg border p-2"
-                      >
-                        <Square className="size-4" />
-                      </button>
-                    </ControlTooltip>
-                  )}
-                  {showDictate && microphone(true)}
-                  {(!compact || (!showStop && !showDictate)) && (
-                    <ControlTooltip
-                      text={
-                        failedUpload
-                          ? "Remove or retry the attachments that did not upload"
-                          : waiting
-                            ? `${sendLabel} once the attachments finish uploading`
-                            : agentStarting
-                              ? `${sendLabel} once ${agentProviderName(agent.provider)} is ready`
-                              : sendLabel
-                      }
-                      shortcut={compact ? `${MOD_KEY}+Enter` : "Enter"}
-                    >
-                      <button
-                        type="submit"
-                        aria-label={sendLabel}
-                        disabled={
-                          !connected ||
-                          attaching ||
-                          !!failedUpload ||
-                          !!deferred ||
-                          busy ||
-                          configuring ||
-                          uncertain ||
-                          (!draft.trim() && !attachments.length) ||
-                          (!agent.threadId && !agentStarting)
-                        }
-                        className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-30"
-                      >
-                        {busy || deferred ? (
-                          <LoaderCircle className="size-4 animate-spin" />
-                        ) : (
-                          <ArrowUp className="size-4" />
-                        )}
-                      </button>
-                    </ControlTooltip>
+                  {compact ? (
+                    // One button, whose work changes: the old one fades into the new.
+                    <CrossFade id={showStop ? "stop" : showDictate ? "dictate" : "send"}>
+                      {showStop ? stopButton : showDictate ? microphone(true) : sendButton}
+                    </CrossFade>
+                  ) : (
+                    <>
+                      <RevealInline show={showStop}>{stopButton}</RevealInline>
+                      {sendButton}
+                    </>
                   )}
                 </div>
               </div>
@@ -1787,7 +1816,7 @@ function AttachmentChip({
             <button
               type="button"
               aria-label={`Open ${file.name}`}
-              className="block size-full cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="block size-full cursor-pointer focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
             >
               <img
                 className="size-full object-cover"
@@ -1799,7 +1828,7 @@ function AttachmentChip({
         ) : (
           <SidebarTooltip place="above" content={label}>
             <div className="flex size-full flex-col items-center justify-center gap-0.5 px-1 text-muted-foreground">
-              <FileIcon className="size-4 shrink-0" aria-hidden="true" />
+              <FileIcon className="size-ds-icon-sm shrink-0" aria-hidden="true" />
               <span className="w-full truncate text-center text-[9px]">{file.name}</span>
             </div>
           </SidebarTooltip>
@@ -1832,12 +1861,15 @@ function AttachmentChip({
                   className="flex size-full items-center justify-center hover:bg-muted/60"
                   onClick={onRetry}
                 >
-                  <RotateCw className="size-4" />
+                  <RotateCw className="size-ds-icon-sm" />
                 </button>
               </SidebarTooltip>
             ) : (
               <SidebarTooltip place="above" content={label}>
-                <CircleAlert className="size-4" aria-label={`${file.name} did not upload`} />
+                <CircleAlert
+                  className="size-ds-icon-sm"
+                  aria-label={`${file.name} did not upload`}
+                />
               </SidebarTooltip>
             )}
           </div>
@@ -1851,7 +1883,7 @@ function AttachmentChip({
           onClick={onRemove}
           className={`mobile-attachment-remove absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full border bg-background text-foreground shadow-sm hover:bg-raised-opaque focus-visible:opacity-100 disabled:opacity-50 ${compact ? "" : "opacity-0 group-hover:opacity-100"}`}
         >
-          <X className="size-3" />
+          <X className="size-ds-icon-xs" />
         </button>
       </SidebarTooltip>
     </div>

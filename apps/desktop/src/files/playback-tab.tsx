@@ -166,7 +166,7 @@ export function PlaybackFileTab({ file, kind }: { file: OpenFile; kind: "video" 
         {save && (
           <SidebarTooltip place="title-bar" content="Download" disabled={!ready || saving !== null}>
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label={
                 saving === null ? `Download ${kind}` : `Downloading ${Math.round(saving * 100)}%`
@@ -179,7 +179,7 @@ export function PlaybackFileTab({ file, kind }: { file: OpenFile; kind: "video" 
           </SidebarTooltip>
         )}
         <Button
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
           aria-label="Reload file from disk"
           disabled={!ready || busy}

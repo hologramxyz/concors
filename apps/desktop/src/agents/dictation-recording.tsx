@@ -96,11 +96,11 @@ export function DictationRecording({
             aria-label="Cancel dictation"
             onClick={onCancel}
           >
-            <X className="size-4" />
+            <X className="size-ds-icon-sm" />
           </Button>
         </ControlTooltip>
         <div className="flex shrink-0 items-center gap-2 text-primary">
-          <Mic className="size-4" aria-hidden="true" />
+          <Mic className="size-ds-icon-sm" aria-hidden="true" />
           {showLevels && (
             <div
               role="meter"
@@ -167,15 +167,14 @@ export function DictationRecording({
             type="button"
             variant="secondary"
             size="icon"
-            className="rounded-full"
             aria-label="Edit dictated message"
             disabled={stopping}
             onClick={() => stop("insert")}
           >
             {stopping && chosen === "insert" ? (
-              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
             ) : (
-              <Pencil className="size-4" />
+              <Pencil className="size-ds-icon-sm" />
             )}
           </Button>
         </ControlTooltip>
@@ -183,15 +182,14 @@ export function DictationRecording({
           <Button
             type="button"
             size="icon"
-            className="rounded-full"
             aria-label={queued ? "Queue dictated message" : "Send dictated message"}
             disabled={stopping || !canSend}
             onClick={() => stop("send")}
           >
             {stopping && chosen === "send" ? (
-              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
             ) : (
-              <ArrowUp className="size-4" />
+              <ArrowUp className="size-ds-icon-sm" />
             )}
           </Button>
         </ControlTooltip>

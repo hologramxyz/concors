@@ -39,7 +39,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmojiPicker } from "./emoji-picker";
 import { TaskEditor } from "./task-editor";
 import { QUICK_EMOJIS } from "./emojis";
-import { manualBoardsEnabled, shortTime } from "./state";
+import { manualBoardsEnabled } from "./state";
+import { BubbleToolbar } from "./bot-bubbles";
+import { bubbleActions } from "./bubble-classes";
+import { useToolbarPlace } from "./use-toolbar-place";
 const quick = QUICK_EMOJIS.slice(0, 4);
 export type MessageAction = Extract<TeamCommand, { messageId: string }>;
 export function MessageActions({
@@ -75,238 +78,230 @@ export function MessageActions({
   const [dialog, setDialog] = useState<"emoji" | "delete" | "task" | null>(null);
   const [selection, setSelection] = useState("");
   const openThread = useRef<(() => void) | null>(null);
+  const floating = useRef<HTMLDivElement>(null);
+  useToolbarPlace(floating);
   const close = () => setDialog(null);
   const target = { roomId, messageId: m.id };
   const save = () => void update({ kind: "save_message", active: !saved, ...target });
   const saveLabel = saved ? "Remove from saved" : "Save for later";
   const Save = saved ? BookmarkCheck : Bookmark;
+  const row = (
+    <div
+      ref={agentChat || compact ? undefined : floating}
+      data-message-toolbar=""
+      className={cn(
+        agentChat
+          ? bubbleActions
+          : compact
+            ? "order-last -mr-2"
+            : "pointer-events-none absolute right-ds-3 bottom-[calc(100%-var(--ds-space-1))] z-10 flex items-center rounded-ds-md ds-glass p-px opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
+      )}
+    >
+      {agentChat && (
+        <>
+          {m.text && <CopyButton text={m.text} />}
+          {askAgain && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Ask again"
+              title="Ask again in composer"
+              onClick={askAgain}
+            >
+              <RotateCcw />
+            </Button>
+          )}
+        </>
+      )}
+      {!compact && !agentChat && (
+        <>
+          {quick.map((emoji) => (
+            <button
+              key={emoji}
+              className="size-(--ds-size-control-sm) rounded-ds-pill text-base outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+              aria-label={"React with " + emoji}
+              title={"React with " + emoji}
+              onClick={() => react(emoji)}
+            >
+              {emoji}
+            </button>
+          ))}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Add reaction"
+            title="Add reaction"
+            onClick={() => setDialog("emoji")}
+          >
+            <SmilePlus />
+          </Button>
+          {reply && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reply in thread"
+              title="Reply in thread"
+              onClick={reply}
+            >
+              <MessageSquare />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={saveLabel}
+            title={saveLabel}
+            onClick={save}
+          >
+            <Save className={saved ? "fill-current" : ""} />
+          </Button>
+        </>
+      )}
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (!open) setSelection("");
+        }}
+      >
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size={compact && !agentChat ? "icon-xl" : "icon-sm"}
+            aria-label={compact ? "Message actions" : "More actions"}
+            title="More actions"
+            onPointerDownCapture={(e) => {
+              // Read the selection before the menu takes focus. Never copy across messages.
+              const body = e.currentTarget
+                .closest("[data-team-message]")
+                ?.querySelector("[data-team-text]");
+              const range = window.getSelection();
+              setSelection(
+                range && body?.contains(range.anchorNode) && body.contains(range.focusNode)
+                  ? range.toString()
+                  : "",
+              );
+            }}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            // A modal menu traps focus until it closes. Mount the composer only
+            // after release so it owns the next keystroke, including dictation.
+            const open = openThread.current;
+            if (!open) return;
+            event.preventDefault();
+            openThread.current = null;
+            open();
+          }}
+          className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
+        >
+          {!local && (compact || agentChat) && (
+            <div className="grid grid-cols-5">
+              {(agentChat ? ["👍", "👎", "🔥", "👀"] : quick).map((emoji) => (
+                <DropdownMenuItem
+                  key={emoji}
+                  className="justify-center text-lg"
+                  aria-label={"React with " + emoji}
+                  onSelect={() => react(emoji)}
+                >
+                  {emoji}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuItem
+                className="justify-center"
+                aria-label="Add reaction"
+                onSelect={() => setDialog("emoji")}
+              >
+                <SmilePlus />
+              </DropdownMenuItem>
+            </div>
+          )}
+          {!local && (compact || agentChat) && (
+            <>
+              {reply && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    openThread.current = reply;
+                  }}
+                >
+                  <MessageSquare />
+                  Reply in thread
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={save}>
+                <Save />
+                {saveLabel}
+              </DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuItem onSelect={() => quote(selection || m.text)}>
+            <Quote />
+            {selection ? "Quote selection" : "Quote reply"}
+          </DropdownMenuItem>
+          {!local && (
+            <DropdownMenuItem
+              onSelect={() => void update({ kind: "pin_message", ...target, active: !m.pinnedAt })}
+            >
+              {m.pinnedAt ? (
+                <>
+                  <PinOff />
+                  Unpin message
+                </>
+              ) : (
+                <>
+                  <Pin />
+                  Pin message
+                </>
+              )}
+            </DropdownMenuItem>
+          )}
+          {!local && manualBoardsEnabled && (
+            <DropdownMenuItem onSelect={() => setDialog("task")}>
+              <ListPlus />
+              Create task
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            onSelect={async () => {
+              try {
+                await copyText(selection || m.text);
+              } catch {
+                onError("Couldn’t access the clipboard. Select the message text to copy it.");
+              }
+            }}
+          >
+            <Clipboard />
+            {selection ? "Copy selection" : "Copy text"}
+          </DropdownMenuItem>
+          {mine && !local && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={edit}>
+                <Pencil />
+                Edit message
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
+                <Trash2 />
+                Delete message
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
   return (
     <>
-      <div
-        className={cn(
-          agentChat
-            ? cn(
-                "mt-1 flex max-w-full flex-wrap items-center text-muted-foreground [&_.mobile-copy-button]:size-[28px] [&_svg]:size-[15px]",
-                mine &&
-                  !compact &&
-                  "transition-opacity group-hover/msg:!opacity-100 focus-within:!opacity-100 has-[[data-state=open]]:!opacity-100 [@media(hover:hover)]:opacity-0",
-              )
-            : compact
-              ? "order-last -mr-2"
-              : "pointer-events-none absolute -top-3.5 right-2 z-10 flex items-center rounded-lg border bg-popover p-0.5 opacity-0 shadow-sm transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
-        )}
-      >
-        {agentChat && (
-          <>
-            {m.text && <CopyButton text={m.text} />}
-            {askAgain && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Ask again"
-                title="Ask again in composer"
-                onClick={askAgain}
-              >
-                <RotateCcw />
-              </Button>
-            )}
-          </>
-        )}
-        {!compact && !agentChat && (
-          <>
-            {quick.map((emoji) => (
-              <button
-                key={emoji}
-                className="size-7 rounded-md text-base hover:bg-muted"
-                aria-label={"React with " + emoji}
-                title={"React with " + emoji}
-                onClick={() => react(emoji)}
-              >
-                {emoji}
-              </button>
-            ))}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Add reaction"
-              title="Add reaction"
-              onClick={() => setDialog("emoji")}
-            >
-              <SmilePlus />
-            </Button>
-            {reply && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Reply in thread"
-                title="Reply in thread"
-                onClick={reply}
-              >
-                <MessageSquare />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={saveLabel}
-              title={saveLabel}
-              onClick={save}
-            >
-              <Save className={saved ? "text-[var(--link)]" : ""} />
-            </Button>
-          </>
-        )}
-        <DropdownMenu
-          onOpenChange={(open) => {
-            if (!open) setSelection("");
-          }}
-        >
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={compact ? "size-10" : ""}
-              aria-label={compact ? "Message actions" : "More actions"}
-              title="More actions"
-              onPointerDownCapture={(e) => {
-                // Read the selection before the menu takes focus. Never copy across messages.
-                const body = e.currentTarget
-                  .closest("[data-team-message]")
-                  ?.querySelector("[data-team-text]");
-                const range = window.getSelection();
-                setSelection(
-                  range && body?.contains(range.anchorNode) && body.contains(range.focusNode)
-                    ? range.toString()
-                    : "",
-                );
-              }}
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(event) => {
-              // A modal menu traps focus until it closes. Mount the composer only
-              // after release so it owns the next keystroke, including dictation.
-              const open = openThread.current;
-              if (!open) return;
-              event.preventDefault();
-              openThread.current = null;
-              open();
-            }}
-            className={cn("w-56", compact && "[&_[role=menuitem]]:min-h-10")}
-          >
-            {!local && (compact || agentChat) && (
-              <div className="grid grid-cols-5">
-                {(agentChat ? ["👍", "👎", "🔥", "👀"] : quick).map((emoji) => (
-                  <DropdownMenuItem
-                    key={emoji}
-                    className="justify-center text-lg"
-                    aria-label={"React with " + emoji}
-                    onSelect={() => react(emoji)}
-                  >
-                    {emoji}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuItem
-                  className="justify-center"
-                  aria-label="Add reaction"
-                  onSelect={() => setDialog("emoji")}
-                >
-                  <SmilePlus />
-                </DropdownMenuItem>
-              </div>
-            )}
-            {!local && (compact || agentChat) && (
-              <>
-                {reply && (
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      openThread.current = reply;
-                    }}
-                  >
-                    <MessageSquare />
-                    Reply in thread
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={save}>
-                  <Save />
-                  {saveLabel}
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuItem onSelect={() => quote(selection || m.text)}>
-              <Quote />
-              {selection ? "Quote selection" : "Quote reply"}
-            </DropdownMenuItem>
-            {!local && (
-              <DropdownMenuItem
-                onSelect={() =>
-                  void update({ kind: "pin_message", ...target, active: !m.pinnedAt })
-                }
-              >
-                {m.pinnedAt ? (
-                  <>
-                    <PinOff />
-                    Unpin message
-                  </>
-                ) : (
-                  <>
-                    <Pin />
-                    Pin message
-                  </>
-                )}
-              </DropdownMenuItem>
-            )}
-            {!local && manualBoardsEnabled && (
-              <DropdownMenuItem onSelect={() => setDialog("task")}>
-                <ListPlus />
-                Create task
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              onSelect={async () => {
-                try {
-                  await copyText(selection || m.text);
-                } catch {
-                  onError("Couldn’t access the clipboard. Select the message text to copy it.");
-                }
-              }}
-            >
-              <Clipboard />
-              {selection ? "Copy selection" : "Copy text"}
-            </DropdownMenuItem>
-            {mine && !local && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={edit}>
-                  <Pencil />
-                  Edit message
-                </DropdownMenuItem>
-                <DropdownMenuItem className="text-destructive" onSelect={() => setDialog("delete")}>
-                  <Trash2 />
-                  Delete message
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {agentChat && (
-          <time
-            dateTime={m.createdAt}
-            title={new Date(m.createdAt).toLocaleString()}
-            className={cn(
-              "px-1.5 text-xs tabular-nums",
-              mine && "order-first",
-              !compact &&
-                "opacity-0 transition-opacity group-focus-within/msg:opacity-100 group-hover/msg:opacity-100",
-            )}
-          >
-            {shortTime(m.createdAt)}
-          </time>
-        )}
-      </div>
+      {agentChat ? (
+        // Bubble chat: the time and the actions float over the bubble's edge and take no room.
+        <BubbleToolbar side={mine ? "own" : "bot"} at={m.createdAt}>
+          {row}
+        </BubbleToolbar>
+      ) : (
+        row
+      )}
       {dialog === "emoji" && <EmojiPicker select={react} close={close} />}
       {manualBoardsEnabled && dialog === "task" && (
         <TaskEditor
@@ -393,10 +388,10 @@ export function EditMessage({
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button size="sm" type="button" variant="outline" onClick={close}>
+        <Button size="md" type="button" variant="outline" onClick={close}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={busy || !text.trim()}>
+        <Button type="submit" size="md" disabled={busy || !text.trim()}>
           Save edit
         </Button>
       </div>

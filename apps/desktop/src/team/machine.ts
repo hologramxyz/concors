@@ -253,30 +253,42 @@ export async function runPersonalAction(
 }
 const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";
 /** What it asked for, in a few words. */
-export function describeOperation(op: TeamOperation) {
+/**
+ * What a request of your machine does, as a label and its subject (the thing it works on), so a
+ * Work line can show the subject in the primary colour. Together they read as describeOperation.
+ */
+export function operationParts(op: TeamOperation): { label: string; subject: string } {
   const provider = (p: string) => (p === "claude" ? "Claude" : "Codex");
   switch (op.kind) {
     case "concors_control":
-      return "Find " + op.operation.kind;
+      return { label: "Find", subject: op.operation.kind };
     case "start_session":
-      return provider(op.provider) + " session “" + op.name + "”";
+      return { label: provider(op.provider) + " session", subject: "“" + op.name + "”" };
     case "follow_up":
-      return "Follow-up to a session";
+      return { label: "Follow-up to a session", subject: "" };
     case "interrupt_session":
-      return "Stop a running turn";
+      return { label: "Stop a running turn", subject: "" };
     case "read_session":
-      return "Read a session";
+      return { label: "Read a session", subject: "" };
     case "inspect_pr":
-      return "Look at " + op.repository + " #" + op.number;
+      return { label: "Look at", subject: op.repository + " #" + op.number };
     case "review_pr":
-      return provider(op.provider) + " review of " + op.repository + " #" + op.number;
+      return {
+        label: provider(op.provider) + " review of",
+        subject: op.repository + " #" + op.number,
+      };
     case "merge_pr":
-      return "Merge " + op.repository + " #" + op.number;
+      return { label: "Merge", subject: op.repository + " #" + op.number };
     case "create_tab":
-      return "Tab “" + op.name + "”";
+      return { label: "Tab", subject: "“" + op.name + "”" };
     case "rename_tab":
-      return "Rename a tab to “" + op.name + "”";
+      return { label: "Rename a tab to", subject: "“" + op.name + "”" };
     case "split_pane":
-      return "Split a pane";
+      return { label: "Split a pane", subject: "" };
   }
+}
+
+export function describeOperation(op: TeamOperation) {
+  const { label, subject } = operationParts(op);
+  return subject ? label + " " + subject : label;
 }

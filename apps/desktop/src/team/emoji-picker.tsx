@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -88,7 +89,7 @@ export function EmojiPicker({
               </div>
             </div>
           ))}
-          {!matches.length && <p className="text-ui text-muted-foreground">No matching emoji</p>}
+          {!matches.length && <EmptyState compact title="No matching emoji" inset="flush" />}
         </div>
       </DialogContent>
     </Dialog>

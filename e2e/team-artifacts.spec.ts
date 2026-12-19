@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { seedProject } from "./support/projects";
 import { expect, signedIn, test } from "./signed-in";
 import type { TeamCommand, TeamView } from "@concors/api-client";
+import { chooseOption } from "./support/select";
 
 async function setup(page: Page) {
   await signedIn(page, "Morgan", undefined, { teamPilot: true });
@@ -98,8 +99,8 @@ test("personal artifacts can be edited, copied to one team and deleted independe
   await expect(dialog.getByLabel("Title")).toHaveValue("Release plan");
   await button("Save changes").click();
   await action("Release plan", "Share with team…");
-  await expect(dialog.getByRole("combobox")).toHaveValue("");
-  await dialog.getByRole("combobox").selectOption({ label: "Studio" });
+  await expect(dialog.getByRole("combobox")).toHaveText("Choose a team");
+  await chooseOption(dialog.getByRole("combobox"), "Studio");
   await button("Share").click();
   await expect(page.getByText("Shared with Studio")).toBeVisible();
   expect(items.design).toEqual([]);
@@ -109,11 +110,11 @@ test("personal artifacts can be edited, copied to one team and deleted independe
     .getByRole("button", { name: "View" })
     .click();
   const filter = page.getByLabel("Filter artifacts");
-  await expect(filter).toHaveValue("all");
+  await expect(filter).toHaveText("All");
   await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(2);
-  await filter.selectOption("mine");
+  await chooseOption(filter, "Mine");
   await expect(page.getByRole("heading", { name: "Release plan" })).toHaveCount(1);
-  await filter.selectOption("team");
+  await chooseOption(filter, "Team");
   const shared = page.getByRole("article").filter({ hasText: "Release plan" });
   await shared.getByRole("button", { name: "Read", exact: true }).click();
   await expect(page.getByText(/Review on mobile/)).toBeVisible();
@@ -216,7 +217,7 @@ test("sharing a personal preview only sends a separately supplied HTTPS link", a
   const dialog = page.getByRole("dialog");
   const url = dialog.getByLabel("HTTPS link");
   await expect(url).toHaveValue("");
-  await dialog.getByRole("combobox").selectOption({ label: "Design" });
+  await chooseOption(dialog.getByRole("combobox"), "Design");
   await url.fill("https://localhost:5174/");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();

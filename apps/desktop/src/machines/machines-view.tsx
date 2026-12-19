@@ -1,3 +1,4 @@
+import { EmptyState, type EmptyStateProps } from "@/components/ui/empty-state";
 import { MachineIcon } from "./machine-icon";
 import { MachineIconPicker } from "./machine-icon-picker";
 import type { DaemonUpdate, Machine } from "@concors/api-client";
@@ -70,7 +71,9 @@ import {
 } from "./format.ts";
 import { describeMachinesError, useMachines } from "./use-machines.ts";
 import { useDeviceSsh, type DeviceSsh } from "./device-ssh.ts";
-import { SettingsSectionHeader } from "@/views/settings-primitives";
+import { PageSection, SettingsCard, SettingsSectionHeader } from "@/views/settings-primitives";
+import { Notice } from "@/components/ui/notice";
+import { Details } from "@/components/ui/details";
 
 export interface MachinesViewProps {
   readonly auth: SignedInAuth;
@@ -162,6 +165,71 @@ export function MachinesView({
     );
   };
 
+  const list = (
+    <ul aria-label="Cloud machines" className="flex flex-col gap-5">
+      {machines.map((machine) => (
+        <li
+          key={machine.id}
+          id={`cloud-machine-${machine.id}`}
+          className={cn(machine.id === focusedMachineId && "rounded-lg ring-1 ring-focus")}
+        >
+          <MachineCard
+            machine={machine}
+            ssh={ssh}
+            connection={selectedMachineId === machine.id ? connection : undefined}
+            paymentFailed={purchases && billing.data?.paymentFailedAt != null}
+            purchases={purchases}
+            {...(onOpen && canOpen(machine)
+              ? {
+                  opening: opening === machine.id,
+                  onOpen: () => {
+                    setOpening(machine.id);
+                    setActionError(null);
+                    void onOpen(machine)
+                      .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                      .finally(() => setOpening(null));
+                  },
+                }
+              : {})}
+            onRename={(name) => state.rename(machine.id, name)}
+            onIconChange={(icon) => state.setIcon(machine.id, icon)}
+            location={
+              isExternal(machine)
+                ? "Your own server"
+                : (state.catalog?.regions.find((region) => region.id === machine.region)
+                    ?.location ?? readableRegion(machine.region))
+            }
+            onCancel={() => setCancelling(machine)}
+            onShowConnectCommand={() => showConnectCommand(machine)}
+            onUpdateDaemon={() =>
+              state.updateDaemon(machine.id).catch((cause: unknown) => {
+                throw new Error(describeMachinesError(cause));
+              })
+            }
+            removing={removing === machine.id}
+            onRemove={() => void remove(machine)}
+            onRetry={() => {
+              void remove(machine).then((removed) => {
+                if (!removed) return;
+                setDraft({ name: machine.name, region: machine.region, size: machine.size });
+                setCreating(true);
+              });
+            }}
+            resuming={resuming === machine.id}
+            onResume={() => {
+              setResuming(machine.id);
+              setActionError(null);
+              void state
+                .resume(machine.id)
+                .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
+                .finally(() => setResuming(null));
+            }}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <section
       data-machines-view
@@ -170,39 +238,25 @@ export function MachinesView({
     >
       <SettingsSectionHeader
         title="Machines"
-        description={
-          purchases
-            ? "Manage this computer and your cloud development machines."
-            : "Your development machines."
-        }
         inlineActions={!purchases}
         actions={
-          (purchases || !empty) && (
-            <>
-              <MachinesRefreshButton busy={state.loading} onRefresh={state.reload} />
-              {purchases && !empty && (
-                <NewMachineMenu
-                  variant="outline"
-                  size="sm"
-                  disabled={state.catalog === null || !organization}
-                  onNewVps={newVps}
-                  onConnectServer={connectServer}
-                />
-              )}
-            </>
+          (purchases || !empty || !!onSelectLocal) && (
+            <MachinesRefreshButton busy={state.loading} onRefresh={state.reload} />
           )
         }
       />
       {(state.error ?? actionError) && (
-        <div
-          role="alert"
-          className="mb-4 flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+        <Notice
+          tone="danger"
+          className="mb-4 items-center"
+          action={
+            <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
+              Dismiss
+            </Button>
+          }
         >
-          <span>{actionError ?? state.error}</span>
-          <Button type="button" variant="ghost" onClick={() => setActionError(null)}>
-            Dismiss
-          </Button>
-        </div>
+          {actionError ?? state.error}
+        </Notice>
       )}
 
       {purchases && (
@@ -215,121 +269,73 @@ export function MachinesView({
         />
       )}
 
-      {onSelectLocal && (
-        <div
-          className="mb-5 overflow-hidden rounded-xl border bg-card/40"
-          aria-label="Local machine"
-        >
-          <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <MachineIcon local className="size-6 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h3 className="text-base font-semibold">This computer</h3>
-                  {localSelected && <Badge variant="secondary">Current</Badge>}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Your local files, terminals, and agents.
-                </p>
-              </div>
-            </div>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={onSelectLocal}>
-              {localSelected ? "Open project" : "Use this computer"}
-            </Button>
-          </div>
-          <AdvancedDetails>
-            <DaemonDetails connection={localSelected ? connection : undefined} />
-          </AdvancedDetails>
-        </div>
-      )}
-
-      {state.machines === null && !state.error ? (
-        purchases && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading machines…
-          </p>
-        )
-      ) : empty && purchases ? (
-        <MachinesEmptyState title="No cloud machines yet">
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Create a machine to run agents, clone repositories, and keep your work in one place.
-          </p>
-          <NewMachineMenu
-            disabled={state.catalog === null || !organization}
-            onNewVps={newVps}
-            onConnectServer={connectServer}
-          />
-        </MachinesEmptyState>
-      ) : empty ? (
-        <MachinesEmptyState>
-          <Button variant="outline" disabled={state.loading} onClick={state.reload}>
-            Refresh
-          </Button>
-        </MachinesEmptyState>
-      ) : (
-        <ul aria-label="Cloud machines" className="flex flex-col gap-5">
-          {machines.map((machine) => (
-            <li
-              key={machine.id}
-              id={`cloud-machine-${machine.id}`}
-              className={cn(machine.id === focusedMachineId && "rounded-lg ring-2 ring-primary/40")}
+      <div>
+        {onSelectLocal && (
+          <PageSection title="This computer">
+            <div
+              className="overflow-hidden rounded-xl border bg-card/40"
+              aria-label="Local machine"
             >
-              <MachineCard
-                machine={machine}
-                ssh={ssh}
-                connection={selectedMachineId === machine.id ? connection : undefined}
-                paymentFailed={purchases && billing.data?.paymentFailedAt != null}
-                purchases={purchases}
-                {...(onOpen && canOpen(machine)
-                  ? {
-                      opening: opening === machine.id,
-                      onOpen: () => {
-                        setOpening(machine.id);
-                        setActionError(null);
-                        void onOpen(machine)
-                          .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                          .finally(() => setOpening(null));
-                      },
-                    }
-                  : {})}
-                onRename={(name) => state.rename(machine.id, name)}
-                onIconChange={(icon) => state.setIcon(machine.id, icon)}
-                location={
-                  isExternal(machine)
-                    ? "Your own server"
-                    : (state.catalog?.regions.find((region) => region.id === machine.region)
-                        ?.location ?? readableRegion(machine.region))
-                }
-                onCancel={() => setCancelling(machine)}
-                onShowConnectCommand={() => showConnectCommand(machine)}
-                onUpdateDaemon={() =>
-                  state.updateDaemon(machine.id).catch((cause: unknown) => {
-                    throw new Error(describeMachinesError(cause));
-                  })
-                }
-                removing={removing === machine.id}
-                onRemove={() => void remove(machine)}
-                onRetry={() => {
-                  void remove(machine).then((removed) => {
-                    if (!removed) return;
-                    setDraft({ name: machine.name, region: machine.region, size: machine.size });
-                    setCreating(true);
-                  });
-                }}
-                resuming={resuming === machine.id}
-                onResume={() => {
-                  setResuming(machine.id);
-                  setActionError(null);
-                  void state
-                    .resume(machine.id)
-                    .catch((cause: unknown) => setActionError(describeMachinesError(cause)))
-                    .finally(() => setResuming(null));
-                }}
+              <div className="flex flex-col items-start justify-between gap-4 p-5 md:flex-row md:items-center md:p-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <MachineIcon local className="size-6 text-muted-foreground" />
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2.5 text-ui">
+                      Your local files, terminals, and agents.
+                      {localSelected && <Badge variant="secondary">Current</Badge>}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="outline" size="md" className="shrink-0" onClick={onSelectLocal}>
+                  {localSelected ? "Open project" : "Use this computer"}
+                </Button>
+              </div>
+              <AdvancedDetails>
+                <DaemonDetails connection={localSelected ? connection : undefined} />
+              </AdvancedDetails>
+            </div>
+          </PageSection>
+        )}
+
+        {purchases ? (
+          <PageSection
+            title="Cloud machines"
+            action={
+              <NewMachineMenu
+                variant="outline"
+                size="md"
+                disabled={state.catalog === null || !organization}
+                onNewVps={newVps}
+                onConnectServer={connectServer}
               />
-            </li>
-          ))}
-        </ul>
-      )}
+            }
+          >
+            {state.machines === null ? (
+              !state.error && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading machines…
+                </p>
+              )
+            ) : empty ? (
+              <SettingsCard>
+                <EmptyState compact inset="card" title="No cloud machines yet" />
+              </SettingsCard>
+            ) : (
+              list
+            )}
+          </PageSection>
+        ) : empty ? (
+          <MachinesEmptyState
+            action={
+              <Button size="xl" disabled={state.loading} onClick={state.reload}>
+                Refresh
+              </Button>
+            }
+          />
+        ) : (
+          state.machines !== null && list
+        )}
+      </div>
 
       {creating && state.catalog && organization && (
         <CreateMachineDialog
@@ -379,18 +385,18 @@ export function MachinesView({
 
 const TONE_CLASS: Record<StatusTone, string> = {
   neutral: "bg-muted-foreground/50",
-  pending: "bg-amber-500",
-  success: "bg-emerald-500",
+  pending: "bg-status-warning-mark",
+  success: "bg-status-success-mark",
   danger: "bg-destructive",
 };
 
 /** Same palette as invoice statuses in Settings → Billing. */
 const BADGE_TONE_CLASS: Record<StatusTone | "info", string> = {
   neutral: "border-border bg-muted/50 text-muted-foreground",
-  pending: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  success: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  pending: "border-transparent bg-status-warning-bg text-status-warning",
+  success: "border-transparent bg-status-success-bg text-status-success",
   danger: "border-destructive/30 bg-destructive/10 text-destructive",
-  info: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  info: "border-transparent bg-status-info-bg text-status-info",
 };
 
 export function MachinesRefreshButton({
@@ -417,18 +423,9 @@ export function MachinesRefreshButton({
 
 export function MachinesEmptyState({
   title = "No machines yet",
-  children,
-}: {
-  readonly title?: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-80 flex-col items-center justify-center gap-4 rounded-xl border border-dashed bg-card/40 p-8 text-center">
-      <Cloud className="size-10 text-muted-foreground/50" aria-hidden="true" />
-      <h3 className="text-lg font-medium">{title}</h3>
-      {children}
-    </div>
-  );
+  ...props
+}: Omit<EmptyStateProps, "icon" | "title"> & { readonly title?: string }) {
+  return <EmptyState icon={<Cloud />} title={title} {...props} />;
 }
 
 function MachineCard({
@@ -498,7 +495,7 @@ function MachineCard({
                 )}
                 aria-hidden="true"
               />
-              <h3 className="min-w-0 text-base font-semibold break-all">{machine.name}</h3>
+              <h4 className="min-w-0 text-base font-semibold break-all">{machine.name}</h4>
               {!undeployed && <RenameMachineDialog machine={machine} onRename={onRename} />}
               <Badge variant="outline" className={BADGE_TONE_CLASS[tone]}>
                 {undeployed ? "Not deployed" : describeStatus(machine)}
@@ -524,7 +521,7 @@ function MachineCard({
               {external ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <Server className="size-3.5 shrink-0" aria-hidden="true" />
+                    <Server className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {location}
                   </span>
                   {isRelayed(machine) && (
@@ -534,7 +531,7 @@ function MachineCard({
                           tabIndex={0}
                           className="inline-flex cursor-help items-center gap-1.5 underline decoration-dotted underline-offset-4"
                         >
-                          <Waypoints className="size-3.5 shrink-0" aria-hidden="true" />
+                          <Waypoints className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                           Through the Concors relay
                         </span>
                       </TooltipTrigger>
@@ -549,11 +546,11 @@ function MachineCard({
               ) : (
                 <>
                   <span className="inline-flex items-center gap-1.5" title={machine.region}>
-                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                    <MapPin className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {location}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Server className="size-3.5 shrink-0" aria-hidden="true" />
+                    <Server className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                     {sizeName(machine.size)}
                   </span>
                   {!undeployed && purchases && <span>{formatMonthly(machine.monthlyPrice)}</span>}
@@ -565,7 +562,7 @@ function MachineCard({
             onOpen && (
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 className="shrink-0"
                 onClick={onOpen}
                 disabled={opening}
@@ -575,17 +572,17 @@ function MachineCard({
             )
           ) : undeployed ? (
             <div className="flex shrink-0 flex-wrap justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
+              <Button variant="ghost" size="md" onClick={onRemove} disabled={removing}>
                 <Trash2 data-icon="inline-start" aria-hidden="true" />
                 Remove
               </Button>
-              <Button variant="outline" size="sm" onClick={onRetry} disabled={removing}>
+              <Button variant="outline" size="md" onClick={onRetry} disabled={removing}>
                 <RotateCcw data-icon="inline-start" aria-hidden="true" />
                 Try again
               </Button>
             </div>
           ) : ending ? (
-            <Button variant="outline" size="sm" onClick={onResume} disabled={resuming}>
+            <Button variant="outline" size="md" onClick={onResume} disabled={resuming}>
               <Undo2 data-icon="inline-start" aria-hidden="true" />
               {resuming ? "Resuming…" : "Keep machine"}
             </Button>
@@ -620,8 +617,7 @@ function MachineCard({
 
       {undeployed ? (
         <div className="border-t p-5 sm:p-6">
-          <div role="status" className="flex items-start gap-3 rounded-lg bg-destructive/5 p-4">
-            <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+          <Notice role="status" tone="danger">
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">This machine couldn't be deployed</p>
               <p className="text-sm text-muted-foreground">
@@ -636,7 +632,7 @@ function MachineCard({
                 )}
               </p>
             </div>
-          </div>
+          </Notice>
         </div>
       ) : external && machine.status === "provisioning" ? (
         <div className="border-t p-5 sm:p-6">
@@ -650,7 +646,7 @@ function MachineCard({
             }
           >
             {purchases ? (
-              <Button variant="outline" size="sm" onClick={onShowConnectCommand}>
+              <Button variant="outline" size="md" onClick={onShowConnectCommand}>
                 <Terminal data-icon="inline-start" aria-hidden="true" />
                 Show setup command
               </Button>
@@ -679,11 +675,15 @@ function MachineCard({
         </div>
       ) : machine.status === "provisioning" ? (
         <div className="border-t p-5 sm:p-6">
-          <div role="status" className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
-            <LoaderCircle
-              className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-              aria-hidden="true"
-            />
+          <Notice
+            role="status"
+            icon={
+              <LoaderCircle
+                className="animate-spin text-fg-secondary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            }
+          >
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">
                 {machine.ovhState === "order:documentsRequested"
@@ -696,7 +696,7 @@ function MachineCard({
                   : "Your server is being prepared. Connection details and usage will appear here as they become available."}
               </p>
             </div>
-          </div>
+          </Notice>
           {(machine.ipv4 || machine.paidUntil) && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
               {machine.ipv4 && (
@@ -785,108 +785,109 @@ function DaemonUpdateNotice({
   const [error, setError] = useState<string | null>(null);
   if (update.installing)
     return (
-      <div
+      <Notice
         role="status"
-        className="mx-5 mb-5 flex items-start gap-3 rounded-lg bg-muted/50 p-4 sm:mx-6 sm:mb-6"
+        className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+        icon={
+          <LoaderCircle
+            className="animate-spin text-fg-secondary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        }
       >
-        <LoaderCircle
-          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-          aria-hidden="true"
-        />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium">Updating to version {update.version}</p>
           <p className="text-sm text-muted-foreground">
             This machine's agents restart when the update is installed. Your conversations are kept.
           </p>
         </div>
-      </div>
+      </Notice>
     );
+  const dialog = (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (pending) return;
+        if (next) setError(null);
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="md" className="shrink-0">
+          Update now
+        </Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={!pending}>
+        <DialogHeader>
+          <DialogTitle>Update {machine.name} now?</DialogTitle>
+          <DialogDescription>
+            Updating restarts this machine's agents. Anything they're doing right now will stop;
+            your conversations are kept.
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+            Not now
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              setPending(true);
+              setError(null);
+              onUpdate()
+                .then(() => setOpen(false))
+                .catch((cause: unknown) => {
+                  setError(cause instanceof Error ? cause.message : "Could not start the update");
+                })
+                .finally(() => setPending(false));
+            }}
+          >
+            {pending ? "Starting update…" : "Update now"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
   return (
-    <div
+    <Notice
       role="group"
       aria-label="Update available"
-      className="mx-5 mb-5 flex flex-col items-start gap-3 rounded-lg bg-sky-500/5 p-4 sm:mx-6 sm:mb-6 sm:flex-row sm:items-center sm:justify-between"
+      tone="info"
+      className="mx-5 mb-5 sm:mx-6 sm:mb-6"
+      icon={<CircleArrowUp className="text-status-info-mark" aria-hidden="true" />}
+      action={dialog}
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <CircleArrowUp
-          className="mt-0.5 size-4 shrink-0 text-sky-700 dark:text-sky-400"
-          aria-hidden="true"
-        />
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium">Update available: version {update.version}</p>
-          <p className="text-sm text-muted-foreground">
-            It installs by itself when no agent on this machine is working or waiting for you.
-          </p>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-medium">Update available: version {update.version}</p>
+        <p className="text-sm text-muted-foreground">
+          It installs by itself when no agent on this machine is working or waiting for you.
+        </p>
       </div>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (pending) return;
-          if (next) setError(null);
-          setOpen(next);
-        }}
-      >
-        <DialogTrigger asChild>
-          <Button variant="outline" size="sm" className="shrink-0">
-            Update now
-          </Button>
-        </DialogTrigger>
-        <DialogContent showCloseButton={!pending}>
-          <DialogHeader>
-            <DialogTitle>Update {machine.name} now?</DialogTitle>
-            <DialogDescription>
-              Updating restarts this machine's agents. Anything they're doing right now will stop;
-              your conversations are kept.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p role="alert" className="text-sm break-words text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-              Not now
-            </Button>
-            <Button
-              disabled={pending}
-              onClick={() => {
-                setPending(true);
-                setError(null);
-                onUpdate()
-                  .then(() => setOpen(false))
-                  .catch((cause: unknown) => {
-                    setError(cause instanceof Error ? cause.message : "Could not start the update");
-                  })
-                  .finally(() => setPending(false));
-              }}
-            >
-              {pending ? "Starting update…" : "Update now"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </Notice>
   );
 }
 
 /** The collapsed footer of a machine card: the daemon behind it and how to reach it. */
 function AdvancedDetails({ children }: { readonly children: ReactNode }) {
   return (
-    <details className="group border-t">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
+    <Details className="group border-t">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-xs text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="inline-flex items-center gap-2">
-          <Settings2 className="size-3.5" aria-hidden="true" />
+          <Settings2 className="size-ds-icon-xs" aria-hidden="true" />
           Advanced
         </span>
         <ChevronDown
-          className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
           aria-hidden="true"
         />
       </summary>
       <div className="border-t bg-muted/50 px-5 py-4 sm:px-6">{children}</div>
-    </details>
+    </Details>
   );
 }
 
@@ -904,34 +905,31 @@ function SetupPanel({
   readonly children?: ReactNode;
 }) {
   return (
-    <div
+    <Notice
       role="status"
-      className={cn(
-        "flex items-start gap-3 rounded-lg p-4",
-        problem ? "bg-amber-500/10" : "bg-muted/50",
-      )}
+      tone={problem ? "warning" : "neutral"}
+      icon={
+        problem ? (
+          <CircleAlert className="text-status-warning-mark" aria-hidden="true" />
+        ) : (
+          <LoaderCircle
+            className="animate-spin text-fg-secondary motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )
+      }
     >
-      {problem ? (
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-      ) : (
-        <LoaderCircle
-          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-      )}
       <div className="min-w-0 space-y-3">
         <div className="space-y-1">
           <p className="text-sm font-medium">{title}</p>
           {problem && (
-            <p className="selectable text-sm break-words text-amber-800 dark:text-amber-300">
-              {problem}
-            </p>
+            <p className="selectable text-sm break-words text-status-warning">{problem}</p>
           )}
           <p className="text-sm text-muted-foreground">{detail}</p>
         </div>
         {children}
       </div>
-    </div>
+    </Notice>
   );
 }
 
@@ -944,7 +942,7 @@ function NewMachineMenu({
   onConnectServer,
 }: {
   readonly variant?: "outline";
-  readonly size?: "sm";
+  readonly size?: "md" | "xl";
   readonly disabled: boolean;
   readonly onNewVps: () => void;
   readonly onConnectServer: () => void;
@@ -1026,7 +1024,7 @@ function SshAccess({ machine, ssh }: { readonly machine: Machine; readonly ssh: 
     }
     return (
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <Button variant="outline" size="sm" disabled={ssh.settingUp} onClick={ssh.setUp}>
+        <Button variant="outline" size="md" disabled={ssh.settingUp} onClick={ssh.setUp}>
           <KeyRound data-icon="inline-start" aria-hidden="true" />
           {ssh.settingUp ? "Setting up…" : "Set up SSH on this computer"}
         </Button>
@@ -1073,7 +1071,7 @@ function CopyButton({ text }: { readonly text: string }) {
     >
       <Button
         variant="ghost"
-        size="icon-xs"
+        size="icon-sm"
         aria-label={error ? "Copy failed; try again" : "Copy SSH command"}
         onClick={() => {
           void copyText(text).then(

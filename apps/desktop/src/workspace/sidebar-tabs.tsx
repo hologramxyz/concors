@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ProviderIcon } from "@/agents/provider-icon";
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
 import { cn } from "cn";
 import {
@@ -28,6 +28,8 @@ import {
 import { AgentLoadingIcon } from "@/agents/activity";
 import { AGENT_DOT_COLOR, type AgentDot, type AgentStatus } from "@/agents/agent-status";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Collapse } from "@/components/ui/collapse";
+import { useRevealItem } from "@/components/ui/reveal";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import {
   RowMenuGroup,
@@ -46,18 +48,47 @@ import {
   type SidebarRow,
 } from "./sidebar-rows";
 
+/** The dot's colour on a provider's logo: the dots' own, and quiet when nothing has happened. */
 function sessionColor(status: AgentStatus) {
   switch (status.status) {
     case "Done":
-      return "bg-emerald-500";
+      return AGENT_DOT_COLOR.done;
     case "Needs input":
-      return "bg-amber-500";
+      return AGENT_DOT_COLOR.attention;
     case "Failed":
     case "Interrupted":
-      return "bg-destructive";
+      return AGENT_DOT_COLOR.failed;
     default:
-      return "bg-muted-foreground/40";
+      return "bg-fg-disabled";
   }
+}
+
+/**
+ * What an agent is doing, on the bottom right corner of its provider's logo and cut out of it in the
+ * row's own fill (`workspace-badge-surface`). With no logo to sit on it stands in its place.
+ */
+function RowBadge({
+  on,
+  children,
+  ...props
+}: {
+  on: AgentStatus | null | undefined;
+  children: ReactNode;
+  "data-row-working"?: string;
+}) {
+  return (
+    <span
+      data-row-badge={on ? "" : undefined}
+      className={cn(
+        "flex items-center justify-center",
+        on &&
+          "workspace-badge-surface absolute -right-[2px] -bottom-[2px] size-[10px] rounded-full",
+      )}
+      {...props}
+    >
+      {children}
+    </span>
+  );
 }
 
 /** An expanded session keeps its status even after its unread marker has cleared. */
@@ -81,34 +112,23 @@ function RowDot({
       // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
       className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
-      {status && <ProviderIcon provider={status.provider} size={15} />}
+      {status && <ProviderIcon provider={status.provider} />}
       {state === "working" ? (
-        <span
-          data-row-working
-          className={cn(
-            "flex items-center justify-center",
-            status &&
-              "absolute -right-px -bottom-px size-[10px] rounded-full bg-sidebar ring-1 ring-sidebar",
-          )}
-        >
-          <AgentLoadingIcon className={status ? "size-[12px] shrink-0" : "size-4"} />
-        </span>
+        <RowBadge on={status} data-row-working="">
+          <AgentLoadingIcon className={status ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
+        </RowBadge>
       ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
-        (session || state === "attention" || state === "done") && (
-          <span
-            className={cn(
-              "flex",
-              status && "absolute right-0 bottom-0 rounded-full ring-1 ring-sidebar",
-            )}
-          >
-            {status ? (
-              <span className={cn("size-[6px] rounded-full", sessionColor(status))} />
-            ) : (
-              state && <SidebarDot dot={state} />
-            )}
-          </span>
+        (session || state === "attention" || state === "failed" || state === "done") && (
+          <RowBadge on={status}>
+            <span
+              className={cn(
+                "size-[6px] rounded-full",
+                status ? sessionColor(status) : state && AGENT_DOT_COLOR[state],
+              )}
+            />
+          </RowBadge>
         )
       )}
     </span>
@@ -170,7 +190,13 @@ export function SidebarTabRow({
   onMoveDragStart?: (() => void) | undefined;
   onMoveDragEnd?: (() => void) | undefined;
 }) {
-  const [expanded, toggle] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  // Its sessions stay in the page until the list has shut.
+  const [listed, setListed] = useState(false);
+  const toggle = (open: boolean) => {
+    setExpanded(open);
+    if (open) setListed(true);
+  };
   const sessions = row.kind === "tab" ? row.sessions : undefined;
   const split = !!sessions && sessions.length > 1;
   const closed = row.kind !== "tab";
@@ -181,6 +207,8 @@ export function SidebarTabRow({
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const item = useRef<HTMLLIElement>(null);
+  useRevealItem(item);
   const renameRef = useRef<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   const setRename = (value: string | null) => {
@@ -214,7 +242,7 @@ export function SidebarTabRow({
       data-sidebar-tab-id={row.kind === "tab" ? row.tabId : undefined}
       data-background-terminal={row.kind === "terminal" ? row.terminal.id : undefined}
       onClick={onOpen}
-      className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-ui outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) pl-ds-2 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {split ? (
         <span className="sr-only">
@@ -237,12 +265,18 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
-      {pinned && <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" />}
+      {pinned && <Pin className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Pinned" />}
       {scheduled && (
-        <Clock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Scheduled agent" />
+        <Clock
+          className="size-ds-icon-xs shrink-0 text-fg-secondary"
+          aria-label="Scheduled agent"
+        />
       )}
+      {/* The time gives its place to the "…" button while that shows: hovered, focused, with its menu
+          open or on a touch screen. An agent at work says so on its logo, where a time would only say
+          "now". */}
       {state !== "working" && (
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
           {shortAge(row.time, now)}
         </span>
       )}
@@ -251,10 +285,13 @@ export function SidebarTabRow({
   // The expanded sessions have their own hover targets. Only the tab reveals its controls.
   const header = (
     <div
+      data-tab-row=""
+      data-selected={selected || undefined}
       className={cn(
-        "group/row flex items-center rounded-md hover:bg-sidebar-accent/70",
-        selected &&
-          "bg-sidebar-accent hover:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent",
+        "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
+        selected
+          ? "ds-row-selected"
+          : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
         phone && "mobile-sidebar-tab",
       )}
     >
@@ -264,7 +301,7 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="group/disclosure ml-2 grid size-[20px] shrink-0 place-items-center rounded text-muted-foreground hover:bg-background [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
+          className="group/disclosure ml-ds-2 grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
         >
           {/* The tab summarizes all its agents. It has no single provider logo. */}
           {state && (
@@ -277,14 +314,14 @@ export function SidebarTabRow({
           )}
           <ChevronRight
             className={cn(
-              "invisible size-3.5 [grid-area:1/1] group-hover/row:visible group-focus-visible/disclosure:visible [@media(hover:none)]:visible",
+              "invisible size-ds-icon-sm transition-transform duration-(--ds-motion-duration-quick) ease-ds-move [grid-area:1/1] group-hover/row:visible group-focus-visible/disclosure:visible motion-reduce:transition-none [@media(hover:none)]:visible",
               expanded && "rotate-90",
             )}
           />
         </button>
       )}
       {renaming !== null ? (
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2">
+        <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           <span aria-hidden="true" className="w-[20px] shrink-0" />
           <input
             ref={renameInput}
@@ -322,7 +359,7 @@ export function SidebarTabRow({
             "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground",
             renaming !== null && "invisible",
           )}
-          icon={<Ellipsis className="size-4" />}
+          icon={<Ellipsis className="size-ds-icon-sm" />}
         >
           {onPin && (
             <RowMenuItem icon={pinned ? <PinOff /> : <Pin />} onSelect={onPin}>
@@ -378,12 +415,13 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
+                // Shows when the time hides (the same states), so the two never share the row's end.
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
               )}
             >
-              <Ellipsis className="size-4" />
+              <Ellipsis className="size-ds-icon-sm" />
             </DropdownMenuTrigger>
           </SidebarTooltip>
           <DropdownMenuContent
@@ -462,6 +500,7 @@ export function SidebarTabRow({
   );
   return (
     <li
+      ref={item}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
@@ -475,28 +514,31 @@ export function SidebarTabRow({
       onDragEnd={onMoveDragEnd}
     >
       {header}
-      {expanded && split && (
-        <ul className="mb-1 w-full min-w-0 pl-4">
-          {sessions.map(({ name, status }) => (
-            <li key={status.id}>
-              <button
-                type="button"
-                data-sidebar-session={status.id}
-                data-provider={status.provider}
-                title={name + " · " + status.providerName + " · " + status.status}
-                className="flex h-8 w-full min-w-0 items-center gap-2 rounded px-1.5 text-left text-ui hover:bg-sidebar-accent"
-                onClick={() => onSession(status.id)}
-              >
-                <RowDot
-                  session
-                  status={status}
-                  state={status.running || status.background > 0 ? "working" : status.dot}
-                />
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {split && listed && (
+        <Collapse open={expanded} appear onClosed={() => setListed(false)}>
+          <ul className="w-full min-w-0 pl-ds-4">
+            {sessions.map(({ name, status }) => (
+              <li key={status.id}>
+                <button
+                  type="button"
+                  data-tab-row=""
+                  data-sidebar-session={status.id}
+                  data-provider={status.provider}
+                  title={[name, status.providerName, status.status].join("\n")}
+                  className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
+                  onClick={() => onSession(status.id)}
+                >
+                  <RowDot
+                    session
+                    status={status}
+                    state={status.running || status.background > 0 ? "working" : status.dot}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Collapse>
       )}
     </li>
   );
@@ -507,7 +549,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
   if (!chats.length) return null;
   return (
     <li>
-      <p className="flex h-8 items-center px-2 text-ui text-muted-foreground">
+      <p className="flex h-(--ds-sidebar-row-height) items-center px-ds-2 text-ui text-muted-foreground">
         Unavailable project
       </p>
       <ul className="space-y-0.5">
@@ -515,7 +557,7 @@ export function UnavailableChats({ chats, now }: { chats: readonly AgentInfo[]; 
           <li
             key={chat.id}
             data-agent-id={chat.id}
-            className="flex h-8 items-center gap-2 px-2 text-ui text-muted-foreground"
+            className="flex h-(--ds-sidebar-row-height) items-center gap-ds-2 px-ds-2 text-ui text-muted-foreground"
           >
             <span aria-hidden="true" className="w-[20px] shrink-0" />
             <span className="min-w-0 flex-1 truncate">

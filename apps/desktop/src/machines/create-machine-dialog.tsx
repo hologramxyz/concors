@@ -1,3 +1,6 @@
+import { Field, fieldColumns, fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
+import { fieldClass } from "@/components/ui/field";
 import type { MachineCatalog, CreateMachineInput, DevelopmentTools } from "@concors/api-client";
 import { ChevronDown, CreditCard, MapPin, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +36,7 @@ import {
   MACHINE_NAME_MAX_LENGTH,
   orderableSize,
 } from "./format.ts";
+import { Radio } from "@/components/ui/choice";
 
 /** What a retried machine was created with; the dialog opens on it. */
 export interface MachineDraft {
@@ -182,9 +186,8 @@ export function CreateMachineDialog({
             </h3>
             {step === 0 && (
               <>
-                <div className="grid min-w-0 gap-5 sm:grid-cols-2">
-                  <label className="block min-w-0 space-y-2 text-sm">
-                    <span className="block font-medium">Name</span>
+                <div className={fieldColumns}>
+                  <Field label="Name" help={<>Lowercase letters, digits and hyphens.</>}>
                     <Input
                       name="name"
                       aria-label="Name"
@@ -196,32 +199,32 @@ export function CreateMachineDialog({
                       maxLength={MACHINE_NAME_MAX_LENGTH}
                       disabled={pending}
                       aria-invalid={name !== "" && !nameOk}
-                      className="h-10"
                     />
-                    <span className="block text-xs text-muted-foreground">
-                      Lowercase letters, digits and hyphens.
-                    </span>
-                  </label>
-                  <div className="min-w-0 space-y-2 text-sm">
-                    <div className="font-medium">Region</div>
+                  </Field>
+                  <Field group label="Region" help="Choose a location close to you.">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button
+                        <button
                           type="button"
-                          variant="outline"
                           aria-label="Region"
                           disabled={pending}
-                          className="w-full min-w-0 justify-start font-normal"
+                          className={cn(
+                            fieldClass,
+                            "flex w-full cursor-pointer items-center gap-ds-2 text-left data-[state=open]:border-focus",
+                          )}
                         >
-                          <MapPin className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <MapPin
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                            aria-hidden="true"
+                          />
                           <span className="min-w-0 flex-1 truncate text-left">
                             {chosenRegion?.location ?? "Choose a region"}
                           </span>
                           <ChevronDown
-                            className="shrink-0 text-muted-foreground"
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
                             aria-hidden="true"
                           />
-                        </Button>
+                        </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="start"
@@ -262,11 +265,10 @@ export function CreateMachineDialog({
                         </DropdownMenuRadioGroup>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                    <p className="text-xs text-muted-foreground">Choose a location close to you.</p>
-                  </div>
+                  </Field>
                 </div>
-                <fieldset className="min-w-0 space-y-3 text-sm" disabled={pending}>
-                  <legend className="font-medium">Server size</legend>
+                <fieldset className="min-w-0 space-y-ds-3 text-sm" disabled={pending}>
+                  <legend className={cn("mb-ds-2", fieldLabel)}>Server size</legend>
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     {catalog.sizes.map((candidate) => {
                       const candidatePrice = billing.status?.prices.find(
@@ -277,18 +279,16 @@ export function CreateMachineDialog({
                       return (
                         <label
                           key={candidate.id}
-                          className="relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/70 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/50"
+                          className="relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg border p-4 transition-colors hover:bg-muted/70 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-focus"
                         >
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-2.5">
-                              <input
-                                type="radio"
+                              <Radio
                                 name="size"
                                 value={candidate.id}
                                 disabled={unavailable}
                                 checked={size === candidate.id}
                                 onChange={() => setSize(candidate.id)}
-                                className="size-3.5 shrink-0 accent-primary"
                               />
                               <span className="font-medium">{sizeName(candidate.id)}</span>
                             </span>
@@ -305,7 +305,10 @@ export function CreateMachineDialog({
                             </span>
                           </div>
                           <span className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-                            <Server className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            <Server
+                              className="mt-0.5 size-ds-icon-xs shrink-0"
+                              aria-hidden="true"
+                            />
                             <span>
                               {candidate.vcpus} vCPU, {candidate.ramGb} GB RAM, {candidate.diskGb}{" "}
                               GB disk
@@ -357,7 +360,7 @@ export function CreateMachineDialog({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={busy}
                       onClick={() => setStep(0)}
                       aria-label="Edit server"
@@ -385,7 +388,7 @@ export function CreateMachineDialog({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={busy}
                       onClick={() => setStep(1)}
                       aria-label="Edit customization"
@@ -402,7 +405,7 @@ export function CreateMachineDialog({
                   <div className="flex min-w-0 items-center justify-between gap-4">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted/50">
-                        <Server className="size-4 text-muted-foreground" aria-hidden="true" />
+                        <Server className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 space-y-1">
                         <p className="font-medium">
@@ -433,7 +436,7 @@ export function CreateMachineDialog({
                     </div>
                   </div>
                   {!billing.status && billing.error && (
-                    <Button type="button" variant="outline" size="sm" onClick={billing.refresh}>
+                    <Button type="button" variant="outline" size="md" onClick={billing.refresh}>
                       Reload billing
                     </Button>
                   )}
@@ -442,7 +445,7 @@ export function CreateMachineDialog({
                       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2.5">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <CreditCard
-                            className="size-4 shrink-0 text-muted-foreground"
+                            className="size-ds-icon-sm shrink-0 text-fg-secondary"
                             aria-hidden="true"
                           />
                           {billing.status?.card ? (
@@ -463,7 +466,7 @@ export function CreateMachineDialog({
                         <Button
                           type="button"
                           variant={billing.status?.hasPaymentMethod ? "ghost" : "outline"}
-                          size="sm"
+                          size="md"
                           disabled={pending || billing.opening || billing.checkout !== null}
                           onClick={() => void billing.addCard()}
                         >
@@ -484,7 +487,7 @@ export function CreateMachineDialog({
                             <Button
                               type="button"
                               variant="link"
-                              size="sm"
+                              size="md"
                               onClick={() => {
                                 if (billing.checkout) void openExternal(billing.checkout.url);
                               }}
@@ -494,7 +497,7 @@ export function CreateMachineDialog({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="md"
                               onClick={billing.stopWaiting}
                             >
                               Back to payment

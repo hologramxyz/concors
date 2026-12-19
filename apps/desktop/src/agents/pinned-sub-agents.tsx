@@ -1,5 +1,6 @@
 import { Bot, PanelRightOpen } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Reveal } from "@/components/ui/reveal";
 import { formatDuration } from "./duration";
 import type { RunningSubAgent } from "./running-sub-agents";
 import { stepCount, subAgentLabel } from "./running-sub-agents";
@@ -29,7 +30,7 @@ export function PinnedSubAgents({
   return (
     <section
       aria-label="Sub-agents"
-      className="chat-scroll max-h-40 divide-y overflow-y-auto rounded-xl border bg-muted/50"
+      className="chat-scroll max-h-40 overflow-y-auto rounded-ds-md bg-surface-raised"
     >
       {agents.map((agent) => {
         const selected = !!open && (open.childId ?? open.item.id) === agent.key;
@@ -73,16 +74,16 @@ function PinnedRow({
         data-pinned-sub-agent={agent.key}
         data-sub-agent-state="running"
         onClick={onPress}
-        className={`flex w-full min-w-0 items-start gap-2 px-3 py-1.5 text-left ${selected ? "bg-muted" : "hover:bg-muted/70"}`}
+        className={`flex w-full min-w-0 items-start gap-ds-2 p-ds-3 text-left ${selected ? "bg-fill-active" : "hover:bg-fill-hover"}`}
       >
         <span
           aria-hidden="true"
           className="mt-px flex size-4 shrink-0 animate-pulse items-center justify-center rounded bg-primary text-primary-foreground motion-reduce:animate-none"
         >
-          <Bot className="size-3" />
+          <Bot className="size-ds-icon-xs" />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2 text-xs">
+        <span className="flex min-w-0 flex-1 flex-col gap-ds-1">
+          <span className="flex min-w-0 items-center gap-ds-2 text-xs">
             <span className="shrink-0 font-medium">{label}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{agent.task}</span>
             {summary.length > 0 && (
@@ -93,20 +94,22 @@ function PinnedRow({
               </span>
             )}
           </span>
-          {current && (
-            <span className="truncate text-xs text-muted-foreground">
-              {quietSubAgentStep(current) ?? (
-                <>
-                  {current.title}
-                  {current.text ? ` ${current.text}` : ""}
-                </>
-              )}
-            </span>
-          )}
+          <Reveal as="span" show={!!current}>
+            {current && (
+              <span className="truncate text-xs text-muted-foreground">
+                {quietSubAgentStep(current) ?? (
+                  <>
+                    {current.title}
+                    {current.text ? ` ${current.text}` : ""}
+                  </>
+                )}
+              </span>
+            )}
+          </Reveal>
         </span>
         <PanelRightOpen
           aria-hidden="true"
-          className="mt-px size-3.5 shrink-0 text-muted-foreground"
+          className="mt-px size-ds-icon-xs shrink-0 text-fg-secondary"
         />
       </button>
     </SidebarTooltip>

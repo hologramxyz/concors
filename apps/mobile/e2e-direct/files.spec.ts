@@ -591,7 +591,7 @@ test("Files explains an older daemon without sending unsupported file requests",
     await ui.getByRole("button", { name: "Project files", exact: true }).tap();
     const files = ui.getByRole("region", { name: "Project files", exact: true });
     await expect(files.getByRole("status")).toContainText("File access needs a newer daemon");
-    await expect(files.getByRole("status")).toContainText("Updating the mobile app alone");
+    await expect(files.getByRole("status")).toContainText("Update the desktop daemon");
     await expect(files.getByRole("treeitem", { name: "README.md", exact: true })).toHaveCount(0);
     await files.getByRole("button", { name: "Back to chat" }).tap();
     await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();

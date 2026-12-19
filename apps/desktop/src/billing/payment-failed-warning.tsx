@@ -43,7 +43,10 @@ export function PaymentFailedWarning({
         className,
       )}
     >
-      <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+      <TriangleAlert
+        className="mt-0.5 size-ds-icon-md shrink-0 text-status-danger-mark"
+        aria-hidden="true"
+      />
       <div className="min-w-0 flex-1">
         <h3 className="font-semibold text-destructive">{warning.title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{warning.detail}</p>
@@ -54,7 +57,7 @@ export function PaymentFailedWarning({
         )}
         <Button
           className="mt-3"
-          size="sm"
+          size="md"
           disabled={portal.opening || organizationId === undefined}
           onClick={portal.open}
         >

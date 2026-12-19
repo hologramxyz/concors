@@ -1,3 +1,4 @@
+import { undotted } from "@concors/client-core";
 import { findAgentModel, type AgentInfo } from "@concors/protocol";
 import type { NativeUsage } from "@concors/client-core";
 import { formatTokenCount } from "./paseo/context-window-meter.utils";
@@ -69,7 +70,7 @@ export function usageView(
             .map((measured) => currentWindow(measured, now))
             .map((entry) => ({
               id: entry.id,
-              label: entry.label,
+              label: undotted(entry.label),
               summary: windowSummary(entry, now),
               percent: entry.usedPercent,
               tone: usageTone(entry.usedPercent),

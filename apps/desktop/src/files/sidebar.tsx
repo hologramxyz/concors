@@ -49,7 +49,7 @@ export function FilesToggle() {
           }
           className={`files-toggle flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40 ${sidebar.open ? "bg-sidebar text-foreground" : ""}`}
         >
-          <FolderOpen className="size-4" />
+          <FolderOpen className="size-ds-icon-sm" />
         </button>
       </SidebarTooltip>
     </div>

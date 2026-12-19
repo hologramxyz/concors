@@ -59,28 +59,28 @@ const samples = [
     "Concors",
     "Paper and ink. The original workspace.",
     [
-      "#eeede8",
-      "#20211f",
+      "#eaebed",
+      "#121212",
+      "#f5f6f8",
+      "#dedfe1",
+      "#e2e3e5",
+      "#565657",
+      "#d0d1d3",
+      "#121212",
       "#ffffff",
-      "#e2e1db",
-      "#f3f3f3",
-      "#65665f",
-      "#d3d3cb",
-      "#20211f",
-      "#ffffff",
-      "#deded9",
+      "#c1b7fe",
     ],
     [
-      "#111111",
+      "#1a1a1a",
       "#ededed",
-      "#1b1b1b",
-      "#0b0b0b",
-      "#242424",
-      "#a0a0a0",
-      "#ffffff14",
+      "#222222",
+      "#121212",
+      "#262626",
+      "#a6a6a6",
+      "#ededed1f",
       "#ededed",
-      "#111111",
-      "#3b3b3b",
+      "#121212",
+      "#3a3a3a",
     ],
   ],
   [
@@ -819,7 +819,7 @@ export const DEFAULT_COLOR_THEME = COLOR_THEMES[0] as ColorTheme;
 
 /** Shared by the native host and renderer so the phone canvas meets its safe area. */
 export function mobileThemeBackground(theme: ColorTheme, mode: "light" | "dark"): string {
-  if (theme.id === "concors") return mode === "dark" ? "#141414" : "#f4f3ef";
+  if (theme.id === "concors") return mode === "dark" ? "#1a1a1a" : "#eaebed";
   return theme[mode].background;
 }
 export function customColorTheme(definition: ThemeDefinition): ColorTheme {

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { GitHubIcon } from "./icon";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import {
@@ -93,11 +94,11 @@ export function GitHubRepositoryPicker(props: PickerProps) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               disabled={props.disabled}
               onClick={() => void github.manage()}
             >
-              <Plus className="size-4" /> Add account
+              <Plus className="size-ds-icon-sm" /> Add account
             </Button>
           )}
           <SidebarTooltip place="above" content="Refresh GitHub">
@@ -109,7 +110,7 @@ export function GitHubRepositoryPicker(props: PickerProps) {
               disabled={props.disabled}
               onClick={github.refresh}
             >
-              <RefreshCw className="size-4" />
+              <RefreshCw className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>
@@ -127,23 +128,35 @@ export function GitHubRepositoryPicker(props: PickerProps) {
       ) : !github.status && !github.error ? (
         <RepositorySkeleton />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border bg-muted/50 p-6 text-center">
-          <GitHubIcon className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">
-            {github.status?.configured === false
-              ? "GitHub is not available. You can paste a repository URL instead."
-              : !github.status
-                ? "Could not check your GitHub connection. Use Refresh GitHub to try again."
-                : github.status.identityConnected
-                  ? "Enable repository access to browse your private and organization repositories."
-                  : "Connect GitHub to browse your private and organization repositories."}
-          </p>
-          {github.status?.configured && (
-            <Button type="button" disabled={github.busy} onClick={() => void github.connect()}>
-              {github.status.identityConnected ? "Enable repository access" : "Connect GitHub"}
-            </Button>
-          )}
-        </div>
+        <EmptyState
+          raised
+          icon={<GitHubIcon />}
+          {...(github.status?.configured === false
+            ? { title: "GitHub is not available", description: "Paste a repository URL instead." }
+            : !github.status
+              ? {
+                  title: "Could not check GitHub",
+                  description: "Use Refresh GitHub to try again.",
+                }
+              : {
+                  title: github.status.identityConnected
+                    ? "Enable repository access"
+                    : "Connect GitHub",
+                  description: "Browse your private and organization repositories.",
+                })}
+          action={
+            github.status?.configured && (
+              <Button
+                type="button"
+                size="xl"
+                disabled={github.busy}
+                onClick={() => void github.connect()}
+              >
+                {github.status.identityConnected ? "Enable repository access" : "Connect GitHub"}
+              </Button>
+            )
+          }
+        />
       )}
       <div className="h-8 shrink-0 overflow-y-auto text-xs leading-relaxed text-muted-foreground">
         {github.error ? (
@@ -287,21 +300,21 @@ function Repositories({
       <>
         {account ? (
           <>
-            <div className="flex h-9 shrink-0 gap-2">
+            <div className="flex shrink-0 gap-2">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
                     variant="outline"
                     aria-label={`GitHub account: ${account.login}`}
-                    className="h-9 w-48 max-w-[48%] min-w-0 justify-start px-2"
+                    className="w-48 max-w-[48%] min-w-0 justify-start px-2"
                     disabled={disabled}
                   >
                     <GitHubAccountLabel
                       login={account.login}
                       personal={isPersonal(account.login)}
                     />
-                    <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                    <ChevronDown aria-hidden="true" className="text-fg-secondary" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-max max-w-[min(18rem,calc(100vw-1rem))] min-w-48">
@@ -326,13 +339,13 @@ function Repositories({
               </DropdownMenu>
               <div className="relative min-w-0 flex-1">
                 <Search
-                  className="absolute top-2.5 left-3 size-4 text-muted-foreground"
+                  className="absolute top-2.5 left-3 size-ds-icon-sm text-fg-secondary"
                   aria-hidden="true"
                 />
                 <Input
                   aria-label="Search repositories"
                   placeholder="Search repositories…"
-                  className="h-9 pl-9"
+                  className="pl-9"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -341,6 +354,7 @@ function Repositories({
             <div
               key={installation}
               aria-label="GitHub repositories"
+              data-content-panel="body"
               aria-busy={loading}
               className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-background/30 p-1.5"
             >
@@ -351,10 +365,10 @@ function Repositories({
                   aria-pressed={selected === repo.url}
                   disabled={disabled}
                   onClick={() => onSelect(repo.url)}
-                  className={`group flex min-h-16 w-full items-center gap-3 rounded-lg px-3 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 ${selected === repo.url ? "bg-muted" : "hover:bg-muted/70"}`}
+                  className={`group flex min-h-16 w-full items-center gap-3 rounded-lg px-3 py-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 ${selected === repo.url ? "bg-muted" : "hover:bg-muted/70"}`}
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background/50 text-muted-foreground">
-                    <BookMarked aria-hidden="true" className="size-4" />
+                    <BookMarked aria-hidden="true" className="size-ds-icon-sm" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm" title={repo.fullName}>
@@ -371,21 +385,23 @@ function Repositories({
                   </span>
                   <span className="flex size-5 shrink-0 items-center justify-center">
                     {selected === repo.url && (
-                      <Check className="size-4 text-primary" aria-label="Selected" />
+                      <Check className="size-ds-icon-sm text-fg-primary" aria-label="Selected" />
                     )}
                   </span>
                   {repo.private && (
                     <Lock
                       aria-label="Private repository"
-                      className="mt-0.5 size-3 shrink-0 text-muted-foreground"
+                      className="mt-0.5 size-ds-icon-xs shrink-0 text-fg-secondary"
                     />
                   )}
                 </button>
               ))}
               {!loading && !error && visible.length === 0 && (
-                <p className="p-4 text-sm text-muted-foreground">
-                  {query ? "No matches in the loaded repositories." : "No repositories available."}
-                </p>
+                <EmptyState
+                  raised
+                  icon={<Search />}
+                  title={query ? "No matching repositories" : "No repositories available"}
+                />
               )}
               {loading && repos.length === 0 && (
                 <div role="status" aria-label="Loading repositories">
@@ -413,11 +429,14 @@ function Repositories({
                   </span>
                 ) : loading ? (
                   <span className="inline-flex items-center gap-2">
-                    <LoaderCircle className="size-3 animate-spin" />
+                    <LoaderCircle className="size-ds-icon-xs animate-spin" />
                     {repos.length ? "Refreshing repositories…" : "Loading repositories…"}
                   </span>
                 ) : query ? (
-                  `${visible.length} ${visible.length === 1 ? "match" : "matches"} · ${repos.length} loaded`
+                  <span className="inline-flex gap-ds-3">
+                    <span>{`${visible.length} ${visible.length === 1 ? "match" : "matches"}`}</span>
+                    <span>{`${repos.length} loaded`}</span>
+                  </span>
                 ) : (
                   `${repos.length} ${repos.length === 1 ? "repository" : "repositories"} loaded`
                 )}
@@ -426,7 +445,7 @@ function Repositories({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   disabled={loading}
                   onClick={() => {
                     if (error) resource.invalidate();
@@ -438,12 +457,17 @@ function Repositories({
               )}
             </div>
           </>
-        ) : (
-          <p className="flex flex-1 items-center justify-center rounded-xl border p-6 text-center text-sm text-muted-foreground">
-            {accountsLoading
-              ? "Loading accounts…"
-              : "Choose Add account to select repositories on GitHub. Access refreshes when you return."}
+        ) : accountsLoading ? (
+          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+            Loading accounts…
           </p>
+        ) : (
+          <EmptyState
+            raised
+            icon={<GitHubIcon />}
+            title="No accounts yet"
+            description="Choose Add account to select repositories on GitHub."
+          />
         )}
       </>
     </div>

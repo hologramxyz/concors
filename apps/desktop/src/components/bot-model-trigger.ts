@@ -1,2 +1,3 @@
+/** The model button under a bot's composer, the same for a machine's bots and the team's. */
 export const botModelTrigger =
-  "h-7 min-w-0 max-w-56 gap-1.5 rounded-full px-2.5 font-normal text-muted-foreground hover:text-foreground";
+  "h-(--ds-size-control) min-w-0 max-w-56 font-normal text-fg-secondary hover:text-fg-primary";

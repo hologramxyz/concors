@@ -57,11 +57,11 @@ function useSave(file: FileToSave | null) {
         onClick={() => void save()}
       >
         {state === "saving" ? (
-          <LoaderCircle className="size-4.5 animate-spin" />
+          <LoaderCircle className="size-ds-icon-sm animate-spin" />
         ) : state === "saved" ? (
-          <Check className="size-4.5" />
+          <Check className="size-ds-icon-sm" />
         ) : (
-          <Download className="size-4.5" />
+          <Download className="size-ds-icon-sm" />
         )}
       </Button>
     </SidebarTooltip>
@@ -243,7 +243,7 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
         title={error ?? name}
         className={`my-2 flex h-40 w-full max-w-md items-center justify-center rounded-lg border bg-muted/60 text-muted-foreground ${error ? "" : "animate-pulse"}`}
       >
-        {error && <ImageOff className="size-5" aria-hidden="true" />}
+        {error && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
       </span>
     );
   return (
@@ -257,7 +257,7 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
         type="button"
         data-inline-image="ready"
         aria-label={`Open ${name}`}
-        className="my-2 block max-w-full cursor-pointer overflow-hidden rounded-lg border hover:opacity-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="my-2 block max-w-full cursor-pointer overflow-hidden rounded-lg border hover:opacity-95 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
       >
         <img className="block max-h-[28rem] max-w-full object-contain" src={source} alt={name} />
       </button>
@@ -290,7 +290,7 @@ function ImageThumbnail({
         title={error ?? attachment.name}
         className={`${tile} ${error ? "text-muted-foreground" : "animate-pulse"}`}
       >
-        {error && <ImageOff className="size-5" aria-hidden="true" />}
+        {error && <ImageOff className="size-ds-icon-md" aria-hidden="true" />}
       </div>
     );
   return (
@@ -304,7 +304,7 @@ function ImageThumbnail({
         type="button"
         data-image-attachment="ready"
         aria-label={`Open ${attachment.name}`}
-        className={`${tile} cursor-pointer hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
+        className={`${tile} cursor-pointer hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none`}
       >
         <img className="size-full object-cover" src={source} alt={attachment.name} />
       </button>
@@ -375,7 +375,7 @@ export function AttachmentPreview({
         >
           {label ?? (
             <>
-              <File className="size-4 shrink-0" />
+              <File className="size-ds-icon-sm shrink-0" />
               <span className="truncate">{attachment.name}</span>
             </>
           )}
@@ -426,7 +426,7 @@ export function AttachmentPreview({
                   disabled={zoom <= MIN_ZOOM}
                   onClick={() => setZoom(stepZoom(zoom, -1))}
                 >
-                  <ZoomOut className="size-4" />
+                  <ZoomOut className="size-ds-icon-sm" />
                 </Button>
                 <Button
                   variant="ghost"
@@ -442,7 +442,7 @@ export function AttachmentPreview({
                   disabled={zoom >= MAX_ZOOM}
                   onClick={() => setZoom(stepZoom(zoom, 1))}
                 >
-                  <ZoomIn className="size-4" />
+                  <ZoomIn className="size-ds-icon-sm" />
                 </Button>
               </div>
               <div className="h-[min(60dvh,40rem)] min-h-48">

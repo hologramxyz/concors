@@ -1,0 +1,1911 @@
+[
+  {
+    "name": "Activity",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Archive",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "ArchiveRestore",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "ArrowBigUp",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ArrowDown",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "ArrowLeft",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "ArrowRight",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "ArrowRightLeft",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "ArrowUp",
+    "sizes": [
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "ArrowUpRight",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 6
+  },
+  {
+    "name": "AtSign",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Bell",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "BellOff",
+    "sizes": [
+      "12",
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Bold",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Bookmark",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "BookmarkCheck",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "BookMarked",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Bot",
+    "sizes": [
+      "12",
+      "14",
+      "inherits",
+      "prop"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "Box",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Brain",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "CalendarClock",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "CalendarDays",
+    "sizes": [
+      "12"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "CalendarX",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ChartNoAxesColumn",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Check",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-primary",
+      "text-fg-secondary",
+      "text-on-action",
+      "text-status-success-mark"
+    ],
+    "uses": 47
+  },
+  {
+    "name": "CheckCircle2",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-status-success-mark"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ChevronDown",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 27
+  },
+  {
+    "name": "ChevronLeft",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ChevronRight",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 26
+  },
+  {
+    "name": "ChevronsDownUp",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ChevronsUpDown",
+    "sizes": [
+      "12",
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "ChevronUp",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Circle",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "CircleAlert",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-danger-mark",
+      "text-status-warning-mark"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "CircleArrowUp",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "text-fg-primary",
+      "text-status-info-mark"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "CircleCheck",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-success-mark"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "CircleDashed",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "CircleDot",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "CircleHelp",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-status-warning-mark"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "CircleOff",
+    "sizes": [
+      "12"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "CircleX",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-danger-mark"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "Clipboard",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ClipboardPaste",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Clock",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "Clock3",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Cloud",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 6
+  },
+  {
+    "name": "Code",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Columns2",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Command",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Copy",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 15
+  },
+  {
+    "name": "CornerDownLeft",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Cpu",
+    "sizes": [
+      "inherits",
+      "prop"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "CreditCard",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "Delete",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Diamond",
+    "sizes": [
+      "12"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Download",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 10
+  },
+  {
+    "name": "Ellipsis",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 13
+  },
+  {
+    "name": "ExternalLink",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 14
+  },
+  {
+    "name": "Eye",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-info-mark"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "EyeOff",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "File",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "FileCode",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "FilePlus2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "FileText",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Folder",
+    "sizes": [
+      "14",
+      "20",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 14
+  },
+  {
+    "name": "FolderInput",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "FolderKanban",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "FolderOpen",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 13
+  },
+  {
+    "name": "FolderPlus",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Folders",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "FolderX",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "GitBranch",
+    "sizes": [
+      "16",
+      "20",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 6
+  },
+  {
+    "name": "GitFork",
+    "sizes": [
+      "12",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "GitMerge",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-success-mark"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "GitPullRequest",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary",
+      "text-status-info-mark"
+    ],
+    "uses": 10
+  },
+  {
+    "name": "GitPullRequestClosed",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "GitPullRequestDraft",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Globe",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 9
+  },
+  {
+    "name": "Hash",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "History",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Home",
+    "sizes": [
+      "12"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ImageOff",
+    "sizes": [
+      "12",
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Info",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Italic",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Keyboard",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "KeyRound",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "Laptop",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "LayoutGrid",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Link",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Link2",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "List",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "ListFilter",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ListOrdered",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ListPlus",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ListTodo",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "LoaderCircle",
+    "sizes": [
+      "12",
+      "14",
+      "20",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 31
+  },
+  {
+    "name": "LocateFixed",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Lock",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "LogIn",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "LogOut",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Mail",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Map",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "MapPin",
+    "sizes": [
+      "12",
+      "14"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Menu",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "MessageCircleQuestionMark",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "MessageSquare",
+    "sizes": [
+      "12",
+      "14",
+      "32",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 14
+  },
+  {
+    "name": "MessageSquarePlus",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "MessagesSquare",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Mic",
+    "sizes": [
+      "14",
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Minus",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Monitor",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Moon",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Option",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Palette",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "PanelLeftClose",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "PanelLeftOpen",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "PanelRightOpen",
+    "sizes": [
+      "12",
+      "14"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "PanelsTopLeft",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Paperclip",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Pause",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Pencil",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 22
+  },
+  {
+    "name": "Pin",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 8
+  },
+  {
+    "name": "PinOff",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Play",
+    "sizes": [
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Plug",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Plus",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 37
+  },
+  {
+    "name": "Puzzle",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Quote",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "RefreshCw",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 17
+  },
+  {
+    "name": "Repeat",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "RotateCcw",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "RotateCw",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Rows2",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Save",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Search",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 16
+  },
+  {
+    "name": "SendHorizontal",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Server",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "Settings",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "Settings2",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Share2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Shield",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "ShieldAlert",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "ShieldCheck",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "ShieldOff",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "text-status-warning-mark"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "SlidersHorizontal",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 4
+  },
+  {
+    "name": "Smartphone",
+    "sizes": [
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Smile",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "SmilePlus",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Sparkles",
+    "sizes": [
+      "20",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-primary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Square",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 9
+  },
+  {
+    "name": "SquareCode",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "SquareKanban",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "SquareTerminal",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Star",
+    "sizes": [
+      "12",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-primary"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Strikethrough",
+    "sizes": [
+      "16"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Sun",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Terminal",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 7
+  },
+  {
+    "name": "TextSearch",
+    "sizes": [
+      "16",
+      "20",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 3
+  },
+  {
+    "name": "Trash2",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 20
+  },
+  {
+    "name": "TriangleAlert",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-danger-mark",
+      "text-status-warning-mark"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "Undo2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "UserPlus",
+    "sizes": [
+      "12",
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 6
+  },
+  {
+    "name": "UserRound",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 13
+  },
+  {
+    "name": "Users",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary"
+    ],
+    "uses": 11
+  },
+  {
+    "name": "UsersRound",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "Waypoints",
+    "sizes": [
+      "12"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Webhook",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 6
+  },
+  {
+    "name": "WrapText",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "Wrench",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
+    "name": "X",
+    "sizes": [
+      "12",
+      "14",
+      "16",
+      "inherits"
+    ],
+    "colors": [
+      "inherits",
+      "text-fg-secondary",
+      "text-status-danger-mark"
+    ],
+    "uses": 36
+  },
+  {
+    "name": "Zap",
+    "sizes": [
+      "14"
+    ],
+    "colors": [
+      "inherits",
+      "text-status-warning-mark"
+    ],
+    "uses": 5
+  },
+  {
+    "name": "ZoomIn",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  },
+  {
+    "name": "ZoomOut",
+    "sizes": [
+      "14",
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 2
+  }
+]

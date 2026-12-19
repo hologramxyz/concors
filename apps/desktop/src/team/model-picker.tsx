@@ -2,6 +2,7 @@ import { useContext, useRef, useState } from "react";
 import type { TeamHome } from "@concors/api-client";
 import { Check, ChevronDown, LayoutGrid, Search, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { describeAuthError } from "@/auth/auth-state";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { botModelTrigger } from "@/components/bot-model-trigger";
 import { ModelLogo } from "./model-logo";
 import { shortModelName, useTeam } from "./state";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 const price = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -69,27 +71,27 @@ export function ModelPicker({
         <Button
           type="button"
           variant={placement === "composer" ? "ghost" : "outline"}
-          size="sm"
+          size={placement === "composer" ? "sm" : "md"}
           aria-label={label}
           className={cn(
-            "min-w-0 gap-1.5 font-normal",
+            "min-w-0 font-normal",
             placement === "composer" && botModelTrigger,
-            placement === "settings" && "h-8 max-w-52",
-            placement === "field" && "h-9 w-full px-2.5",
+            placement === "settings" && "max-w-52",
+            placement === "field" && "w-full",
           )}
         >
           {retired ? (
             <TriangleAlert
               aria-hidden="true"
-              className="size-4 text-amber-600 dark:text-amber-400"
+              className="size-ds-icon-sm text-status-warning-mark"
             />
           ) : (
-            <ModelLogo model={model} size={15} />
+            <ModelLogo model={model} size={16} />
           )}
           <span className={cn("truncate", placement === "field" && "flex-1 text-left")}>
             {retired ? "Replace model" : name}
           </span>
-          <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+          <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -148,11 +150,11 @@ function ModelChoices({
     }
   };
   const filters = [
-    { name: "", count: home.models.length, icon: <LayoutGrid className="size-4" /> },
+    { name: "", count: home.models.length, icon: <LayoutGrid className="size-ds-icon-sm" /> },
     ...groups.map(([name, models]) => ({
       name,
       count: models.length,
-      icon: <ModelLogo model={models[0]?.id ?? name} size={18} />,
+      icon: <ModelLogo model={models[0]?.id ?? name} size={20} />,
     })),
   ];
   return (
@@ -166,12 +168,12 @@ function ModelChoices({
           </p>
         )}
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-ds-icon-sm -translate-y-1/2 text-fg-secondary" />
           <Input
             type="search"
             aria-label="Search models or providers"
             placeholder="Search models or providers…"
-            className="h-9 pl-9"
+            className="pl-9"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -220,69 +222,80 @@ function ModelChoices({
             <span className="w-16 text-right">Input</span>
             <span className="w-16 text-right">Output</span>
           </div>
-          <div
-            ref={list}
-            data-model-list=""
+          <EdgeFade
+            // Each search and provider is a new list, from its top.
             key={JSON.stringify([query, provider])}
-            className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-              event.preventDefault();
-              const buttons = [...event.currentTarget.querySelectorAll("button")];
-              const next =
-                buttons.indexOf(event.target as HTMLButtonElement) +
-                (event.key === "ArrowDown" ? 1 : -1);
-              buttons[next]?.focus();
-            }}
+            scroller={list}
+            className="flex-1"
           >
-            {matches.map(({ title, rows }) => (
-              <section key={title} aria-label={title} className="mb-2">
-                <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
-                </h3>
-                {rows.map(({ id, name, details }) => (
-                  <button
-                    type="button"
-                    key={id}
-                    disabled={busy}
-                    aria-pressed={id === current}
-                    className="flex w-full items-center gap-1 rounded-lg px-3 py-2.5 text-left text-ui hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-primary/10"
-                    onClick={() => void pick(id)}
-                  >
-                    <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
-                      <span className="min-w-0 wrap-anywhere">{name}</span>
-                      {id === current && <Check className="size-4 shrink-0" />}
-                    </span>
-                    <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
-                      {details ? context.format(details.contextWindow) : "—"}
-                    </span>
-                    <span className="w-16 text-right text-xs tabular-nums">
-                      {details ? price.format(details.inputPerMillion) : "—"}
-                    </span>
-                    <span className="w-16 text-right text-xs tabular-nums">
-                      {details ? price.format(details.outputPerMillion) : "—"}
-                    </span>
-                  </button>
-                ))}
-              </section>
-            ))}
-            {!matches.length && (
-              <div className="grid h-full place-content-center gap-2 text-center text-ui text-muted-foreground">
-                <p role="status">No matching models</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setProvider("");
-                    setSearch("");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            )}
-          </div>
+            <div
+              ref={list}
+              data-model-list=""
+              className="chat-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                event.preventDefault();
+                const buttons = [...event.currentTarget.querySelectorAll("button")];
+                const next =
+                  buttons.indexOf(event.target as HTMLButtonElement) +
+                  (event.key === "ArrowDown" ? 1 : -1);
+                buttons[next]?.focus();
+              }}
+            >
+              {matches.map(({ title, rows }) => (
+                <section key={title} aria-label={title} className="mb-2">
+                  <h3 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
+                    <ModelLogo model={rows[0]?.id ?? title} size={16} /> {title}
+                  </h3>
+                  {rows.map(({ id, name, details }) => (
+                    <button
+                      type="button"
+                      key={id}
+                      disabled={busy}
+                      aria-pressed={id === current}
+                      className="flex min-h-[36px] w-full items-center gap-ds-1 rounded-ds-md px-ds-3 py-ds-2 text-left text-ui transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none aria-pressed:bg-fill-active"
+                      onClick={() => void pick(id)}
+                    >
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+                        <span className="min-w-0 wrap-anywhere">{name}</span>
+                        {id === current && <Check className="size-ds-icon-sm shrink-0" />}
+                      </span>
+                      <span className="hidden w-16 text-right text-xs text-muted-foreground tabular-nums sm:block">
+                        {details ? context.format(details.contextWindow) : "—"}
+                      </span>
+                      <span className="w-16 text-right text-xs tabular-nums">
+                        {details ? price.format(details.inputPerMillion) : "—"}
+                      </span>
+                      <span className="w-16 text-right text-xs tabular-nums">
+                        {details ? price.format(details.outputPerMillion) : "—"}
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              ))}
+              {!matches.length && (
+                <EmptyState
+                  raised
+                  role="status"
+                  className="h-full"
+                  icon={<Search />}
+                  title="No matching models"
+                  action={
+                    <Button
+                      type="button"
+                      size="xl"
+                      onClick={() => {
+                        setProvider("");
+                        setSearch("");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              )}
+            </div>
+          </EdgeFade>
         </div>
       </div>
       {error && (

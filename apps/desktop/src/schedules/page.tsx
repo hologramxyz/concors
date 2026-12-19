@@ -17,6 +17,8 @@ import {
   type ScheduleOperation,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
+import { TeamHeader } from "@/team/parts";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,12 +35,17 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { useSchedules } from "./use-schedules";
 import { ScheduleForm } from "./schedule-form";
 import { cadenceLabel, dateLabel, runLabel } from "./schedule-labels";
+import { Details } from "@/components/ui/details";
+
+/** A run that needs input needs you: the yellow pill with its label, in place of a dot. */
+const NEEDS_INPUT_PILL =
+  "inline-flex h-[18px] items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention";
 
 const runStatusColor = {
   running: "bg-foreground",
-  needs_input: "bg-amber-500",
-  done: "bg-emerald-500",
-  failed: "bg-destructive",
+  needs_input: "bg-attention",
+  done: "bg-status-success-mark",
+  failed: "bg-status-danger-mark",
   skipped: "bg-muted-foreground/60",
   interrupted: "bg-muted-foreground/60",
 } as const;
@@ -104,58 +111,67 @@ export function SchedulesPage({
       onClose={() => setEditing(null)}
     />
   );
+  const create = !!schedules?.length && (
+    <Button size="lg" disabled={!canCreate} onClick={() => setEditing("new")}>
+      <Plus className="size-ds-icon-sm" />
+      New schedule
+    </Button>
+  );
   // On a phone the form is a page of its own, shown instead of the list.
   if (compact && form) return form;
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 data-page-title className="text-xl font-semibold">
+    // A Settings page: the narrow width, centred inside the page gutters.
+    <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
+      {compact ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <h2 data-page-title className="ds-page-title">
             Schedules
           </h2>
-          <p className="mt-1 text-ui text-muted-foreground">Run your agents on a cadence.</p>
+          {create}
         </div>
-        {!!schedules?.length && (
-          <Button disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-4" />
-            New schedule
-          </Button>
-        )}
-      </div>
+      ) : (
+        <TeamHeader title="Schedules">{create}</TeamHeader>
+      )}
       {error && (
-        <p role="alert" className="mt-4 text-ui text-destructive">
+        <p role="alert" className="mt-4 text-ui text-status-danger">
           {error}
         </p>
       )}
       {!available ? (
         // Still connecting says nothing: the machine is usually here a moment later.
-        (connected || connectionFailed) && (
+        (connected || connectionFailed) &&
+        (connected && supported ? (
           <p role="status" className="my-16 text-center text-ui text-muted-foreground">
-            {!connected
-              ? "Connect to a machine to manage its schedules."
-              : !supported
-                ? "Update the daemon on this machine to use schedules."
-                : "Loading schedules…"}
+            Loading schedules…
           </p>
-        )
+        ) : (
+          <EmptyState
+            role="status"
+            icon={<Clock />}
+            title={connected ? "Update this machine" : "No machine connected"}
+            description={
+              connected
+                ? "Update its Concors service to use schedules."
+                : "Connect a machine to manage its schedules."
+            }
+          />
+        ))
       ) : !schedules.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-          <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-            <Clock className="size-6 text-muted-foreground" />
-          </div>
-          <h3 className="text-lg font-medium">No schedules yet</h3>
-          <Button disabled={!canCreate} onClick={() => setEditing("new")}>
-            <Plus className="size-4" />
-            New schedule
-          </Button>
-          {!canCreate && (
-            <p className="text-ui text-muted-foreground">
-              Open a project folder to create your first schedule.
-            </p>
-          )}
-        </div>
+        <EmptyState
+          icon={<Clock />}
+          title="No schedules yet"
+          description={
+            !canCreate ? "Open a project folder to create your first schedule." : undefined
+          }
+          action={
+            <Button size="xl" disabled={!canCreate} onClick={() => setEditing("new")}>
+              <Plus />
+              New schedule
+            </Button>
+          }
+        />
       ) : (
-        <div className="mt-6 space-y-3">
+        <div className="mt-6 space-y-3 first:mt-0">
           {schedules.map((schedule) => {
             const project = workspace?.projects.find((p) => p.id === schedule.projectId);
             const last =
@@ -169,9 +185,9 @@ export function SchedulesPage({
               <article
                 data-schedule-card
                 key={schedule.id}
-                className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+                className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4 p-ds-group">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium break-words">{schedule.name}</h3>
@@ -187,11 +203,17 @@ export function SchedulesPage({
                           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                           role="status"
                         >
-                          <span
-                            className={`size-[5px] rounded-full ${runStatusColor[last.status]}`}
-                            aria-hidden="true"
-                          />
-                          {runLabel[last.status]}
+                          {last.status === "needs_input" ? (
+                            <span className={NEEDS_INPUT_PILL}>{runLabel[last.status]}</span>
+                          ) : (
+                            <>
+                              <span
+                                className={`size-[5px] rounded-full ${runStatusColor[last.status]}`}
+                                aria-hidden="true"
+                              />
+                              {runLabel[last.status]}
+                            </>
+                          )}
                         </span>
                       )}
                     </div>
@@ -220,7 +242,7 @@ export function SchedulesPage({
                         disabled={!available || !!pending || active}
                         onClick={() => void act({ kind: "run", id: schedule.id }, schedule.id)}
                       >
-                        <Zap className="size-4" />
+                        <Zap className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                     <SidebarTooltip
@@ -246,9 +268,9 @@ export function SchedulesPage({
                         }
                       >
                         {schedule.enabled ? (
-                          <Pause className="size-4" />
+                          <Pause className="size-ds-icon-sm" />
                         ) : (
-                          <Play className="size-4" />
+                          <Play className="size-ds-icon-sm" />
                         )}
                       </Button>
                     </SidebarTooltip>
@@ -261,7 +283,7 @@ export function SchedulesPage({
                         disabled={!available || !!pending}
                         onClick={() => setEditing(schedule)}
                       >
-                        <Pencil className="size-4" />
+                        <Pencil className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                     <SidebarTooltip place="title-bar" content="Delete">
@@ -273,17 +295,17 @@ export function SchedulesPage({
                         disabled={!available || !!pending || active}
                         onClick={() => setDeleting(schedule)}
                       >
-                        <Trash2 className="size-4" />
+                        <Trash2 className="size-ds-icon-sm" />
                       </Button>
                     </SidebarTooltip>
                   </div>
                   <p className="line-clamp-2 w-full break-words whitespace-pre-wrap text-foreground/80">
                     {schedule.prompt}
                   </p>
-                  <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md bg-muted/50 px-3 py-2.5 text-muted-foreground">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-x-ds-4 gap-y-ds-2 text-fg-secondary">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="inline-flex items-center gap-2">
-                        <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                        <Clock className="size-ds-icon-xs shrink-0" aria-hidden="true" />
                         {cadenceLabel(schedule.cadence)}
                       </span>
                       {schedule.cadence.kind !== "interval" && (
@@ -300,30 +322,36 @@ export function SchedulesPage({
                   </div>
                 </div>
                 {!!schedule.runs.length && (
-                  <details className="group border-t">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset sm:px-5 [&::-webkit-details-marker]:hidden">
+                  <Details className="group">
+                    <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-ds-3 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) select-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset sm:px-ds-5 [&::-webkit-details-marker]:hidden">
                       <span className="inline-flex gap-2">
                         <span>Recent runs</span>
                         <span>{schedule.runs.length}</span>
                       </span>
                       <ChevronDown
-                        className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                        className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
                         aria-hidden="true"
                       />
                     </summary>
-                    <ol className="space-y-2 border-t px-4 py-3 sm:px-5">
+                    <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
                       {schedule.runs.map((run) => (
                         <li
                           key={run.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2.5"
+                          className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
                         >
                           <div className="min-w-0">
                             <span className="inline-flex items-center gap-2">
-                              <span
-                                className={`size-[5px] shrink-0 rounded-full ${runStatusColor[run.status]}`}
-                                aria-hidden="true"
-                              />
-                              <span>{runLabel[run.status]}</span>
+                              {run.status === "needs_input" ? (
+                                <span className={NEEDS_INPUT_PILL}>{runLabel[run.status]}</span>
+                              ) : (
+                                <>
+                                  <span
+                                    className={`size-[5px] shrink-0 rounded-full ${runStatusColor[run.status]}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{runLabel[run.status]}</span>
+                                </>
+                              )}
                               <span className="text-muted-foreground">
                                 {dateLabel(run.startedAt)}
                               </span>
@@ -338,19 +366,19 @@ export function SchedulesPage({
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
+                              size="md"
                               onClick={() => {
                                 if (run.sessionId) onOpenAgent(run.sessionId);
                               }}
                             >
                               Open agent
-                              <ArrowUpRight className="size-3.5" />
+                              <ArrowUpRight className="size-ds-icon-xs" />
                             </Button>
                           )}
                         </li>
                       ))}
                     </ol>
-                  </details>
+                  </Details>
                 )}
               </article>
             );

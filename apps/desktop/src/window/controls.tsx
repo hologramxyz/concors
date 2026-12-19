@@ -29,7 +29,7 @@ export function WindowControls() {
               type="button"
               aria-label={label}
               onClick={() => void action().catch(console.error)}
-              className={`flex h-7 w-8 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${label === "Close window" ? "hover:bg-red-600 hover:text-white" : "hover:bg-muted hover:text-foreground"}`}
+              className={`flex h-7 w-8 items-center justify-center rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring ${label === "Close window" ? "hover:bg-status-danger-mark hover:text-white" : "hover:bg-muted hover:text-foreground"}`}
             >
               <Icon className="size-3.5" aria-hidden="true" />
             </button>

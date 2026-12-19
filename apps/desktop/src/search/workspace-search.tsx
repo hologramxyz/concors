@@ -1,18 +1,20 @@
 import { resourceKey, useFleet, type Source } from "@/machines/fleet-context";
-import { Folder } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { WorkspaceProject } from "@concors/protocol";
 import { WEBHOOK_TRIGGERS_CAPABILITY } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useCommands } from "@/shortcuts/context";
 import { isCompactCommand, type CommandId } from "@/shortcuts/bindings";
-import { BoundKeyChips } from "@/shortcuts/key-chips";
+import { BoundShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { PaneProfileIcon } from "@/workspace/profile-icon";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useHomePath } from "@/workspace/home-path";
+import { useShownThroughQuickSave, useSteadyInSave } from "@/workspace/steady-save";
 import type { SessionPane } from "@/workspace/session-pane";
 import {
   Command,
@@ -66,6 +68,9 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
   const returnFocus = useRef<HTMLElement | null>(null);
   const ranAction = useRef(false);
   const pendingAction = useRef<(() => void) | null>(null);
+  // Held here, where it outlives the dialog: a search opened during a quick save says to reconnect
+  // only if it would have before the save.
+  const reconnect = useShownThroughQuickSave(!props.canSelectProject);
   const [skipExitAnimation, setSkipExitAnimation] = useState(false);
   return (
     <CommandDialog
@@ -108,6 +113,7 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
     >
       <SearchContent
         {...props}
+        reconnect={reconnect}
         run={(action, { ownsFocus = true, skipExitAnimation = false } = {}) => {
           if (pendingAction.current) return;
           ranAction.current = ownsFocus;
@@ -124,8 +130,13 @@ export function WorkspaceSearch(props: WorkspaceSearchProps) {
 /** Mounted with the dialog: queries and filters never leak into the next search. */
 function SearchContent({
   run,
+  reconnect,
   ...props
-}: WorkspaceSearchProps & { run(action: () => void, options?: ActionOptions): void }) {
+}: WorkspaceSearchProps & {
+  run(action: () => void, options?: ActionOptions): void;
+  /** Whether to say that the results open once reconnected. */
+  reconnect: boolean;
+}) {
   const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
   const supportsWebhooks =
@@ -135,6 +146,9 @@ function SearchContent({
   const homePath = useHomePath();
   const agents = useAgents();
   const openAgent = useContext(AgentStartedContext);
+  // A quick workspace save (a split or a resize just before the search opened) neither dims the
+  // results nor says to reconnect (see `steady-save.ts`); they still cannot be opened until it ends.
+  const steadyInSave = useSteadyInSave();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SearchCategory>("all");
   const [limit, setLimit] = useState(30);
@@ -248,7 +262,12 @@ function SearchContent({
           .map(({ action }) => action)
       : [];
   return (
-    <Command shouldFilter={false} loop>
+    <Command
+      shouldFilter={false}
+      loop
+      // The phone's sheet has one height; the desktop's palette is as tall as its results.
+      data-content-panel={compact ? "body" : undefined}
+    >
       <CommandInput
         ref={input}
         maxLength={200}
@@ -270,7 +289,7 @@ function SearchContent({
             key={item.id}
             type="button"
             aria-pressed={category === item.id}
-            className="min-h-9 shrink-0 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground"
+            className="min-h-9 shrink-0 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted/70 focus-visible:outline-1 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground"
             onClick={() => {
               setCategory(item.id);
               setLimit(30);
@@ -305,6 +324,7 @@ function SearchContent({
                     data-search-result={entry.kind}
                     data-search-project-id={entry.projectId}
                     data-search-pane-id={entry.target?.paneId}
+                    {...steadyInSave}
                     disabled={
                       !entry.source?.indexed && !(entry.source?.canEdit ?? props.canSelectProject)
                     }
@@ -341,7 +361,7 @@ function SearchContent({
                       <span className="block truncate font-medium">
                         {entry.title}
                         {entry.source && (
-                          <span className="ml-2 text-xs text-muted-foreground">
+                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
                             {entry.source.host.label}
                           </span>
                         )}
@@ -380,7 +400,7 @@ function SearchContent({
                 {action.title}
                 {action.shortcut && (
                   <CommandShortcut className="flex">
-                    <BoundKeyChips id={action.shortcut} />
+                    <BoundShortcutKeys id={action.shortcut} />
                   </CommandShortcut>
                 )}
               </CommandItem>
@@ -388,18 +408,28 @@ function SearchContent({
           </CommandGroup>
         )}
         {!results.length && !matches.length && (
-          <div role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">
-            {!props.projects.length && !props.canSelectProject
-              ? "Connect a machine to search its projects and tabs."
-              : query.trim()
-                ? "No results."
-                : category === "tabs"
-                  ? "No tabs on this machine yet."
-                  : "No projects on this machine yet."}
-          </div>
+          <EmptyState
+            raised
+            role="status"
+            icon={<Search />}
+            title={
+              !props.projects.length && !props.canSelectProject
+                ? "No machine connected"
+                : query.trim()
+                  ? "No results"
+                  : category === "tabs"
+                    ? "No tabs yet"
+                    : "No projects yet"
+            }
+            description={
+              !props.projects.length && !props.canSelectProject
+                ? "Connect a machine to search its projects and tabs."
+                : undefined
+            }
+          />
         )}
       </CommandList>
-      {!props.canSelectProject && (
+      {reconnect && (
         <p className="shrink-0 px-2 pt-3 text-xs text-muted-foreground">
           Reconnect to open project results.
         </p>

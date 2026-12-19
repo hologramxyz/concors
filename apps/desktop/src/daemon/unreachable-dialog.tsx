@@ -13,6 +13,7 @@ import {
 import { CopyButton } from "@/agents/markdown";
 import { useMachineList } from "@/machines/use-machines";
 import { unreachableHelp } from "./unreachable-help";
+import { Notice } from "@/components/ui/notice";
 
 /** "What's wrong?" beside a connection problem: why the machine is out of reach, and what to check. */
 export function UnreachableHelpButton({
@@ -58,9 +59,9 @@ export function UnreachableHelpButton({
           </DialogDescription>
         </DialogHeader>
         {help.status && (
-          <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+          <Notice role="status" icon={null}>
             {help.status}
-          </p>
+          </Notice>
         )}
         <div className="text-sm">
           <p className="font-medium">Common causes</p>

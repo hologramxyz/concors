@@ -39,6 +39,30 @@ export function contrastRatio(color: string, background: string): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+/**
+ * How strongly `text` reads on `background` to the eye: the lightness contrast Lc of APCA (0.0.98G,
+ * the constants of its public W3 version), as a size from 0 to about 106. Unlike the ratio above it
+ * knows that light on dark and dark on light do not look alike.
+ */
+export function perceivedContrast(text: string, background: string): number {
+  const lightness = (color: string) => {
+    const [r, g, b] = rgb(color).map((channel) => (channel / 255) ** 2.4) as [
+      number,
+      number,
+      number,
+    ];
+    const y = r * 0.2126729 + g * 0.7151522 + b * 0.072175;
+    return y > 0.022 ? y : y + (0.022 - y) ** 1.414;
+  };
+  const [front, back] = [lightness(opaqueColor(text, background)), lightness(background)];
+  if (Math.abs(back - front) < 0.0005) return 0;
+  const contrast =
+    back > front
+      ? (back ** 0.56 - front ** 0.57) * 1.14 - 0.027
+      : (front ** 0.62 - back ** 0.65) * 1.14 - 0.027;
+  return contrast < 0.073 ? 0 : contrast * 100;
+}
+
 /** Adjust derived colors only; explicit terminal overrides remain untouched. */
 export function readableColor(color: string, background: string): string {
   const opaque = opaqueColor(color, background);

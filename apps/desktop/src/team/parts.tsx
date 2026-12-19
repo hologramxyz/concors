@@ -1,30 +1,43 @@
 import { useContext, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { TaskStage, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
-import { WindowControls } from "@/window/controls";
 import { BotAvatar, PersonAvatar } from "./avatars";
-import { TeamHeaderLeadingContext } from "./state";
 
-/** A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. */
+/** The icon system's 1.5px stroke on the 24 grid, at 14px. */
+const STROKE_14 = (24 * 1.5) / 14;
+
+/**
+ * A task's stage as Linear draws it: a dashed ring, a ring, a ring filling up, a check. On the
+ * icon system's 24 grid at 14px, with its 1.5px line. Its colours are the design system's:
+ * secondary text before work starts, ink while working, the info colour in review and the success
+ * colour when done.
+ */
 export function StageIcon({ stage, className }: { stage: TaskStage; className?: string }) {
   const color = {
-    backlog: "var(--muted-foreground)",
-    todo: "var(--muted-foreground)",
-    working: "#e0a92d",
-    review: "#4cb782",
-    done: "#7c83f2",
+    backlog: "var(--ds-text-secondary)",
+    todo: "var(--ds-text-secondary)",
+    working: "var(--ds-text-primary)",
+    review: "var(--ds-status-info-mark)",
+    done: "var(--ds-status-success-mark)",
   }[stage];
   return (
-    <svg aria-hidden="true" viewBox="0 0 14 14" className={cn("size-3.5 shrink-0", className)}>
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      data-stage-icon={stage}
+      className={cn("size-ds-icon-sm shrink-0", className)}
+    >
       {stage === "done" ? (
         <>
-          <circle cx="7" cy="7" r="6.25" fill={color} />
+          <circle cx="12" cy="12" r="10" fill={color} />
           <path
-            d="m4.4 7.2 1.8 1.8 3.4-3.6"
-            stroke="var(--background)"
-            strokeWidth="1.5"
+            d="M7.5 12 10.6 15.1 16.4 8.9"
+            stroke="var(--ds-text-on-action)"
+            strokeWidth={STROKE_14}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -33,33 +46,46 @@ export function StageIcon({ stage, className }: { stage: TaskStage; className?: 
       ) : (
         <>
           <circle
-            cx="7"
-            cy="7"
-            r="5.5"
+            cx="12"
+            cy="12"
+            r="9"
             fill="none"
             stroke={color}
-            strokeWidth="1.5"
-            strokeDasharray={stage === "backlog" ? "2.2 2" : undefined}
+            strokeWidth={STROKE_14}
+            // Twelve even dashes round the ring.
+            strokeDasharray={
+              stage === "backlog" ? `${(Math.PI * 18) / 20} ${(Math.PI * 18) / 30}` : undefined
+            }
           />
-          {stage === "working" && <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill={color} />}
-          {stage === "review" && <path d="M7 3.5a3.5 3.5 0 1 1-3.5 3.5H7z" fill={color} />}
+          {stage === "working" && <path d="M12 7a5 5 0 0 1 0 10z" fill={color} />}
+          {stage === "review" && <path d="M12 7a5 5 0 1 1-5 5h5z" fill={color} />}
         </>
       )}
     </svg>
   );
 }
 
-/** The bar across the top of every team page, locked to 48px so side-panel headers align. */
+/**
+ * A page's header row: its title, what it is about, and its actions. On desktop it is drawn in the
+ * window's band, level with the sidebar's controls: the title starts at the content panel's left
+ * edge and the actions end at its right one, and the panel starts with the page's content. A phone
+ * keeps it in the page, 48px tall.
+ */
 export function TeamHeader({
   icon,
   title,
   detail,
   selector,
   phone = "shown",
+  overlay = false,
   children,
 }: {
   icon?: ReactNode;
   title: ReactNode;
+  /** On a phone the row floats over the top of the page with no line under it, sharing its 48px
+   *  band with what floats there (an agent's avatar, AgentHeader, which names the page); the page
+   *  scrolls under it. */
+  overlay?: boolean;
   detail?: ReactNode;
   selector?: ReactNode;
   /** A conversation on the phone gives its header's room to the messages. */
@@ -68,33 +94,47 @@ export function TeamHeader({
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
   const compact = useContext(CompactLayoutContext);
-  const leading = useContext(TeamHeaderLeadingContext);
   const windowChrome = useWindowChrome();
+  const band = useContext(WindowBandContext);
   if (compact && ((!children && !selector) || phone === "hidden"))
     return <h2 className="sr-only">{title}</h2>;
-  return (
-    <header
-      data-tauri-drag-region={
-        !compact && (windowChrome.enabled || windowChrome.inset) ? "deep" : undefined
-      }
-      className="flex h-12 shrink-0 items-center gap-2 border-b px-3 select-none sm:px-4"
-    >
-      {!compact && leading}
+  const content = (
+    <>
       {!compact && icon}
       <h2
         data-page-title=""
-        className={compact ? "sr-only" : "min-w-0 truncate text-ui font-medium"}
+        className={compact ? "sr-only" : "min-w-0 truncate ds-page-title text-fg-primary"}
       >
         {title}
       </h2>
       {selector}
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
         {!compact && detail}
       </span>
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
         {children}
       </div>
-      {!compact && <WindowControls />}
+    </>
+  );
+  if (!compact && band)
+    return createPortal(
+      <div
+        data-page-header=""
+        data-tauri-drag-region={windowChrome.enabled || windowChrome.inset ? "deep" : undefined}
+        className="flex h-full min-w-0 flex-1 items-center gap-2 select-none"
+      >
+        {content}
+      </div>,
+      band,
+    );
+  return (
+    <header
+      className={cn(
+        "flex h-ds-header shrink-0 items-center gap-2 px-ds-gutter select-none",
+        overlay ? "absolute inset-x-0 top-0 z-30" : "border-b",
+      )}
+    >
+      {content}
     </header>
   );
 }
@@ -132,7 +172,8 @@ function renderMentions(text: string, names: Set<string>, keyPrefix: string): Re
     part.startsWith("@") && names.has(part.slice(1).toLowerCase()) ? (
       <span
         key={`${keyPrefix}-m-${i}`}
-        className="rounded bg-[color-mix(in_srgb,var(--link)_15%,transparent)] px-1 py-px font-medium text-[var(--link)]"
+        // One line: a long name truncates rather than breaking across lines.
+        className="inline-block max-w-full truncate rounded-ds-sm bg-[color-mix(in_srgb,var(--link)_15%,transparent)] px-1 py-px align-bottom font-medium text-[var(--link)]"
       >
         {part}
       </span>

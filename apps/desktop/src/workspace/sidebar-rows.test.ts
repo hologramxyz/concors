@@ -183,7 +183,7 @@ it("dots a row only while its agent works or needs you", () => {
       }),
     ),
   ).toBe("done");
-  expect(state(agent("open", { status: "failed" }))).toBe("attention");
+  expect(state(agent("open", { status: "failed" }))).toBe("failed");
   const cli = (patch: Partial<TerminalInfo>) =>
     rowState(
       sidebarRows(workspace, [], [terminal("cli", { profile: "claude", ...patch })]).rows.get(
@@ -542,7 +542,7 @@ it("marks a chat listed on its own as the tab showing only that chat is marked",
     [{ status: "working" }, "working"],
     [{ backgroundAgents: 1 }, "working"],
     [{ status: "needs_input", attention: attention("needs_input", true) }, "attention"],
-    [{ status: "failed" }, "attention"],
+    [{ status: "failed" }, "failed"],
     [{ attention: attention("done", false) }, "done"],
     [{ attention: attention("done", true) }, undefined],
   ];

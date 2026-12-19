@@ -11,6 +11,8 @@ import {
 import { AgentMarkdown, CopyButton } from "@/agents/markdown";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
+import { modShortcut } from "@/lib/platform";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { useFiles, type OpenFile } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
 import { useCodeEditor } from "./editor-loader";
@@ -34,7 +36,7 @@ export function FileTabLabel({ file }: { file: OpenFile }) {
   return (
     <div
       data-active-tab={files.active[file.scope] === file.id ? "" : undefined}
-      className={`group flex shrink-0 items-center rounded-md border ${files.active[file.scope] === file.id ? "border-border bg-background shadow-xs" : "border-transparent"}`}
+      className={`group flex h-(--ds-size-tab) shrink-0 items-center rounded-ds-sm ${files.active[file.scope] === file.id ? "ds-tab-selected" : "hover:bg-sidebar-row-hover"}`}
     >
       <SidebarTooltip place="title-bar" content={`${file.directory}/${file.path}`}>
         <button
@@ -56,7 +58,7 @@ export function FileTabLabel({ file }: { file: OpenFile }) {
           onClick={() => files.close(file)}
           className="flex items-center justify-center px-1.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
         >
-          <X className="size-3.5" />
+          <X className="size-ds-icon-xs" />
         </button>
       </SidebarTooltip>
     </div>
@@ -160,7 +162,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         </span>
         {kind && state.base && (
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             onClick={() => setMode({ preview: !preview, navigation: file.navigation })}
           >
@@ -169,7 +171,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         )}
         {isHtmlPath(file.path) && canOpenPages && (
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             disabled={!available || opening}
             onClick={openInBrowser}
@@ -230,7 +232,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         ) : (
           <>
             <Button
-              size="sm"
+              size="md"
               variant="ghost"
               aria-pressed={vimEnabled}
               onClick={() => {
@@ -246,7 +248,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
               Vim
             </Button>
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label="Toggle word wrap"
               aria-pressed={wrap}
@@ -256,7 +258,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
             </Button>
             <CopyButton text={state.content} label="Copy file" />
             <Button
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
               aria-label="Reload file from disk"
               disabled={!available || state.busy}
@@ -273,7 +275,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
           </>
         )}
         <Button
-          size="sm"
+          size="md"
           variant="outline"
           disabled={!available || state.busy || !dirty || state.changed}
           onClick={save}
@@ -299,7 +301,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
         >
           <span className="flex-1">This file changed on the machine. Your version is kept.</span>
           <Button
-            size="sm"
+            size="md"
             variant="outline"
             disabled={!available || state.busy}
             onClick={() => {
@@ -316,7 +318,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
           <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-ui">
             <span className="flex-1">Latest version on disk</span>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               onClick={async () => {
                 if (
@@ -331,7 +333,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
               Use disk version
             </Button>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               disabled={state.busy || !available}
               onClick={async () => {
@@ -412,7 +414,7 @@ function TextFileTab({ file }: { file: OpenFile }) {
             </p>
             {!state.busy && tooLarge && isHtmlPath(file.path) && canOpenPages && (
               <Button
-                size="sm"
+                size="md"
                 variant="outline"
                 disabled={!available || opening}
                 onClick={openInBrowser}
@@ -427,7 +429,14 @@ function TextFileTab({ file }: { file: OpenFile }) {
       <div className="shrink-0 border-t px-3 py-1 font-mono text-xs text-muted-foreground">
         {dirty ? "Unsaved changes" : state.base ? "Saved on machine" : "File preview"}.{" "}
         {/* A phone saves with the Save button; it has no keyboard for these. */}
-        {!compact && (vimEnabled ? "Vim: :w to save" : "⌘/Ctrl+S to save")}
+        {!compact &&
+          (vimEnabled ? (
+            "Vim: :w to save"
+          ) : (
+            <>
+              <ShortcutKeys text={modShortcut("S")} plain /> to save
+            </>
+          ))}
       </div>
     </section>
   );

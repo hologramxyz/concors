@@ -39,7 +39,7 @@ test("a guest can reach sign-in, is warned what it does, and can come back", asy
   await expect(page.getByRole("menuitem", { name: "Set up Concors" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
-  await expect(page.getByText(/restarts running terminals and agents/)).toBeVisible();
+  await expect(page.getByText(/running terminals and agents restart/)).toBeVisible();
   await expect(page.getByText("New here? This creates your account.")).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(sidebar).toBeVisible();
@@ -84,13 +84,13 @@ test("what needs an account says so and offers sign-in, and the rest stays out o
 
   // Account opens first, as it does for someone signed in.
   const account = page.getByRole("region", { name: "Account" });
-  await expect(account.getByText(/without an account/)).toBeVisible();
+  await expect(account.getByText("Sign in to your account")).toBeVisible();
   await expect(account.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 
   const settings = page.getByRole("navigation").filter({ hasText: "Machines" }).last();
   await settings.getByRole("button", { name: "Machines" }).click();
   const machines = page.getByRole("region", { name: "Machines" });
-  await expect(machines.getByText(/buy a machine or connect your own server/)).toBeVisible();
+  await expect(machines.getByText("Sign in to add machines")).toBeVisible();
   await expect(settings.getByRole("button", { name: "Billing" })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "SSH keys" })).toHaveCount(0);
 

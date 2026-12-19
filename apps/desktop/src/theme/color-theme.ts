@@ -1,8 +1,15 @@
 import { mobileThemeBackground, type ColorTheme } from "@concors/protocol";
+import { resolveSemantic } from "@/design-system/tokens";
 import { syntaxPalette } from "./syntax-palette";
 import { terminalPalette } from "./terminal-palette";
 
-/** Explicit token mapping prevents custom files from changing layout or loading external CSS. */
+/**
+ * A colour theme mapped onto the design system's semantic tokens (design-system/tokens.ts), as
+ * `--ds-*` names without the leading dashes. Explicit mapping keeps custom files from changing
+ * layout or loading external CSS. The default Concors theme sets none: the tokens' own values are
+ * its look (Soft with the Signal palette). The older names (`--background`, `--primary`…) are
+ * aliases of these in styles.css, so screens still reading them follow the theme too.
+ */
 export function colorThemeTokens(
   theme: ColorTheme,
   mode: "light" | "dark",
@@ -17,38 +24,43 @@ export function colorThemeTokens(
     return compact
       ? {
           ...codeTokens,
-          background: mobileThemeBackground(theme, mode),
+          // The phone's work area matches the native shell around it (a protocol value).
+          "ds-surface": mobileThemeBackground(theme, mode),
         }
-      : codeTokens;
+      : {
+          ...codeTokens,
+          // Terminals share the chat's surface: the design system's, not the protocol's older paper.
+          "terminal-background": resolveSemantic(mode).surface,
+        };
   const c = theme[mode];
   const tokens: Record<string, string> = {
-    background: c.background,
-    foreground: c.foreground,
-    card: c.surface,
-    "card-foreground": c.foreground,
-    popover: c.surface,
-    "popover-foreground": c.foreground,
+    "ds-canvas": c.sidebar,
+    "ds-surface": c.background,
+    "ds-surface-raised": c.surface,
+    "ds-glass-solid": c.surface,
+    "ds-text-ink": c.foreground,
+    "ds-text-primary": c.foreground,
+    "ds-text-secondary": c.mutedForeground,
+    "ds-text-tertiary": c.mutedForeground,
+    "ds-link": c.accent,
+    // A theme's accent colours its primary actions and focus, with its own text colour on it.
+    // Attention is Supervisor's colour and no theme changes it.
+    "ds-action": c.accent,
+    "ds-action-hover": `color-mix(in srgb, ${c.accent} 88%, ${c.accentForeground})`,
+    "ds-action-pressed": `color-mix(in srgb, ${c.accent} 80%, ${c.accentForeground})`,
+    "ds-text-on-action": c.accentForeground,
+    "ds-focus-ring": c.accent,
+    "ds-selected": c.foreground,
+    "ds-on-selected": c.background,
+    "ds-border-default": c.border,
+    "ds-border-subtle": c.border,
+    "ds-border-control": c.border,
+    "ds-fill-hover": c.muted,
+    "ds-selection": c.selection,
+    // A theme's accent also stays the older primary pair, so everything that drew in a theme's
+    // accent before (status marks, links in some screens) still does.
     primary: c.accent,
     "primary-foreground": c.accentForeground,
-    secondary: "var(--raised-fill)",
-    "secondary-foreground": c.foreground,
-    muted: "var(--raised-fill)",
-    "muted-foreground": c.mutedForeground,
-    accent: c.muted,
-    "accent-foreground": c.foreground,
-    border: c.border,
-    input: c.border,
-    ring: c.accent,
-    link: c.accent,
-    sidebar: c.sidebar,
-    "sidebar-foreground": c.foreground,
-    "sidebar-primary": c.accent,
-    "sidebar-primary-foreground": c.accentForeground,
-    "sidebar-accent": "var(--raised-fill)",
-    "sidebar-accent-foreground": c.foreground,
-    "sidebar-border": c.border,
-    "sidebar-ring": c.accent,
-    selection: c.selection,
     ...codeTokens,
   };
   return tokens;
@@ -59,8 +71,10 @@ export function applyColorTheme(theme: ColorTheme, mode: "light" | "dark", compa
   for (const [key, color] of Object.entries(tokens)) root.style.setProperty(`--${key}`, color);
   root.dataset["colorTheme"] = theme.id;
   if (!compact) {
-    const background = tokens["background"] ?? (mode === "dark" ? "#111111" : "#eeede8");
-    const foreground = tokens["foreground"] ?? (mode === "dark" ? "#ededed" : "#20211f");
+    // Before the stylesheet loads, the startup screen paints these; for Concors they are the
+    // tokens' own surface and text (design-system/tokens.ts).
+    const background = tokens["ds-surface"] ?? (mode === "dark" ? "#161616" : "#eaebed");
+    const foreground = tokens["ds-text-primary"] ?? (mode === "dark" ? "#ededed" : "#121212");
     root.style.setProperty("--startup-background", background);
     root.style.setProperty("--startup-foreground", foreground);
     try {

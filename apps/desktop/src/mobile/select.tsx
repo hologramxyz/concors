@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
 import { Check, ChevronDown } from "lucide-react";
@@ -6,6 +7,7 @@ import { useNativeSurface } from "@/components/native-surface";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -34,6 +36,7 @@ const optionText = (option: MobileSelectOption) =>
 /** Shared selection behavior for phone drawers and compact inline popovers. */
 export function MobileSelect({
   label,
+  sheetDescription,
   value,
   onValueChange,
   groups,
@@ -48,6 +51,7 @@ export function MobileSelect({
   nativeMark,
 }: {
   label: string;
+  sheetDescription?: string | undefined;
   value: string;
   onValueChange(value: string): void;
   groups: { label?: string; options: MobileSelectOption[] }[];
@@ -210,7 +214,7 @@ export function MobileSelect({
             </span>
           )}
           {value === option.value ? (
-            <Check className="size-4 shrink-0" />
+            <Check className="size-ds-icon-sm shrink-0" />
           ) : (
             // Keeps what trails each row in one column, whichever row has the check mark.
             option.trailing && <span className="size-4 shrink-0" />
@@ -242,6 +246,7 @@ export function MobileSelect({
         >
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
+            {sheetDescription && <DialogDescription>{sheetDescription}</DialogDescription>}
           </DialogHeader>
           <div
             ref={content}
@@ -252,7 +257,7 @@ export function MobileSelect({
           >
             {items}
             {!groups.some((group) => group.options.length) && (
-              <p className="p-3 text-sm text-muted-foreground">No options available.</p>
+              <EmptyState compact title="No options" />
             )}
           </div>
           {actions.length > 0 && (

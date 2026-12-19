@@ -62,7 +62,7 @@
   "0.20.18": [
     {
       "title": "Choose how personal bots run",
-      "body": "Use your own agent across projects without choosing a workspace, or pick Concors Managed for a private bot that can reply while your machine is offline."
+      "body": "Use your own agent across projects without choosing a project, or pick Concors Managed for a private bot that can reply while your machine is offline."
     },
     {
       "title": "Ask a bot from Tasks",
@@ -80,7 +80,7 @@
     },
     {
       "title": "Find agent previews in Artifacts",
-      "body": "Personal Artifacts now lists and counts named previews even when your agent starts them outside a workspace."
+      "body": "Personal Artifacts now lists and counts named previews even when your agent starts them outside a project."
     }
   ],
   "0.20.20": [

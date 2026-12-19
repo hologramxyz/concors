@@ -1,3 +1,7 @@
+import { Field, fieldColumns, fieldLabel } from "@/components/ui/form-field";
+import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "cn";
+import { Textarea } from "@/components/ui/textarea";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import type {
@@ -9,6 +13,7 @@ import type {
 import { SCHEDULE_FILES_CAPABILITY, ScheduleDefinitionSchema } from "@concors/protocol";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -26,6 +31,7 @@ import { days, parseTime, timeLabel } from "./schedule-labels";
 import { ScheduleSelect } from "./schedule-select";
 import { ScheduleFiles } from "./schedule-files";
 import { useScheduleFiles } from "./use-schedule-files";
+import { Checkbox } from "@/components/ui/choice";
 const repeatOptions = [
   { value: "interval", label: "On an interval" },
   { value: "daily", label: "Daily" },
@@ -191,9 +197,8 @@ export function ScheduleForm({
   };
   const title = schedule ? "Edit schedule" : "New schedule";
   const fields = (
-    <fieldset disabled={pending} className="min-w-0 space-y-4 text-ui">
-      <label className="block space-y-1.5">
-        <span>Name</span>
+    <fieldset disabled={pending} className="min-w-0 space-y-ds-4 text-ui">
+      <Field label="Name">
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -201,8 +206,8 @@ export function ScheduleForm({
           maxLength={100}
           required
         />
-      </label>
-      <div className="grid gap-4 sm:grid-cols-2">
+      </Field>
+      <div className={fieldColumns}>
         <ScheduleSelect
           label="Project"
           value={projectId}
@@ -244,7 +249,7 @@ export function ScheduleForm({
         />
       </div>
       {target === "new" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={fieldColumns}>
           <ScheduleSelect
             label="Provider"
             value={provider}
@@ -279,12 +284,16 @@ export function ScheduleForm({
         </div>
       ) : null}
       {!loading && !providers.length && target === "new" && (
-        <p role="status">Sign in to Codex, Claude Code or OpenCode on this machine first.</p>
+        <EmptyState
+          compact
+          role="status"
+          title="No agents signed in on this machine"
+          inset="flush"
+        />
       )}
-      <label className="block space-y-1.5">
-        <span>Prompt</span>
-        <textarea
-          className="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      <Field label="Prompt">
+        <Textarea
+          className="min-h-24 resize-y"
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -292,7 +301,7 @@ export function ScheduleForm({
           placeholder="Review recent commits and summarize anything that needs attention."
           required
         />
-      </label>
+      </Field>
       {canAttach && (
         <ScheduleFiles
           files={attached.files}
@@ -301,7 +310,7 @@ export function ScheduleForm({
           onRemove={attached.remove}
         />
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={fieldColumns}>
         <ScheduleSelect
           label="Repeat"
           value={cadence}
@@ -310,8 +319,7 @@ export function ScheduleForm({
           onChange={setCadence}
         />
         {cadence === "interval" ? (
-          <label className="block space-y-1.5">
-            <span>Every (minutes)</span>
+          <Field label="Every (minutes)">
             <Input
               type="number"
               min={15}
@@ -320,10 +328,9 @@ export function ScheduleForm({
               onChange={(e) => setMinutes(Number(e.target.value))}
               required
             />
-          </label>
+          </Field>
         ) : (
-          <label className="block space-y-1.5">
-            <span>At</span>
+          <Field label="At">
             <Input
               value={typedTime ?? timeLabel(time)}
               onChange={(e) => setTypedTime(e.target.value)}
@@ -337,18 +344,18 @@ export function ScheduleForm({
               autoComplete="off"
               required
             />
-          </label>
+          </Field>
         )}
       </div>
       {cadence === "weekly" && (
         <fieldset>
-          <legend className="mb-2">On these days</legend>
+          <legend className={cn("mb-ds-2", fieldLabel)}>On these days</legend>
           <div className="flex flex-wrap gap-1">
             {days.map((day, i) => (
               <Button
                 key={day}
                 type="button"
-                size="sm"
+                size="md"
                 variant={weekdays.includes(i) ? "default" : "outline"}
                 aria-pressed={weekdays.includes(i)}
                 onClick={() =>
@@ -362,23 +369,17 @@ export function ScheduleForm({
         </fieldset>
       )}
       {cadence !== "interval" && (
-        <label className="block space-y-1.5">
-          <span>Time zone</span>
+        <Field label="Time zone">
           <Input
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
             placeholder="America/Los_Angeles"
             required
           />
-        </label>
+        </Field>
       )}
       <label className="flex min-h-9 cursor-pointer items-center gap-2">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-          className="accent-foreground"
-        />
+        <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Enable schedule
       </label>
     </fieldset>
@@ -449,9 +450,8 @@ export function ScheduleForm({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
-          <div className="chat-scroll -m-1 min-h-0 overflow-y-auto overscroll-contain p-1">
-            {fields}
-          </div>
+          {/* DialogBody scrolls down only: an axis left alone shows a bar of its own. */}
+          <DialogBody className="-m-1 p-1">{fields}</DialogBody>
           {alert}
           <DialogFooter>
             {cancel}

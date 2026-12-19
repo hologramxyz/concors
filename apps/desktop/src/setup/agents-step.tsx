@@ -135,26 +135,26 @@ function AgentRow({
         <span className="block truncate text-xs text-muted-foreground">{hint}</span>
       </span>
       {readiness === "ready" ? (
-        <span className="flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-          <Check className="size-3" aria-hidden="true" />
+        <span className="flex items-center gap-1 rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-semibold text-status-success">
+          <Check className="size-ds-icon-xs" aria-hidden="true" />
           Ready
         </span>
       ) : readiness === "installing" || readiness === "checking" ? (
         <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-          <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+          <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
           {readiness === "installing" ? "Installing…" : "Checking…"}
         </span>
       ) : readiness === "sign-in" ? (
-        <Button size="sm" variant="outline" onClick={onSignIn}>
+        <Button size="md" variant="outline" onClick={onSignIn}>
           Sign in
         </Button>
       ) : provider.canInstall ? (
-        <Button size="sm" variant="outline" onClick={onInstall}>
+        <Button size="md" variant="outline" onClick={onInstall}>
           Install
         </Button>
       ) : provider.installLink ? (
         <Button
-          size="sm"
+          size="md"
           variant="outline"
           onClick={() => void openExternal(provider.installLink ?? "").catch(() => undefined)}
         >

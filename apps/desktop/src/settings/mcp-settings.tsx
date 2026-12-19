@@ -1,4 +1,5 @@
-import { EmptyState } from "@/components/empty-state";
+import { Field, fieldStack } from "@/components/ui/form-field";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import { Check, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import {
@@ -19,17 +20,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Section, SettingsCard } from "@/views/settings-primitives";
-import { CompactLayoutContext } from "@/components/compact-layout";
+import { ListRow } from "@/components/ui/list-row";
+import { PageSection, Section, SettingsCard } from "@/views/settings-primitives";
 import { mcpServerInput, secretKeys } from "./mcp-servers";
 import { directoryServer, hasDirectoryEntry, MCP_DIRECTORY } from "./mcp-directory";
+import { Select, SelectOption } from "@/components/ui/select";
 
 /**
  * MCP servers for every agent on the connected machine. Secret values (env, headers) stay on the
  * machine: the page knows their names only, and a saved value left blank is kept.
  */
 export function McpSettings() {
-  const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
   const [state, setState] = useState(connection?.state);
   const [servers, setServers] = useState<McpServerSummary[] | null>(null);
@@ -78,92 +79,89 @@ export function McpSettings() {
       .filter((server) => server.name !== name)
       .map((server) => mcpServerInput(server));
   return (
-    <Section
-      title="MCP servers"
-      description="Tools every agent on this machine can use."
-      actions={
-        !(compact && !supported) && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!supported || !servers || servers.length >= 32}
-            onClick={() => setEditing("new")}
-          >
-            <Plus /> Add server
-          </Button>
-        )
-      }
-    >
+    <Section title="MCP servers">
       {!supported ? (
         <EmptyState
-          icon={Plug}
-          title={state?.status === "ready" ? "Update your machine" : "Connect a machine"}
-        >
-          {state?.status === "ready"
-            ? "Update this machine’s Concors service to manage MCP servers here."
-            : "Connect to a machine to manage its MCP servers."}
-        </EmptyState>
+          role="status"
+          icon={<Plug />}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to manage MCP servers here."
+              : "Connect a machine to manage its MCP servers."
+          }
+        />
       ) : (
-        <SettingsCard className="divide-y">
-          {servers?.length === 0 && (
-            <p className="p-4 text-sm text-muted-foreground">
-              No MCP servers yet. Add one to give every agent on this machine its tools.
-            </p>
-          )}
-          {servers?.map((server) => (
-            <div key={server.name} className="flex items-start gap-3 p-4">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  {server.name}
-                  <span className="rounded border px-1.5 text-xs font-normal text-muted-foreground">
-                    {server.type === "stdio" ? "Command" : server.type.toUpperCase()}
-                  </span>
-                </p>
-                <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                  {server.type === "stdio"
-                    ? [server.command, ...server.args].join(" ")
-                    : server.url}
-                </p>
-                {secretKeys(server).length > 0 && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Secrets saved on the machine: {secretKeys(server).join(", ")}
+        <PageSection
+          title="Your servers"
+          action={
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={!servers || servers.length >= 32}
+              onClick={() => setEditing("new")}
+            >
+              <Plus /> Add server
+            </Button>
+          }
+        >
+          <SettingsCard className="divide-y">
+            {servers?.length === 0 && (
+              <EmptyState compact inset="card" title="No MCP servers yet" />
+            )}
+            {servers?.map((server) => (
+              <div key={server.name} className="flex items-start gap-3 p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {server.name}
+                    <span className="rounded border px-1.5 text-xs font-normal text-muted-foreground">
+                      {server.type === "stdio" ? "Command" : server.type.toUpperCase()}
+                    </span>
                   </p>
-                )}
+                  <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                    {server.type === "stdio"
+                      ? [server.command, ...server.args].join(" ")
+                      : server.url}
+                  </p>
+                  {secretKeys(server).length > 0 && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Secrets saved on the machine: {secretKeys(server).join(", ")}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Edit ${server.name}`}
+                  onClick={() => setEditing(server)}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${server.name}`}
+                  onClick={() => {
+                    if (!window.confirm(`Remove the ${server.name} MCP server from this machine?`))
+                      return;
+                    setError(null);
+                    void save(others(server.name)).catch((cause: Error) => setError(cause.message));
+                  }}
+                >
+                  <Trash2 />
+                </Button>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Edit ${server.name}`}
-                onClick={() => setEditing(server)}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${server.name}`}
-                onClick={() => {
-                  if (!window.confirm(`Remove the ${server.name} MCP server from this machine?`))
-                    return;
-                  setError(null);
-                  void save(others(server.name)).catch((cause: Error) => setError(cause.message));
-                }}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-          {!servers && (
-            <p role="status" className="p-4 text-sm text-muted-foreground">
-              Loading MCP servers…
-            </p>
-          )}
-        </SettingsCard>
-      )}
-      {supported && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          A change restarts idle agents. Their conversations are kept.
-        </p>
+            ))}
+            {!servers && (
+              <p role="status" className="p-4 text-sm text-muted-foreground">
+                Loading MCP servers…
+              </p>
+            )}
+          </SettingsCard>
+          <p className="mt-ds-2 text-xs text-fg-secondary">
+            Changes restart idle agents. Their chats are kept.
+          </p>
+        </PageSection>
       )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
@@ -172,15 +170,11 @@ export function McpSettings() {
       )}
       {supported && servers && (
         // Ready-made servers, so the common ones need no address looked up and typed in.
-        <section aria-labelledby="mcp-discover" className="mt-6">
-          <h3 id="mcp-discover" className="text-sm font-medium">
-            Discover
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Popular services that host their own MCP server. Add one, then sign in from a chat: its
-            ⋯ menu → MCP servers, or type /mcp. Sign-in from Concors works in Claude Code chats.
-          </p>
-          <ul aria-label="MCP servers to add" className="mt-3 grid gap-2 sm:grid-cols-2">
+        <PageSection
+          title="Discover"
+          description="Services that host their own MCP server. Add one, then sign in from a chat with /mcp."
+        >
+          <ul aria-label="MCP servers to add" className="grid gap-ds-2 sm:grid-cols-2">
             {MCP_DIRECTORY.map((entry) => {
               const added = hasDirectoryEntry(
                 servers.map((server) => ({
@@ -190,44 +184,50 @@ export function McpSettings() {
                 entry,
               );
               return (
-                <li
-                  key={entry.name}
-                  className="flex min-w-0 items-start gap-3 rounded-lg border p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{entry.label}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {entry.description}
-                      {entry.signIn ? "" : " No sign-in needed."}
-                    </p>
-                  </div>
-                  {added ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                      <Check className="size-3.5" aria-hidden="true" /> Added
-                    </span>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="shrink-0"
-                      aria-label={`Add ${entry.label}`}
-                      disabled={adding !== null || servers.length >= 32}
-                      onClick={() => {
-                        setAdding(entry.name);
-                        setError(null);
-                        void save([...others(null), directoryServer(entry)])
-                          .catch((cause: Error) => setError(cause.message))
-                          .finally(() => setAdding(null));
-                      }}
-                    >
-                      {adding === entry.name ? "Adding…" : "Add"}
-                    </Button>
-                  )}
+                <li key={entry.name} className="min-w-0 rounded-ds-lg bg-surface-raised">
+                  <ListRow
+                    className="h-full px-ds-4 py-ds-3 hover:bg-transparent"
+                    title={
+                      <>
+                        {entry.label}
+                        {!entry.signIn && (
+                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
+                            No sign-in needed
+                          </span>
+                        )}
+                      </>
+                    }
+                    preview={<span className="text-xs">{entry.description}</span>}
+                    actions={
+                      added ? (
+                        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                          <Check className="size-ds-icon-xs" aria-hidden="true" /> Added
+                        </span>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="md"
+                          className="shrink-0"
+                          aria-label={`Add ${entry.label}`}
+                          disabled={adding !== null || servers.length >= 32}
+                          onClick={() => {
+                            setAdding(entry.name);
+                            setError(null);
+                            void save([...others(null), directoryServer(entry)])
+                              .catch((cause: Error) => setError(cause.message))
+                              .finally(() => setAdding(null));
+                          }}
+                        >
+                          {adding === entry.name ? "Adding…" : "Add"}
+                        </Button>
+                      )
+                    }
+                  />
                 </li>
               );
             })}
           </ul>
-        </section>
+        </PageSection>
       )}
       {editing && (
         <McpServerEditor
@@ -318,9 +318,8 @@ function McpServerEditor({
             Run a command on the machine, or connect to a server by URL.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 text-sm">
-          <label className="grid gap-1">
-            <span className="font-medium">Name</span>
+        <div className={fieldStack}>
+          <Field label="Name">
             <Input
               aria-label="Name"
               value={name}
@@ -329,29 +328,26 @@ function McpServerEditor({
               placeholder="github"
               onChange={(event) => setName(event.target.value)}
             />
-          </label>
-          <label className="grid gap-1">
-            <span className="font-medium">Type</span>
-            <select
+          </Field>
+          <Field label="Type">
+            <Select
               aria-label="Type"
-              className="h-9 rounded-md border bg-background px-2"
               value={type}
-              onChange={(event) => {
-                const next = event.target.value as McpServerSummary["type"];
+              onValueChange={(value) => {
+                const next = value as McpServerSummary["type"];
                 // Env variables and headers are different secrets; a switch starts afresh.
                 if ((next === "stdio") !== (type === "stdio")) setSecrets([]);
                 setType(next);
               }}
             >
-              <option value="stdio">Command on the machine</option>
-              <option value="http">URL (HTTP)</option>
-              <option value="sse">URL (SSE)</option>
-            </select>
-          </label>
+              <SelectOption value="stdio">Command on the machine</SelectOption>
+              <SelectOption value="http">URL (HTTP)</SelectOption>
+              <SelectOption value="sse">URL (SSE)</SelectOption>
+            </Select>
+          </Field>
           {type === "stdio" ? (
             <>
-              <label className="grid gap-1">
-                <span className="font-medium">Command</span>
+              <Field label="Command">
                 <Input
                   aria-label="Command"
                   className="font-mono"
@@ -359,9 +355,8 @@ function McpServerEditor({
                   placeholder="npx"
                   onChange={(event) => setCommand(event.target.value)}
                 />
-              </label>
-              <label className="grid gap-1">
-                <span className="font-medium">Arguments, one per line</span>
+              </Field>
+              <Field label="Arguments, one per line">
                 <Textarea
                   aria-label="Arguments"
                   className="min-h-16 font-mono text-xs"
@@ -369,11 +364,10 @@ function McpServerEditor({
                   placeholder={"-y\n@modelcontextprotocol/server-github"}
                   onChange={(event) => setArgs(event.target.value)}
                 />
-              </label>
+              </Field>
             </>
           ) : (
-            <label className="grid gap-1">
-              <span className="font-medium">URL</span>
+            <Field label="URL">
               <Input
                 aria-label="URL"
                 className="font-mono"
@@ -381,10 +375,13 @@ function McpServerEditor({
                 placeholder="https://example.com/mcp"
                 onChange={(event) => setUrl(event.target.value)}
               />
-            </label>
+            </Field>
           )}
-          <div className="grid gap-1.5">
-            <span className="font-medium">{secretLabel}</span>
+          <Field
+            group
+            label={secretLabel}
+            help="Values are saved on the machine and never shown again."
+          >
             {secrets.map((row, index) => (
               <div key={index} className="flex gap-2">
                 <Input
@@ -424,16 +421,13 @@ function McpServerEditor({
             ))}
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               className="justify-self-start"
               onClick={() => setSecrets([...secrets, { key: "", value: "", saved: false }])}
             >
               <Plus /> Add {type === "stdio" ? "a variable" : "a header"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Values are saved on the machine and never shown again.
-            </p>
-          </div>
+          </Field>
           {error && (
             <p role="alert" className="text-destructive">
               {error}

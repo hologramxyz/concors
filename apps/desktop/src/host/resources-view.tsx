@@ -1,15 +1,20 @@
 import { useContext, useState } from "react";
 import { ChevronDown, Cpu, RefreshCw } from "lucide-react";
 import { RESOURCES_CAPABILITY, type MachineProcess } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { openPreview as openDetectedPreview } from "@/tauri/open-external";
+import { TeamHeader } from "@/team/parts";
 import { useProcesses } from "./use-processes";
 import { canInspectProcesses, isInspectionWarning, processStore } from "./process-store";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { ResourceProcessRow } from "./process-row";
 import { StopProcessDialog } from "./stop-process-dialog";
+import { Select, SelectOption } from "@/components/ui/select";
+import { Notice } from "@/components/ui/notice";
+import { Details } from "@/components/ui/details";
 
 export function ResourcesView() {
   const connection = useContext(TerminalConnectionContext);
@@ -60,38 +65,16 @@ function ResourceContent() {
   return (
     <div
       className={
-        compact
-          ? "space-y-4 py-2"
-          : // Only the empty state fills the page, to centre as Schedules' and Pull requests' do.
-            `mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8 ${uninspected ? "flex min-h-full flex-col" : ""}`
+        compact ? "space-y-4 py-2" : "mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-8 sm:py-8"
       }
     >
-      {!compact && (
-        <div>
-          <h2 data-page-title className="text-xl font-semibold">
-            Resources
-          </h2>
-          {!firstLoad && (
-            <p className="mt-1 text-ui text-muted-foreground">
-              See what&rsquo;s using a machine&rsquo;s CPU and memory.
-            </p>
-          )}
-        </div>
-      )}
+      {!compact && <TeamHeader title="Resources" />}
       {uninspected && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-          <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-            <Cpu className="size-6 text-muted-foreground" />
-          </div>
-          <div className="flex max-w-xl flex-col items-center">
-            <h3 className="text-lg font-medium">
-              Process details aren&rsquo;t available on this computer
-            </h3>
-            <p className="mt-2 text-ui leading-relaxed text-muted-foreground">
-              They&rsquo;re available on Linux machines, such as cloud machines.
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          icon={<Cpu />}
+          title="No process details on this computer"
+          description="They’re available on Linux machines, such as cloud machines."
+        />
       )}
       {showControls && (
         <div data-resource-controls className="flex flex-wrap items-center gap-2">
@@ -103,16 +86,16 @@ function ResourceContent() {
             // A phone gives the filter its own row, so its hint is not cut short.
             className={`min-w-0 flex-1 ${compact ? "basis-full" : ""}`}
           />
-          <select
+          <Select
             aria-label="Sort processes"
             value={sort}
-            onChange={(event) => setSort(event.target.value)}
-            className={`rounded-md border bg-background px-2 text-sm ${compact ? "h-9 flex-1" : ""}`}
+            onValueChange={setSort}
+            className={compact ? "flex-1" : ""}
           >
-            <option value="memory">RAM usage</option>
-            <option value="cpu">CPU usage</option>
-            <option value="name">Name</option>
-          </select>
+            <SelectOption value="memory">RAM usage</SelectOption>
+            <SelectOption value="cpu">CPU usage</SelectOption>
+            <SelectOption value="name">Name</SelectOption>
+          </Select>
           <Button
             variant="ghost"
             size="icon"
@@ -130,9 +113,9 @@ function ResourceContent() {
         </p>
       )}
       {message && (
-        <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+        <Notice role="status" icon={null}>
           {message}
-        </p>
+        </Notice>
       )}
       {snapshot?.warnings
         .filter((warning) => !isInspectionWarning(warning))
@@ -157,12 +140,17 @@ function ResourceContent() {
             />
           ))}
           {!filtered.length && (
-            <li className="p-6 text-center text-sm text-muted-foreground">
-              {loading
-                ? "Discovering processes…"
-                : query
-                  ? "No matching processes."
-                  : "No processes to show."}
+            <li className="flex flex-col">
+              {loading ? (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  Discovering processes…
+                </p>
+              ) : (
+                <EmptyState
+                  compact
+                  title={query ? "No matching processes" : "No processes to show"}
+                />
+              )}
             </li>
           )}
         </ul>
@@ -173,11 +161,11 @@ function ResourceContent() {
         </Button>
       )}
       {!uninspected && (
-        <details className="group rounded-lg border">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        <Details className="group rounded-lg border">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             About resource usage
             <ChevronDown
-              className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+              className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
               aria-hidden="true"
             />
           </summary>
@@ -186,7 +174,7 @@ function ResourceContent() {
             resident memory and may include shared pages. Sleeping does not mean safe to stop.
             Container and other-user usage may not be fully attributed.
           </p>
-        </details>
+        </Details>
       )}
       <StopProcessDialog
         connection={connection}

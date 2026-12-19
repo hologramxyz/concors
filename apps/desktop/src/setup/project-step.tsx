@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { StepFrame, WaitingForMachine } from "./frame";
+import { Checkbox } from "@/components/ui/choice";
 
 /** Third step: the first project, from folders an agent was already used in, or opened, cloned or new. */
 export function ProjectStep({
@@ -46,22 +47,22 @@ export function ProjectStep({
   const [now] = useState(() => Date.now());
   const primary = chosen.length
     ? {
-        label: `Add ${chosen.length} ${chosen.length === 1 ? "workspace" : "workspaces"}`,
+        label: `Add ${chosen.length} ${chosen.length === 1 ? "project" : "projects"}`,
         busy: adding.busy,
         onClick: () => void adding.add(chosen.map((folder) => folder.directory)),
       }
     : {
-        label: projects.length || !ready ? "Continue" : "Continue without a workspace",
+        label: projects.length || !ready ? "Continue" : "Continue without a project",
         onClick: onNext,
       };
   return (
     <StepFrame
       step={2}
-      title={projects.length ? "Your workspaces" : "Add your first workspace"}
+      title={projects.length ? "Your projects" : "Add your first project"}
       description={
         suggestions.length
           ? "These are folders where you already used Claude Code or Codex on this machine. Pick the ones your agents should work in, or bring another."
-          : "Agents work inside a workspace: a folder on this machine. Open one, clone a repository, or start an empty one."
+          : "Agents work inside a project: a folder on this machine. Open one, clone a repository, or start an empty one."
       }
       banner={banner}
       primary={primary}
@@ -73,10 +74,13 @@ export function ProjectStep({
       ) : (
         <div className="space-y-4">
           {(projects.length > 0 || suggestions.length > 0) && (
-            <ul aria-label="Workspaces" className="divide-y rounded-xl border">
+            <ul aria-label="Projects" className="divide-y rounded-xl border">
               {projects.map((project) => (
                 <li key={project.id} className="flex items-center gap-3 px-4 py-3">
-                  <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <Folder
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{project.name}</span>
                     <span className="block truncate font-mono text-xs text-muted-foreground">
@@ -84,7 +88,10 @@ export function ProjectStep({
                     </span>
                   </span>
                   <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
+                    <Check
+                      className="size-ds-icon-xs text-status-success-mark"
+                      aria-hidden="true"
+                    />
                     Added
                   </span>
                 </li>
@@ -94,9 +101,7 @@ export function ProjectStep({
                 return (
                   <li key={folder.directory}>
                     <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/40">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-foreground"
+                      <Checkbox
                         checked={on}
                         disabled={adding.busy}
                         onChange={() => {
@@ -107,7 +112,7 @@ export function ProjectStep({
                         }}
                       />
                       <Folder
-                        className="size-4 shrink-0 text-muted-foreground"
+                        className="size-ds-icon-sm shrink-0 text-fg-secondary"
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1">
@@ -133,17 +138,17 @@ export function ProjectStep({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={onOpenFolder}>
+            <Button variant="outline" size="md" onClick={onOpenFolder}>
               <FolderOpen aria-hidden="true" />
               Open a folder
             </Button>
-            <Button variant="outline" size="sm" onClick={onClone}>
+            <Button variant="outline" size="md" onClick={onClone}>
               <GitBranch aria-hidden="true" />
               Clone a repository
             </Button>
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               disabled={newWorkspaceBusy}
               onClick={onNewWorkspace}
             >
@@ -217,7 +222,7 @@ function useAddFolders() {
           `Could not open ${failed.map((setup) => folderName(setup.directory)).join(", ")}.`,
         );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not add the workspaces");
+      setError(cause instanceof Error ? cause.message : "Could not add the projects");
     } finally {
       stop();
       setBusy(false);

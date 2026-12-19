@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 
 import { Button } from "./button";
 import {
@@ -19,7 +20,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
@@ -83,24 +83,30 @@ export const ConfirmDialog: Story = {
   },
 };
 
+const ActionsMenu = ({ onRename, modal = true }: { onRename: () => void; modal?: boolean }) => (
+  <DropdownMenu modal={modal}>
+    <DropdownMenuTrigger asChild>
+      <Button variant="outline">Actions</Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent>
+      <DropdownMenuLabel>Chat</DropdownMenuLabel>
+      <DropdownMenuItem onSelect={onRename}>
+        Rename
+        <MenuShortcutKeys text="⌘R" />
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled>Archive</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Pane profile</DropdownMenuLabel>
+      <DropdownMenuItem>Agent</DropdownMenuItem>
+      <DropdownMenuItem>Terminal</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
 export const Menu: Story = {
-  render: ({ onRename }) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline">Actions</Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuLabel>Chat</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={onRename}>
-          Rename
-          <DropdownMenuShortcut>⌘R</DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled>Archive</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ),
+  render: ({ onRename }) => <ActionsMenu onRename={onRename} />,
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
     await screen.findByRole("menu");
@@ -111,6 +117,43 @@ export const Menu: Story = {
     await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
     await expect(args.onRename).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
+// The same menu left open, so its 32px items show in captures and their height is checked. Items
+// are rows: radius 8, never a pill.
+// Not modal: a modal menu hides the page from screen readers, which axe flags once the menu stays open.
+export const MenuOpen: Story = {
+  render: ({ onRename }) => <ActionsMenu onRename={onRename} modal={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => expect(menu).toBeVisible());
+    for (const item of screen.getAllByRole("menuitem")) {
+      await expect((item as HTMLElement).offsetHeight).toBe(32);
+      await expect(getComputedStyle(item).borderTopLeftRadius).toBe("8px");
+    }
+    await expect(getComputedStyle(menu).paddingTop).toBe("4px");
+    // Groups: a 1px line inset by the menu's padding, 4px above and below.
+    const dividers = within(menu).getAllByRole("separator");
+    await expect(dividers).toHaveLength(2);
+    const items = screen.getAllByRole("menuitem");
+    for (const divider of dividers) {
+      const style = getComputedStyle(divider);
+      await expect([style.height, style.marginTop, style.marginBottom]).toEqual([
+        "1px",
+        "4px",
+        "4px",
+      ]);
+      await expect(divider.offsetLeft).toBe((items[0] as HTMLElement).offsetLeft);
+      await expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    }
+    const rename = getComputedStyle(screen.getByRole("menuitem", { name: /Rename/ }));
+    await expect([rename.paddingTop, rename.paddingLeft, rename.lineHeight]).toEqual([
+      "6px",
+      "8px",
+      "20px",
+    ]);
   },
 };
 

@@ -8,6 +8,9 @@ vi.mock("@expo/ui/swift-ui", () => ({
       "BottomSheet",
       "Button",
       "HStack",
+      "ProgressView",
+      "ZStack",
+      "Circle",
       "Image",
       "List",
       "NavigationDestination",
@@ -32,6 +35,9 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => ({
       "accessibilityValue",
       "background",
       "disabled",
+      "frame",
+      "clipShape",
+      "controlSize",
       "font",
       "foregroundStyle",
       "labelStyle",
@@ -53,6 +59,8 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => ({
 }));
 import {
   BottomSheet,
+  Circle,
+  ProgressView,
   Button,
   Image,
   List,
@@ -63,6 +71,7 @@ import {
   Text,
   Toggle,
 } from "@expo/ui/swift-ui";
+import { resolveSemantic } from "../../../desktop/src/design-system/tokens";
 import { NativeControlPicker } from "./native-control-picker.ios";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -145,7 +154,7 @@ it("keeps the presented sheet's background and color scheme in sync with the app
         { name: "preferredColorScheme", value: dark ? "dark" : "light" },
       ]),
     );
-    expect(modifier(page(), "foregroundStyle")).toBe(dark ? "#ededed" : "#20211f");
+    expect(modifier(page(), "foregroundStyle")).toBe(dark ? "#ededed" : "#121212");
     expect(sheet().props.isPresented).toBe(true);
   }
   expect(initial.onPresent).toHaveBeenCalledExactlyOnceWith(true);
@@ -336,4 +345,36 @@ it("shows a second line and the check on the current row only, and skips disable
   await open();
   await choose("Updating Codex…");
   expect(initial.onSelect).not.toHaveBeenCalled();
+});
+
+it("separates background work from questions, failures and completions in Projects", async () => {
+  const input = props();
+  input.control = {
+    id: "workspace",
+    title: "Projects",
+    options: (["working", "attention", "failed", "done"] as const).map((dot) => ({
+      id: dot,
+      label: dot,
+      dot,
+      selected: false,
+      mark: "folder",
+    })),
+  };
+  await render(input);
+  await open();
+  expect(page().findAllByType(ProgressView)).toHaveLength(1);
+  const colors = () =>
+    page()
+      .findAllByType(Circle)
+      .map((node) => modifier(node, "foregroundStyle"));
+  // The shared tokens' own values, and three different ones: they were once all one red.
+  const tokens = (mode: "light" | "dark") => {
+    const token = resolveSemantic(mode);
+    return [token["attention-mark"], token["status-danger-mark"], token["status-success-mark"]];
+  };
+  expect(new Set(tokens("light")).size).toBe(3);
+  expect(colors()).toEqual(tokens("light"));
+  await render({ ...input, dark: true });
+  expect(new Set(tokens("dark")).size).toBe(3);
+  expect(colors()).toEqual(tokens("dark"));
 });

@@ -2,6 +2,8 @@ import { machineHistory } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
+import { Bot } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import { BotAvatar } from "./avatars";
@@ -46,35 +48,39 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
   });
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-t p-5 text-ui"
+      className="flex min-h-0 flex-1 flex-col gap-ds-group overflow-y-auto px-5 pb-5 text-ui group-data-[mobile-drawer]/settings:px-0"
       onSubmit={onSubmit}
     >
       {remove ? (
-        <p className="font-semibold">Remove @{agent.personalBot.name} from Bots?</p>
+        <p className="font-medium">Remove @{agent.personalBot.name} from Bots?</p>
       ) : (
-        <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-5 text-center">
+        <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
           <BotAvatar
             name={agent.personalBot.name}
             size={72}
             animate
             working={agent.status === "working"}
           />
-          <h3 className="text-base font-semibold wrap-anywhere">@{agent.personalBot.name}</h3>
+          <h3 className="ds-page-title wrap-anywhere">@{agent.personalBot.name}</h3>
         </div>
       )}
-      <div className="text-muted-foreground">
+      <div className="text-fg-secondary">
         {remove ? (
           "This bot will disappear from Bots. Its private history stays on this machine."
         ) : (
-          <span className="inline-flex items-center gap-2">
-            <ProviderIcon provider={agent.provider} size={14} />
-            Your agent · {agent.providerLabel ?? agent.provider} · No Concors credits
+          <span className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
+            <span className="inline-flex items-center gap-ds-2">
+              <ProviderIcon provider={agent.provider} size={14} />
+              Your agent
+            </span>
+            <span>{agent.providerLabel ?? agent.provider}</span>
+            <span>No Concors credits</span>
           </span>
         )}
       </div>
       {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
       {error && (
-        <p role="alert" className="text-ui text-destructive">
+        <p role="alert" className="text-ui text-status-danger">
           {error}
         </p>
       )}
@@ -83,7 +89,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
           <Button
             type="button"
             variant="ghost"
-            className="mr-auto text-destructive"
+            className="mr-auto text-status-danger"
             onClick={() => setRemove(true)}
           >
             Remove bot
@@ -113,13 +119,17 @@ export function AgentBotPage({
   if (!agent || !workspace || !available)
     return (
       <div className="flex h-full flex-col">
-        <TeamHeader title="Personal bot" />
-        <div className="m-auto space-y-3 p-6 text-center">
-          <p>Connect the machine where you created this bot.</p>
-          <Button variant="outline" onClick={() => go("personal")}>
-            Back to Tasks
-          </Button>
-        </div>
+        {!docked && <TeamHeader title="Personal bot" />}
+        <EmptyState
+          icon={<Bot />}
+          title="This bot’s machine isn’t connected"
+          description="Connect the machine where you created this bot."
+          action={
+            <Button size="xl" onClick={() => go("personal")}>
+              Back to Tasks
+            </Button>
+          }
+        />
       </div>
     );
   return (
@@ -276,8 +286,8 @@ function MachineConversation({
         feedback: (
           <>
             {!!agent.queue?.length && (
-              <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground">
-                <div className="flex items-center justify-between gap-2">
+              <div className="mb-ds-2 max-h-32 overflow-y-auto px-ds-2 text-xs text-fg-secondary">
+                <div className="flex items-center justify-between gap-ds-2">
                   <span>{agent.queuePaused ? "Queue paused" : "Queued follow-ups"}</span>
                   <Button
                     type="button"
@@ -292,7 +302,7 @@ function MachineConversation({
                   </Button>
                 </div>
                 {agent.queue.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2">
+                  <div key={item.id} className="flex items-center justify-between gap-ds-2">
                     <span className="truncate">{item.text || item.attachments?.[0]?.name}</span>
                     <Button
                       type="button"
@@ -321,7 +331,7 @@ function MachineConversation({
               />
             ))}
             {problem && (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="mb-ds-2 text-xs text-status-danger">
                 {problem}
               </p>
             )}

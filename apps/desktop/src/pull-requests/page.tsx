@@ -14,7 +14,6 @@ import {
   CircleCheck,
   CircleDot,
   CircleX,
-  FolderOpen,
   Folders,
   GitMerge,
   GitPullRequest,
@@ -33,6 +32,7 @@ import {
   type PullRequestState,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState, type EmptyStateProps } from "@/components/ui/empty-state";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,7 +42,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TeamHeader } from "@/team/parts";
-import { TeamHeaderLeadingContext } from "@/team/state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { ProjectImage } from "@/workspace/project-image";
 import { PageMenu, type PageOption } from "@/components/page-menu";
@@ -62,21 +61,22 @@ import { invalidatePullRequests, totalOpenCount, workspaceOpenCount } from "./st
 import { QuickAction } from "./quick-action";
 import { useInventory } from "./inventory";
 import type { PullRequestTarget, PullRequestsView } from "./view";
+import { SplitButton, SplitButtonAction, SplitButtonMenu } from "@/components/ui/split-button";
 
 const states = [
   {
     state: "open",
     label: "Open",
     Icon: GitPullRequest,
-    tone: "text-emerald-600 dark:text-emerald-500",
+    tone: "text-status-info-mark",
   },
   {
     state: "merged",
     label: "Merged",
     Icon: GitMerge,
-    tone: "text-violet-600 dark:text-violet-400",
+    tone: "text-status-success-mark",
   },
-  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-destructive" },
+  { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-status-danger-mark" },
 ] as const;
 
 /**
@@ -94,7 +94,6 @@ export function PullRequestsPage({
   view,
   scrollContainer,
   onNavigate,
-  sidebarToggle,
 }: {
   workspace: WorkspaceSnapshot | null;
   connected: boolean;
@@ -104,7 +103,6 @@ export function PullRequestsPage({
   view: PullRequestsView;
   scrollContainer: RefObject<HTMLElement | null>;
   onNavigate: (view: PullRequestsView) => void;
-  sidebarToggle?: ReactNode;
 }) {
   const compact = useContext(CompactLayoutContext);
   const connection = useContext(TerminalConnectionContext);
@@ -169,15 +167,15 @@ export function PullRequestsPage({
     onNavigate({ ...view, projectId, repository, pullRequest: null });
   if (target)
     return (
-      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+      <>
         <div className="flex h-full min-h-0 flex-col">
           {!compact && (
             <TeamHeader
-              icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+              icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
               title="Pull requests"
             />
           )}
-          <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={bodyScroll} className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
             <MachineScope source={source}>
               <PullRequestView
                 key={JSON.stringify(target)}
@@ -192,7 +190,7 @@ export function PullRequestsPage({
             </MachineScope>
           </div>
         </div>
-      </TeamHeaderLeadingContext.Provider>
+      </>
     );
   const total = totalOpenCount(listings.map((item) => item.listing));
   const visible = (repository: PullRequestRepository) =>
@@ -213,13 +211,14 @@ export function PullRequestsPage({
   const workspaces: PageOption[] = [
     { value: "all", label: "All projects", icon: <Folders />, count: total },
   ];
-  for (const { project, key, label, listing, snapshot } of state.projects) {
+  for (const { project, key, machine, listing, snapshot } of state.projects) {
     // A workspace opened from the sidebar can have no listings in the selected state.
     if (project !== filtered && !listing?.repositories.length) continue;
     const icon = icons.get(projectIconKey(snapshot.epoch, project));
     workspaces.push({
       value: key,
-      label,
+      label: project.name,
+      ...(machine ? { description: machine } : {}),
       count: workspaceOpenCount(listing),
       icon: (
         <ProjectImage
@@ -235,100 +234,117 @@ export function PullRequestsPage({
   const loadingMore = state.pagination !== null && state.pagination.error === null;
   const paginationBusy = state.refreshing || loadingMore;
   return (
-    <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
+    <>
       <div className="flex h-full min-h-0 flex-col">
         {!compact && (
           <TeamHeader
-            icon={<GitPullRequest className="size-4 text-muted-foreground" />}
+            icon={<GitPullRequest className="size-ds-icon-sm text-fg-secondary" />}
             title="Pull requests"
           />
         )}
-        <div ref={bodyScroll} data-pull-request-list="" className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-3 py-4 sm:px-6 sm:py-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="mr-auto text-ui text-muted-foreground">
-                Pull requests in your projects&rsquo; GitHub repositories.
-              </p>
-              {listed && (
-                <PageMenu
-                  label="Project"
-                  value={filterRow?.key ?? "all"}
-                  options={workspaces}
-                  onChange={(id) => {
-                    bodyScroll.current?.scrollTo({ top: 0 });
-                    filter(id === "all" ? null : id);
-                  }}
-                />
-              )}
-              {listed && !noRepositories && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={state.refresh}
-                  disabled={paginationBusy}
-                >
-                  <RefreshCw className={cn("size-3.5", state.refreshing && "animate-spin")} />
-                  Refresh
-                </Button>
-              )}
-            </div>
-            {showStates && (
-              <div className="mobile-hit-gap-below mt-5 flex flex-wrap items-center gap-2">
-                <div
-                  role="tablist"
-                  aria-label="Pull request state"
-                  className="inline-flex rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))] border bg-muted/50 p-0.5"
-                >
-                  {states.map(({ state: option, label, Icon, tone }) => {
-                    const count =
-                      option === "open"
-                        ? open.status === "listed"
-                          ? totalOpenCount(open.workspaces.values())
-                          : null
-                        : option === view.state && listed
-                          ? total
-                          : null;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        role="tab"
-                        aria-selected={view.state === option}
-                        onClick={() => {
-                          setNotice(null);
-                          onNavigate({ ...view, state: option, pullRequest: null });
-                        }}
-                        className={cn(
-                          "mobile-hit-area flex h-7 items-center gap-1.5 rounded-md px-2.5 text-ui",
-                          view.state === option
-                            ? "bg-background text-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        <Icon className={cn("size-3.5", tone)} aria-hidden="true" />
-                        {label}
-                        {count !== null && (
-                          <span className="text-xs tabular-nums opacity-70">{count}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {showMine && (
+        <div
+          ref={bodyScroll}
+          data-pull-request-list=""
+          className="min-h-0 flex-1 overflow-y-auto px-3 sm:px-ds-gutter"
+        >
+          {/* A row list: the reading width, centred inside the page gutters. On a phone the
+              filters keep their narrower edge, so the Yours chip still fits beside the switch. */}
+          <div className="mx-auto flex min-h-full w-full max-w-ds-reading flex-col py-ds-gutter">
+            {(showStates || listed) && (
+              <div className="mobile-hit-gap-below flex flex-wrap items-center gap-ds-2">
+                {showStates && (
+                  <div
+                    role="tablist"
+                    aria-label="Pull request state"
+                    className="inline-flex rounded-ds-md bg-(--ds-segmented-track) p-[2px]"
+                  >
+                    {states.map(({ state: option, label, Icon, tone }) => {
+                      const count =
+                        option === "open"
+                          ? open.status === "listed"
+                            ? totalOpenCount(open.workspaces.values())
+                            : null
+                          : option === view.state && listed
+                            ? total
+                            : null;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          role="tab"
+                          aria-selected={view.state === option}
+                          onClick={() => {
+                            setNotice(null);
+                            onNavigate({ ...view, state: option, pullRequest: null });
+                          }}
+                          className={cn(
+                            "mobile-hit-area flex h-[28px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-ui font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                            view.state === option
+                              ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink)"
+                              : "text-fg-secondary hover:text-fg-primary",
+                          )}
+                        >
+                          <Icon
+                            className={cn("size-ds-icon-xs", view.state !== option && tone)}
+                            aria-hidden="true"
+                          />
+                          {label}
+                          {count !== null && (
+                            <span className="text-xs tabular-nums opacity-70">{count}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {showStates && showMine && (
                   <button
                     type="button"
                     aria-pressed={mine}
                     onClick={() => setMine(!mine)}
                     className={cn(
-                      "mobile-hit-area ml-auto flex h-7 shrink-0 items-center rounded-md border px-2.5 text-ui max-sm:h-8.5 max-sm:rounded-[calc(var(--radius-md)+(0.125rem+1px)*var(--concentric))]",
+                      // The state switch's height (its 28px tabs in a 2px track), so the two read as
+                      // one row of controls.
+                      "mobile-hit-area ml-auto flex h-(--ds-size-control-lg) shrink-0 items-center rounded-ds-pill px-ds-3 text-ui transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
                       mine
-                        ? "border-foreground/20 bg-muted"
-                        : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                        ? "bg-fill-active text-fg-primary"
+                        : "text-fg-secondary hover:bg-fill-hover hover:text-fg-primary",
                     )}
                   >
                     <span className="sm:hidden">Yours</span>
                     <span className="hidden sm:inline">Opened by you</span>
                   </button>
+                )}
+                {listed && (
+                  <div
+                    className={cn(
+                      "flex min-w-0 items-center gap-ds-2 max-sm:basis-full max-sm:justify-between",
+                      !(showStates && showMine) && "sm:ml-auto",
+                    )}
+                  >
+                    <PageMenu
+                      label="Project"
+                      value={filterRow?.key ?? "all"}
+                      options={workspaces}
+                      onChange={(id) => {
+                        bodyScroll.current?.scrollTo({ top: 0 });
+                        filter(id === "all" ? null : id);
+                      }}
+                    />
+                    {!noRepositories && (
+                      <Button
+                        variant="outline"
+                        size="md"
+                        onClick={state.refresh}
+                        disabled={paginationBusy}
+                      >
+                        <RefreshCw
+                          className={cn("size-ds-icon-xs", state.refreshing && "animate-spin")}
+                        />
+                        Refresh
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -337,7 +353,7 @@ export function PullRequestsPage({
                 type="button"
                 aria-label={`Show every repository in ${filtered.name}`}
                 onClick={() => filter(filterRow?.key ?? null)}
-                className="mobile-hit-area mt-3 flex h-7 max-w-full items-center gap-1.5 self-start rounded-md border border-foreground/20 bg-muted px-2.5 text-ui"
+                className="mobile-hit-area mt-ds-3 flex h-(--ds-size-control) max-w-full items-center gap-ds-2 self-start rounded-ds-pill bg-fill-active px-ds-3 text-ui text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 <span className="truncate">
                   {repositoryLabel(
@@ -347,7 +363,7 @@ export function PullRequestsPage({
                     ),
                   )}
                 </span>
-                <X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <X className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-hidden="true" />
               </button>
             )}
             {notice && (
@@ -362,27 +378,46 @@ export function PullRequestsPage({
             )}
             {!online ? (
               // Still connecting says nothing: the machine is usually here a moment later.
-              connectionFailed && <Status>Connect to a machine to see its pull requests.</Status>
+              connectionFailed && (
+                <Empty
+                  title="No machine connected"
+                  description="Connect a machine to see its pull requests."
+                />
+              )
             ) : !supported ? (
-              <Status>
-                {view.state === "open"
-                  ? "Update the daemon on this machine to see pull requests."
-                  : `Update the daemon on this machine to see ${view.state} pull requests.`}
-              </Status>
+              <Empty
+                title="Update this machine"
+                description={
+                  view.state === "open"
+                    ? "Update its Concors service to see pull requests."
+                    : `Update its Concors service to see ${view.state} pull requests.`
+                }
+              />
             ) : state.status === "signed-out" ? (
-              <Empty title="Sign in to GitHub on this machine">
-                {state.message}
-                <code className="mt-3 block rounded-md bg-muted px-3 py-2 font-mono text-xs text-foreground select-all">
-                  gh auth login
-                </code>
-              </Empty>
+              <Empty
+                title="Sign in to GitHub on this machine"
+                description={
+                  <span title={state.message ?? undefined}>
+                    Run <code className="font-mono select-all">gh auth login</code> in a terminal,
+                    then try again.
+                  </span>
+                }
+                action={
+                  <Button size="xl" onClick={state.refresh}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : state.status === "error" ? (
-              <Empty title="Could not load pull requests">
-                {state.message}
-                <Button className="mt-4" variant="outline" onClick={state.refresh}>
-                  Try again
-                </Button>
-              </Empty>
+              <Empty
+                title="Could not load pull requests"
+                description={state.message ?? undefined}
+                action={
+                  <Button size="xl" onClick={state.refresh}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : state.status !== "listed" ? (
               <Status>Loading pull requests…</Status>
             ) : !shown.some((item) => item.repositories.length) ? (
@@ -392,27 +427,31 @@ export function PullRequestsPage({
                     ? `No GitHub repositories in ${filtered.name}`
                     : "No GitHub repositories yet"
                 }
-              >
-                Open a GitHub repository to see its pull requests.
-                {!filtered && (
-                  <div className="mt-4 flex flex-col items-center gap-4">
+                description="Open a repository to see its pull requests."
+                action={
+                  !filtered && (
                     <Button
+                      size="xl"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("open", event.currentTarget)}
                     >
-                      <FolderOpen />
                       Open folder
                     </Button>
+                  )
+                }
+                secondary={
+                  !filtered && (
                     <Button
+                      size="xl"
                       variant="ghost"
                       disabled={!canOpenFolder}
                       onClick={(event) => onOpenFolder("clone", event.currentTarget)}
                     >
                       Clone repository
                     </Button>
-                  </div>
-                )}
-              </Empty>
+                  )
+                }
+              />
             ) : (
               <div className="mt-6 space-y-8">
                 {shown.map(
@@ -425,12 +464,15 @@ export function PullRequestsPage({
                     transport,
                     requests,
                     key,
-                    label,
+                    machine,
                     state: hostState,
                   }) => {
                     const icon = icons.get(projectIconKey(snapshot.epoch, project));
                     return (
-                      <section key={key} aria-label={label}>
+                      <section
+                        key={key}
+                        aria-label={machine ? `${project.name}, ${machine}` : project.name}
+                      >
                         {
                           <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
                             <ProjectImage
@@ -439,8 +481,13 @@ export function PullRequestsPage({
                               isGit={icon?.isGit ?? false}
                               name={project.name}
                             />
-                            <span className="min-w-0 truncate">{label}</span>
-                            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                            <span className="min-w-0 truncate">{project.name}</span>
+                            {machine && (
+                              <span className="min-w-0 truncate font-normal text-fg-secondary">
+                                {machine}
+                              </span>
+                            )}
+                            <span className="text-xs font-normal text-fg-secondary tabular-nums">
                               {workspaceOpenCount(listing)}
                             </span>
                           </h3>
@@ -532,7 +579,7 @@ export function PullRequestsPage({
           </div>
         </div>
       </div>
-    </TeamHeaderLeadingContext.Provider>
+    </>
   );
 }
 
@@ -563,19 +610,19 @@ function Repository({
   return (
     <article
       aria-label={repository.name}
-      className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+      className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
     >
       <header
         className={cn(
-          "flex items-center gap-2 bg-muted/50 px-4 py-2.5",
-          (repository.error || pullRequests.length > 0) && "border-b",
+          "flex min-h-[36px] items-center gap-ds-2 px-ds-4 pt-ds-2",
+          !(repository.error || pullRequests.length > 0) && "pb-ds-2",
         )}
       >
         <h4 className="min-w-0 truncate font-medium">{repository.name}</h4>
         {folders && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">in {folders}</span>
+          <span className="min-w-0 truncate text-xs text-fg-secondary">in {folders}</span>
         )}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+        <span className="ml-auto shrink-0 text-xs text-fg-secondary tabular-nums">
           {repository.error
             ? "Unavailable"
             : mine && repository.openCount && !pullRequests.length
@@ -587,10 +634,10 @@ function Repository({
       </header>
       {/* A repository with nothing to list stays a one-line header. */}
       {repository.error ? (
-        <p className="px-4 py-3 text-muted-foreground">{repository.error}</p>
+        <p className="px-ds-4 py-ds-3 text-fg-secondary">{repository.error}</p>
       ) : (
         pullRequests.length > 0 && (
-          <ul className="divide-y">
+          <ul className="space-y-px p-ds-1">
             {pullRequests.map((pullRequest) => (
               <PullRequestRow
                 key={pullRequest.number}
@@ -606,12 +653,12 @@ function Repository({
       )}
       {!repository.error &&
         (repository.nextCursor || repository.openCount > repository.pullRequests.length) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 pt-ds-1 pb-ds-3">
+            <p className="text-xs text-fg-secondary">
               Showing {repository.pullRequests.length} of {repository.openCount} {state}.
             </p>
             {repository.nextCursor && (
-              <Button size="sm" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
+              <Button size="md" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
                 {pagination && pagination.error === null ? "Loading more…" : "Load more"}
               </Button>
             )}
@@ -627,10 +674,10 @@ function Repository({
 }
 
 const rowState = {
-  open: [GitPullRequest, "text-emerald-600 dark:text-emerald-500"],
-  draft: [GitPullRequestDraft, "text-muted-foreground"],
-  merged: [GitMerge, "text-violet-600 dark:text-violet-400"],
-  closed: [GitPullRequestClosed, "text-destructive"],
+  open: [GitPullRequest, "text-status-info-mark"],
+  draft: [GitPullRequestDraft, "text-fg-secondary"],
+  merged: [GitMerge, "text-status-success-mark"],
+  closed: [GitPullRequestClosed, "text-status-danger-mark"],
 } as const;
 
 function PullRequestRow({
@@ -649,34 +696,34 @@ function PullRequestRow({
   const state = pullRequest.state ?? "open";
   const [Icon, tone] = rowState[state === "open" && pullRequest.draft ? "draft" : state];
   return (
-    <li className="flex items-start gap-2 pr-3 hover:bg-muted/70 has-[>button:focus-visible]:bg-muted/70">
+    <li className="flex min-h-(--ds-size-row-avatar) items-start gap-ds-2 rounded-ds-sm pr-ds-3 transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover has-[>button:focus-visible]:bg-fill-hover has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-focus">
       <button
         type="button"
         onClick={onOpen}
         data-pull-request={pullRequest.number}
         data-pull-request-state={state}
-        className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left focus-visible:outline-none"
+        className="flex min-w-0 flex-1 items-start gap-ds-3 py-ds-2 pl-ds-3 text-left focus-visible:outline-none"
       >
         <Icon className={cn("mt-0.5 size-4 shrink-0", tone)} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="font-medium break-words">{pullRequest.title}</p>
-          <p className="mt-0.5 flex min-w-0 gap-2 text-xs text-muted-foreground">
+          <p className="mt-0.5 flex min-w-0 gap-ds-2 text-xs text-fg-secondary">
             <span className="shrink-0">#{pullRequest.number}</span>
             {pullRequest.author && <span className="shrink-0">{pullRequest.author}</span>}
             <span className="min-w-0 truncate">{pullRequest.branch}</span>
             <span className="shrink-0">{shortAge(pullRequest.updatedAt)}</span>
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-ds-2 text-xs text-fg-secondary">
           {pullRequest.draft && state === "open" && (
-            <span className="rounded-md border px-1.5 py-0.5 max-sm:hidden">Draft</span>
+            <span className="rounded-ds-sm bg-fill-control px-ds-1 max-sm:hidden">Draft</span>
           )}
           {pullRequest.review && state === "open" && (
             <span
               className={cn(
                 "max-sm:hidden",
-                pullRequest.review === "approved" && "text-emerald-600 dark:text-emerald-500",
-                pullRequest.review === "changes-requested" && "text-destructive",
+                pullRequest.review === "approved" && "text-status-success",
+                pullRequest.review === "changes-requested" && "text-status-danger",
               )}
             >
               {reviewLabel[pullRequest.review]}
@@ -723,7 +770,7 @@ function RowActions({
     return (
       <Button
         variant="outline"
-        className="mt-2.5 shrink-0"
+        className="mt-ds-2 shrink-0"
         aria-label={`Close pull request #${pullRequest.number}`}
         onClick={() => onAction("close")}
       >
@@ -733,35 +780,28 @@ function RowActions({
     );
   return (
     // Both halves share one height, including the taller touch targets on phones.
-    <div className="mt-2.5 flex shrink-0 items-stretch">
+    <SplitButton className="mt-ds-2">
       <SidebarTooltip
         place="above"
         disabled={offered.merge === "draft"}
         hidden={offered.merge !== "draft"}
         content="Drafts can't be merged"
       >
-        <Button
-          variant="outline"
-          className="rounded-r-none"
+        <SplitButtonAction
           disabled={offered.merge === "draft"}
           aria-label={`Merge #${pullRequest.number}`}
           onClick={() => onAction("merge")}
         >
           <GitMerge />
           <span className="max-sm:sr-only">Merge</span>
-        </Button>
+        </SplitButtonAction>
       </SidebarTooltip>
       <DropdownMenu>
         <SidebarTooltip place="above" content="More actions">
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="-ml-px h-auto w-7 rounded-l-none"
-              aria-label={`More actions for #${pullRequest.number}`}
-            >
+            <SplitButtonMenu aria-label={`More actions for #${pullRequest.number}`}>
               <ChevronDown />
-            </Button>
+            </SplitButtonMenu>
           </DropdownMenuTrigger>
         </SidebarTooltip>
         <DropdownMenuContent align="end" className="w-52">
@@ -775,7 +815,7 @@ function RowActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </SplitButton>
   );
 }
 
@@ -787,9 +827,9 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
         aria-hidden="true"
         className={cn(
           "size-4",
-          state === "passing" && "text-emerald-600 dark:text-emerald-500",
-          state === "failing" && "text-destructive",
-          state === "pending" && "text-amber-500",
+          state === "passing" && "text-status-success",
+          state === "failing" && "text-status-danger",
+          state === "pending" && "text-status-warning",
         )}
       />
     </span>
@@ -798,22 +838,12 @@ function Checks({ state }: { state: NonNullable<PullRequest["checks"]> }) {
 
 function Status({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="my-16 text-center text-ui text-muted-foreground">
+    <p role="status" className="my-16 text-center text-ui text-fg-secondary">
       {children}
     </p>
   );
 }
 
-function Empty({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center">
-      <div className="flex size-14 items-center justify-center rounded-xl border bg-muted/50">
-        <GitPullRequest className="size-6 text-muted-foreground" />
-      </div>
-      <div className="flex max-w-sm flex-col items-center">
-        <h3 className="text-lg font-medium">{title}</h3>
-        <div className="mt-2 text-ui leading-relaxed text-muted-foreground">{children}</div>
-      </div>
-    </div>
-  );
+function Empty({ title, ...props }: Omit<EmptyStateProps, "icon">) {
+  return <EmptyState icon={<GitPullRequest />} title={title} {...props} />;
 }

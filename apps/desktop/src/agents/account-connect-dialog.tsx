@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
@@ -21,6 +23,7 @@ import { accountName, UNNAMED_SUBSCRIPTION } from "./account-name";
 import { accountChanges, requestAccount } from "./account-requests";
 import { accountPromptKey, setAccountPromptDismissed } from "./dismissed-account-prompts";
 import { invalidateModelCatalogs } from "./model-catalog";
+import { Select, SelectOption } from "@/components/ui/select";
 
 /**
  * Signing in to a provider without going through an open chat. Settings → Subscriptions and the
@@ -170,13 +173,13 @@ export function AccountConnectDialog({
         )}
         {!account && !error && (
           <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <LoaderCircle className="size-3.5 animate-spin" /> Checking sign-in…
+            <LoaderCircle className="size-ds-icon-xs animate-spin" /> Checking sign-in…
           </p>
         )}
         {account?.status === "connected" && (
           <div className="space-y-3 text-sm">
             <p className="flex items-center gap-1.5">
-              <Check className="size-4 text-green-600" />
+              <Check className="size-ds-icon-sm text-status-success-mark" />
               Connected{account.label ? ` as ${account.label}` : ""}.
             </p>
             <div className="flex justify-end gap-2">
@@ -224,7 +227,11 @@ export function AccountConnectDialog({
                       );
                   }}
                 >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copied ? (
+                    <Check className="size-ds-icon-xs" />
+                  ) : (
+                    <Copy className="size-ds-icon-xs" />
+                  )}
                 </Button>
               </div>
             )}
@@ -245,7 +252,7 @@ export function AccountConnectDialog({
                 }}
               >
                 Open sign-in page
-                <ExternalLink className="size-3" />
+                <ExternalLink className="size-ds-icon-xs" />
               </Button>
             )}
             {challenge.input && (
@@ -262,7 +269,10 @@ export function AccountConnectDialog({
                 }}
               >
                 <input
-                  className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                  className={cn(
+                    fieldEdge,
+                    "min-w-0 flex-1 rounded-ds-sm px-2 py-1.5 text-xs outline-none",
+                  )}
                   type="password"
                   autoComplete="off"
                   spellCheck={false}
@@ -289,7 +299,7 @@ export function AccountConnectDialog({
                 role="status"
                 className="flex items-center gap-1.5 text-xs text-muted-foreground"
               >
-                <LoaderCircle className="size-3 animate-spin" />
+                <LoaderCircle className="size-ds-icon-xs animate-spin" />
                 Waiting for sign-in…
               </span>
               <Button
@@ -308,19 +318,19 @@ export function AccountConnectDialog({
         {account && account.status !== "connected" && !challenge && (
           <div className="flex flex-wrap items-center gap-2">
             {methods.length > 1 && (
-              <select
+              <Select
                 aria-label="Account sign-in method"
-                className="max-w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-xs"
+                className="max-w-full"
                 value={selected?.id ?? ""}
-                onChange={(e) => setMethod(e.target.value)}
+                onValueChange={setMethod}
                 disabled={busy}
               >
                 {methods.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <SelectOption key={m.id} value={m.id}>
                     {m.label}
-                  </option>
+                  </SelectOption>
                 ))}
-              </select>
+              </Select>
             )}
             {selected ? (
               <Button

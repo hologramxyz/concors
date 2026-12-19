@@ -57,7 +57,7 @@ export function CopyButton({ text, label = "Copy message" }: { text: string; lab
         }}
         onBlur={() => setCopied(false)}
       >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+        {copied ? <Check className="size-ds-icon-xs" /> : <Copy className="size-ds-icon-xs" />}
       </button>
     </SidebarTooltip>
   );
@@ -138,7 +138,7 @@ function MarkdownImage({ src, alt }: ComponentProps<"img">) {
       className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm text-muted-foreground"
       title={source ? `Image not available: ${source}` : undefined}
     >
-      <ImageOff className="size-3.5 shrink-0" aria-hidden="true" />
+      <ImageOff className="size-ds-icon-xs shrink-0" aria-hidden="true" />
       {alt || source || "Image"}
     </span>
   );

@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useFolderLoader, useDirectory } from "./use-directory";
 import { NameField } from "./name-field";
 import { baseName, folderChain, visibleEntries } from "./paths";
@@ -34,7 +35,7 @@ export function TreeDirectory({ path, depth }: { path: string; depth: number }) 
         <li role="none">
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-2 p-3 text-ui text-muted-foreground"
+            className="flex flex-wrap items-center gap-ds-2 p-ds-3 text-ui text-fg-secondary"
           >
             {error}
             <Button variant="outline" onClick={retry}>
@@ -56,16 +57,22 @@ export function TreeDirectory({ path, depth }: { path: string; depth: number }) 
         </li>
       ))}
       {shown && !shown.length && !creating && (
-        <li role="none" style={note} className="py-1.5 pr-3 text-ui text-muted-foreground">
-          {filter
-            ? "No matching files"
-            : listing?.entries.length
-              ? "No visible files"
-              : "Empty folder"}
+        <li role="none" style={note}>
+          <EmptyState
+            compact
+            inset="flush"
+            title={
+              filter
+                ? "No matching files"
+                : listing?.entries.length
+                  ? "No visible files"
+                  : "Empty folder"
+            }
+          />
         </li>
       )}
       {listing?.truncated && (
-        <li role="none" style={note} className="py-1.5 pr-3 text-ui text-muted-foreground">
+        <li role="none" style={note} className="py-ds-2 pr-ds-3 text-xs text-fg-secondary">
           {searchable
             ? "First 2,000 shown. Find the rest by name."
             : "Showing the first 2,000 entries. Browse this folder in a terminal to see all entries."}
@@ -156,11 +163,11 @@ export function LoadingRows({ depth, count }: { depth: number; count: number }) 
       aria-hidden
       data-loading-row
       style={{ paddingLeft: rowIndent(depth) + 18 }}
-      className="flex h-[30px] animate-in items-center gap-1.5 delay-200 duration-200 fade-in-0 fill-mode-both"
+      className="flex h-[30px] animate-in items-center gap-1.5 delay-200 duration-(--ds-motion-duration-base) fade-in-0 fill-mode-both"
     >
-      <span className="size-[18px] shrink-0 rounded-sm bg-foreground/8" />
+      <span className="size-[18px] shrink-0 rounded-ds-sm bg-fill-control" />
       <span
-        className="h-[10px] rounded-sm bg-foreground/8"
+        className="h-[10px] rounded-ds-sm bg-fill-control"
         style={{ width: `${[46, 32, 58, 40, 52, 28][index % 6]}%` }}
       />
     </li>

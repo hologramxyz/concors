@@ -29,7 +29,7 @@ export function MobileTerminalControls({
     <>
       <div className="mobile-terminal-controls" aria-label="Terminal controls">
         <button aria-label="Show keyboard" disabled={disabled} onClick={onFocus}>
-          <Keyboard className="size-5" />
+          <Keyboard className="size-ds-icon-md" />
         </button>
         {[
           ["Esc", "\u001b"],
@@ -45,14 +45,14 @@ export function MobileTerminalControls({
           </button>
         ))}
         <button aria-label="Reload terminal renderer" onClick={onReload}>
-          <RotateCw className="size-4" />
+          <RotateCw className="size-ds-icon-sm" />
         </button>
         <button
           aria-label="Stop terminal process"
           disabled={disabled}
           onClick={() => setConfirm(true)}
         >
-          <Square className="size-4" />
+          <Square className="size-ds-icon-sm" />
         </button>
       </div>
       <Dialog

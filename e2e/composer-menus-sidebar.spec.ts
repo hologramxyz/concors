@@ -109,7 +109,7 @@ test("Fast mode is one switch with its icon and name", async ({ page }) => {
     await expect(chip).toHaveText("Fast");
     await expect(chip).toHaveAttribute("aria-checked", "false");
     const size = await track.boundingBox();
-    expect([size?.width, size?.height]).toEqual([26, 16]);
+    expect([size?.width, size?.height]).toEqual([28, 16]);
     const height = await chip.evaluate((node) => node.getBoundingClientRect().height);
     expect(height).toBe(
       await page
@@ -147,7 +147,7 @@ test("Fast mode is one switch with its icon and name", async ({ page }) => {
     expect(on.chip).toBe(off.chip);
     expect(on.color).toBe(off.color);
     expect(on.track).not.toBe(off.track);
-    expect(await knobOffset()).toBe(12);
+    expect(await knobOffset()).toBe(14);
     await shots(page, "fast-on");
     await chip.hover();
     await expect(tooltip).toHaveText("Fast mode");

@@ -56,8 +56,7 @@ export function WorkspaceSwitcher({
     if (projectId !== project.id) onSelectProject(projectId);
   };
   const rows = workspace.projects.map((item) => {
-    const summed = workspaceAttention(item, chats, terminals);
-    const attention = summed.kind === "working" ? { ...summed, kind: null } : summed;
+    const attention = workspaceAttention(item, chats, terminals);
     return {
       project: item,
       attention,
@@ -90,7 +89,7 @@ export function WorkspaceSwitcher({
             ...(parent ? { description: parent } : {}),
             mark: icon?.isGit ? { initial: projectInitial(item.name) } : ("folder" as const),
             ...(attention.kind
-              ? { dot: attention.kind === "done" ? ("done" as const) : ("attention" as const) }
+              ? { dot: attention.kind === "needs_input" ? ("attention" as const) : attention.kind }
               : {}),
           })),
           {

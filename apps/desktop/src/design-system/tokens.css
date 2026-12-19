@@ -1,0 +1,368 @@
+/*
+ * GENERATED from tokens.ts by `pnpm --filter @concors/desktop tokens`. Do not edit by hand:
+ * change tokens.ts and regenerate; tokens.test.ts fails if this file is out of date.
+ */
+
+/* Primitive tokens. */
+:root {
+  --ds-color-yellow-500: #fece00;
+  --ds-color-yellow-mark: #967b08;
+  --ds-color-lilac-500: #c1b7fe;
+  --ds-color-ink: #121212;
+  --ds-color-paper: #f5f6f8;
+  --ds-color-neutral: #737780;
+  --ds-color-white: #ffffff;
+  --ds-color-black: #000000;
+  --ds-color-light-0: #f5f6f8;
+  --ds-color-light-50: #eaebed;
+  --ds-color-light-100: #e2e3e5;
+  --ds-color-light-150: #dedfe1;
+  --ds-color-light-400: #9b9c9e;
+  --ds-color-light-600: #5c5d60;
+  --ds-color-light-700: #565657;
+  --ds-color-dark-100: #ededed;
+  --ds-color-dark-200: #d6d6d6;
+  --ds-color-dark-300: #a6a6a6;
+  --ds-color-dark-400: #8f8f8f;
+  --ds-color-dark-450: #666666;
+  --ds-color-dark-500: #5e5e5e;
+  --ds-color-dark-600: #3a3a3a;
+  --ds-color-dark-700: #2c2c2c;
+  --ds-color-dark-750: #262626;
+  --ds-color-dark-800: #222222;
+  --ds-color-dark-850: #1a1a1a;
+  --ds-color-dark-900: #161616;
+  --ds-color-dark-950: #121212;
+  --ds-color-success-light: #24703b;
+  --ds-color-success-dark: #3fba65;
+  --ds-color-warning-light: #82531e;
+  --ds-color-warning-dark: #d68b37;
+  --ds-color-danger-light: #a92724;
+  --ds-color-danger-dark: #f27165;
+  --ds-color-info-light: #1e5cb2;
+  --ds-color-info-dark: #689ff1;
+  --ds-color-mark-success-light: #039242;
+  --ds-color-mark-success-dark: #06d463;
+  --ds-color-mark-warning-light: #ad6702;
+  --ds-color-mark-warning-dark: #f99605;
+  --ds-color-mark-danger-light: #e4031a;
+  --ds-color-mark-danger-dark: #ff8b7f;
+  --ds-color-mark-info-light: #0272f4;
+  --ds-color-mark-info-dark: #7fb3ff;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+  --ds-radius-xs: 4px;
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-xl: 24px;
+  --ds-radius-pill: 999px;
+  --ds-font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ds-font-mono:
+    "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --ds-font-size-12: 12px;
+  --ds-font-size-14: 14px;
+  --ds-font-size-16: 16px;
+  --ds-font-size-20: 20px;
+  --ds-font-size-24: 24px;
+  --ds-font-weight-regular: 400;
+  --ds-font-weight-medium: 500;
+  --ds-font-weight-semibold: 600;
+  --ds-font-leading-12: 16px;
+  --ds-font-leading-14: 20px;
+  --ds-font-leading-16: 24px;
+  --ds-font-leading-20: 28px;
+  --ds-font-leading-24: 32px;
+  --ds-font-tracking-ui: -0.005em;
+  --ds-font-tracking-mono: 0em;
+  --ds-motion-duration-fast: 100ms;
+  --ds-motion-duration-fast-out: 70ms;
+  --ds-motion-duration-quick: 150ms;
+  --ds-motion-duration-quick-out: 100ms;
+  --ds-motion-duration-base: 200ms;
+  --ds-motion-duration-base-out: 140ms;
+  --ds-motion-duration-slow: 240ms;
+  --ds-motion-duration-slow-out: 160ms;
+  --ds-motion-easing-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-motion-easing-out: cubic-bezier(0, 0, 0.2, 1);
+  --ds-motion-easing-in: cubic-bezier(0.4, 0, 1, 1);
+  --ds-blur-none: 0px;
+  --ds-blur-glass: 32px;
+  --ds-blur-edge-1: 1px;
+  --ds-blur-edge-2: 2px;
+  --ds-blur-edge-3: 4px;
+  --ds-blur-edge-4: 8px;
+  --ds-saturate-glass: 180%;
+  --ds-brightness-glass-light: 106%;
+  --ds-brightness-glass-dark: 112%;
+  --ds-opacity-4: 4%;
+  --ds-opacity-6: 6%;
+  --ds-opacity-10: 10%;
+  --ds-opacity-12: 12%;
+  --ds-opacity-16: 16%;
+  --ds-opacity-40: 40%;
+  --ds-opacity-50: 50%;
+  --ds-opacity-edge-1: 1%;
+  --ds-opacity-edge-2: 4%;
+  --ds-opacity-edge-3: 13%;
+  --ds-opacity-edge-4: 29%;
+  --ds-opacity-edge-5: 49%;
+  --ds-opacity-edge-6: 72%;
+  --ds-opacity-edge-7: 92%;
+  --ds-z-base: 0;
+  --ds-z-raised: 10;
+  --ds-z-sticky: 20;
+  --ds-z-dock: 30;
+  --ds-z-overlay: 40;
+  --ds-z-modal: 50;
+  --ds-z-popover: 60;
+  --ds-z-toast: 70;
+  --ds-z-tooltip: 80;
+  --ds-shadow-none: 0 0 #0000;
+  --ds-shadow-floating-light: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06);
+  --ds-shadow-floating-dark: 0 1px 2px rgb(0 0 0 / 0.24), 0 12px 32px rgb(0 0 0 / 0.32);
+  --ds-size-touch: 44px;
+  --ds-size-control-sm: 24px;
+  --ds-size-control: 28px;
+  --ds-size-control-lg: 32px;
+  --ds-size-control-xl: 40px;
+  --ds-size-icon-xs: 12px;
+  --ds-size-icon-sm: 14px;
+  --ds-size-icon-md: 16px;
+  --ds-size-icon-lg: 20px;
+  --ds-size-icon-empty: 32px;
+  --ds-size-menu-item: 32px;
+  --ds-size-tab: 28px;
+  --ds-size-row: 36px;
+  --ds-size-avatar: 36px;
+  --ds-size-row-avatar: 52px;
+  --ds-size-edge-fade-small: 32px;
+  --ds-size-edge-fade-large: 48px;
+}
+
+/* Layout tokens; the gutter narrows on a narrow window. */
+:root {
+  --ds-layout-sidebar: 216px;
+  --ds-layout-gutter: var(--ds-space-6);
+  --ds-layout-gutter-compact: var(--ds-space-4);
+  --ds-layout-header: 48px;
+  --ds-layout-narrow: 640px;
+  --ds-layout-reading: 768px;
+  --ds-layout-space-control: var(--ds-space-1);
+  --ds-layout-space-related: var(--ds-space-2);
+  --ds-layout-space-group: var(--ds-space-4);
+  --ds-layout-space-section: var(--ds-space-8);
+  --ds-layout-space-empty: var(--ds-space-12);
+  --ds-layout-board-column: 160px;
+  --ds-layout-board-gap: var(--ds-space-4);
+}
+@media (width < 720px) {
+  :root {
+    --ds-layout-gutter: var(--ds-layout-gutter-compact);
+  }
+}
+
+/* Semantic and component tokens, light. */
+:root {
+  --ds-canvas: var(--ds-color-light-150);
+  --ds-surface: var(--ds-color-light-50);
+  --ds-surface-raised: var(--ds-color-light-0);
+  --ds-surface-sunken: var(--ds-color-light-100);
+  --ds-surface-disabled: var(--ds-color-light-100);
+  --ds-glass: rgb(255 255 255 / 0.48);
+  --ds-glass-solid: var(--ds-color-light-0);
+  --ds-glass-rim: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.7),
+    rgb(255 255 255 / 0.35),
+    rgb(255 255 255 / 0.25)
+  );
+  --ds-glass-rim-1x: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.35),
+    rgb(255 255 255 / 0.175),
+    rgb(255 255 255 / 0.125)
+  );
+  --ds-glass-rim-width: 0.5px;
+  --ds-glass-shade: inset 0 -10px 12px -10px rgb(0 0 0 / 0.05);
+  --ds-floating-edge: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --ds-glass-blur: var(--ds-blur-glass);
+  --ds-glass-saturate: var(--ds-saturate-glass);
+  --ds-glass-brighten: var(--ds-brightness-glass-light);
+  --ds-text-ink: var(--ds-color-ink);
+  --ds-text-primary: color-mix(in srgb, var(--ds-text-ink) 90%, transparent);
+  --ds-text-secondary: color-mix(in srgb, var(--ds-text-ink) 62%, transparent);
+  --ds-text-tertiary: color-mix(in srgb, var(--ds-text-ink) 62%, transparent);
+  --ds-text-disabled: color-mix(in srgb, var(--ds-text-ink) 40%, transparent);
+  --ds-link: var(--ds-color-ink);
+  --ds-action: var(--ds-color-ink);
+  --ds-action-hover: var(--ds-color-dark-700);
+  --ds-action-pressed: var(--ds-color-black);
+  --ds-text-on-action: var(--ds-color-white);
+  --ds-attention: var(--ds-color-yellow-500);
+  --ds-text-on-attention: var(--ds-color-ink);
+  --ds-attention-mark: var(--ds-color-yellow-mark);
+  --ds-selected: var(--ds-color-ink);
+  --ds-on-selected: var(--ds-color-white);
+  --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);
+  --ds-needs-you: var(--ds-color-yellow-500);
+  --ds-on-needs-you: var(--ds-color-ink);
+  --ds-focus-ring: var(--ds-color-ink);
+  --ds-fill-control: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-fill-active: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
+  --ds-divider: transparent;
+  --ds-border-default: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 4%, transparent);
+  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-hover: color-mix(in srgb, var(--ds-text-ink) 16%, transparent);
+  --ds-border-field: color-mix(in srgb, var(--ds-text-ink) 50%, transparent);
+  --ds-status-success: var(--ds-color-success-light);
+  --ds-status-warning: var(--ds-color-warning-light);
+  --ds-status-danger: var(--ds-color-danger-light);
+  --ds-status-info: var(--ds-color-info-light);
+  --ds-status-success-mark: var(--ds-color-mark-success-light);
+  --ds-status-warning-mark: var(--ds-color-mark-warning-light);
+  --ds-status-danger-mark: var(--ds-color-mark-danger-light);
+  --ds-status-info-mark: var(--ds-color-mark-info-light);
+  --ds-status-success-bg: color-mix(in srgb, var(--ds-status-success-mark) 10%, transparent);
+  --ds-status-warning-bg: color-mix(in srgb, var(--ds-status-warning-mark) 10%, transparent);
+  --ds-status-danger-bg: color-mix(in srgb, var(--ds-status-danger-mark) 10%, transparent);
+  --ds-status-info-bg: color-mix(in srgb, var(--ds-status-info-mark) 10%, transparent);
+  --ds-status-neutral: var(--ds-color-light-600);
+  --ds-scrim: rgb(0 0 0 / 0.16);
+  --ds-shadow-floating: var(--ds-shadow-floating-light);
+  --ds-selection: var(--ds-color-lilac-500);
+  --ds-page-title-size: var(--ds-font-size-16);
+  --ds-page-title-leading: var(--ds-font-leading-16);
+  --ds-page-title-weight: var(--ds-font-weight-medium);
+  --ds-composer-bg: var(--ds-surface-raised);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
+  --ds-composer-radius: var(--ds-radius-xl);
+  --ds-composer-padding: var(--ds-space-4);
+  --ds-composer-text-height: var(--ds-space-12);
+  --ds-button-radius: var(--ds-radius-pill);
+  --ds-sidebar-row-height: var(--ds-size-row);
+  --ds-sidebar-row-radius: var(--ds-radius-sm);
+  --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
+  --ds-sidebar-row-hover: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-sidebar-row-selected: var(--ds-selected);
+  --ds-sidebar-row-selected-text: var(--ds-on-selected);
+  --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
+  --ds-tab-selected-text: var(--ds-text-primary);
+  --ds-tab-selected-muted: var(--ds-text-secondary);
+  --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-segmented-thumb: var(--ds-action);
+  --ds-segmented-thumb-ink: var(--ds-text-on-action);
+  --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
+  --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
+  --ds-own-bubble-tint: 28%;
+  --ds-own-bubble-radius: var(--ds-radius-pill);
+  --ds-toast-radius: var(--ds-radius-lg);
+}
+
+/* … and dark. */
+.dark {
+  --ds-canvas: var(--ds-color-dark-950);
+  --ds-surface: var(--ds-color-dark-900);
+  --ds-surface-raised: var(--ds-color-dark-800);
+  --ds-surface-sunken: var(--ds-color-dark-950);
+  --ds-surface-disabled: var(--ds-color-dark-700);
+  --ds-glass: rgb(38 38 38 / 0.64);
+  --ds-glass-solid: var(--ds-color-dark-750);
+  --ds-glass-rim: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.22),
+    rgb(255 255 255 / 0.08),
+    rgb(255 255 255 / 0.05)
+  );
+  --ds-glass-rim-1x: linear-gradient(
+    to bottom right,
+    rgb(255 255 255 / 0.11),
+    rgb(255 255 255 / 0.04),
+    rgb(255 255 255 / 0.025)
+  );
+  --ds-glass-rim-width: 0.5px;
+  --ds-glass-shade: inset 0 -10px 12px -10px rgb(0 0 0 / 0.2);
+  --ds-floating-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --ds-glass-blur: var(--ds-blur-glass);
+  --ds-glass-saturate: var(--ds-saturate-glass);
+  --ds-glass-brighten: var(--ds-brightness-glass-dark);
+  --ds-text-ink: var(--ds-color-white);
+  --ds-text-primary: color-mix(in srgb, var(--ds-text-ink) 90%, transparent);
+  --ds-text-secondary: color-mix(in srgb, var(--ds-text-ink) 55%, transparent);
+  --ds-text-tertiary: color-mix(in srgb, var(--ds-text-ink) 55%, transparent);
+  --ds-text-disabled: color-mix(in srgb, var(--ds-text-ink) 40%, transparent);
+  --ds-link: var(--ds-color-dark-100);
+  --ds-action: var(--ds-color-dark-100);
+  --ds-action-hover: var(--ds-color-white);
+  --ds-action-pressed: var(--ds-color-dark-200);
+  --ds-text-on-action: var(--ds-color-ink);
+  --ds-attention: var(--ds-color-yellow-500);
+  --ds-text-on-attention: var(--ds-color-ink);
+  --ds-attention-mark: var(--ds-color-yellow-500);
+  --ds-selected: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
+  --ds-on-selected: var(--ds-color-white);
+  --ds-on-selected-muted: color-mix(in srgb, var(--ds-on-selected) 70%, transparent);
+  --ds-needs-you: var(--ds-color-yellow-500);
+  --ds-on-needs-you: var(--ds-color-ink);
+  --ds-focus-ring: var(--ds-color-dark-100);
+  --ds-fill-control: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-fill-hover: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-fill-active: color-mix(in srgb, var(--ds-text-ink) 10%, transparent);
+  --ds-divider: transparent;
+  --ds-border-default: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-subtle: color-mix(in srgb, var(--ds-text-ink) 4%, transparent);
+  --ds-border-control: color-mix(in srgb, var(--ds-text-ink) 8%, transparent);
+  --ds-border-hover: color-mix(in srgb, var(--ds-text-ink) 16%, transparent);
+  --ds-border-field: color-mix(in srgb, var(--ds-text-ink) 45%, transparent);
+  --ds-status-success: var(--ds-color-success-dark);
+  --ds-status-warning: var(--ds-color-warning-dark);
+  --ds-status-danger: var(--ds-color-danger-dark);
+  --ds-status-info: var(--ds-color-info-dark);
+  --ds-status-success-mark: var(--ds-color-mark-success-dark);
+  --ds-status-warning-mark: var(--ds-color-mark-warning-dark);
+  --ds-status-danger-mark: var(--ds-color-mark-danger-dark);
+  --ds-status-info-mark: var(--ds-color-mark-info-dark);
+  --ds-status-success-bg: color-mix(in srgb, var(--ds-status-success-mark) 14%, transparent);
+  --ds-status-warning-bg: color-mix(in srgb, var(--ds-status-warning-mark) 14%, transparent);
+  --ds-status-danger-bg: color-mix(in srgb, var(--ds-status-danger-mark) 14%, transparent);
+  --ds-status-info-bg: color-mix(in srgb, var(--ds-status-info-mark) 14%, transparent);
+  --ds-status-neutral: var(--ds-color-dark-400);
+  --ds-scrim: rgb(0 0 0 / 0.5);
+  --ds-shadow-floating: var(--ds-shadow-floating-dark);
+  --ds-selection: var(--ds-color-dark-600);
+  --ds-page-title-size: var(--ds-font-size-16);
+  --ds-page-title-leading: var(--ds-font-leading-16);
+  --ds-page-title-weight: var(--ds-font-weight-medium);
+  --ds-composer-bg: var(--ds-surface-raised);
+  --ds-composer-edge: 0 0 0 1px var(--ds-border-default);
+  --ds-composer-radius: var(--ds-radius-xl);
+  --ds-composer-padding: var(--ds-space-4);
+  --ds-composer-text-height: var(--ds-space-12);
+  --ds-button-radius: var(--ds-radius-pill);
+  --ds-sidebar-row-height: var(--ds-size-row);
+  --ds-sidebar-row-radius: var(--ds-radius-sm);
+  --ds-sidebar-row-text: color-mix(in srgb, var(--ds-text-primary) 85%, var(--ds-canvas));
+  --ds-sidebar-row-hover: color-mix(in srgb, var(--ds-text-ink) 4%, transparent);
+  --ds-sidebar-row-selected: var(--ds-selected);
+  --ds-sidebar-row-selected-text: var(--ds-on-selected);
+  --ds-sidebar-row-selected-muted: var(--ds-on-selected-muted);
+  --ds-tab-selected-text: var(--ds-text-ink);
+  --ds-tab-selected-muted: color-mix(in srgb, var(--ds-text-ink) 70%, transparent);
+  --ds-segmented-track: color-mix(in srgb, var(--ds-text-ink) 6%, transparent);
+  --ds-segmented-thumb: var(--ds-action);
+  --ds-segmented-thumb-ink: var(--ds-text-on-action);
+  --ds-segmented-thumb-disabled: var(--ds-surface-disabled);
+  --ds-segmented-thumb-ink-disabled: var(--ds-text-disabled);
+  --ds-own-bubble-tint: 34%;
+  --ds-own-bubble-radius: var(--ds-radius-pill);
+  --ds-toast-radius: var(--ds-radius-lg);
+}

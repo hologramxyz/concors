@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import * as React from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
@@ -6,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { SearchIcon, CheckIcon } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { EdgeFade } from "./edge-fade";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
@@ -63,7 +65,7 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="shrink-0 pb-2">
-      <InputGroup className="h-11! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-3!">
+      <InputGroup className="h-11! rounded-ds-sm! shadow-none! *:data-[slot=input-group-addon]:pl-3!">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
@@ -73,7 +75,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-5 shrink-0 opacity-60" />
+          <SearchIcon className="size-ds-icon-md shrink-0 opacity-60" />
         </InputGroupAddon>
       </InputGroup>
     </div>
@@ -81,31 +83,35 @@ function CommandInput({
 }
 
 function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  const scroller = React.useRef<HTMLDivElement>(null);
   return (
-    <CommandPrimitive.List
-      data-slot="command-list"
-      className={cn(
-        "chat-scroll max-h-[min(60dvh,32rem)] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
-        className,
-      )}
-      {...props}
-    />
+    <EdgeFade scroller={scroller}>
+      <CommandPrimitive.List
+        ref={scroller}
+        data-slot="command-list"
+        className={cn(
+          "chat-scroll max-h-[min(60dvh,32rem)] min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
+          className,
+        )}
+        {...props}
+      />
+    </EdgeFade>
   );
 }
 
-function CommandEmpty({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+function CommandEmpty({ title }: { title: string }) {
   return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className={cn("py-8 text-center text-[15px]", className)}
-      {...props}
-    />
+    <CommandPrimitive.Empty data-slot="command-empty">
+      <EmptyState compact title={title} />
+    </CommandPrimitive.Empty>
   );
 }
 
+/**
+ * A group of results, set apart from the one above by the menus' divider (a 1px line at the faint
+ * border token, 4px above and below, above the group's label). Drawn by the group itself: a
+ * separator is not allowed inside a listbox.
+ */
 function CommandGroup({
   className,
   ...props
@@ -114,7 +120,7 @@ function CommandGroup({
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        "overflow-hidden p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-sm **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
+        "overflow-hidden p-ds-1 text-foreground **:[[cmdk-group-heading]]:px-ds-2 **:[[cmdk-group-heading]]:py-[6px] **:[[cmdk-group-heading]]:text-sm **:[[cmdk-group-heading]]:leading-[20px] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground [[data-slot=command-group]:not([hidden])~&]:pt-0 [[data-slot=command-group]:not([hidden])~&]:before:mb-ds-1 [[data-slot=command-group]:not([hidden])~&]:before:block [[data-slot=command-group]:not([hidden])~&]:before:h-px [[data-slot=command-group]:not([hidden])~&]:before:bg-border-default",
         className,
       )}
       {...props}
@@ -129,7 +135,7 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
-      className={cn("-mx-1 h-px bg-border", className)}
+      className={cn("my-ds-1 h-px bg-border-default", className)}
       {...props}
     />
   );
@@ -144,7 +150,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "group/command-item relative flex min-h-11 cursor-pointer flex-wrap items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-muted data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-selected:*:[svg]:text-foreground",
+        "group/command-item relative flex min-h-(--ds-size-menu-item) cursor-pointer flex-wrap items-center gap-3 rounded-ds-sm px-ds-2 py-[6px] text-sm leading-[20px] outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-muted data-selected:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-ds-icon-sm data-selected:*:[svg]:text-foreground",
         className,
       )}
       {...props}

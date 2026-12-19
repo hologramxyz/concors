@@ -64,10 +64,10 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await primary(page).click();
 
     // 3. Projects: the folder Codex was used in is offered, ticked, and added.
-    await step(page, "Add your first workspace");
+    await step(page, "Add your first project");
     const suggestion = setup(page).getByRole("checkbox", { name: new RegExp(project) });
     await expect(suggestion).toBeChecked();
-    await expect(primary(page)).toHaveText("Add 1 workspace");
+    await expect(primary(page)).toHaveText("Add 1 project");
     await page.screenshot({ path: testInfo.outputPath("3-project.png") });
     await primary(page).click();
     await expect(setup(page).getByText("Added")).toBeVisible();
@@ -178,7 +178,7 @@ test("the last step can make a bot instead, and setup closes on its chat", async
   await page.screenshot({ path: testInfo.outputPath("5-bot.png") });
   await primary(page).click();
   await expect(setup(page)).toHaveCount(0);
-  await expect(page.getByText("@reviewer").first()).toBeVisible();
+  await expect(page.locator("[data-agent-header] [data-agent-name]")).toHaveText("reviewer");
   // Personal bots outlive project cleanup on the shared test daemon.
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   try {
@@ -215,6 +215,22 @@ test("setup can be skipped, comes back from the account menu, and leaves existin
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("setup opens on the recommended machine, with no focus ring until a key is pressed", async ({
+  page,
+}) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true });
+  await page.goto("/");
+  await step(page, "Where should your agents run?");
+  const cloud = setup(page).getByRole("radio", { name: /A Concors cloud machine/ });
+  await expect(cloud).toHaveAttribute("aria-checked", "true");
+  await expect(primary(page)).toHaveText("Continue to payment");
+  // The window has the focus, so no choice has a ring until Tab reaches one.
+  await expect(setup(page)).toBeFocused();
+  await expect(setup(page)).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await expect(setup(page).locator(":focus-visible")).toHaveCount(1);
 });
 
 test("someone already on a cloud machine carries on with it rather than buying another", async ({

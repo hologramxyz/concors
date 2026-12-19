@@ -64,7 +64,7 @@ async function workspaceActions(ui: FrameLocator) {
 }
 /**
  * The New tab sheet as desktop's "+" menu lists it: the chat, then everything that runs in a
- * terminal, all with the terminal mark, then resuming a chat; no descriptions under the rows.
+ * terminal, an agent with its own mark and the rest with the terminal's, then resuming a chat; no descriptions under the rows.
  */
 async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
   await expect(sheet.getByRole("group", { name: "Chat" }).getByRole("button")).toHaveText([
@@ -73,7 +73,10 @@ async function expectNewTabGroups(sheet: Locator, terminals: string[]) {
   const terminal = sheet.getByRole("group", { name: "In a terminal" });
   await expect(terminal.getByRole("button")).toHaveText(terminals);
   await expect(terminal.locator("button svg")).toHaveCount(terminals.length);
-  await expect(terminal.locator("button svg:not(.lucide-terminal)")).toHaveCount(0);
+  const agents = ["Claude Code", "Codex", "OpenCode", "Antigravity"];
+  await expect(terminal.locator("button:has(svg.lucide-terminal)")).toHaveText(
+    terminals.filter((name) => !agents.includes(name)),
+  );
   await expect(sheet.getByRole("separator")).toHaveCount(1);
   await expect(sheet.getByRole("button", { name: "Resume a chat", exact: true })).toBeVisible();
   await expect(sheet).not.toContainText(/synced with your desktop|interactive terminal|Reopen a/);
@@ -198,11 +201,11 @@ test("mobile header, terminal and host share one background across palettes and 
   const terminal = ui.getByLabel("Terminal output", { exact: true });
   await expect(terminal).toBeVisible();
   const appearances = [
-    ["Concors", "light", "rgb(244, 243, 239)"],
-    ["Concors", "dark", "rgb(20, 20, 20)"],
+    ["Concors", "light", "rgb(234, 235, 237)"],
+    ["Concors", "dark", "rgb(26, 26, 26)"],
     ["Cobalt", "dark", "rgb(16, 22, 37)"],
     ["Dusk", "dark", "rgb(26, 21, 37)"],
-    ["Concors", "light", "rgb(244, 243, 239)"],
+    ["Concors", "light", "rgb(234, 235, 237)"],
   ] as const;
   for (const [index, [palette, colorScheme, color]] of appearances.entries()) {
     if (index > 0) {
@@ -251,7 +254,7 @@ test("mobile header, terminal and host share one background across palettes and 
   await choose(ui, "Tabs", activeChat);
   await expect(ui.getByLabel("Agent conversation", { exact: true })).toHaveCSS(
     "background-color",
-    "rgb(244, 243, 239)",
+    "rgb(234, 235, 237)",
   );
 });
 
@@ -324,7 +327,7 @@ test("composer options hold effort and permissions, with desktop wording and qui
   const gaps = await form.evaluate((element) => {
     const outer = element.getBoundingClientRect();
     const button = element
-      .querySelector(".mobile-composer-primary button")
+      .querySelector(".mobile-composer-primary button:not([inert] *)")
       ?.getBoundingClientRect();
     return button && [outer.right - button.right, outer.bottom - button.bottom];
   });
@@ -656,7 +659,7 @@ test("folder projects and shared settings remain available from the sidebar", as
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await openSettings(ui);
   await choose(ui, "Settings section", "notifications");
-  await expect(ui.getByRole("checkbox", { name: "Push notifications" })).toBeDisabled();
+  await expect(ui.getByRole("switch", { name: "Push notifications" })).toBeDisabled();
   // One section, as on desktop: push sits beside sound rather than under a second heading.
   await expect(ui.getByRole("heading", { name: "Agent notifications" })).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("mobile-notifications.png") });
@@ -821,7 +824,7 @@ test("search and project sheets animate above the open sidebar and restore focus
   await expect(search.getByRole("option", { name: /New pane|Split/ })).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
   await search.getByRole("combobox").fill("no-such-project");
-  await expect(search.getByText("No results.")).toBeVisible();
+  await expect(search.getByText("No results")).toBeVisible();
   await search.getByRole("button", { name: "Close", exact: true }).click();
   await expect(search).toHaveCount(0);
   await expect(shell).toHaveAttribute("data-sidebar-open", "true");
@@ -852,7 +855,7 @@ test("composer expands on focus, preserves portaled controls, and collapses afte
   const ui = await enter(page);
   const form = ui.locator(".mobile-composer");
   const input = ui.getByRole("textbox", { name: "Message Codex" });
-  const primary = form.locator(".mobile-composer-primary button");
+  const primary = form.locator(".mobile-composer-primary button:not([inert] *)");
   await expect(form).toHaveAttribute("data-expanded", "false");
   await expect(form.getByRole("button")).toHaveCount(2);
   await expect(primary).toHaveCount(1);
@@ -1327,7 +1330,7 @@ test("mobile Shortcuts settings preserve supported commands and all entry points
     "Tabs",
   ]);
   // Phone messaging preferences come first; external-keyboard commands remain available.
-  await expect(settings).toContainText("For an external keyboard connected to your phone.");
+  await expect(settings).toContainText("Keyboard shortcuts");
   await expect(settings).not.toContainText("Escape cancels a sequence");
   await expect(settings).toContainText("Switch between tabs and organize your project.");
   await expect(settings.getByRole("textbox", { name: "Filter shortcuts" })).toHaveAttribute(
@@ -1408,7 +1411,6 @@ test("compact account footer and machine management live in settings", async ({ 
   const settings = ui.getByRole("dialog", { name: "Settings", exact: true });
   // Desktop's Machines page, without buying, cancelling, prices or payment warnings.
   const machines = settings.getByRole("region", { name: "Machines", exact: true });
-  await expect(machines).toContainText("Your development machines.");
   await expect(machines.getByText("Development", { exact: true })).toBeVisible();
   await expect(machines.getByRole("button", { name: /^(Connect|Open)$/ })).toBeVisible();
   await expect(
@@ -1640,7 +1642,7 @@ test("the tab strip draws each tab as desktop's tab bar does", async ({ page }) 
   await expect(currentTab(ui)).toHaveText("Mobile launch 1");
   const chat = stripTab(ui, activeChat);
   // Desktop's status icon while the chat waits on an answer: the logo with its attention badge.
-  await expect(chat.locator("[data-agent-status-badge] .bg-destructive")).toBeVisible();
+  await expect(chat.locator("[data-agent-status-badge] .bg-attention-mark")).toBeVisible();
   await expect(chat).toHaveAttribute("aria-description", /^Codex: /);
   // A terminal at a prompt has nothing to show, so it carries the terminal mark.
   const terminal = stripTab(ui, activeTerminal);
@@ -1695,9 +1697,11 @@ test("the tab strip marks replies in progress, finishes and failures as desktop 
   await expect(tab("Release notes").locator("[data-agent-status-badge] .rounded-full")).toHaveCount(
     0,
   );
-  await expect(tab("Fix sign-in").locator("[data-agent-status-badge] .bg-primary")).toBeVisible();
   await expect(
-    tab("Flaky upload test").locator("[data-agent-status-badge] .bg-destructive"),
+    tab("Fix sign-in").locator("[data-agent-status-badge] .bg-status-success-mark"),
+  ).toBeVisible();
+  await expect(
+    tab("Flaky upload test").locator("[data-agent-status-badge] .bg-status-danger-mark"),
   ).toBeVisible();
   await expect(tab("Roadmap").locator("[data-agent-status-badge]")).toHaveCount(0);
 });
@@ -1709,9 +1713,8 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const ui = workspace(page);
   await expect(ui.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
   const list = ui.locator(".mobile-tab-strip .tab-strip");
-  const fade = (edge: string) => ui.locator(`.mobile-tab-strip [data-tab-fade="${edge}"]`);
-  await expect(fade("start")).toHaveAttribute("data-visible", "false");
-  await expect(fade("end")).toHaveAttribute("data-visible", "true");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-start", "false");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-end", "true");
   // "+" stays put outside the scrolling part.
   const plus = tabStrip(ui).getByRole("button", { name: "New tab", exact: true });
   const before = await plus.boundingBox();
@@ -1721,7 +1724,7 @@ test("the tab strip scrolls sideways with fades and keeps the current tab in vie
   const [left, right] = [bounds.x + 20, bounds.x + bounds.width - 20];
   await touchSwipe(page, { x: right, y }, { x: left, y });
   await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  await expect(fade("start")).toHaveAttribute("data-visible", "true");
+  await expect(list.locator("..")).toHaveAttribute("data-fade-start", "true");
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
   await touchSwipe(page, { x: left, y }, { x: right, y });
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-sidebar-open", "false");
@@ -1824,8 +1827,11 @@ test("the tab strip slides away while typing and returns when the keyboard close
     ui
       .locator("html")
       .evaluate((el) => getComputedStyle(el).getPropertyValue("--mobile-strip-height").trim());
+  // The chat is gone from here up, and fades out just below.
   const fade = () =>
-    ui.locator(".mobile-header").evaluate((el) => getComputedStyle(el, "::before").height);
+    ui
+      .locator('[data-edge-fade]:has(> [aria-label="Chat timeline"])')
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start"));
   await expect(strip).toBeVisible();
   await expect.poll(stripHeight).toBe("44px");
   const open = await fade();
@@ -1834,7 +1840,7 @@ test("the tab strip slides away while typing and returns when the keyboard close
   await expect(ui.locator(".mobile-composer")).toHaveAttribute("data-expanded", "true");
   await expect(strip).toBeHidden();
   await expect.poll(stripHeight).toBe("0px");
-  // The header's controls stay, and its fade shrinks by the strip's height.
+  // The header's controls stay, and the chat's fade moves up by the strip's height.
   for (const name of ["Open sidebar", "Project files"])
     await expect(ui.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: /^Project: / })).toBeVisible();
@@ -1887,9 +1893,9 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
       .first()
       .click();
   };
-  for (const [name, summary] of [
-    ["Pull requests", /^Pull requests in your projects/],
-    ["Schedules", /^Run your agents on a cadence/],
+  for (const [name, first] of [
+    ["Pull requests", (pane: Locator) => pane.getByRole("tab", { name: /Open/ })],
+    ["Schedules", (pane: Locator) => pane.getByText("Morning review")],
   ] as const) {
     // Schedules is listed in Settings; Pull requests in the sidebar.
     if (name === "Schedules") await openMobileSettingsPage(ui, name);
@@ -1897,7 +1903,7 @@ test("pages opened from a chat start below the header, and the chat scrolls unde
     // The header names the page, so the page does not name it a second time.
     await expect(ui.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await expect(ui.getByRole("heading", { level: 2, name, exact: true })).toHaveCount(0);
-    const content = ui.locator(".mobile-pane").getByText(summary);
+    const content = first(ui.locator(".mobile-pane"));
     await expect(content).toBeVisible();
     await expect
       .poll(async () => {
@@ -1924,7 +1930,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
       .click();
   };
   await open("Pull requests");
-  await expect(ui.getByText(/Update the daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its Concors service/)).toHaveCount(0);
   const row = ui.getByText("Keep the composer at the bottom of the screen");
   await expect(row).toBeVisible();
   await ui.getByRole("tab", { name: /Merged/ }).click();
@@ -1936,7 +1942,7 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
   await expect(ui.getByRole("button", { name: /^Merge/ })).toBeDisabled();
   await expect(ui.getByRole("button", { name: /^Close/ })).toHaveCount(0);
   await openMobileSettingsPage(ui, "Schedules");
-  await expect(ui.getByText(/Update the daemon/)).toHaveCount(0);
+  await expect(ui.getByText(/Update its Concors service/)).toHaveCount(0);
   await expect(ui.getByText("Morning review")).toBeVisible();
   await expect(ui.getByText("Dependency check")).toBeVisible();
 });
@@ -1990,7 +1996,7 @@ test("the sidebar lists each project's tabs under it, as desktop does", async ({
   // the accent once finished, grey for a terminal running with its tab closed.
   await expect(state(treeIds.workingTab)).toHaveAttribute("data-row-state", "working");
   await expect(state(ids.tab)).toHaveAttribute("data-row-state", "attention");
-  await expect(state(treeIds.failedTab)).toHaveAttribute("data-row-state", "attention");
+  await expect(state(treeIds.failedTab)).toHaveAttribute("data-row-state", "failed");
   await expect(state(treeIds.doneTab)).toHaveAttribute("data-row-state", "done");
   await expect(state(treeIds.background)).toHaveAttribute("data-row-state", "running");
   // Rows and their menus are 44pt targets.

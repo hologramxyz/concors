@@ -8,6 +8,7 @@ import { formatMonthly, isSoldOut, sizeName } from "@/machines/format";
 import { describeMachinesError, useMachines } from "@/machines/use-machines";
 import { machineAvailability, type Host } from "@/workspace/machines";
 import { cn } from "cn";
+import { optionCard } from "@/components/ui/option-card";
 import { StepFrame } from "./frame";
 import { currentMachine, initialWhere, ownedMachines } from "./model";
 import type { SetupRecord, SetupWhere } from "./store";
@@ -133,7 +134,7 @@ function SignedInWhere({
           <div
             role="radiogroup"
             aria-label={where === "cloud" ? "Your cloud machines" : "Your servers"}
-            className="mt-3 space-y-1.5"
+            className="mt-ds-3 space-y-ds-2"
           >
             {owned.map((machine) => (
               <OwnedChoice
@@ -176,10 +177,8 @@ function SignedInWhere({
                     aria-checked={candidate.id === size}
                     onClick={() => onChoose("cloud", candidate.id)}
                     className={cn(
-                      "rounded-lg border px-3 py-2.5 text-left text-xs",
-                      candidate.id === size
-                        ? "border-foreground ring-2 ring-foreground/10"
-                        : "hover:bg-muted/50",
+                      "rounded-lg px-3 py-2.5 text-left text-xs outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      optionCard(candidate.id === size),
                     )}
                   >
                     <span className="block text-sm font-semibold">{sizeName(candidate.id)}</span>
@@ -275,12 +274,12 @@ function OwnedChoice({
       aria-checked={checked}
       onClick={onClick}
       className={cn(
-        "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm",
-        checked ? "border-foreground ring-2 ring-foreground/10" : "hover:bg-muted/50",
+        "flex min-h-(--ds-size-row) w-full items-center justify-between gap-ds-3 rounded-ds-md px-ds-3 py-ds-1 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-focus",
+        optionCard(checked),
       )}
     >
       <span className="min-w-0 truncate font-medium">{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>
+      <span className="shrink-0 text-xs text-fg-secondary">{detail}</span>
     </button>
   );
 }
@@ -300,7 +299,7 @@ function Choices({
         value="local"
         where={where}
         onChoose={onChoose}
-        icon={<Laptop className="size-5" />}
+        icon={<Laptop className="size-ds-icon-md" />}
         title="This computer"
         badge="Free"
         description="Agents work while Concors is open and this computer is awake. Nothing to set up."
@@ -309,7 +308,7 @@ function Choices({
         value="cloud"
         where={where}
         onChoose={onChoose}
-        icon={<Cloud className="size-5" />}
+        icon={<Cloud className="size-ds-icon-md" />}
         title="A Concors cloud machine"
         badge="Recommended"
         description="A server we set up and look after. Agents keep working around the clock, and you reach them from any device."
@@ -320,7 +319,7 @@ function Choices({
         value="server"
         where={where}
         onChoose={onChoose}
-        icon={<Server className="size-5" />}
+        icon={<Server className="size-ds-icon-md" />}
         title="Your own server"
         badge="Free"
         description="Run one command on a server you already have, and Concors sets up the rest."
@@ -354,13 +353,14 @@ function Choice({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-card px-4 py-3.5 has-[[role=radio]:focus-visible]:ring-2 has-[[role=radio]:focus-visible]:ring-ring",
-        selected && "border-foreground ring-2 ring-foreground/5",
+        "rounded-xl px-4 py-3.5 has-[[data-option]:focus-visible:not([data-pointer-focus])]:ring-1 has-[[data-option]:focus-visible:not([data-pointer-focus])]:ring-focus",
+        optionCard(selected),
       )}
     >
       <button
         type="button"
         role="radio"
+        data-option=""
         aria-checked={selected}
         onClick={() => onChoose(value)}
         className="flex w-full items-start gap-3.5 text-left outline-none"

@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { sequenceTitle, type CommandId } from "./bindings";
-import { KeyChips } from "./key-chips";
+import { ShortcutKeys } from "./shortcut-keys";
 import { eventStroke, matchContinuation, matchKeymap, strokeId, type KeymapEntry } from "./keymap";
 import { ShortcutPreferencesProvider } from "./preferences";
 import { useShortcutPreferences, type ExternalShortcutPreferences } from "./preferences-context";
@@ -203,7 +203,11 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
             <DialogTitle>{sequenceTitle(lastSequence.map(({ id }) => id))}</DialogTitle>
             <DialogDescription className="flex">
               {lastSequence[0] && (
-                <KeyChips strokes={lastSequence[0].binding.keys.slice(0, 1)} mac={mac} large />
+                <ShortcutKeys
+                  strokes={lastSequence[0].binding.keys.slice(0, 1)}
+                  mac={mac}
+                  size="md"
+                />
               )}
             </DialogDescription>
           </DialogHeader>
@@ -221,7 +225,7 @@ function ShortcutHandler({ children }: { children: ReactNode }) {
                 className="h-auto min-h-11 w-full justify-between gap-3 px-3 py-2.5 text-left text-[15px] font-normal whitespace-normal"
               >
                 <span>{binding.label}</span>
-                <KeyChips strokes={binding.binding.keys.slice(1)} mac={mac} large />
+                <ShortcutKeys strokes={binding.binding.keys.slice(1)} mac={mac} size="md" />
               </Button>
             ))}
           </DialogBody>

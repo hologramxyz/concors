@@ -2,6 +2,7 @@ import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, Clock, Eye, EyeOff, Folder, Home, Search } from "lucide-react";
 import { folderName } from "@concors/protocol";
 import type { ProjectResult } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -198,7 +199,7 @@ export function FolderPicker({
         disabled={disabled}
         aria-current={current ? "location" : undefined}
         onClick={() => browse(item.directory)}
-        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${current ? "bg-muted" : "hover:bg-muted/50"} ${compact ? "min-h-11 border" : "py-1.5"}`}
+        className={`flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-left text-ui focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${current ? "bg-muted" : "hover:bg-muted/50"} ${compact ? "min-h-11 border" : "py-1.5"}`}
       >
         <item.icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate">{item.label}</span>
@@ -281,7 +282,7 @@ export function FolderPicker({
                 {index > 0 && (
                   <ChevronRight
                     aria-hidden="true"
-                    className="size-3.5 shrink-0 text-muted-foreground"
+                    className="size-ds-icon-xs shrink-0 text-fg-secondary"
                   />
                 )}
                 <button
@@ -289,14 +290,14 @@ export function FolderPicker({
                   disabled={disabled}
                   aria-current={index === crumbs.length - 1 ? "location" : undefined}
                   onClick={() => browse(crumb.directory)}
-                  className={`mobile-tap-target inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-[current=location]:font-medium`}
+                  className={`mobile-tap-target inline-flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui whitespace-nowrap ${compact ? "min-h-11" : ""} hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset aria-[current=location]:font-medium`}
                 >
                   {/* Home by its name in the app, not by the account's folder name. */}
                   {index === 0 && home && crumb.directory === home.replace(/[\\/]+$/, "") ? (
                     <>
                       <Home
                         aria-hidden="true"
-                        className="size-3.5 shrink-0 text-muted-foreground"
+                        className="size-ds-icon-xs shrink-0 text-fg-secondary"
                       />
                       Home
                     </>
@@ -329,7 +330,11 @@ export function FolderPicker({
             unpick();
           }}
         >
-          {showHidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+          {showHidden ? (
+            <Eye className="size-ds-icon-sm" />
+          ) : (
+            <EyeOff className="size-ds-icon-sm" />
+          )}
         </Button>
       </div>
       <div className={`flex min-h-0 flex-1 gap-3 ${compact ? "flex-col" : ""}`}>
@@ -362,7 +367,7 @@ export function FolderPicker({
         </nav>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div className="relative">
-            <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+            <Search className="absolute top-2.5 left-3 size-ds-icon-sm text-fg-secondary" />
             <Input
               aria-label="Filter folders"
               placeholder="Filter folders"
@@ -377,6 +382,7 @@ export function FolderPicker({
           </div>
           <div
             ref={list}
+            data-content-panel="body"
             role={showsList ? "listbox" : undefined}
             className={`overflow-auto rounded-md border ${compact ? "h-52" : "min-h-40 flex-1"}`}
             aria-label="Folders on this machine"
@@ -415,7 +421,7 @@ export function FolderPicker({
                       : "Couldn't read this folder."
                     : error}
                 </p>
-                <Button type="button" variant="outline" size="sm" onClick={() => browse(directory)}>
+                <Button type="button" variant="outline" size="md" onClick={() => browse(directory)}>
                   Retry
                 </Button>
               </div>
@@ -444,9 +450,9 @@ export function FolderPicker({
                         keepFocus.current = true;
                         browse(entry.directory);
                       }}
-                      className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
+                      className={`flex w-full min-w-0 cursor-default items-center gap-2 px-3 text-left text-ui select-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset ${chosen ? "bg-muted text-foreground" : "hover:bg-muted/50"} ${compact ? "mobile-tap-target min-h-11" : "py-2"}`}
                     >
-                      <Folder className="size-4 shrink-0 text-muted-foreground" />
+                      <Folder className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                       <span className="truncate">{entry.name}</span>
                     </div>
                   );
@@ -456,9 +462,11 @@ export function FolderPicker({
                     (showHidden || !entry.name.startsWith(".")) &&
                     entry.name.toLowerCase().includes(filter.toLowerCase()),
                 ) && (
-                  <p className="p-3 text-ui text-muted-foreground">
-                    {filter ? "No matching folders" : "No subfolders"}
-                  </p>
+                  <EmptyState
+                    raised
+                    icon={<Folder />}
+                    title={filter ? "No matching folders" : "No subfolders"}
+                  />
                 )}
                 {listing?.truncated && (
                   <p className="p-3 text-ui text-muted-foreground">

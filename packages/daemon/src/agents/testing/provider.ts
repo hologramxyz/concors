@@ -654,15 +654,18 @@ export class TestAgentProvider implements AgentProvider {
             ),
           });
         }, 1500);
-        setTimeout(() => {
-          this.emit("item/completed", {
-            turnId,
-            item: row(
-              [{ id: "step", title: "Bash", text: "pnpm test --coverage", status: "completed" }],
-              "Coverage is 82%.",
-            ),
-          });
-        }, 3500);
+        setTimeout(
+          () => {
+            this.emit("item/completed", {
+              turnId,
+              item: row(
+                [{ id: "step", title: "Bash", text: "pnpm test --coverage", status: "completed" }],
+                "Coverage is 82%.",
+              ),
+            });
+          },
+          text === "background pinned controls" ? 7000 : 3500,
+        );
       }
       if (text.includes("quoted-prompt")) {
         this.emit("item/completed", {

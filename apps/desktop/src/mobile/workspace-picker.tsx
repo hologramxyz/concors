@@ -1,4 +1,5 @@
 import { Activity, Settings2, UserRound, Users } from "lucide-react";
+import { workspaceScope } from "@/team/workspace-scope";
 import { useTeam } from "@/team/state";
 import { MobileSelect } from "./select";
 
@@ -13,6 +14,7 @@ export function MobileWorkspacePicker({
   return (
     <MobileSelect
       label="Workspace"
+      sheetDescription={home.data?.teams.length ? workspaceScope : undefined}
       className="mobile-glass"
       nativeIcon="chevron"
       presentation="sheet"

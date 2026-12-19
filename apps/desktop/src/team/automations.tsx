@@ -1,7 +1,9 @@
+import { Field, fieldHelp, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   Check,
+  ChevronRight,
   Clock3,
   Copy,
   Pause,
@@ -12,13 +14,18 @@ import {
   Webhook,
 } from "lucide-react";
 import type { TeamAutomation, TeamAutomationCommand } from "@concors/api-client";
+import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/choice";
+import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
 import { copyText } from "@/lib/clipboard";
+import { Select, SelectOption } from "@/components/ui/select";
 
 interface Chat {
   team: string;
@@ -43,16 +50,17 @@ const dateLabel = (date: string) =>
     minute: "2-digit",
   });
 
-function scheduleLabel(trigger: Trigger) {
-  if (trigger.kind === "webhook") return "Incoming webhook";
-  if (trigger.kind === "interval") return intervalLabel(trigger.minutes);
+/** When an automation runs, and for a daily one the timezone it keeps, shown apart by space. */
+function scheduleLabel(trigger: Trigger): [string, string?] {
+  if (trigger.kind === "webhook") return ["Incoming webhook"];
+  if (trigger.kind === "interval") return [intervalLabel(trigger.minutes)];
   const label =
     trigger.days.join() === "1,2,3,4,5"
       ? "Weekdays"
       : trigger.days.length === 7
         ? "Every day"
         : trigger.days.map((d) => days[d - 1]).join(", ");
-  return label + " at " + trigger.time + " · " + trigger.timezone;
+  return [label + " at " + trigger.time, trigger.timezone];
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -136,8 +144,7 @@ function AutomationForm({
   };
   return (
     <form onSubmit={submit} className="@container grid grid-cols-1 gap-4 text-ui">
-      <label className="grid gap-1.5">
-        Name
+      <Field label="Name">
         <Input
           name="name"
           required
@@ -145,9 +152,8 @@ function AutomationForm({
           defaultValue={initial?.name}
           placeholder="Morning briefing"
         />
-      </label>
-      <label className="grid gap-1.5">
-        Prompt
+      </Field>
+      <Field label="Prompt">
         <Textarea
           name="prompt"
           required
@@ -156,9 +162,9 @@ function AutomationForm({
           defaultValue={initial?.prompt}
           placeholder="Summarize the latest notes and flag anything blocked since yesterday."
         />
-      </label>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1.5">Trigger</legend>
+      </Field>
+      <fieldset>
+        <legend className={cn("mb-ds-2", fieldLabel)}>Trigger</legend>
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
           {(
             [
@@ -171,7 +177,7 @@ function AutomationForm({
               key={key}
               type="button"
               variant="ghost"
-              className="px-1 aria-pressed:bg-background aria-pressed:shadow-sm"
+              className="px-1 aria-pressed:bg-fill-active"
               aria-pressed={kind === key}
               onClick={() => setKind(key)}
             >
@@ -192,7 +198,8 @@ function AutomationForm({
               <Button
                 key={label}
                 type="button"
-                className="px-0 text-xs"
+                size="sm"
+                className="px-0"
                 aria-pressed={selected.includes(i + 1)}
                 variant={selected.includes(i + 1) ? "default" : "outline"}
                 onClick={() =>
@@ -208,7 +215,7 @@ function AutomationForm({
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-ds-2 font-medium">
               Run at
               <Input
                 type="time"
@@ -224,20 +231,18 @@ function AutomationForm({
         </>
       )}
       {kind === "interval" && (
-        <label className="grid gap-1.5">
-          Repeat
-          <select
-            className="h-9 rounded-lg border bg-background px-2"
+        <Field label="Repeat">
+          <Select
             name="minutes"
-            defaultValue={rule?.kind === "interval" ? rule.minutes : 60}
+            defaultValue={String(rule?.kind === "interval" ? rule.minutes : 60)}
           >
             {intervals.map((minutes) => (
-              <option key={minutes} value={minutes}>
+              <SelectOption key={minutes} value={String(minutes)}>
                 {intervalLabel(minutes)}
-              </option>
+              </SelectOption>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
       )}
       {kind === "webhook" && (
         <p className="text-muted-foreground">
@@ -249,13 +254,10 @@ function AutomationForm({
       {rule?.kind === "webhook" && kind !== "webhook" && (
         <p>Saving will revoke the current webhook token.</p>
       )}
-      <fieldset className="grid gap-2">
-        <legend className="mb-1.5">Callback webhook</legend>
-        <p className="text-xs text-muted-foreground">
-          Send the bot’s reply and run status to an HTTPS endpoint.
-        </p>
-        <label className="grid gap-1.5">
-          Callback URL
+      <fieldset className={fieldStack}>
+        <legend className={cn("mb-ds-2", fieldLabel)}>Callback webhook</legend>
+        <p className={fieldHelp}>Send the bot’s reply and run status to an HTTPS endpoint.</p>
+        <Field label="Callback URL">
           <Input
             name="callbackUrl"
             type="url"
@@ -264,9 +266,8 @@ function AutomationForm({
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://..."
           />
-        </label>
-        <label className="grid gap-1.5">
-          Callback secret
+        </Field>
+        <Field label="Callback secret">
           <Input
             name="callbackSecret"
             disabled={!url.trim()}
@@ -275,17 +276,17 @@ function AutomationForm({
             maxLength={500}
             placeholder={keepsSecret ? "Leave blank to keep current secret" : "Optional"}
           />
-        </label>
+        </Field>
         {initial?.hasCallbackSecret && changed && (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-fg-secondary">
             {url.trim()
               ? "Changing the URL removes the saved secret. Enter a new secret if this endpoint requires one."
               : "Removing the URL also removes the saved secret."}
           </p>
         )}
         {keepsSecret && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" name="clearCallbackSecret" />
+          <label className="flex w-fit cursor-pointer items-center gap-ds-2 text-xs text-fg-secondary">
+            <Checkbox name="clearCallbackSecret" />
             Clear saved secret
           </label>
         )}
@@ -338,6 +339,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
   };
   const create = list.data && (
     <Button
+      size={list.data.items.length ? "md" : "xl"}
       disabled={busy}
       onClick={() => {
         setEdit("new");
@@ -397,16 +399,13 @@ export function BotAutomations({ team, room, name, active }: Chat) {
               </p>
             )}
             {list.data?.items.length === 0 && (
-              <div className="grid justify-items-center gap-2 rounded-xl border border-dashed p-7 text-center">
-                <span className="mb-1 rounded-xl bg-muted p-3">
-                  <CalendarClock className="size-6" />
-                </span>
-                <h3 className="text-sm font-medium">No automations yet</h3>
-                <p className="mb-2 max-w-72 leading-relaxed text-muted-foreground">
-                  Schedule a recurring briefing or trigger a prompt from a webhook.
-                </p>
-                {create}
-              </div>
+              <EmptyState
+                raised
+                icon={<CalendarClock />}
+                title="No automations yet"
+                description="Run a prompt on a schedule or from a webhook."
+                action={create}
+              />
             )}
             {list.data?.items.map((item) => {
               const Icon = item.trigger.kind === "webhook" ? Webhook : Clock3;
@@ -420,42 +419,63 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       ? "Failed"
                       : "Last run");
               return (
-                <div key={item.id} className="grid min-w-0 gap-2 rounded-xl border p-3.5 text-ui">
+                <div
+                  key={item.id}
+                  className="grid min-w-0 gap-2 rounded-ds-lg bg-surface-raised p-3.5 text-ui"
+                >
                   <div className="flex items-center gap-2">
                     <Icon className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 font-medium break-words">{item.name}</span>
                     {!item.enabled && (
-                      <span className="rounded bg-muted px-2 py-0.5 text-xs">Paused</span>
+                      <span className="rounded-ds-sm bg-fill-control px-ds-2 py-0.5 text-xs">
+                        Paused
+                      </span>
                     )}
                   </div>
-                  <p className="line-clamp-2 break-words text-muted-foreground">{item.prompt}</p>
-                  <div className="grid gap-1 text-xs">
-                    <span>{scheduleLabel(item.trigger)}</span>
-                    {item.nextAt && <span>Next run · {dateLabel(item.nextAt)}</span>}
+                  <p className="line-clamp-2 break-words text-fg-secondary">{item.prompt}</p>
+                  <div className="grid gap-ds-1 text-xs">
+                    <span className="flex flex-wrap gap-x-ds-2">
+                      {scheduleLabel(item.trigger).map((part) => (
+                        <span key={part}>{part}</span>
+                      ))}
+                    </span>
+                    {item.nextAt && (
+                      <span className="flex flex-wrap gap-x-ds-2">
+                        <span>Next run</span>
+                        <span>{dateLabel(item.nextAt)}</span>
+                      </span>
+                    )}
                     {item.lastAt && (
                       <span
-                        className={
+                        className={cn(
+                          "flex flex-wrap gap-x-ds-2",
                           item.lastError || item.status === "failed"
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                        }
+                            ? "text-status-danger"
+                            : "text-fg-secondary",
+                        )}
                       >
-                        {status} · {dateLabel(item.lastAt)}
+                        <span>{status}</span>
+                        <span>{dateLabel(item.lastAt)}</span>
                       </span>
                     )}
                     {item.callbackUrl && (
                       <div
                         className={
                           item.lastCallbackError && item.lastCallbackAt
-                            ? "text-destructive"
-                            : "text-muted-foreground"
+                            ? "text-status-danger"
+                            : "text-fg-secondary"
                         }
                       >
-                        {!item.lastCallbackAt
-                          ? "Callback configured"
-                          : item.lastCallbackError
-                            ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError}) · ${dateLabel(item.lastCallbackAt)}`
-                            : `Callback delivered (${item.lastCallbackStatus ?? "OK"}) · ${dateLabel(item.lastCallbackAt)}`}
+                        <span className="flex flex-wrap gap-x-ds-2">
+                          <span>
+                            {!item.lastCallbackAt
+                              ? "Callback configured"
+                              : item.lastCallbackError
+                                ? `Callback failed (${item.lastCallbackStatus ?? item.lastCallbackError})`
+                                : `Callback delivered (${item.lastCallbackStatus ?? "OK"})`}
+                          </span>
+                          {item.lastCallbackAt && <span>{dateLabel(item.lastCallbackAt)}</span>}
+                        </span>
                         {item.lastCallbackAt &&
                           item.lastCallbackError &&
                           item.lastCallbackStatus != null && (
@@ -465,34 +485,44 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                     )}
                   </div>
                   {!!item.runs?.length && (
-                    <details className="min-w-0 rounded-lg border px-3 py-2 text-xs">
-                      <summary className="cursor-pointer font-medium">
+                    <Details className="group/runs min-w-0 text-xs">
+                      <summary className="flex w-fit cursor-pointer list-none items-center gap-ds-1 rounded-ds-sm font-medium outline-none focus-visible:ring-1 focus-visible:ring-focus [&::-webkit-details-marker]:hidden">
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/runs:rotate-90 motion-reduce:transition-none"
+                        />
                         Recent runs ({item.runs.length})
                       </summary>
-                      <ol className="mt-2 max-h-52 divide-y overflow-auto">
+                      <ol className="mt-ds-2 max-h-52 space-y-ds-3 overflow-auto pl-ds-5">
                         {item.runs.map((run) => (
-                          <li key={run.id} className="grid gap-1 py-2">
-                            <div className="flex flex-wrap justify-between gap-2">
-                              <span className={run.error ? "text-destructive" : ""}>
+                          <li key={run.id} className="grid gap-ds-1">
+                            <div className="flex flex-wrap justify-between gap-ds-2">
+                              <span className={run.error ? "text-status-danger" : ""}>
                                 {run.status === "done"
                                   ? "Completed"
                                   : run.status === "failed"
                                     ? "Failed"
                                     : "Running"}
                               </span>
-                              <time dateTime={run.at} title={new Date(run.at).toLocaleString()}>
+                              <time
+                                dateTime={run.at}
+                                className="text-fg-secondary"
+                                title={new Date(run.at).toLocaleString()}
+                              >
                                 {dateLabel(run.at)}
                               </time>
                             </div>
                             {run.error && (
-                              <p className="wrap-anywhere text-destructive">{run.error}</p>
+                              <p className="wrap-anywhere text-status-danger">{run.error}</p>
                             )}
                             {run.callbackError ? (
-                              <p className="text-destructive">{run.callbackError}</p>
+                              <p className="wrap-anywhere text-status-danger">
+                                {run.callbackError}
+                              </p>
                             ) : (
                               run.callbackStatus != null && (
-                                <p className="text-muted-foreground">
-                                  Callback delivered · HTTP {run.callbackStatus}
+                                <p className="text-fg-secondary">
+                                  Callback delivered (HTTP {run.callbackStatus})
                                 </p>
                               )
                             )}
@@ -503,7 +533,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                           </li>
                         ))}
                       </ol>
-                    </details>
+                    </Details>
                   )}
                   {item.trigger.kind === "webhook" && (
                     <CopyField label="POST URL" value={list.data?.webhookBase + item.id} />
@@ -532,7 +562,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                     <div className="flex flex-wrap items-center gap-1 border-t pt-2">
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         disabled={busy}
                         onClick={() =>
                           void change({ kind: "enable", id: item.id, enabled: !item.enabled })
@@ -543,7 +573,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       </Button>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         disabled={busy}
                         onClick={() => {
                           setEdit(item);
@@ -556,7 +586,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
                       {item.trigger.kind === "webhook" && (
                         <Button
                           variant="ghost"
-                          size="sm"
+                          size="md"
                           disabled={busy}
                           onClick={() => setConfirm({ kind: "rotate", id: item.id })}
                         >

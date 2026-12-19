@@ -1,3 +1,4 @@
+import { Field, fieldHelp, fieldLabel } from "@/components/ui/form-field";
 import { useState, type FormEvent } from "react";
 import type { TeamView } from "@concors/api-client";
 import { Bell, BellOff, Globe, Hash, Lock, UserPlus } from "lucide-react";
@@ -109,9 +110,9 @@ export function ChannelSettingsDialog({
         <DialogHeader className="border-b px-6 pt-5 pr-12">
           <DialogTitle className="flex items-center gap-1.5 text-base">
             {visibility === "private" ? (
-              <Lock className="size-4 text-muted-foreground" />
+              <Lock className="size-ds-icon-sm text-fg-secondary" />
             ) : (
-              <Hash className="size-4 text-muted-foreground" />
+              <Hash className="size-ds-icon-sm text-fg-secondary" />
             )}
             <span className="truncate">{room.name}</span>
           </DialogTitle>
@@ -147,10 +148,9 @@ export function ChannelSettingsDialog({
         {tab === "about" ? (
           <form
             onSubmit={(e) => void save(e)}
-            className="grid max-h-[70dvh] grid-cols-1 gap-4 overflow-x-hidden overflow-y-auto p-6"
+            className="grid max-h-[70dvh] grid-cols-1 gap-ds-4 overflow-x-hidden overflow-y-auto p-6"
           >
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Channel name</span>
+            <Field label="Channel name">
               <Input
                 required
                 name="name"
@@ -161,9 +161,8 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Topic</span>
+            </Field>
+            <Field label="Topic">
               <Input
                 name="topic"
                 maxLength={250}
@@ -174,9 +173,8 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
-            <label className="grid gap-1.5 text-ui">
-              <span className="text-xs font-medium text-muted-foreground">Description</span>
+            </Field>
+            <Field label="Description">
               <Textarea
                 name="description"
                 className="min-w-0 resize-y"
@@ -189,16 +187,11 @@ export function ChannelSettingsDialog({
                   setSaved(false);
                 }}
               />
-            </label>
+            </Field>
 
             {!place.solo && (
-              <fieldset disabled={!canChangeVisibility} className="grid min-w-0 gap-1.5">
-                <legend className="text-xs font-medium text-muted-foreground">Visibility</legend>
-                {!canChangeVisibility && (
-                  <p className="text-xs text-muted-foreground">
-                    Only the team owner can change visibility.
-                  </p>
-                )}
+              <fieldset disabled={!canChangeVisibility} className="min-w-0">
+                <legend className={cn("mb-ds-2", fieldLabel)}>Visibility</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
@@ -239,14 +232,19 @@ export function ChannelSettingsDialog({
                     </button>
                   ))}
                 </div>
+                {!canChangeVisibility && (
+                  <p className={cn("mt-ds-1", fieldHelp)}>
+                    Only the team owner can change visibility.
+                  </p>
+                )}
               </fieldset>
             )}
 
-            <fieldset className="grid min-w-0 gap-1.5">
-              <legend className="text-xs font-medium text-muted-foreground">
+            <fieldset className="min-w-0">
+              <legend className={cn("mb-ds-2", fieldLabel)}>
                 Unread indicators on this device
               </legend>
-              <div className="divide-y overflow-hidden rounded-lg border">
+              <div className="space-y-px">
                 {NOTIF_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -254,14 +252,14 @@ export function ChannelSettingsDialog({
                     aria-pressed={notif === opt.id}
                     onClick={() => onNotif(opt.id)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
-                      notif === opt.id ? "bg-muted/60" : "hover:bg-muted/30",
+                      "flex w-full items-center gap-ds-3 rounded-ds-sm px-ds-3 py-ds-2 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
+                      notif === opt.id ? "bg-fill-active" : "hover:bg-fill-hover",
                     )}
                   >
                     {opt.id === "muted" ? (
-                      <BellOff className="size-4 shrink-0 text-muted-foreground" />
+                      <BellOff className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                     ) : (
-                      <Bell className="size-4 shrink-0 text-muted-foreground" />
+                      <Bell className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="text-ui font-medium">{opt.label}</div>
@@ -280,7 +278,7 @@ export function ChannelSettingsDialog({
             </fieldset>
 
             {error && (
-              <p role="alert" className="text-ui text-destructive">
+              <p role="alert" className="text-ui text-status-danger">
                 {error}
               </p>
             )}
@@ -301,26 +299,35 @@ export function ChannelSettingsDialog({
         ) : (
           <div className="grid max-h-[70dvh] grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">
-                {people.length} {people.length === 1 ? "person" : "people"}
-                {bots.length > 0 && ` · ${bots.length} ${bots.length === 1 ? "bot" : "bots"}`}
+              <span className="flex gap-ds-2 text-xs text-fg-secondary">
+                <span>
+                  {people.length} {people.length === 1 ? "person" : "people"}
+                </span>
+                {bots.length > 0 && (
+                  <span>
+                    {bots.length} {bots.length === 1 ? "bot" : "bots"}
+                  </span>
+                )}
               </span>
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 onClick={() => {
                   onClose();
                   onAddMembers();
                 }}
               >
-                <UserPlus className="size-3.5" />
+                <UserPlus className="size-ds-icon-xs" />
                 {place.solo ? "Add bots" : "Add people or bots"}
               </Button>
             </div>
-            <div className="divide-y overflow-hidden rounded-lg border">
+            <div className="space-y-px">
               {people.map((p) => (
-                <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div
+                  key={p.id}
+                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                >
                   <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
                   <span className="min-w-0 flex-1 truncate text-ui font-medium">
                     {p.name}
@@ -331,12 +338,15 @@ export function ChannelSettingsDialog({
                 </div>
               ))}
               {bots.map((b) => (
-                <div key={b.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div
+                  key={b.id}
+                  className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
+                >
                   <BotAvatar name={b.name} appearance={b.appearance} size={24} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-ui font-medium">
                       <span className="truncate">@{b.name}</span>
-                      <span className="rounded bg-muted px-1.5 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      <span className="rounded-ds-sm bg-fill-control px-ds-1 text-xs font-medium text-fg-secondary">
                         Bot
                       </span>
                     </div>

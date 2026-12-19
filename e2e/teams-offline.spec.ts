@@ -21,9 +21,7 @@ test.beforeEach(async ({ page }) => {
 
 test("Tasks stays personal when the selected machine is offline", async ({ page }) => {
   await page.goto("/?view=teams");
-  await expect(
-    page.getByRole("heading", { name: "Connect a machine to see your work" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No machine connected" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create a team" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(New task|Task board:)/ })).toHaveCount(0);
 });
@@ -31,15 +29,11 @@ test("Tasks stays personal when the selected machine is offline", async ({ page 
 test("a signed-in teammate lands on Teams with the machine offline", async ({ page }) => {
   await page.goto("/?view=teams");
   await expect(page.locator("[data-startup-screen]")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Connect a machine to see your work" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No machine connected" })).toBeVisible();
 });
 
 test("a signed-in teammate can leave the machine startup screen for Teams", async ({ page }) => {
   await page.goto("/?view=workspaces");
   await page.getByRole("button", { name: "Open Teams" }).click({ timeout: 20_000 });
-  await expect(
-    page.getByRole("heading", { name: "Connect a machine to see your work" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No machine connected" })).toBeVisible();
 });

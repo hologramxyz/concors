@@ -8,7 +8,7 @@
 // sends into this chat. Display modes other than inline, and model context updates, are not
 // offered yet.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, LayoutPanelTop, XCircle } from "lucide-react";
+import { ChevronRight, PanelsTopLeft, CircleX } from "lucide-react";
 import {
   AppBridge,
   PostMessageTransport,
@@ -237,43 +237,43 @@ export function McpAppCard({
       aria-busy={running}
       aria-label="Tool call"
       data-mcp-app={view.uri}
-      className="overflow-hidden rounded-xl border border-transparent bg-muted/50"
+      className="overflow-hidden rounded-ds-md border bg-surface-raised"
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
+        className="flex w-full items-center gap-ds-2 px-ds-3 py-ds-2 text-left"
       >
         {animated ? (
           <BrailleSpinner />
         ) : item.status === "failed" ? (
-          <XCircle className="size-4 shrink-0 text-destructive" />
+          <CircleX className="size-ds-icon-sm shrink-0 text-status-danger-mark" />
         ) : (
-          <LayoutPanelTop className="size-4 shrink-0 text-muted-foreground" />
+          <PanelsTopLeft className="size-ds-icon-sm shrink-0 text-fg-secondary" />
         )}
-        <span className={`shrink-0 text-sm font-medium ${animated ? "agent-shimmer" : ""}`}>
+        <span className={`shrink-0 text-ui font-medium ${animated ? "agent-shimmer" : ""}`}>
           {toolDisplayName(item.title)}
         </span>
         <span
-          className={`min-w-0 flex-1 truncate text-sm text-muted-foreground ${animated ? "agent-shimmer" : ""}`}
+          className={`min-w-0 flex-1 truncate text-ui text-fg-secondary ${animated ? "agent-shimmer" : ""}`}
         >
           {toolSummary(item)}
         </span>
         {item.status === "failed" || item.status === "interrupted" ? (
-          <span className="text-xs text-muted-foreground">{item.status}</span>
+          <span className="text-xs text-fg-secondary">{item.status}</span>
         ) : null}
         <ChevronRight
-          className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
       </button>
       {open && (
-        <div className="border-t px-3 py-2.5">
-          <p className="mb-1 text-xs text-muted-foreground">Input</p>
+        <div className="border-t px-ds-3 py-ds-2">
+          <p className="mb-1 text-xs text-fg-secondary">Input</p>
           <pre className="mb-2 max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap">
             {item.presentation?.input}
           </pre>
-          <p className="mb-1 text-xs text-muted-foreground">
+          <p className="mb-1 text-xs text-fg-secondary">
             {item.status === "failed" ? "Error" : "Result"}
           </p>
           <pre className="max-h-48 overflow-auto font-mono text-xs whitespace-pre-wrap">
@@ -281,9 +281,9 @@ export function McpAppCard({
           </pre>
         </div>
       )}
-      <div className={`border-t ${view.prefersBorder === false ? "" : "bg-card"}`}>
+      <div className={`border-t ${view.prefersBorder === false ? "" : "bg-surface-raised"}`}>
         {failed ? (
-          <p className="px-3 py-2.5 text-sm text-muted-foreground">{failed}</p>
+          <p className="px-ds-3 py-ds-2 text-ui text-fg-secondary">{failed}</p>
         ) : (
           <iframe
             ref={frame}
@@ -309,7 +309,7 @@ export function McpAppCard({
                 The card from {mcpTool(item)?.server} wants to send this as you.
               </DialogDescription>
             </DialogHeader>
-            <p className="selectable max-h-[45vh] overflow-auto rounded-lg bg-muted p-3 text-ui wrap-anywhere whitespace-pre-wrap">
+            <p className="selectable max-h-[45vh] overflow-auto rounded-ds-md bg-fill-control p-ds-3 text-ui wrap-anywhere whitespace-pre-wrap">
               {proposal.text}
             </p>
             <DialogFooter>

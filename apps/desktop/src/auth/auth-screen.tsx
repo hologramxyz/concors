@@ -2,7 +2,7 @@ import { StartupScreen } from "@/startup/startup-screen";
 import { BrandMark } from "@/components/brand-mark";
 import type { NativeSignInChoice } from "@concors/api-client";
 import { Mail, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,29 +85,42 @@ export function AuthScreen({
     signIn({ method: "email", email: address });
   };
 
+  const moves = onBack && (
+    <p className="text-center text-xs text-balance text-fg-secondary">
+      If your account is new to this computer, your projects move to it and running terminals and
+      agents restart.
+    </p>
+  );
+  const provider = (method: "apple" | "github" | "google", name: string, icon: ReactNode) => (
+    <Button variant="secondary" size="xl" className="w-full" onClick={() => signIn({ method })}>
+      {icon}
+      Continue with {name}
+    </Button>
+  );
+
   return (
     // Sits on the window itself, like the sidebar: frosted where macOS blurs what is behind it. The
     // equal padding keeps it truly centred and clear of the title bar when it has to scroll.
-    <main className="app-frame flex h-dvh scroll-py-13 items-start justify-center overflow-y-auto bg-sidebar px-6 py-13">
-      <div className="my-auto w-full max-w-sm text-center">
-        <BrandMark className="mx-auto mb-5 block size-15 text-primary" />
-
-        <h1 className="text-xl font-semibold tracking-tight">Sign in to Concors</h1>
-        {/* Someone whose saved session could not be checked already has an account. */}
-        {state.status !== "unavailable" && (
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            New here? This creates your account.
-          </p>
-        )}
+    <main className="app-frame flex h-dvh scroll-py-13 items-start justify-center overflow-y-auto bg-sidebar px-ds-6 py-13">
+      {/* One column of 320, which everything in it fills: 24 between groups, 8 within one. */}
+      <div data-sign-in className="my-auto grid w-full max-w-[320px] grid-cols-1 gap-ds-6">
+        <div className="grid gap-ds-2 text-center">
+          <BrandMark className="mx-auto block size-15 text-primary" />
+          <h1 className="ds-page-title">Sign in to Concors</h1>
+          {/* Someone whose saved session could not be checked already has an account. */}
+          {state.status !== "unavailable" && (
+            <p className="text-ui text-fg-secondary">New here? This creates your account.</p>
+          )}
+        </div>
 
         {state.status === "unavailable" && (
           <div
             role="alert"
-            className="mt-5 flex items-start justify-between gap-3 rounded-lg border bg-muted/50 p-3 text-left text-xs"
+            className="flex items-start justify-between gap-ds-3 rounded-ds-sm bg-fill-control p-ds-3 text-xs"
           >
             <span>
               <span className="font-medium">Your saved session could not be checked.</span>
-              <span className="mt-0.5 block text-muted-foreground">{state.message}</span>
+              <span className="mt-0.5 block text-fg-secondary">{state.message}</span>
             </span>
             <Button variant="outline" onClick={onRetry}>
               <RefreshCw data-icon="inline-start" aria-hidden="true" />
@@ -117,85 +130,69 @@ export function AuthScreen({
         )}
 
         {signInUnavailable !== null ? (
-          <p role="status" className="mt-6 text-sm text-muted-foreground">
-            {signInUnavailable}
-          </p>
+          <>
+            <p role="status" className="text-center text-ui text-fg-secondary">
+              {signInUnavailable}
+            </p>
+            {moves}
+          </>
         ) : waiting ? (
-          <div
-            role="status"
-            className="mt-6 flex items-center justify-between gap-3 rounded-lg border bg-muted/50 p-3 text-left text-sm"
-          >
-            <span>{WAITING[waiting]}</span>
-            <Button variant="outline" onClick={() => attempt.current?.abort()}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <div className="mt-6 grid gap-2.5">
-            {appleAvailable && (
-              <Button className="min-h-9 w-full" onClick={() => signIn({ method: "apple" })}>
-                <AppleIcon className="size-4" />
-                Continue with Apple
+          <>
+            <div
+              role="status"
+              className="flex items-center justify-between gap-ds-3 rounded-ds-sm bg-fill-control p-ds-3 text-ui"
+            >
+              <span>{WAITING[waiting]}</span>
+              <Button variant="outline" onClick={() => attempt.current?.abort()}>
+                Cancel
               </Button>
-            )}
-            <Button
-              variant="outline"
-              className="min-h-9 w-full"
-              onClick={() => signIn({ method: "github" })}
-            >
-              <GitHubIcon className="size-4" />
-              Continue with GitHub
-            </Button>
-            <Button
-              variant="outline"
-              className="min-h-9 w-full"
-              onClick={() => signIn({ method: "google" })}
-            >
-              <GoogleIcon className="size-4" />
-              Continue with Google
-            </Button>
-
-            <div className="my-1.5 flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" />
-              or
-              <span className="h-px flex-1 bg-border" />
+            </div>
+            {moves}
+          </>
+        ) : (
+          <>
+            <div className="grid gap-ds-2">
+              {appleAvailable &&
+                provider("apple", "Apple", <AppleIcon className="size-ds-icon-md" />)}
+              {provider("github", "GitHub", <GitHubIcon className="size-ds-icon-md" />)}
+              {provider("google", "Google", <GoogleIcon className="size-ds-icon-md" />)}
             </div>
 
-            <form className="grid gap-2.5" onSubmit={submitEmail} noValidate>
+            <div className="flex items-center gap-ds-3 text-xs text-fg-secondary">
+              <span className="h-px flex-1 bg-border-default" />
+              or
+              <span className="h-px flex-1 bg-border-default" />
+            </div>
+
+            <form className="grid gap-ds-2" onSubmit={submitEmail} noValidate>
               <Input
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
                 aria-label="Email address"
-                // Matches the outline buttons above it, so the field shows on the frosted surface.
-                className="h-9 border-border bg-background dark:border-input"
+                size="xl"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
-              <Button type="submit" className="min-h-9 w-full">
+              <Button type="submit" size="xl" className="w-full">
                 <Mail aria-hidden="true" />
                 Continue with email
               </Button>
+              {moves}
             </form>
-          </div>
+          </>
         )}
 
         {error && (
-          <div role="alert" className="mt-4 text-sm text-destructive">
+          <div role="alert" className="text-center text-ui text-status-danger">
             {error}
           </div>
         )}
 
         {onBack && (
-          <>
-            <p className="mt-4 rounded-lg border bg-muted/50 p-3 text-left text-xs">
-              Your projects move to your account if it&rsquo;s new to this computer, which restarts
-              running terminals and agents.
-            </p>
-            <Button variant="ghost" className="mt-2 min-h-9 w-full" onClick={onBack}>
-              Not now
-            </Button>
-          </>
+          <Button variant="ghost" size="xl" className="w-full" onClick={onBack}>
+            Not now
+          </Button>
         )}
       </div>
     </main>

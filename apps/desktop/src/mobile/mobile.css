@@ -1,16 +1,9 @@
-/* Desktop terminals sit on inset cards; mobile uses one edge-to-edge workspace surface.
-   Keep this on the root so xterm's theme and its surrounding CSS resolve the same color. */
-:root:not(.dark) {
-  /* Match the native host's paper surface, independently of desktop inset colors. */
-  --background: #f4f3ef;
-}
-:root.dark {
-  /* Match the native host independently of the desktop dark surface. */
-  --background: #141414;
-}
+/* Desktop terminals sit on inset cards; mobile uses one edge-to-edge workspace surface. The page
+   background is the design system's surface (styles.css), which the chosen colour theme sets to the
+   native host's own background, so xterm, the page and the shell around them match. */
 /* Mobile points stay in sync with the native host, independently of desktop rem scaling. */
 :root {
-  --corner-radius: 6px;
+  --corner-radius: var(--ds-radius-sm);
   --mobile-safe-top: env(safe-area-inset-top, 0px);
   --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
   --mobile-safe-left: env(safe-area-inset-left, 0px);
@@ -41,10 +34,11 @@
 :root.dark {
   --terminal-background: var(--background);
   --mobile-round-radius: var(--radius-lg);
-  --mobile-workspace-radius: min(32px, calc(var(--corner-radius) * 4));
+  /* The phone's workspace sheet is a drawer: the design system's xl radius (0 when square). */
+  --mobile-workspace-radius: var(--ds-radius-xl);
 }
 :root[data-corner-style="rounded"] {
-  --corner-radius: 12px;
+  --corner-radius: var(--ds-radius-sm);
   --mobile-round-radius: 9999px;
 }
 /* Shared desktop badges, avatars and progress bars also follow the mobile shape theme.
@@ -155,7 +149,8 @@ body {
   flex-direction: column;
   min-width: 0;
   background: var(--background);
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
   touch-action: pan-y;
   padding-bottom: var(--mobile-safe-bottom);
 }
@@ -429,8 +424,15 @@ body {
   height: 18px;
 }
 [data-team-conversation] > div > header,
-[data-team-thread-panel] > header {
+[data-team-thread-panel] [data-side-panel-header] {
   min-height: 48px;
+}
+[data-side-panel-header] button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 [data-team-conversation] > div > header button > svg,
 [data-team-composer] button:has(> svg:only-child) > svg {
@@ -477,21 +479,30 @@ body {
 .mobile-sidebar-tab {
   border-radius: var(--radius-lg);
 }
-.mobile-sidebar-tab > button:first-child {
+.mobile-sidebar-tab
+  > button:is([data-agent-id], [data-sidebar-tab-id], [data-background-terminal]) {
   gap: 10px;
   padding-left: 8px;
   font-size: 14px;
 }
 /* Desktop's 6px status dots, and the workspace icon's, are hard to make out on a phone. The Tabs
    sheet draws its rows' dots as the sidebar does. */
-:is(.mobile-sidebar-content, .mobile-workspace-list) [data-row-state] > span.rounded-full {
+:is(.mobile-sidebar-content, .mobile-workspace-list)
+  [data-row-state]
+  > span.rounded-full:not([data-row-badge]),
+:is(.mobile-sidebar-content, .mobile-workspace-list)
+  [data-row-state]
+  > span:not([data-row-badge])
+  > span.rounded-full {
   width: 8px;
   height: 8px;
 }
+:is(.mobile-sidebar-content, .mobile-workspace-list) [data-row-badge],
 .mobile-sidebar-content [data-workspace-attention] {
   width: 14px;
   height: 14px;
 }
+:is(.mobile-sidebar-content, .mobile-workspace-list) [data-row-badge] > span,
 .mobile-sidebar-content [data-workspace-attention] > span {
   width: 9px;
   height: 9px;
@@ -572,6 +583,7 @@ body {
   height: 20px;
   color: var(--muted-foreground);
 }
+/* Let go of, a swipe carries on at the finger's speed (sidebar-gesture.ts: --mobile-settle). */
 .mobile-workspace {
   position: absolute;
   z-index: 1;
@@ -581,8 +593,8 @@ body {
   background: transparent;
   border-radius: calc(var(--mobile-workspace-radius) * var(--mobile-workspace-reveal, 0));
   transition:
-    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-radius 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move)),
+    border-radius var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move));
   box-shadow: -4px 0 18px #00000010;
 }
 /* Only the rounded rim reveals the backdrop. Inset the opaque content with a
@@ -600,7 +612,8 @@ body {
     inset 0.5px 0.5px 0 #ffffff28,
     inset -0.5px -0.5px 0 #00000008;
   opacity: var(--mobile-workspace-reveal, 0);
-  transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mobile-workspace::before {
@@ -620,7 +633,8 @@ body {
     calc(1px * var(--mobile-workspace-reveal, 0)) round
       calc(max(0px, var(--mobile-workspace-radius) - 1px) * var(--mobile-workspace-reveal, 0))
   );
-  transition: clip-path 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: clip-path var(--ds-motion-duration-slow)
+    var(--mobile-settle, var(--ds-motion-easing-move));
 }
 .mobile-workspace[data-dragging="true"]::before,
 .mobile-workspace[data-dragging="true"] .mobile-main {
@@ -805,7 +819,7 @@ body {
   display: none;
 }
 .mobile-pane [data-schedule-card] {
-  border-radius: calc(var(--corner-radius) * 2);
+  border-radius: var(--ds-radius-lg);
   background: var(--card);
   box-shadow: none;
 }
@@ -831,7 +845,7 @@ body {
   min-height: 46px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2.4);
+  border-radius: var(--ds-radius-lg);
   background: var(--background);
   color: var(--foreground);
   text-align: left;
@@ -925,7 +939,7 @@ body {
   overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2.8);
+  border-radius: var(--ds-radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 12px 36px #00000024;
@@ -997,14 +1011,14 @@ body {
 .mobile-pane-picker .mobile-select-option {
   width: calc(100% - 8px);
   margin-left: 8px;
-  border-radius: calc(var(--corner-radius) * 1.6);
+  border-radius: var(--ds-radius-md);
 }
 .mobile-pane-picker .mobile-select-icon {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: calc(var(--corner-radius) * 1.2);
+  border-radius: var(--ds-radius-sm);
   background: var(--muted);
 }
 .mobile-pane-picker .mobile-select-group + .mobile-select-group {
@@ -1040,8 +1054,8 @@ body {
   color: var(--destructive);
 }
 .mobile-row-sheet-separator {
-  margin: 6px 0;
-  border-top: 1px solid var(--border);
+  margin: var(--ds-space-1) 0;
+  border-top: 1px solid var(--ds-border-default);
 }
 [data-mobile-drawer].mobile-workspace-sheet {
   min-height: min(38dvh, 280px);
@@ -1172,7 +1186,7 @@ body {
 .mobile-pane .chat-markdown img {
   max-width: 100%;
 }
-.mobile-empty {
+.mobile-connecting {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1182,19 +1196,10 @@ body {
   padding: 24px;
   text-align: center;
 }
-.mobile-empty h1 {
-  font-size: 22px;
-  font-weight: 500;
-}
-.mobile-empty p {
+.mobile-connecting p {
   max-width: 320px;
   font-size: 14px;
   color: var(--muted-foreground);
-}
-/* As wide as its longest label, so the two buttons match. */
-.mobile-empty-actions {
-  display: inline-grid;
-  gap: 12px;
 }
 .mobile-scrim {
   position: absolute;
@@ -1267,13 +1272,19 @@ body {
   width: 100% !important;
   max-width: none !important;
   max-height: min(calc(100dvh - var(--mobile-safe-top) - 8px), 960px) !important;
-  border-radius: calc(var(--corner-radius) * 4) calc(var(--corner-radius) * 4) 0 0 !important;
+  border-radius: var(--ds-radius-xl) var(--ds-radius-xl) 0 0 !important;
   gap: 20px;
   padding: 34px max(20px, var(--mobile-safe-right)) max(20px, var(--mobile-safe-bottom))
     max(20px, var(--mobile-safe-left)) !important;
   overflow-x: hidden;
   overscroll-behavior: contain;
   box-shadow: 0 -12px 48px #00000018;
+}
+/* The task popup draws its own two cards (the request and the prompt under it), so its sheet is only
+   what holds them: no shadow of its own. */
+[data-mobile-drawer][data-needs-you-dialog] {
+  gap: var(--ds-space-2);
+  box-shadow: none;
 }
 /* An iPad's sheets rise from the bottom like a phone's, but at a readable width, centered,
    rather than stretched across a landscape screen. */
@@ -1482,14 +1493,6 @@ body {
 .mobile-search-drawer [data-slot="command-shortcut"] {
   display: none;
 }
-.mobile-new-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
 .mobile-composer-toolbar {
   flex-wrap: nowrap;
   gap: 0;
@@ -1534,10 +1537,10 @@ body {
   padding: 0;
   flex-shrink: 0;
 }
-.mobile-composer-primary > button {
+.mobile-composer-primary button {
   border-radius: var(--mobile-round-radius);
 }
-.mobile-composer-primary > button svg {
+.mobile-composer-primary button svg {
   display: block;
 }
 .mobile-pane .mobile-composer {
@@ -1621,7 +1624,7 @@ body {
   max-width: calc(100vw - 24px);
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 3);
+  border-radius: var(--ds-radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 8px 28px #00000020;
@@ -1789,7 +1792,7 @@ body {
 }
 .mobile-settings-body [data-settings-card] {
   background: var(--card);
-  border-radius: calc(var(--corner-radius) * 2);
+  border-radius: var(--ds-radius-lg);
 }
 .mobile-settings-body [data-settings-section] > p {
   line-height: 1.5;
@@ -1825,47 +1828,6 @@ body {
 .mobile-settings-body [data-slot="button"] {
   font-size: 13px;
 }
-.mobile-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 32px 22px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 2);
-  background: var(--card);
-  text-align: center;
-}
-.mobile-empty-state-in-card {
-  border: 0;
-}
-.mobile-empty-state-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 16px;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--corner-radius) * 1.5);
-  color: var(--muted-foreground);
-  background: var(--background);
-}
-.mobile-empty-state-icon svg {
-  width: 23px;
-  height: 23px;
-}
-.mobile-empty-state h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.mobile-empty-state p {
-  max-width: 28ch;
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 1.65;
-}
 .mobile-settings-about {
   display: flex;
   flex-direction: column;
@@ -1883,46 +1845,6 @@ body {
   margin-top: 5px;
   font-size: 13px;
   color: var(--muted-foreground);
-}
-/* Keep the native checkbox semantics and its whole label's tap area, with a phone-sized track. */
-.mobile-setting-toggle {
-  appearance: none;
-  position: relative;
-  flex: 0 0 46px;
-  width: 46px;
-  height: 28px;
-  min-height: 28px;
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: var(--muted);
-  transition: background-color 160ms ease;
-}
-.mobile-setting-toggle::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-  transition: transform 160ms ease;
-}
-.mobile-setting-toggle:checked {
-  border-color: var(--primary);
-  background: var(--primary);
-}
-.mobile-setting-toggle:checked::after {
-  transform: translateX(18px);
-  background: var(--primary-foreground);
-}
-.mobile-setting-toggle:disabled {
-  opacity: 0.45;
-}
-.mobile-setting-toggle:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 .mobile-settings-body [data-machines-view] > div:first-child {
   flex-wrap: wrap;
@@ -1955,7 +1877,7 @@ body {
 [role="menu"] {
   max-width: calc(100vw - 20px);
   padding: 6px;
-  border-radius: calc(var(--corner-radius) * 2.8);
+  border-radius: var(--ds-radius-xl);
 }
 [role="menuitem"],
 [role="menuitemradio"] {
@@ -1973,10 +1895,6 @@ body {
   .mobile-workspace::before,
   .mobile-main,
   .mobile-pane .mobile-composer {
-    transition: none;
-  }
-  .mobile-setting-toggle,
-  .mobile-setting-toggle::after {
     transition: none;
   }
   [data-mobile-drawer],
@@ -2074,38 +1992,11 @@ body {
   scroll-padding-top: 56px;
 }
 
-/* The glass controls already blur what is behind them, but a row still reads sharply in the gaps
-   between them and behind the status bar. Pages keep their content below the header, and a notice
-   pushes the chat below it, so only an uninterrupted chat scrolls under. Stays below the messages
-   button and the controls. The chat scrolls in the page, not in a native scroll view, so iPhone
-   has no system edge effect to use and takes this fade too, under its native glass. */
-.mobile-main:has(> .mobile-pane[data-pane-profile="chat"]):not(:has(.mobile-notice))
-  > .mobile-header::before {
-  content: "";
-  position: absolute;
-  z-index: 5;
-  inset: 0 0 auto;
-  height: calc(var(--mobile-header-height) + var(--mobile-strip-height) + 12px);
-  background: linear-gradient(
-    to bottom,
-    var(--background),
-    color-mix(in srgb, var(--background) 85%, transparent) calc(100% - 24px),
-    transparent
-  );
-}
-/* The strip's tabs are not glass, so nothing may read through behind their names or in the gap
-   above them: the fade is solid from the control row's bottom edge down to the strip's, and eases
-   out below it. */
-.mobile-main:has(> .mobile-pane[data-pane-profile="chat"]):not(:has(.mobile-notice))
-  > .mobile-header:has(.mobile-tab-strip)::before {
-  background: linear-gradient(
-    to bottom,
-    var(--background),
-    color-mix(in srgb, var(--background) 85%, transparent) calc(var(--mobile-header-height) - 28px),
-    var(--background) calc(var(--mobile-header-height) - 12px),
-    var(--background) calc(100% - 20px),
-    transparent
-  );
+/* Nothing reads through in the gaps between the glass controls, behind the strip's names or behind
+   the status bar: an uninterrupted chat, which is the page that scrolls under them, fades out just
+   below (Edge fade) and is gone from there up. A notice pushes the chat below it instead. */
+.mobile-main:not(:has(.mobile-notice)) .mobile-pane .chat-timeline-shell {
+  --edge-inset-start: calc(var(--mobile-header-height) + var(--mobile-strip-height));
 }
 /* Glass to match the web header's controls, so it stays on web and Android beside them.
    Rows run the full width, so a narrower chat column would cost every message for one button. */
@@ -2139,18 +2030,6 @@ body {
   border-radius: 0;
   font-size: 14px;
   text-align: left;
-}
-@media (forced-colors: active) {
-  .mobile-setting-toggle {
-    appearance: auto;
-    flex-basis: 24px;
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
-  }
-  .mobile-setting-toggle::after {
-    display: none;
-  }
 }
 /* An image opened from a chat takes the whole screen: pinch and double tap zoom it
    (files/zoomable-image.tsx). Title and buttons float over its top edge, clear of the notch. */
@@ -2192,4 +2071,15 @@ body {
   position: absolute;
   inset: auto 16px calc(var(--mobile-safe-bottom) + 16px);
   z-index: 1;
+}
+
+/* Bubble chat in a bot conversation: every control around a bubble (its actions, the replies
+   summary) takes a 44pt target on a phone, as the shared hit area does. */
+[data-bubble-row] button {
+  position: relative;
+}
+[data-bubble-row] button::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - 22px));
 }

@@ -1,0 +1,409 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
+import { Bookmark, Copy, Ellipsis, ThumbsUp } from "lucide-react";
+import { expect, fireEvent, waitFor } from "storybook/test";
+
+import { AgentMarkdown } from "@/agents/markdown";
+import { Button } from "@/components/ui/button";
+import { OwnMessage } from "@/components/ui/own-message";
+import { BotAvatar } from "./avatars";
+import {
+  BotBubble,
+  BubbleArticle,
+  BubbleRow,
+  BubbleToolbar,
+  BubbleWorking,
+  TimeDivider,
+} from "./bot-bubbles";
+import { ownBubbleClass } from "./bubble-classes";
+import { MessageCards } from "./cards";
+import { TeamContext } from "./state";
+import { actions, ids, storyTeam, view } from "./story-fixtures";
+
+const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
+export default meta;
+type Story = StoryObj;
+
+const bot = view.bots[0];
+const avatar = (working = false) => (
+  <BotAvatar name={bot?.name ?? "scout"} appearance={bot?.appearance} size={24} working={working} />
+);
+const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** The 768 column of a bot conversation, on the conversation's surface. */
+function Column({ children }: { children: ReactNode }) {
+  return (
+    <TeamContext.Provider value={storyTeam()}>
+      <div className="bg-canvas p-ds-6">
+        <div role="log" aria-label="Messages" className="mx-auto w-full max-w-ds-reading pb-ds-4">
+          {children}
+        </div>
+      </div>
+    </TeamContext.Provider>
+  );
+}
+
+/** A message's toolbar, as MessageActions fills it: quiet 24px icon buttons after the time. */
+function Toolbar({ side, minutes }: { side: "bot" | "own"; minutes: number }) {
+  return (
+    <BubbleToolbar side={side} at={at(minutes)}>
+      <div className="contents [&_button]:text-fg-secondary [&_button:hover]:text-fg-primary">
+        <Button variant="ghost" size="icon-sm" aria-label="Copy message">
+          <Copy />
+        </Button>
+        {side === "bot" && (
+          <Button variant="ghost" size="icon-sm" aria-label="React with 👍">
+            <ThumbsUp />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon-sm" aria-label="Save for later">
+          <Bookmark />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="More actions">
+          <Ellipsis />
+        </Button>
+      </div>
+    </BubbleToolbar>
+  );
+}
+
+function Bot({
+  first,
+  last,
+  minutes,
+  children,
+  below,
+}: {
+  first: boolean;
+  last: boolean;
+  minutes: number;
+  children: string;
+  below?: ReactNode;
+}) {
+  return (
+    <BubbleArticle>
+      <BubbleRow
+        side="bot"
+        first={first}
+        last={last}
+        avatar={avatar()}
+        bubble={
+          <BotBubble>
+            <AgentMarkdown>{children}</AgentMarkdown>
+          </BotBubble>
+        }
+        toolbar={<Toolbar side="bot" minutes={minutes} />}
+        below={below}
+      />
+    </BubbleArticle>
+  );
+}
+
+function Own({ first, minutes, children }: { first: boolean; minutes: number; children: string }) {
+  return (
+    <BubbleArticle>
+      <BubbleRow
+        side="own"
+        first={first}
+        last
+        bubble={
+          <OwnMessage tint={[255, 102, 178]} className={ownBubbleClass}>
+            {children}
+          </OwnMessage>
+        }
+        toolbar={<Toolbar side="own" minutes={minutes} />}
+      />
+    </BubbleArticle>
+  );
+}
+
+const bubbles = (root: HTMLElement) => [
+  ...root.querySelectorAll<HTMLElement>("[data-bot-bubble], [data-own-bubble]"),
+];
+const gap = (a: HTMLElement, b: HTMLElement) =>
+  Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom);
+
+/** One group: no time row, 4 between bubbles, the avatar beside the last. */
+export const OneGroup: Story = {
+  render: () => (
+    <Column>
+      <TimeDivider at={at(3)} first />
+      <Bot first last={false} minutes={3}>
+        One task is in review: **Review the checklist pull request**, with Ana.
+      </Bot>
+      <Bot first={false} last={false} minutes={3}>
+        Two are in progress, and the billing copy is waiting on you.
+      </Bot>
+      <Bot first={false} last minutes={2}>
+        Want me to nudge Ana?
+      </Bot>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const [a, b, c] = bubbles(canvasElement);
+    if (!a || !b || !c) throw new Error("Three bubbles");
+    await expect(gap(a, b)).toBe(4);
+    await expect(gap(b, c)).toBe(4);
+    const style = getComputedStyle(a);
+    // Radius 16, the corner next to the bot at 8; padding 12 by 16; the 14px body.
+    await expect(style.borderTopLeftRadius).toBe("16px");
+    await expect(style.borderBottomLeftRadius).toBe("8px");
+    await expect([style.paddingTop, style.paddingLeft]).toEqual(["12px", "16px"]);
+    await expect(style.fontSize).toBe("14px");
+    // At most 70% of the 768 column.
+    await expect(a.getBoundingClientRect().width).toBeLessThanOrEqual(768 * 0.7 + 1);
+    // No time row: the only time outside the hidden toolbars is the divider's.
+    const times = [...canvasElement.querySelectorAll("time")];
+    await expect(times.filter((t) => !t.closest("[data-bubble-toolbar]")).length).toBe(1);
+    await expect(times[0]?.closest("[data-time-divider]")).not.toBeNull();
+    // One avatar, beside the last bubble, bottom-aligned.
+    const avatars = canvasElement.querySelectorAll("[data-bubble-row] [data-bot-avatar]");
+    await expect(avatars.length).toBe(1);
+    const mark = avatars[0]?.getBoundingClientRect();
+    await expect(Math.abs((mark?.bottom ?? 0) - c.getBoundingClientRect().bottom)).toBeLessThan(1);
+  },
+};
+
+/** Several groups: yours on the right in the bot's colour, 16 between groups. */
+export const SeveralGroups: Story = {
+  render: () => (
+    <Column>
+      <TimeDivider at={at(12)} first />
+      <Own first minutes={12}>
+        What is in review right now?
+      </Own>
+      <Bot first last minutes={11}>
+        One task: **Review the checklist pull request**, with Ana.
+      </Bot>
+      <Own first minutes={4}>
+        Can you ask her to look today?
+      </Own>
+      <Bot first last={false} minutes={3}>
+        I sent her a note.
+      </Bot>
+      <Bot first={false} last minutes={3}>
+        She usually replies within the hour.
+      </Bot>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = [...canvasElement.querySelectorAll<HTMLElement>("[data-bubble-row]")];
+    await expect(rows.length).toBe(5);
+    const [own, reply] = bubbles(canvasElement);
+    if (!own || !reply) throw new Error("Bubbles");
+    // Your bubble: right-aligned, the corner next to you at 8.
+    const column = canvasElement.querySelector('[role="log"]')?.getBoundingClientRect();
+    await expect(Math.round(own.getBoundingClientRect().right)).toBe(
+      Math.round(column?.right ?? 0),
+    );
+    await expect(getComputedStyle(own).borderBottomRightRadius).toBe("8px");
+    await expect(getComputedStyle(own).borderTopRightRadius).toBe("16px");
+    // 16 between groups, with no time row between them.
+    await expect(gap(own, reply)).toBe(16);
+  },
+};
+
+/**
+ * The toolbar: the time and then the actions, floating over the bubble's bottom edge on its outer
+ * side. Nothing moves when it shows, and the group keeps its 4px gaps. A play function cannot hover
+ * for real (its pointer events are synthetic, so CSS :hover never applies), so this opens it the
+ * other two ways, keyboard focus and a long press; team-bot-chat.spec.ts hovers with the mouse.
+ */
+export const Toolbar_: Story = {
+  name: "Toolbar",
+  render: () => (
+    <Column>
+      <TimeDivider at={at(3)} first />
+      <Bot first last={false} minutes={3}>
+        One task is in review: **Review the checklist pull request**, with Ana.
+      </Bot>
+      <Bot first={false} last={false} minutes={3}>
+        Two are in progress, and the billing copy is waiting on you.
+      </Bot>
+      <Bot first={false} last minutes={2}>
+        Want me to nudge Ana?
+      </Bot>
+      <Own first minutes={1}>
+        Yes, please.
+      </Own>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const all = [...canvasElement.querySelectorAll<HTMLElement>("*")];
+    const place = () =>
+      all.map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`;
+      });
+    // Measure once the type has loaded and the rows have slid in, so only the toolbar could move
+    // anything.
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().map((animation) => animation.finished));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const before = place();
+    const [first, second] = bubbles(canvasElement);
+    const article = second?.closest("article");
+    const toolbar = article?.querySelector<HTMLElement>("[data-bubble-toolbar]");
+    const button = toolbar?.querySelector("button");
+    if (!first || !second || !article || !toolbar || !button) throw new Error("A toolbar");
+    await expect(getComputedStyle(toolbar).opacity).toBe("0");
+    // Keyboard focus shows it.
+    button.focus();
+    await waitFor(() => expect(getComputedStyle(toolbar).opacity).toBe("1"));
+    await expect(place()).toEqual(before);
+    await expect(gap(first, second)).toBe(4);
+    // The time first, then 24px icon buttons; over the bubble's top-right corner.
+    await expect(toolbar.firstElementChild?.tagName).toBe("TIME");
+    for (const control of toolbar.querySelectorAll("button"))
+      await expect(control.getBoundingClientRect().height).toBe(24);
+    const box = toolbar.getBoundingClientRect();
+    const bubble = second.getBoundingClientRect();
+    await expect(Math.round(box.right)).toBe(Math.round(bubble.right));
+    // 12 over the bubble, its empty padding, and no taller than the two paddings and the gap between.
+    await expect(Math.round(box.bottom - bubble.top)).toBe(12);
+    await expect(box.height).toBeLessThanOrEqual(28);
+    await expect(getComputedStyle(toolbar).borderRadius).toBe("8px");
+    button.blur();
+    await waitFor(() => expect(getComputedStyle(toolbar).opacity).toBe("0"));
+    // A long press on a touch screen shows yours, at the bubble's right edge.
+    const own = bubbles(canvasElement).at(-1);
+    const ownArticle = own?.closest("article");
+    const ownBar = ownArticle?.querySelector<HTMLElement>("[data-bubble-toolbar]");
+    if (!own || !ownArticle || !ownBar) throw new Error("Your toolbar");
+    fireEvent.pointerDown(own, { pointerType: "touch", clientX: 0, clientY: 0 });
+    await waitFor(() => expect(ownArticle.hasAttribute("data-toolbar-open")).toBe(true));
+    fireEvent.pointerUp(own, { pointerType: "touch" });
+    await waitFor(() => expect(getComputedStyle(ownBar).opacity).toBe("1"));
+    await expect(Math.round(ownBar.getBoundingClientRect().right)).toBe(
+      Math.round(own.getBoundingClientRect().right),
+    );
+    await expect(place()).toEqual(before);
+    // A tap anywhere else closes it.
+    fireEvent.pointerDown(canvasElement, { pointerType: "touch" });
+    await waitFor(() => expect(ownArticle.hasAttribute("data-toolbar-open")).toBe(false));
+  },
+};
+
+/** A conversation across two days: a centred divider where each stretch starts, nothing else. */
+export const TimeDividers: Story = {
+  render: () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(9, 12, 0, 0);
+    const today = new Date();
+    today.setHours(Math.max(today.getHours() - 2, 0), 5, 0, 0);
+    return (
+      <Column>
+        <TimeDivider at={yesterday.toISOString()} first />
+        <Own first minutes={0}>
+          Is the release checklist done?
+        </Own>
+        <Bot first last minutes={0}>
+          Two items are left: the changelog and the screenshots.
+        </Bot>
+        <TimeDivider at={today.toISOString()} />
+        <Own first minutes={0}>
+          And now?
+        </Own>
+        <Bot first last minutes={0}>
+          Both are done. The pull request is ready for review.
+        </Bot>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const dividers = [...canvasElement.querySelectorAll<HTMLElement>("[data-time-divider]")];
+    await expect(dividers.map((d) => d.textContent?.split(" ")[0])).toEqual(["Yesterday", "Today"]);
+    const log = canvasElement.querySelector('[role="log"]');
+    if (!log) throw new Error("The column");
+    const column = log.getBoundingClientRect();
+    for (const divider of dividers) {
+      const style = getComputedStyle(divider);
+      await expect(style.textAlign).toBe("center");
+      await expect(style.fontSize).toBe("12px");
+      // In the column, with no lines beside it.
+      await expect(Math.round(divider.getBoundingClientRect().width)).toBe(
+        Math.round(column.width),
+      );
+      await expect(divider.children.length).toBe(1);
+    }
+  },
+};
+
+/** A code block inside the bubble, at the bubble's full width. */
+export const WithCode: Story = {
+  render: () => (
+    <Column>
+      <Bot first last minutes={1}>
+        {"To try the checklist locally:\n\n```sh\npnpm --filter @concors/desktop dev\n```"}
+      </Bot>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const [bubble] = bubbles(canvasElement);
+    const code = bubble?.querySelector("pre")?.closest("[data-code-block], div");
+    if (!bubble || !code) throw new Error("A code block in the bubble");
+    const inner = bubble.getBoundingClientRect().width - 32;
+    await expect(Math.abs(code.getBoundingClientRect().width - inner)).toBeLessThan(1);
+  },
+};
+
+/** What a reply made, under its bubble: work lines, aligned with its left edge. */
+export const WithCardsAndWorkLines: Story = {
+  render: () => (
+    <Column>
+      <Bot
+        first
+        last
+        minutes={1}
+        below={
+          <MessageCards
+            cards={[
+              { kind: "action", id: ids.actionDone },
+              { kind: "action", id: ids.actionAway },
+            ]}
+            view={view}
+            actions={actions}
+            machine={ids.you}
+            workspace={null}
+            connection={null}
+            onSettled={() => undefined}
+          />
+        }
+      >
+        I read the pull request on your machine.
+      </Bot>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const [bubble] = bubbles(canvasElement);
+    const line = canvasElement.querySelector<HTMLElement>("[data-team-action]");
+    if (!bubble || !line) throw new Error("A bubble and a work line");
+    const left = bubble.getBoundingClientRect().left;
+    await expect(Math.abs(line.getBoundingClientRect().left - left)).toBeLessThan(1);
+    await expect(line.getBoundingClientRect().top).toBeGreaterThan(
+      bubble.getBoundingClientRect().bottom,
+    );
+  },
+};
+
+/** The live status: the bot working, its avatar in the avatar column under the last bubble. */
+export const LiveStatus: Story = {
+  render: () => (
+    <Column>
+      <Own first minutes={1}>
+        Summarize the latest team notes
+      </Own>
+      <BubbleWorking role="status" aria-label="Agent is working" avatar={avatar(true)} />
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const status = canvasElement.querySelector<HTMLElement>('[role="status"]');
+    const [own] = bubbles(canvasElement);
+    if (!status || !own) throw new Error("A working status under the bubble");
+    await expect(status.getBoundingClientRect().top).toBeGreaterThan(
+      own.getBoundingClientRect().bottom,
+    );
+    await expect(status.querySelector("[data-bot-avatar]")).not.toBeNull();
+  },
+};

@@ -2,6 +2,7 @@ import { useRef, useCallback, useEffect, useState, type CSSProperties } from "re
 import type { SupervisorBrief } from "@concors/protocol";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { X } from "lucide-react";
 import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
@@ -22,7 +23,7 @@ export function TaskDialog({
   review,
   setReview,
   briefs,
-  several,
+  machine,
   now,
   canEdit,
 }: {
@@ -33,7 +34,8 @@ export function TaskDialog({
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
-  several: boolean;
+  /** The machine the item is on, when there is more than one. */
+  machine: string | undefined;
   now: number;
   canEdit: boolean;
 }) {
@@ -95,6 +97,7 @@ export function TaskDialog({
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
+  const summary = brief?.reply || taskSummary(agent, brief);
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -123,19 +126,20 @@ export function TaskDialog({
               } as CSSProperties)
             : { opacity: 0 }
         }
-        className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-2 overflow-visible bg-transparent p-0 ring-0"
+        className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-ds-2 overflow-visible rounded-none bg-transparent p-0 shadow-none ring-0"
       >
         <DialogTitle className="sr-only">{waiting ? "Review Needs you item" : title}</DialogTitle>
         {/* Keep the measured dialog mounted when a step switches the responding daemon. */}
         <MachineScope source={active.source}>
           <div
             data-needs-you-popup=""
-            className="chat-scroll min-h-0 overflow-y-auto overscroll-contain rounded-xl bg-popover px-5 pt-5 text-popover-foreground ring-1 ring-foreground/10"
+            className="chat-scroll relative min-h-0 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating px-ds-6 pt-ds-6 text-fg-primary"
           >
             {waiting ? (
               <OverviewReview
                 row={active}
-                workspace={several ? active.project : ""}
+                workspace={active.project}
+                machine={machine}
                 brief={brief}
                 canEdit={canEdit}
                 waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
@@ -160,31 +164,43 @@ export function TaskDialog({
                 }}
               />
             ) : (
-              <div className="grid gap-3 pb-5">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 flex-1 truncate">
-                    {active.project} · {active.stage} · {age}
-                  </span>
-                  <Button variant="ghost" size="icon-sm" aria-label="Close task" onClick={close}>
+              <div className="grid gap-ds-3 pb-ds-6">
+                <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
+                  <span className="min-w-0 truncate">{active.project}</span>
+                  {machine && <span className="min-w-0 truncate">{machine}</span>}
+                  <span className="shrink-0">{active.stage}</span>
+                  <span className="shrink-0 tabular-nums">{age}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Close task"
+                    className="-mr-ds-2 ml-auto text-fg-secondary"
+                    onClick={close}
+                  >
                     <X />
                   </Button>
                 </div>
                 <button
+                  type="button"
                   onClick={() => {
                     close();
                     open();
                   }}
-                  className="text-left text-base font-semibold break-words hover:underline"
+                  className="rounded-ds-sm text-left ds-page-title wrap-anywhere text-fg-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
                 >
                   {title}
                 </button>
-                <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
-                  {brief?.reply || taskSummary(agent, brief) || "No session summary yet."}
-                </p>
+                {summary ? (
+                  <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
+                    {summary}
+                  </p>
+                ) : (
+                  <EmptyState compact inset="flush" title="No session summary yet" />
+                )}
                 <Button
                   className="justify-self-end"
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     close();
                     open();

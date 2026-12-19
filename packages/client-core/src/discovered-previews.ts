@@ -42,7 +42,9 @@ export function discoveredPreviews(
         personal: rank > 0,
         name:
           preview.name?.trim() ||
-          (process.previews.length > 1 ? `${process.name} :${preview.port}` : process.name),
+          (process.previews.length > 1
+            ? `${undotted(process.name)} :${preview.port}`
+            : undotted(process.name)),
         port: preview.port,
         preview,
         url,
@@ -52,3 +54,10 @@ export function discoveredPreviews(
   }
   return [...items.values()].sort((a, b) => a.port - b.port || a.name.localeCompare(b.name));
 }
+
+/**
+ * A name the daemon joined with "·" (`Weekly · Opus`, `node · cli.js`), as the app writes it: the
+ * parts a space apart. Older daemons send the joined form too, so it is taken out where the name
+ * is drawn rather than expected gone.
+ */
+export const undotted = (name: string) => name.replace(/\s*·\s*/g, " ").trim();

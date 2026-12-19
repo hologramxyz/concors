@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Locator } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
@@ -67,6 +68,20 @@ test("answer a personal task and follow up in the same session without a team", 
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     await expect(waiting).toContainText("Which color?");
     await page.screenshot({ path: info.outputPath("personal-board.png") });
+    await busy.hover();
+    const dismiss = working.getByRole("button", { name: /Dismiss task:/ });
+    await dismiss.click();
+    await expect(busy).toHaveCount(0);
+    await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+    await expect(busy).toHaveCount(1);
+    await button("List").click();
+    await working.hover();
+    await dismiss.click();
+    await button("Board").click();
+    await expect(busy).toHaveCount(0);
+    await button("Dismissed tasks (1)").click();
+    await page.getByRole("menuitem", { name: /hold this stream/ }).click();
+    await expect(busy).toHaveCount(1);
     await busy.click();
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -90,7 +105,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
     const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
-    await next.getByRole("button", { name: "Open chat" }).click();
+    await next.getByRole("button").filter({ hasText: "Personal studio" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("log")).toContainText("hello again");
     await button("Tasks").click();
     await busy.click();
@@ -238,11 +254,8 @@ test("filter sessions, step through requests and review an unread result once", 
     await waiting.getByRole("button", { name: "Allow once" }).click();
     await expect(review.locator("[data-session-card]")).toHaveCount(2);
     await expect(dialog).toHaveCount(0);
-    await review
-      .locator("[data-session-card]")
-      .filter({ hasText: "Desktop" })
-      .getByRole("button", { name: "Open chat" })
-      .click();
+    await review.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await dialog.getByRole("button", { name: "Open chat" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("All checks passed.");
     await button("Tasks").click();
@@ -273,10 +286,32 @@ test("confirming a request advances the review in place and closes it after the 
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
     await button("Tasks").click();
-    await page.locator("[data-session-card] button").filter({ hasText: "Which color?" }).click();
+    // The column says the card needs the person, so only the popup wears the pill.
+    const card = page.locator("[data-session-card]").filter({ hasText: "Which color?" });
+    await expect(card.locator("[data-needs-you-pill]")).toHaveCount(0);
+    await card.getByRole("button").filter({ hasText: "Which color?" }).click();
     const dialog = page.getByRole("dialog", { name: "Review Needs you item" });
+    await expect(dialog.locator("[data-needs-you-pill]")).toHaveText("Needs you");
     await expect(dialog).toContainText("1 of 2");
     await expect(button("Confirm")).toBeDisabled();
+    // The project opens the chat, over the title; 24 in from the card's edges, 24 over the answer.
+    const place = async (item: Locator) => {
+      const box = await item.boundingBox();
+      if (!box) throw new Error("Not in the popup");
+      return { top: box.y, bottom: box.y + box.height, left: box.x, right: box.x + box.width };
+    };
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished)));
+    const popup = await place(dialog.locator("[data-needs-you-popup]"));
+    const link = await place(dialog.getByRole("link", { name: "Review", exact: true }));
+    const title = await place(dialog.getByRole("heading", { name: "Which color?" }));
+    const rows = dialog.getByRole("radio");
+    const confirm = await place(button("Confirm"));
+    expect(Math.round(title.top - link.bottom)).toBe(8);
+    expect(Math.round(link.left - popup.left)).toBe(24);
+    expect(Math.round((await place(rows.nth(1))).top - (await place(rows.nth(0))).bottom)).toBe(8);
+    expect(Math.round(confirm.top - (await place(rows.last())).bottom)).toBe(24);
+    expect(Math.round(popup.right - confirm.right)).toBe(24);
+    expect(Math.round(popup.bottom - confirm.bottom)).toBe(24);
     await page.keyboard.press("b");
     const other = dialog.getByRole("textbox", { name: "Other answer: Which color?" });
     const custom = dialog.getByRole("radio", { name: "Something else" });
@@ -296,7 +331,9 @@ test("confirming a request advances the review in place and closes it after the 
     await page.keyboard.press("Enter");
     await expect(dialog).toContainText("1 of 1");
     await expect(dialog).toContainText("It wants to check the desktop build");
-    await expect(dialog).toContainText("My pick: allow");
+    // The suggested answer is marked on its button, with no line of its own.
+    await expect(dialog.getByRole("button", { name: "Allow once Recommended" })).toBeEnabled();
+    await expect(dialog).not.toContainText("My pick");
     await expect(dialog).not.toContainText("pnpm test");
     await button("More actions").click();
     await page.getByRole("menuitem", { name: "Show command" }).click();

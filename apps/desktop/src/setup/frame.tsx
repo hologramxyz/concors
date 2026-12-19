@@ -68,7 +68,9 @@ export function StepFrame({
           aria-busy={primary.busy || undefined}
           onClick={primary.onClick}
         >
-          {primary.busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
+          {primary.busy && (
+            <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
+          )}
           {primary.label}
         </Button>
       </div>
@@ -109,11 +111,10 @@ export function StepRail({ step, onGoTo }: { step: number; onGoTo: (step: number
                   className={cn(
                     "flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
                     current && "border-foreground bg-foreground text-background",
-                    done &&
-                      "border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400",
+                    done && "border-transparent bg-status-success-bg text-status-success",
                   )}
                 >
-                  {done ? <Check className="size-3" /> : index + 1}
+                  {done ? <Check className="size-ds-icon-xs" /> : index + 1}
                 </span>
                 {label}
               </button>
@@ -135,7 +136,7 @@ export function WaitingForMachine({ children }: { children?: ReactNode }) {
       role="status"
       className="flex items-center gap-3 rounded-xl border bg-muted/30 px-4 py-5 text-sm text-muted-foreground"
     >
-      <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+      <LoaderCircle className="size-ds-icon-sm shrink-0 animate-spin" aria-hidden="true" />
       <span>
         {children ??
           "Waiting for your machine. This step carries on as soon as Concors can reach it."}

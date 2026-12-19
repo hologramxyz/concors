@@ -134,7 +134,7 @@ export function TerminalPane({
               />
             )}
           <Button
-            size="sm"
+            size="md"
             variant={cliId ? "outline" : "default"}
             disabled={!canEdit || busy}
             onClick={() => void start()}
@@ -142,14 +142,14 @@ export function TerminalPane({
             {busy ? "Starting…" : "Retry terminal"}
           </Button>
           {/^Maximum of \d+ running terminals/.test(error) && background && (
-            <Button size="sm" variant="outline" onClick={background.manage}>
+            <Button size="md" variant="outline" onClick={background.manage}>
               Manage terminals
             </Button>
           )}
         </div>
       ) : (
         <span role="status" className="text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          <LoaderCircle className="size-ds-icon-sm animate-spin" aria-hidden="true" />
           <span className="sr-only">
             {canEdit ? "Starting terminal…" : "Waiting for terminal…"}
           </span>

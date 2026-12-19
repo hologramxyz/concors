@@ -57,7 +57,7 @@ export function startOptionAfter(id: StartOptionId, step: number): StartOption {
   );
 }
 
-/** First requests for an agent in the new workspace. */
+/** First requests for an agent in the new project. */
 export const AGENT_TEMPLATES = [
   "Explain how this project is organised",
   "Find and fix a failing test",
@@ -71,7 +71,7 @@ export const BOT_TEMPLATES = [
     label: "Bug triage",
     name: "scout",
     instructions:
-      "Triage bugs across my workspaces. Start an agent in the right workspace to fix each one, watch it and report back when it is done.",
+      "Triage bugs across my projects. Start an agent in the right project to fix each one, watch it and report back when it is done.",
   },
   {
     label: "Review follow-up",

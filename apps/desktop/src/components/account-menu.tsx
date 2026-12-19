@@ -28,7 +28,7 @@ import {
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
 import { PersonAvatar } from "@/team/avatars";
 import { TeamContext } from "@/team/state";
-import { MenuKeyChips } from "@/shortcuts/key-chips";
+import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { startSetup } from "@/setup/store";
 import {
   DropdownMenu,
@@ -78,7 +78,7 @@ export function AccountMenu({
         <DropdownMenuTrigger
           ref={trigger}
           data-whats-new-account={whatsNew ? "" : undefined}
-          className={`flex items-center rounded-md hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent ${collapsed ? "sidebar-rail-control" : "w-full gap-2 p-[8px] text-left"}`}
+          className={`flex items-center rounded-md outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-expanded:bg-fill-hover ${collapsed ? "sidebar-rail-control" : "w-full gap-2 p-[8px] text-left"}`}
           aria-label={
             auth ? `Account: ${auth.user.name}` : "Using this computer without an account"
           }
@@ -86,18 +86,18 @@ export function AccountMenu({
           {auth ? (
             <AccountAvatar user={auth.user} githubEnabled />
           ) : (
-            <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <UserRound className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
           )}
           {!collapsed && (
             <>
               <span className="min-w-0 flex-1 truncate text-ui font-medium">
                 {auth ? auth.user.name : "This computer"}
                 {auth && team?.team && (
-                  <span className="font-normal text-muted-foreground"> · {team.team.name}</span>
+                  <span className="ml-ds-1 font-normal text-fg-secondary">{team.team.name}</span>
                 )}
               </span>
               <ChevronsUpDown
-                className="size-3.5 shrink-0 text-muted-foreground"
+                className="size-ds-icon-xs shrink-0 text-fg-secondary"
                 aria-hidden="true"
               />
             </>
@@ -114,7 +114,7 @@ export function AccountMenu({
         >
           {auth && (
             <>
-              <DropdownMenuLabel className="p-[8px] text-ui font-normal text-muted-foreground">
+              <DropdownMenuLabel className="px-ds-2 py-[6px] text-sm font-normal text-fg-secondary">
                 <span className="block truncate text-foreground">{auth.user.name}</span>
                 <span className="block truncate" title={auth.user.email}>
                   {auth.user.email}
@@ -125,29 +125,35 @@ export function AccountMenu({
           )}
           {auth && team?.team && (
             <>
-              <DropdownMenuLabel className="px-[8px] pt-[6px] pb-1 text-xs font-normal text-muted-foreground">
-                {team.team.name}
-                {members.length > 0 &&
-                  " · " + members.length + (members.length === 1 ? " member" : " members")}
+              <DropdownMenuLabel className="flex gap-ds-2 px-ds-2 pt-[6px] pb-ds-1 text-xs font-normal text-fg-secondary">
+                <span className="min-w-0 truncate">{team.team.name}</span>
+                {members.length > 0 && (
+                  <span className="shrink-0">
+                    {members.length + (members.length === 1 ? " member" : " members")}
+                  </span>
+                )}
               </DropdownMenuLabel>
               {members.map((m) => (
-                <div key={m.id} className="flex items-center gap-2 px-[8px] py-1 text-ui">
+                <div
+                  key={m.id}
+                  className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
+                >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
                   <span className="min-w-0 flex-1 truncate">
                     {m.name}
-                    {m.id === auth.user.id && <span className="text-muted-foreground"> (you)</span>}
+                    {m.id === auth.user.id && <span className="text-fg-secondary"> (you)</span>}
                   </span>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-fg-secondary">
                     {m.id === owner ? "Owner" : "Member"}
                   </span>
                 </div>
               ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+              <DropdownMenuItem onSelect={team.openSettings}>
                 <UserPlus aria-hidden="true" />
                 Invite people
               </DropdownMenuItem>
-              <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+              <DropdownMenuItem onSelect={team.openSettings}>
                 <UsersRound aria-hidden="true" />
                 Team settings
               </DropdownMenuItem>
@@ -155,7 +161,6 @@ export function AccountMenu({
             </>
           )}
           <DropdownMenuItem
-            className="p-[8px] text-ui"
             onSelect={onOpenSettings}
             onPointerEnter={onSettingsIntent}
             onPointerDown={onSettingsIntent}
@@ -163,21 +168,20 @@ export function AccountMenu({
           >
             <Settings aria-hidden="true" />
             Settings
-            <MenuKeyChips id="settings" />
+            <MenuShortcutKeys id="settings" />
           </DropdownMenuItem>
           {auth && team?.user && !team.team && (
-            <DropdownMenuItem className="p-[8px] text-ui" onSelect={team.openSettings}>
+            <DropdownMenuItem onSelect={team.openSettings}>
               <UserPlus aria-hidden="true" />
               Create a team
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem className="p-[8px] text-ui" disabled={!canSetup} onSelect={startSetup}>
+          <DropdownMenuItem disabled={!canSetup} onSelect={startSetup}>
             <MapIcon aria-hidden="true" />
             Set up Concors
           </DropdownMenuItem>
           {whatsNew && (
             <DropdownMenuItem
-              className="p-[8px] text-ui"
               onSelect={() => {
                 openingWhatsNew.current = true;
                 whatsNew.open(trigger.current);
@@ -196,11 +200,11 @@ export function AccountMenu({
               )}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem className="p-[8px] text-ui" onSelect={() => setMobileAppOpen(true)}>
+          <DropdownMenuItem onSelect={() => setMobileAppOpen(true)}>
             <Smartphone aria-hidden="true" />
             Get the iOS app
           </DropdownMenuItem>
-          <DropdownMenuItem className="p-[8px] text-ui" onSelect={auth ? onSignOut : onSignIn}>
+          <DropdownMenuItem onSelect={auth ? onSignOut : onSignIn}>
             {auth ? <LogOut aria-hidden="true" /> : <LogIn aria-hidden="true" />}
             {auth ? "Sign out" : "Sign in"}
           </DropdownMenuItem>
@@ -257,7 +261,7 @@ export function MobileAccountMenu({
       >
         <AccountAvatar user={person} githubEnabled={!!auth} className="mobile-account-avatar" />
         <span className="min-w-0 flex-1 truncate">{name}</span>
-        <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+        <ChevronsUpDown className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
       </DialogTrigger>
       <DialogContent className="mobile-account-drawer">
         <DialogHeader>

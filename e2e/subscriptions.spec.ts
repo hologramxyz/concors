@@ -93,7 +93,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(second.getByText("Online", { exact: true })).toBeVisible();
     // Presence comes from the live daemon connection, not a stale control-plane heartbeat.
     await expect(staleHeartbeat.getByText("Online", { exact: true })).toBeVisible();
-    await expect(section.getByText("No subscriptions added yet.")).toBeVisible();
+    await expect(section.getByText("No subscriptions yet")).toBeVisible();
     await expect(section.getByText("Claude Code", { exact: true })).toHaveCount(0);
 
     await section.getByRole("button", { name: "Add subscription", exact: true }).click();
@@ -120,7 +120,7 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     await expect(claudeAccount).toContainText(/resets in/);
     await expect(
       claudeAccount
-        .getByRole("progressbar", { name: "Weekly · Fable" })
+        .getByRole("progressbar", { name: "Weekly Fable" })
         .locator('[data-usage-tone="danger"]'),
     ).toBeVisible();
 
@@ -131,13 +131,13 @@ test("adds accounts to a library and assigns one per provider to each machine", 
     const localClaudeOption = page.getByRole("menuitemradio", {
       name: "Use fixture-account@example.test",
     });
-    await expect(localClaudeOption).toContainText("Weekly · Fable");
+    await expect(localClaudeOption).toContainText("Weekly Fable");
     await expect(localClaudeOption).toContainText("91%");
     await localClaudeOption.click();
     await saveAssignments();
     // A signed-in assignment needs no status line; only a missing sign-in is called out.
     await expect(local.getByText("Needs sign-in", { exact: true })).toHaveCount(0);
-    await expect(localClaude).toContainText("Weekly · Fable");
+    await expect(localClaude).toContainText("Weekly Fable");
     await expect(localClaude).toContainText("91%");
 
     const assignmentSummary = claudeAccount.getByRole("button", {

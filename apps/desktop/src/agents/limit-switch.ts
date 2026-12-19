@@ -1,3 +1,4 @@
+import { undotted } from "@concors/client-core";
 import type { AgentPlanUsage, ProviderStatus } from "@concors/protocol";
 import { currentWindow, percentLabel, resetLabel } from "./usage-labels";
 
@@ -36,7 +37,7 @@ export function usageGlance(usage: AgentPlanUsage | null | undefined): string | 
     .sort((a, b) => (b.usedPercent ?? 0) - (a.usedPercent ?? 0))
     .slice(0, 2);
   return windows.length
-    ? windows.map((w) => `${w.label} ${percentLabel(w.usedPercent)}`).join(", ")
+    ? windows.map((w) => `${undotted(w.label)} ${percentLabel(w.usedPercent)}`).join(", ")
     : null;
 }
 

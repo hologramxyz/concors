@@ -3,6 +3,7 @@ import {
   BottomSheet,
   Button,
   Circle,
+  ProgressView,
   HStack,
   Image,
   List,
@@ -23,6 +24,7 @@ import {
   accessibilityValue,
   background,
   clipShape,
+  controlSize,
   disabled,
   font,
   frame,
@@ -43,21 +45,26 @@ import {
   truncationMode,
 } from "@expo/ui/swift-ui/modifiers";
 import type { NativeControl } from "@concors/client-core";
+import { statusColors } from "./status-colors";
 
 type Option = NonNullable<NativeControl["options"]>[number];
 type Page = Pick<NativeControl, "id" | "title" | "options"> & { disabled?: boolean };
 
-/** The sidebar's dot colors: destructive for a question or failure, primary for a finish. */
-const DOT = { attention: "#e5484d", done: { light: "#20211f", dark: "#ededed" } } as const;
+const statusLabel = {
+  attention: "Needs input",
+  failed: "Failed",
+  done: "Done",
+  working: "Working",
+};
 
 /**
  * A workspace's mark as the sidebar draws it without a favicon: its initial on a tile, or a folder;
- * a dot on its corner when a chat in it wants a look.
+ * on its corner a spinner while a chat in it works, or a dot when one waits, failed or is done.
  */
 function RowMark({ option, dark }: { option: Option; dark: boolean }) {
   if (!option.mark) return null;
   const muted = dark ? "#a3a3a3" : "#646464";
-  const dot = option.dot === "attention" ? DOT.attention : dark ? DOT.done.dark : DOT.done.light;
+
   return (
     <ZStack alignment="bottomTrailing" modifiers={[frame({ width: 24, height: 24 })]}>
       {option.mark === "folder" ? (
@@ -79,10 +86,20 @@ function RowMark({ option, dark }: { option: Option; dark: boolean }) {
           {option.mark.initial}
         </Text>
       )}
-      {option.dot ? (
+      {option.dot === "working" ? (
+        // Cut out of the row as on desktop, so its spokes don't run into the folder's lines.
+        <ProgressView
+          modifiers={[
+            controlSize("mini"),
+            frame({ width: 14, height: 14 }),
+            background(dark ? "#292929" : "#e8e8e3"),
+            clipShape("circle"),
+          ]}
+        />
+      ) : option.dot ? (
         <Circle
           modifiers={[
-            foregroundStyle(dot),
+            foregroundStyle(statusColors(dark)[option.dot]),
             frame({ width: 9, height: 9 }),
             background(dark ? "#292929" : "#e8e8e3"),
             clipShape("circle"),
@@ -212,7 +229,7 @@ function SheetPage({
   blocked: boolean;
   onChoose(option: Option): void;
 }) {
-  const text = dark ? "#ededed" : "#20211f";
+  const text = dark ? "#ededed" : "#121212";
   const muted = dark ? "#a3a3a3" : "#646464";
   const row = [listRowBackground(dark ? "#292929" : "#e8e8e3")];
   return (
@@ -279,7 +296,11 @@ function SheetPage({
                 modifiers={[
                   ...row,
                   disabled(off),
-                  accessibilityLabel([option.label, option.description].filter(Boolean).join(", ")),
+                  accessibilityLabel(
+                    [option.label, option.description, option.dot && statusLabel[option.dot]]
+                      .filter(Boolean)
+                      .join(", "),
+                  ),
                   accessibilityValue(option.selected ? "Selected" : ""),
                 ]}
               >

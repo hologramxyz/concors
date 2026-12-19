@@ -25,13 +25,16 @@ it("distinguishes an unknown CPU reading from zero and warns at 90 percent", () 
   expect(usageSummary({ ...usage, cpuPercent: 90 }).highCpu).toBe(true);
 });
 
-it("marks the machine green online, amber while (re)connecting and red when offline", () => {
-  expect(connectionIndicator("ready", false)).toEqual({ label: "Online", color: "bg-emerald-500" });
+it("marks the machine with the success mark online, the warning mark while (re)connecting and the danger mark when offline", () => {
+  expect(connectionIndicator("ready", false)).toEqual({
+    label: "Online",
+    color: "bg-status-success-mark",
+  });
   expect(connectionIndicator("disconnected", true).label).toBe("Reconnecting");
-  expect(connectionIndicator("handshaking", false).color).toBe("bg-amber-500");
+  expect(connectionIndicator("handshaking", false).color).toBe("bg-status-warning-mark");
   expect(connectionIndicator("disconnected", false)).toEqual({
     label: "Offline",
-    color: "bg-red-500",
+    color: "bg-status-danger-mark",
   });
   expect(connectionIndicator("error", false).label).toBe("Offline");
 });

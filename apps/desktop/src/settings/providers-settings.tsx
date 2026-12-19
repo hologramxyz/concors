@@ -1,5 +1,8 @@
+import { Field, fieldStack } from "@/components/ui/form-field";
+import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Bot, Download, ExternalLink, LoaderCircle, Pencil, Plus, RefreshCw } from "lucide-react";
 import {
   ProviderConfigSchema,
   type ProviderOperation,
@@ -20,6 +23,9 @@ import {
 import { ProviderIcon } from "@/agents/provider-icon";
 import { invalidateModelCatalogs } from "@/agents/model-catalog";
 import { Section, SettingsCard } from "@/views/settings-primitives";
+import { Checkbox } from "@/components/ui/choice";
+import { Select, SelectOption } from "@/components/ui/select";
+import { Details } from "@/components/ui/details";
 
 interface ProviderList {
   revision: number;
@@ -100,10 +106,12 @@ export function ProvidersSettings() {
     }
   };
   const visibleError = error ?? refreshError;
+  const shown = (data?.providers ?? []).filter((p) =>
+    `${p.label} ${p.engine}`.toLowerCase().includes(search.toLowerCase()),
+  );
   return (
     <Section
       title="Agent providers"
-      description="Run your own agent CLIs and accounts. Installations and settings belong to the connected machine and work from desktop or mobile."
       actions={
         <>
           <Button
@@ -121,7 +129,7 @@ export function ProvidersSettings() {
           </Button>
           <Button
             variant="outline"
-            size="sm"
+            size="md"
             disabled={!supported}
             onClick={() => setEditing("new")}
           >
@@ -131,10 +139,16 @@ export function ProvidersSettings() {
       }
     >
       {!supported && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Connect to a machine with provider settings support. Update its daemon if this page is
-          unavailable.
-        </p>
+        <EmptyState
+          role="status"
+          icon={<Bot />}
+          title={state?.status === "ready" ? "Update this machine" : "No machine connected"}
+          description={
+            state?.status === "ready"
+              ? "Update its Concors service to manage providers here."
+              : "Connect a machine to manage its providers."
+          }
+        />
       )}
       {visibleError && (
         <p role="alert" className="mt-4 text-sm text-destructive">
@@ -151,114 +165,120 @@ export function ProvidersSettings() {
             onChange={(e) => setSearch(e.target.value)}
           />
           <SettingsCard className="mt-4 divide-y">
-            {data?.providers
-              .filter((p) => `${p.label} ${p.engine}`.toLowerCase().includes(search.toLowerCase()))
-              .map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center gap-3 p-4">
-                  <ProviderIcon provider={p.id} />
-                  <div className="min-w-0 flex-1 basis-32">
-                    <p className="font-medium">{p.label}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {p.installStatus === "installing"
-                        ? "Installing on this machine…"
-                        : !p.installed
-                          ? "Not installed"
-                          : p.enabled
-                            ? "Installed, enabled"
-                            : "Installed, disabled"}
-                      {p.engine === "acp" ? ", ACP" : ""}
-                      {p.version?.installed ? `, ${p.version.installed}` : ""}
-                      {p.version?.updating
-                        ? ", updating…"
-                        : p.version?.updateAvailable
-                          ? `, ${p.version.latest} available`
-                          : ""}
+            {data && !shown.length && (
+              <EmptyState
+                compact
+                role="status"
+                inset="card"
+                title={search ? "No matching providers" : "No providers yet"}
+              />
+            )}
+            {shown.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-3 p-4">
+                <ProviderIcon provider={p.id} />
+                <div className="min-w-0 flex-1 basis-32">
+                  <p className="font-medium">{p.label}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {p.installStatus === "installing"
+                      ? "Installing on this machine…"
+                      : !p.installed
+                        ? "Not installed"
+                        : p.enabled
+                          ? "Installed, enabled"
+                          : "Installed, disabled"}
+                    {p.engine === "acp" ? ", ACP" : ""}
+                    {p.version?.installed ? `, ${p.version.installed}` : ""}
+                    {p.version?.updating
+                      ? ", updating…"
+                      : p.version?.updateAvailable
+                        ? `, ${p.version.latest} available`
+                        : ""}
+                  </p>
+                  {p.version?.updateAvailable &&
+                    !p.version.updating &&
+                    !p.version.updateCommand && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Update it the way you installed it.
+                      </p>
+                    )}
+                  {p.version?.updateError && (
+                    <p role="alert" className="mt-1 text-xs text-destructive">
+                      {p.version.updateError}
                     </p>
-                    {p.version?.updateAvailable &&
-                      !p.version.updating &&
-                      !p.version.updateCommand && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Update it the way you installed it.
-                        </p>
-                      )}
-                    {p.version?.updateError && (
-                      <p role="alert" className="mt-1 text-xs text-destructive">
-                        {p.version.updateError}
-                      </p>
-                    )}
-                    {p.error && (
-                      <p role="alert" className="mt-1 text-xs text-destructive">
-                        {p.error}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {!p.installed && p.canInstall && (
+                  )}
+                  {p.error && (
+                    <p role="alert" className="mt-1 text-xs text-destructive">
+                      {p.error}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {!p.installed && p.canInstall && (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      disabled={busy || p.installStatus === "installing"}
+                      onClick={() =>
+                        void execute({ kind: "install", id: p.id }).catch(() => {
+                          /* The operation already displayed its error. */
+                        })
+                      }
+                    >
+                      {p.installStatus === "installing" ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Download />
+                      )}{" "}
+                      Install
+                    </Button>
+                  )}
+                  {p.version?.updateAvailable && p.version.updateCommand && (
+                    <SidebarTooltip
+                      place="above"
+                      content={`Runs on this machine: ${p.version.updateCommand}`}
+                    >
                       <Button
                         variant="outline"
-                        size="sm"
-                        disabled={busy || p.installStatus === "installing"}
+                        size="md"
+                        disabled={busy || !!p.version.updating}
                         onClick={() =>
-                          void execute({ kind: "install", id: p.id }).catch(() => {
+                          void execute({ kind: "update", id: p.id }).catch(() => {
                             /* The operation already displayed its error. */
                           })
                         }
                       >
-                        {p.installStatus === "installing" ? (
+                        {p.version.updating ? (
                           <LoaderCircle className="animate-spin" />
                         ) : (
                           <Download />
                         )}{" "}
-                        Install
+                        Update
                       </Button>
-                    )}
-                    {p.version?.updateAvailable && p.version.updateCommand && (
-                      <SidebarTooltip
-                        place="above"
-                        content={`Runs on this machine: ${p.version.updateCommand}`}
-                      >
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy || !!p.version.updating}
-                          onClick={() =>
-                            void execute({ kind: "update", id: p.id }).catch(() => {
-                              /* The operation already displayed its error. */
-                            })
-                          }
-                        >
-                          {p.version.updating ? (
-                            <LoaderCircle className="animate-spin" />
-                          ) : (
-                            <Download />
-                          )}{" "}
-                          Update
-                        </Button>
-                      </SidebarTooltip>
-                    )}
-                    {p.installLink && (
-                      <a
-                        href={p.installLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex size-8 items-center justify-center rounded hover:bg-muted"
-                        aria-label={`${p.label} installation and sign-in guide`}
-                      >
-                        <ExternalLink className="size-4" />
-                      </a>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Configure ${p.label}`}
-                      disabled={p.installStatus === "installing"}
-                      onClick={() => setEditing(p)}
+                    </SidebarTooltip>
+                  )}
+                  {p.installLink && (
+                    <a
+                      href={p.installLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex size-8 items-center justify-center rounded hover:bg-muted"
+                      aria-label={`${p.label} installation and sign-in guide`}
                     >
-                      <Pencil />
-                    </Button>
-                  </div>
+                      <ExternalLink className="size-ds-icon-sm" />
+                    </a>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Configure ${p.label}`}
+                    disabled={p.installStatus === "installing"}
+                    onClick={() => setEditing(p)}
+                  >
+                    <Pencil />
+                  </Button>
                 </div>
-              ))}
+              </div>
+            ))}
             {!data && (
               <p role="status" className="p-4 text-sm text-muted-foreground">
                 Checking installed providers…
@@ -375,61 +395,52 @@ function ProviderEditor({
             void submit();
           }}
         >
-          <label className="block space-y-1 text-sm">
-            Name
+          <Field label="Name">
             <Input value={label} onChange={(e) => setLabel(e.target.value)} required />
-          </label>
-          <label className="block space-y-1 text-sm">
-            Protocol
-            <select
-              className="h-9 w-full rounded border bg-background px-3"
+          </Field>
+          <Field label="Protocol">
+            <Select
+              className="w-full"
               value={engine}
-              onChange={(e) => setEngine(e.target.value as typeof engine)}
+              onValueChange={(value) => setEngine(value as typeof engine)}
             >
               {["acp", "codex", "claude", "opencode", "pi", "omp"].map((e) => (
-                <option key={e} value={e}>
+                <SelectOption key={e} value={e}>
                   {e === "acp" ? "Agent Client Protocol (ACP)" : e}
-                </option>
+                </SelectOption>
               ))}
-            </select>
-          </label>
-          <label className="block space-y-1 text-sm">
-            Executable
+            </Select>
+          </Field>
+          <Field label="Executable">
             <Input
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               placeholder="agent-cli or /path/to/agent"
               required
             />
-          </label>
-          <label className="block space-y-1 text-sm">
-            Arguments, one per line
+          </Field>
+          <Field label="Arguments, one per line">
             <Textarea
               className="font-mono text-sm"
               value={args}
               onChange={(e) => setArgs(e.target.value)}
               placeholder="--acp"
             />
-          </label>
+          </Field>
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-            />{" "}
-            Enable in the agent picker
+            <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable in
+            the agent picker
           </label>
-          <details>
+          <Details>
             <summary className="cursor-pointer text-sm">Credentials and model filter</summary>
-            <div className="mt-3 space-y-3">
+            <div className={cn("mt-ds-3", fieldStack)}>
               <p className="text-xs text-muted-foreground">
                 Credential values stay on the machine. Existing values are preserved unless replaced
                 or removed.
               </p>
               {provider?.envKeys.map((key) => (
                 <label key={key} className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={removeEnv.includes(key)}
                     onChange={(e) =>
                       setRemoveEnv((old) =>
@@ -440,37 +451,34 @@ function ProviderEditor({
                   Remove {key}
                 </label>
               ))}
-              <label className="block space-y-1 text-sm">
-                Environment variable
+              <Field label="Environment variable">
                 <Input
                   value={envKey}
                   onChange={(e) => setEnvKey(e.target.value)}
                   placeholder="PROVIDER_API_KEY"
                   autoComplete="off"
                 />
-              </label>
-              <label className="block space-y-1 text-sm">
-                New value
+              </Field>
+              <Field label="New value">
                 <Input
                   type="password"
                   value={envValue}
                   onChange={(e) => setEnvValue(e.target.value)}
                   autoComplete="new-password"
                 />
-              </label>
-              <label className="block space-y-1 text-sm">
-                Model IDs, one per line
+              </Field>
+              <Field label="Model IDs, one per line">
                 <Textarea
                   className="font-mono text-sm"
                   value={models}
                   onChange={(e) => setModels(e.target.value)}
                   placeholder="Leave blank to show the provider’s full catalog"
                 />
-              </label>
+              </Field>
             </div>
-          </details>
+          </Details>
           {!["pi", "omp"].includes(engine) && provider?.params?.supportsMcpServers !== false && (
-            <details>
+            <Details>
               <summary className="cursor-pointer text-sm">MCP servers</summary>
               <p className="mt-3 text-xs text-muted-foreground">
                 {provider?.mcpServerNames?.length
@@ -479,8 +487,7 @@ function ProviderEditor({
                 Leave blank to keep the current servers. Enter [] to remove these overrides. The
                 agent also loads its own MCP configuration.
               </p>
-              <label className="mt-3 block space-y-1 text-sm">
-                Replace MCP configuration
+              <Field label="Replace MCP configuration" className="mt-ds-4">
                 <Textarea
                   aria-label="MCP server configuration"
                   className="min-h-28 font-mono text-xs"
@@ -489,12 +496,12 @@ function ProviderEditor({
                   spellCheck={false}
                   placeholder={'[{"name":"docs","type":"http","url":"https://example.com/mcp"}]'}
                 />
-              </label>
+              </Field>
               <p className="mt-2 text-xs text-muted-foreground">
                 HTTP/SSE: name, type, url, optional headers. Stdio: name, type, command, args,
                 optional env. Credential values stay on the machine.
               </p>
-            </details>
+            </Details>
           )}
           {error && (
             <p role="alert" className="text-sm text-destructive">

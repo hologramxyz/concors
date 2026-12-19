@@ -42,6 +42,7 @@ export function RunningPreviews({
   const renamable = !!capabilities?.includes(PREVIEW_NAMES_CAPABILITY);
   const [showAll, setShowAll] = useState(false);
   const items = showAll ? all : personal;
+  const more = all.length - personal.length;
   const open = (preview: DiscoveredPreview) => {
     setError(null);
     void openPreview(preview.preview, preview.url).catch((cause: unknown) => {
@@ -80,16 +81,16 @@ export function RunningPreviews({
         onStopped={() => setStopping(null)}
       />
       {items.length > 0 && (
-        <ul className="@container divide-y">
+        <ul className="@container space-y-px">
           {items.map((preview) => {
             const usage = previewUsage(preview.process);
             const address = previewAddress(preview.url);
             return (
               <li
                 key={preview.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3"
+                className="flex min-h-(--ds-size-row-avatar) flex-wrap items-center gap-x-ds-3 gap-y-ds-1 rounded-ds-sm px-ds-3 py-ds-2"
               >
-                <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Globe className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
                 {renaming?.id === preview.id ? (
                   <input
                     aria-label="Preview name"
@@ -109,7 +110,7 @@ export function RunningPreviews({
                         setRenaming(null);
                       }
                     }}
-                    className="min-w-0 flex-1 rounded bg-background px-2 py-1 ring-1 ring-ring outline-none"
+                    className="min-w-0 flex-1 rounded-ds-sm bg-fill-control px-ds-2 py-ds-1 text-sm ring-1 ring-focus outline-none"
                   />
                 ) : (
                   <SidebarTooltip
@@ -119,7 +120,7 @@ export function RunningPreviews({
                           <span>
                             {preview.name}
                             {machine && (
-                              <span className="ml-2 text-xs text-muted-foreground">{machine}</span>
+                              <span className="ml-ds-2 text-xs opacity-75">{machine}</span>
                             )}
                           </span>
                           <span className="opacity-75">:{preview.port}</span>
@@ -136,19 +137,19 @@ export function RunningPreviews({
                       type="button"
                       aria-label={`Open preview: ${preview.name}`}
                       onClick={() => open(preview)}
-                      className="min-w-0 flex-1 basis-2/3 text-left @min-[360px]:basis-0"
+                      className="min-w-0 flex-1 basis-2/3 rounded-ds-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-focus @min-[360px]:basis-0"
                     >
                       <span className="block truncate font-medium">
                         {preview.name}
                         {machine && (
-                          <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          <span className="ml-ds-2 text-xs font-normal text-fg-secondary">
                             {machine}
                           </span>
                         )}
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">
+                      <span className="block truncate text-xs text-fg-secondary">
                         {preview.projectName && (
-                          <span className="font-sans">{preview.projectName} · </span>
+                          <span className="mr-ds-2 font-sans">{preview.projectName}</span>
                         )}
                         <span className="font-mono">{address ?? "Port " + preview.port}</span>
                       </span>
@@ -162,16 +163,16 @@ export function RunningPreviews({
                       tabIndex={0}
                       aria-label={usage.warning}
                       data-preview-warning
-                      className="flex shrink-0 rounded p-1 text-amber-500 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex shrink-0 rounded-ds-sm p-ds-1 text-status-warning outline-none focus-visible:ring-1 focus-visible:ring-focus"
                     >
-                      <TriangleAlert className="size-3.5" aria-hidden="true" />
+                      <TriangleAlert className="size-ds-icon-xs" aria-hidden="true" />
                     </span>
                   </SidebarTooltip>
                 )}
                 <span className="flex max-w-full flex-wrap items-center gap-1">
                   {address && (
                     <Button
-                      size="sm"
+                      size="md"
                       variant="ghost"
                       onClick={async () => {
                         await navigator.clipboard.writeText(address);
@@ -228,20 +229,19 @@ export function RunningPreviews({
           })}
         </ul>
       )}
-      {all.length > personal.length && (
-        <button
-          type="button"
+      {more > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
           aria-expanded={showAll}
           onClick={() => setShowAll(!showAll)}
-          className="mt-2 text-xs text-muted-foreground hover:text-foreground"
+          className="m-ds-1 text-fg-secondary"
         >
-          {showAll
-            ? "Show only personal previews"
-            : `Show ${all.length - personal.length} more running on this machine`}
-        </button>
+          {showAll ? "Show only personal previews" : `Show ${more} more`}
+        </Button>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-ui text-destructive">
+        <p role="alert" className="px-ds-3 py-ds-2 text-ui text-status-danger">
           {error}
         </p>
       )}

@@ -16,25 +16,30 @@ export function WorkspaceFilter({
   filter,
   onFilter,
 }: {
-  workspaces: readonly { id: string; name: string }[];
+  /** With the machine each is on, when there is more than one. */
+  workspaces: readonly { id: string; name: string; machine?: string | undefined }[];
   /** A workspace's ID, or `ALL_WORKSPACES`. */
   filter: string;
   onFilter: (filter: string) => void;
 }) {
-  const name = workspaces.find((workspace) => workspace.id === filter)?.name ?? "All projects";
+  const shown = workspaces.find((workspace) => workspace.id === filter);
+  const name = shown?.name ?? "All projects";
   return (
     <div data-tauri-drag-region="false" className="flex min-w-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            size="sm"
-            aria-label={`Projects shown: ${name}`}
-            className="max-w-[min(31vw,14rem)] min-w-0 shrink"
+            size="lg"
+            aria-label={`Projects shown: ${name}${shown?.machine ? `, ${shown.machine}` : ""}`}
+            className="max-w-[min(31vw,14rem)] min-w-0 shrink rounded-ds-sm"
           >
             <Folder aria-hidden="true" />
             <span className="min-w-0 truncate">{name}</span>
-            <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+            {shown?.machine && (
+              <span className="min-w-0 truncate text-fg-secondary">{shown.machine}</span>
+            )}
+            <ChevronDown aria-hidden="true" className="text-fg-secondary" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max max-w-[calc(100vw-16px)] min-w-48">
@@ -44,6 +49,11 @@ export function WorkspaceFilter({
             {workspaces.map((workspace) => (
               <DropdownMenuRadioItem key={workspace.id} value={workspace.id}>
                 <span className="truncate">{workspace.name}</span>
+                {workspace.machine && (
+                  <span className="ml-auto truncate pl-ds-3 text-xs text-fg-secondary">
+                    {workspace.machine}
+                  </span>
+                )}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

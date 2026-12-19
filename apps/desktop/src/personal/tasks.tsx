@@ -1,8 +1,10 @@
+import { deletionKey, usePendingDeletions } from "@/agents/pending-deletions";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { PersonalTask } from "./work";
-import { useContext, useState, useEffect } from "react";
+import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
+  ArchiveRestore,
   CheckCircle2,
   ChevronDown,
   Eye,
@@ -14,13 +16,23 @@ import {
 } from "lucide-react";
 import { type WorkspaceSnapshot } from "@concors/protocol";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext, useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { TeamHeader } from "@/team/parts";
 import { useTeam } from "@/team/state";
 import { TaskCard } from "./task-card";
-import { usePref } from "./task-prefs";
+import { usePref, readPref, writePref } from "./task-prefs";
+import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
+import { Toast } from "@/components/ui/toast";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
@@ -33,6 +45,7 @@ import {
   type ReviewState,
 } from "./task-review";
 import { useBriefs } from "./use-briefs";
+import { Collapse } from "@/components/ui/collapse";
 
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
@@ -42,58 +55,55 @@ export interface PersonalWorkspace {
 }
 
 const icons = {
-  "Needs you": <CircleHelp className="size-4 text-amber-600 dark:text-amber-400" />,
-  Working: <CircleDashed className="size-4 text-muted-foreground" />,
-  "Ready for review": <Eye className="size-4 text-blue-600 dark:text-blue-400" />,
-  Done: <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />,
+  "Needs you": <CircleHelp className="size-ds-icon-sm text-status-warning-mark" />,
+  Working: <CircleDashed className="size-ds-icon-sm text-fg-secondary" />,
+  "Ready for review": <Eye className="size-ds-icon-sm text-status-info-mark" />,
+  Done: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
 };
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
   return (
-    <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <div className="rounded-xl bg-muted p-3">
-        <MessageSquarePlus className="size-6" />
-      </div>
-      <h3 className="text-lg font-semibold">
-        {workspace ? "Start with a chat" : "Connect a machine to see your work"}
-      </h3>
-      <p className="text-ui leading-relaxed text-muted-foreground">
-        Your agent chats appear here automatically. When an agent needs a decision, open its task to
-        reply. Only you can see this list.
-      </p>
-      {workspace && (
-        <Button disabled={!canEdit} onClick={onStartChat}>
-          {workspace.projects.length ? "Start a chat" : "Open a project"}
-        </Button>
-      )}
-    </div>
+    <EmptyState
+      icon={<MessageSquarePlus />}
+      title={workspace ? "Start with a chat" : "No machine connected"}
+      description={
+        workspace ? "Your agent chats show up here." : "Connect a machine to see your work."
+      }
+      action={
+        workspace && (
+          <Button size="xl" disabled={!canEdit} onClick={onStartChat}>
+            {workspace.projects.length ? "Start a chat" : "Open a project"}
+          </Button>
+        )
+      }
+    />
   );
 }
 
 const empty = {
-  "Needs you": "You’re all caught up.",
-  Working: "No active chats.",
-  "Ready for review": "Nothing to review.",
-  Done: "No finished chats.",
+  "Needs you": "All caught up",
+  Working: "No active chats",
+  "Ready for review": "Nothing to review",
+  Done: "No finished chats",
 };
 
 function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
   const hasProject = !!workspace?.projects.length;
   return (
-    <div className="flex min-h-0 flex-1 overflow-y-auto">
-      <div className="m-auto flex max-w-md flex-col items-center gap-3 p-6 text-center">
-        <div className="rounded-xl bg-muted p-3">
-          <SquareKanban aria-hidden="true" className="size-6" />
-        </div>
-        <h3 className="text-lg font-semibold">Your first task starts with a chat</h3>
-        <p className="text-ui leading-relaxed text-muted-foreground">
-          {hasProject ? "Message an agent" : "Start a project and message an agent"} to create a
-          task here automatically. Open the task to follow progress, answer questions, and review
-          the result.
-        </p>
-        <Button onClick={onStartChat}>{hasProject ? "Start a chat" : "Start a project"}</Button>
-      </div>
-    </div>
+    <EmptyState
+      icon={<SquareKanban />}
+      title="Your first task starts with a chat"
+      description={
+        hasProject
+          ? "Message an agent to track its progress here."
+          : "Start a project and message an agent to track its work here."
+      }
+      action={
+        <Button size="xl" onClick={onStartChat}>
+          {hasProject ? "Start a chat" : "Start a project"}
+        </Button>
+      }
+    />
   );
 }
 
@@ -123,6 +133,11 @@ function Briefs({
 }
 
 export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
+  const { user } = useTeam();
+  return <TaskBoard key={user ?? "offline"} {...props} />;
+}
+
+function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -140,36 +155,46 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   const fleet = useFleet();
   const { user } = useTeam();
   const agents = useAgents();
+  const pendingDeletes = usePendingDeletions();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
   const all = sources
     .flatMap((source) => {
       const machine = source?.host.machineId ?? props.machine;
-      return personalTasks(
-        source?.agents ?? agents,
-        source ? source.connection.workspace : props.workspace,
-      ).map((task) => ({
-        ...task,
-        source,
-        machine,
-        key: resourceKey(machine, task.agent.id),
-        projectKey: resourceKey(machine, task.agent.projectId),
-        origin:
-          multiple && source
-            ? {
-                label: source.host.label,
-                icon: source.icon,
-                local: machine === "local",
-                project: task.project,
-              }
-            : undefined,
-        project: multiple && source ? task.project + " · " + source.host.label : task.project,
-      }));
+      const workspace = source ? source.connection.workspace : props.workspace;
+      return personalTasks(source?.agents ?? agents, workspace)
+        .filter(
+          (task) =>
+            !pendingDeletes.has(deletionKey(workspace?.machineId ?? machine, task.agent.id)),
+        )
+        .map((task) => ({
+          ...task,
+          source,
+          machine,
+          key: resourceKey(machine, task.agent.id),
+          projectKey: resourceKey(machine, task.agent.projectId),
+          origin:
+            multiple && source
+              ? {
+                  label: source.host.label,
+                  icon: source.icon,
+                  local: machine === "local",
+                  project: task.project,
+                }
+              : undefined,
+        }));
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
   const workspaces = [
-    ...new Map(all.map((t) => [t.projectKey, { id: t.projectKey, name: t.project }])).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name));
+    ...new Map(
+      all.map((t) => [
+        t.projectKey,
+        { id: t.projectKey, name: t.project, machine: t.origin?.label },
+      ]),
+    ).values(),
+  ].sort(
+    (a, b) => a.name.localeCompare(b.name) || (a.machine ?? "").localeCompare(b.machine ?? ""),
+  );
   const [filter, setFilter] = usePref(
     "concors.tasks.project." + (user ?? "offline"),
     [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
@@ -189,7 +214,26 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   useEffect(() => {
     if (all.length && seen === "new") setSeen("seen");
   }, [all.length, seen, setSeen]);
-  const rows = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const preference = "concors.tasks.dismissed." + (user ?? "offline");
+  const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
+  const [undo, setUndo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 10000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+  const update = (key: string, activity: string | null) => {
+    const next = changeDismissal(dismissed, key, activity);
+    writePref(preference, JSON.stringify([...next]));
+    setDismissed(next);
+    setUndo(activity === null ? null : key);
+  };
+  const scoped = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const hidden = scoped.filter(
+    (row) => dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row),
+  );
+  const hiddenKeys = new Set(hidden.map((row) => row.key));
+  const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
   const [briefs, record] = useState(new Map<string, BriefMap>());
   const waiting = rows.filter(
     (task) =>
@@ -201,6 +245,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
   if (current !== review) setReview(current);
   const active = current && queue.find((row) => reviewKey(row) === current.key);
   const inspected = rows.find((row) => row.key === detail);
+  if (detail && !inspected) setDetail(null);
   const open = (task: (typeof rows)[number]) => {
     if (fleet && task.source && task.machine !== fleet.focused)
       fleet.visit(task.source.host, { kind: "agent", id: task.agent.id });
@@ -221,69 +266,111 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           </MachineScope>
         );
       })}
-      <TeamHeader icon={<SquareKanban className="size-4 text-muted-foreground" />} title="Tasks">
+      <TeamHeader
+        icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
+        title="Tasks"
+      >
+        {hidden.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                aria-label={`Dismissed tasks (${hidden.length})`}
+                title="Dismissed tasks"
+              >
+                <ArchiveRestore />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-80 w-72 max-w-[85vw] overflow-y-auto">
+              <DropdownMenuLabel>Restore a task</DropdownMenuLabel>
+              {hidden.map((row) => (
+                <DropdownMenuItem key={row.key} onSelect={() => update(row.key, null)}>
+                  <ArchiveRestore />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{row.title}</span>
+                    <span className="truncate text-xs text-fg-secondary">
+                      {row.project}
+                      {row.origin && ` / ${row.origin.label}`}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {workspaces.length > 1 && (
           <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
         )}
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex rounded-lg border bg-muted/50 p-0.5"
+          className="flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
         >
           {(["board", "list"] as const).map((mode) => (
-            <button
-              type="button"
+            <Button
               key={mode}
+              size="sm"
+              variant="ghost"
               aria-label={mode === "list" ? "List" : "Board"}
               aria-pressed={view === mode}
               onClick={() => setView(mode)}
               className={cn(
-                "mobile-hit-area inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors",
-                view === mode ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                "mobile-hit-area",
+                view === mode
+                  ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
+                  : "text-fg-secondary hover:text-fg-primary",
               )}
             >
               {mode === "list" ? (
                 <>
-                  <List className="size-3.5" />
+                  <List />
                   <span className="max-sm:sr-only">List</span>
                 </>
               ) : (
                 <>
-                  <SquareKanban className="size-3.5" />
+                  <SquareKanban />
                   <span className="max-sm:sr-only">Board</span>
                 </>
               )}
-            </button>
+            </Button>
           ))}
         </div>
       </TeamHeader>
-      <div
-        role="status"
-        aria-atomic="true"
-        className="pointer-events-none fixed top-14 left-1/2 z-50 max-w-[90vw] -translate-x-1/2"
-      >
-        {receipt && (
-          <div className="flex items-center gap-2 rounded-lg border bg-popover px-4 py-3 text-ui text-popover-foreground shadow-md motion-safe:animate-in motion-safe:fade-in-0">
-            <CheckCircle2
-              aria-hidden="true"
-              className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-            />
-            <span className="shrink-0 font-medium">
-              {receipt.result === "queued" ? "Message queued" : "Message sent"}
-            </span>
-            <span className="max-w-48 truncate text-muted-foreground">{receipt.title}</span>
-          </div>
-        )}
+      <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col gap-ds-2">
+        <Toast
+          open={!!receipt}
+          title={receipt?.result === "queued" ? "Message queued" : "Message sent"}
+          description={receipt && <span className="block truncate">{receipt.title}</span>}
+        />
+        <Toast
+          open={!!undo && hiddenKeys.has(undo)}
+          title="Task dismissed"
+          description="The chat is still available."
+          action={
+            <Button size="md" variant="ghost" onClick={() => undo && update(undo, null)}>
+              Undo
+            </Button>
+          }
+        />
       </div>
-      {!all.length && seen === "new" && props.workspace && props.canEdit ? (
+      {!rows.length && hidden.length ? (
+        <EmptyState
+          icon={<ArchiveRestore />}
+          title="All tasks dismissed"
+          description="Use Dismissed tasks to restore a chat to this board."
+        />
+      ) : !all.length && seen === "new" && props.workspace && props.canEdit ? (
         <FirstTask {...props} />
       ) : !rows.length ? (
         <StartChat {...props} />
       ) : (
+        // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
           className={cn(
-            "@container min-h-0 flex-1 overflow-auto p-4 sm:pb-12",
-            list ? "space-y-4" : "flex gap-3",
+            // Room at the foot for the bot dock, which floats over the board's corner.
+            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group sm:pb-12",
+            list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
           {stages.map((stage) => {
@@ -304,13 +391,14 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
             const heading = (
               <>
                 {icons[stage]}
-                {stage}
+                <span className="truncate">{stage}</span>
                 <span
                   className={cn(
-                    "rounded-full px-1.5 text-xs tabular-nums",
+                    "tabular-nums",
+                    // The attention colour only for attention: the Needs-you count when something waits.
                     stage === "Needs you" && tasks.length
-                      ? "bg-amber-400/25 text-amber-900 dark:text-amber-200"
-                      : "text-muted-foreground",
+                      ? "inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
+                      : "font-normal text-fg-secondary",
                   )}
                 >
                   {reminders ? waiting.length : tasks.length}
@@ -321,7 +409,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
               <section
                 key={stage}
                 aria-label={stage}
-                className={cn(!list && "flex min-w-[18rem] flex-1 flex-col")}
+                className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
                 <h3 className="text-ui font-medium">
                   {list ? (
@@ -329,36 +417,31 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                       type="button"
                       aria-expanded={!folded}
                       onClick={() => collapse({ ...collapsed, [stage]: !folded })}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-md bg-muted/60 px-3 hover:bg-muted max-sm:min-h-11"
+                      className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
                       <ChevronDown
                         className={cn(
-                          "size-3.5 text-muted-foreground transition-transform",
+                          "size-ds-icon-sm text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
                           folded && "-rotate-90",
                         )}
                       />
                     </button>
                   ) : (
-                    <span className="mb-2 flex min-h-7 items-center gap-2 px-1">{heading}</span>
+                    <span className="mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2">
+                      {heading}
+                    </span>
                   )}
                 </h3>
-                {!folded && (
+                <Fold list={list} open={!folded}>
                   <div
                     className={
-                      list ? "divide-y divide-border/60" : "min-h-0 space-y-2 overflow-y-auto p-0.5"
+                      list
+                        ? "space-y-px pt-ds-1"
+                        : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && (
-                      <p
-                        className={cn(
-                          "p-3 text-ui text-muted-foreground",
-                          !list && "rounded-lg border border-dashed text-center",
-                        )}
-                      >
-                        {empty[stage]}
-                      </p>
-                    )}
+                    {!tasks.length && <EmptyState compact title={empty[stage]} />}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard
@@ -369,6 +452,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
                           open={() => open(task)}
+                          dismiss={() => update(task.key, activityKey(task))}
                           review={
                             !task.source?.indexed && stage === "Needs you"
                               ? () =>
@@ -390,9 +474,12 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                     {earlier > 0 && (
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="md"
                         aria-expanded={showEarlier}
-                        className="w-full text-muted-foreground"
+                        className={cn(
+                          "text-fg-secondary",
+                          compact ? "w-full" : "w-fit justify-self-start",
+                        )}
                         onClick={() => setShowEarlier(!showEarlier)}
                       >
                         {showEarlier
@@ -400,11 +487,13 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
                           : reminders
                             ? `Inactive for 7+ days (${earlier})`
                             : `Earlier (${earlier})`}
-                        <ChevronDown className={cn("size-3.5", showEarlier && "rotate-180")} />
+                        <ChevronDown
+                          className={cn("size-ds-icon-sm", showEarlier && "rotate-180")}
+                        />
                       </Button>
                     )}
                   </div>
-                )}
+                </Fold>
               </section>
             );
           })}
@@ -417,7 +506,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           keys={queue.map(reviewKey)}
           review={current}
           setReview={setReview}
-          several={multiple || (filter === ALL_WORKSPACES && workspaces.length > 1)}
+          machine={active.origin?.label}
           briefs={briefs.get(active.machine)}
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
@@ -432,7 +521,7 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
           keys={[inspected.key]}
           review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}
-          several
+          machine={inspected.origin?.label}
           briefs={briefs.get(inspected.machine)}
           now={now}
           canEdit={inspected.source?.canEdit ?? props.canEdit}
@@ -441,4 +530,9 @@ export function PersonalTasks(props: PersonalWorkspace & { machine: string }) {
       )}
     </div>
   );
+}
+
+/** A group of the list folds; a board's column is always open and scrolls by itself. */
+function Fold({ list, open, children }: { list: boolean; open: boolean; children: ReactNode }) {
+  return list ? <Collapse open={open}>{children}</Collapse> : children;
 }

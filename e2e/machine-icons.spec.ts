@@ -83,7 +83,7 @@ test("machine icons persist, update project groups, and reset", async ({ page })
   await server.getByRole("button", { name: LONG_NAME, exact: true }).click();
   await manage(page);
   const local = page.getByLabel("Local machine", { exact: true });
-  await expect(local.getByRole("heading", { name: "This computer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This computer" })).toBeVisible();
   await expect(local).not.toContainText(/Memory|Disk/);
   await page.getByRole("button", { name: `Change icon for ${LONG_NAME}` }).click();
   const picker = page.getByRole("dialog", { name: "Customize machine icon" });

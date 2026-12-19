@@ -14,12 +14,10 @@ import {
 } from "react";
 import { cn } from "cn";
 import {
-  DEFAULT_APPEARANCE,
   SupervisorCharacter,
   defaultRegistry,
   sameAppearance,
   supervisorBody,
-  validateAppearance,
   type BodyShapeDefinition,
   type CharacterAppearance,
   type FaceDefinition,
@@ -43,6 +41,7 @@ import {
   useMediaQuery,
   useReducedMotion,
 } from "./bot-character-support";
+import { paletteColor, resolveBotAppearance } from "./bot-palette";
 
 const BODIES = [...defaultRegistry.bodies.values()];
 const PALETTES = [...defaultRegistry.palettes.values()];
@@ -59,7 +58,7 @@ const PENDING_OPACITY = 0.5;
 const GLYPH = "text-foreground";
 const GLYPH_GRID = "grid grid-cols-6 gap-1.5 max-[380px]:grid-cols-4";
 const TILE =
-  "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:opacity-50";
+  "mobile-tap-target relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg border transition-colors hover:bg-muted/70 motion-reduce:transition-none has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-focus has-disabled:cursor-default has-disabled:opacity-50";
 
 const REST_EYE = {
   open: 1,
@@ -84,42 +83,6 @@ const REST_FRAME: RigFrame = {
   body: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 },
   turn: { yaw: 0, pitch: 0, lean: 0 },
 };
-
-function hashName(text: string): number {
-  let n = 0;
-  for (const ch of text) n = (n * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(n);
-}
-
-function paletteColor(id: string): string {
-  const base = defaultRegistry.palettes.get(id)?.base ?? [0, 0, 0];
-  return `rgb(${base.join(" ")})`;
-}
-
-/** Unsaved bots keep the Flat material and derive their body, color and face from their name. */
-function resolveBotAppearance(
-  name: string,
-  stored?: Record<string, unknown> | null,
-): CharacterAppearance {
-  if (stored) {
-    const checked = validateAppearance(stored);
-    if (checked.ok) return checked.appearance;
-  }
-  // Renaming a bot preserves the handle that generated its original character.
-  const seed = typeof stored?.["seed"] === "string" ? stored["seed"] : name;
-  const h = hashName(seed.toLowerCase());
-  const body = BODIES[h % BODIES.length]?.id ?? DEFAULT_APPEARANCE.body;
-  const palette = PALETTES[Math.floor(h / 7) % PALETTES.length]?.id ?? DEFAULT_APPEARANCE.palette;
-  const face = FACES[Math.floor(h / 19) % FACES.length]?.id ?? DEFAULT_APPEARANCE.face;
-  const candidate: CharacterAppearance = {
-    ...DEFAULT_APPEARANCE,
-    body,
-    palette,
-    face,
-  };
-  const checked = validateAppearance(candidate);
-  return checked.ok ? checked.appearance : DEFAULT_APPEARANCE;
-}
 
 /**
  * Renders a Team Bot as a live 3D character via `@concors/supervisor-character`.
@@ -240,10 +203,7 @@ function ChoiceGroup({
   const id = useId();
   return (
     <div role="radiogroup" aria-labelledby={`${id}-title`}>
-      <div
-        id={`${id}-title`}
-        className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-      >
+      <div id={`${id}-title`} className="mb-ds-2 text-xs font-medium text-fg-secondary">
         {title}
       </div>
       <div className={className}>{children(`${id}-choice`)}</div>
@@ -306,7 +266,8 @@ export function TeamBotCustomizeDialog({
 }) {
   // The side-by-side layout needs a 400px control column plus room for the avatar.
   const narrow = useMediaQuery("(max-width: 719px)");
-  const stacked = useContext(CompactLayoutContext) || narrow;
+  const compact = useContext(CompactLayoutContext);
+  const stacked = compact || narrow;
   const glyphSize = stacked ? 44 : 40;
   const initialAppearance = useMemo(() => resolveBotAppearance(botName, stored), [botName, stored]);
   const [appearance, setAppearance] = useState<CharacterAppearance>(initialAppearance);
@@ -367,7 +328,7 @@ export function TeamBotCustomizeDialog({
       type="submit"
       size={stacked ? "lg" : "xl"}
       disabled={!ready}
-      className={stacked ? "w-full" : "w-full max-w-[280px]"}
+      className={cn(compact && "w-full")}
     >
       {pending ? "Saving…" : "Save character"}
     </Button>
@@ -466,7 +427,7 @@ export function TeamBotCustomizeDialog({
               <span
                 aria-hidden="true"
                 data-swatch=""
-                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-2 peer-checked:ring-ring peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+                className="size-[22px] rounded-[50%] ring-offset-2 ring-offset-popover peer-checked:ring-1 peer-checked:ring-focus peer-focus-visible:ring-1 peer-focus-visible:ring-focus"
                 style={{ background: paletteColor(palette.id) }}
               />
             </ChoiceOption>

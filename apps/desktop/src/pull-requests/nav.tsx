@@ -1,5 +1,6 @@
 import { GitPullRequest } from "lucide-react";
 import { cn } from "cn";
+import { SidebarItem } from "@/components/ui/sidebar-item";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { totalOpenCount } from "./store";
 import { useInventory } from "./inventory";
@@ -20,29 +21,23 @@ export function PullRequestsNav({
   const { workspaces } = useInventory(workspace);
   const count = totalOpenCount(workspaces.values());
   return (
-    <button
+    <SidebarItem
       type="button"
       onClick={onClick}
       onPointerEnter={onIntent}
       onPointerDown={onIntent}
       onFocus={onIntent}
       aria-label="Pull requests"
-      aria-current={selected ? "page" : undefined}
+      selected={selected}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-2 text-ui hover:bg-sidebar-accent/70",
-        selected
-          ? "bg-sidebar-accent text-sidebar-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground",
-        compact && "sidebar-rail-control justify-center px-0",
+        !selected && "text-fg-secondary",
+        compact && "sidebar-rail-control justify-center px-0 [&>span:empty]:hidden",
       )}
-    >
-      <GitPullRequest className="size-4 shrink-0" aria-hidden="true" />
-      {!compact && (
-        <>
-          <span className="flex-1 text-left">Pull requests</span>
-          {count > 0 && <span className="text-xs tabular-nums">{count}</span>}
-        </>
-      )}
-    </button>
+      icon={<GitPullRequest className="size-ds-icon-sm shrink-0" aria-hidden="true" />}
+      label={compact ? undefined : "Pull requests"}
+      trailing={
+        !compact && count > 0 ? <span className="text-xs tabular-nums">{count}</span> : undefined
+      }
+    />
   );
 }

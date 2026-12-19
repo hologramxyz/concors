@@ -83,7 +83,7 @@ export function TerminalCliInstall({
       <div className="flex flex-wrap items-center justify-center gap-2">
         {cli.canInstall && (
           <Button
-            size="sm"
+            size="md"
             disabled={!canEdit || installing}
             onClick={() => {
               setError(null);
@@ -101,7 +101,7 @@ export function TerminalCliInstall({
         )}
         {cli.installLink && (
           <Button
-            size="sm"
+            size="md"
             variant="ghost"
             className="text-muted-foreground"
             onClick={() => {
@@ -112,7 +112,7 @@ export function TerminalCliInstall({
             }}
           >
             Installation guide
-            <ExternalLink className="size-3" />
+            <ExternalLink className="size-ds-icon-xs" />
           </Button>
         )}
       </div>

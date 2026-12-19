@@ -3,6 +3,9 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+/* The design tokens (primitive, semantic, component), generated from design-system/tokens.ts.
+   Everything below reads them; the older names further down are aliases kept so nothing breaks. */
+@import "./design-system/tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 /* See markPointerFocus: focus that followed a click shows no ring, in any browser. */
@@ -15,21 +18,123 @@
  */
 @theme inline {
   /* Keep compact rem-based spacing, but give text sizes explicit, readable values. */
-  /* The chat's reading width, shared by its messages and prompt box. */
-  --container-chat: 768px;
-  --text-ui: 13px;
-  --text-ui--line-height: 1.4;
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --text-base: 16px;
-  --text-lg: 18px;
-  --text-xl: 20px;
-  --text-2xl: 24px;
-  --text-3xl: 30px;
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono:
-    "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono",
-    "DejaVu Sans Mono", monospace;
+  /* The page frame (design-system/tokens.ts: layout): content widths as max-w-ds-narrow and
+     max-w-ds-reading (the chat's reading width, shared by its messages and composer, as
+     max-w-chat too); the gutter, header row, spacing roles and board sizes as spacing below. */
+  --container-chat: var(--ds-layout-reading);
+  --container-ds-narrow: var(--ds-layout-narrow);
+  --container-ds-reading: var(--ds-layout-reading);
+  /* A narrow page that carries its own gutters: the narrow width plus a gutter each side. */
+  --container-ds-narrow-page: calc(var(--ds-layout-narrow) + 2 * var(--ds-layout-gutter));
+  /* The type scale is five even sizes (design-system/tokens.ts): 12, 14, 16, 20 and 24px, with
+     line heights on the 4px grid. Tailwind's names map onto it, so screens follow without edits:
+     xs 12, ui, sm and base 14, lg 16 (titles), xl 20, 2xl and 3xl 24 (headings). */
+  --text-ui: var(--ds-font-size-14);
+  --text-ui--line-height: var(--ds-font-leading-14);
+  --text-xs: var(--ds-font-size-12);
+  --text-xs--line-height: var(--ds-font-leading-12);
+  --text-sm: var(--ds-font-size-14);
+  --text-sm--line-height: var(--ds-font-leading-14);
+  --text-base: var(--ds-font-size-14);
+  --text-base--line-height: var(--ds-font-leading-14);
+  --text-lg: var(--ds-font-size-16);
+  --text-lg--line-height: var(--ds-font-leading-16);
+  --text-xl: var(--ds-font-size-20);
+  --text-xl--line-height: var(--ds-font-leading-20);
+  --text-2xl: var(--ds-font-size-24);
+  --text-2xl--line-height: var(--ds-font-leading-24);
+  --text-3xl: var(--ds-font-size-24);
+  --text-3xl--line-height: var(--ds-font-leading-24);
+  --font-sans: var(--ds-font-sans);
+  --font-mono: var(--ds-font-mono);
+
+  /* Design system colours (semantic tokens), as Tailwind colours: bg-surface, text-fg-secondary,
+     bg-action text-on-action, bg-selected text-on-selected, ring-focus… `action` is the primary
+     action (ink, white in dark); `attention` is Supervisor's colour, for what needs you; `accent` stays
+     shadcn's hover fill. */
+  --color-canvas: var(--ds-canvas);
+  --color-surface: var(--ds-surface);
+  --color-surface-raised: var(--ds-surface-raised);
+  --color-surface-sunken: var(--ds-surface-sunken);
+  --color-surface-disabled: var(--ds-surface-disabled);
+  --color-glass: var(--ds-glass);
+  --color-glass-solid: var(--ds-glass-solid);
+  --color-fg-primary: var(--ds-text-primary);
+  --color-fg-secondary: var(--ds-text-secondary);
+  --color-fg-tertiary: var(--ds-text-tertiary);
+  --color-fg-disabled: var(--ds-text-disabled);
+  --color-action: var(--ds-action);
+  --color-action-hover: var(--ds-action-hover);
+  --color-action-pressed: var(--ds-action-pressed);
+  --color-on-action: var(--ds-text-on-action);
+  --color-attention: var(--ds-attention);
+  --color-on-attention: var(--ds-text-on-attention);
+  --color-attention-mark: var(--ds-attention-mark);
+  --color-selected: var(--ds-selected);
+  --color-on-selected: var(--ds-on-selected);
+  --color-needs-you: var(--ds-needs-you);
+  --color-on-needs-you: var(--ds-on-needs-you);
+  --color-focus: var(--ds-focus-ring);
+  --color-fill-control: var(--ds-fill-control);
+  --color-fill-hover: var(--ds-fill-hover);
+  --color-fill-active: var(--ds-fill-active);
+  --color-border-default: var(--ds-border-default);
+  --color-border-subtle: var(--ds-border-subtle);
+  --color-border-control: var(--ds-border-control);
+  --color-border-field: var(--ds-border-field);
+  --color-border-hover: var(--ds-border-hover);
+  --color-sidebar-row-hover: var(--ds-sidebar-row-hover);
+  --color-scrim: var(--ds-scrim);
+  --color-status-success: var(--ds-status-success);
+  --color-status-warning: var(--ds-status-warning);
+  --color-status-danger: var(--ds-status-danger);
+  --color-status-info: var(--ds-status-info);
+  --color-status-neutral: var(--ds-status-neutral);
+  --color-status-success-mark: var(--ds-status-success-mark);
+  --color-status-warning-mark: var(--ds-status-warning-mark);
+  --color-status-danger-mark: var(--ds-status-danger-mark);
+  --color-status-info-mark: var(--ds-status-info-mark);
+  --color-status-success-bg: var(--ds-status-success-bg);
+  --color-status-warning-bg: var(--ds-status-warning-bg);
+  --color-status-danger-bg: var(--ds-status-danger-bg);
+  --color-status-info-bg: var(--ds-status-info-bg);
+
+  /* The 4px spacing scale and the radii, as p-ds-2, gap-ds-3, rounded-ds-md… Tailwind's own
+     spacing (0.25rem on a 13px root, so 3.25px a step) stays for existing screens. */
+  --spacing-ds-1: var(--ds-space-1);
+  --spacing-ds-2: var(--ds-space-2);
+  --spacing-ds-3: var(--ds-space-3);
+  --spacing-ds-4: var(--ds-space-4);
+  --spacing-ds-5: var(--ds-space-5);
+  --spacing-ds-6: var(--ds-space-6);
+  --spacing-ds-8: var(--ds-space-8);
+  --spacing-ds-10: var(--ds-space-10);
+  --spacing-ds-12: var(--ds-space-12);
+  --spacing-ds-gutter: var(--ds-layout-gutter);
+  --spacing-ds-header: var(--ds-layout-header);
+  --spacing-ds-control: var(--ds-layout-space-control);
+  --spacing-ds-related: var(--ds-layout-space-related);
+  --spacing-ds-group: var(--ds-layout-space-group);
+  --spacing-ds-section: var(--ds-layout-space-section);
+  --spacing-ds-empty: var(--ds-layout-space-empty);
+  --spacing-ds-board-column: var(--ds-layout-board-column);
+  --spacing-ds-board-gap: var(--ds-layout-board-gap);
+  /* Icon sizes: 12, 14, 16 and 20, and 32 for empty states (design-system/tokens.ts: size.icon-*),
+     as size-ds-icon-sm… */
+  --spacing-ds-icon-xs: var(--ds-size-icon-xs);
+  --spacing-ds-icon-sm: var(--ds-size-icon-sm);
+  --spacing-ds-icon-md: var(--ds-size-icon-md);
+  --spacing-ds-icon-lg: var(--ds-size-icon-lg);
+  --spacing-ds-icon-empty: var(--ds-size-icon-empty);
+  --radius-ds-xs: var(--ds-radius-xs);
+  --radius-ds-sm: var(--ds-radius-sm);
+  --radius-ds-md: var(--ds-radius-md);
+  --radius-ds-lg: var(--ds-radius-lg);
+  --radius-ds-xl: var(--ds-radius-xl);
+  --radius-ds-pill: var(--ds-radius-pill);
+  --ease-ds-move: var(--ds-motion-easing-move);
+  --ease-ds-out: var(--ds-motion-easing-out);
+  --ease-ds-in: var(--ds-motion-easing-in);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -64,114 +169,106 @@
   --color-warning: var(--warning);
 
   /* The unsuffixed rounded utility must follow the same preference as every sized radius. */
-  --radius: var(--corner-radius);
-  --radius-xs: calc(var(--radius) * 0.4);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Tailwind's radius names read the design system's four radii (8, 12, 16, 24), so screens
+     follow without edits and the corner-style preference (below) changes them all. */
+  --radius: var(--ds-radius-md);
+  --radius-xs: var(--ds-radius-sm);
+  --radius-sm: var(--ds-radius-sm);
+  --radius-md: var(--ds-radius-sm);
+  --radius-lg: var(--ds-radius-md);
+  --radius-xl: var(--ds-radius-lg);
+  --radius-2xl: var(--ds-radius-xl);
+  --radius-3xl: var(--ds-radius-xl);
+  --radius-4xl: var(--ds-radius-xl);
 }
 
 :root {
-  --sidebar-width: 216px;
+  --sidebar-width: var(--ds-layout-sidebar);
   /* Room macOS keeps at the left of the unified title bar for its traffic lights, plus a gap
      before the controls that follow them. */
   --traffic-lights-width: 84px;
-  --corner-radius: 0.375rem;
+  /* 12px, the design system's field radius; older CSS that reads it follows the preference. */
+  --corner-radius: var(--ds-radius-md);
   /* The corner radius macOS gives a window with a title bar and no toolbar. */
   --window-corner-radius: 16px;
   /* A container whose rounded items sit a small, even gap inside it takes the items' radius plus
      that gap times this, so their corners are concentric. Square corners have no gap to add. */
   --concentric: 1;
   color-scheme: light;
-  --selection: #deded9;
 
-  --background: #eeede8;
-  --foreground: #20211f;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--foreground);
-  --primary: var(--foreground);
-  --primary-foreground: #ffffff;
-  --secondary: var(--raised-fill);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--raised-fill);
-  /* At least 4.5:1 (WCAG AA) on the page, the sidebar and the raised fills over both; the Storybook
-     story tests check it. */
-  --muted-foreground: #545550;
-  /* Selected and raised surfaces. Tinted from the theme's own text color, so any theme and surface works. */
-  --raised-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: var(--foreground);
-  /* Dark enough for 4.5:1 as text on its own 10% tint (destructive buttons and badges) and on the
-     page; oklch(0.6 …) read 3.3:1 there. */
-  --destructive: oklch(0.5 0.2 25);
-  --border: #d3d3cb;
-  --input: #d3d3cb;
-  --ring: var(--foreground);
-  /* Concors blue: links are the one place prose gets color, so they read as clickable. */
-  --link: #335dce;
-  --success: oklch(0.7 0.17 150);
-  --warning: oklch(0.78 0.16 75);
+  /*
+   * DEPRECATED aliases. These are the names the app used before the design system; each now
+   * points at a semantic token (design-system/tokens.ts) so every screen keeps working and takes
+   * the new look. New code uses the --ds-* tokens (or their Tailwind colours) instead.
+   */
+  --selection: var(--ds-selection); /* deprecated: --ds-selection */
+  --background: var(--ds-surface); /* deprecated: --ds-surface (the work area) */
+  --foreground: var(--ds-text-primary); /* deprecated: --ds-text-primary */
+  --card: var(--ds-surface-raised); /* deprecated: --ds-surface-raised */
+  --card-foreground: var(--ds-text-primary); /* deprecated */
+  --popover: var(--ds-glass-solid); /* deprecated: --ds-glass-solid (or --ds-glass) */
+  --popover-foreground: var(--ds-text-primary); /* deprecated */
+  /* Ink (white in dark): status dots, spinners and avatars draw with it. The primary button reads
+     --ds-action. */
+  --primary: var(--ds-text-primary); /* deprecated: --ds-text-primary or --ds-selected */
+  --primary-foreground: var(--ds-text-on-action); /* deprecated: --ds-text-on-action */
+  --secondary: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --secondary-foreground: var(--ds-text-primary); /* deprecated */
+  --muted: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --muted-foreground: var(--ds-text-secondary); /* deprecated: --ds-text-secondary */
+  --raised-fill: var(--ds-fill-active); /* deprecated: --ds-fill-active */
+  --accent: var(--ds-fill-hover); /* deprecated: --ds-fill-hover (shadcn's hover fill) */
+  --accent-foreground: var(--ds-text-primary); /* deprecated */
+  --destructive: var(--ds-status-danger); /* deprecated: --ds-status-danger */
+  /* Spacing over lines: the shared border is clear. The four lines that stay use
+     --ds-border-subtle. */
+  --border: var(--ds-divider); /* deprecated: --ds-divider or --ds-border-subtle */
+  --input: var(--ds-border-control); /* deprecated: --ds-border-control */
+  --ring: var(--ds-focus-ring); /* deprecated: --ds-focus-ring */
+  --link: var(--ds-link); /* deprecated: --ds-link */
+  --success: var(--ds-status-success); /* deprecated: --ds-status-success */
+  --warning: var(--ds-status-warning); /* deprecated: --ds-status-warning */
 
-  --sidebar: #e2e1db;
-  --sidebar-foreground: oklch(0.4 0 0);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--raised-fill);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar: var(--ds-canvas); /* deprecated: --ds-canvas */
+  --sidebar-foreground: var(--ds-sidebar-row-text); /* deprecated: --ds-sidebar-row-text */
+  --sidebar-primary: var(--ds-selected); /* deprecated: --ds-selected */
+  --sidebar-primary-foreground: var(--ds-on-selected); /* deprecated: --ds-on-selected */
+  --sidebar-accent: var(--raised-fill); /* deprecated: --ds-fill-active */
+  --sidebar-accent-foreground: var(--ds-text-primary); /* deprecated */
+  --sidebar-border: var(--ds-divider); /* deprecated: --ds-divider */
+  --sidebar-ring: var(--ds-focus-ring); /* deprecated: --ds-focus-ring */
 }
 
 :root[data-corner-style="square"] {
   --corner-radius: 0rem;
   --concentric: 0;
+  /* The user's square-corner preference wins over the design system's radii (pills included, as
+     before: rounded-full controls stay round). */
+  --ds-radius-xs: 0px;
+  --ds-radius-sm: 0px;
+  --ds-radius-md: 0px;
+  --ds-radius-lg: 0px;
+  --ds-radius-xl: 0px;
+  /* Buttons are pills, and square with everything else when someone picks square corners. */
+  --ds-button-radius: 0px;
+  --ds-own-bubble-radius: 0px;
 }
 
+/* The rounded preference moves every radius one step up the same scale; xl, already at the top,
+   goes to 32px so every surface still gets rounder (the only value off the scale, and only when
+   someone chooses rounded). */
 :root[data-corner-style="rounded"] {
-  --corner-radius: 0.75rem;
+  --ds-radius-xs: 8px;
+  --ds-radius-sm: 12px;
+  --ds-radius-md: 16px;
+  --ds-radius-lg: 24px;
+  --ds-radius-xl: 32px;
 }
 
 .dark {
+  /* Dark values come from the semantic tokens' own .dark block (design-system/tokens.css); the
+     aliases above follow them. */
   color-scheme: dark;
-  --selection: #3b3b3b;
-  --background: #111111;
-  --foreground: #ededed;
-  --card: #1b1b1b;
-  --card-foreground: var(--foreground);
-  --popover: #1f1f1f;
-  --popover-foreground: var(--foreground);
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
-  --secondary: var(--raised-fill);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--raised-fill);
-  --muted-foreground: #a0a0a0;
-  --raised-fill: color-mix(in srgb, var(--foreground) 10%, transparent);
-  --accent: #292929;
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(0.68 0.19 25);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 10%);
-  --ring: var(--foreground);
-  /* Concors blue lifted for dark surfaces; the base shade is too dim to read as body text. */
-  --link: #7d98e3;
-  --success: oklch(0.72 0.16 150);
-  --warning: oklch(0.8 0.15 75);
-
-  --sidebar: #0b0b0b;
-  --sidebar-foreground: #b0b0b0;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--raised-fill);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(1 0 0 / 7%);
-  --sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -195,6 +292,11 @@
     /* Native-app feel: no page scroll, no text selection on chrome, no rubber-banding. */
     @apply h-dvh overflow-hidden select-none;
     overscroll-behavior: none;
+    letter-spacing: var(--ds-font-tracking-ui);
+  }
+  /* Mono (code, terminals, the editor, keys) keeps its own spacing. */
+  :is(code, kbd, pre, samp, .font-mono, .xterm, .cm-editor) {
+    letter-spacing: var(--ds-font-tracking-mono);
   }
 
   /* Tailwind v4's preflight resets buttons to `cursor: default`. Everything a user can click gets
@@ -234,6 +336,117 @@
 @utility bg-raised-opaque {
   background-color: var(--background);
   background-image: linear-gradient(var(--raised-fill), var(--raised-fill));
+  background-clip: border-box;
+}
+
+/*
+ * Design system surfaces (docs/design-system/README.md). Glass: a neutral frosted layer for
+ * floating and edge layers only (menus, popovers, tooltips, toasts, the composer, the sidebar),
+ * translucent, blurred, what is behind it a little brighter and more vivid, with a lit hairline rim, a
+ * soft shade inside its foot and one ambient shadow. With reduced transparency it is solid.
+ * Floating: the same shadow on a solid surface, with a highlight along its top edge (dialogs).
+ */
+@utility ds-glass {
+  @apply ds-glass-rim;
+  background-color: var(--ds-glass);
+  backdrop-filter: blur(var(--ds-glass-blur)) saturate(var(--ds-glass-saturate))
+    brightness(var(--ds-glass-brighten));
+  box-shadow: var(--ds-glass-shade), var(--ds-shadow-floating);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--ds-glass-solid);
+    backdrop-filter: none;
+  }
+}
+/* The lit rim alone: a gradient painted on the border and nowhere else (the second, empty layer keeps
+   the surface's own colour under all of it). An engine that cannot do that has a plain hairline. */
+@utility ds-glass-rim {
+  border: var(--ds-glass-rim-width) solid transparent;
+  background-image: var(--ds-glass-rim), none;
+  background-origin: border-box;
+  background-clip: border-area, border-box;
+  @media (max-resolution: 1.4dppx) {
+    background-image: var(--ds-glass-rim-1x), none;
+  }
+  @supports not (background-clip: border-area) {
+    border-color: var(--ds-border-subtle);
+    background-image: none;
+    background-clip: border-box;
+  }
+}
+/* A page or dialog title (design-system/tokens.ts: page-title-*). A utility, not a text-* size,
+   so the app's class merge never mistakes it for a colour. */
+/* Reduced motion: what changes size or place does it at once; fades stay, at fast. Quick is menus
+   and icons, which only fade there. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-motion-duration-quick: var(--ds-motion-duration-fast);
+    --ds-motion-duration-quick-out: var(--ds-motion-duration-fast-out);
+    --ds-motion-duration-base: 0ms;
+    --ds-motion-duration-base-out: 0ms;
+    --ds-motion-duration-slow: 0ms;
+    --ds-motion-duration-slow-out: 0ms;
+  }
+}
+
+@utility ds-page-title {
+  font-size: var(--ds-page-title-size);
+  line-height: var(--ds-page-title-leading);
+  font-weight: var(--ds-page-title-weight);
+}
+
+/* A composer's inner padding, optically even: 16 from its outer edge to the top of the text's
+   capitals (5 below the top of their 20px line), to its first letter (about 1 into its box), to the
+   end of its lines, and (with ds-composer-tools) to the lowest row of the tools' glyphs, read off
+   the pixels (composer-gaps.ts). --composer-edge is the width of its border.
+   A notice above a composer uses it too, so the two line up. */
+@utility ds-composer-pad {
+  --composer-inset: calc(var(--ds-composer-padding) - var(--composer-edge, 1px));
+  padding: calc(var(--composer-inset) - 5px) var(--composer-inset) var(--composer-inset)
+    calc(var(--composer-inset) - 1px);
+}
+
+/* A composer's text area: room for two lines and a little before it grows (the composer is then 99
+   tall), with the text at its top. */
+@utility ds-composer-text {
+  min-height: var(--composer-text-height, var(--ds-composer-text-height));
+}
+
+/* A composer's row of 28px tools: their 16px icons sit 8 under the text, so the buttons' unseen
+   edges start 2 under it, and the first glyph (6 into its button and 3 into its icon) lines up with
+   the first letter. Under them the buttons' unseen 6 hang over the padding, so it is the icons that
+   are 16 from the bottom; the send button's circle, centred on them, is then 10 from it and as far
+   from the right, round the composer's own 24px corner. */
+@utility ds-composer-tools {
+  margin: 2px -6px -6px -8px;
+}
+
+/* The selected tab: in dark the selected row's overlay, white text and quieter text, in light a
+   light grey. */
+@utility ds-tab-selected {
+  background-color: var(--ds-fill-active);
+  color: var(--ds-tab-selected-text);
+  --ds-text-secondary: var(--ds-tab-selected-muted);
+  --muted-foreground: var(--ds-tab-selected-muted);
+}
+
+/* The selected row of every sidebar (the app sidebar, the Settings sidebar): the selection fill
+   with white text and icons, and the row's quieter text (counts, times, a parent name) at 70% of
+   the same white. A row with it drops its hover fill, so hover never changes the selected row. */
+@utility ds-row-selected {
+  background-color: var(--ds-sidebar-row-selected);
+  color: var(--ds-sidebar-row-selected-text);
+  --ds-sidebar-row-text: var(--ds-sidebar-row-selected-text);
+  --ds-text-primary: var(--ds-sidebar-row-selected-text);
+  --ds-text-secondary: var(--ds-sidebar-row-selected-muted);
+  --ds-text-tertiary: var(--ds-sidebar-row-selected-muted);
+  --sidebar-foreground: var(--ds-sidebar-row-selected-text);
+  --sidebar-accent-foreground: var(--ds-sidebar-row-selected-text);
+  --muted-foreground: var(--ds-sidebar-row-selected-muted);
+}
+
+@utility ds-floating {
+  background-color: var(--ds-glass-solid);
+  box-shadow: var(--ds-floating-edge), var(--ds-shadow-floating);
 }
 
 @layer utilities {
@@ -359,7 +572,6 @@
 .chat-markdown h2,
 .chat-markdown h3 {
   font-weight: 600;
-  line-height: 1.3;
 }
 .chat-markdown > * + :is(h1, h2, h3) {
   margin-top: 1.5rem;
@@ -400,7 +612,8 @@
 }
 .chat-markdown th,
 .chat-markdown td {
-  border: 1px solid var(--border);
+  /* One of the four lines the design system keeps: a table needs its columns. */
+  border: 1px solid var(--ds-border-default);
   padding: 0.4rem 0.6rem;
 }
 
@@ -424,16 +637,38 @@
   display: none;
 }
 
-/* On macOS the window is transparent with the system sidebar blur behind it
-   (tauri.macos.conf.json), and the frame around the content lets it show through. */
+/* Native sidebar blur, macOS desktop only. The window is transparent with the system sidebar
+   material behind it (tauri.macos.conf.json: transparent, windowEffects ["sidebar"]); the frame
+   lays the canvas tone over it at 55% and the sidebar paints nothing of its own, so the material
+   shows through. The work area stays solid. With reduced transparency, and everywhere without
+   the inset (the browser build, Windows, Linux, the phone), the canvas is solid. */
 :root[data-window-inset] body {
   background: transparent;
 }
 :root[data-window-inset] .app-frame {
-  background-color: color-mix(in srgb, var(--sidebar) 60%, transparent);
+  background-color: color-mix(in srgb, var(--ds-canvas) 55%, transparent);
 }
 :root[data-window-inset] .sidebar-shell > nav {
   background-color: transparent;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-window-inset] .app-frame {
+    background-color: var(--ds-canvas);
+  }
+}
+
+/* A badge is cut out of its row or tab by painting what is behind it: there, the material's own grey
+   in dark, near enough, as it cannot be painted itself. */
+:root[data-window-inset].dark {
+  --badge-base: var(--ds-color-dark-700);
+}
+/* Asked for, never assumed: the Mac app's WebKit does not know this query, so a rule that waits for
+   it to say "no preference" never applies there. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-window-inset].dark {
+    --badge-base: initial;
+  }
 }
 
 /* Collapsing keeps a navigable icon rail; only its footprint changes. */
@@ -441,21 +676,32 @@
   width: var(--sidebar-width);
   flex-shrink: 0;
   overflow: hidden;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
 }
 .sidebar-shell[data-collapsed="true"] {
   width: 0;
+  transition-duration: var(--ds-motion-duration-slow-out);
 }
-/* Hidden once it has slid away, and shown again as soon as it opens. */
+/* Hidden once it has slid away, and shown again as soon as it opens. What is in it fades in over the
+   last two thirds of opening and out with it as it closes; its first row stays, as the
+   Mac's toggle is in the same place either way. */
 .sidebar-shell > nav {
   transition: visibility 0s;
 }
 .sidebar-shell[data-collapsed="true"] > nav {
   visibility: hidden;
-  transition-delay: 240ms;
+  transition-delay: var(--ds-motion-duration-slow-out);
+}
+.sidebar-shell > nav > :not(:first-child) {
+  transition: opacity calc(var(--ds-motion-duration-slow) * 2 / 3) linear
+    calc(var(--ds-motion-duration-slow) / 3);
+}
+.sidebar-shell[data-collapsed="true"] > nav > :not(:first-child) {
+  opacity: 0;
+  transition: opacity var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 /* With the sidebar gone, the content keeps the same gap from the window's left edge as its right. */
-.sidebar-shell[data-collapsed="true"] ~ .workspace-surface {
+.sidebar-shell[data-collapsed="true"] ~ .content-column {
   margin-left: 0.5rem;
 }
 /* Where the open sidebar's top row starts its controls: after the traffic lights, or at its own
@@ -466,16 +712,13 @@
 :root[data-traffic-lights] .title-bar-start {
   padding-left: var(--traffic-lights-width);
 }
-/* The content's top row leaves room for the toggle and search (2rem each, 0.125rem apart), less
-   its own 0.5rem margin and 1px border, which together keep a 0.5rem gap before the tabs. */
-:root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .workspace-surface .title-bar-row {
-  padding-left: calc(0.5rem + 4.125rem - 1px);
+/* The band leaves room for the toggle and search (2rem each, 0.125rem apart), less the column's own
+   0.5rem margin, which together keep a 0.5rem gap before the tabs. */
+:root[data-window-inset] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  padding-left: calc(0.5rem + 4.125rem);
 }
-:root[data-traffic-lights]
-  .sidebar-shell[data-collapsed="true"]
-  ~ .workspace-surface
-  .title-bar-row {
-  padding-left: calc(var(--traffic-lights-width) + 4.125rem - 1px);
+:root[data-traffic-lights] .sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  padding-left: calc(var(--traffic-lights-width) + 4.125rem);
 }
 .sidebar-rail-control {
   width: 32px;
@@ -485,8 +728,16 @@
   justify-content: center;
   flex-shrink: 0;
 }
-.workspace-surface {
-  transition: margin-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+.content-column,
+.window-band {
+  transition: margin-left var(--ds-motion-duration-slow) var(--ds-motion-easing-move);
+}
+.window-band {
+  transition-property: padding-left;
+}
+.sidebar-shell[data-collapsed="true"] ~ .content-column,
+.sidebar-shell[data-collapsed="true"] ~ .content-column .window-band {
+  transition-duration: var(--ds-motion-duration-slow-out);
 }
 /* In a rounded macOS window the content's corners sit concentric with the window's: its radius
    less the 0.5rem gap between them. Full screen has square window corners, so it keeps the theme's. */
@@ -496,7 +747,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar-shell,
   .sidebar-shell > nav,
-  .workspace-surface {
+  .sidebar-shell > nav > :not(:first-child),
+  .content-column,
+  .window-band {
     transition: none;
   }
 }
@@ -509,6 +762,11 @@
   50% {
     opacity: 0.45;
   }
+}
+/* Icons: one 1.5px stroke at every size (components/icon-provider.tsx). The stroke is drawn without
+   scaling, so a 12px icon and a 20px icon have the same line. */
+svg.lucide :is(path, line, polyline, polygon, circle, ellipse, rect) {
+  vector-effect: non-scaling-stroke;
 }
 .agent-shimmer {
   animation: agent-working-fade 2s ease-in-out infinite;
@@ -538,8 +796,8 @@
   outline: none;
 }
 /*
- * The divider between panes is a single pixel, so a press just beside it landed in a pane and
- * started selecting text. The grab area reaches 4px into each pane without moving the layout.
+ * The line between panes is a single pixel, so a press just beside it landed in a pane and started
+ * selecting text. The grab area is 10px, centred on the line, without moving the layout.
  */
 .pane-resize-handle[aria-disabled="false"]::before {
   content: "";
@@ -548,44 +806,49 @@
 }
 .pane-resize-handle[aria-orientation="vertical"]::before {
   inset-block: 0;
-  inset-inline: -4px;
+  inset-inline: -4.5px;
 }
 .pane-resize-handle[aria-orientation="horizontal"]::before {
   inset-inline: 0;
-  inset-block: -4px;
+  inset-block: -4.5px;
 }
-/* Keep the full grab area while highlighting only a fine line at its center. */
+/*
+ * Under the pointer and while dragged, the line brightens one step with its ends faded: the same
+ * 4% again over the 4% line, the 8% of --ds-border-default.
+ */
 .pane-resize-handle::after {
   content: "";
   position: absolute;
-  border-radius: 999px;
-  background: var(--muted-foreground);
+  inset: 0;
+  background: var(--ds-border-subtle);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
+}
+/* While a pane opens or closes the line has no one place to be. */
+[data-panes-moving] .pane-resize-handle {
+  visibility: hidden;
 }
 .pane-resize-handle[aria-orientation="vertical"]::after {
-  inset-block: 0;
-  left: calc(50% - 0.5px);
-  width: 1px;
+  mask-image: linear-gradient(to bottom, transparent, black 20%, black 80%, transparent);
 }
 .pane-resize-handle[aria-orientation="horizontal"]::after {
-  inset-inline: 0;
-  top: calc(50% - 0.5px);
-  height: 1px;
+  mask-image: linear-gradient(to right, transparent, black 20%, black 80%, transparent);
 }
 .pane-resize-handle:is(
     [aria-disabled="false"],
     :root[data-quick-save] [data-steady-while-saving]
-  ):hover::after {
-  opacity: 0.35;
+  ):is(:hover, [data-resizing="true"])::after {
+  opacity: 1;
 }
+/* Reached with the keyboard, for the arrow keys: the app's full-ink focus edge, end to end. */
 .pane-resize-handle:is(
     [aria-disabled="false"],
     :root[data-quick-save] [data-steady-while-saving]
-  ):is(:focus-visible, [data-resizing="true"])::after {
-  background: var(--primary);
-  opacity: 0.7;
+  ):focus-visible:not([data-pointer-focus])::after {
+  background: var(--ds-focus-ring);
+  mask-image: none;
+  opacity: 1;
 }
 .pane-resize-handle[aria-disabled="true"]:not(:root[data-quick-save] [data-steady-while-saving]) {
   cursor: default;
@@ -650,17 +913,17 @@ html[data-pane-resizing="row"] * {
 .agent-control > svg {
   flex-shrink: 0;
 }
-/* Sits on the icon's top corner, which is in the same place whether or not the label shows. */
-.agent-control-dot {
-  position: absolute;
-  top: 3px;
-  left: 17px;
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-  background: var(--link);
-  box-shadow: 0 0 0 2px var(--background);
-  pointer-events: none;
+/* An icon with the system badge on its corner (IconBadge), cut out of the composer's surface. */
+.agent-control-mark {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.agent-control-badge-surface {
+  background: var(--ds-composer-bg);
+}
+.mobile-composer .agent-control-badge-surface {
+  background: var(--background);
 }
 /*
  * The desktop composer keeps its controls and the send button on one row at any pane width, and the
@@ -671,14 +934,42 @@ html[data-pane-resizing="row"] * {
  * controls drop off the end of the row, so the order in the markup is their priority: an extra row
  * wraps below the clipped box, which needs no count of how many controls a provider has. Dictation
  * and the context meter go last, and the send button never does. The form is the container because a
- * container query cannot restyle the toolbar's own gap; the toolbar is 26px narrower than the form
- * (its padding, border and inset).
+ * container query cannot restyle the toolbar's own gap; the toolbar is 17px narrower than the form
+ * (its padding and border, less the 8px and 6px its ends reach past the text).
  */
 .agent-composer-form {
   container: agent-composer / inline-size;
 }
 .agent-composer-toolbar {
+  @apply ds-composer-tools;
   flex-wrap: nowrap;
+}
+/* Every tool's icon is 16 in its 28px button, as the provider marks beside them are (a phone keeps
+   its own sizes). The context ring is drawn on the 24 grid, so its 1.5px line is 24 × 1.5 / 16. */
+.agent-composer-toolbar
+  :is(
+    .agent-control:not(.agent-control-warning),
+    .agent-control-mark,
+    .mobile-composer-primary button
+  )
+  > svg {
+  width: var(--ds-size-icon-md);
+  height: var(--ds-size-icon-md);
+}
+.agent-composer-toolbar .agent-control > svg[data-context-ring] > circle {
+  stroke-width: 2.25;
+}
+/* A pane growing wide enough for the controls' words again fades them in. Only once the composer has
+   settled (use-clipped-controls.ts), so they are simply there when a chat opens. */
+.agent-composer-toolbar[data-settled]
+  :is(.agent-control-value > span:not(.agent-control-mark), .agent-control-switch-label) {
+  transition: opacity var(--ds-motion-duration-quick) var(--ds-motion-easing-out);
+}
+@starting-style {
+  .agent-composer-toolbar[data-settled]
+    :is(.agent-control-value > span:not(.agent-control-mark), .agent-control-switch-label) {
+    opacity: 0;
+  }
 }
 /* Clipped with room for a focus ring, which `overflow` would cut off. */
 .agent-composer-controls {
@@ -700,19 +991,20 @@ html[data-pane-resizing="row"] * {
 .agent-composer-toolbar .agent-control-value {
   flex-shrink: 1;
 }
-.agent-composer-toolbar .agent-control-value > span:not(.agent-control-dot) {
+.agent-composer-toolbar .agent-control-value > span:not(.agent-control-mark) {
   min-width: 0;
 }
 @container agent-composer (max-width: 585px) {
   .agent-composer-toolbar .agent-control-value:not(.agent-control-primary) {
     width: 28px;
     min-width: 28px;
+    margin-inline: 0;
     padding-inline: 0;
     flex-shrink: 0;
   }
   .agent-composer-toolbar
     .agent-control-value:not(.agent-control-primary)
-    > span:not(.agent-control-dot) {
+    > span:not(.agent-control-mark) {
     display: none;
   }
 }
@@ -728,7 +1020,7 @@ html[data-pane-resizing="row"] * {
     padding-inline: 0;
     flex-shrink: 0;
   }
-  .agent-composer-toolbar .agent-control-primary > span:not(.agent-control-dot) {
+  .agent-composer-toolbar .agent-control-primary > span:not(.agent-control-mark) {
     display: none;
   }
 }
@@ -763,6 +1055,8 @@ html[data-pane-resizing="row"] * {
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {
+    margin-right: 0;
+    margin-bottom: 0;
     padding-inline: 0;
   }
 }
@@ -793,12 +1087,19 @@ html[data-pane-resizing="row"] * {
 /*
  * A chat pane keeps its composer whole and at the bottom, whatever its height. As height runs out
  * the start screen gives up the other ways to start, then its icon, then its heading, in that order,
- * and in the shortest panes the composer's own padding and text box tighten. Anything that still
+ * and in the shortest panes the space under the composer tightens. Anything that still
  * does not fit scrolls behind the composer, which is why this scrolls and the composer is sticky.
  */
 .agent-conversation {
   container: agent-conversation / size;
   overflow: hidden auto;
+}
+/* A pane too short for the start screen and the composer's two lines keeps the composer at one line
+   (71 tall): 28 above where the start screen first gives something up. */
+@container agent-conversation (max-height: 348px) {
+  .agent-composer-form {
+    --composer-text-height: 20px;
+  }
 }
 @container agent-conversation (max-height: 320px) {
   .start-space {
@@ -822,23 +1123,39 @@ html[data-pane-resizing="row"] * {
   .agent-composer-dock {
     padding-bottom: 4px;
   }
-  .agent-composer-dock .agent-composer-input {
-    min-height: 31px;
-    padding-block: 5px;
-  }
 }
 .agent-control:hover,
 .agent-control[data-state="open"] {
   background: var(--muted);
   color: var(--foreground);
 }
-/* A per-token bill, which should catch the eye where a subscription's label stays quiet. */
+/* A per-token bill, which should catch the eye where a subscription's label stays quiet: the
+   attention pill, 20 tall. It is clicked over the row's whole 28. */
 .agent-control.agent-control-warning {
-  color: var(--color-amber-600);
+  height: 20px;
+  gap: 4px;
+  padding-inline: 8px;
+  margin-inline: var(--ds-space-1);
+  border-radius: var(--ds-radius-pill);
   font-weight: 500;
 }
-.dark .agent-control.agent-control-warning {
-  color: var(--color-amber-400);
+.agent-control.agent-control-warning,
+.agent-control.agent-control-warning:is(:hover, [data-state="open"]) {
+  background: var(--ds-attention);
+  color: var(--ds-text-on-attention);
+}
+.agent-control.agent-control-warning::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* A phone's touch target is 44 tall. */
+.mobile-composer .agent-control.agent-control-warning::before {
+  inset: -12px 0;
+}
+.agent-control.agent-control-warning > svg {
+  width: var(--ds-size-icon-xs);
+  height: var(--ds-size-icon-xs);
 }
 .agent-control:disabled {
   opacity: 0.4;
@@ -854,41 +1171,47 @@ html[data-pane-resizing="row"] * {
 }
 /* A control a workspace save disables keeps its look until the save has taken half a second
    (see `markSteadyControls`). It is disabled all the same. */
-:root[data-quick-save] [data-steady-while-saving]:is(:disabled, [aria-disabled="true"]) {
+:root[data-quick-save]
+  :is([data-steady-while-saving], [data-steady-in-save]):is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
 }
-:root[data-quick-save] button[data-steady-while-saving]:disabled {
+:root[data-quick-save] button:is([data-steady-while-saving], [data-steady-in-save]):disabled {
   cursor: pointer;
 }
 .agent-control:focus-visible:not([data-pointer-focus]) {
-  outline: 2px solid var(--ring);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
 }
 .chat-markdown,
 .agent-composer-input {
-  /* Paseo's default content typography: 15px. */
-  font-size: 15px;
-  line-height: 21px;
+  /* Chat text: 14px (the design system's reading size). */
+  font-size: var(--ds-font-size-14);
+  line-height: var(--ds-font-leading-14);
 }
 .chat-markdown {
-  /* Replies are read at length, so they get more line spacing than the composer's 1.4. */
+  /* Replies are read at length, so they get more line spacing than the composer (24px, on the
+     4px grid). */
   line-height: 24px;
 }
 .chat-markdown pre {
-  line-height: 21px;
+  line-height: 20px;
 }
+/* Chat headings on the even scale: 20, 16, then 14 in bold. */
 .chat-markdown h1 {
-  font-size: 1.5em;
+  font-size: var(--ds-font-size-20);
+  line-height: var(--ds-font-leading-20);
 }
 .chat-markdown h2 {
-  font-size: 1.25em;
+  font-size: var(--ds-font-size-16);
+  line-height: var(--ds-font-leading-16);
 }
 .chat-markdown h3 {
-  font-size: 1.1em;
+  font-size: var(--ds-font-size-14);
+  line-height: var(--ds-font-leading-14);
 }
 /* Reasoning reads as an aside to the reply, so it sits a step smaller and in the muted color. */
 .agent-thinking .chat-markdown {
-  font-size: 13px;
+  font-size: var(--ds-font-size-12);
   line-height: 20px;
   color: var(--muted-foreground);
 }
@@ -960,23 +1283,23 @@ html[data-pane-resizing="row"] * {
   width: 0;
   height: 100%;
   overflow: hidden;
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 .files-sidebar-shell[data-open="true"] {
   width: var(--files-sidebar-width);
+  transition-duration: var(--ds-motion-duration-slow);
 }
+/* It keeps its width and moves with the edge it opens from, as a side panel's content does. */
 .files-sidebar-content {
   position: relative;
   width: var(--files-sidebar-width);
-  transform: translateX(12px);
   opacity: 0;
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease;
+  transition: opacity var(--ds-motion-duration-slow-out) var(--ds-motion-easing-move);
 }
 .files-sidebar-shell[data-open="true"] > .files-sidebar-content {
-  transform: translateX(0);
   opacity: 1;
+  transition: opacity calc(var(--ds-motion-duration-slow) * 2 / 3) linear
+    calc(var(--ds-motion-duration-slow) / 3);
 }
 .files-sidebar-shell[data-docked="false"] {
   position: fixed;
@@ -986,14 +1309,14 @@ html[data-pane-resizing="row"] * {
 }
 .files-toggle {
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 150ms;
+    transform var(--ds-motion-duration-slow) var(--ds-motion-easing-move),
+    background-color var(--ds-motion-duration-fast) var(--ds-motion-easing-out);
 }
 @media (max-width: 1023px) {
   .files-toggle {
     position: fixed;
-    top: 12px;
-    right: 12px;
+    top: 16px;
+    right: 8px;
     z-index: 40;
   }
 }
@@ -1017,10 +1340,18 @@ html[data-pane-resizing="row"] * {
   container: chat-with-sub-agent / inline-size;
 }
 .sub-agent-panel {
+  /* Its first line is level with the chat's, which starts lower in a narrow pane (below). */
+  --sub-agent-top: 44px;
   flex: 0 0 50%;
+}
+@container chat-with-sub-agent (min-width: 1280px) {
+  .sub-agent-panel {
+    --sub-agent-top: var(--ds-space-4);
+  }
 }
 @container chat-with-sub-agent (max-width: 760px) {
   .sub-agent-panel {
+    --sub-agent-top: var(--ds-space-4);
     position: absolute;
     inset: 0;
     z-index: 30;
@@ -1033,26 +1364,239 @@ html[data-pane-resizing="row"] * {
   container-type: inline-size;
 }
 /*
- * The timeline runs down to the prompts and composer and fades out into the page there, so a line
- * scrolling under them is never sliced by a hard edge. It sits in the timeline's bottom padding, so
- * scrolled to the end nothing is under it; the scrollbar thumb and Latest stay above it.
+ * Edge fade (components/ui/edge-fade.tsx): the one way a scroll area fades at an edge, and with the
+ * split line's ends the only mask in the app. The content goes from all there to nothing along one
+ * eased curve (--ds-opacity-edge-*), over --edge-start and --edge-end, which the component keeps at
+ * 32 or 48 and shortens near the ends of the scroll. A mask, so transparency only, no colour. They
+ * are registered and not inherited: scrolling a long chat never restyles what is in it.
  */
-.chat-timeline-shell::after {
-  content: "";
+@property --edge-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --edge-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* What floats over an end of the scroller, set on any parent: the content is gone under it. */
+@property --edge-inset-start {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --edge-inset-end {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.ds-edge-fade {
+  --edge-to: to bottom;
+  mask-image: linear-gradient(
+    var(--edge-to),
+    transparent var(--edge-inset-start),
+    rgb(0 0 0 / var(--ds-opacity-edge-1)) calc(var(--edge-inset-start) + var(--edge-start) * 0.125),
+    rgb(0 0 0 / var(--ds-opacity-edge-2)) calc(var(--edge-inset-start) + var(--edge-start) * 0.25),
+    rgb(0 0 0 / var(--ds-opacity-edge-3)) calc(var(--edge-inset-start) + var(--edge-start) * 0.375),
+    rgb(0 0 0 / var(--ds-opacity-edge-4)) calc(var(--edge-inset-start) + var(--edge-start) * 0.5),
+    rgb(0 0 0 / var(--ds-opacity-edge-5)) calc(var(--edge-inset-start) + var(--edge-start) * 0.625),
+    rgb(0 0 0 / var(--ds-opacity-edge-6)) calc(var(--edge-inset-start) + var(--edge-start) * 0.75),
+    rgb(0 0 0 / var(--ds-opacity-edge-7)) calc(var(--edge-inset-start) + var(--edge-start) * 0.875),
+    #000 calc(var(--edge-inset-start) + var(--edge-start)),
+    #000 calc(100% - var(--edge-inset-end) - var(--edge-end)),
+    rgb(0 0 0 / var(--ds-opacity-edge-7))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.875),
+    rgb(0 0 0 / var(--ds-opacity-edge-6))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.75),
+    rgb(0 0 0 / var(--ds-opacity-edge-5))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.625),
+    rgb(0 0 0 / var(--ds-opacity-edge-4)) calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.5),
+    rgb(0 0 0 / var(--ds-opacity-edge-3))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.375),
+    rgb(0 0 0 / var(--ds-opacity-edge-2))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.25),
+    rgb(0 0 0 / var(--ds-opacity-edge-1))
+      calc(100% - var(--edge-inset-end) - var(--edge-end) * 0.125),
+    transparent calc(100% - var(--edge-inset-end))
+  );
+}
+.ds-edge-fade[data-axis="x"] {
+  --edge-to: to right;
+}
+/* Its blur: four stacked layers, each feathered in and out over its own slice of the zone. A slice
+   is three fifths long and each starts a fifth further in, so a layer is fully on just as the one
+   before it begins to go: the blur grows from none where the zone starts to the last step at the
+   edge, with no line on the way. Inside the mask, so it goes with the content. */
+.ds-edge-fade > [data-edge-blur] {
+  --edge-length: 0px;
   position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: 5;
-  /* The timeline's bottom padding (pb-6), so the fade is exactly the gap below the last message. */
-  height: 1.5rem;
-  max-height: 100%;
-  background: linear-gradient(to bottom, transparent, var(--background));
+  z-index: 10;
   pointer-events: none;
 }
+.ds-edge-fade:is([data-fade-start="false"], :not([data-fade-start])) > [data-edge-blur="start"],
+.ds-edge-fade:is([data-fade-end="false"], :not([data-fade-end])) > [data-edge-blur="end"] {
+  display: none;
+}
+.ds-edge-fade > [data-edge-blur="start"] {
+  --edge-blur-to: to bottom;
+  inset: var(--edge-inset-start) 0 auto;
+  height: var(--edge-length);
+}
+.ds-edge-fade > [data-edge-blur="end"] {
+  --edge-blur-to: to top;
+  inset: auto 0 var(--edge-inset-end);
+  height: var(--edge-length);
+}
+.ds-edge-fade[data-axis="x"] > [data-edge-blur="start"] {
+  --edge-blur-to: to right;
+  inset: 0 auto 0 var(--edge-inset-start);
+  width: var(--edge-length);
+  height: auto;
+}
+.ds-edge-fade[data-axis="x"] > [data-edge-blur="end"] {
+  --edge-blur-to: to left;
+  inset: 0 var(--edge-inset-end) 0 auto;
+  width: var(--edge-length);
+  height: auto;
+}
+.ds-edge-fade > [data-edge-blur] > span {
+  position: absolute;
+  inset: 0;
+  /* The standard property only: the build adds the WebKit prefix, and keeps only that one when
+     both are written, which Chromium ignores. */
+  backdrop-filter: blur(var(--edge-blur-layer));
+  mask-image: linear-gradient(
+    var(--edge-blur-to),
+    transparent calc(var(--edge-blur-from) - 60%),
+    #000 calc(var(--edge-blur-from) - 40%),
+    #000 calc(var(--edge-blur-from) - 20%),
+    transparent var(--edge-blur-from)
+  );
+}
+.ds-edge-fade > [data-edge-blur] > span:nth-child(1) {
+  --edge-blur-layer: var(--ds-blur-edge-1);
+  --edge-blur-from: 100%;
+}
+.ds-edge-fade > [data-edge-blur] > span:nth-child(2) {
+  --edge-blur-layer: var(--ds-blur-edge-2);
+  --edge-blur-from: 80%;
+}
+.ds-edge-fade > [data-edge-blur] > span:nth-child(3) {
+  --edge-blur-layer: var(--ds-blur-edge-3);
+  --edge-blur-from: 60%;
+}
+/* The strongest stays on to the edge. */
+.ds-edge-fade > [data-edge-blur] > span:nth-child(4) {
+  --edge-blur-layer: var(--ds-blur-edge-4);
+  --edge-blur-from: 40%;
+}
+/* What floats over this scroller's top is not over the scrollers inside it (a wide code block). */
+.ds-edge-fade > :first-child {
+  --edge-inset-start: 0px;
+}
+/* An item brought into view (the arrow keys, a jump to a message) stops clear of the fade. */
+:where(.ds-edge-fade[data-edge-fade="small"][data-axis="y"] > :first-child) {
+  scroll-padding-block: var(--ds-size-edge-fade-small);
+}
+:where(.ds-edge-fade[data-edge-fade="large"] > :first-child) {
+  scroll-padding-block: var(--ds-size-edge-fade-large);
+}
+/* The fade alone, as it is. */
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
+  .ds-edge-fade > [data-edge-blur] {
+    display: none;
+  }
+}
+/* A sidebar's list (components/ui/sidebar-card.tsx, which measures its cards): its last row ends 8
+   above them, and a row brought into view (focused, selected) stops clear of the fade. */
+[data-sidebar-list] {
+  padding-bottom: var(--sidebar-space, 12px);
+  scroll-padding-bottom: calc(var(--sidebar-space, 12px) + var(--ds-size-edge-fade-small));
+}
+/* It goes on under the cards to the foot of the last, for the glass to show. So the words on them stay
+   at 4.5:1 over anything in it, the selected row dims as it goes under in light, where it is solid ink,
+   and every row does in dark. */
+.ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: 1;
+  --selected-dim: calc(var(--ds-opacity-50) / 2);
+  mask-image:
+    var(--edge-gaps, linear-gradient(#000, #000)),
+    linear-gradient(
+      #000 calc(100% - var(--edge-cover, 0px) - var(--edge-lead, 0px)),
+      rgb(0 0 0 / var(--edge-dim)) calc(100% - var(--edge-cover, 0px))
+    );
+  mask-composite: intersect;
+}
+.dark .ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: var(--ds-opacity-50);
+  --selected-dim: 100%;
+}
+[data-sidebar-list] .ds-row-selected {
+  opacity: calc(100% - var(--selected-under, 0) * (100% - var(--selected-dim)));
+}
+/* The cards' own glass: a light blur, so the list is still there through it, and in dark a light tint
+   rather than a grey, with no brightening: the text on it would fall under 4.5:1. The Mac's
+   material is lighter to begin with, so there the tint is less. */
+[data-slot="sidebar-card"] {
+  --ds-glass-blur: var(--ds-blur-edge-4);
+}
+.dark [data-slot="sidebar-card"] {
+  --ds-glass: var(--ds-fill-control);
+  --ds-glass-brighten: 100%;
+}
+:root[data-window-inset].dark [data-slot="sidebar-card"] {
+  --ds-glass: color-mix(in srgb, var(--ds-text-ink) var(--ds-opacity-4), transparent);
+}
+:root[data-window-inset].dark .ds-edge-fade > [data-sidebar-list] {
+  --edge-dim: calc(var(--ds-opacity-40) * 0.75);
+  --selected-dim: var(--ds-opacity-50);
+}
+/* The Mac's sidebar is see-through: the system's material is behind it, not a colour. */
+:root[data-window-inset] .sidebar-shell .ds-edge-fade {
+  background: transparent;
+}
+/* Under the Agent header, whose own 16 leads to whatever comes first: the row that opens the column
+   adds none of its group's. */
+[data-bubble-chat] > :first-child:is([data-bubble-row]),
+[data-bubble-chat] > article:first-child > [data-bubble-row] {
+  margin-top: 0;
+}
+/* Attention in another colour than the default yellow: Supervisor's, set on the document
+   (team/supervisor-attention.ts), with ink or white on it, whichever reads better by perceived
+   contrast. On dark the colour itself is the mark. */
+[data-attention-colour] {
+  --ds-attention: var(--attention-fill);
+  --ds-text-on-attention: var(--attention-text);
+  --ds-attention-mark: var(--attention-mark);
+  --ds-needs-you: var(--attention-fill);
+  --ds-on-needs-you: var(--attention-text);
+}
+.dark[data-attention-colour],
+.dark [data-attention-colour] {
+  --ds-attention-mark: var(--attention-colour);
+}
+/* Your message to a bot in the bot's colour (components/ui/own-message.tsx): the palette colour at
+   own-bubble-tint over the surface, with the ink or white text worked out for each theme. */
+[data-own-bubble][data-tinted] {
+  background-color: color-mix(
+    in srgb,
+    rgb(var(--bubble-rgb)) var(--ds-own-bubble-tint),
+    var(--ds-surface)
+  );
+  color: var(--bubble-text-light);
+}
+.dark [data-own-bubble][data-tinted] {
+  color: var(--bubble-text-dark);
+}
+
+/* Your messages (agents/message-navigation.tsx): one dash for each message of yours, beside the
+   chat. The one you are reading is longer and in the text colour, the rest tertiary; a hovered or
+   focused one grows and names its message, on glass as a menu is. */
 .message-rail {
   display: none;
   position: absolute;
-  left: 6px;
+  left: var(--ds-space-2);
   top: 10%;
   bottom: 10%;
   width: 34px;
@@ -1070,24 +1614,20 @@ html[data-pane-resizing="row"] * {
   align-items: center;
   width: 34px;
   height: 100%;
-  padding-left: 4px;
-  border-radius: var(--radius-sm);
+  padding-left: var(--ds-space-1);
+  border-radius: var(--ds-radius-sm);
   outline-offset: 1px;
 }
 .message-rail-tick {
   flex-shrink: 0;
-  border-radius: calc(var(--corner-radius) * 3);
-  background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
-  transition:
-    width 140ms ease-out,
-    height 140ms ease-out,
-    background 140ms ease-out;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-text-tertiary);
+  transition-property: width, height, background-color;
+  transition-duration: var(--ds-motion-duration-fast);
+  transition-timing-function: var(--ease-ds-out);
 }
-.message-rail-tick[data-active="true"] {
-  background: var(--muted-foreground);
-}
-.message-rail-tick[data-attention="true"] {
-  background: var(--foreground);
+.message-rail-tick:is([data-active="true"], [data-attention="true"]) {
+  background: var(--ds-text-primary);
 }
 .message-rail-preview {
   position: absolute;
@@ -1095,14 +1635,12 @@ html[data-pane-resizing="row"] * {
   top: 50%;
   transform: translateY(-50%);
   width: 260px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: 0 4px 14px #0002;
-  font-size: 13px;
-  line-height: 20px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-lg);
+  @apply ds-glass;
+  color: var(--ds-text-primary);
+  font-size: var(--ds-font-size-14);
+  line-height: var(--ds-font-leading-14);
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -1134,8 +1672,28 @@ html[data-pane-resizing="row"] * {
   height: 36px;
   pointer-events: none;
 }
-.chat-timeline-shell > .chat-scroll {
+/* In a narrow pane the button takes the dashes' place: a round 32 on glass, as what floats over a
+   chat is. The phone keeps its own. */
+.agent-conversation :is(.message-list-trigger, .message-list-anchor) {
+  width: var(--ds-size-control-lg);
+  height: var(--ds-size-control-lg);
+}
+.agent-conversation .message-list-trigger {
+  @apply ds-glass;
+  border-radius: var(--ds-button-radius);
+  color: var(--ds-text-secondary);
+}
+.agent-conversation .message-list-trigger:hover {
+  color: var(--ds-text-primary);
+}
+.chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   padding-top: 44px;
+  transition: padding var(--ds-motion-duration-quick) var(--ds-motion-easing-move);
+}
+/* A panel or a split opening beside the chat takes it across the width below, where its edges change:
+   they glide there. A drag moves them with it, and so does arriving at a width. */
+html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
+  transition: none;
 }
 @container (min-width: 640px) {
   .message-rail {
@@ -1144,7 +1702,7 @@ html[data-pane-resizing="row"] * {
   .message-rail[hidden] {
     display: none;
   }
-  .chat-timeline-shell > .chat-scroll {
+  .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     padding-left: 48px;
     padding-top: 16px;
     padding-right: 48px;
@@ -1154,16 +1712,15 @@ html[data-pane-resizing="row"] * {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .message-rail-tick {
+  .message-rail-tick,
+  .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     transition: none;
   }
 }
 
 /* The tab strip scrolls without a scrollbar, whose height would shift the bar when tabs overflow.
    The pull request filter chips reuse it on a phone, where they scroll on one line.
-   Its fades paint over every tab and take no clicks, so a tab under one still works. The surface
-   behind the bar is opaque on every platform, the Mac's frosted window included, so fading to
-   --background is a true match. */
+   Past an edge with more tabs they fade out (Edge fade, small). */
 .tab-strip {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -1173,18 +1730,6 @@ html[data-pane-resizing="row"] * {
   display: none;
   width: 0;
   height: 0;
-}
-.tab-strip-fade {
-  position: absolute;
-  inset-block: 0;
-  z-index: 1;
-  width: 28px; /* TAB_FADE_PX */
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-}
-.tab-strip-fade[data-visible="true"] {
-  opacity: 1;
 }
 /* A workspace icon's attention badge, cut out of whatever fills its row: the opaque surface behind
    the row, with the row's own translucent fill laid over it as the selected tab's badge does. A row
@@ -1197,101 +1742,128 @@ html[data-pane-resizing="row"] * {
     0 0 0 1px var(--badge-overlay, transparent),
     0 0 0 1px var(--badge-base, var(--sidebar));
 }
-/* The sidebar's workspace rows (sidebar-item.tsx), state for state: hovered, focused or with a
+/* The sidebar's workspace rows (sidebar-item.tsx) and chat rows (sidebar-tabs.tsx), state for state: hovered, focused or with a
    menu or card open, then selected, which keeps its full fill on hover and with its menu open. */
-[data-workspace-row]:where(
+:is([data-workspace-row], [data-tab-row]):where(
   :hover,
   :has(:focus-visible:not([data-pointer-focus])),
   :has([aria-haspopup="menu"][aria-expanded="true"]),
   :has([data-state="open"])
 ) {
-  --badge-overlay: color-mix(in oklab, var(--sidebar-accent) 70%, transparent);
+  --badge-overlay: var(--ds-sidebar-row-hover);
 }
-[data-workspace-row][data-selected] {
-  --badge-overlay: var(--sidebar-accent);
+:is([data-workspace-row], [data-tab-row])[data-selected] {
+  --badge-overlay: var(--ds-sidebar-row-selected);
 }
-[data-workspace-row][data-selected]:where(
-    :has(:focus-visible:not([data-pointer-focus])),
-    :has([data-state="open"])
-  ) {
-  --badge-overlay: color-mix(in oklab, var(--sidebar-accent) 70%, transparent);
+/* A status badge on a tab at rest: the window's band behind it, the Mac's material included. */
+.band-badge-surface {
+  background: var(--badge-base, var(--sidebar));
 }
 /* A status badge on the selected tab: opaque enough to cut into the logo, in the tab's exact color. */
 .tab-badge-surface {
-  background: linear-gradient(var(--raised-fill), var(--raised-fill)), var(--background);
+  background:
+    linear-gradient(var(--ds-fill-active), var(--ds-fill-active)),
+    var(--badge-base, var(--ds-canvas));
   box-shadow:
-    0 0 0 1px var(--raised-fill),
-    0 0 0 1px var(--background);
+    0 0 0 1px var(--ds-fill-active),
+    0 0 0 1px var(--badge-base, var(--ds-canvas));
 }
 
-/* Tabs grow in when they open and shrink away before they close (`TAB_CLOSE_MS`). */
+/* A tab opens its own width, with the gap before the next, and the tabs after it and the new-tab
+   button make way; closing is the same backwards (workspace/tab-motion.ts). It keeps its width
+   inside, cut at the edge that moves, so its name is never squeezed. */
 @media (prefers-reduced-motion: no-preference) {
-  .project-tab {
-    animation: tab-open 180ms cubic-bezier(0.2, 0, 0, 1);
+  .project-tab[data-opening] {
+    animation:
+      tab-width var(--ds-motion-duration-base) var(--ds-motion-easing-move),
+      tab-fade calc(var(--ds-motion-duration-base) * 2 / 3) linear
+        calc(var(--ds-motion-duration-base) / 3) backwards;
   }
   /* While a tab is dragged, the others slide aside to open its landing slot. */
   .project-tab.tab-sliding {
-    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    transition: transform var(--ds-motion-duration-base) var(--ds-motion-easing-move);
   }
   .project-tab.tab-closing {
-    overflow: hidden;
     pointer-events: none;
-    animation: tab-close 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    animation:
+      tab-width var(--ds-motion-duration-base-out) var(--ds-motion-easing-move) reverse forwards,
+      tab-fade calc(var(--ds-motion-duration-base-out) / 3) linear reverse forwards;
   }
 }
-@keyframes tab-open {
+/* On the start side, because a last tab pulled in from its end would stick out past the strip and
+   give it room to scroll. */
+@keyframes tab-width {
   from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-@keyframes tab-close {
-  from {
-    max-width: var(--tab-width);
-  }
-  /* Faded before it is narrow, so its label never squeezes visibly. */
-  60% {
-    opacity: 0;
+    margin-inline-start: calc(-1 * var(--tab-width) - 0.25rem);
+    clip-path: inset(0 0 0 calc(var(--tab-width) + 0.25rem));
   }
   to {
-    max-width: 0;
-    opacity: 0;
-    border-width: 0;
-    /*
-     * Takes the gap with it, so the tabs after it close in smoothly. On the start side, because a
-     * last tab pulled in from its end would stick out past the strip and give it room to scroll.
-     */
-    margin-inline-start: -0.25rem;
+    margin-inline-start: 0;
+    clip-path: inset(0);
   }
+}
+@keyframes tab-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A fold (components/ui/collapse.tsx): cut at its edge while it moves, and out of reach once shut. */
+[data-collapse-panel]:is([data-moving], [data-collapsed]):not([data-collapse-panel="glass"]) {
+  overflow: clip;
+}
+[data-collapse-panel][data-collapsed]:not([data-moving]) {
+  visibility: hidden;
 }
 
 /*
- * Sidebar lists open and close by easing their height (grid rows 1fr ↔ 0fr). Visibility flips only
- * once a close has finished, so the content is hidden from focus and screen readers when closed.
+ * The four lines the design system keeps (the shared --border is clear): the split-pane seam, the
+ * quietest (--ds-border-subtle), also between a pane and its side panel; the files sidebar's edge on --ds-border-default; table cells in
+ * chat (above, with .chat-markdown); and the composer's faint edge (below).
  */
-.sidebar-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 200ms cubic-bezier(0.2, 0, 0, 1),
-    visibility 200ms;
+.pane-resize-handle {
+  background-color: var(--ds-border-subtle);
 }
-.sidebar-collapse > * {
-  min-height: 0;
-  overflow: hidden;
+.files-sidebar-content {
+  border-color: var(--ds-border-default);
 }
-.sidebar-collapse[data-collapsed] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
+/* The app's composer, as the design system's Composer shell: the raised surface, 24px corners,
+   an optically even 16px padding, one faint 1px edge and no shadow. No focus treatment at all (the caret shows
+   focus); only a file dragged over it draws the focus colour. */
+.agent-composer-form {
+  border-radius: var(--ds-composer-radius);
+  @apply ds-composer-pad;
+  background-color: var(--ds-composer-bg);
+  box-shadow: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-collapse {
-    transition: none;
-  }
+/* Nothing but a row of buttons: their own edges are what is seen. Attachments bring the same 5
+   with them (the composer's tray), so it opens and closes as they do. */
+.agent-composer-form:has(> .dictation-recording) {
+  padding-top: var(--composer-inset);
 }
-
+.agent-composer-form,
+.agent-composer-form:focus-within {
+  border-color: var(--ds-border-default);
+}
+.agent-composer-form[data-dropping] {
+  border-color: var(--ds-focus-ring);
+}
+/* Tool buttons: 28px, round, no fill at rest, secondary text. Send: 28px, round, filled. */
+/* 16px on a 28px control already draws it round (a pill when it has a label), and still follows
+   the corner preference: square takes it to 0, rounded makes it larger. */
+.agent-composer-form .agent-control:not(.agent-control-warning) {
+  border-radius: var(--ds-radius-lg);
+}
+/* The API key pill keeps the attention style's own text colour and shape. */
+.agent-composer-form .agent-control:not(.agent-control-warning) {
+  color: var(--ds-text-secondary);
+}
+.agent-composer-form button[type="submit"] {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: var(--ds-radius-lg);
+}
 .team-typing > span {
   width: 4px;
   height: 4px;
@@ -1376,18 +1948,18 @@ html[data-pane-resizing="row"] * {
   /* The dialog's shared duration would tween each new top and left as the first
      request loads. Keep the controls at their measured position during the zoom. */
   transition-property: none;
-  animation-duration: 200ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--ds-motion-duration-slow);
+  animation-timing-function: var(--ds-motion-easing-out);
   animation-fill-mode: forwards;
 }
 [data-needs-you-dialog][data-state="closed"] {
-  animation-duration: 100ms;
+  animation-duration: var(--ds-motion-duration-slow-out);
+  animation-timing-function: var(--ds-motion-easing-in);
   pointer-events: none;
 }
 /* A dialog's open time and its 95% zoom. */
 [data-needs-you-dialog="centre"][data-state="open"] {
   animation-name: needs-you-zoom-in;
-  animation-duration: 100ms;
 }
 [data-needs-you-dialog="centre"][data-state="closed"] {
   animation-name: needs-you-zoom-out;

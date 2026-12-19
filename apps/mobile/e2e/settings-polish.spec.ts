@@ -43,7 +43,7 @@ test("settings choices use nested drawers, preserve the parent and reset section
   );
   await section.click();
   await sections.getByRole("option", { name: "Notifications", exact: true }).click();
-  const sounds = settings.getByRole("checkbox", { name: "Agent sounds" });
+  const sounds = settings.getByRole("switch", { name: "Agent sounds" });
   const wasChecked = await sounds.isChecked();
   // The controlled value updates after the native host confirms the preference write.
   await sounds.click();
@@ -56,7 +56,7 @@ test("settings choices use nested drawers, preserve the parent and reset section
   }
   await section.click();
   await sections.getByRole("option", { name: "Subscriptions", exact: true }).click();
-  await expect(settings.getByRole("heading", { name: "Update your machine" })).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Update this machine" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Save changes", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "Add subscription", exact: true })).toHaveCount(
     0,
@@ -64,7 +64,7 @@ test("settings choices use nested drawers, preserve the parent and reset section
   await section.click();
   await sections.getByRole("option", { name: "MCP servers", exact: true }).click();
   await expect(settings.getByRole("button", { name: "Add server", exact: true })).toHaveCount(0);
-  await expect(settings.getByRole("heading", { name: "Update your machine" })).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Update this machine" })).toBeVisible();
   await settings.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await page.getByRole("button", { name: "Explore demo" }).click();

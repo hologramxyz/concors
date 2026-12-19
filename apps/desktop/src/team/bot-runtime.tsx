@@ -1,3 +1,4 @@
+import { fieldLabel } from "@/components/ui/form-field";
 import { Check, Cloud, Laptop } from "lucide-react";
 import { subscriptionEngine } from "@concors/protocol";
 import { cn } from "cn";
@@ -10,8 +11,8 @@ type Runtime = ReturnType<typeof useBotRuntime>;
 
 export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
   return (
-    <fieldset className="grid min-w-0 grid-cols-2 gap-2">
-      <legend className="mb-2 text-ui font-medium">How should it run?</legend>
+    <fieldset className="grid min-w-0 grid-cols-2 gap-ds-2">
+      <legend className={cn("mb-ds-2", fieldLabel)}>How should it run?</legend>
       {(
         [
           [true, Laptop, "Your agent", "Subscription or API key"],
@@ -21,11 +22,9 @@ export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
         <label
           key={label}
           className={cn(
-            "relative flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 text-ui has-focus-visible:ring-2 has-focus-visible:ring-ring",
-            runtime.own === own
-              ? "border-foreground bg-muted/60"
-              : "border-border hover:bg-muted/40",
-            !own && !runtime.managed && "cursor-default opacity-55",
+            "relative flex min-w-0 cursor-pointer flex-col gap-ds-1 rounded-ds-md border px-ds-3 py-ds-3 text-ui transition-colors has-focus-visible:ring-1 has-focus-visible:ring-focus",
+            runtime.own === own ? "border-primary bg-muted" : "border-border hover:bg-muted/70",
+            !own && !runtime.managed && "cursor-default opacity-(--ds-opacity-40)",
           )}
         >
           <input
@@ -37,19 +36,19 @@ export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
             onChange={() => runtime.setOwn(own)}
             className="sr-only"
           />
-          <span className="mb-1 flex items-center justify-between">
-            <Icon size={16} />
+          <span className="mb-ds-1 flex items-center justify-between">
+            <Icon className="size-ds-icon-md" />
             <span
               className={cn(
-                "grid size-4 place-items-center rounded-full border",
-                runtime.own === own && "border-foreground bg-foreground text-background",
+                "grid size-ds-icon-md place-items-center rounded-full border border-border-field",
+                runtime.own === own && "border-action bg-action text-on-action",
               )}
             >
-              {runtime.own === own && <Check size={11} strokeWidth={3} />}
+              {runtime.own === own && <Check className="size-ds-icon-xs" />}
             </span>
           </span>
           <span className="leading-tight font-medium">{label}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-fg-secondary">
             {!own && !runtime.managed ? "Unavailable" : cost}
           </span>
         </label>
@@ -62,7 +61,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
   const { models, loading } = useProviderModels(r.status ? "" : r.provider, null);
   if (r.status)
     return (
-      <p role="status" className="text-ui text-muted-foreground">
+      <p role="status" className="text-ui text-fg-secondary">
         {r.status}
       </p>
     );
@@ -71,7 +70,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
     engine &&
     r.catalog?.find((p) => p.active && p.subscription && subscriptionEngine(p) === engine);
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-3 text-ui">
+    <div className="grid min-w-0 grid-cols-2 gap-ds-3 text-ui">
       <ScheduleSelect
         label="Agent"
         value={r.provider}
@@ -80,7 +79,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
           value: p.id,
           textValue: p.label,
           label: (
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 items-center gap-ds-2">
               <ProviderIcon provider={p.id} />
               <span className="truncate">{p.label}</span>
             </span>
@@ -98,7 +97,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         ]}
         onChange={(model) => r.setModel(model === "__default" ? "" : model)}
       />
-      <p className="col-span-2 text-xs leading-relaxed text-muted-foreground">
+      <p className="col-span-2 text-xs text-fg-secondary">
         Can read and direct your coding chats across projects on this machine. Uses{" "}
         {account?.subscription?.nickname
           ? "the active account (" + account.subscription.nickname + ")"

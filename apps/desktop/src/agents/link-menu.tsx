@@ -45,7 +45,7 @@ export function LinkMenu({
     return () => clearTimeout(timer);
   }, [status]);
   const item =
-    "flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40 [&>svg]:size-4";
+    "flex items-center gap-2 rounded px-2 py-1.5 outline-none focus:bg-accent data-disabled:opacity-40 [&>svg]:size-ds-icon-sm";
   return (
     <>
       <ContextMenu.Root
@@ -57,7 +57,7 @@ export function LinkMenu({
           {children}
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className="z-50 min-w-44 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] border bg-popover p-1 text-ui text-popover-foreground shadow-md">
+          <ContextMenu.Content className="z-50 min-w-44 rounded-[calc(var(--radius)+(0.25rem+1px)*var(--concentric))] ds-glass p-1 text-ui text-popover-foreground">
             {selection && (
               <ContextMenu.Item className={item} onSelect={() => void copyText(selection)}>
                 <Copy />

@@ -139,6 +139,13 @@ test("a bot DM shows just the animated character while working and actions on th
   });
   const working = log.locator("[data-team-working]");
   const thinking = working.locator("[data-bot-working]");
+  // 16 from the bot's name to what comes first, while the first message is sent and once it is.
+  const gap = () =>
+    log.evaluate((el) => {
+      const name = document.querySelector("[data-agent-name]")?.getBoundingClientRect();
+      const first = el.querySelector("[data-time-divider], [data-own-bubble]");
+      return first && name ? Math.round(first.getBoundingClientRect().top - name.bottom) : null;
+    });
   await expect(thinking).toBeVisible();
   await expect(thinking).toHaveAttribute("data-character-state", "thinking");
   await expect(working).toHaveAccessibleName("Agent is working");
@@ -146,8 +153,10 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(working.locator(".team-typing")).toHaveCount(0);
   await expect(working.locator(":scope > *")).toHaveCount(1);
   await expect(log.getByText(prompt)).toHaveCount(1);
+  expect(await gap()).toBe(16);
   posted.resolve(true);
   await expect(log.locator("[data-team-message]")).toHaveCount(1);
+  expect(await gap()).toBe(16);
   await expect(working).toHaveCount(1);
   const bubble = log.locator("[data-team-message] [data-team-text]");
   const root = page.locator("html");
@@ -165,8 +174,25 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.screenshot({ path: testInfo.outputPath("working.png") });
   done = true;
   const reply = log.locator('[data-team-message="answer"]');
+  // In bubble chat a reply's time and actions float in its toolbar when it is hovered or focused,
+  // and showing it moves nothing.
+  const places = () =>
+    log
+      .locator("[data-team-message], [data-team-text], [data-bot-avatar]")
+      .evaluateAll((all) => all.map((el) => JSON.stringify(el.getBoundingClientRect())));
+  await page.mouse.move(0, 0);
+  const toolbar = reply.locator("[data-bubble-toolbar]");
+  await expect(toolbar).toHaveCSS("opacity", "0");
+  const before = await places();
+  await reply.locator("[data-team-text]").hover();
+  await expect(toolbar).toHaveCSS("opacity", "1");
   await expect(reply.getByRole("button", { name: "Copy message" })).toBeVisible();
-  await expect(log.locator("[data-bot-avatar], [data-team-working]")).toHaveCount(0);
+  await expect(toolbar.locator("time")).toBeVisible();
+  expect(await places()).toEqual(before);
+  // Bubble chat: the working status is gone and the bot's 24px avatar sits beside its reply.
+  await expect(log.locator("[data-team-working]")).toHaveCount(0);
+  await expect(log.locator("[data-bot-avatar]")).toHaveCount(1);
+  await expect(log.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
   await expect(log).not.toContainText("@chief");
   await page.screenshot({ path: testInfo.outputPath("answer.png") });
   await reply.getByRole("button", { name: "Copy message" }).click();
@@ -188,10 +214,12 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(input).toHaveValue(prompt);
   await expect(input).toBeFocused();
   expect(sends).toBe(1);
+  await reply.hover();
   await reply.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Reply in thread" }).click();
   await expect(page.getByLabel("Thread reply", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(0);
+  // The thread shows the reply as a bubble too, its avatar beside it.
+  await expect(page.locator("[data-team-thread-panel] [data-bot-avatar]")).toHaveCount(1);
   const thread = page.getByLabel("Thread reply", { exact: true });
   await expect(thread).toBeFocused();
   await page.keyboard.press("Control+d");

@@ -1,8 +1,14 @@
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 
+import { IconProvider } from "../src/components/icon-provider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
+import { markPointerFocus } from "../src/lib/pointer-focus";
 import "../src/styles.css";
+import "./preview.css";
+
+// Focus is marked as in the app (main.tsx): keyboard focus draws the full ring, a click does not.
+markPointerFocus();
 
 /**
  * Light or dark, switched the way the app does it: a `dark` class on the root element. The story
@@ -18,9 +24,11 @@ const withTheme: Decorator = (Story, context) => {
 };
 
 const withProviders: Decorator = (Story) => (
-  <TooltipProvider>
-    <Story />
-  </TooltipProvider>
+  <IconProvider>
+    <TooltipProvider>
+      <Story />
+    </TooltipProvider>
+  </IconProvider>
 );
 
 const preview: Preview = {

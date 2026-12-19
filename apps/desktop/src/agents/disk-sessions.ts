@@ -95,6 +95,8 @@ export interface PlacedSession extends ProviderSession {
 export interface DiskSessions {
   sessions: PlacedSession[];
   loading: boolean;
+  /** Nothing has been asked for yet, so an empty list says nothing about what there is. */
+  starting: boolean;
   /** Older sessions remain to be fetched. */
   more: boolean;
   errors: { key: string; label: string; error: string; loading: boolean; retry: () => void }[];
@@ -115,6 +117,8 @@ export function useDiskSessions(
     revision: number;
   } | null>(() => (connection && knownProviders.get(connection)) || null);
   const wanted = places.length > 0;
+  // The providers could not be listed: there is nothing to wait for.
+  const [unlisted, setUnlisted] = useState(false);
   useEffect(() => {
     if (!connection || !wanted) return;
     let current = true;
@@ -124,7 +128,9 @@ export function useDiskSessions(
         if (current)
           setProviders((value) => (JSON.stringify(value) === JSON.stringify(next) ? value : next));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (current) setUnlisted(true);
+      });
     return () => {
       current = false;
     };
@@ -150,13 +156,21 @@ export function useDiskSessions(
     // The key holds everything the catalogs read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  const [started, setStarted] = useState<typeof catalogs | null>(null);
   useEffect(() => {
     for (const { catalog } of catalogs) catalog.start();
+    // Once the catalogs' own loading state can be read in its place.
+    let current = true;
+    queueMicrotask(() => {
+      if (current) setStarted(catalogs);
+    });
     return () => {
+      current = false;
       for (const { catalog } of catalogs) catalog.stop();
     };
   }, [catalogs]);
   const store = useMemo(() => combine(catalogs.map(({ catalog }) => catalog)), [catalogs]);
+  const starting = wanted && (providers ? started !== catalogs : !unlisted);
   const snapshots = useSyncExternalStore(store.subscribe, store.getSnapshot);
   return useMemo(() => {
     const sessions: PlacedSession[] = [];
@@ -183,11 +197,12 @@ export function useDiskSessions(
     return {
       sessions,
       loading,
+      starting,
       more,
       errors,
       loadMore: () => {
         for (const { catalog } of catalogs) catalog.loadMore();
       },
     };
-  }, [snapshots, catalogs]);
+  }, [snapshots, catalogs, starting]);
 }

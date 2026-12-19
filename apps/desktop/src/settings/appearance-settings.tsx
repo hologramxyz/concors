@@ -58,7 +58,7 @@ export function AppearanceSettings({
               {CORNER_STYLES.map((style) => (
                 <label
                   key={style}
-                  className="flex cursor-pointer flex-row items-center gap-3 rounded-lg border px-3 py-3 hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring sm:flex-col sm:py-4 sm:text-center"
+                  className="flex cursor-pointer flex-row items-center gap-3 rounded-lg border px-3 py-3 hover:bg-muted/70 has-checked:border-primary has-checked:bg-muted has-focus-visible:ring-1 has-focus-visible:ring-ring sm:flex-col sm:py-4 sm:text-center"
                 >
                   <input
                     type="radio"
@@ -72,7 +72,7 @@ export function AppearanceSettings({
                   <span
                     aria-hidden="true"
                     data-corner-preview={style}
-                    className="h-8 w-12 shrink-0 border-2 border-current text-muted-foreground"
+                    className="h-8 w-12 shrink-0 border border-current text-muted-foreground"
                     style={{ borderRadius: CORNER_OPTIONS[style].radius }}
                   />
                   <span className="text-xs font-medium">{CORNER_OPTIONS[style].label}</span>

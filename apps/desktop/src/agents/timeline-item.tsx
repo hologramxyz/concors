@@ -11,7 +11,8 @@ import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
 import { McpAppCard } from "./mcp-app-card";
 import { BrailleSpinner } from "./activity";
-import { Collapse } from "./collapse";
+import { Collapse } from "@/components/ui/collapse";
+import { Reveal } from "@/components/ui/reveal";
 import { OverlayScroll } from "./overlay-scrollbar";
 import { Brain, Eye, Globe, Search, Pencil } from "lucide-react";
 import { resolveToolCallIconName } from "./paseo/tool-call-icon-name";
@@ -28,6 +29,8 @@ import { commandSummary, toolDisplayName, toolSummary } from "./tool-label";
 import { useShortPath } from "./short-path";
 import { ShellCommand } from "./shell-command";
 import { sameRow } from "./stable-rows";
+import { sameSpot, type BubbleSpot } from "./bubble-groups";
+import { BubbleMessage } from "./bubble-message";
 import {
   DECLINED,
   diffStat,
@@ -49,6 +52,7 @@ export const TimelineItem = memo(
     before.live === next.live &&
     before.animate === next.animate &&
     before.final === next.final &&
+    sameSpot(before.spot, next.spot) &&
     before.onFork === next.onFork &&
     before.forkDisabled === next.forkDisabled,
 );
@@ -58,6 +62,7 @@ function TimelineItemRow({
   live,
   animate = true,
   final = true,
+  spot,
   onFork,
   forkDisabled = false,
 }: {
@@ -72,6 +77,8 @@ function TimelineItemRow({
    * crowded the chat.
    */
   final?: boolean;
+  /** Set in a bot's conversation, whose messages are bubbles: where this one sits among them. */
+  spot?: BubbleSpot | undefined;
   /** Set on a turn's last reply when the chat can be forked from there. */
   onFork?: ((turnId: string) => void) | undefined;
   /** The fork button stays in place but can't be used, as during a quick workspace save. */
@@ -90,6 +97,19 @@ function TimelineItemRow({
   if (item.kind === "user" || item.kind === "assistant") {
     // A turn under a second has no time worth showing; the activity row drops "0s" the same way.
     const worked = workedFor === "0s" ? undefined : workedFor;
+    if (spot)
+      return (
+        <BubbleMessage
+          item={item}
+          spot={spot}
+          working={live}
+          worked={worked}
+          running={running}
+          final={final}
+          onFork={onFork}
+          forkDisabled={forkDisabled}
+        />
+      );
     return (
       <article
         className={
@@ -99,7 +119,11 @@ function TimelineItemRow({
         }
       >
         {promptSourceLabel(item) && (
-          <p className="mb-1 text-xs text-muted-foreground">{promptSourceLabel(item)}</p>
+          <p className="mb-1 flex flex-wrap gap-x-ds-2 text-xs text-fg-secondary">
+            {promptSourceLabel(item)?.map((part) => (
+              <span key={part}>{part}</span>
+            ))}
+          </p>
         )}
         {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
         <div className="chat-markdown break-words">
@@ -121,7 +145,7 @@ function TimelineItemRow({
                   className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   onClick={() => onFork(item.turnId)}
                 >
-                  <GitFork className="size-3.5" />
+                  <GitFork className="size-ds-icon-xs" />
                 </button>
               </SidebarTooltip>
             )}
@@ -202,7 +226,7 @@ function TimelineItemRow({
         {animated ? (
           <BrailleSpinner />
         ) : item.status === "failed" ? (
-          <XCircle className="size-4 shrink-0 text-destructive" />
+          <XCircle className="size-ds-icon-sm shrink-0 text-status-danger-mark" />
         ) : (
           <Icon className="size-4 shrink-0 text-muted-foreground" />
         )}
@@ -222,11 +246,11 @@ function TimelineItemRow({
         ) : null}
         {hasDetails && (
           <ChevronRight
-            className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>
-      {open && (
+      <Reveal show={open}>
         <StepDetails
           item={item}
           running={running}
@@ -234,7 +258,7 @@ function TimelineItemRow({
           cut={cut}
           className="border-t"
         />
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -454,7 +478,7 @@ function FilePathLink({ path, label }: { path: string; label: string }) {
       title={path}
       onClick={open}
       // Above a row's own toggle, which lies under the whole line.
-      className={`relative min-w-0 truncate rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${FILE_LINK}`}
+      className={`relative min-w-0 truncate rounded-sm text-left focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none ${FILE_LINK}`}
     >
       {label}
     </button>
@@ -523,9 +547,9 @@ function StepRow({
   const lead = (
     <>
       {failed ? (
-        <XCircle className="size-3.5 shrink-0 text-destructive" />
+        <XCircle className="size-ds-icon-sm shrink-0 text-status-danger-mark" />
       ) : (
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <Icon className="size-ds-icon-sm shrink-0 text-fg-secondary" />
       )}
       <span className={`shrink-0 text-muted-foreground ${animated ? "agent-shimmer" : ""}`}>
         {declined ? DECLINED : (running ? LIVE_VERBS : STEP_VERBS)[kind]}
@@ -541,8 +565,8 @@ function StepRow({
       {/* A side with nothing to count is left out: a new file reads "+4", not "+4 −0". */}
       {stat && (stat.added > 0 || stat.removed > 0) && (
         <span className="flex shrink-0 gap-1 text-xs tabular-nums">
-          {stat.added > 0 && <span className="text-emerald-600">+{stat.added}</span>}
-          {stat.removed > 0 && <span className="text-red-500">−{stat.removed}</span>}
+          {stat.added > 0 && <span className="text-status-success">+{stat.added}</span>}
+          {stat.removed > 0 && <span className="text-status-danger">−{stat.removed}</span>}
         </span>
       )}
       {failed && (
@@ -559,11 +583,15 @@ function StepRow({
   // pixels of empty space before its stroke, so a gap would set it apart from the row it belongs to.
   const chevron = hasDetails && (
     <ChevronRight
-      className={`size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+      className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
     />
   );
   return (
-    <article aria-label="Tool call" data-tool-status={item.status} className="text-sm">
+    <article
+      aria-label="Tool call"
+      data-tool-status={item.status}
+      className="text-xs leading-[16px]"
+    >
       {file && opens ? (
         // A button cannot hold another, so the row's toggle lies under the whole line and the
         // path sits above it: a click on the path opens the file, anywhere else opens the step.
@@ -575,7 +603,7 @@ function StepRow({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={hasDetails ? open : undefined}
             aria-labelledby={`${id}-lead ${id}-path ${id}-rest`}
-            className="absolute inset-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="absolute inset-0 rounded-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           />
           <span id={`${id}-lead`} aria-hidden className="contents">
             {lead}
@@ -625,9 +653,9 @@ function StepRow({
           </span>
         </button>
       )}
-      {error && !open && (
+      <Reveal show={!!error && !open}>
         <p className="ml-[22px] truncate font-mono text-xs text-muted-foreground">{error}</p>
-      )}
+      </Reveal>
       <Collapse open={open}>
         <div className="pt-1 pb-2">
           <StepDetails
@@ -691,16 +719,16 @@ function ToolGroup({
         </span>
         {failed > 0 && <span className="text-xs text-muted-foreground">{failed} failed</span>}
         <ChevronRight
-          className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+          className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
         />
       </button>
-      {open && (
+      <Reveal show={open}>
         <div className="space-y-1.5 border-t p-1.5">
           {items.map((item) => (
             <TimelineItem key={item.id} item={item} live={live} animate={animate} />
           ))}
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -730,12 +758,12 @@ function Thinking({
         disabled={!expandable}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={expandable ? open : undefined}
-        className="flex max-w-full items-center py-0.5 pr-2 text-left transition-colors enabled:hover:text-foreground"
+        className="flex max-w-full items-center py-0.5 pr-ds-2 text-left text-xs leading-[16px] transition-colors enabled:hover:text-fg-primary"
       >
         {/* The chevron right after the words, as on a step row (see StepRow); the button's end
             padding keeps the gap it gave up clickable. */}
         <span className="flex min-w-0 items-center gap-2">
-          <Brain className="size-3.5 shrink-0" />
+          <Brain className="size-ds-icon-sm shrink-0" />
           <span className={`shrink-0 ${running && animate ? "agent-shimmer" : ""}`}>
             {running ? "Thinking" : "Thought"}
           </span>
@@ -743,15 +771,15 @@ function Thinking({
         </span>
         {expandable && (
           <ChevronRight
-            className={`size-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            className={`size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
           />
         )}
       </button>
-      {open && expandable && (
+      <Reveal show={open && expandable}>
         <div className="mt-1 ml-[7px] border-l pl-4">
           <AgentMarkdown>{thinkingText(item.text)}</AgentMarkdown>
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }

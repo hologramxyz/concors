@@ -154,7 +154,7 @@ export function WorkspaceActions({
               ? "mobile-tap-target mr-1 flex items-center justify-center rounded p-1 text-muted-foreground hover:text-sidebar-foreground"
               : "mobile-icon mobile-row-actions"
           }
-          icon={<Ellipsis className={sidebar ? "size-4" : undefined} />}
+          icon={<Ellipsis className={sidebar ? "size-ds-icon-sm" : undefined} />}
         >
           {onPin && (
             <RowMenuItem icon={chat?.pinned ? <PinOff /> : <Pin />} onSelect={onPin}>

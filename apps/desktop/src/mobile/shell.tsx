@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineIcon } from "@/machines/machine-icon";
 import { MobileFleet, IndexedProjects } from "./fleet";
 import type { Destination } from "@/machines/fleet-context";
@@ -13,6 +14,7 @@ import { PullRequestsNav } from "@/pull-requests/nav";
 import { PullRequestsPage } from "@/pull-requests/page";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
 import { ColorThemeProvider } from "@/theme/color-theme-provider";
+import { useSupervisorAttention } from "@/team/supervisor-attention";
 import { machineAvailability } from "@concors/client-core";
 import {
   useCallback,
@@ -57,7 +59,7 @@ import { ProjectSetupDialog } from "@/workspace/project-setup-dialog";
 import { NewWorkspaceMenu } from "@/workspace/new-workspace-menu";
 import { recentlyClosed } from "@/workspace/closed-workspaces";
 import { useNewWorkspace } from "@/workspace/use-new-workspace";
-import { SidebarEmpty, SidebarSection } from "@/components/sidebar-section";
+import { SidebarSection } from "@/components/sidebar-section";
 import { NewTabMenu } from "@/workspace/new-tab-menu";
 import { ResumeChatDialog } from "@/agents/resume-chat";
 import { nextWorkspaceTabName } from "@concors/protocol";
@@ -65,7 +67,7 @@ import { WorkspaceSearch } from "@/search/workspace-search";
 import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
-import { resolveMobileSelection, projectPanes } from "./selection";
+import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -166,23 +168,22 @@ function MobileWorkspaceContent({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
-  const [page, setPage] = useState<
+  const [route, setPage] = useState<
     | { kind: "teams" }
     | { kind: "schedules" }
     | { kind: "webhooks" }
     | { kind: "pull-requests"; view: PullRequestsView }
     | null
+    | undefined
   >(() =>
     host.target.view === "workspaces" ||
     host.target.projectId ||
     host.target.tabId ||
     host.target.paneId ||
     host.target.sessionId ||
-    host.direct ||
-    !host.me?.user.teamPilot
+    host.direct
       ? null
-      : // Pilot users start on their own agent tasks.
-        { kind: "teams" },
+      : undefined,
   );
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>("account");
@@ -262,19 +263,40 @@ function MobileWorkspaceContent({
       local.target.paneId ||
       local.target.sessionId
     );
-  const selected = workspace
-    ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
-    : null;
+  // Only decide the default route once a live layout can verify the bookmark.
+  // Explicit navigation (including a notification or a tap on Tasks) always wins.
+  const resume =
+    route === undefined && workspace && !picked
+      ? rememberedChat(workspace, host.lastChatTarget ?? host.lastTarget)
+      : null;
+  const page =
+    route === undefined
+      ? resume || !host.me?.user.teamPilot
+        ? null
+        : { kind: "teams" as const }
+      : route;
+  const selected =
+    resume ??
+    (workspace
+      ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
+      : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
-    const key = `${host.machineId}:${project.id}:${tab.id}:${pane.id}`;
+    const sessionId = pane.profile === "chat" ? (pane.sessionId ?? undefined) : undefined;
+    const key = `${host.machineId}:${project.id}:${tab.id}:${pane.id}:${sessionId ?? ""}`;
     if (remembered.current === key) return;
     remembered.current = key;
     void hostAction({
       kind: "remember-target",
-      target: { machineId: host.machineId, projectId: project.id, tabId: tab.id, paneId: pane.id },
+      target: {
+        machineId: host.machineId,
+        projectId: project.id,
+        tabId: tab.id,
+        paneId: pane.id,
+        sessionId,
+      },
     }).catch(() => undefined);
   }, [picked, local.target.sessionId, host.machineId, project, tab, pane]);
   useEffect(() => {
@@ -326,6 +348,7 @@ function MobileWorkspaceContent({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
+  useSupervisorAttention();
   useEffect(() => {
     const dark =
       host.preferences.theme === "dark" || (host.preferences.theme === "system" && host.systemDark);
@@ -457,11 +480,16 @@ function MobileWorkspaceContent({
     setSidebarOpen(false);
     setError(null);
   };
-  const selectProject = (projectId: string) =>
-    select(
+  const selectProject = (projectId: string) => {
+    const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
-        host.lastWorkspaceTargets?.[projectId] ?? { projectId },
+      host.lastWorkspaceTargets?.[projectId];
+    select(
+      target && workspace && resolveMobileSelection(workspace, target)?.project.id === projectId
+        ? target
+        : { projectId },
     );
+  };
   const openAgent = useCallback(
     (sessionId: string) => {
       // Supervisor's own chat has no place in the app any more.
@@ -811,7 +839,7 @@ function MobileWorkspaceContent({
                               {!host.direct && host.machineId && (
                                 <p
                                   data-machine-label=""
-                                  className="flex items-center gap-2 truncate px-2 py-1 text-xs text-muted-foreground"
+                                  className="flex items-center gap-ds-2 truncate px-ds-2 py-ds-1 text-xs text-fg-secondary"
                                 >
                                   <MachineIcon
                                     icon={host.machines.find((m) => m.id === host.machineId)?.icon}
@@ -847,7 +875,7 @@ function MobileWorkspaceContent({
                               />
                             </BackgroundTerminalsContext>
                             {!workspace?.projects.length && (
-                              <SidebarEmpty>No projects yet.</SidebarEmpty>
+                              <EmptyState compact title="No projects yet" />
                             )}
                           </SidebarSection>
                         </nav>
@@ -891,6 +919,7 @@ function MobileWorkspaceContent({
                         data-dragging={gesture.dragging}
                         style={
                           {
+                            "--mobile-settle": gesture.settle,
                             "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
                             transform: `translateX(${gesture.offset}px)`,
                             transition: gesture.dragging ? "none" : undefined,
@@ -899,6 +928,7 @@ function MobileWorkspaceContent({
                       >
                         <div
                           className="mobile-main"
+                          data-content-panel=""
                           inert={sidebarOpen || files.sidebar.open}
                           aria-hidden={sidebarOpen || files.sidebar.open || undefined}
                         >
@@ -1099,8 +1129,8 @@ function MobileWorkspaceContent({
                                   host.machineId &&
                                   !workspace ? (
                                   // Loading, not empty: no folder, no call to action, until the projects arrive.
-                                  <div className="mobile-empty" role="status">
-                                    <LoaderCircle className="size-6 animate-spin text-muted-foreground" />
+                                  <div className="mobile-connecting" role="status">
+                                    <LoaderCircle className="size-ds-icon-lg animate-spin text-fg-secondary" />
                                     <p>
                                       Connecting to{" "}
                                       {host.machines.find(
@@ -1110,51 +1140,63 @@ function MobileWorkspaceContent({
                                     </p>
                                   </div>
                                 ) : (
-                                  <div className="mobile-empty">
-                                    <FolderOpen className="size-8 text-muted-foreground" />
-                                    <h1>
-                                      {local.target.sessionId && workspace
+                                  <EmptyState
+                                    titleAs="h1"
+                                    icon={<FolderOpen />}
+                                    title={
+                                      local.target.sessionId && workspace
                                         ? "Session unavailable"
                                         : project
                                           ? "Start a conversation"
                                           : !host.direct && !host.machines.length
                                             ? "Connect a machine to get started"
-                                            : "Open a project"}
-                                    </h1>
-                                    {!host.capabilities.remoteAccess && (
-                                      <p>
-                                        Remote access is not available on this Concors server yet.
-                                      </p>
-                                    )}
-                                    {project ? (
-                                      <NewTabMenu
-                                        empty
-                                        disabled={!canEdit}
-                                        onCreate={createTab}
-                                        onResume={() => setResumeOpen(true)}
-                                      />
-                                    ) : (
-                                      <div className="mobile-empty-actions">
-                                        {ready && (
-                                          <Button onClick={() => setAddingProject("open")}>
-                                            Open folder
-                                          </Button>
-                                        )}
-                                        {!host.direct && !host.machines.length ? (
-                                          <Button onClick={() => openSettings("machines")}>
-                                            Manage machines
-                                          </Button>
-                                        ) : (
-                                          <Button
-                                            variant="outline"
-                                            onClick={() => setSidebarOpen(true)}
-                                          >
-                                            Open workspace sidebar
-                                          </Button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
+                                            : "Open a project"
+                                    }
+                                    description={
+                                      !host.capabilities.remoteAccess &&
+                                      "This Concors server has no remote access yet."
+                                    }
+                                    action={
+                                      project ? (
+                                        <NewTabMenu
+                                          empty
+                                          disabled={!canEdit}
+                                          onCreate={createTab}
+                                          onResume={() => setResumeOpen(true)}
+                                        />
+                                      ) : ready ? (
+                                        <Button size="xl" onClick={() => setAddingProject("open")}>
+                                          Open folder
+                                        </Button>
+                                      ) : !host.direct && !host.machines.length ? (
+                                        <Button size="xl" onClick={() => openSettings("machines")}>
+                                          Manage machines
+                                        </Button>
+                                      ) : (
+                                        <Button size="xl" onClick={() => setSidebarOpen(true)}>
+                                          Open project sidebar
+                                        </Button>
+                                      )
+                                    }
+                                    secondary={
+                                      !project &&
+                                      ready && (
+                                        <Button
+                                          size="xl"
+                                          variant="ghost"
+                                          onClick={() =>
+                                            !host.direct && !host.machines.length
+                                              ? openSettings("machines")
+                                              : setSidebarOpen(true)
+                                          }
+                                        >
+                                          {!host.direct && !host.machines.length
+                                            ? "Manage machines"
+                                            : "Open project sidebar"}
+                                        </Button>
+                                      )
+                                    }
+                                  />
                                 )}
                               </main>
                             </PaneVisibilityContext>
@@ -1177,6 +1219,7 @@ function MobileWorkspaceContent({
                         demo={host.demo}
                         offset={filesGesture.offset}
                         dragging={filesGesture.dragging}
+                        settle={filesGesture.settle}
                       />
                     </div>
                     <Dialog open={resourcesOpen} onOpenChange={setResourcesOpen}>

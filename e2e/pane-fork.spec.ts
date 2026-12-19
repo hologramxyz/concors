@@ -68,6 +68,8 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     await tabRow.click();
     await page.mouse.move(700, 500);
     await expect(rowActions).toHaveCSS("opacity", "0");
+    // Opening the tab hands the focus to its composer.
+    await expect(composer).toBeFocused();
     await tabRow.focus();
     await page.keyboard.press("Tab");
     await expect(rowActions).toBeFocused();

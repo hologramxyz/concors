@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useEffect, useState } from "react";
 import {
   MCP_RELOAD_CAPABILITY,
@@ -19,8 +20,8 @@ import { openExternal } from "@/tauri/open-external";
 import { mcpStatusLabel } from "./mcp-status";
 
 const TONES = {
-  ok: "text-emerald-600 dark:text-emerald-400",
-  warning: "text-amber-600 dark:text-amber-400",
+  ok: "text-status-success",
+  warning: "text-status-warning",
   error: "text-destructive",
   muted: "text-muted-foreground",
 } as const;
@@ -203,7 +204,7 @@ export function McpStatusDialog({
             Checking servers…
           </p>
         ) : servers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This agent has no MCP servers.</p>
+          <EmptyState compact title="No MCP servers in this chat" inset="flush" />
         ) : (
           <ul
             aria-label="MCP server status"
@@ -224,7 +225,6 @@ export function McpStatusDialog({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-xs"
                           disabled={signIn?.busy}
                           aria-label={`Sign in to ${server.name}`}
                           onClick={() => void start(server.name)}
@@ -256,7 +256,7 @@ export function McpStatusDialog({
                 : "Missing a server you just added? Reload to restart this chat's agent. The conversation is kept."}
             </span>
             <Button
-              size="sm"
+              size="md"
               variant="outline"
               disabled={working || reloading || (!servers && !error)}
               onClick={() => void reload()}
@@ -317,14 +317,9 @@ function SignInProgress({
             placeholder="http://localhost:…/callback?code=…"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
-            className="h-7 font-mono text-xs"
+            className="font-mono text-xs"
           />
-          <Button
-            type="submit"
-            size="sm"
-            className="h-7 text-xs"
-            disabled={!address.trim() || signIn.busy}
-          >
+          <Button type="submit" size="sm" disabled={!address.trim() || signIn.busy}>
             Finish
           </Button>
         </form>

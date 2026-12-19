@@ -136,8 +136,8 @@ const config: ExpoConfig = {
       {
         image: "./assets/splash.png",
         imageWidth: 160,
-        backgroundColor: "#f4f3ef",
-        dark: { image: "./assets/splash-dark.png", backgroundColor: "#141414" },
+        backgroundColor: "#eaebed",
+        dark: { image: "./assets/splash-dark.png", backgroundColor: "#1a1a1a" },
       },
     ],
     ...(personalTeam

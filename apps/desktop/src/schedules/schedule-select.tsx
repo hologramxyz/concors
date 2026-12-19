@@ -3,7 +3,9 @@ import { useContext, useId, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { MobileSelect } from "@/mobile/select";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Button } from "@/components/ui/button";
+import { cn } from "cn";
+import { fieldClass } from "@/components/ui/field";
+import { Field } from "@/components/ui/form-field";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,8 +43,7 @@ export function ScheduleSelect<Value extends string>({
   const chosen = options.find((option) => option.value === value);
   if (compact)
     return (
-      <div className="min-w-0 space-y-1.5">
-        <span>{label}</span>
+      <Field group label={label}>
         <MobileSelect
           label={label}
           value={value}
@@ -64,27 +65,31 @@ export function ScheduleSelect<Value extends string>({
             if (option) onChange(option.value);
           }}
         />
-      </div>
+      </Field>
     );
   return (
-    <div className="min-w-0 space-y-1.5">
-      <span id={labelId}>{label}</span>
+    <Field group label={label} labelId={labelId}>
       <DropdownMenu>
         <SidebarTooltip place="menu" content={chosen?.tooltip}>
           <DropdownMenuTrigger asChild>
-            <Button
+            <button
               type="button"
-              variant="outline"
               role="combobox"
               aria-labelledby={labelId}
               disabled={disabled}
-              className="flex h-8 min-h-0 w-full min-w-0 justify-start bg-transparent px-2.5 py-1 font-normal dark:bg-input/30"
+              className={cn(
+                fieldClass,
+                "flex w-full cursor-pointer items-center gap-ds-2 text-left data-[state=open]:border-focus",
+              )}
             >
               <span className="flex min-w-0 flex-1 gap-2 truncate text-left">
                 {chosen ? chosen.label : placeholder}
               </span>
-              <ChevronDown className="shrink-0 text-muted-foreground" aria-hidden="true" />
-            </Button>
+              <ChevronDown
+                className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                aria-hidden="true"
+              />
+            </button>
           </DropdownMenuTrigger>
         </SidebarTooltip>
         <DropdownMenuContent
@@ -107,6 +112,6 @@ export function ScheduleSelect<Value extends string>({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </Field>
   );
 }

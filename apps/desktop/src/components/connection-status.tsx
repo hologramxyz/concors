@@ -36,7 +36,7 @@ export function ConnectionStatus({ state, endpoint, onReconnect }: ConnectionSta
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="font-normal text-muted-foreground">
+        <Button variant="ghost" size="md" className="font-normal text-muted-foreground">
           <span aria-hidden="true" className={cn("size-[5px] rounded-full", DOT_CLASS[tone])} />
           {/* Spoken before the visible text rather than replacing it, so the button's name still
               contains what is on screen, endpoint kind included (voice control matches on it). */}
@@ -50,7 +50,7 @@ export function ConnectionStatus({ state, endpoint, onReconnect }: ConnectionSta
               {endpoint.kind}
             </Badge>
           )}
-          <ChevronDown className="size-3 opacity-60" aria-hidden="true" />
+          <ChevronDown className="size-ds-icon-xs opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
 

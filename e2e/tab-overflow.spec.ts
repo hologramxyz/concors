@@ -10,7 +10,6 @@ const TAB_COUNT = 16;
 
 const strip = (page: Page) =>
   page.getByLabel("Project tabs", { exact: true }).locator(".tab-strip");
-const fade = (page: Page, edge: "start" | "end") => page.locator(`[data-tab-fade="${edge}"]`);
 const scrollLeft = (page: Page) => strip(page).evaluate((element) => element.scrollLeft);
 const scrollTo = (page: Page, left: number) =>
   strip(page).evaluate((element, target) => {
@@ -19,9 +18,19 @@ const scrollTo = (page: Page, left: number) =>
 const maxScroll = (page: Page) =>
   strip(page).evaluate((element) => element.scrollWidth - element.clientWidth);
 
+/**
+ * Scrolled to the end. The tabs' widths fall on fractions of a pixel (their text), the scroll
+ * width rounds up and the scroll position down, so the end can read up to a pixel short.
+ */
+async function expectAtEnd(page: Page) {
+  const max = await maxScroll(page);
+  await expect.poll(() => scrollLeft(page)).toBeGreaterThanOrEqual(max - 1);
+}
+
 async function expectFades(page: Page, start: boolean, end: boolean) {
-  await expect(fade(page, "start")).toHaveAttribute("data-visible", String(start));
-  await expect(fade(page, "end")).toHaveAttribute("data-visible", String(end));
+  const fade = strip(page).locator("..");
+  await expect(fade).toHaveAttribute("data-fade-start", String(start));
+  await expect(fade).toHaveAttribute("data-fade-end", String(end));
 }
 
 /** The active tab is wholly inside the strip and its close button clears both visible fades. */
@@ -135,17 +144,14 @@ test("the tab strip scrolls without a scrollbar, fades its edges and keeps the a
 
     // A fade takes no clicks: the tab under it can be chosen.
     await scrollTo(page, 0);
-    const end = await fade(page, "end").boundingBox();
-    expect(end?.width).toBe(28);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          ([x, y]) =>
-            document.elementFromPoint(x as number, y as number)?.hasAttribute("data-tab-fade"),
-          [(end?.x ?? 0) + 14, (end?.y ?? 0) + (end?.height ?? 0) / 2],
-        ),
-      )
-      .toBe(false);
+    const box = await strip(page).boundingBox();
+    await expect(strip(page).locator("..")).toHaveCSS("--edge-end", "32px");
+    expect(
+      await page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x as number, y as number)?.closest(".tab-strip"),
+        [(box?.x ?? 0) + (box?.width ?? 0) - 14, (box?.y ?? 0) + (box?.height ?? 0) / 2],
+      ),
+    ).toBe(true);
 
     // Keyboard: wrapping forward from the last tab lands on the first, far away.
     await scrollTo(page, await maxScroll(page));
@@ -165,7 +171,7 @@ test("the tab strip scrolls without a scrollbar, fades its edges and keeps the a
     await row.click();
     await expect(tab(page, TAB_COUNT - 1)).toHaveAttribute("aria-pressed", "true");
     await expectActiveInView(page);
-    await expect.poll(() => scrollLeft(page)).toBe(await maxScroll(page));
+    await expectAtEnd(page);
 
     // Scrolling away from the active tab, then closing a tab there, leaves the strip alone.
     await scrollTo(page, 0);
@@ -271,7 +277,7 @@ test("closing a tab leaves the strip alone unless the next active tab is cut off
     await openTerminals(page, TAB_COUNT);
     await tab(page, TAB_COUNT - 2).click();
     await expect(tab(page, TAB_COUNT - 2)).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => scrollLeft(page)).toBe(await maxScroll(page));
+    await expectAtEnd(page);
     const cut = await strip(page).evaluate((element) => {
       const active = element.querySelector<HTMLElement>("[data-active-tab]");
       if (!active) throw new Error("No active tab");
@@ -346,8 +352,6 @@ test.describe("screenshots", () => {
           await expectActiveInView(page);
           await expect.poll(() => scrollLeft(page)).toBe(left);
           await expectFades(page, start, end);
-          await expect(fade(page, "end")).toHaveCSS("opacity", end ? "1" : "0");
-          await expect(fade(page, "start")).toHaveCSS("opacity", start ? "1" : "0");
           await page.mouse.move(700, 500);
           await page.screenshot({
             path: test.info().outputPath(`tabs-${colorScheme}-${place}.png`),

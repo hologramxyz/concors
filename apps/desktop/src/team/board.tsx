@@ -16,6 +16,9 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/ui/empty-state";
+import { fieldBoxEdge } from "@/components/ui/field";
+import { CountMark } from "@/components/ui/count-mark";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -35,8 +38,10 @@ import { AuthorAvatar, TeamHeader, StageIcon } from "./parts";
 import { useTeam, STAGES } from "./state";
 import { priorities, priorityName, taskKey, type Task, type TaskDraft } from "./tasks";
 import { TaskEditor } from "./task-editor";
+import { TaskCardButton } from "./task-card";
+import { taskCardClass } from "./task-card-class";
 import { TaskPanel } from "./task-panel";
-import { PriorityIcon, TaskMeta } from "./task-meta";
+import { PriorityIcon } from "./task-meta";
 
 interface Group {
   key: string;
@@ -267,53 +272,16 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           }
         }}
         onDrop={(e) => drop(e, group, t.id)}
-        className={cn(
-          "group/task relative min-w-0",
-          list
-            ? "border-b border-border/60 hover:bg-muted/50"
-            : "rounded-lg border border-border/90 bg-card shadow-xs transition-colors hover:border-foreground/25",
-          open?.id === t.id && "ring-1 ring-foreground/35",
-          over === t.id && "border-t-2 border-t-[var(--link)]",
-        )}
+        className={taskCardClass({ list, open: open?.id === t.id, over: over === t.id })}
       >
-        <button
-          type="button"
-          className={cn(
-            "flex w-full min-w-0 text-left",
-            list ? "items-center gap-2.5 py-2.5 pr-9 pl-2" : "flex-col gap-2 p-3",
-          )}
+        <TaskCardButton
+          task={t}
+          list={list}
+          member={member}
+          showStage={by !== "stage"}
+          childrenTasks={childrenByParent.get(t.id) ?? []}
           onClick={() => go("tasks", undefined, t.id)}
-        >
-          <span
-            className={cn(
-              "flex items-center gap-2 text-xs font-medium text-muted-foreground",
-              !list && "w-full pr-6",
-            )}
-          >
-            <PriorityIcon priority={t.priority} />
-            <span className={cn(list && "max-sm:hidden")}>{taskKey(t)}</span>
-            {!list && member && (
-              <span className="ml-auto" title={member.name}>
-                <AuthorAvatar author={{ kind: "person", ...member }} size={18} />
-              </span>
-            )}
-          </span>
-          <span
-            className={cn(
-              "flex min-w-0 items-start gap-2 text-ui leading-5 font-medium",
-              list ? "flex-1" : "w-full",
-            )}
-          >
-            {(by !== "stage" || list) && <StageIcon className="mt-0.5" stage={t.stage} />}
-            <span className={cn(list ? "truncate" : "line-clamp-3 wrap-anywhere")}>{t.title}</span>
-          </span>
-          <TaskMeta task={t} inline={list} childrenTasks={childrenByParent.get(t.id) ?? []} />
-          {list && member && (
-            <span title={member.name}>
-              <AuthorAvatar author={{ kind: "person", ...member }} size={19} />
-            </span>
-          )}
-        </button>
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -321,7 +289,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               size="icon-sm"
               aria-label={"Actions for " + taskKey(t)}
               className={cn(
-                "absolute right-1 text-muted-foreground sm:opacity-0 sm:group-hover/task:opacity-100 sm:focus-visible:opacity-100 sm:data-[state=open]:opacity-100",
+                "absolute right-1 text-fg-secondary sm:opacity-0 sm:group-hover/task:opacity-100 sm:focus-visible:opacity-100 sm:data-[state=open]:opacity-100",
                 list ? "top-1.5" : "top-1",
               )}
             >
@@ -403,18 +371,23 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
     <div className="relative flex h-full min-h-0 min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <TeamHeader
-          icon={<SquareKanban className="size-4 text-muted-foreground" />}
+          icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
           title={archived ? "Archived tasks" : "Tasks"}
           detail={filtered.length.toString()}
         >
-          <div role="group" aria-label="Task view" className="mr-1 flex rounded-lg bg-muted p-0.5">
+          <div
+            role="group"
+            aria-label="Task view"
+            className="mr-ds-2 flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
+          >
             {[false, true].map((l) => (
               <Button
                 key={String(l)}
                 size="sm"
                 className={cn(
-                  "h-7 px-2",
-                  list === l ? "bg-card shadow-xs" : "text-muted-foreground",
+                  list === l
+                    ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
+                    : "text-fg-secondary hover:text-fg-primary",
                 )}
                 variant="ghost"
                 aria-pressed={list === l}
@@ -435,7 +408,7 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             ))}
           </div>
           <Button
-            size="sm"
+            size="lg"
             onClick={() => {
               setArchived(false);
               setCreating({});
@@ -447,12 +420,13 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
             <span className="hidden sm:inline">New task</span>
           </Button>
         </TeamHeader>
-        <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-1 border-b px-ds-gutter py-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant={filterCount ? "secondary" : "ghost"} size="sm">
                 <ListFilter />
-                Filter{filterCount ? " · " + filterCount : ""}
+                Filter
+                {filterCount ? <CountMark count={filterCount} /> : null}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -491,12 +465,18 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
               {place.solo ? "My tasks" : "Assigned to me"}
             </Button>
           )}
-          <label className="ml-auto flex min-w-12 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground focus-within:bg-muted sm:max-w-48">
-            <Search className="size-3.5 shrink-0" />
+          {/* A search field: the field rule (field.ts: the fill, a faint edge, radius 8), no pill. */}
+          <label
+            className={cn(
+              "ml-auto flex min-h-[28px] min-w-12 flex-1 items-center gap-ds-2 rounded-ds-sm px-ds-2 text-xs text-fg-secondary sm:max-w-48",
+              fieldBoxEdge,
+            )}
+          >
+            <Search className="size-ds-icon-xs shrink-0" />
             <input
               ref={search}
               aria-label="Search tasks"
-              className="w-full min-w-0 bg-transparent text-foreground outline-none"
+              className="w-full min-w-0 bg-transparent text-fg-primary outline-none"
               placeholder="Search tasks"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -558,16 +538,19 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
           </DropdownMenu>
         </div>
         {(filterCount > 0 || archived || query) && (
-          <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-ds-2 px-ds-gutter py-ds-2 text-xs">
             {archived && (
-              <button className="flex items-center gap-1" onClick={() => setArchived(false)}>
+              <button
+                className="flex h-6 items-center gap-ds-1 rounded-ds-pill bg-fill-control px-ds-2 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus"
+                onClick={() => setArchived(false)}
+              >
                 Archived <X size={12} />
               </button>
             )}
             {Object.entries(filters).map(([k, v]) => (
               <button
                 key={k}
-                className="flex items-center gap-1 rounded border px-2 py-1"
+                className="flex h-6 items-center gap-ds-1 rounded-ds-pill bg-fill-control px-ds-2 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus"
                 onClick={() => toggle(k, v)}
               >
                 {filterGroups.find((g) => g.key === k)?.items.find((item) => item.key === v)
@@ -575,23 +558,31 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                 <X size={12} />
               </button>
             ))}
-            <button className="text-muted-foreground hover:underline" onClick={clear}>
+            <button
+              className="rounded-ds-pill text-fg-secondary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
+              onClick={clear}
+            >
               Clear filters
             </button>
           </div>
         )}
         {error && (
-          <p className="px-4 py-2 text-ui text-destructive" role="alert">
+          <p className="px-ds-gutter py-ds-2 text-ui text-status-danger" role="alert">
             {error}
           </p>
         )}
         {!filtered.length && (filterCount > 0 || query || archived || hideEmpty) ? (
-          <div className="m-auto text-center text-ui text-muted-foreground">
-            {archived && !active.length ? "No archived tasks" : "No matching tasks"}
-          </div>
+          <EmptyState
+            icon={<SquareKanban />}
+            title={archived && !active.length ? "No archived tasks" : "No matching tasks"}
+          />
         ) : (
+          // Full width inside the page gutters; board columns sit the board gap apart.
           <div
-            className={cn("min-h-0 flex-1 overflow-auto p-3", !list && "flex gap-3 bg-muted/15")}
+            className={cn(
+              "min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group",
+              !list && "flex gap-ds-board-gap",
+            )}
           >
             {options.map((group) => {
               const rows = filtered.filter(
@@ -609,24 +600,23 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                   onDrop={(e) => drop(e, group, null)}
                   className={cn(
                     "rounded-lg",
-                    list ? "mb-3" : "flex min-w-48 flex-1 flex-col",
-                    over === "column-" + group.key && "bg-muted ring-1 ring-foreground/20",
+                    list ? "mb-3" : "flex min-w-ds-board-column flex-1 flex-col",
+                    over === "column-" + group.key && "bg-fill-hover",
                   )}
                 >
                   <h3
                     className={cn(
-                      "mb-2 flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-ui font-medium",
-                      list && "bg-muted/70",
+                      "mb-ds-1 flex h-[32px] shrink-0 items-center gap-ds-2 px-ds-2 text-ui font-medium",
                     )}
                   >
                     {group.icon}
                     <span className="truncate">{group.name}</span>
-                    <span className="font-normal text-muted-foreground">{rows.length}</span>
+                    <span className="font-normal text-fg-secondary">{rows.length}</span>
                     {!archived && (
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        className="ml-auto text-muted-foreground"
+                        className="ml-auto text-fg-secondary"
                         aria-label={"Add task to " + group.name}
                         onClick={() => setCreating(group.patch)}
                       >
@@ -634,15 +624,19 @@ export function TasksPage({ view, teamId }: { view: TeamView; teamId: string }) 
                       </Button>
                     )}
                   </h3>
-                  <ul className={cn(!list && "min-h-0 space-y-2 overflow-y-auto px-px pb-3")}>
+                  <ul
+                    className={cn(
+                      list ? "space-y-px" : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3",
+                    )}
+                  >
                     {rows.map((t) => card(t, group))}
                   </ul>
                   {!rows.length && !archived && (
                     <button
-                      className="flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-muted"
+                      className="flex h-[32px] items-center gap-ds-2 rounded-ds-pill px-ds-3 text-xs text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                       onClick={() => setCreating(group.patch)}
                     >
-                      <Plus size={13} />
+                      <Plus size={14} />
                       Add task
                     </button>
                   )}

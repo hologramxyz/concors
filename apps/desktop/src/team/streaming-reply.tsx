@@ -4,6 +4,7 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
 import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
+import { BotBubble, BubbleRow, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
 
 type Turn = TeamRoomView["turns"][number];
@@ -68,7 +69,25 @@ function useReply(team: string, room: string, turn: Turn, resource: Resource<Tea
   return current?.text ?? "";
 }
 
-export function WorkingRow({ bot }: { bot: TeamView["bots"][number] | undefined }) {
+export function WorkingRow({
+  bot,
+  direct = false,
+}: {
+  bot: TeamView["bots"][number] | undefined;
+  direct?: boolean;
+}) {
+  // In a bot conversation, the working avatar in the bubbles' avatar column, under the last one.
+  if (direct)
+    return (
+      <BubbleWorking
+        role="status"
+        aria-label="Agent is working"
+        data-team-working=""
+        avatar={
+          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
+        }
+      />
+    );
   return (
     <div
       role="status"
@@ -106,7 +125,27 @@ export function StreamingReply({
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);
 
-  if (!text) return <WorkingRow bot={bot} />;
+  if (!text) return <WorkingRow bot={bot} direct={direct} />;
+  if (direct)
+    return (
+      <BubbleRow
+        side="bot"
+        first
+        last
+        data-team-stream={turn.id}
+        aria-busy="true"
+        aria-live="off"
+        className="selectable wrap-anywhere"
+        avatar={
+          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
+        }
+        bubble={
+          <BotBubble>
+            <AgentMarkdown>{text}</AgentMarkdown>
+          </BotBubble>
+        }
+      />
+    );
   return (
     <div
       data-team-stream={turn.id}
@@ -114,17 +153,15 @@ export function StreamingReply({
       aria-live="off"
       className="selectable mb-5 min-w-0 wrap-anywhere"
     >
-      {direct ? (
-        <AgentMarkdown>{text}</AgentMarkdown>
-      ) : (
-        <div className="mt-3 flex items-start gap-2 px-3 py-1">
+      {
+        <div className="mt-3 flex items-start gap-ds-2 py-1">
           <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
-          <div className="min-w-0 text-[15px] leading-[22px]">
+          <div className="min-w-0 text-ui leading-[24px]">
             <div className="font-semibold">{bot?.name}</div>
             <MentionText text={text} view={view} />
           </div>
         </div>
-      )}
+      }
     </div>
   );
 }

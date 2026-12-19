@@ -2,7 +2,7 @@ import { useState } from "react";
 
 const fallback = new Map<string, string>();
 
-function readPref(key: string): string | null {
+export function readPref(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -10,7 +10,7 @@ function readPref(key: string): string | null {
   }
 }
 
-function writePref(key: string, value: string) {
+export function writePref(key: string, value: string) {
   fallback.set(key, value);
   try {
     window.localStorage.setItem(key, value);

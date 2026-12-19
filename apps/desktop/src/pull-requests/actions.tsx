@@ -12,6 +12,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
 import { mergeMethodLabel, mergeReadiness } from "./labels";
+import { Radio } from "@/components/ui/choice";
 
 const methodDescription = (method: MergeMethod, base: string) =>
   method === "squash"
@@ -61,9 +62,11 @@ export function MergeDialog({
           <DialogDescription>
             {detail ? (
               <>
-                {detail.title} · {detail.headBranch} into {detail.baseBranch}
+                <span className="mr-ds-2">{detail.title}</span>
+                {detail.headBranch} into {detail.baseBranch}
                 <span className="block break-all">
-                  {detail.repository} · <code>{detail.headSha}</code>
+                  <span className="mr-ds-2">{detail.repository}</span>
+                  <code>{detail.headSha}</code>
                 </span>
               </>
             ) : (
@@ -85,14 +88,13 @@ export function MergeDialog({
               <label
                 key={option}
                 className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-ui",
-                  chosen === option ? "border-foreground/30 bg-muted" : "hover:bg-muted/70",
+                  "flex cursor-pointer items-start gap-ds-3 rounded-ds-md px-ds-3 py-ds-2 text-ui transition-colors duration-(--ds-motion-duration-fast)",
+                  chosen === option ? "bg-fill-active" : "hover:bg-fill-hover",
                 )}
               >
-                <input
-                  type="radio"
+                <Radio
                   name="merge-method"
-                  className="mt-1 accent-foreground"
+                  className="mt-1"
                   checked={chosen === option}
                   disabled={pending}
                   onChange={() => setMethod(option)}

@@ -1,4 +1,6 @@
-import { PaneVisibilityContext } from "@/components/compact-layout";
+import { cn } from "cn";
+import { fieldEdge } from "@/components/ui/field";
+import { CompactLayoutContext, PaneVisibilityContext } from "@/components/compact-layout";
 import { copyText } from "@/lib/clipboard";
 import { useTabVisible } from "@/workspace/tab-visibility";
 import type { DaemonConnection } from "@concors/daemon-client";
@@ -26,6 +28,7 @@ import { invalidateModelCatalogs } from "./model-catalog";
 
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { Select, SelectOption } from "@/components/ui/select";
 export function AgentAccountPrompt({
   agent,
   canEdit,
@@ -69,6 +72,7 @@ function AccountPrompt({
   connection: DaemonConnection;
   onInstallPrompt?: ((shown: boolean) => void) | undefined;
 }) {
+  const compact = useContext(CompactLayoutContext);
   const dismissalKey = accountPromptKey(
     connection.workspace?.machineId ?? connection.endpoint.url,
     agent.provider,
@@ -334,7 +338,7 @@ function AccountPrompt({
                 aria-label="Dismiss installation"
                 onClick={() => dismissAccountPromptForNow(dismissalKey)}
               >
-                <X className="size-4" />
+                <X className="size-ds-icon-sm" />
               </Button>
             </SidebarTooltip>
           </div>
@@ -375,7 +379,7 @@ function AccountPrompt({
               }}
             >
               Installation guide
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-ds-icon-xs" />
             </Button>
           )}
         </div>
@@ -391,7 +395,7 @@ function AccountPrompt({
   return (
     <section
       aria-label={`${label} account connection`}
-      className="account-prompt rounded-xl border bg-muted/50 p-3 text-sm"
+      className={`account-prompt rounded-xl border bg-muted/50 text-sm ${compact ? "p-[11px]" : "ds-composer-pad"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -413,7 +417,7 @@ function AccountPrompt({
               aria-label="Dismiss account connection"
               onClick={hide}
             >
-              <X className="size-4" />
+              <X className="size-ds-icon-sm" />
             </Button>
           </SidebarTooltip>
         </div>
@@ -451,7 +455,11 @@ function AccountPrompt({
                     );
                 }}
               >
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? (
+                  <Check className="size-ds-icon-xs" />
+                ) : (
+                  <Copy className="size-ds-icon-xs" />
+                )}
               </Button>
             </div>
           )}
@@ -472,7 +480,7 @@ function AccountPrompt({
               }}
             >
               Open sign-in page
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-ds-icon-xs" />
             </Button>
           )}
           {challenge.input && (
@@ -485,7 +493,10 @@ function AccountPrompt({
               }}
             >
               <input
-                className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                className={cn(
+                  fieldEdge,
+                  "min-w-0 flex-1 rounded-ds-sm px-2 py-1.5 text-xs outline-none",
+                )}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
@@ -507,7 +518,7 @@ function AccountPrompt({
           )}
           <div className="flex items-center justify-between gap-2">
             <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <LoaderCircle className="size-3 animate-spin" />
+              <LoaderCircle className="size-ds-icon-xs animate-spin" />
               Waiting for sign-in…
             </span>
             <Button
@@ -525,19 +536,19 @@ function AccountPrompt({
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {methods.length > 1 && (
-            <select
+            <Select
               aria-label="Account sign-in method"
-              className="max-w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-xs"
+              className="max-w-full"
               value={selected?.id ?? ""}
-              onChange={(e) => setMethod(e.target.value)}
+              onValueChange={setMethod}
               disabled={busy}
             >
               {methods.map((m) => (
-                <option key={m.id} value={m.id}>
+                <SelectOption key={m.id} value={m.id}>
                   {m.label}
-                </option>
+                </SelectOption>
               ))}
-            </select>
+            </Select>
           )}
           {selected && (
             <Button

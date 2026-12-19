@@ -1,6 +1,7 @@
 import { expect, test } from "./signed-in";
 import { openBot } from "./support/team-bot";
 import type { TeamAutomation, TeamAutomationCommand } from "../packages/api-client/src/team";
+import { chooseOption } from "./support/select";
 
 test("bot owners can schedule, pause, edit and remove private automations", async ({ page }) => {
   const button = await openBot(page);
@@ -62,8 +63,10 @@ test("bot owners can schedule, pause, edit and remove private automations", asyn
   await button("Resume").click();
   await button("Edit").click();
   await button("Interval").click();
-  await page.getByRole("combobox", { name: "Repeat" }).selectOption("30");
+  await chooseOption(page.getByRole("combobox", { name: "Repeat" }), "Every 30 minutes");
   await button("Save changes").click();
+  // The form closes first: its select keeps a hidden native copy of the options for the form.
+  await expect(page.getByRole("combobox", { name: "Repeat" })).toHaveCount(0);
   await expect(page.getByText("Every 30 minutes")).toBeVisible();
   await button("Edit").click();
   await button("Webhook").click();
@@ -138,9 +141,9 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
   await expect(secretInput).toHaveValue("");
   await expect(secretInput).toHaveAttribute("placeholder", "Leave blank to keep current secret");
   await button("Save changes").click();
-  await expect(page.getByText(/^Callback delivered \(204\) · /)).toHaveClass(
-    /text-muted-foreground/,
-  );
+  await expect(
+    page.getByText("Callback delivered (204)", { exact: true }).locator("../.."),
+  ).toHaveClass(/text-fg-secondary/);
   expect(saves[1]).not.toHaveProperty("callbackSecret");
 
   receipt = {
@@ -168,7 +171,9 @@ test("bot owners can configure callbacks and see delivery receipts", async ({ pa
   await button("Edit").click();
   await page.getByRole("checkbox", { name: "Clear saved secret" }).check();
   await button("Save changes").click();
-  await expect(page.getByText(/^Callback failed \(503\) · /)).toHaveClass(/text-destructive/);
+  await expect(
+    page.getByText("Callback failed (503)", { exact: true }).locator("../.."),
+  ).toHaveClass(/text-status-danger/);
   await expect(page.getByText("Callback returned HTTP 503", { exact: true })).toBeVisible();
   expect(saves[2]).toHaveProperty("callbackSecret", null);
   const history = page.getByText("Recent runs (2)").locator("..");

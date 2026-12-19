@@ -1,3 +1,4 @@
+import { fieldHelp, fieldLabel } from "@/components/ui/form-field";
 import { useId, useRef } from "react";
 import { CircleAlert, File as FileIcon, Paperclip, X } from "lucide-react";
 import { MAX_SCHEDULE_FILES } from "@concors/protocol";
@@ -20,16 +21,17 @@ export function ScheduleFiles({
   const picker = useRef<HTMLInputElement>(null);
   const labelId = useId();
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-ds-1">
       <div className="flex items-center justify-between gap-2">
-        <span id={labelId}>Files</span>
+        <span id={labelId} className={fieldLabel}>
+          Files
+        </span>
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           disabled={disabled || files.length >= MAX_SCHEDULE_FILES}
           onClick={() => picker.current?.click()}
-          className="-mr-2"
         >
           <Paperclip />
           Attach files
@@ -56,9 +58,15 @@ export function ScheduleFiles({
                 className="flex min-h-9 items-center gap-2 rounded-md border px-2.5 py-1.5"
               >
                 {file.error ? (
-                  <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                  <CircleAlert
+                    className="size-ds-icon-sm shrink-0 text-status-danger-mark"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <FileIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <FileIcon
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 <span
@@ -82,7 +90,7 @@ export function ScheduleFiles({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
+                  size="icon-sm"
                   aria-label={`Remove ${file.name}`}
                   disabled={disabled}
                   onClick={() => onRemove(file.id)}
@@ -95,7 +103,7 @@ export function ScheduleFiles({
           })}
         </ul>
       ) : (
-        <p className="text-muted-foreground">
+        <p className={fieldHelp}>
           Sent with every run, as if attached to its message. Up to {MAX_SCHEDULE_FILES} files,{" "}
           {UPLOAD_LIMIT} each.
         </p>

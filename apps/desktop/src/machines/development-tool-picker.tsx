@@ -1,11 +1,12 @@
 import type { DevelopmentTools, MachineCatalog } from "@concors/api-client";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import nodeLogo from "./tool-logos/nodedotjs.svg";
 import dockerLogo from "./tool-logos/docker.svg";
 import pythonLogo from "./tool-logos/python.svg";
 import goLogo from "./tool-logos/go.svg";
 import rustLogo from "./tool-logos/rust.svg";
+import { Select, SelectOption } from "@/components/ui/select";
 
 const additionalTools = [
   { id: "python", name: "Python", description: "Python & uv", logo: pythonLogo, color: "#4B8BBE" },
@@ -61,9 +62,9 @@ function ToolCard({
         </span>
         <span
           aria-hidden="true"
-          className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
+          className={`mt-1 flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`}
         >
-          {checked && <Check className="size-3" strokeWidth={3} />}
+          {checked && <Check className="size-ds-icon-xs" />}
         </span>
       </label>
       {children}
@@ -93,25 +94,21 @@ export function DevelopmentToolPicker({
         }
       >
         <div className="relative mx-5 mt-auto mb-5">
-          <select
+          <Select
             aria-label="Node.js version"
             disabled={tools.node === null}
             value={tools.node ?? "lts"}
-            onChange={(event) =>
-              onChange({ ...tools, node: event.target.value as DevelopmentTools["node"] })
+            onValueChange={(value) =>
+              onChange({ ...tools, node: value as DevelopmentTools["node"] })
             }
-            className="h-9 w-full appearance-none rounded-md border border-border/70 bg-background/50 py-1.5 pr-8 pl-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+            className="w-full"
           >
             {catalog.nodeVersions.map((version) => (
-              <option key={version} value={version}>
+              <SelectOption key={version} value={version}>
                 {version === "lts" ? "Latest LTS" : `Node ${version}, latest patch`}
-              </option>
+              </SelectOption>
             ))}
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute top-3 right-3 size-3 text-muted-foreground"
-          />
+          </Select>
         </div>
       </ToolCard>
       {additionalTools

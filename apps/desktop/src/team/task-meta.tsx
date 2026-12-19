@@ -2,44 +2,54 @@ import { CalendarDays, Diamond, Ellipsis, GitFork, MessageSquare } from "lucide-
 import { cn } from "cn";
 import { priorityName, type Priority, type Task } from "./tasks";
 
+/**
+ * A task's priority on the icon system's 24 grid at 14px: three bars rising (the ones above the
+ * priority faint), an ellipsis for none, and for urgent an exclamation on a danger circle. The
+ * exclamation is solid, its bar and dot spanning 6 to 18, so its ink sits on the circle's exact
+ * centre at every size.
+ */
 export function PriorityIcon({ priority = "none" }: { priority?: Priority | undefined }) {
   return (
     <span
       role="img"
       aria-label={priorityName[priority]}
       title={priorityName[priority]}
-      className="inline-flex size-3.5 shrink-0 items-end justify-center gap-0.5"
+      data-priority-icon={priority}
+      className="inline-flex size-ds-icon-sm shrink-0 items-center justify-center"
     >
       {priority === "urgent" ? (
-        <span className="size-3.5 rounded-[3px] bg-orange-600 text-center text-[11px] leading-[14px] font-bold text-white">
-          !
-        </span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-ds-icon-sm">
+          <circle cx="12" cy="12" r="10" fill="var(--ds-status-danger-mark)" />
+          <g data-urgent-mark="" fill="var(--ds-text-on-action)">
+            <rect x="10.75" y="6" width="2.5" height="7.5" rx="1.25" />
+            <circle cx="12" cy="16.5" r="1.5" />
+          </g>
+        </svg>
       ) : priority === "none" ? (
-        <Ellipsis className="size-3.5 text-muted-foreground" />
+        <Ellipsis className="size-ds-icon-sm text-fg-secondary" />
       ) : (
-        [4, 8, 12].map((h, i) => (
-          <span
-            key={h}
-            className={cn(
-              "w-[3px] rounded-[1px] bg-current",
-              i >= { low: 1, medium: 2, high: 3 }[priority] && "opacity-20",
-            )}
-            style={{ height: h }}
-          />
-        ))
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-ds-icon-sm">
+          {[7, 14, 21].map((height, index) => (
+            <rect
+              key={height}
+              x={2 + index * 7.5}
+              y={22.5 - height}
+              width="5"
+              height={height}
+              rx="1"
+              fill="currentColor"
+              opacity={index >= { low: 1, medium: 2, high: 3 }[priority] ? 0.2 : 1}
+            />
+          ))}
+        </svg>
       )}
     </span>
   );
 }
-const colors = ["#ac78d1", "#2eac91", "#6494e6", "#dc9055", "#e36c83"];
+/** A label: a faint pill, neutral, as colour is kept for what means something. */
 export function LabelChip({ label }: { label: string }) {
-  const hash = Array.from(label).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border px-1.5 py-0.5 text-[11px] leading-3.5 text-foreground/85">
-      <span
-        className="size-2 shrink-0 rounded-full"
-        style={{ background: colors[hash % colors.length] }}
-      />
+    <span className="inline-flex min-w-0 items-center rounded-ds-pill bg-fill-control px-ds-2 text-xs leading-[20px] text-fg-primary">
       <span className="truncate">{label}</span>
     </span>
   );
@@ -63,7 +73,7 @@ export function TaskMeta({
   return (
     <span
       className={cn(
-        "flex items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground",
+        "flex items-center gap-x-ds-2 gap-y-ds-1 text-xs text-fg-secondary",
         inline ? "shrink-0" : "flex-wrap",
       )}
     >
@@ -78,7 +88,7 @@ export function TaskMeta({
       {due && (
         <time
           dateTime={t.dueDate ?? undefined}
-          className={cn("inline-flex items-center gap-1", late && "text-destructive")}
+          className={cn("inline-flex items-center gap-1", late && "text-status-danger")}
           title={late ? "Overdue" : (t.dueDate ?? "")}
         >
           <CalendarDays size={12} />
@@ -104,7 +114,7 @@ export function TaskMeta({
           className={cn("inline-flex items-center gap-1", !inline && "ml-auto")}
           title="Estimate"
         >
-          <Diamond size={11} />
+          <Diamond size={12} />
           {t.estimate}
         </span>
       )}

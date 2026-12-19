@@ -60,6 +60,7 @@ import {
 } from "./ai-sharing";
 import {
   LAST_TARGETS_KEY,
+  lastChatKey,
   lastTargetKey,
   lastWorkspaceTargets,
   parseLastTargets,
@@ -384,6 +385,7 @@ function SignedInWorkspace() {
           target: target.success ? target.data : {},
           ...(machineId && lastTargets
             ? {
+                lastChatTarget: lastTargets[lastChatKey(account, machineId)] ?? null,
                 lastTarget: lastTargets[lastTargetKey(account, machineId)] ?? null,
                 lastWorkspaceTargets: lastWorkspaceTargets(lastTargets, account, machineId),
               }

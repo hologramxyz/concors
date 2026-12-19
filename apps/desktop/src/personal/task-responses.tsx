@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import type { AgentPending, AgentInfo, quickChoices } from "@concors/protocol";
 import { useConversation } from "@/agents/conversation";
 import { PendingInput } from "@/agents/pending-input";
@@ -41,7 +41,7 @@ function useResponse({ sessionId, pending, canEdit }: RequestProps) {
     disabled,
     respond,
     error: error && (
-      <p role="alert" className="text-xs wrap-anywhere text-destructive">
+      <p role="alert" className="text-xs wrap-anywhere text-status-danger">
         {error}
       </p>
     ),
@@ -51,13 +51,13 @@ function useResponse({ sessionId, pending, canEdit }: RequestProps) {
 export function QuickResponses({ choices, ...props }: RequestProps & { choices: QuickResponse[] }) {
   const { disabled, respond, error } = useResponse(props);
   return (
-    <div className="relative flex min-w-0 flex-wrap items-center gap-1.5 @3xl:max-w-[30cqw]">
+    <div className="relative flex min-w-0 flex-wrap items-center gap-ds-2 @3xl:max-w-[30cqw]">
       {choices.map(({ label, description, value }) => (
         <Button
           key={label}
           variant="outline"
-          size="xs"
-          className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal"
+          size="sm"
+          className="h-auto min-h-(--ds-size-control-sm) max-w-full rounded-ds-sm wrap-anywhere whitespace-normal"
           title={description}
           disabled={disabled}
           onClick={() => void respond(value)}
@@ -70,6 +70,19 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
   );
 }
 
+/** The foot of the popup, 24 under the options: the primary answer last, at the right, with any other
+ * beside it. It stays in view while a long request scrolls. */
+export function ReviewActions({ children }: { children: ReactNode }) {
+  return (
+    <div
+      data-overview-review-actions=""
+      className="sticky bottom-0 -mx-ds-6 flex shrink-0 flex-wrap items-center justify-end gap-ds-2 bg-(--ds-glass-solid) px-ds-6 pt-ds-2 pb-ds-6 pointer-coarse:[&_button]:min-h-(--ds-size-touch)"
+    >
+      {children}
+    </div>
+  );
+}
+
 /** DK's answer controls use the same receipt and read-only checks as the card.
  * Plans and changes of permissions stay in the original chat. */
 export function ReviewRequest(
@@ -78,9 +91,12 @@ export function ReviewRequest(
     suggested: string | undefined;
     onOpen: () => void;
     choices: ReturnType<typeof quickChoices>;
+    /** The suggested answer to an approval, marked on its button. */
+    pick: string | undefined;
   },
 ) {
-  const { pending, recommended, suggested, onOpen, choices } = props;
+  const { pending, recommended, suggested, onOpen, choices, pick } = props;
+  const picked = pick && (/^allow$/i.test(pick) ? "accept" : "decline");
   const { disabled, respond, error } = useResponse(props);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const question =
@@ -102,30 +118,29 @@ export function ReviewRequest(
         />
       )}
       {error}
-      <div
-        data-overview-review-actions=""
-        className="sticky bottom-0 -mx-5 -mt-2 flex shrink-0 flex-wrap items-center justify-end gap-2 bg-popover px-5 pt-2 pb-5"
-      >
+      <ReviewActions>
         {question ? (
-          <div ref={setActions} className="flex flex-wrap items-center gap-1.5" />
+          <div ref={setActions} className="flex flex-wrap items-center gap-ds-2" />
         ) : choices ? (
           [choices.decline, choices.allow].map(({ label, decision, actionId }) => (
             <Button
               key={decision}
-              size="xs"
-              variant={decision === "accept" ? "default" : "outline"}
+              variant={decision === "accept" ? "default" : "ghost"}
               disabled={disabled}
               onClick={() => void respond({ decision, ...(actionId ? { actionId } : {}) })}
             >
               {label}
+              {decision === picked && (
+                <span data-recommended="" className="text-xs font-normal">
+                  Recommended
+                </span>
+              )}
             </Button>
           ))
         ) : (
-          <Button variant="outline" onClick={onOpen}>
-            Open chat
-          </Button>
+          <Button onClick={onOpen}>Open chat</Button>
         )}
-      </div>
+      </ReviewActions>
     </>
   );
 }
@@ -147,11 +162,7 @@ export function TryAgain({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)
-    return (
-      <Button variant="outline" onClick={onOpen}>
-        Open chat
-      </Button>
-    );
+    return <Button onClick={onOpen}>Open chat</Button>;
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
     setBusy(true);
@@ -170,12 +181,11 @@ export function TryAgain({
   return (
     <>
       {error && (
-        <span role="alert" className="text-xs text-destructive">
+        <span role="alert" className="text-xs text-status-danger">
           {error}
         </span>
       )}
       <Button
-        size="xs"
         disabled={!canEdit || busy || connection?.state.status !== "ready"}
         onClick={() => void retry()}
       >

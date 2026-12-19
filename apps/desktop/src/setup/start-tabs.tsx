@@ -63,7 +63,7 @@ export function StartTabs({
         role="tablist"
         aria-label="Ways to start"
         onKeyDown={onKeyDown}
-        className="flex gap-5 border-b"
+        className="flex gap-ds-6"
       >
         {START_OPTIONS.map((item, position) => (
           <button
@@ -79,10 +79,10 @@ export function StartTabs({
             tabIndex={item.id === selected ? 0 : -1}
             onClick={() => choose(item.id)}
             className={cn(
-              "-mb-px border-b-2 pb-2.5 text-ui font-medium transition-colors",
+              "h-8 border-b-2 text-ui font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:rounded-ds-sm focus-visible:ring-1 focus-visible:ring-focus",
               item.id === selected
-                ? "border-foreground text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-fg-primary text-fg-primary"
+                : "border-transparent text-fg-secondary hover:text-fg-primary",
             )}
           >
             {item.label}
@@ -93,10 +93,10 @@ export function StartTabs({
         id="start-panel"
         role="tabpanel"
         aria-labelledby={`start-tab-${option.id}`}
-        className="grid gap-5 pt-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]"
+        className="grid gap-ds-6 pt-ds-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]"
       >
         <figure className="min-w-0">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-xl border bg-[#111111]">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-ds-lg bg-surface-sunken">
             {playing ? (
               // Every clip stays loaded, so changing tabs never flashes an empty panel.
               START_OPTIONS.map((item, position) => (
@@ -127,31 +127,33 @@ export function StartTabs({
                 type="button"
                 onClick={() => setPlaying(true)}
                 aria-label={`Play ${option.label}`}
-                className="group relative block size-full"
+                className="group relative block size-full outline-none focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
               >
                 <img src={option.poster} alt="" className="size-full object-cover" />
-                <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-                  <span className="flex size-11 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm transition-transform group-hover:scale-105">
-                    <Play className="size-4 translate-x-px" aria-hidden="true" />
+                <span className="absolute inset-0 flex items-center justify-center bg-scrim">
+                  <span className="flex size-(--ds-size-touch) items-center justify-center rounded-ds-pill ds-glass text-fg-primary transition-transform duration-(--ds-motion-duration-fast) ease-ds-out group-hover:scale-105 motion-reduce:group-hover:scale-100">
+                    <Play className="size-ds-icon-md translate-x-px" aria-hidden="true" />
                   </span>
                 </span>
               </button>
             )}
           </div>
           {/* One line and three steps on every tab, so changing tabs never moves the page. */}
-          <figcaption className="mt-2.5 min-h-[72px] text-xs leading-relaxed text-muted-foreground">
+          <figcaption className="mt-ds-3 min-h-[72px] text-xs leading-relaxed text-fg-secondary">
             <p>{option.useCase}</p>
-            <ol className="mt-2 grid grid-cols-3 gap-3">
+            <ol className="mt-ds-2 grid grid-cols-3 gap-ds-3">
               {option.steps.map((step, index) => (
                 <li
                   key={step.title}
                   aria-current={index === current ? "step" : undefined}
                   className={cn(
-                    "border-t-2 pt-1.5 leading-snug transition-colors",
-                    index === current ? "border-foreground text-foreground" : "border-border",
+                    "border-t-2 pt-ds-2 leading-snug transition-colors duration-(--ds-motion-duration-fast)",
+                    index === current
+                      ? "border-fg-primary text-fg-primary"
+                      : "border-border-default",
                   )}
                 >
-                  <span className="font-semibold">
+                  <span className="font-medium">
                     {index + 1}. {step.title}
                   </span>
                   <br />

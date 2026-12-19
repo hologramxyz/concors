@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { hideUntilSettled } from "./pending-deletions";
 import type { ChatActions, TabPlace } from "./chat-actions";
 import type { ChatToDelete } from "./chat-limit";
 
@@ -9,6 +12,7 @@ export const UNDO_MS = 10_000;
 
 interface Pending {
   readonly chat: ChatToDelete;
+  readonly settle: () => void;
   /** Where its tab was, if it was open, and whether that tab was selected, so Undo can put it back. */
   readonly place: TabPlace | null;
   readonly selected: boolean;
@@ -61,12 +65,17 @@ export function useDeferredDelete({
       pending.current.delete(id);
       setNotice((current) => (current?.id === id ? null : current));
       if (!remove) {
+        entry.settle();
         show(id, true);
         return;
       }
       remove(id).then(
-        () => show(id, true),
+        () => {
+          entry.settle();
+          show(id, true);
+        },
         (cause: unknown) => {
+          entry.settle();
           show(id, true);
           setNotice({
             kind: "failed",
@@ -87,11 +96,13 @@ export function useDeferredDelete({
       // One notice at a time: the chat deleted before this one is deleted now.
       for (const id of [...pending.current.keys()]) commit(id);
       const selected = isSelected(chat.id);
+      const settle = hideUntilSettled(current.machineId, chat.id);
       show(chat.id, false);
       let place: TabPlace | null;
       try {
         place = await current.closePanes(chat.id);
       } catch (cause) {
+        settle();
         show(chat.id, true);
         setNotice({
           kind: "failed",
@@ -102,7 +113,7 @@ export function useDeferredDelete({
         return;
       }
       const timer = setTimeout(() => commit(chat.id), UNDO_MS);
-      pending.current.set(chat.id, { chat, place, selected, timer });
+      pending.current.set(chat.id, { chat, place, selected, timer, settle });
       setNotice({ kind: "deleted", id: chat.id });
     },
     [commit, isSelected, show],
@@ -115,6 +126,7 @@ export function useDeferredDelete({
       clearTimeout(entry.timer);
       pending.current.delete(id);
       setNotice((current) => (current?.id === id ? null : current));
+      entry.settle();
       show(id, true);
       const { place } = entry;
       const actions = latest.current.actions;
@@ -146,10 +158,11 @@ export function useDeferredDelete({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  const compact = useContext(CompactLayoutContext);
   const toast = notice && (
     <div
       role="status"
-      className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md border bg-popover p-3 text-ui shadow-md duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
+      className="fixed top-14 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-md ds-glass p-3 text-ui duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
     >
       <span className="min-w-0 truncate">
         {notice.kind === "deleted"
@@ -174,5 +187,11 @@ export function useDeferredDelete({
     </div>
   );
 
-  return { hidden, remove, toast };
+  return {
+    hidden,
+    remove,
+    // Over the whole window: inside the sidebar's list, whose end fades, it would be cut off with it.
+    // A phone's list is in a drawer, which takes the pointer from everything outside it.
+    toast: toast && !compact ? createPortal(toast, document.body) : toast,
+  };
 }

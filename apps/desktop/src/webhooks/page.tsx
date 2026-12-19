@@ -7,6 +7,8 @@ import {
   type TriggerRequest,
   type WorkspaceSnapshot,
 } from "@concors/protocol";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
 import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
@@ -20,10 +22,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { dateLabel } from "@/schedules/schedule-labels";
+import { TeamHeader } from "@/team/parts";
 import { useTriggers } from "./use-triggers";
 import { createdTriggerId, triggerTargetLabel } from "./helpers";
 import { TriggerForm } from "./trigger-form";
 import { SecretDialog } from "./secret-dialog";
+import { Details } from "@/components/ui/details";
 
 export function WebhooksPage({
   workspace,
@@ -101,79 +105,93 @@ export function WebhooksPage({
       />
     ) : null;
   if (compact && form) return form;
+  const create = (
+    <Button
+      size={triggers?.length ? "lg" : "xl"}
+      disabled={!available || pending || (triggers?.length ?? 0) >= 64}
+      onClick={() => {
+        setError(null);
+        setEditing("new");
+      }}
+    >
+      <Plus />
+      New webhook
+    </Button>
+  );
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 data-page-title className="text-xl font-semibold">
+    // A Settings page: the narrow width, centred inside the page gutters.
+    <div className="mx-auto flex min-h-full w-full max-w-ds-narrow-page flex-col px-ds-gutter py-ds-gutter">
+      {compact ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <h2 data-page-title className="ds-page-title">
             Webhooks
           </h2>
-          <p className="mt-1 text-ui text-muted-foreground">
-            Turn external events into work in your chats.
-          </p>
+          {!!triggers?.length && create}
         </div>
-        <Button
-          disabled={!available || pending || (triggers?.length ?? 0) >= 64}
-          onClick={() => {
-            setError(null);
-            setEditing("new");
-          }}
-        >
-          <Plus />
-          New webhook
-        </Button>
-      </div>
-      {!hostname && (
-        <p className="mt-5 rounded-lg border bg-muted/40 p-4 text-ui text-muted-foreground">
+      ) : (
+        <TeamHeader title="Webhooks">{!!triggers?.length && create}</TeamHeader>
+      )}
+      {!hostname && !!triggers?.length && (
+        <Notice>
           Webhooks need a cloud machine to receive external events. You can still create and manage
           triggers on this machine.
-        </p>
+        </Notice>
       )}
       {error && (
-        <p role="alert" className="mt-4 text-ui text-destructive">
+        <p role="alert" className="mt-4 text-ui text-status-danger">
           {error}
         </p>
       )}
       {!available ? (
-        <p className="mt-8 text-ui text-muted-foreground">
-          {!connected
-            ? "Connect to a machine to manage its webhooks."
-            : !supported
-              ? "Update the daemon on this machine to use webhooks."
-              : "Loading webhooks…"}
-        </p>
-      ) : !triggers?.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16">
-          <Webhook className="size-8 text-muted-foreground" />
-          <h3 className="text-lg font-medium">No webhooks yet</h3>
-          <p className="max-w-md text-center text-ui text-muted-foreground">
-            Connect CI, alerts, or bots to a chat. Busy chats queue events, so no work interrupts
-            your current turn.
+        connected && supported ? (
+          <p role="status" className="my-16 text-center text-ui text-muted-foreground">
+            Loading webhooks…
           </p>
-        </div>
+        ) : (
+          <EmptyState
+            icon={<Webhook />}
+            title={connected ? "Update this machine" : "No machine connected"}
+            description={
+              connected
+                ? "Update its Concors service to use webhooks."
+                : "Connect a machine to manage its webhooks."
+            }
+          />
+        )
+      ) : !triggers?.length ? (
+        <EmptyState
+          icon={<Webhook />}
+          title="No webhooks yet"
+          description={
+            hostname
+              ? "Connect CI, alerts or bots to a chat."
+              : "They need a cloud machine to receive events."
+          }
+          action={create}
+        />
       ) : (
-        <div className="mt-6 space-y-3">
+        <div className="mt-6 space-y-3 first:mt-0">
           {triggers.map((trigger) => (
             <article
               key={trigger.id}
-              className="overflow-hidden rounded-lg border bg-background text-ui shadow-xs"
+              className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
             >
-              <div className="space-y-3 p-4 sm:p-5">
+              <div className="space-y-3 p-ds-group">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-medium break-words">{trigger.name}</h3>
                       <Badge variant="secondary">{trigger.enabled ? "Enabled" : "Disabled"}</Badge>
                     </div>
-                    <p className="mt-1 text-muted-foreground">
-                      {triggerTargetLabel(trigger, agents)} ·{" "}
-                      {trigger.mode === "same" ? "Same chat" : "New chat each time"}
+                    <p className="mt-1 flex flex-wrap gap-x-ds-2 text-fg-secondary">
+                      <span>{triggerTargetLabel(trigger, agents)}</span>
+                      <span>{trigger.mode === "same" ? "Same chat" : "New chat each time"}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={pending || !available}
                       aria-label={`${trigger.enabled ? "Disable" : "Enable"} ${trigger.name}`}
                       onClick={() =>
@@ -224,13 +242,13 @@ export function WebhooksPage({
                 {trigger.secretPending ? (
                   // Made by an agent, which never sees the secret: no one has it yet, so taking it
                   // stops nothing that already works.
-                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-3">
+                  <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-md bg-fill-control p-ds-3">
                     <p className="min-w-0 flex-1 text-muted-foreground">
                       An agent made this webhook. Get its secret to connect a service to it; it is
                       shown once.
                     </p>
                     <Button
-                      size="sm"
+                      size="md"
                       disabled={pending || !available}
                       aria-label={`Get secret for ${trigger.name}`}
                       onClick={() =>
@@ -247,20 +265,19 @@ export function WebhooksPage({
                   </p>
                 )}
               </div>
-              <details className="border-t">
-                <summary className="cursor-pointer px-4 py-3 text-muted-foreground hover:bg-muted/50 sm:px-5">
-                  Recent events · {trigger.events.length}
+              <Details>
+                <summary className="flex min-h-[36px] cursor-pointer items-center gap-ds-2 px-ds-4 text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset sm:px-ds-5">
+                  <span>Recent events</span>
+                  <span>{trigger.events.length}</span>
                 </summary>
                 {!trigger.events.length ? (
-                  <p className="border-t px-5 py-4 text-muted-foreground">
-                    No events received yet.
-                  </p>
+                  <EmptyState compact title="No events yet" inset="card" />
                 ) : (
-                  <ol className="space-y-2 border-t p-4">
+                  <ol className="space-y-px px-ds-2 pb-ds-3 sm:px-ds-3">
                     {trigger.events.map((event) => (
                       <li
                         key={event.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2.5"
+                        className="flex min-h-[36px] flex-wrap items-center justify-between gap-ds-2 rounded-ds-md px-ds-2 py-ds-1"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -282,7 +299,7 @@ export function WebhooksPage({
                         </div>
                         {event.sessionId && (
                           <Button
-                            size="sm"
+                            size="md"
                             variant="ghost"
                             onClick={() => {
                               if (event.sessionId) onOpenAgent(event.sessionId);
@@ -296,7 +313,7 @@ export function WebhooksPage({
                     ))}
                   </ol>
                 )}
-              </details>
+              </Details>
             </article>
           ))}
         </div>
@@ -322,7 +339,7 @@ export function WebhooksPage({
               </DialogDescription>
             </DialogHeader>
             {error && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-status-danger">
                 {error}
               </p>
             )}

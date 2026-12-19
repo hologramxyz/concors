@@ -94,7 +94,10 @@ export class ConnectionController {
     const connection = this.connection;
     if (this.value.phase === "ready" && connection) {
       const since = connection.lastMessageAt;
-      if (this.probe || Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
+      // A healthy heartbeat says nothing about the layout while the phone was suspended.
+      if (this.probe) return;
+      connection.refreshWorkspace();
+      if (Date.now() - since <= HEARTBEAT_INTERVAL_MS) return;
       const generation = this.generation;
       void connection.requestTerminal({ kind: "list" }, newRequestId()).catch(() => {
         /* Only whether anything arrives matters. */

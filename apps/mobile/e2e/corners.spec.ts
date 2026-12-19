@@ -61,14 +61,14 @@ for (const mode of ["light", "dark"] as const) {
       await settings.getByText(shape, { exact: true }).click();
       await expect(settings.getByRole("radio", { name: shape, exact: true })).toBeChecked();
       const square = shape === "Square";
-      const controlRadius = square ? "0px" : shape === "Rounded" ? "9999px" : "6px";
+      const controlRadius = square ? "0px" : shape === "Rounded" ? "9999px" : "12px";
       await expect(settings.getByRole("button", { name: "Close", exact: true })).toHaveCSS(
         "border-radius",
         controlRadius,
       );
       await expect(settings).toHaveCSS(
         "border-top-left-radius",
-        square ? "0px" : shape === "Rounded" ? "48px" : "24px",
+        square ? "0px" : shape === "Rounded" ? "32px" : "24px",
       );
       if (square) await assertSquare(ui.locator("body"));
       await settings.getByRole("button", { name: "Close", exact: true }).click();
@@ -87,14 +87,14 @@ for (const mode of ["light", "dark"] as const) {
         .toBe(controlRadius);
       await expect(input).toHaveValue("Shape changes keep this draft");
       await input.click();
-      await expect(ui.locator(".mobile-composer-primary > button")).toHaveCSS(
+      await expect(ui.locator(".mobile-composer-primary button:not([inert] *)")).toHaveCSS(
         "border-radius",
         controlRadius,
       );
       // The button's corner plus the 9px around it, so it sits evenly in the composer's corner.
       await expect(ui.locator(".mobile-composer")).toHaveCSS(
         "border-radius",
-        square ? "0px" : shape === "Rounded" ? "31px" : "15px",
+        square ? "0px" : shape === "Rounded" ? "31px" : "21px",
       );
       if (square) await assertSquare(ui.locator("body"));
 

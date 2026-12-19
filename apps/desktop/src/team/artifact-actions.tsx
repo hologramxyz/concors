@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import { useState, type ReactNode } from "react";
 import { Ellipsis, Pencil, Share2, Trash2 } from "lucide-react";
 import type { TeamView } from "@concors/api-client";
@@ -22,10 +23,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
+import { Select, SelectOption } from "@/components/ui/select";
 
 type Artifact = TeamView["artifacts"][number];
-
-const field = "grid min-w-0 grid-cols-1 gap-1.5 text-ui";
 
 function required(form: FormData, key: string) {
   const value = String(form.get(key) ?? "").trim();
@@ -50,8 +50,7 @@ function link(form: FormData) {
 
 function LinkField({ url }: { url: string }) {
   return (
-    <label className={field}>
-      HTTPS link
+    <Field label="HTTPS link">
       <Input
         required
         name="url"
@@ -60,7 +59,7 @@ function LinkField({ url }: { url: string }) {
         maxLength={2048}
         placeholder="https://…"
       />
-    </label>
+    </Field>
   );
 }
 
@@ -100,7 +99,7 @@ function ArtifactDialog({
         <form onSubmit={onSubmit} className="grid min-w-0 grid-cols-1 gap-4">
           {children}
           {error && (
-            <p role="alert" className="text-ui wrap-anywhere text-destructive">
+            <p role="alert" className="text-ui wrap-anywhere text-status-danger">
               {error}
             </p>
           )}
@@ -153,27 +152,24 @@ export function ShareArtifactDialog({
         onShared(destination);
       }}
     >
-      <label className={field}>
-        Team
-        <select
+      <Field label="Team">
+        <Select
           name="team"
           required
-          defaultValue={teams.length === 1 ? teams[0]?.id : ""}
-          className="h-9 w-full min-w-0 truncate rounded-md border bg-background px-2"
+          {...(teams.length === 1 && teams[0] ? { defaultValue: teams[0].id } : {})}
+          placeholder="Choose a team"
+          className="w-full"
         >
-          <option disabled value="">
-            Choose a team
-          </option>
           {teams.map((t) => (
-            <option key={t.id} value={t.id}>
+            <SelectOption key={t.id} value={t.id}>
               {t.name}
-            </option>
+            </SelectOption>
           ))}
-        </select>
-      </label>
+        </Select>
+      </Field>
       {saved ? (
         source.url && (
-          <p className="text-xs wrap-anywhere text-muted-foreground">
+          <p className="text-xs wrap-anywhere text-fg-secondary">
             Sharing the link won’t change access to the linked page.
           </p>
         )
@@ -241,15 +237,13 @@ export function ArtifactActions({
             refresh();
           }}
         >
-          <label className={field}>
-            Title
+          <Field label="Title">
             <Input required name="title" defaultValue={artifact.title} maxLength={120} />
-          </label>
+          </Field>
           {artifact.url ? (
             <LinkField url={artifact.url} />
           ) : (
-            <label className={field}>
-              Note
+            <Field label="Note">
               <Textarea
                 required
                 name="note"
@@ -257,7 +251,7 @@ export function ArtifactActions({
                 maxLength={4000}
                 className="max-h-[40dvh] min-h-36"
               />
-            </label>
+            </Field>
           )}
         </ArtifactDialog>
       )}

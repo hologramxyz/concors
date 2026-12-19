@@ -64,7 +64,7 @@ export function AgentModelPicker({
         value={selection.value}
         icon={
           (agent.status === "starting" && !isNewChatStarting(agent)) || switching ? (
-            <LoaderCircle className="size-4 animate-spin" />
+            <LoaderCircle className="size-ds-icon-sm animate-spin" />
           ) : (
             <ProviderIcon provider={agent.provider} />
           )
@@ -87,9 +87,7 @@ export function AgentModelPicker({
           icon: <ProviderIcon provider={p.id} />,
           emptyMessage:
             p.error ??
-            (p.loaded
-              ? "No models reported. Check this provider in Settings."
-              : "Models are being discovered. They will appear here automatically."),
+            (p.loaded ? "No models, check this provider in Settings" : "Looking for models…"),
           status: p.error,
           // The selected agent's update is run from here, so it outlives the menu and the chip's
           // dot follows its progress.
@@ -139,7 +137,7 @@ export function AgentModelPicker({
                     label: `${p.installed === false ? "Install" : "Use"} ${p.label ?? agentProviderName(p.id)}`,
                     icon:
                       p.installed === false ? (
-                        <Download className="size-4" />
+                        <Download className="size-ds-icon-sm" />
                       ) : (
                         <ProviderIcon provider={p.id} />
                       ),

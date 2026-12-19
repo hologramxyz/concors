@@ -2,7 +2,10 @@ import { useState } from "react";
 import { z } from "zod";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { Archive, ArchiveRestore, ArrowUp, Plus, X } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { PaneHeader, PaneHeaderButton } from "@/components/ui/pane-header";
+import { fieldBoxEdge } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
@@ -50,15 +53,15 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
     <section className="grid gap-3 border-t pt-4">
       <div className="flex items-center gap-2">
         <h4 className="flex-1 font-medium">
-          Comments <span className="text-muted-foreground">{count || ""}</span>
+          Comments <span className="text-fg-secondary">{count || ""}</span>
         </h4>
         {page.data?.nextOffset != null && (
-          <Button variant="ghost" size="sm" onClick={() => setOffset(offset + 10)}>
+          <Button variant="ghost" size="md" onClick={() => setOffset(offset + 10)}>
             Older
           </Button>
         )}
         {offset > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => setOffset(offset - 10)}>
+          <Button variant="ghost" size="md" onClick={() => setOffset(offset - 10)}>
             Newer
           </Button>
         )}
@@ -77,7 +80,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
               <div className="min-w-0 flex-1">
                 <div className="mb-1 flex items-center gap-2 font-medium">
                   {author?.name ?? "Former member"}
-                  <time className="text-xs font-normal text-muted-foreground">
+                  <time className="text-xs font-normal text-fg-secondary">
                     {new Date(note.createdAt).toLocaleString(undefined, {
                       dateStyle: "short",
                       timeStyle: "short",
@@ -92,7 +95,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           );
         })}
       <form
-        className="flex items-end gap-1 rounded-lg border p-1 focus-within:border-ring"
+        className={cn("flex items-end gap-ds-1 rounded-ds-sm p-ds-1", fieldBoxEdge)}
         onSubmit={async (e) => {
           e.preventDefault();
           if (!draft || !text.trim() || busy) return;
@@ -116,7 +119,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           maxLength={4000}
           placeholder="Leave a comment…"
           rows={2}
-          className="min-h-12 border-0 shadow-none focus-visible:ring-0"
+          className="min-h-12 border-0 bg-transparent disabled:opacity-100"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -134,7 +137,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
         </Button>
       </form>
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-status-danger">
           {error}
         </p>
       )}
@@ -164,52 +167,50 @@ export function TaskPanel({
   return (
     <aside
       aria-label="Task"
-      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l bg-card text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
+      className="flex w-[min(420px,45%)] shrink-0 flex-col border-l border-border-subtle bg-surface-raised text-ui max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-auto"
     >
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
-        <span className="flex-1 text-xs font-medium text-muted-foreground">
+      <PaneHeader>
+        <span className="flex flex-1 gap-ds-2 px-ds-1 text-ui text-fg-secondary">
           {taskKey(task)}
-          {task.archivedAt && " · Archived"}
+          {task.archivedAt && <span>Archived</span>}
         </span>
         <Button variant="ghost" size="sm" onClick={() => setModal("edit")}>
           Edit task
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <PaneHeaderButton
           title={archive}
           aria-label={archive}
           onClick={() => change({ kind: "update_task", id: task.id, archived: !task.archivedAt })}
         >
           {task.archivedAt ? <ArchiveRestore /> : <Archive />}
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close task" onClick={() => go("tasks")}>
+        </PaneHeaderButton>
+        <PaneHeaderButton aria-label="Close task" onClick={() => go("tasks")}>
           <X />
-        </Button>
-      </div>
+        </PaneHeaderButton>
+      </PaneHeader>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
         <div>
           {parent && (
             <button
-              className="mb-2 w-full truncate text-left text-xs text-muted-foreground hover:underline"
+              className="mb-ds-2 w-full truncate rounded-ds-sm text-left text-xs text-fg-secondary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
               onClick={() => open(parent.id)}
             >
               {taskKey(parent)} / {parent.title}
             </button>
           )}
-          <h3 className="text-xl font-semibold tracking-tight wrap-anywhere">{task.title}</h3>
+          <h3 className="ds-page-title wrap-anywhere">{task.title}</h3>
           {task.description && (
             <div className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-wrap">
               <MentionText text={task.description} view={view} />
             </div>
           )}
         </div>
-        <dl className="grid grid-cols-[90px_1fr] items-center gap-x-2 gap-y-1.5 [&_dt]:text-muted-foreground">
+        <dl className="grid grid-cols-[90px_1fr] items-center gap-x-2 gap-y-1.5 [&_dt]:text-fg-secondary">
           <dt>Status</dt>
           <dd>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2" variant="ghost" size="sm">
+                <Button className="-ml-2" variant="ghost" size="md">
                   <StageIcon stage={task.stage} />
                   {STAGES.find((s) => s.id === task.stage)?.name}
                 </Button>
@@ -231,7 +232,7 @@ export function TaskPanel({
           <dd>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2" variant="ghost" size="sm">
+                <Button className="-ml-2" variant="ghost" size="md">
                   <PriorityIcon priority={task.priority} />
                   {priorityName[task.priority ?? "none"]}
                 </Button>
@@ -253,7 +254,7 @@ export function TaskPanel({
           <dd className="min-w-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="-ml-2 max-w-full" variant="ghost" size="sm">
+                <Button className="-ml-2 max-w-full" variant="ghost" size="md">
                   {assignee && <AuthorAvatar author={{ ...assignee, kind: "person" }} size={18} />}
                   <span className="truncate">
                     {assignee?.name ?? (task.assigneeId ? "Former member" : "Unassigned")}
@@ -312,7 +313,7 @@ export function TaskPanel({
             <div className="flex items-center">
               <h4 className="flex-1 font-medium">Subtasks</h4>
               {!task.archivedAt && (
-                <Button variant="ghost" size="sm" onClick={() => setModal("child")}>
+                <Button variant="ghost" size="md" onClick={() => setModal("child")}>
                   <Plus />
                   Add subtask
                 </Button>
@@ -321,7 +322,7 @@ export function TaskPanel({
             {children.map((c) => (
               <button
                 key={c.id}
-                className="flex w-full items-center gap-2 rounded py-1.5 text-left hover:bg-muted"
+                className="-mx-ds-2 flex min-h-(--ds-size-menu-item) w-[calc(100%+16px)] items-center gap-ds-2 rounded-ds-md px-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                 onClick={() => open(c.id)}
               >
                 <StageIcon stage={c.stage} />
@@ -332,10 +333,10 @@ export function TaskPanel({
         )}
         <Discussion task={task} view={view} teamId={teamId} />
         {author && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="flex items-center gap-ds-2 text-xs text-fg-secondary">
             <AuthorAvatar author={author} size={16} />
-            Created by {author.name}{" "}
-            {task.createdAt && " · " + new Date(task.createdAt).toLocaleDateString()}
+            <span>Created by {author.name}</span>
+            {task.createdAt && <span>{new Date(task.createdAt).toLocaleDateString()}</span>}
           </div>
         )}
       </div>

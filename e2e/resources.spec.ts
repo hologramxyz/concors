@@ -9,7 +9,7 @@ async function previewList(page: Page) {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Artifacts", exact: true })
     .click();
-  await page.getByRole("button", { name: /more running on this machine/ }).click();
+  await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
   return page.getByRole("region", { name: "Previews" });
 }
 
@@ -172,7 +172,7 @@ test("Personal Artifacts counts a named preview outside workspaces and hides oth
   const previews = page.getByRole("region", { name: "Previews" });
   await expect(previews.getByRole("button", { name: "Open preview: Vite preview" })).toBeVisible();
   await expect(previews.getByRole("listitem")).toHaveCount(1);
-  await previews.getByRole("button", { name: "Show 1 more running on this machine" }).click();
+  await previews.getByRole("button", { name: "Show 1 more" }).click();
   await expect(previews.getByRole("button", { name: "Open preview: next-server" })).toBeVisible();
   await expect(nav).toHaveText("Artifacts1");
   await previews.getByRole("button", { name: "Show only personal previews" }).click();
@@ -296,18 +296,14 @@ test("Resources uses the page header, and a machine without process inspection s
   await signedIn(page);
   await inspect(["Process inspection is available on Linux machines."]);
   const title = page.getByRole("heading", { name: "Resources", level: 2 });
-  await expect(title).toHaveCSS("font-size", "20px");
-  const description = page.getByText("See what’s using a machine’s CPU and memory.", {
-    exact: true,
-  });
+  await expect(page.locator("[data-page-header]").filter({ has: title })).toBeVisible();
   const main = page.getByRole("main");
   const empty = main.getByRole("heading", {
-    name: "Process details aren’t available on this computer",
+    name: "No process details on this computer",
     level: 3,
   });
   await expect(empty).toBeVisible();
   await expect(title).toBeVisible();
-  await expect(description).toBeVisible();
   await expect(
     main.getByText("They’re available on Linux machines, such as cloud machines."),
   ).toBeVisible();
@@ -321,7 +317,6 @@ test("Resources uses the page header, and a machine without process inspection s
   await inspect([]);
   await expect(page.getByText("About resource usage")).toBeVisible();
   await expect(empty).toHaveCount(0);
-  await expect(description).toBeVisible();
   await expect(main.getByRole("textbox", { name: "Filter resources" })).toBeVisible();
   await expect(main.getByRole("combobox", { name: "Sort processes" })).toBeVisible();
   await expect(main.getByRole("list", { name: "Running processes" })).toBeVisible();

@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { ProvidersSettings } from "@/settings/providers-settings";
 import { McpSettings } from "@/settings/mcp-settings";
 import { PluginsSettings } from "@/settings/plugins-settings";
@@ -7,6 +8,7 @@ import {
 } from "@/settings/subscriptions-settings";
 import { NotificationSettings } from "@/notifications/settings";
 import { useContext, type ReactNode } from "react";
+import { Cloud, UserRound } from "lucide-react";
 
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -45,17 +47,26 @@ interface SettingsViewProps {
 
 /** A settings page that means nothing without an account says why, and offers one. */
 function SignInRequired({
-  title,
-  description,
+  page,
   onSignIn,
+  ...state
 }: {
+  page: string;
+  icon: ReactNode;
   title: string;
   description: string;
   onSignIn: (() => void) | undefined;
 }) {
   return (
-    <Section title={title} description={description}>
-      <Button onClick={onSignIn}>Sign in</Button>
+    <Section title={page}>
+      <EmptyState
+        {...state}
+        action={
+          <Button size="xl" onClick={onSignIn}>
+            Sign in
+          </Button>
+        }
+      />
     </Section>
   );
 }
@@ -85,8 +96,10 @@ export function SettingsView({
         <MachinesView key={organization?.id} auth={auth} {...machines} />
       ) : (
         <SignInRequired
-          title="Machines"
-          description="You're using this computer, which needs no account. To buy a machine or connect your own server, sign in."
+          page="Machines"
+          icon={<Cloud />}
+          title="Sign in to add machines"
+          description="This computer works without an account."
           onSignIn={onSignIn}
         />
       );
@@ -108,8 +121,10 @@ export function SettingsView({
         <AccountSettings auth={auth} onSetActiveOrganization={onSetActiveOrganization} />
       ) : (
         <SignInRequired
-          title="Account"
-          description="You're using Concors on this computer without an account. Sign in to buy a machine, connect your own server, or link GitHub."
+          page="Account"
+          icon={<UserRound />}
+          title="Sign in to your account"
+          description="Buy a machine, connect a server or link GitHub."
           onSignIn={onSignIn}
         />
       );
@@ -164,5 +179,8 @@ export function SettingsView({
     }
   }
 
-  return <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">{content}</div>;
+  // A Settings page: the narrow width, centred inside the page gutters.
+  return (
+    <div className="mx-auto w-full max-w-ds-narrow-page px-ds-gutter py-ds-gutter">{content}</div>
+  );
 }

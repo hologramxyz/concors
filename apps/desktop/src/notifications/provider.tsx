@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { X } from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { TerminalInfo } from "@concors/protocol";
 import { NotificationContext } from "./context";
@@ -21,7 +20,7 @@ import { isMac } from "@/shortcuts/bindings";
 import { isTauri } from "@/tauri";
 import { useTeam } from "@/team/state";
 import { Button } from "@/components/ui/button";
-import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { SidebarCard, SidebarCardPlace } from "@/components/ui/sidebar-card";
 import { playAgentSound, unlockAudio } from "./sound";
 import { terminalAgentSound } from "./terminal";
 import { paneNames } from "@/agents/visible-sessions";
@@ -267,19 +266,19 @@ export function NotificationProvider({
           aria-label="Agent notifications"
           className="fixed top-24 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
         >
-          <div role="status" className="rounded-lg border bg-card p-3 text-xs shadow-lg">
+          <div role="status" className="rounded-lg ds-glass p-3 text-xs">
             {problem.message}
             <div className="mt-2 flex justify-end gap-2">
               {problem.settings && (
                 <Button
                   variant="outline"
-                  size="sm"
+                  size="md"
                   onClick={() => void openNotificationSettings().catch(() => undefined)}
                 >
                   Open System Settings
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={() => setProblem(null)}>
+              <Button variant="ghost" size="md" onClick={() => setProblem(null)}>
                 Dismiss
               </Button>
             </div>
@@ -296,42 +295,31 @@ const SidebarNoticeContext = createContext<{ problem: Problem | null; dismiss: (
 });
 
 /**
- * "Notifications are off for Concors" and the like, as a card in the sidebar's stack, in the
- * style of the Sign in card: one left edge for the text and the button, the × on the first line.
+ * "Notifications are off for Concors" and the like, as a card in the sidebar's stack.
  */
 export function SidebarNotice() {
   const { problem, dismiss } = useContext(SidebarNoticeContext);
-  if (!problem) return null;
   return (
-    <section role="status" className="mx-2 mb-1 shrink-0 rounded-xl border bg-muted/50 p-3 text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <p className="font-medium text-foreground">{problem.message}</p>
-        {/* One title line tall, so the larger button centres on that line. */}
-        <div className="flex h-lh items-center">
-          <SidebarTooltip place="above" content="Dismiss">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-muted-foreground"
-              aria-label="Dismiss"
-              onClick={dismiss}
-            >
-              <X className="size-4" />
-            </Button>
-          </SidebarTooltip>
-        </div>
-      </div>
-      {problem.settings && (
-        <div className="mt-3">
-          <Button
-            variant="outline"
-            onClick={() => void openNotificationSettings().catch(() => undefined)}
-          >
-            Open System Settings
-          </Button>
-        </div>
+    <SidebarCardPlace show={!!problem}>
+      {problem && (
+        <SidebarCard
+          role="status"
+          title={problem.message}
+          action={
+            problem.settings && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void openNotificationSettings().catch(() => undefined)}
+              >
+                Open System Settings
+              </Button>
+            )
+          }
+          onDismiss={dismiss}
+        />
       )}
-    </section>
+    </SidebarCardPlace>
   );
 }
 

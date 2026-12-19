@@ -41,7 +41,7 @@ export function ProjectImage({
           </span>
         ) : (
           <Folder
-            className="shrink-0 text-muted-foreground"
+            className="shrink-0 text-fg-secondary"
             style={
               small ? { width: size, height: size } : { width: size * 0.8, height: size * 0.8 }
             }

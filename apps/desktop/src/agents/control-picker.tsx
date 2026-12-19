@@ -1,7 +1,9 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { Fragment, useContext, useId, useState, useRef, useEffect, type ReactNode } from "react";
 import { ControlTooltip } from "./control-tooltip";
 import { ComposerSurfaceContext } from "./composer-expansion";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { IconBadge } from "@/components/ui/icon-badge";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +15,7 @@ import { Popover } from "radix-ui";
 import { buttonVariants } from "@/components/ui/button";
 import { botModelTrigger } from "@/components/bot-model-trigger";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Search } from "lucide-react";
+import { EdgeFade } from "@/components/ui/edge-fade";
 
 export interface ControlOption {
   id: string;
@@ -68,7 +71,8 @@ export function ControlPicker({
   onOpen?: () => void;
   onGroupChange?: (id: string) => void;
   status?: string | undefined;
-  /** Marks the trigger with a dot and adds this to its tooltip, e.g. an update for the agent. */
+  /** Something new, e.g. an update for the agent: the system badge on the icon, and these words in
+   *  the tooltip. */
   notice?: string | undefined;
   /** A menu of a few options has nothing worth searching. */
   searchable?: boolean;
@@ -145,10 +149,16 @@ export function ControlPicker({
       onPointerEnter={() => setQuiet(false)}
       onBlur={() => setQuiet(false)}
     >
-      {icon}
+      {notice ? (
+        <span className="agent-control-mark">
+          {icon}
+          <IconBadge color="bg-primary" surface="agent-control-badge-surface" />
+        </span>
+      ) : (
+        icon
+      )}
       {showValue && <span className="truncate">{currentLabel}</span>}
-      {bot && <ChevronDown className="size-3.5 shrink-0 opacity-60" />}
-      {notice && <span aria-hidden="true" className="agent-control-dot" />}
+      {bot && <ChevronDown className="size-ds-icon-xs shrink-0 opacity-60" />}
     </Trigger>
   );
   const heading = groups && (
@@ -158,9 +168,9 @@ export function ControlPicker({
           type="button"
           aria-label="Back to providers"
           onClick={() => navigate(undefined)}
-          className="mobile-tap-target flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="mobile-tap-target flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-1 focus-visible:outline-offset-2"
         >
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className="size-ds-icon-sm" />
         </button>
       )}
       {group?.icon}
@@ -193,7 +203,7 @@ export function ControlPicker({
       )}
       {searching && (
         <div className="flex shrink-0 items-center gap-2 border-b px-2 pt-1 pb-2 text-muted-foreground">
-          <Search className="size-4" />
+          <Search className="size-ds-icon-sm" />
           <input
             ref={search}
             role="combobox"
@@ -207,65 +217,68 @@ export function ControlPicker({
               setActive(0);
             }}
             placeholder={group ? "Search models" : searchLabel}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-tertiary"
           />
         </div>
       )}
-      <div
-        ref={list}
-        id={id}
-        role="listbox"
-        aria-label={searchLabel}
-        // A phone opens without raising its keyboard; search takes focus only when tapped.
-        tabIndex={drawer || !searching ? -1 : undefined}
-        aria-activedescendant={
-          (drawer || !searching) && visible[active] ? `${id}-${active}` : undefined
-        }
-        className={`chat-scroll min-h-0 overflow-auto outline-none ${drawer ? "max-h-[50dvh]" : "max-h-72"} ${searching ? "py-1" : ""}`}
-      >
-        {visible.map((option, index) => (
-          <Fragment key={option.id}>
-            {option.older && !visible[index - 1]?.older && index > 0 && (
-              <div role="none" data-older-models className="mx-2 my-1 border-t" />
-            )}
-            <button
-              type="button"
-              role="option"
-              id={`${id}-${index}`}
-              aria-selected={
-                choosingProvider
-                  ? selectedGroupId === option.id
-                  : (!groups || selectedGroupId === groupId) && value === option.id
-              }
-              onMouseMove={() => setActive(index)}
-              onClick={() => select(option.id)}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm ${drawer ? "min-h-11" : ""} ${active === index ? "bg-accent" : "hover:bg-accent"}`}
-            >
-              {option.icon}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{option.label}</span>
-                {option.description && (
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {option.description}
-                  </span>
-                )}
-              </span>
-              {choosingProvider ? (
-                <>
-                  {selectedGroupId === option.id && <Check className="size-4 shrink-0" />}
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </>
-              ) : (
-                (!groups || selectedGroupId === groupId) &&
-                value === option.id && <Check className="size-4 shrink-0" />
+      <EdgeFade scroller={list}>
+        <div
+          ref={list}
+          id={id}
+          role="listbox"
+          aria-label={searchLabel}
+          // A phone opens without raising its keyboard; search takes focus only when tapped.
+          tabIndex={drawer || !searching ? -1 : undefined}
+          aria-activedescendant={
+            (drawer || !searching) && visible[active] ? `${id}-${active}` : undefined
+          }
+          className={`chat-scroll min-h-0 overflow-auto outline-none ${drawer ? "max-h-[50dvh]" : "max-h-72"} ${searching ? "py-1" : ""}`}
+        >
+          {visible.map((option, index) => (
+            <Fragment key={option.id}>
+              {option.older && !visible[index - 1]?.older && index > 0 && (
+                // Current models and older ones are two groups, so the menus' divider sets them apart.
+                <div role="none" data-older-models className="my-ds-1 h-px bg-border-default" />
               )}
-            </button>
-          </Fragment>
-        ))}
-        {!visible.length && (
-          <p className="p-3 text-sm text-muted-foreground">{group?.emptyMessage ?? "No matches"}</p>
-        )}
-      </div>
+              <button
+                type="button"
+                role="option"
+                id={`${id}-${index}`}
+                aria-selected={
+                  choosingProvider
+                    ? selectedGroupId === option.id
+                    : (!groups || selectedGroupId === groupId) && value === option.id
+                }
+                onMouseMove={() => setActive(index)}
+                onClick={() => select(option.id)}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm ${drawer ? "min-h-11" : ""} ${active === index ? "bg-accent" : "hover:bg-accent"}`}
+              >
+                {option.icon}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{option.label}</span>
+                  {option.description && (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {option.description}
+                    </span>
+                  )}
+                </span>
+                {choosingProvider ? (
+                  <>
+                    {selectedGroupId === option.id && (
+                      <Check className="size-ds-icon-sm shrink-0" />
+                    )}
+                    <ChevronRight className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+                  </>
+                ) : (
+                  (!groups || selectedGroupId === groupId) &&
+                  value === option.id && <Check className="size-ds-icon-sm shrink-0" />
+                )}
+              </button>
+            </Fragment>
+          ))}
+          {!visible.length && <EmptyState compact title={group?.emptyMessage ?? "No matches"} />}
+        </div>
+      </EdgeFade>
       {group?.footer}
       {statusText && (
         <p role="status" className="border-t px-2 py-2 text-xs text-muted-foreground">
@@ -320,7 +333,7 @@ export function ControlPicker({
             side="top"
             align="start"
             sideOffset={8}
-            className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-popover p-1.5 text-popover-foreground shadow-lg"
+            className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] ds-glass p-1.5 text-popover-foreground"
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               (search.current ?? list.current)?.focus();

@@ -22,7 +22,7 @@ export function AccountAvatar({
   className?: string;
 }) {
   const { loading, src, backgroundColor } = useAccountImage(user, githubEnabled);
-  const fallback = user ? initialOf(user) : <UserRound className="size-4" />;
+  const fallback = user ? initialOf(user) : <UserRound className="size-ds-icon-sm" />;
   return (
     <span
       aria-hidden="true"

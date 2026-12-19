@@ -42,7 +42,7 @@ export function ProviderUpdateFooter({
               : `${label} has an update`}
         </p>
         {version.updating ? (
-          <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+          <LoaderCircle className="size-ds-icon-sm shrink-0 animate-spin" aria-hidden="true" />
         ) : (
           version.updateAvailable &&
           (command || guide) && (
@@ -54,7 +54,7 @@ export function ProviderUpdateFooter({
               }
             >
               <Button
-                size="sm"
+                size="md"
                 onClick={() => {
                   setGuideError(null);
                   if (command) onUpdate();
@@ -65,7 +65,7 @@ export function ProviderUpdateFooter({
                 }}
               >
                 Update
-                {!command && <ExternalLink className="size-3" aria-hidden="true" />}
+                {!command && <ExternalLink className="size-ds-icon-xs" aria-hidden="true" />}
               </Button>
             </ControlTooltip>
           )

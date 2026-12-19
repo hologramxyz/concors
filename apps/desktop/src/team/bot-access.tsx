@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { ChevronRight, Hash, Lock, Plus, Users } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           {owner && available.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" disabled={adding}>
+                <Button size="md" variant="outline" disabled={adding}>
                   <Plus /> {adding ? "Adding…" : "Add to channel"}
                 </Button>
               </DropdownMenuTrigger>
@@ -63,7 +64,7 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
             </DropdownMenu>
           )}
         </div>
-        <p className="leading-relaxed text-muted-foreground">
+        <p className="leading-relaxed text-fg-secondary">
           {place.solo ? (
             "Only you can mention this bot in your personal channels."
           ) : (
@@ -71,31 +72,32 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           )}
         </p>
         {joined.length > 0 ? (
-          <div className="divide-y overflow-hidden rounded-xl border">
+          <div className="space-y-px">
             {joined.map((channel) => (
               <button
                 key={channel.id}
                 type="button"
                 onClick={() => go("room", channel.id)}
-                className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset"
+                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-2 rounded-ds-md px-ds-3 text-left transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {channel.visibility === "private" ? (
-                  <Lock aria-label="Private" className="size-4 shrink-0 text-muted-foreground" />
+                  <Lock
+                    aria-label="Private"
+                    className="size-ds-icon-sm shrink-0 text-fg-secondary"
+                  />
                 ) : (
-                  <Hash className="size-4 shrink-0 text-muted-foreground" />
+                  <Hash className="size-ds-icon-sm shrink-0 text-fg-secondary" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                <ChevronRight className="size-4 text-muted-foreground" />
+                <ChevronRight className="size-ds-icon-sm text-fg-secondary" />
               </button>
             ))}
           </div>
         ) : (
-          <p className="rounded-xl border border-dashed p-5 text-center text-muted-foreground">
-            No channels to show
-          </p>
+          <EmptyState compact title="No channels yet" />
         )}
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-status-danger">
             {error}
           </p>
         )}
@@ -105,20 +107,20 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">Private chat access</h3>
             {owner && (
-              <Button size="sm" variant="outline" onClick={() => setSharing(true)}>
+              <Button size="md" variant="outline" onClick={() => setSharing(true)}>
                 <Users /> Manage access
               </Button>
             )}
           </div>
-          <ul className="divide-y rounded-xl border">
+          <ul className="space-y-px">
             {[...people].map((id) => {
               const member = view.members.find((person) => person.id === id);
               const name = member?.name ?? "Teammate";
               return (
-                <li key={id} className="flex items-center gap-2.5 px-3.5 py-3">
+                <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
                   <PersonAvatar id={id} name={name} image={member?.image} size={22} />
                   <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
-                  {id === bot.owner && <span className="text-xs text-muted-foreground">Owner</span>}
+                  {id === bot.owner && <span className="text-xs text-fg-secondary">Owner</span>}
                 </li>
               );
             })}

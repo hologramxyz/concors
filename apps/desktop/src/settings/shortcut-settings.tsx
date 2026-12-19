@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useContext, useState } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { BINDINGS, isCompactCommand, type CommandId } from "@/shortcuts/bindings";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ShortcutEditor } from "@/shortcuts/editor";
 import { useShortcutPreferences } from "@/shortcuts/preferences-context";
-import { KeyChips, PlainKeys } from "@/shortcuts/key-chips";
+import { ShortcutKeys } from "@/shortcuts/shortcut-keys";
 import { bindingLabel, mainBinding, usableBindings } from "@/shortcuts/keymap";
 import { isTauri } from "@/tauri";
 
@@ -91,7 +92,15 @@ function FollowUpSettings() {
         <Row
           label={compact ? "Sending while an agent works" : "Enter while an agent works"}
           // On a phone, ⌘/Ctrl+Enter is how an external keyboard sends at all.
-          {...(compact ? {} : { hint: `${MOD_KEY}+Enter does the other.` })}
+          {...(compact
+            ? {}
+            : {
+                hint: (
+                  <>
+                    <ShortcutKeys text={`${MOD_KEY}+Enter`} plain /> does the other.
+                  </>
+                ),
+              })}
         >
           <SettingsChoice
             label="Follow-ups"
@@ -132,7 +141,7 @@ function ShortcutList({ id }: { id: CommandId }) {
   const others = usableBindings(keymap[id], isTauri()).filter((binding) => binding !== main);
   return (
     <span className="flex flex-wrap items-center justify-end gap-1.5 text-right">
-      <KeyChips strokes={main.keys} mac={mac} />
+      <ShortcutKeys strokes={main.keys} mac={mac} size="md" />
       {main.context && CONTEXT_LABEL[main.context] && (
         <span className="text-xs whitespace-nowrap text-muted-foreground">
           {CONTEXT_LABEL[main.context]}
@@ -143,7 +152,7 @@ function ShortcutList({ id }: { id: CommandId }) {
           key={index}
           className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
         >
-          also <PlainKeys strokes={binding.keys} mac={mac} />
+          also <ShortcutKeys strokes={binding.keys} mac={mac} plain />
           {binding.context &&
             CONTEXT_LABEL[binding.context] &&
             ` ${CONTEXT_LABEL[binding.context]}`}
@@ -171,10 +180,7 @@ export function ShortcutSettings() {
   return (
     <>
       {compact && <FollowUpSettings />}
-      <Section
-        title="Keyboard shortcuts"
-        description={compact ? "For an external keyboard connected to your phone." : undefined}
-      >
+      <Section title="Keyboard shortcuts">
         <SettingsCard className="p-4">
           <div className="flex flex-wrap items-center gap-3">
             <Input
@@ -222,11 +228,7 @@ export function ShortcutSettings() {
       {!compact && <FollowUpSettings />}
       {!BINDINGS.some(
         (binding) => matches(binding.id) && (!compact || isCompactCommand(binding.id)),
-      ) && (
-        <p role="status" className="text-muted-foreground">
-          No shortcuts match your search.
-        </p>
-      )}
+      ) && <EmptyState compact role="status" inset="flush" title="No matching shortcuts" />}
       {GROUPS.filter((group) =>
         group.commands.some((id) => matches(id) && (!compact || isCompactCommand(id))),
       ).map((group) => (

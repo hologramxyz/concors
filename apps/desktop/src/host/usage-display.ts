@@ -28,9 +28,9 @@ export function connectionIndicator(
   status: "disconnected" | "connecting" | "handshaking" | "ready" | "error",
   reconnecting: boolean,
 ) {
-  if (status === "ready") return { label: "Online", color: "bg-emerald-500" };
-  if (reconnecting) return { label: "Reconnecting", color: "bg-amber-500" };
+  if (status === "ready") return { label: "Online", color: "bg-status-success-mark" };
+  if (reconnecting) return { label: "Reconnecting", color: "bg-status-warning-mark" };
   if (status === "connecting" || status === "handshaking")
-    return { label: "Connecting", color: "bg-amber-500" };
-  return { label: "Offline", color: "bg-red-500" };
+    return { label: "Connecting", color: "bg-status-warning-mark" };
+  return { label: "Offline", color: "bg-status-danger-mark" };
 }

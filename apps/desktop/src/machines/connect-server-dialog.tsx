@@ -1,3 +1,4 @@
+import { Field } from "@/components/ui/form-field";
 import type { Machine } from "@concors/api-client";
 import { cn } from "cn";
 import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, LoaderCircle } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   setupProblem,
   type ConnectStage,
 } from "./format.ts";
+import { Details } from "@/components/ui/details";
 
 /**
  * Connects a server the person already has instead of buying a VPS. Asking for a name creates the
@@ -108,8 +110,10 @@ export function ConnectServerDialog({
                   .finally(() => setPending(false));
               }}
             >
-              <label className="block space-y-2 text-sm">
-                <span className="block font-medium">Name</span>
+              <Field
+                label="Name"
+                help={<>How it appears in Concors. Lowercase letters, digits and hyphens.</>}
+              >
                 <Input
                   name="name"
                   aria-label="Name"
@@ -121,12 +125,8 @@ export function ConnectServerDialog({
                   maxLength={MACHINE_NAME_MAX_LENGTH}
                   disabled={pending}
                   aria-invalid={name !== "" && !nameOk}
-                  className="h-10"
                 />
-                <span className="block text-xs text-muted-foreground">
-                  How it appears in Concors. Lowercase letters, digits and hyphens.
-                </span>
-              </label>
+              </Field>
               <Disclosure summary="Which servers work?">
                 <p>Most do. Your server needs:</p>
                 <ul className="list-disc space-y-1 pl-5">
@@ -296,11 +296,11 @@ function ProgressRow({
     <li className="flex items-start gap-3" data-state={state}>
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         {state === "done" ? (
-          <CircleCheck className="size-4 text-emerald-500" />
+          <CircleCheck className="size-ds-icon-sm text-status-success-mark" />
         ) : state === "active" ? (
-          <LoaderCircle className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+          <LoaderCircle className="size-ds-icon-sm animate-spin text-fg-secondary motion-reduce:animate-none" />
         ) : state === "problem" ? (
-          <CircleAlert className="size-4 text-amber-500" />
+          <CircleAlert className="size-ds-icon-sm text-status-warning-mark" />
         ) : (
           <span className="size-2.5 rounded-full border border-muted-foreground/40" />
         )}
@@ -318,7 +318,7 @@ function ProgressRow({
           <p
             className={cn(
               "text-xs break-words",
-              state === "problem" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
+              state === "problem" ? "text-status-warning" : "text-muted-foreground",
             )}
           >
             {detail}
@@ -366,18 +366,18 @@ function Disclosure({
   readonly children: ReactNode;
 }) {
   return (
-    <details className="group rounded-lg border">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+    <Details className="group rounded-lg border">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors select-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
         {summary}
         <ChevronDown
-          className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+          className="size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded:rotate-180 motion-reduce:transition-none"
           aria-hidden="true"
         />
       </summary>
       <div className="space-y-3 border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {children}
       </div>
-    </details>
+    </Details>
   );
 }
 
@@ -416,7 +416,7 @@ function CommandBox({
         <Button
           type="button"
           variant={compact ? "ghost" : "outline"}
-          size={compact ? "icon-xs" : "sm"}
+          size={compact ? "icon-sm" : "md"}
           className="shrink-0"
           aria-label={failed ? "Copy failed; select the text and copy it" : label}
           onClick={() => {

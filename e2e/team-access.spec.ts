@@ -18,7 +18,7 @@ test("a regular account keeps personal artifacts without loading Teams, even wit
   await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Supervisor|Overview)$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await expect(page.getByLabel("Filter artifacts")).toHaveValue("all");
+  await expect(page.getByLabel("Filter artifacts")).toHaveText("All");
   await expect(page.getByText("From the team")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Artifacts:/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Account:/ }).click();
@@ -54,7 +54,7 @@ test("an unfunded pilot admin can see Usage without checkout", async ({ page }) 
   await expect(page.getByRole("region", { name: "Bot credits" })).toContainText(
     "You need $0.25 available per bot",
   );
-  await expect(page.getByText("No bot activity yet.")).toBeVisible();
+  await expect(page.getByText("No bot activity yet")).toBeVisible();
   await expect(page.getByRole("button", { name: /buy|add .*credits/i })).toHaveCount(0);
 });
 
@@ -113,7 +113,7 @@ test("personal artifacts stay available when the team cannot load", async ({ pag
   };
   await page.goto("/?view=teams");
   await button("Artifacts").click();
-  await expect(page.getByLabel("Filter artifacts")).toHaveValue("all");
+  await expect(page.getByLabel("Filter artifacts")).toHaveText("All");
   await expect(page.getByRole("heading", { name: "Private review" })).toBeVisible();
   await expect(page.getByRole("region", { name: "From the team" })).toHaveCount(0);
   await chooseWorkspace("Studio");

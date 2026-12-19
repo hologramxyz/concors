@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { CalendarClock, Palette, Pencil, SlidersHorizontal, Users } from "lucide-react";
@@ -64,7 +65,7 @@ export function BotSettings({
                 <Tabs.Trigger
                   value={value}
                   key={value}
-                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
+                  className="-mb-px flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 border-transparent px-1 py-3 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-none data-[state=active]:border-foreground data-[state=active]:text-foreground"
                 >
                   <Icon className="size-4 max-[390px]:hidden" />
                   {label}
@@ -73,7 +74,7 @@ export function BotSettings({
           </Tabs.List>
           <Tabs.Content value="general" className={panel}>
             <div className="space-y-6">
-              <div className="flex flex-col items-center gap-2 rounded-xl border bg-muted/30 p-5 text-center">
+              <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                 <BotAvatar
                   name={bot.name}
                   appearance={bot.appearance}
@@ -81,14 +82,14 @@ export function BotSettings({
                   animate
                   working={working}
                 />
-                <h3 className="max-w-full text-base font-semibold wrap-anywhere">@{bot.name}</h3>
+                <h3 className="max-w-full truncate text-lg font-medium">@{bot.name}</h3>
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
                   <div className="mt-1 flex flex-wrap justify-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                    <Button size="md" variant="outline" onClick={() => setEditing(true)}>
                       <Pencil /> Edit bot
                     </Button>
-                    <Button size="sm" variant="outline" onClick={onCustomize}>
+                    <Button size="md" variant="outline" onClick={onCustomize}>
                       <Palette /> Customize character
                     </Button>
                   </div>
@@ -107,8 +108,8 @@ export function BotSettings({
                 {owner && home.data?.models.length ? (
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (
-                  <div className="flex items-center gap-2 rounded-lg border px-3 py-2">
-                    <ModelLogo model={bot.model} size={15} />
+                  <div className="flex min-h-[36px] items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3">
+                    <ModelLogo model={bot.model} size={16} />
                     <span className="truncate">
                       {home.data?.modelDetails?.find((model) => model.id === bot.model)?.name ??
                         shortModelName(bot.model)}
@@ -123,11 +124,15 @@ export function BotSettings({
               </section>
               <section className="space-y-2">
                 <h3 className="font-medium">Job</h3>
-                <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
-                  {bot.instructions || "No instructions yet."}
-                </p>
+                {bot.instructions ? (
+                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground/90">
+                    {bot.instructions}
+                  </p>
+                ) : (
+                  <EmptyState compact title="No instructions yet" inset="flush" />
+                )}
               </section>
-              <p className="border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+              <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
                 Replies use your credits. The bot can work across projects on your connected machine
                 using your accounts.{" "}
                 {place.solo ? "Your bot’s notes are private." : "Notes are shared with the team."}
@@ -139,7 +144,12 @@ export function BotSettings({
           </Tabs.Content>
           {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both. */}
           {owner && (
-            <Tabs.Content value="automations" className={panel} forceMount>
+            <Tabs.Content
+              value="automations"
+              data-content-panel="body"
+              className={panel}
+              forceMount
+            >
               <BotAutomations
                 team={teamId}
                 room={room}

@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
-  Check,
+  Columns2,
+  Eye,
   FileText,
   GitMerge,
   GitPullRequest,
   Globe,
-  LoaderCircle,
-  TerminalSquare,
-  X,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Square,
+  SquareTerminal,
+  TextSearch,
 } from "lucide-react";
 import { cn } from "cn";
 import { openExternal } from "@/tauri";
@@ -19,11 +23,13 @@ import { usePullRequest } from "@/pull-requests/use-pull-request";
 import type { Approval } from "./machine";
 import { StageIcon } from "./parts";
 import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
-import { describeOperation } from "./machine";
+import { operationParts } from "./machine";
+import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 
+// A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
-  "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-0.5 text-[13px] hover:bg-muted";
+  "inline-flex min-h-[28px] max-w-full min-w-0 items-center gap-ds-2 rounded-ds-pill bg-fill-control px-ds-3 text-sm text-fg-primary outline-none transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus";
 
 /**
  * What a bot's tools made, as small links under its message: a task, a pull request, a note or a
@@ -62,7 +68,7 @@ export function MessageCards({
         >
           <StageIcon stage={task.stage} />
           <span className="truncate font-medium">{task.title}</span>
-          <span className="shrink-0 text-muted-foreground">
+          <span className="shrink-0 text-fg-secondary">
             {STAGES.find((s) => s.id === task.stage)?.name}
           </span>
         </button>
@@ -82,11 +88,11 @@ export function MessageCards({
           }
         >
           {pr.mergedAt ? (
-            <GitMerge className="size-3.5 shrink-0 text-[#a371f7]" />
+            <GitMerge className="size-ds-icon-xs shrink-0 text-status-success-mark" />
           ) : (
-            <GitPullRequest className="size-3.5 shrink-0 text-[#3fb950]" />
+            <GitPullRequest className="size-ds-icon-xs shrink-0 text-status-info-mark" />
           )}
-          <span className="shrink-0 text-muted-foreground">
+          <span className="shrink-0 text-fg-secondary">
             {pr.repository.split("/")[1]} #{pr.number}
           </span>
           <span className="truncate font-medium">{pr.title}</span>
@@ -107,9 +113,9 @@ export function MessageCards({
           onClick={() => (url ? void openExternal(url) : go("artifacts", undefined, artifact.id))}
         >
           {url ? (
-            <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+            <Globe className="size-ds-icon-xs shrink-0 text-fg-secondary" />
           ) : (
-            <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+            <FileText className="size-ds-icon-xs shrink-0 text-fg-secondary" />
           )}
           <span className="truncate font-medium">{artifact.title}</span>
         </button>
@@ -124,21 +130,40 @@ export function MessageCards({
   });
   if (!links.length && !mine.length) return null;
   return (
-    <div className="mt-1.5 space-y-1.5">
-      {links.length > 0 && <div className="flex flex-wrap gap-1.5">{links}</div>}
-      {mine.map((action) => (
-        <ActionLine
-          key={action.id}
-          action={action}
-          machine={machine}
-          workspace={workspace}
-          connection={connection}
-          onSettled={onSettled}
-        />
-      ))}
+    <div className="mt-ds-2 space-y-ds-2">
+      {links.length > 0 && <div className="flex flex-wrap gap-ds-2">{links}</div>}
+      {mine.length > 0 && (
+        <WorkLines>
+          {mine.map((action) => (
+            <ActionLine
+              key={action.id}
+              action={action}
+              machine={machine}
+              workspace={workspace}
+              connection={connection}
+              onSettled={onSettled}
+            />
+          ))}
+        </WorkLines>
+      )}
     </div>
   );
 }
+
+/** The same icon for each kind of work, wherever it shows. */
+const WORK_ICON: Record<TeamAction["operation"]["kind"], ReactNode> = {
+  concors_control: <TextSearch />,
+  start_session: <SquareTerminal />,
+  follow_up: <MessageSquare />,
+  interrupt_session: <Square />,
+  read_session: <FileText />,
+  inspect_pr: <GitPullRequest />,
+  review_pr: <Eye />,
+  merge_pr: <GitMerge />,
+  create_tab: <Plus />,
+  rename_tab: <Pencil />,
+  split_pane: <Columns2 />,
+};
 
 /**
  * A bot's request of your machine, as one quiet line only you see: it runs by itself in your
@@ -194,27 +219,33 @@ function ActionLine({
   }[state];
   const result = outcome?.status === "done" ? outcome.result : "";
   const read = action.operation.kind === "read_session" || action.operation.kind === "inspect_pr";
+  const parts = operationParts(action.operation);
   return (
-    <div className="text-[13px] text-muted-foreground" data-team-action={action.operation.kind}>
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        {state === "running" ? (
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-        ) : state === "done" ? (
-          <Check className="size-3.5 shrink-0 text-[#3fb950]" />
-        ) : state === "failed" ? (
-          <X className="size-3.5 shrink-0 text-destructive" />
-        ) : (
-          <TerminalSquare className="size-3.5 shrink-0" />
+    <div data-team-action={action.operation.kind}>
+      <WorkLine
+        icon={WORK_ICON[action.operation.kind]}
+        label={parts.label}
+        subject={parts.subject}
+        meta={project?.name}
+        state={status}
+        tone={
+          state === "done"
+            ? "success"
+            : state === "failed"
+              ? "danger"
+              : state === "stale"
+                ? "attention"
+                : "neutral"
+        }
+      >
+        {delivery === "waiting" && <span className="text-fg-secondary">Waiting to sync</span>}
+        {delivery === "rejected" && (
+          <span className="text-fg-secondary">Couldn’t sync with the team</span>
         )}
-        <span className="text-foreground/85">{describeOperation(action.operation)}</span>
-        {project && <span>· {project.name}</span>}
-        <span>· {status}</span>
-        {delivery === "waiting" && <span>· Waiting to sync</span>}
-        {delivery === "rejected" && <span>· Couldn’t sync with the team</span>}
         {(stale || retry) && here && connection && (
           <button
             type="button"
-            className="text-[var(--link)] hover:underline"
+            className="rounded-ds-sm font-medium text-fg-primary underline decoration-fg-tertiary underline-offset-2 outline-none hover:decoration-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
             onClick={() =>
               action.operation.kind === "merge_pr"
                 ? setConfirming(true)
@@ -227,14 +258,14 @@ function ActionLine({
         {result && (
           <button
             type="button"
-            className="text-[var(--link)] hover:underline"
+            className="rounded-ds-sm font-medium text-fg-primary underline decoration-fg-tertiary underline-offset-2 outline-none hover:decoration-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
             {open ? "Hide result" : "Result"}
           </button>
         )}
-      </div>
+      </WorkLine>
       {confirming && here && connection && action.operation.kind === "merge_pr" && (
         <TeamMergeDialog
           workspace={workspace}
@@ -248,12 +279,13 @@ function ActionLine({
         />
       )}
       {outcome?.status === "failed" && outcome.error && (
-        <p role="alert" className="mt-0.5 text-destructive">
+        // Under the text, past the icon slot (16) and its gap (8).
+        <p role="alert" className="mt-ds-control pl-ds-6 text-xs text-status-danger">
           {outcome.error}
         </p>
       )}
       {open && result && (
-        <div className="mt-1.5 max-w-xl rounded-lg border bg-muted/40 px-3 py-2">
+        <div className="mt-ds-2 ml-ds-6 max-w-xl rounded-ds-md bg-surface-sunken px-ds-3 py-ds-2 text-xs">
           <p className="mb-1 text-xs">
             {read && delivery === "waiting"
               ? "Waiting to send to the bot"

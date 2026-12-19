@@ -202,7 +202,7 @@ function MachineBanner({
       role="status"
       className="mb-5 flex items-center gap-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-sm"
     >
-      <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+      <LoaderCircle className="size-ds-icon-sm shrink-0 animate-spin" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">
         <span className="font-semibold">
           {machine ? `Setting up ${machine.name}:` : "Setting up"}

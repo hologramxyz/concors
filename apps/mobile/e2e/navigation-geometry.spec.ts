@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { MobileRendererMessage } from "@concors/client-core";
-import { openMobileSettingsPage } from "../../../e2e/support/mobile-settings.ts";
 
 type Snapshot = Extract<MobileRendererMessage, { type: "native-surfaces" }>;
 type TestWindow = Window & { nativeSnapshot?: Snapshot };
@@ -164,22 +163,26 @@ test("native header surfaces follow both panels throughout real touch drags", as
 });
 
 for (const native of [false, true]) {
-  test(`${native ? "native iPhone gets the header fade under its own glass" : "web and Android get a header fade and a glass messages button"}`, async ({
+  test(`${native ? "native iPhone's chat fades out below the header and its own glass" : "web and Android: the chat fades out below the header, under a glass messages button"}`, async ({
     page,
   }) => {
     const ui = await enter(page, native);
-    const header = ui.locator(".mobile-header");
-    const fade = () => header.evaluate((el) => getComputedStyle(el, "::before").content);
+    const chat = ui.locator('[data-edge-fade]:has(> [aria-label="Chat timeline"])');
     const trigger = ui.getByRole("button", { name: "Browse your messages", exact: true });
     await expect(trigger).toBeVisible();
     await expect(trigger).toHaveCSS("backdrop-filter", native ? "none" : /blur\(24px\)/);
-    expect(await fade()).toBe('""');
-    // From the top of the status bar to just past the tab strip under the header's controls.
-    expect(await header.evaluate((el) => getComputedStyle(el, "::before").height)).toBe("183px");
-    if (native) return;
-    // Pages keep their content below the header, so nothing scrolls under for a fade to soften.
-    await openMobileSettingsPage(ui, "Schedules");
-    await expect(ui.getByText("Morning review")).toBeVisible();
-    expect(await fade()).toBe("none");
+    // The chat scrolls under the header and is gone there: from the top of the status bar to the end
+    // of the tab strip under the header's controls. It fades out over the 48 below that.
+    expect(
+      await chat.evaluate((el) => getComputedStyle(el).getPropertyValue("--edge-inset-start")),
+    ).toBe("171px");
+    await expect(chat).toHaveAttribute("data-edge-fade", "large");
+    const log = ui.getByRole("log", { name: "Chat timeline" });
+    await log.evaluate(
+      (el) => (el.scrollTop = Math.min(160, el.scrollHeight - el.clientHeight - 20)),
+    );
+    await expect(chat).toHaveAttribute("data-fade-start", "true");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: test.info().outputPath("mobile-chat-fade.png") });
   });
 }

@@ -32,7 +32,10 @@ const launch = { executable: "unused", args: [] };
 
 async function fixture(ttl = "15m") {
   const directory = await mkdtemp(join(tmpdir(), "concors-preview-gateway-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  // Windows may briefly hold the gateway files open after the listener closes.
+  cleanups.push(() =>
+    rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }),
+  );
   const runtime = createDaemonServer(local, { internalToken: "host-secret" });
   registerPreviewLaunches(runtime.app, directory);
   const forwarded: { url: string; headers: IncomingHttpHeaders }[] = [];

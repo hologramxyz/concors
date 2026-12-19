@@ -45,8 +45,8 @@ export function useInventory(workspace: WorkspaceSnapshot | null, filter: Filter
       transport,
       state,
       key: source ? resourceKey(source.host.machineId, project.id) : project.id,
-      label:
-        source && store.hosts.length > 1 ? project.name + " · " + source.host.label : project.name,
+      /** The machine it is on, when there is more than one. */
+      machine: source && store.hosts.length > 1 ? source.host.label : undefined,
       listing: state.workspaces.get(pullRequestKey(snapshot.epoch, project)),
     }));
   });
@@ -64,7 +64,7 @@ export function useInventory(workspace: WorkspaceSnapshot | null, filter: Filter
       .map(
         (s, i) =>
           s.message &&
-          (states.length > 1 ? store.hosts[i]?.source?.host.label + " · " + s.message : s.message),
+          (states.length > 1 ? store.hosts[i]?.source?.host.label + ": " + s.message : s.message),
       )
       .filter(Boolean)
       .join(" "),

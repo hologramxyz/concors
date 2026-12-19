@@ -1,4 +1,5 @@
-import { useContext, useState } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { useContext, useRef, useState } from "react";
 import { Bot, Check, ChevronRight, PanelRightOpen, X } from "lucide-react";
 import type { AgentActivityStep, AgentItem } from "@concors/protocol";
 import { BrailleSpinner } from "./activity";
@@ -6,6 +7,7 @@ import { formatDuration } from "./duration";
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { stepCount, subAgentLabel } from "./running-sub-agents";
 import { LIVE_SUB_AGENT, SubAgentViewContext } from "./sub-agent-context";
+import { Reveal, RevealItems, useRevealItem } from "@/components/ui/reveal";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useElapsed } from "./use-elapsed";
 import { quietSubAgentStep, toolDisplayName } from "./tool-label";
@@ -46,26 +48,26 @@ export function SubAgentCard({
       aria-busy={running}
       aria-label="Sub-agent activity"
       data-panel
-      className="overflow-hidden rounded-xl border border-transparent bg-muted/50"
+      className="overflow-hidden rounded-ds-md bg-surface-raised"
     >
       <div className="flex items-start">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left"
+          className="flex min-w-0 flex-1 items-start gap-ds-2 p-ds-3 text-left"
         >
           {/* A robot badge sets sub-agents apart from the tool calls around them. */}
           <span
             data-sub-agent-badge
             aria-hidden="true"
-            className={`flex size-5 shrink-0 items-center justify-center rounded-md shadow-sm ${
+            className={`flex size-5 shrink-0 items-center justify-center rounded-ds-sm ${
               failed ? "bg-destructive text-white" : "bg-primary text-primary-foreground"
             } ${running ? "animate-pulse" : ""}`}
           >
-            <Bot className="size-3.5" />
+            <Bot className="size-ds-icon-xs" />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-ds-1">
             <span className="flex min-w-0 items-center gap-2 text-sm">
               <span className={`shrink-0 font-medium ${running ? "agent-shimmer" : ""}`}>
                 {label}
@@ -86,25 +88,28 @@ export function SubAgentCard({
                 <span className="shrink-0 text-xs text-muted-foreground">{item.status}</span>
               )}
               <ChevronRight
-                className={`size-3 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`}
+                className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
               />
             </span>
-            {current && (
-              <span
-                data-sub-agent-current
-                className="truncate text-xs text-muted-foreground"
-                title={
-                  quietSubAgentStep(current) ?? `${toolDisplayName(current.title)} ${current.text}`
-                }
-              >
-                {quietSubAgentStep(current) ?? (
-                  <>
-                    {toolDisplayName(current.title)}
-                    {current.text ? ` ${current.text}` : ""}
-                  </>
-                )}
-              </span>
-            )}
+            <Reveal as="span" show={!!current}>
+              {current && (
+                <span
+                  data-sub-agent-current
+                  className="truncate pt-0.5 text-xs text-muted-foreground"
+                  title={
+                    quietSubAgentStep(current) ??
+                    `${toolDisplayName(current.title)} ${current.text}`
+                  }
+                >
+                  {quietSubAgentStep(current) ?? (
+                    <>
+                      {toolDisplayName(current.title)}
+                      {current.text ? ` ${current.text}` : ""}
+                    </>
+                  )}
+                </span>
+              )}
+            </Reveal>
           </span>
         </button>
         {children.length === 1 && children[0] && (
@@ -113,17 +118,21 @@ export function SubAgentCard({
             childId={children[0].id}
             className="m-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <PanelRightOpen className="size-4" />
+            <PanelRightOpen className="size-ds-icon-sm" />
           </OpenConversation>
         )}
       </div>
-      {open && (
-        <div className="space-y-3 border-t px-3 py-3">
+      <Reveal show={open}>
+        <div className="space-y-ds-3 px-ds-3 pb-ds-3">
           {children.length > 1 ? (
             children.map((child, index) => (
               <section key={child.id} aria-label={`Sub-agent ${index + 1}`} className="space-y-1.5">
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {LIVE.includes(child.status) ? <BrailleSpinner /> : <Bot className="size-3.5" />}
+                  {LIVE.includes(child.status) ? (
+                    <BrailleSpinner />
+                  ) : (
+                    <Bot className="size-ds-icon-xs" />
+                  )}
                   Agent {index + 1}
                   <span className="ml-auto">{child.status}</span>
                 </p>
@@ -140,11 +149,12 @@ export function SubAgentCard({
           ) : (
             <>
               <Steps steps={steps} />
-              {!steps.length && (
-                <p className="text-xs text-muted-foreground">
-                  {running ? "Starting…" : "No steps reported."}
-                </p>
-              )}
+              {!steps.length &&
+                (running ? (
+                  <p className="text-xs text-muted-foreground">Starting…</p>
+                ) : (
+                  <EmptyState compact title="No steps reported" inset="flush" />
+                ))}
               <Report
                 item={item}
                 childId={children[0]?.id}
@@ -154,7 +164,7 @@ export function SubAgentCard({
             </>
           )}
         </div>
-      )}
+      </Reveal>
     </article>
   );
 }
@@ -163,28 +173,36 @@ export function Steps({ steps }: { steps: readonly AgentActivityStep[] }) {
   if (!steps.length) return null;
   return (
     <ol aria-label="Steps" className="space-y-1 border-l pl-3">
-      {steps.map((step) => (
-        <li
-          key={step.id}
-          data-step-status={step.status}
-          className="flex min-w-0 items-center gap-2 text-xs"
-        >
-          <span className="flex size-3.5 shrink-0 items-center justify-center">
-            {step.status === "running" ? (
-              <BrailleSpinner />
-            ) : step.status === "failed" ? (
-              <X className="size-3 text-destructive" aria-label="Failed" />
-            ) : (
-              <Check className="size-3 text-muted-foreground" aria-label="Done" />
-            )}
-          </span>
-          <span className="w-28 shrink-0 truncate font-medium">{toolDisplayName(step.title)}</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-            {step.text}
-          </span>
-        </li>
-      ))}
+      <RevealItems>
+        {steps.map((step) => (
+          <Step key={step.id} step={step} />
+        ))}
+      </RevealItems>
     </ol>
+  );
+}
+
+function Step({ step }: { step: AgentActivityStep }) {
+  const row = useRef<HTMLLIElement>(null);
+  useRevealItem(row);
+  return (
+    <li
+      ref={row}
+      data-step-status={step.status}
+      className="flex min-w-0 items-center gap-2 text-xs"
+    >
+      <span className="flex size-3.5 shrink-0 items-center justify-center">
+        {step.status === "running" ? (
+          <BrailleSpinner />
+        ) : step.status === "failed" ? (
+          <X className="size-ds-icon-xs text-status-danger-mark" aria-label="Failed" />
+        ) : (
+          <Check className="size-ds-icon-xs text-fg-secondary" aria-label="Done" />
+        )}
+      </span>
+      <span className="w-28 shrink-0 truncate font-medium">{toolDisplayName(step.title)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{step.text}</span>
+    </li>
   );
 }
 
@@ -205,17 +223,19 @@ export function Report({
   if (!message && !childId) return null;
   return (
     <div className="space-y-1">
-      {message && (
-        <>
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            {done ? "Result" : "Latest update"}
-            <CopyButton label="Copy sub-agent report" text={message} />
-          </p>
-          <div className="text-sm">
-            <AgentMarkdown>{message}</AgentMarkdown>
-          </div>
-        </>
-      )}
+      <Reveal show={!!message}>
+        {message && (
+          <>
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              {done ? "Result" : "Latest update"}
+              <CopyButton label="Copy sub-agent report" text={message} />
+            </p>
+            <div className="text-sm">
+              <AgentMarkdown>{message}</AgentMarkdown>
+            </div>
+          </>
+        )}
+      </Reveal>
       {/* A single sub-agent opens from its row's own button. */}
       {childId && index !== undefined && (
         <OpenConversation

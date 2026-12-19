@@ -34,13 +34,14 @@ test("the sidebar highlights only the open page, and its + leaves that page alon
     await page.mouse.move(800, 500);
     await expect(page.getByRole("heading", { name: "Resources", level: 2 })).toBeVisible();
     await expect(page.locator('#app-sidebar [aria-current="page"]')).toHaveCount(0);
-    expect(await background("Pull requests")).toBe(plain);
+    // Polled: the row fades out of its selected fill on the design system's hover timing.
+    await expect.poll(() => background("Pull requests")).toBe(plain);
 
     await open("Artifacts");
     await expect(row("Pull requests")).not.toHaveAttribute("aria-current", "page");
 
     // Opening and dismissing the menu, from each page, is not a way to navigate.
-    const heading = page.locator("main h2").first();
+    const heading = page.locator("[data-page-header] h2");
     for (const name of ["Artifacts", "Pull requests"] as const) {
       await open(name);
       const add = page.getByRole("button", { name: "Open project menu", exact: true });
@@ -66,7 +67,7 @@ test("without GitHub repositories, Pull requests is only its empty state", async
   await expect(page.getByRole("heading", { name: "No GitHub repositories yet" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "Pull request state" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
-  await expect(page.getByText("Open a GitHub repository to see its pull requests.")).toBeVisible();
+  await expect(page.getByText("Open a repository to see its pull requests.")).toBeVisible();
   await page.getByRole("button", { name: "Open folder", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Open folder" })).toBeVisible();
   await page.keyboard.press("Escape");

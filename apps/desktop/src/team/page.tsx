@@ -1,10 +1,20 @@
+import { EmptyState } from "@/components/ui/empty-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet } from "@/machines/fleet-context";
 import { PersonalChannelPage } from "@/personal/channel-page";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useState } from "react";
 import type { TeamView } from "@concors/api-client";
 import { PersonalTasks, type PersonalWorkspace } from "@/personal/tasks";
-import { Box, Check, Copy, ExternalLink, FileText, Users } from "lucide-react";
+import {
+  Box,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Globe,
+  MessageSquare,
+  Users,
+} from "lucide-react";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { Button } from "@/components/ui/button";
@@ -14,23 +24,17 @@ import { RunningPreviews } from "@/host/running-previews";
 import { ConversationDialog } from "./forms";
 import { TeamHeader } from "./parts";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import {
-  manualBoardsEnabled,
-  TeamBindingContext,
-  TeamHeaderLeadingContext,
-  useTeam,
-} from "./state";
+import { manualBoardsEnabled, TeamBindingContext, useTeam } from "./state";
 
 import { BotDock } from "./bot-dock";
 import { AgentBotPage } from "./agent-bot-page";
 import { PersonalSpace } from "./provider";
 import { TasksPage } from "./board";
 import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifact-actions";
+import { Notice } from "@/components/ui/notice";
+import { Select, SelectOption } from "@/components/ui/select";
 
-export function TeamPage({
-  sidebarToggle,
-  ...props
-}: PersonalWorkspace & { machine: string; sidebarToggle?: ReactNode }) {
+export function TeamPage(props: PersonalWorkspace & { machine: string }) {
   const { place, activeTeam } = useTeam();
   const connection = useContext(TerminalConnectionContext);
   const binding =
@@ -42,35 +46,33 @@ export function TeamPage({
       : null;
   return (
     <TeamBindingContext value={binding}>
-      <TeamHeaderLeadingContext.Provider value={sidebarToggle ?? null}>
-        <div data-team-page className="relative h-full">
-          {place.section === "personal" ? (
-            <>
-              <PersonalTasks {...props} />
-              <BotDock {...props} />
-            </>
-          ) : place.section === "bot" && place.solo ? (
-            <>
-              <PersonalTasks {...props} />
-              <PersonalSpace>
-                <PersonalCreation key={props.machine} {...props} />
-              </PersonalSpace>
-            </>
-          ) : place.section === "agent-bot" ? (
-            <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
-          ) : place.section === "personal-channel" ? (
-            <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
-          ) : place.section === "artifacts" ? (
-            <ArtifactsPage key={JSON.stringify([activeTeam?.id, place.item])} open={place.item} />
-          ) : place.solo ? (
+      <div data-team-page className="relative h-full">
+        {place.section === "personal" ? (
+          <>
+            <PersonalTasks {...props} />
+            <BotDock {...props} />
+          </>
+        ) : place.section === "bot" && place.solo ? (
+          <>
+            <PersonalTasks {...props} />
             <PersonalSpace>
-              <TeamPageBody {...props} />
+              <PersonalCreation key={props.machine} {...props} />
             </PersonalSpace>
-          ) : (
+          </>
+        ) : place.section === "agent-bot" ? (
+          <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
+        ) : place.section === "personal-channel" ? (
+          <PersonalChannelPage key={JSON.stringify([props.machine, place.room])} {...props} />
+        ) : place.section === "artifacts" ? (
+          <ArtifactsPage key={JSON.stringify([activeTeam?.id, place.item])} open={place.item} />
+        ) : place.solo ? (
+          <PersonalSpace>
             <TeamPageBody {...props} />
-          )}
-        </div>
-      </TeamHeaderLeadingContext.Provider>
+          </PersonalSpace>
+        ) : (
+          <TeamPageBody {...props} />
+        )}
+      </div>
     </TeamBindingContext>
   );
 }
@@ -103,31 +105,30 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <p className="p-6 text-muted-foreground">Loading…</p>
+        <p className="p-ds-6 text-fg-secondary">Loading…</p>
       </div>
     );
   if (!team && place.solo)
     return (
-      <p role="alert" className="p-6">
-        Personal conversations are unavailable.
-      </p>
+      <div className="flex h-full flex-col">
+        <EmptyState role="alert" icon={<MessageSquare />} title="Personal chats are unavailable" />
+      </div>
     );
   if (!team)
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <div className="mx-auto flex min-h-0 max-w-md flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <Users className="size-6 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">
-            {home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
-          </h2>
-          <p className="text-ui text-muted-foreground">
-            A team shares artifacts, channels and bots. Everyone keeps their own machines and chats.
-          </p>
-          <Button onClick={openSettings}>
-            {home.data.invitations.length ? "See invitation" : "Create a team"}
-          </Button>
-        </div>
+        <EmptyState
+          titleAs="h2"
+          icon={<Users />}
+          title={home.data.invitations.length ? "You’re invited to a team" : "Start a team"}
+          description="A team shares artifacts, channels and bots."
+          action={
+            <Button size="xl" onClick={openSettings}>
+              {home.data.invitations.length ? "See invitation" : "Create a team"}
+            </Button>
+          }
+        />
       </div>
     );
   const section = place.section;
@@ -136,7 +137,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         {header}
-        <p className="p-6 text-muted-foreground">Loading {team.name}…</p>
+        <p className="p-ds-6 text-fg-secondary">Loading {team.name}…</p>
       </div>
     );
   if (section === "room" && place.room)
@@ -182,6 +183,7 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
   const loading =
     (mineVisible && !soloData.data && !soloData.error) ||
     (sharedVisible && !data.data && !data.error);
+  const failed = (sharedVisible && data.error != null) || (mineVisible && soloData.error != null);
   const fleet = useFleet();
   const [sharing, setSharing] = useState<ShareSource | null>(null);
   const [shared, setShared] = useState<{ id: string; name: string } | null>(null);
@@ -191,34 +193,33 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TeamHeader icon={<Box className="size-4 text-muted-foreground" />} title="Artifacts">
-        <select
-          aria-label="Filter artifacts"
-          className="rounded-md border bg-background px-2 py-1 text-ui"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="all">All</option>
-          {activeTeam && <option value="mine">Mine</option>}
-          {activeTeam && <option value="team">Team</option>}
-          <option value="previews">Previews</option>
-        </select>
+      <TeamHeader icon={<Box className="size-ds-icon-sm text-fg-secondary" />} title="Artifacts">
+        <Select aria-label="Filter artifacts" value={filter} onValueChange={setFilter}>
+          <SelectOption value="all">All</SelectOption>
+          {activeTeam && <SelectOption value="mine">Mine</SelectOption>}
+          {activeTeam && <SelectOption value="team">Team</SelectOption>}
+          <SelectOption value="previews">Previews</SelectOption>
+        </Select>
       </TeamHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-ds-gutter">
+        <div className="group/artifacts mx-auto flex min-h-full max-w-ds-reading flex-col py-ds-gutter">
           {shared && (
-            <div
+            <Notice
               role="status"
-              className="mb-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-ui"
+              className="mb-ds-4 items-center"
+              icon={<Check className="text-status-success-mark" aria-hidden="true" />}
+              action={
+                <Button size="md" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
+                  View
+                </Button>
+              }
             >
-              <Check className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 wrap-anywhere">Shared with {shared.name}</span>
-              <Button size="sm" variant="ghost" onClick={() => switchWorkspace(shared.id)}>
-                View
-              </Button>
-            </div>
+              <span className="wrap-anywhere">Shared with {shared.name}</span>
+            </Notice>
           )}
-          <div className="group/artifacts divide-y overflow-hidden rounded-xl border">
+          {/* One card for all of them. Each part draws nothing until it has a row, so the card and
+              the empty page follow the rows themselves. */}
+          <div className="space-y-px rounded-ds-lg bg-surface-raised group-has-[[data-artifact]]/artifacts:p-ds-1">
             {previewsVisible &&
               (fleet?.sources.filter((source) => !source.indexed) ?? [undefined]).map((source) => (
                 <MachineScope key={source?.host.machineId ?? "current"} source={source}>
@@ -236,17 +237,18 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
                   <section data-artifact="" key={host.machineId}>
                     <button
                       type="button"
-                      className="w-full p-3 text-left text-ui hover:bg-muted"
+                      className="w-full rounded-ds-sm px-ds-3 py-ds-2 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
                       onClick={() =>
                         fleet.visit(host, { kind: "teams", then: () => goSolo("artifacts") })
                       }
                     >
                       {index.previews.map((preview) => (
-                        <span className="block truncate" key={preview.port}>
-                          {preview.name} · {preview.port}
+                        <span className="flex min-w-0 gap-ds-2" key={preview.port}>
+                          <span className="truncate font-medium">{preview.name}</span>
+                          <span className="text-fg-secondary tabular-nums">{preview.port}</span>
                         </span>
                       ))}
-                      <span className="text-xs text-muted-foreground">Manage on {host.label}</span>
+                      <span className="text-xs text-fg-secondary">Manage on {host.label}</span>
                     </button>
                   </section>
                 ) : null,
@@ -254,25 +256,33 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
             {artifacts.length > 0 && (
               <ArtifactList artifacts={artifacts} open={open} onShare={team ? share : undefined} />
             )}
-            {!artifacts.length &&
-              !(sharedVisible && data.error) &&
-              !(mineVisible && soloData.error) && (
-                <p
-                  role="status"
-                  className="p-6 text-center text-ui text-muted-foreground group-has-[[data-artifact]]/artifacts:hidden"
-                >
-                  {loading
-                    ? "Loading artifacts…"
-                    : filter === "previews"
-                      ? "No previews running"
-                      : "No artifacts yet"}
-                </p>
-              )}
-            {sharedVisible && data.error != null && <ArtifactError retry={data.refresh} />}
-            {mineVisible && soloData.error != null && (
-              <ArtifactError retry={soloData.refresh} personal />
-            )}
           </div>
+          {sharedVisible && data.error != null && <ArtifactError retry={data.refresh} />}
+          {mineVisible && soloData.error != null && (
+            <ArtifactError retry={soloData.refresh} personal />
+          )}
+          {!artifacts.length &&
+            !failed &&
+            (loading ? (
+              <p
+                role="status"
+                className="text-ui text-fg-secondary group-has-[[data-artifact]]/artifacts:hidden"
+              >
+                Loading artifacts…
+              </p>
+            ) : (
+              <EmptyState
+                role="status"
+                className="group-has-[[data-artifact]]/artifacts:hidden"
+                icon={filter === "previews" ? <Globe /> : <Box />}
+                title={filter === "previews" ? "No previews running" : "No artifacts yet"}
+                description={
+                  filter === "previews"
+                    ? "Pages your projects serve show up here."
+                    : "Ask a bot to share a preview link or publish a note."
+                }
+              />
+            ))}
           {sharing && (
             <ShareArtifactDialog
               source={sharing}
@@ -288,9 +298,9 @@ function ArtifactsPage({ open }: { open: string | undefined }) {
 
 function ArtifactError({ personal, retry }: { personal?: boolean; retry: () => Promise<void> }) {
   return (
-    <p role="alert" className="mt-3 text-ui text-muted-foreground">
+    <p role="alert" className="mt-ds-3 text-ui text-fg-secondary">
       {personal ? "Couldn’t load your bot artifacts." : "Couldn’t load shared artifacts."}
-      <Button size="sm" variant="ghost" onClick={() => void retry()}>
+      <Button size="md" variant="ghost" onClick={() => void retry()}>
         Try again
       </Button>
     </p>
@@ -310,32 +320,32 @@ function ArtifactList({
   const [reading, setReading] = useState<string | null>(open ?? null);
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="@container divide-y">
+    <div className="@container space-y-px">
       {artifacts.map(({ item: a, personal }) => {
         const url = a.url;
         return (
           <article
             data-artifact=""
             key={(personal ? "mine:" : "team:") + a.id}
-            className="px-2 py-3 @min-[240px]:px-4"
+            className="rounded-ds-sm px-ds-3 py-ds-2"
           >
-            <div className="flex flex-wrap items-center gap-1 @min-[420px]:gap-3">
+            <div className="flex min-h-[36px] flex-wrap items-center gap-ds-1 @min-[420px]:gap-ds-3">
               {a.url ? (
-                <Box className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
+                <Box className="hidden size-ds-icon-sm shrink-0 text-fg-secondary @min-[240px]:block" />
               ) : (
-                <FileText className="hidden size-4 shrink-0 text-muted-foreground @min-[240px]:block" />
+                <FileText className="hidden size-ds-icon-sm shrink-0 text-fg-secondary @min-[240px]:block" />
               )}
               <div className="min-w-0 basis-full @min-[240px]:flex-1">
                 <h3 className="font-medium wrap-anywhere">{a.title}</h3>
-                <p className={cn("truncate text-xs text-muted-foreground", a.url && "font-mono")}>
+                <p className={cn("truncate text-xs text-fg-secondary", a.url && "font-mono")}>
                   {a.url ?? a.body?.split("\n")[0]}
                 </p>
               </div>
-              <span className="text-xs text-muted-foreground">{personal ? "Private" : "Team"}</span>
+              <span className="text-xs text-fg-secondary">{personal ? "Private" : "Team"}</span>
               {url ? (
                 <>
                   <Button
-                    size="sm"
+                    size="md"
                     variant="ghost"
                     onClick={async () => {
                       await navigator.clipboard.writeText(url);
@@ -348,14 +358,14 @@ function ArtifactList({
                       {copied === a.id ? "Copied" : "Copy link"}
                     </span>
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => void openExternal(url)}>
+                  <Button size="md" variant="outline" onClick={() => void openExternal(url)}>
                     <ExternalLink />
                     <span className="sr-only @min-[420px]:not-sr-only">Open</span>
                   </Button>
                 </>
               ) : (
                 <Button
-                  size="sm"
+                  size="md"
                   variant="outline"
                   onClick={() => setReading(reading === a.id ? null : a.id)}
                 >
@@ -369,7 +379,7 @@ function ArtifactList({
               />
             </div>
             {reading === a.id && a.body && (
-              <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-ui wrap-anywhere whitespace-pre-wrap">
+              <p className="mt-ds-2 text-ui wrap-anywhere whitespace-pre-wrap @min-[240px]:pl-7">
                 {a.body}
               </p>
             )}

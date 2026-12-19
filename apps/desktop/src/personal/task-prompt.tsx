@@ -72,12 +72,13 @@ export function TaskPrompt({
         e.preventDefault();
         void send();
       }}
-      className="grid gap-1 rounded-xl bg-popover p-3 text-popover-foreground shadow-md ring-1 ring-foreground/10 focus-within:ring-ring"
+      // The popup's own surface, radius and left edge, so it reads as the foot of it.
+      className="relative grid shrink-0 gap-ds-1 rounded-ds-xl ds-glass-rim ds-floating py-ds-2 pr-ds-2 pl-ds-6 text-fg-primary outline-transparent [--ds-floating-edge:var(--ds-glass-shade)] has-data-keyboard-focus:outline-1 has-data-keyboard-focus:-outline-offset-1 has-data-keyboard-focus:outline-focus"
     >
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-ds-2 pointer-coarse:items-center">
         <textarea
           aria-label="Message this session"
-          className="field-sizing-content max-h-28 min-h-9 flex-1 resize-none py-2 text-ui outline-none"
+          className="field-sizing-content max-h-28 min-h-(--ds-size-control) min-w-0 flex-1 resize-none bg-transparent py-ds-1 text-ui leading-[20px] outline-none placeholder:text-fg-tertiary"
           disabled={!canEdit || busy}
           maxLength={16000}
           rows={1}
@@ -101,7 +102,7 @@ export function TaskPrompt({
         />
         <Button
           type="submit"
-          size="icon-sm"
+          size="icon"
           aria-label={queue ? "Queue follow-up" : "Send to session"}
           disabled={!ready || !canEdit || busy || !text}
         >
@@ -109,13 +110,13 @@ export function TaskPrompt({
         </Button>
       </div>
       {busy ? (
-        <span role="status" className="text-xs text-muted-foreground">
+        <span role="status" className="text-xs text-fg-secondary">
           Sending…
         </span>
       ) : (
         queue &&
         canEdit && (
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-fg-secondary">
             {agent.pending.length
               ? "Sends after you answer the request above."
               : agent.queuePaused
@@ -125,7 +126,7 @@ export function TaskPrompt({
         )
       )}
       {(!ready || error) && (
-        <span className="text-xs text-destructive" role="alert">
+        <span className="text-xs text-status-danger" role="alert">
           {error || "Open the connected chat to send a message."}
         </span>
       )}

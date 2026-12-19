@@ -1,3 +1,4 @@
+import { Field, fieldStack } from "@/components/ui/form-field";
 import { useContext, useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { AgentSettings } from "@concors/protocol";
@@ -5,6 +6,7 @@ import { useAgents } from "@/agents/context";
 import { AgentModelPicker } from "@/agents/model-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useBotRuntime } from "@/team/use-bot-runtime";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cn } from "cn";
@@ -160,20 +162,20 @@ export function FirstAgentStep({
 
   const composer = target ? (
     <>
-      <div className="rounded-2xl border px-3.5 pt-3 pb-2.5 shadow-xs">
+      <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
         <textarea
           aria-label="First request"
           value={text}
           rows={4}
           onChange={(event) => setText(event.target.value)}
-          className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
+          className="w-full resize-none bg-transparent text-ui leading-[20px] outline-none"
         />
         <div className="mt-1.5 flex min-h-8 items-center gap-2">
           {agent && usable ? (
             <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
           ) : (
-            <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+            <span role="status" className="flex items-center gap-2 text-xs text-fg-secondary">
+              <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
               Getting the agent ready…
             </span>
           )}
@@ -186,8 +188,8 @@ export function FirstAgentStep({
       />
     </>
   ) : ready ? (
-    <p className="rounded-xl border bg-muted/30 px-4 py-3.5 text-sm text-muted-foreground">
-      Agents work inside a workspace. Go back to add one, or finish and add it later.
+    <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
+      Agents work inside a project. Go back to add one, or finish and add it later.
     </p>
   ) : (
     <WaitingForMachine />
@@ -198,20 +200,19 @@ export function FirstAgentStep({
       <>
         {composer}
         {target && (
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-3 text-xs text-fg-secondary">
             Setup closes and the chat opens as soon as the agent starts.
           </p>
         )}
       </>
     ),
     bots: (
-      <div className="grid gap-3">
-        <label className="grid gap-1.5 text-xs font-medium">
-          Bot name
+      <div className={fieldStack}>
+        <Field label="Bot name">
           <div className="relative">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground"
+              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-fg-secondary"
             >
               @
             </span>
@@ -224,17 +225,16 @@ export function FirstAgentStep({
               className="pl-7"
             />
           </div>
-        </label>
-        <label className="grid gap-1.5 text-xs font-medium">
-          Responsibilities
-          <textarea
+        </Field>
+        <Field label="Responsibilities">
+          <Textarea
             value={bot.instructions}
             rows={4}
             maxLength={1800}
             onChange={(event) => setBot({ ...bot, instructions: event.target.value })}
-            className="w-full resize-none rounded-lg border bg-transparent px-3 py-2 text-sm leading-relaxed font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="resize-none"
           />
-        </label>
+        </Field>
         <Templates
           label="Bot templates"
           items={BOT_TEMPLATES.map((template) => ({
@@ -246,7 +246,7 @@ export function FirstAgentStep({
             if (template) setBot({ name: template.name, instructions: template.instructions });
           }}
         />
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="text-xs text-fg-secondary">
           {runtime.status ||
             `Runs on this machine with ${runtime.selected?.label ?? "your agent"}. Setup closes on its chat.`}
         </p>
@@ -256,7 +256,7 @@ export function FirstAgentStep({
       <>
         {composer}
         {target && (
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          <p className="mt-3 text-xs leading-relaxed text-fg-secondary">
             Start a few chats like this one, then press + next to Channels to follow them in one
             feed.
           </p>
@@ -290,7 +290,7 @@ export function FirstAgentStep({
         target ? (
           <>
             Agents work in{" "}
-            <span className="font-semibold text-foreground">{target.project.name}</span>. Pick a way
+            <span className="font-medium text-fg-primary">{target.project.name}</span>. Pick a way
             to start; the others are a click away after setup.
           </>
         ) : (
@@ -305,7 +305,7 @@ export function FirstAgentStep({
       <StartTabs selected={tab} onSelect={chooseTab}>
         {panels[tab]}
         {error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
+          <p role="alert" className="mt-ds-3 text-ui text-status-danger">
             {error}
           </p>
         )}
@@ -325,14 +325,14 @@ function Templates({
   onPick: (index: number) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="mt-3 flex flex-wrap gap-1.5">
+    <div role="group" aria-label={label} className="mt-ds-3 flex flex-wrap gap-ds-2">
       {items.map((item, index) => (
         <Button
           key={item.label}
           variant="outline"
           size="sm"
           aria-pressed={item.active}
-          className={cn("h-7 rounded-full px-2.5 text-xs", item.active && "bg-muted")}
+          className={cn(item.active && "bg-fill-active")}
           onClick={() => onPick(index)}
         >
           {item.label}

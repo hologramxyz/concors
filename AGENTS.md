@@ -27,6 +27,40 @@ Anything the shared UI imports from `@/tauri` must also exist in
 missing export there breaks mobile releases while every test still passes. Rebuild it with
 `pnpm --filter @concors/mobile assets` after adding an export.
 
+## Design system
+
+Read [docs/design-system/README.md](docs/design-system/README.md) before changing anything people
+see. It has the principles, the ban list and the do and don't table. The reasons are in
+[decisions.md](docs/design-system/decisions.md). The short version:
+
+- **Tokens.** Values live in `apps/desktop/src/design-system/tokens.ts`. `tokens.css` is generated
+  from it with `pnpm --filter @concors/desktop tokens`, and `tokens.test.ts` fails if the two differ.
+  No new colours, sizes, fonts or one-off styles: use a token, and if none fits, ask.
+- **Components.** Look in [components.md](docs/design-system/components.md) and in Storybook
+  (`pnpm --filter @concors/desktop storybook`) before drawing your own. The ones most often redrawn:
+  `EmptyState`, `PaneHeader` (the pane header), `SidebarCard` and `SidebarList`, `EdgeFade`, and
+  glass (`ds-glass`, `GlassSurface`), which is only for layers that float.
+- **Empty states.** Every empty state uses EmptyState (full or compact). Never draw your own.
+  EmptyState sits in the same place on every page: centred on the content panel. The full one is only
+  for a page with nothing else to show. A page with other content uses section headings with their
+  action on the right (`PageSection`), and EmptyState's compact line in the empty section. Pages
+  don't add descriptions under their header.
+- **Layout.** [layout.md](docs/design-system/layout.md). The band above the content is the page's
+  header. A side panel has the same pane header as a split pane. Messages and other content start
+  and end where the composer does.
+- **Motion.** [motion.md](docs/design-system/motion.md). Four durations and three curves, all tokens.
+  A size change moves as one, with everything below it. Selection is instant. Reduced motion changes
+  size and place at once.
+- **Colour.** Buttons are monochrome, with one primary per view. There is one attention colour, the
+  Supervisor bot's, yellow by default, for what needs the person and nothing else. Text on a pill is
+  ink or white by perceived contrast (APCA); all other text keeps 4.5:1.
+- **Copy.** Short, with no added helper text. No "·" between things: use space. Say "project", not
+  "workspace".
+
+Before committing a visual change, look at it in light and dark and run the fast checks above, then
+`pnpm --filter @concors/desktop test:stories` and the browser specs in `e2e/` that cover the screens
+you changed. Screenshots go in `screens/`. Recordings never go in the repository.
+
 ## Releasing
 
 **Actions → Release → Run workflow**, on `main`. After the checks, open the version PR from the run

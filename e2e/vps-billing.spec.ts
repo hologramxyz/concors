@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { chooseOption } from "./support/select";
 
 const price = { amount: 6.99, currency: "USD" };
 const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL60pUhqXVxr71FUwtXz57l99pPdV3w66hCfM1zHB83P";
@@ -453,7 +454,7 @@ test("machine views reuse fresh data and explicit refresh updates the switcher",
   expect(reads()).toBe(before);
   state.created = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No cloud machines yet" })).toBeVisible();
+  await expect(page.getByText("No cloud machines yet", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to app", exact: true }).click();
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /build-agent provisioning/i })).toHaveCount(0);
@@ -545,14 +546,16 @@ test("wizard preserves customization and only deploys on final confirmation", as
   expect(state.requests.filter((r) => r.body !== undefined)).toHaveLength(0);
   await page.getByRole("button", { name: "Edit customization" }).click();
   await expect(page.getByRole("checkbox", { name: "Node.js", exact: false })).toBeChecked();
-  await page.getByLabel("Node.js version", { exact: true }).selectOption("22");
+  await chooseOption(page.getByLabel("Node.js version", { exact: true }), "Node 22, latest patch");
   await page.getByRole("checkbox", { name: /Docker/ }).check();
   for (const name of ["Python", "Go", "Rust"])
     await page.getByRole("checkbox", { name, exact: true }).check();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("build-agent");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByLabel("Node.js version", { exact: true })).toHaveValue("22");
+  await expect(page.getByLabel("Node.js version", { exact: true })).toHaveText(
+    "Node 22, latest patch",
+  );
   await expect(page.getByRole("checkbox", { name: /Docker/ })).toBeChecked();
   await page.screenshot({ path: "/tmp/vps-wizard-customize.png" });
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -681,7 +684,7 @@ test("paid invoices use a readable green status badge", async ({ page }) => {
 
   const paid = page.getByText("Paid", { exact: true });
   await expect(paid).toBeVisible();
-  await expect(paid).toHaveClass(/text-emerald-700/);
+  await expect(paid).toHaveClass(/text-status-success/);
   await expect(page.getByText("paid", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: "test-results/billing-paid-invoice.png" });
 });

@@ -18,8 +18,8 @@ vi.mock("../ui", () => ({
   useTheme: () => ({
     dark: false,
     muted: "#65665f",
-    surface: "#ffffff",
-    background: "#f4f3ef",
+    surface: "#f5f6f8",
+    background: "#eaebed",
   }),
 }));
 import { Modal, Pressable } from "react-native";

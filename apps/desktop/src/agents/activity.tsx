@@ -4,6 +4,7 @@ import { MessageSquare } from "lucide-react";
 import { useStartingProvider } from "./default-provider";
 import { ProviderIcon } from "./provider-icon";
 import { useAgents } from "./context";
+import { IconBadge } from "@/components/ui/icon-badge";
 import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-status";
 
 /**
@@ -12,16 +13,31 @@ import { AGENT_DOT_COLOR, chatAgentStatus, type AgentStatus } from "./agent-stat
  * again. Spinning a group inside the SVG instead made WebKit lay out the entire window on every
  * frame, a whole core with long chats on screen.
  */
-export function AgentLoadingIcon({ className = "size-4" }: { className?: string }) {
+// On the icon system's 24 grid with its 1.5px stroke at every size (drawn without scaling).
+export function AgentLoadingIcon({ className = "size-ds-icon-sm" }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="none"
-      className={`${className} animate-spin text-primary [animation-duration:1.4s] motion-reduce:animate-none`}
+      className={`${className} animate-spin text-fg-primary [animation-duration:1.4s] motion-reduce:animate-none`}
     >
-      <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" opacity="0.2" />
-      <path d="M10 3a7 7 0 0 1 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+        opacity="0.2"
+      />
+      <path
+        d="M12 3a9 9 0 0 1 9 9"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -36,7 +52,7 @@ export function StartingChatIcon() {
   return provider ? (
     <ProviderIcon provider={provider} />
   ) : (
-    <MessageSquare className="size-4 text-muted-foreground" aria-hidden="true" />
+    <MessageSquare className="size-ds-icon-sm text-fg-secondary" aria-hidden="true" />
   );
 }
 
@@ -56,18 +72,21 @@ export function AgentPaneIcon({ sessionId }: { sessionId: string | null }) {
     >
       <AgentStatusIcon
         agent={status}
-        surface="bg-card ring-card"
+        surface="bg-background ring-background"
         runningTestId="pane-agent-loading"
       />
     </span>
   );
 }
 
-/** Provider logo with a status corner badge, as in the Agents sidebar. */
+/**
+ * Provider logo with its agent's state: the system badge (IconBadge) on its top-right corner, or a
+ * spinner at its foot while the agent works.
+ */
 export function AgentStatusIcon({
   agent,
   label = `Agent status: ${agent.status}`,
-  surface = "bg-sidebar ring-sidebar",
+  surface = "band-badge-surface",
   runningTestId,
 }: {
   agent: Pick<AgentStatus, "provider" | "status" | "running" | "dot">;
@@ -83,23 +102,25 @@ export function AgentStatusIcon({
       aria-label={label}
       className="relative flex size-5 shrink-0 items-center justify-center"
     >
-      <span aria-hidden="true" data-provider={agent.provider}>
-        <ProviderIcon provider={agent.provider} />
-      </span>
       {/* No badge while it sits idle, so a mark always means something. */}
-      {(agent.running || agent.dot) && (
+      <span
+        aria-hidden="true"
+        data-provider={agent.provider}
+        data-agent-status-badge={!agent.running && agent.dot ? "" : undefined}
+        className="relative flex"
+      >
+        <ProviderIcon provider={agent.provider} />
+        {!agent.running && agent.dot && (
+          <IconBadge color={AGENT_DOT_COLOR[agent.dot]} surface={surface} />
+        )}
+      </span>
+      {agent.running && (
         <span
           data-agent-status-badge
-          data-testid={agent.running ? runningTestId : undefined}
+          data-testid={runningTestId}
           className={`absolute -right-1 -bottom-1 flex size-[10px] items-center justify-center rounded-full ring-1 ${surface}`}
         >
-          {agent.running ? (
-            <AgentLoadingIcon className="size-3" />
-          ) : (
-            <span
-              className={`size-[6px] rounded-full ${agent.dot && AGENT_DOT_COLOR[agent.dot]}`}
-            />
-          )}
+          <AgentLoadingIcon className="size-ds-icon-xs" />
         </span>
       )}
     </span>

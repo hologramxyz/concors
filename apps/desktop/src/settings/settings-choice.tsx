@@ -47,7 +47,7 @@ export function SettingsChoice<T extends string>({
           disabled={disabled}
           aria-label={label}
           variant="outline"
-          size="sm"
+          size="md"
           className="min-w-28 justify-between"
         >
           <span className="flex items-center gap-2">

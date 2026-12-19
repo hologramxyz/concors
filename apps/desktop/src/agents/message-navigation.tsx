@@ -6,6 +6,7 @@ import {
   useId,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { TextSearch } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import { ControlTooltip } from "./control-tooltip";
 import { firstBelow } from "./message-geometry";
 import type { MessageEntry } from "./message-index";
@@ -143,7 +145,7 @@ export function MessageNavigation({
       )}
       {error && (
         <button
-          className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-accent"
+          className="w-full rounded-ds-sm px-ds-2 py-ds-2 text-left text-sm hover:bg-fill-hover"
           onClick={onRetry}
         >
           Retry loading messages
@@ -154,7 +156,7 @@ export function MessageNavigation({
           key={entry.id}
           disabled={jumping}
           aria-current={entry.id === active ? "location" : undefined}
-          className="flex w-full gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-accent disabled:opacity-50 aria-[current=location]:bg-accent/60"
+          className="flex w-full gap-2.5 rounded-ds-sm px-ds-2 py-ds-2 text-left text-sm hover:bg-fill-hover disabled:opacity-50 aria-[current=location]:bg-fill-active"
           onClick={() => void jump(entry)}
         >
           <span className="w-5 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
@@ -216,7 +218,7 @@ export function MessageNavigation({
               className="message-list-trigger"
             >
               {/* The phone header's round buttons' icon size (.mobile-icon svg). */}
-              <TextSearch className="size-[20px]" />
+              <TextSearch className="size-ds-icon-lg" />
             </button>
           </DialogTrigger>
           <DialogContent closeLabel="Close messages" className="overflow-hidden">
@@ -238,8 +240,8 @@ export function MessageNavigation({
               aria-label="Browse your messages"
               className="message-list-trigger"
             >
-              {/* Large enough that the magnifier reads; the box stays 36px. */}
-              <TextSearch className="size-[16px]" />
+              {/* Large enough that the magnifier reads; the box stays 32px. */}
+              <TextSearch className="size-ds-icon-md" />
             </Popover.Trigger>
           </ControlTooltip>
           {/*
@@ -254,12 +256,12 @@ export function MessageNavigation({
               align="end"
               sideOffset={6}
               collisionPadding={12}
-              className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[calc(var(--radius-lg)+(0.375rem+1px)*var(--concentric))] border bg-popover p-1.5 text-popover-foreground shadow-lg"
+              className="z-50 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-ds-lg ds-glass p-ds-1 text-fg-primary"
             >
               <p id={titleId} className="px-2 pt-1 pb-1.5 text-sm font-medium">
                 Your messages
               </p>
-              <div className="chat-scroll max-h-72 overflow-auto">{list}</div>
+              <MessageList>{list}</MessageList>
               {notes}
             </Popover.Content>
           </Popover.Portal>
@@ -268,12 +270,24 @@ export function MessageNavigation({
       {problem && !open && (
         <button
           onClick={() => setOpen(true)}
-          className="absolute top-12 right-2 z-10 rounded border bg-background px-2 py-1 text-xs"
+          className="absolute top-12 right-2 z-10 rounded-ds-pill ds-glass px-ds-3 py-ds-1 text-xs text-fg-primary"
         >
           Could not load messages. Retry
         </button>
       )}
     </>
+  );
+}
+
+/** The popover's list, which fades at the ends it scrolls past. */
+function MessageList({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    <EdgeFade scroller={scroller}>
+      <div ref={scroller} className="chat-scroll max-h-72 overflow-auto">
+        {children}
+      </div>
+    </EdgeFade>
   );
 }
 

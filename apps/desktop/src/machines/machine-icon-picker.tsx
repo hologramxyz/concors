@@ -1,3 +1,5 @@
+import { fieldLabel } from "@/components/ui/form-field";
+import { cn } from "cn";
 import { useContext, useId, useState } from "react";
 import { Popover } from "radix-ui";
 import { MachineIconSchema, type Machine } from "@concors/api-client";
@@ -58,7 +60,7 @@ export function MachineIconPicker({
     <button
       type="button"
       aria-label={`Change icon for ${machine.name}`}
-      className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
     >
       <MachineIcon icon={machine.icon} className="size-5 text-xl" />
     </button>
@@ -102,7 +104,7 @@ export function MachineIconPicker({
           sideOffset={8}
           collisionPadding={12}
           aria-label="Customize machine icon"
-          className="z-50 w-[320px] max-w-[calc(100vw-24px)] rounded-xl border bg-popover p-4 text-popover-foreground shadow-xl outline-none"
+          className="z-50 w-[320px] max-w-[calc(100vw-24px)] rounded-xl ds-glass p-4 text-popover-foreground outline-none"
         >
           {editor}
         </Popover.Content>
@@ -151,14 +153,14 @@ function IconEditor({
               setDraft(value);
               setError(null);
             }}
-            className="flex size-10 items-center justify-center rounded-lg text-xl hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
+            className="flex size-10 items-center justify-center rounded-lg text-xl hover:bg-muted/70 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:ring-1 aria-pressed:ring-primary"
           >
             <span aria-hidden="true">{value}</span>
           </button>
         ))}
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={inputId} className="text-xs text-muted-foreground">
+      <div>
+        <label htmlFor={inputId} className={cn("mb-ds-2 block", fieldLabel)}>
           Or paste any emoji
         </label>
         <Input
@@ -174,7 +176,7 @@ function IconEditor({
           }}
           aria-invalid={!valid}
         />
-        {!valid && <p className="text-xs text-destructive">Choose a single emoji.</p>}
+        {!valid && <p className="mt-ds-1 text-xs text-status-danger">Choose a single emoji.</p>}
       </div>
       {error && (
         <p role="alert" className="text-xs text-destructive">
@@ -185,7 +187,7 @@ function IconEditor({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="md"
           disabled={busy}
           onClick={() => {
             setDraft(null);
@@ -194,7 +196,7 @@ function IconEditor({
         >
           Reset to default
         </Button>
-        <Button type="submit" size="sm" disabled={!valid || busy}>
+        <Button type="submit" size="md" disabled={!valid || busy}>
           {busy ? "Saving…" : "Save icon"}
         </Button>
       </div>

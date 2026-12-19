@@ -81,7 +81,11 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
       await page.mouse.move(0, 0, { steps: 5 });
       await expect(tooltip).toHaveCount(0);
       const button = page.getByRole("button", { name, exact: true });
-      await button.hover();
+      // The disabled send control delegates pointer and keyboard focus to its tooltip anchor.
+      if (name === "Send message" || name === "Queue message") {
+        await expect(button).toBeDisabled();
+        await page.getByRole("note", { name, exact: true }).hover();
+      } else await button.hover();
       await expect(tooltip).toContainText(text);
       await expect(button).not.toHaveAttribute("title");
       if (shortcut) await expect(tooltip.locator("kbd")).toHaveText(shortcut);
@@ -107,6 +111,10 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
     await page.screenshot({ path: test.info().outputPath("composer-permission-tooltip.png") });
     await composer.fill("hold tooltip turn");
     await page.getByRole("button", { name: "Send message", exact: true }).click();
+    // The provisional send can already show Stop while the toolbar is sliding
+    // and the pending turn is being replaced. Hover the settled controls.
+    await expect(page.getByRole("button", { name: "Interrupt agent", exact: true })).toBeEnabled();
+    await expect(page.getByRole("log")).toContainText("Hello from");
     expect(await hover("Interrupt agent", /^Stop agent/, "Esc")).toEqual(planStyle);
     expect(await hover("Queue message", /^Queue message/, "Enter")).toEqual(planStyle);
     await composer.press("Control+d");
@@ -252,7 +260,14 @@ test("Up and Down bring back the prompts sent in the chat without losing what wa
       await composer.press("Enter");
       await expect(composer).toHaveValue("");
       await expect(page.getByRole("log")).toContainText(prompt.split("\n")[0] ?? prompt);
-      // Each turn ends before the next prompt, so neither waits in the queue.
+      // Delivered, not only on its way, with its turn over: neither waits in the queue. The status
+      // line of a chat's first turn comes once the composer has settled, so its absence alone says
+      // nothing yet.
+      await expect(page.locator("[data-user-message]").filter({ hasText: prompt })).toHaveCount(1);
+      await expect(
+        page.getByRole("button", { name: "Copy message", exact: true }).last(),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Interrupt agent" })).toHaveCount(0);
       await expect(page.locator("[data-chat-footer] [data-live-line]")).toHaveCount(0);
     }
 

@@ -65,7 +65,7 @@ export function AccountSettings({ auth, onSetActiveOrganization }: AccountSettin
             ) : auth.organizations.length > 1 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="max-w-56 justify-between">
+                  <Button variant="outline" size="md" className="max-w-56 justify-between">
                     <span className="truncate">{organization?.name ?? "Choose…"}</span>
                     <ChevronDown className="opacity-60" aria-hidden="true" />
                   </Button>

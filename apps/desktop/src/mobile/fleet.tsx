@@ -98,8 +98,8 @@ export function IndexedProjects() {
           return (
             <MachineScope source={source} key={host.machineId}>
               <section aria-label={host.label}>
-                <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
-                  <MachineIcon icon={source.icon} />
+                <div className="flex items-center gap-ds-2 px-ds-2 text-xs text-fg-secondary">
+                  <MachineIcon icon={source.icon} className="size-ds-icon-xs" />
                   <span className="min-w-0 flex-1 truncate">{host.label}</span>
                   <NewWorkspaceMenu
                     disabled={false}
@@ -115,7 +115,7 @@ export function IndexedProjects() {
                       <button
                         type="button"
                         key={entry.id}
-                        className={`flex h-10 w-full items-center gap-2 text-left text-ui hover:bg-sidebar-accent ${entry.kind === "workspace" ? "px-2" : "pl-6 text-muted-foreground"}`}
+                        className={`flex h-(--ds-size-touch) w-full items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus ${entry.kind === "workspace" ? "px-ds-2" : "pr-ds-2 pl-ds-6 text-fg-secondary"}`}
                         onClick={() =>
                           fleet.visit(
                             host,
@@ -127,7 +127,7 @@ export function IndexedProjects() {
                           )
                         }
                       >
-                        <Icon className="size-4 shrink-0" />
+                        <Icon className="size-ds-icon-sm shrink-0" />
                         <span className="truncate">{entry.title}</span>
                       </button>
                     );

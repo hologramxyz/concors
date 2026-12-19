@@ -221,7 +221,7 @@ export function TeamComposer({
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(mode === "slack" && !compact && !mobile);
+  const [showFormat, setShowFormat] = useState(false);
 
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
@@ -287,19 +287,44 @@ export function TeamComposer({
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
-        className="rounded-full text-muted-foreground"
+        size="icon"
+        className="text-fg-secondary"
         aria-label="Start dictation"
         disabled={!canRecord || (!mobile && !!unavailable)}
         onClick={start}
       >
-        <Mic className="size-4" />
+        <Mic className="size-ds-icon-md" />
       </Button>
     </ControlTooltip>
   );
+  // Only when the credits fall short of what the replies need: the whole group opens Usage.
+  const usage = short && balance !== undefined && (
+    <button
+      type="button"
+      aria-label="View bot usage"
+      aria-describedby={balanceId}
+      onClick={openUsage}
+      className="mobile-tap-target flex h-(--ds-size-control) min-w-0 items-center gap-ds-1 rounded-ds-pill px-ds-2 text-xs text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+    >
+      <span
+        id={balanceId}
+        role="status"
+        className="min-w-0 truncate font-medium text-status-danger"
+      >
+        <span className="mr-ds-1">{money(balance)} available</span>{" "}
+        <span>{money(hold)} required</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-ds-icon-xs shrink-0" />
+    </button>
+  );
   if (dictation.active)
     return (
-      <div className="rounded-2xl border bg-card px-3 py-2 shadow-sm">
+      <div
+        className={cn(
+          "rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
+          mobile ? "px-ds-3 py-ds-2" : "p-[calc(var(--ds-composer-padding)-1px)]",
+        )}
+      >
         <DictationRecording
           state={dictation}
           onStop={dictation.stop}
@@ -316,8 +341,9 @@ export function TeamComposer({
       ? "Shorten your message to 4,000 characters before sending."
       : help && unavailable);
 
+  // Tool buttons as the design system's composer draws them: 28px, round, secondary text.
   const fmtBtn =
-    "inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+    "inline-flex size-[28px] items-center justify-center rounded-ds-pill text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus";
 
   return (
     <form
@@ -326,33 +352,19 @@ export function TeamComposer({
         e.preventDefault();
         onSend();
       }}
+      // The design system's composer shell: the raised surface, 24px corners and one faint edge,
+      // with no shadow and no focus edge (the caret shows focus).
+      // Inside, 16 to what is seen on every side, 8 between the text and the tools' icons.
       className={cn(
-        "relative border bg-card transition-colors focus-within:border-muted-foreground/40",
-        mode === "agent" ? "rounded-2xl shadow-sm" : "rounded-xl shadow-xs",
+        "relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
+        !mobile && "flex flex-col ds-composer-pad",
       )}
     >
-      {short && balance !== undefined && (
-        <button
-          type="button"
-          aria-label="View bot usage"
-          aria-describedby={balanceId}
-          onClick={openUsage}
-          className="mobile-tap-target flex w-full items-center justify-between gap-2 rounded-t-[inherit] border-b border-border/60 px-3 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground"
-        >
-          <span
-            id={balanceId}
-            role="status"
-            className={short ? "font-medium text-destructive" : undefined}
-          >
-            {money(balance)} available · {money(hold)} {short ? "required" : "hold"}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground">
-            Usage <ChevronRight aria-hidden="true" className="size-3.5" />
-          </span>
-        </button>
-      )}
       {notice && (
-        <p role="alert" className="px-3 pt-2 text-xs text-muted-foreground">
+        <p
+          role="alert"
+          className={cn("text-xs text-fg-secondary", mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2")}
+        >
           {notice}
         </p>
       )}
@@ -360,7 +372,7 @@ export function TeamComposer({
         <div
           role="listbox"
           aria-label="Mention"
-          className="absolute bottom-full left-0 z-30 mb-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
+          className="absolute bottom-full left-0 z-30 mb-ds-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-ds-lg ds-glass p-ds-1"
         >
           {options.map((c, i) => (
             <button
@@ -371,8 +383,8 @@ export function TeamComposer({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(c)}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-ui",
-                i === Math.min(active, options.length - 1) && "bg-muted",
+                "flex min-h-(--ds-size-menu-item) w-full items-center gap-ds-2 rounded-ds-sm px-ds-2 py-[6px] text-left text-sm leading-[20px]",
+                i === Math.min(active, options.length - 1) && "bg-accent",
               )}
             >
               {c.kind === "bot" ? (
@@ -380,10 +392,10 @@ export function TeamComposer({
               ) : (
                 <PersonAvatar id={c.id} name={c.name} image={c.image} size={20} />
               )}
-              <span className="font-medium">{c.kind === "bot" ? "@" + c.handle : c.name}</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                {c.detail}
+              <span className="min-w-0 truncate font-medium">
+                {c.kind === "bot" ? "@" + c.handle : c.name}
               </span>
+              <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{c.detail}</span>
             </button>
           ))}
         </div>
@@ -393,7 +405,11 @@ export function TeamComposer({
         <div
           role="toolbar"
           aria-label="Formatting"
-          className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1"
+          className={cn(
+            "flex flex-wrap items-center gap-0.5",
+            // The first icon lines up with the text under it.
+            mobile ? "px-ds-2 py-ds-1" : "mb-[2px] -ml-ds-2",
+          )}
         >
           <button
             type="button"
@@ -402,7 +418,7 @@ export function TeamComposer({
             aria-label="Bold"
             onClick={() => wrapSelection(input.current, draft, onDraft, "**", "**", "bold")}
           >
-            <Bold className="size-3.5" />
+            <Bold className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -411,7 +427,7 @@ export function TeamComposer({
             aria-label="Italic"
             onClick={() => wrapSelection(input.current, draft, onDraft, "*", "*", "italic")}
           >
-            <Italic className="size-3.5" />
+            <Italic className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -420,9 +436,9 @@ export function TeamComposer({
             aria-label="Strikethrough"
             onClick={() => wrapSelection(input.current, draft, onDraft, "~~", "~~", "strike")}
           >
-            <Strikethrough className="size-3.5" />
+            <Strikethrough className="size-ds-icon-md" />
           </button>
-          <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
+          <span className="mx-ds-1 h-4 w-px" aria-hidden="true" />
           <button
             type="button"
             className={fmtBtn}
@@ -430,7 +446,7 @@ export function TeamComposer({
             aria-label="Link"
             onClick={() => wrapSelection(input.current, draft, onDraft, "[", "](https://)", "link")}
           >
-            <Link2 className="size-3.5" />
+            <Link2 className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -439,7 +455,7 @@ export function TeamComposer({
             aria-label="Numbered list"
             onClick={() => prefixLine(input.current, draft, onDraft, "1. ")}
           >
-            <ListOrdered className="size-3.5" />
+            <ListOrdered className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -448,9 +464,9 @@ export function TeamComposer({
             aria-label="Bulleted list"
             onClick={() => prefixLine(input.current, draft, onDraft, "- ")}
           >
-            <List className="size-3.5" />
+            <List className="size-ds-icon-md" />
           </button>
-          <span className="mx-1 h-4 w-px bg-border/70" aria-hidden="true" />
+          <span className="mx-ds-1 h-4 w-px" aria-hidden="true" />
           <button
             type="button"
             className={fmtBtn}
@@ -458,7 +474,7 @@ export function TeamComposer({
             aria-label="Blockquote"
             onClick={() => prefixLine(input.current, draft, onDraft, "> ")}
           >
-            <Quote className="size-3.5" />
+            <Quote className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -467,7 +483,7 @@ export function TeamComposer({
             aria-label="Inline code"
             onClick={() => wrapSelection(input.current, draft, onDraft, "`", "`", "code")}
           >
-            <Code className="size-3.5" />
+            <Code className="size-ds-icon-md" />
           </button>
           <button
             type="button"
@@ -476,7 +492,7 @@ export function TeamComposer({
             aria-label="Code block"
             onClick={() => wrapSelection(input.current, draft, onDraft, "```\n", "\n```", "code")}
           >
-            <SquareCode className="size-3.5" />
+            <SquareCode className="size-ds-icon-md" />
           </button>
         </div>
       )}
@@ -545,18 +561,28 @@ export function TeamComposer({
           }
         }}
         className={cn(
-          "block max-h-[200px] w-full resize-none bg-transparent text-[14.5px] outline-none placeholder:text-muted-foreground",
-          compact ? "min-h-[42px] px-3.5 pt-2.5 pb-1" : "min-h-[48px] px-4 pt-3 pb-1.5",
+          "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
+          !mobile
+            ? "ds-composer-text"
+            : compact
+              ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
+              : "min-h-[48px] px-4 pt-3 pb-1.5",
         )}
       />
 
       {mode === "agent" ? (
-        <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
+        <div
+          className={cn(
+            "flex items-center gap-ds-1",
+            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools",
+          )}
+        >
           {local?.model}
           {model && onModel && (
             <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
           )}
           <span className="flex-1" />
+          {usage}
           {microphone}
           {local?.stop && (
             <Button
@@ -571,16 +597,20 @@ export function TeamComposer({
           )}
           <Button
             type="submit"
-            size="icon-sm"
+            size="icon"
             aria-label={compact ? "Send reply" : "Send message"}
             disabled={!canSend}
-            className="rounded-full"
           >
-            <ArrowUp />
+            <ArrowUp className="size-ds-icon-md" />
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-0.5 px-2 pb-1.5">
+        <div
+          className={cn(
+            "flex items-center gap-0.5",
+            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools -ml-[7px]!",
+          )}
+        >
           <button
             type="button"
             aria-label="Toggle formatting"
@@ -589,8 +619,10 @@ export function TeamComposer({
             onClick={() => setShowFormat((v) => !v)}
             className={cn(
               fmtBtn,
-              "w-auto px-2 text-xs font-medium",
-              showFormat && "text-foreground underline underline-offset-4",
+              "w-auto px-ds-2 text-xs font-medium",
+              // Selected while the row shows. Its fill hangs over the composer's padding, as any
+              // ghost button's does, so its letters keep the even left edge.
+              showFormat && "bg-fill-active text-fg-primary hover:bg-fill-active",
             )}
           >
             Aa
@@ -602,7 +634,7 @@ export function TeamComposer({
             title="Emoji"
             onClick={() => setPicking(true)}
           >
-            <Smile className="size-4" />
+            <Smile className="size-ds-icon-md" />
           </button>
           {picking && <EmojiPicker select={insertText} close={() => setPicking(false)} />}
           <button
@@ -616,22 +648,23 @@ export function TeamComposer({
               setDismissed(null);
             }}
           >
-            <AtSign className="size-4" />
+            <AtSign className="size-ds-icon-md" />
           </button>
           <span className="flex-1" />
+          {usage}
           {microphone}
           <button
             type="submit"
             aria-label={compact ? "Send reply" : "Send message"}
             disabled={!canSend}
             className={cn(
-              "inline-flex h-7 items-center justify-center rounded-md px-2.5 transition-colors",
+              "inline-flex size-[28px] items-center justify-center rounded-ds-pill transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus",
               canSend
-                ? "bg-emerald-600 text-white hover:bg-emerald-500"
-                : "text-muted-foreground/40",
+                ? "bg-action text-on-action hover:bg-action-hover active:bg-action-pressed"
+                : "bg-surface-disabled text-fg-disabled",
             )}
           >
-            <SendHorizontal className="size-3.5" />
+            <SendHorizontal className="size-ds-icon-md" />
           </button>
         </div>
       )}

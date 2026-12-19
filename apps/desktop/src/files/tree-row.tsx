@@ -9,13 +9,13 @@ import { isOpenable, MAX_PINNED, ROW_HEIGHT, rowIndent, useTree } from "./tree-c
 import { CURSOR, DROP, SELECTED } from "./tree-store";
 
 const CHANGE: Record<FileChange["change"], { letter: string; label: string; color: string }> = {
-  modified: { letter: "M", label: "Modified", color: "text-amber-600 dark:text-amber-400" },
-  added: { letter: "A", label: "Added", color: "text-emerald-600 dark:text-emerald-400" },
-  deleted: { letter: "D", label: "Deleted", color: "text-destructive" },
-  conflicted: { letter: "!", label: "Has conflicts", color: "text-destructive" },
+  modified: { letter: "M", label: "Modified", color: "text-status-warning" },
+  added: { letter: "A", label: "Added", color: "text-status-success" },
+  deleted: { letter: "D", label: "Deleted", color: "text-status-danger" },
+  conflicted: { letter: "!", label: "Has conflicts", color: "text-status-danger" },
 };
 const HOVER_BUTTON =
-  "size-[22px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground";
+  "size-(--ds-size-control-sm) shrink-0 items-center justify-center rounded-ds-sm text-fg-secondary hover:bg-fill-active hover:text-fg-primary";
 
 /**
  * One file or folder. Clicks, keys and drags are handled once by the tree around it, which reads
@@ -82,12 +82,12 @@ export const TreeRow = memo(function TreeRow({
       <div
         style={{ paddingLeft: rowIndent(depth), minHeight: compact ? 44 : ROW_HEIGHT }}
         className={cn(
-          "flex items-center gap-1.5 pr-2 text-left text-ui select-none group-hover/row:bg-foreground/5 group-focus-visible/row:ring-1 group-focus-visible/row:ring-ring group-focus-visible/row:ring-inset",
+          "mx-ds-1 flex items-center gap-ds-2 rounded-ds-sm pr-ds-1 text-left text-ui select-none group-hover/row:bg-fill-hover group-focus-visible/row:ring-1 group-focus-visible/row:ring-focus group-focus-visible/row:ring-inset",
           usable && "cursor-pointer",
-          flags & SELECTED && "bg-foreground/6",
-          active && "bg-foreground/10 text-foreground group-hover/row:bg-foreground/10",
-          flags & CURSOR && flags & SELECTED && "text-foreground",
-          flags & DROP && "bg-primary/15 ring-1 ring-primary ring-inset",
+          flags & SELECTED && "bg-fill-hover",
+          active && "bg-fill-active text-fg-primary group-hover/row:bg-fill-active",
+          flags & CURSOR && flags & SELECTED && "text-fg-primary",
+          flags & DROP && "bg-fill-active ring-1 ring-focus ring-inset",
         )}
       >
         <SidebarTooltip
@@ -100,7 +100,7 @@ export const TreeRow = memo(function TreeRow({
         >
           <div
             className={cn(
-              "flex min-w-0 flex-1 items-center gap-1.5",
+              "flex min-w-0 flex-1 items-center gap-ds-1",
               !usable && kind !== "deleted" && "opacity-40",
               name.startsWith(".") && "opacity-70",
             )}
@@ -108,28 +108,28 @@ export const TreeRow = memo(function TreeRow({
             {directory ? (
               <ChevronRight
                 aria-hidden
-                className={`size-3 shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+                className={`size-ds-icon-xs shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
               />
             ) : (
-              <span className="w-3 shrink-0" />
+              <span className="w-ds-icon-xs shrink-0" />
             )}
             {kind === "file" || kind === "deleted" ? (
               <FileTypeIcon path={baseName(path)} />
             ) : (
-              <Icon aria-hidden className="size-[20px] shrink-0 text-muted-foreground" />
+              <Icon aria-hidden className="size-ds-icon-lg shrink-0 text-fg-secondary" />
             )}
             <span className={cn("truncate", kind === "deleted" && "line-through opacity-70")}>
               {path === head
                 ? name
                 : name.split("/").map((part, index) => (
                     <span key={index}>
-                      {index > 0 && <span className="text-muted-foreground"> / </span>}
+                      {index > 0 && <span className="text-fg-secondary"> / </span>}
                       {part}
                     </span>
                   ))}
             </span>
             {detail && (
-              <span className="min-w-0 shrink-[4] truncate text-xs text-muted-foreground">
+              <span className="min-w-0 shrink-[4] truncate text-xs text-fg-secondary">
                 {detail}
               </span>
             )}
@@ -144,7 +144,7 @@ export const TreeRow = memo(function TreeRow({
               aria-label={`Go into ${baseName(path)}`}
               className={cn(HOVER_BUTTON, compact ? "hidden" : "hidden group-hover/row:flex")}
             >
-              <ArrowRight className="size-3.5" />
+              <ArrowRight className="size-ds-icon-sm" />
             </button>
           </SidebarTooltip>
         )}
@@ -163,14 +163,14 @@ export const TreeRow = memo(function TreeRow({
             !canCreate && !usable && "invisible",
           )}
         >
-          <Ellipsis className="size-3.5" />
+          <Ellipsis className="size-ds-icon-sm" />
         </button>
         {status && (
           <span
             aria-hidden
             className={cn(
               "min-w-[12px] shrink-0 text-center text-xs tabular-nums",
-              change ? CHANGE[change].color : "text-amber-600 dark:text-amber-400",
+              change ? CHANGE[change].color : "text-status-warning",
             )}
           >
             {change ? CHANGE[change].letter : inside}
