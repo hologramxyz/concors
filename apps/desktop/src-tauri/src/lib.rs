@@ -12,6 +12,7 @@
 mod daemon;
 mod downloads;
 #[cfg(target_os = "macos")]
+mod mcp_apps;
 mod menu;
 mod microphone;
 mod notifications;
@@ -47,6 +48,11 @@ pub fn run() {
         .manage(daemon::LocalDaemon::default())
         .manage(notifications::Notifications::default())
         .manage(sign_in::SignInListener::default())
+        .manage(mcp_apps::McpApps::default())
+        // MCP Apps cards, each served under its own content policy (see `mcp_apps.rs`).
+        .register_uri_scheme_protocol(mcp_apps::SCHEME, |ctx, request| {
+            mcp_apps::serve(ctx.app_handle(), request.uri().path())
+        })
         .setup(|app| {
             for window in app.webview_windows().values() {
                 microphone::allow(window);
@@ -77,6 +83,8 @@ pub fn run() {
             update::install_app_update,
             downloads::save_download,
             pages::open_page,
+            mcp_apps::mcp_app_open,
+            mcp_apps::mcp_app_close,
             title_bar::title_bar_double_click,
         ])
         .build(tauri::generate_context!())
