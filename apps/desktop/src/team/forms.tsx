@@ -27,7 +27,8 @@ import { Section as SettingsSection, SettingsCard } from "@/views/settings-primi
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
-import { ExternalSetup, externalConfig, type ExternalProvider } from "./external-setup";
+import { ExternalSetup } from "./external-setup";
+import { externalConfig, type ExternalProvider } from "./external-provider";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";

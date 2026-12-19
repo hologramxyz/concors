@@ -1,5 +1,5 @@
 import { fieldLabel } from "@/components/ui/form-field";
-import type { ExternalProvider } from "./external-setup";
+import type { ExternalProvider } from "./external-provider";
 import { Check, Cloud, Laptop, Code, Zap } from "lucide-react";
 import { subscriptionEngine } from "@concors/protocol";
 import { cn } from "cn";

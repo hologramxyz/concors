@@ -47,6 +47,8 @@ import { Input } from "@/components/ui/input";
 import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { ExternalSettings, ExternalStatus } from "./external-chat";
+import { canSubmit, introduction } from "./external-provider";
 import { BotSettings } from "./bot-settings";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
@@ -215,6 +217,8 @@ export function TeamConversation({
     enabled: !onMachine,
   });
   const thread = local ? { ...remote, data: local.data } : remote;
+  const external = bot?.externalProvider;
+  const externalBlocked = !!external && !canSubmit(remote.data?.external);
   const conn = useContext(TerminalConnectionContext);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
@@ -478,7 +482,7 @@ export function TeamConversation({
     const busy = threadId ? threadPending : pending;
     // Dictation can supply its final words and submit before the next render.
     const submitted = threadId ? readReply() : readDraft();
-    if (local?.disabled || !submitted?.text.trim() || busy) return;
+    if (externalBlocked || local?.disabled || !submitted?.text.trim() || busy) return;
     const { text } = submitted;
     if (text.length > 4000) {
       setError("Shorten your message to 4,000 characters before sending.");
@@ -512,6 +516,7 @@ export function TeamConversation({
         id: ref.current.id,
         text,
         binding,
+        ...(external ? { external } : {}),
         ...(threadId ? { threadId } : {}),
       });
       if (threadId) clearReply(submitted);
@@ -695,7 +700,7 @@ export function TeamConversation({
             : undefined
         }
         react={(emoji) => toggleReaction(m.id, emoji)}
-        reply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
+        reply={options.allowReply && !external ? () => setActiveThreadId(m.id) : undefined}
         edit={() => setEditing(m.id)}
         update={updateMessage}
         onError={setError}
@@ -995,6 +1000,17 @@ export function TeamConversation({
       </Button>
       {local ? (
         local.settings
+      ) : external && bot ? (
+        <ExternalSettings
+          key={id}
+          bot={bot}
+          teamId={teamId}
+          status={remote.data?.external}
+          refresh={async () => {
+            remote.resource.invalidate();
+            await remote.refresh();
+          }}
+        />
       ) : bot ? (
         <BotSettings
           key={id}
@@ -1185,7 +1201,12 @@ export function TeamConversation({
                 avatar={
                   // The owner customizes the character from it while the conversation is empty, as
                   // before.
-                  !local && bot.owner === user && thread.data && !topMessages.length && !sending ? (
+                  !local &&
+                  !external &&
+                  bot.owner === user &&
+                  thread.data &&
+                  !topMessages.length &&
+                  !sending ? (
                     <button
                       type="button"
                       aria-label={`Customize @${bot.name} character`}
@@ -1266,9 +1287,9 @@ export function TeamConversation({
                       <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
                     )}
                     <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary">
-                      {bot.instructions}
+                      {external ? introduction(external) : bot.instructions}
                     </p>
-                    {!draft && (
+                    {!external && !draft && (
                       <div
                         aria-label="Suggested messages"
                         role="group"
@@ -1387,6 +1408,7 @@ export function TeamConversation({
               />
             )}
             {local?.feedback}
+            {external && <ExternalStatus provider={external} status={remote.data?.external} />}
             <TeamComposer
               local={local}
               teamId={teamId}
@@ -1396,16 +1418,16 @@ export function TeamConversation({
               room={room}
               view={view}
               user={user}
-              model={!local && bot && bot.owner === user ? bot.model : undefined}
+              model={!local && !external && bot && bot.owner === user ? bot.model : undefined}
               onModel={
-                !local && bot && bot.owner === user
+                !local && !external && bot && bot.owner === user
                   ? (next) => updateBotModel(bot.id, next)
                   : undefined
               }
               onEditLast={() => editLast(topMessages)}
               draft={draft}
               onDraft={setDraft}
-              pending={!!pending}
+              pending={!!pending || externalBlocked}
               onSend={(alternate) => void sendMessage(null, alternate)}
               placeholder={
                 bot
