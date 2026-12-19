@@ -27,6 +27,7 @@ import { Section as SettingsSection, SettingsCard } from "@/views/settings-primi
 import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
+import { ExternalSetup, externalConfig, type ExternalProvider } from "./external-setup";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
@@ -116,10 +117,12 @@ export function BotProfileFields({
   bot,
   personal = false,
   fixedName = false,
+  nameOnly = false,
 }: {
   bot?: Pick<Bot, "name" | "role" | "instructions">;
   personal?: boolean;
   fixedName?: boolean;
+  nameOnly?: boolean;
 }) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
@@ -160,41 +163,43 @@ export function BotProfileFields({
             )}
           </div>
         </Field>
-        <Details defaultOpen={!!bot} className="group/profile">
-          <summary className={optional}>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/profile:rotate-90 motion-reduce:transition-none"
-            />
-            Role and responsibilities (optional)
-          </summary>
-          <div className={cn("mt-ds-3", fieldStack)}>
-            <Field label="Role" optional>
-              <Input
-                name="role"
-                maxLength={80}
-                defaultValue={bot?.role}
-                placeholder="Release manager"
+        {!nameOnly && (
+          <Details defaultOpen={!!bot} className="group/profile">
+            <summary className={optional}>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/profile:rotate-90 motion-reduce:transition-none"
               />
-            </Field>
-            <Field
-              label="Responsibilities"
-              help={
-                !personal &&
-                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
-              }
-            >
-              <Textarea
-                name="instructions"
-                className="min-w-0 resize-y"
-                maxLength={1800}
-                rows={personal ? 3 : 4}
-                defaultValue={bot?.instructions}
-                placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-              />
-            </Field>
-          </div>
-        </Details>
+              Role and responsibilities (optional)
+            </summary>
+            <div className={cn("mt-ds-3", fieldStack)}>
+              <Field label="Role" optional>
+                <Input
+                  name="role"
+                  maxLength={80}
+                  defaultValue={bot?.role}
+                  placeholder="Release manager"
+                />
+              </Field>
+              <Field
+                label="Responsibilities"
+                help={
+                  !personal &&
+                  "The bot uses this role and these instructions on every request. People who can use the bot can read both."
+                }
+              >
+                <Textarea
+                  name="instructions"
+                  className="min-w-0 resize-y"
+                  maxLength={1800}
+                  rows={personal ? 3 : 4}
+                  defaultValue={bot?.instructions}
+                  placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+                />
+              </Field>
+            </div>
+          </Details>
+        )}
       </div>
     </>
   );
@@ -274,6 +279,8 @@ export function ConversationDialog({
       (!activeTeam || !!home.data?.privateBotWorkspaces),
   );
   const view = data.data;
+  const [external, setExternal] = useState<ExternalProvider | null>(null);
+  const canConnect = !!personalBot && !activeTeam && !!home.data?.externalBots;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
@@ -288,7 +295,9 @@ export function ConversationDialog({
         view?.bots.some((b) => b.name === profile.name)
       )
         throw new Error("You already have a personal bot with that name.");
-      if (runtime.own) {
+      if (external && !canConnect)
+        throw new Error("Return to Personal and reconnect your account.");
+      if (!external && runtime.own) {
         const id = await runtime.create(profile);
         onClose();
         if (fleet && runtime.source)
@@ -296,10 +305,10 @@ export function ConversationDialog({
         else go("agent-bot", id);
         return;
       }
-      if (!runtime.managed || !effectiveModel)
+      if (!external && (!runtime.managed || !effectiveModel))
         throw new Error("Choose an available managed model.");
     }
-    // Only the managed path creates a private space on the control plane.
+    // Private bots backed by a service use the owner’s personal space.
     let space = team?.id;
     if (personalBot && !space) {
       const { id } = await api.ensurePersonalSpace();
@@ -312,7 +321,13 @@ export function ConversationDialog({
     let op: TeamCommand;
     const people = values(f, "people"),
       bots = values(f, "bots");
-    if (mode === "bot")
+    if (mode === "bot" && external)
+      op = {
+        kind: "connect_bot",
+        name: botProfile(f).name,
+        connection: externalConfig(external, f),
+      };
+    else if (mode === "bot")
       op = {
         kind: "bot",
         ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
@@ -353,7 +368,7 @@ export function ConversationDialog({
     go("room", result.id);
   });
   if (!personalBot && (!team || !view)) return null;
-  const usable = view?.bots.filter((b) => b.canDm) ?? [];
+  const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
     bot: solo ? "New personal bot" : "New bot",
@@ -392,9 +407,17 @@ export function ConversationDialog({
           )}
           {mode === "bot" && (
             <>
-              <BotProfileFields personal={!!personalBot} />
-              {personalBot && <BotRuntimeChoice runtime={runtime} />}
-              {runtime.own ? (
+              <BotProfileFields personal={!!personalBot} nameOnly={!!external} />
+              {personalBot && (
+                <BotRuntimeChoice
+                  runtime={runtime}
+                  external={external}
+                  onExternal={canConnect ? setExternal : undefined}
+                />
+              )}
+              {external ? (
+                <ExternalSetup provider={external} />
+              ) : runtime.own ? (
                 <MachineScope source={runtime.source}>
                   {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
                     <Field label="Machine">
@@ -525,12 +548,14 @@ export function ConversationDialog({
               disabled={
                 busy ||
                 (mode === "bot" &&
-                  (runtime.own
-                    ? !runtime.ready
-                    : !models.length || (!!personalBot && !runtime.managed)))
+                  (external
+                    ? !canConnect
+                    : runtime.own
+                      ? !runtime.ready
+                      : !models.length || (!!personalBot && !runtime.managed)))
               }
             >
-              {busy ? "Working…" : submit}
+              {busy ? "Working…" : external ? "Connect bot" : submit}
             </Button>
           </DialogFooter>
         </InlineErrorForm>
