@@ -18,6 +18,16 @@ import type { CallToolResult, ReadResourceResult } from "@modelcontextprotocol/s
 import type { AgentItem, McpAppView } from "@concors/protocol";
 import { openExternal, openMcpAppPage } from "@/tauri";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { cardMessages, type CardMessage } from "./mcp-card-message";
 import { BrailleSpinner } from "./activity";
 import { mcpAppCsp, mcpAppStyleVariables, mcpTool } from "./mcp-apps";
 import { toolDisplayName, toolSummary } from "./tool-label";
@@ -88,6 +98,7 @@ export function McpAppCard({
   const sent = useRef<{ input: boolean; result: boolean }>({ input: false, result: false });
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [failed, setFailed] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<CardMessage | null>(null);
   const [open, setOpen] = useState(false);
   // The latest item, for handlers set up once per card.
   const latest = useRef(item);
@@ -125,10 +136,11 @@ export function McpAppCard({
     const host = new AppBridge(
       null,
       { name: "Concors", version: "1.0.0" },
-      { openLinks: {}, serverTools: {}, serverResources: {}, logging: {} },
+      { message: { text: {} }, openLinks: {}, serverTools: {}, serverResources: {}, logging: {} },
       { hostContext: hostContext(item, width) },
     );
     bridge.current = host;
+    sent.current = { input: false, result: false };
     const ask = async (operation: Parameters<typeof connection.requestAgent>[0]) => {
       const result = await connection.requestAgent(operation, crypto.randomUUID());
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
@@ -159,13 +171,13 @@ export function McpAppCard({
       await openExternal(url);
       return {};
     };
-    host.onmessage = async ({ content }) => {
+    const messages = cardMessages(setProposal, (text) => ask({ kind: "send", sessionId, text }));
+    host.onmessage = async ({ content }, { signal }) => {
+      if (content.some((block) => block.type !== "text")) return { isError: true };
       const text = content
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
-        .join("\n")
-        .trim();
-      if (text) await ask({ kind: "send", sessionId, text });
-      return {};
+        .join("\n");
+      return messages.request(text, signal);
     };
     // Accepted so a card that offers context does not fail; Concors does not pass it on yet.
     host.onupdatemodelcontext = async () => ({});
@@ -198,6 +210,7 @@ export function McpAppCard({
     })();
     return () => {
       gone = true;
+      messages.close();
       themeWatch.disconnect();
       bridge.current = null;
       ready.current = false;
@@ -282,6 +295,32 @@ export function McpAppCard({
           />
         )}
       </div>
+      {proposal && (
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) proposal.decide(false);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Send this message to the chat?</DialogTitle>
+              <DialogDescription>
+                The card from {mcpTool(item)?.server} wants to send this as you.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="selectable max-h-[45vh] overflow-auto rounded-lg bg-muted p-3 text-ui wrap-anywhere whitespace-pre-wrap">
+              {proposal.text}
+            </p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => proposal.decide(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => proposal.decide(true)}>Send message</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </article>
   );
 }
