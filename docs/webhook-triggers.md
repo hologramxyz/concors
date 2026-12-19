@@ -30,8 +30,9 @@ curl -X POST https://<machine-hostname>/hooks/<id> \
   -d '{"note":"..."}'
 ```
 
-JSON is pretty-printed when the formatted result fits 64 KiB; otherwise the original JSON is
-preserved to avoid expansion from deeply nested data. All other payloads are text. Source can also be supplied as `?source=`
+JSON is pretty-printed when it only changes whitespace and the result fits 64 KiB. Otherwise
+the original JSON is preserved, including numbers that would otherwise lose precision and
+repeated keys. All other payloads are text. Source can also be supplied as `?source=`
 and defaults to the trigger name. Labels are sanitized to 40 characters. The prompt is followed
 by an explicitly untrusted, fence-neutralized data block. This framing is defense in depth, not a
 guarantee against prompt injection: only connect trusted senders, review their payloads and keep
@@ -83,7 +84,9 @@ Asked for one ("set up a webhook so ChatGPT can reach you"), an agent creates it
 `concors_webhooks` tool, which sits beside `concors_schedules` in the built-in Concors MCP server
 (shell-based agents POST to the same endpoint at `/webhooks`). It can only list, create, disable,
 enable and delete webhooks that deliver to its own chat (same-chat mode, at most 10 per chat), and
-never in a chat that runs without approvals, whose events would be refused.
+never in a chat that runs without approvals, whose events would be refused. The `events` action
+takes a webhook ID and returns the latest five delivery statuses for this chat. It only previews
+untrusted payload data already delivered to the chat, never a pending event or another chat's data.
 
 The agent never sees a secret: a webhook it creates is marked `secretPending`, and the Webhooks
 page offers **Get secret** on it, which shows a fresh secret once (a rotation; nothing used the
