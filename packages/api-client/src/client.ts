@@ -810,7 +810,13 @@ export class ApiClient {
   async sendTeamMessage(
     id: string,
     room: string,
-    body: { id: string; text: string; binding: TeamBinding | null; threadId?: string | null },
+    body: {
+      id: string;
+      text: string;
+      binding: TeamBinding | null;
+      threadId?: string | null;
+      external?: "devin" | "grok-bot";
+    },
   ) {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
       .data;
