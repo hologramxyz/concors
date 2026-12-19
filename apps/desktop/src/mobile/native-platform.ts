@@ -95,3 +95,15 @@ export async function saveAttachment({ name, data }: FileToSave) {
     binary += String.fromCharCode(...data.subarray(offset, offset + 8192));
   return transferAttachment("save", name, btoa(binary));
 }
+
+/** The phone has no scheme to serve MCP Apps cards from; it shows the tool's text result. */
+export function canFrameMcpApps(): boolean {
+  return false;
+}
+export interface McpAppPage {
+  url: string;
+  close: () => void;
+}
+export async function openMcpAppPage(): Promise<McpAppPage> {
+  throw new Error("Cards are not available on this device.");
+}

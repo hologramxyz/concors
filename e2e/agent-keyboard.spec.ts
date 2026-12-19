@@ -81,7 +81,11 @@ test("composer tooltips share Plan mode styling and show the available shortcuts
       await page.mouse.move(0, 0, { steps: 5 });
       await expect(tooltip).toHaveCount(0);
       const button = page.getByRole("button", { name, exact: true });
-      await button.hover();
+      // The disabled send control delegates pointer and keyboard focus to its tooltip anchor.
+      if (name === "Send message" || name === "Queue message") {
+        await expect(button).toBeDisabled();
+        await page.getByRole("note", { name, exact: true }).hover();
+      } else await button.hover();
       await expect(tooltip).toContainText(text);
       await expect(button).not.toHaveAttribute("title");
       if (shortcut) await expect(tooltip.locator("kbd")).toHaveText(shortcut);

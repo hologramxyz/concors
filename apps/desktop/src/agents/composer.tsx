@@ -1183,8 +1183,20 @@ export function AgentComposer({
       </button>
     </ControlTooltip>
   );
+  // Keep the tooltip anchored while the send button is disabled between turns.
+  const sendDisabled =
+    !connected ||
+    attaching ||
+    !!failedUpload ||
+    !!deferred ||
+    busy ||
+    configuring ||
+    uncertain ||
+    (!draft.trim() && !attachments.length) ||
+    (!agent.threadId && !agentStarting);
   const sendButton = (
     <ControlTooltip
+      disabled={sendDisabled}
       text={
         failedUpload
           ? "Remove or retry the attachments that did not upload"
@@ -1199,17 +1211,7 @@ export function AgentComposer({
       <button
         type="submit"
         aria-label={sendLabel}
-        disabled={
-          !connected ||
-          attaching ||
-          !!failedUpload ||
-          !!deferred ||
-          busy ||
-          configuring ||
-          uncertain ||
-          (!draft.trim() && !attachments.length) ||
-          (!agent.threadId && !agentStarting)
-        }
+        disabled={sendDisabled}
         className="rounded-lg bg-primary p-2 text-primary-foreground disabled:bg-surface-disabled disabled:text-fg-disabled"
       >
         {busy || deferred ? (

@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import type { AgentItem, McpAppView } from "@concors/protocol";
 import type { TimelineEntry } from "./thinking";
 import { parseToolTitle, toolDisplayName } from "./tool-label";
 
@@ -125,6 +125,7 @@ function approvals(items: readonly AgentItem[], waiting: ReadonlySet<string>) {
 export function activitySteps(
   view: readonly TimelineEntry[],
   waiting: ReadonlySet<string>,
+  cardOf: (item: AgentItem) => McpAppView | null = () => null,
 ): TimelineEntry[] {
   const flat = view.flatMap((entry) => entry.group ?? [entry]);
   const { marks, used } = approvals(flat, waiting);
@@ -132,10 +133,17 @@ export function activitySteps(
     .filter((item) => !used.has(item.id))
     .map((item) => {
       const approval = marks.get(item.id);
+      // A call with a card stays in view: the card is its result, not a step on the way to one.
+      const card = cardOf(item);
       const kind = stepKind(item);
-      const quiet = kind && kind !== "thinking" && !waiting.has(item.id);
-      if (!approval && !quiet) return item;
-      return { ...item, ...(approval ? { approval } : {}), ...(quiet ? { quiet: true } : {}) };
+      const quiet = !card && kind && kind !== "thinking" && !waiting.has(item.id);
+      if (!approval && !quiet && !card) return item;
+      return {
+        ...item,
+        ...(approval ? { approval } : {}),
+        ...(quiet ? { quiet: true } : {}),
+        ...(card ? { card } : {}),
+      };
     });
 }
 

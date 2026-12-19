@@ -16,6 +16,7 @@ export {
   type FileToSave,
 } from "./save-file.ts";
 export { pickFolder } from "./pick-folder.ts";
+export { canFrameMcpApps, openMcpAppPage, type McpAppPage } from "./mcp-app-frame.ts";
 export { deviceSshKey, type DeviceSshKey } from "./device-ssh-key.ts";
 export {
   appUpdate,

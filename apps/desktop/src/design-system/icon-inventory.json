@@ -320,7 +320,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 25
+    "uses": 26
   },
   {
     "name": "ChevronsDownUp",
@@ -452,7 +452,7 @@
       "inherits",
       "text-status-danger-mark"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Clipboard",
@@ -1289,12 +1289,14 @@
   {
     "name": "PanelsTopLeft",
     "sizes": [
+      "14",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Paperclip",
@@ -1667,7 +1669,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 7
   },
   {
     "name": "SquareTerminal",

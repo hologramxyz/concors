@@ -528,6 +528,7 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     () => undefined,
   );
   cleanups.push(() => triggers.close());
+  f.agents.triggerLabel = (id) => triggers.label(id);
   const bridge = new ScheduleTools();
   await bridge.start(f.manager, { manager: triggers, agent: (id) => f.workspace.agent(id) });
   cleanups.push(() => bridge.close());
@@ -577,6 +578,78 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
   if (!secret) throw new Error("No secret");
   expect(triggers.list()[0]!.secretPending).toBeUndefined();
   expect(() => triggers.authenticate(trigger!.id, secret)).not.toThrow();
+  f.workspace.saveAgent({
+    ...f.workspace.agent(agent.id),
+    status: "needs_input",
+    queuePaused: true,
+  });
+  const body = `{"content":"${"x".repeat(1200)}"}`;
+  const { event } = triggers.accept(
+    trigger!.id,
+    secret,
+    body,
+    Buffer.byteLength(body),
+    undefined,
+    "event-key",
+  );
+  const events = () => call({ action: "events", id: trigger!.id });
+  await expect
+    .poll(async () => (await events()).body)
+    .toMatchObject({
+      queuePaused: true,
+      recentEvents: [
+        {
+          id: event.id,
+          status: "queued",
+          receivedAt: event.receivedAt,
+          sessionId: agent.id,
+          message: null,
+          untrustedPayloadPreview: null,
+        },
+      ],
+    });
+  f.workspace.saveAgent({ ...f.workspace.agent(agent.id), status: "idle" });
+  await f.agents.request({
+    type: "agent.request",
+    requestId: randomUUID(),
+    operation: { kind: "queue-pause", sessionId: agent.id, paused: false },
+  });
+  await expect.poll(() => f.workspace.agent(agent.id).status).toBe("done");
+  triggers.observe(f.workspace.agent(agent.id));
+  for (let i = 0; i < 50; i++)
+    expect(triggers.accept(trigger!.id, secret, "", 0, undefined, "event-key").duplicate).toBe(
+      true,
+    );
+  expect((await events()).body).toMatchObject({
+    queuePaused: false,
+    recentEvents: [{ status: "delivered", untrustedPayloadPreview: body.slice(0, 1000) + "…" }],
+  });
+  expect(f.workspace.triggerPrompt(agent.id, event.id)?.text).toContain(body);
+  f.workspace.saveAgent({
+    ...f.workspace.agent(agent.id),
+    settings: { model: null, effort: null, mode: "full-access" },
+  });
+  const refusedEvent = triggers.accept(
+    trigger!.id,
+    secret,
+    "not delivered",
+    13,
+    "Sender text",
+  ).event;
+  await expect
+    .poll(async () => (await events()).body)
+    .toMatchObject({
+      recentEvents: [
+        {
+          id: refusedEvent.id,
+          status: "failed",
+          source: null,
+          message: expect.stringContaining("without approvals"),
+          untrustedPayloadPreview: null,
+        },
+        { id: event.id, status: "delivered", source: null, untrustedPayloadPreview: null },
+      ],
+    });
   // An agent can never take one, not even by asking the manager to rotate.
   expect(
     triggers.request(
@@ -596,6 +669,12 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     body: JSON.stringify({ action: "delete", id: trigger!.id }),
   });
   expect(theirCall.status).toBe(400);
+  const theirEvents = await fetch(url, {
+    method: "POST",
+    headers: { ...headers, Authorization: `Bearer ${theirs.env?.CONCORS_SCHEDULE_TOKEN}` },
+    body: JSON.stringify({ action: "events", id: trigger!.id }),
+  });
+  expect(theirEvents.status).toBe(400);
   expect(((await call({ action: "list" })).body["webhooks"] as unknown[]).length).toBe(1);
   await call({ action: "disable", id: trigger!.id });
   expect(triggers.list()[0]!.enabled).toBe(false);
@@ -619,4 +698,50 @@ it("an agent makes webhooks for its own chat, never seeing their secrets", async
     (tool) => tool.name,
   );
   expect(names).toEqual(["concors_schedules", "concors_kanban", "concors_webhooks"]);
+
+  const bound = triggers.request({
+    type: "trigger.request",
+    requestId: randomUUID(),
+    operation: {
+      kind: "create",
+      trigger: {
+        name: "Same chat",
+        projectId: f.definition.projectId,
+        prompt: "",
+        target: { kind: "agent", provider: "codex", model: "fixture" },
+        mode: "same",
+        enabled: true,
+      },
+    },
+  });
+  if (bound.outcome.status !== "ok" || !bound.outcome.secret)
+    throw new Error("Missing webhook secret");
+  const boundId = bound.outcome.triggers[0]!.id;
+  const { event: first } = triggers.accept(boundId, bound.outcome.secret, "started chat", 12);
+  await expect.poll(() => triggers.list()[0]?.sessionId).toBeTruthy();
+  const receivingId = triggers.list()[0]!.sessionId!;
+  await expect.poll(() => f.workspace.agent(receivingId).status).toBe("done");
+  triggers.observe(f.workspace.agent(receivingId));
+  const receivingToken = bridge.context(f.workspace.agent(receivingId)).env?.CONCORS_SCHEDULE_TOKEN;
+  const forReceivingChat = (action: string) =>
+    fetch(url, {
+      method: "POST",
+      headers: { ...headers, Authorization: `Bearer ${receivingToken}` },
+      body: JSON.stringify({ action, id: boundId }),
+    });
+  expect(await (await forReceivingChat("list")).json()).toMatchObject({
+    webhooks: [{ id: boundId }],
+  });
+  expect(await (await forReceivingChat("events")).json()).toMatchObject({
+    recentEvents: [
+      {
+        id: first.id,
+        status: "delivered",
+        sessionId: receivingId,
+        untrustedPayloadPreview: "started chat",
+      },
+    ],
+  });
+  expect((await call({ action: "events", id: boundId })).status).toBe(400);
+  expect((await forReceivingChat("delete")).status).toBe(400);
 });
