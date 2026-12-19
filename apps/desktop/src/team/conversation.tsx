@@ -628,7 +628,7 @@ export function TeamConversation({
               <div aria-hidden="true" className="mt-1 h-[28px]" />
             </div>
           ))}
-        {turns.map((turn) => (
+        {turns.map((turn, index) => (
           <StreamingReply
             key={turn.id}
             team={teamId}
@@ -636,12 +636,15 @@ export function TeamConversation({
             turn={turn}
             view={view}
             direct={!!bot}
+            showWorking={!bot || index === 0}
             resource={thread.resource}
             nearEnd={inThread ? nearThreadEnd : nearEnd}
             end={inThread ? threadEnd : end}
           />
         ))}
-        {(outgoing || local?.working) && <WorkingRow bot={bot} direct={!!bot} />}
+        {turns.length === 0 && (outgoing || local?.working) && (
+          <WorkingRow bot={bot} direct={!!bot} />
+        )}
       </>
     );
   };

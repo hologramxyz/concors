@@ -1,5 +1,113 @@
 import { expect, signedIn, test } from "./signed-in";
 
+test("consecutive messages in a bot DM share one working mascot", async ({ page }, testInfo) => {
+  await signedIn(page, "Maya", undefined, { teamPilot: true });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  const user = "e2e-user";
+  const bot = { id: "bot", name: "pm", owner: user, model: "fixture", sharedWith: [], canDm: true };
+  const room = { id: "chat", name: bot.name, kind: "dm", people: [user], bots: [bot.id] };
+  const messages: { id: string; text: string; userId: string; createdAt: string }[] = [];
+  const acceptSecond = Promise.withResolvers<void>();
+  let replies = ["", ""];
+  let done = false;
+  await page.route("**/api/v1/team/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fallback();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/team/"))
+      return route.fulfill({
+        json: {
+          teams: [{ id: "pilot", name: "Studio", owner: user }],
+          models: ["fixture"],
+          invitations: [],
+          turnReserve: 250000,
+          micros: 1000000,
+          spent: 0,
+          held: 0,
+          ledger: [],
+        },
+      });
+    if (path.endsWith("/pilot"))
+      return route.fulfill({
+        json: {
+          members: [{ id: user, name: "Maya" }],
+          rooms: [room],
+          bots: [bot],
+          tasks: [],
+          pulls: [],
+          artifacts: [],
+        },
+      });
+    if (path.endsWith("/rooms/chat")) {
+      if (request.method() === "POST") {
+        const { id, text } = request.postDataJSON();
+        if (messages.length === 1) await acceptSecond.promise;
+        messages.push({ id, text, userId: user, createdAt: new Date().toISOString() });
+        return route.fulfill({ json: { id } });
+      }
+      return route.fulfill({
+        json: {
+          messages: messages.map((message) => ({ ...message, botId: null })),
+          turns: messages.map((message, index) => ({
+            id: `turn-${index}`,
+            botId: bot.id,
+            messageId: message.id,
+            status: done ? "done" : "reserved",
+            stream: { seq: Number(!!replies[index]), text: replies[index] },
+          })),
+          actions: [],
+        },
+      });
+    }
+    const stream = path.match(/\/turns\/turn-(\d+)\/stream$/);
+    if (stream) {
+      const text = replies[Number(stream[1])];
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: JSON.stringify(done ? { done: true } : { seq: Number(!!text), text }) + "\n",
+      });
+    }
+    return route.fallback();
+  });
+
+  await page.goto("/?view=teams");
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
+  await page.getByRole("button", { name: "pm", exact: true }).click();
+  const input = page.getByPlaceholder("Message @pm");
+  const log = page.getByRole("log", { name: "Conversation" });
+  const working = log.locator("[data-bot-working]");
+  const prompts = log.locator("[data-team-message]");
+  await input.fill("Summarize the project updates.");
+  await input.press("Enter");
+  await expect(prompts).toHaveCount(1);
+  await expect(working).toHaveCount(1);
+
+  await input.fill("Also call out any blockers.");
+  await input.press("Enter");
+  await expect(log.getByText("Also call out any blockers.", { exact: true })).toBeVisible();
+  await expect(prompts).toHaveCount(1);
+  await expect(working).toHaveCount(1);
+  acceptSecond.resolve();
+  await expect(prompts).toHaveCount(2);
+  await expect(working).toHaveCount(1);
+  await expect(
+    working.locator('[data-material-status="ready"], [data-body-glyph]').first(),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("single-mascot-light.png") });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({ path: testInfo.outputPath("single-mascot-dark.png") });
+
+  replies = ["The project is on track.", "No blockers reported."];
+  await expect(log.locator("[data-team-stream]")).toHaveCount(2);
+  await expect(log).toContainText(replies[0]);
+  await expect(log).toContainText(replies[1]);
+  await expect(working).toHaveCount(1);
+  done = true;
+  await expect(working).toHaveCount(0);
+});
+
 test("bot replies reconnect, resume after navigation and reload, then settle once", async ({
   page,
 }) => {
