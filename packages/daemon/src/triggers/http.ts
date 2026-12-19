@@ -26,8 +26,15 @@ export function registerTriggerHttp(app: FastifyInstance, manager: TriggerManage
           let body = raw.toString("utf8");
           if (header("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json") {
             try {
-              const pretty = JSON.stringify(JSON.parse(body), null, 2);
-              if (Buffer.byteLength(pretty) <= 65536) body = pretty;
+              const parsed: unknown = JSON.parse(body);
+              const compact = body.replace(/"(?:\\.|[^"\\])*"|[ \t\r\n]+/g, (token) =>
+                token.startsWith('"') ? token : "",
+              );
+              // Parsing can round numbers and discard repeated keys. Only change whitespace.
+              if (compact === JSON.stringify(parsed)) {
+                const pretty = JSON.stringify(parsed, null, 2);
+                if (Buffer.byteLength(pretty) <= 65536) body = pretty;
+              }
             } catch {
               /* Invalid JSON is still external data. */
             }

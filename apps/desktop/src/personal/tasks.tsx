@@ -87,6 +87,26 @@ const empty = {
   Done: "No finished chats",
 };
 
+function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
+  const hasProject = !!workspace?.projects.length;
+  return (
+    <EmptyState
+      icon={<SquareKanban />}
+      title="Your first task starts with a chat"
+      description={
+        hasProject
+          ? "Message an agent to track its progress here."
+          : "Start a project and message an agent to track its work here."
+      }
+      action={
+        <Button size="xl" onClick={onStartChat}>
+          {hasProject ? "Start a chat" : "Start a project"}
+        </Button>
+      }
+    />
+  );
+}
+
 type BriefMap = ReturnType<typeof useBriefs>;
 
 // One batched subscription per daemon, even when cards from many machines interleave.
@@ -121,6 +141,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const openAgent = useContext(AgentStartedContext);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ result: "sent" | "queued"; title: string } | null>(null);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(() => setReceipt(null), 5000);
+    return () => clearTimeout(timer);
+  }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
@@ -180,6 +206,14 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     compact ? "list" : "board",
   );
   const list = view === "list";
+  const [seen, setSeen] = usePref(
+    "concors.tasks.seen." + (user ?? "offline"),
+    ["new", "seen"] as const,
+    "new",
+  );
+  useEffect(() => {
+    if (all.length && seen === "new") setSeen("seen");
+  }, [all.length, seen, setSeen]);
   const preference = "concors.tasks.dismissed." + (user ?? "offline");
   const [dismissed, setDismissed] = useState(() => readDismissals(readPref(preference)));
   const [undo, setUndo] = useState<string | null>(null);
@@ -303,7 +337,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           ))}
         </div>
       </TeamHeader>
-      <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 -translate-x-1/2">
+      <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col gap-ds-2">
+        <Toast
+          open={!!receipt}
+          title={receipt?.result === "queued" ? "Message queued" : "Message sent"}
+          description={receipt && <span className="block truncate">{receipt.title}</span>}
+        />
         <Toast
           open={!!undo && hiddenKeys.has(undo)}
           title="Task dismissed"
@@ -321,6 +360,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           title="All tasks dismissed"
           description="Use Dismissed tasks to restore a chat to this board."
         />
+      ) : !all.length && seen === "new" && props.workspace && props.canEdit ? (
+        <FirstTask {...props} />
       ) : !rows.length ? (
         <StartChat {...props} />
       ) : (
@@ -461,6 +502,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
       {current && active && (
         <TaskDialog
           active={active}
+          onDelivered={(result) => setReceipt({ result, title: active.title })}
           keys={queue.map(reviewKey)}
           review={current}
           setReview={setReview}
@@ -475,6 +517,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         <TaskDialog
           key={inspected.key}
           active={inspected}
+          onDelivered={(result) => setReceipt({ result, title: inspected.title })}
           keys={[inspected.key]}
           review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}

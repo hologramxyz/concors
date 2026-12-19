@@ -1032,6 +1032,21 @@ it("bounds HTTP bodies, accepts any content type, pretty-prints JSON and returns
   ).toBe(202);
 });
 
+it("delivers the full JSON body when pretty-printing would change its contents", async () => {
+  const f = await setup();
+  const payload = '{"message":{"id":9007199254740993},"text":"original","text":"replacement"}';
+  const response = await f.app.inject({
+    method: "POST",
+    url: `/hooks/${f.id}`,
+    headers: { authorization: `Bearer ${f.secret}`, "content-type": "application/json" },
+    payload,
+  });
+  expect(response.statusCode).toBe(202);
+  const event = await f.settled(response.json().eventId as string);
+  expect(event.status).toBe("delivered");
+  expect(f.workspace.triggerPrompt(event.sessionId!, event.id)?.text).toContain(payload);
+});
+
 it("returns disabled/rate-limit errors and records delivery failures without replay", async () => {
   const f = await setup();
   for (let i = 0; i < 30; i++) f.accept(`key-${i}`);

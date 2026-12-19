@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
-import { agentProviderName, quickChoices } from "@concors/protocol";
+import { agentProviderName, quickChoices, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -18,7 +18,7 @@ import { useStepMotion, type LastStep } from "./use-step-motion";
 import { NeedsYouPill } from "./needs-you-pill";
 import { quickCommand } from "./quick-responses";
 import { reviewTitle } from "./review-title";
-import type { PersonalTask } from "./work";
+import { taskRecovery, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { ReviewActions, ReviewRequest, TryAgain } from "./task-responses";
 
@@ -28,7 +28,7 @@ export function OverviewReview({
   row,
   workspace,
   machine,
-  reply,
+  brief,
   index,
   count,
   onMove,
@@ -41,7 +41,7 @@ export function OverviewReview({
   row: PersonalTask;
   workspace: string;
   machine: string | undefined;
-  reply: string;
+  brief: SupervisorBrief | undefined;
   index: number;
   count: number;
   onMove: (direction: number) => void;
@@ -66,6 +66,7 @@ export function OverviewReview({
   const failed = !pending && agent.status === "failed";
   const paused = !pending && !failed && !!agent.queuePaused && !!agent.queue?.length;
   const error = failed ? agent.error?.trim() : "";
+  const recovery = taskRecovery(agent, brief, canEdit);
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = pickOf(explanation);
   const recommended =
@@ -83,7 +84,7 @@ export function OverviewReview({
       : "";
   // What the agent last said before it asked or failed, as it wrote it; nothing when it said
   // nothing, or only what the title already says.
-  const said = reply.trim();
+  const said = brief?.reply.trim() ?? "";
   const plain = (text: string) => text.replace(/\s+/g, " ").trim();
   const repeats = [title, pending?.questions[0]?.question, failed ? agent.error : undefined]
     .filter((text): text is string => !!text)
@@ -197,7 +198,25 @@ export function OverviewReview({
         </div>{" "}
         <div data-overview-review-body="" className="flex shrink-0 flex-col gap-ds-2 empty:hidden">
           {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
-          {explanation.status === "pending" ? (
+          {recovery ? (
+            <>
+              {recovery.summary && (
+                <div className="selectable grid gap-ds-1 text-ui wrap-anywhere">
+                  <span className="text-xs font-medium text-fg-secondary">{recovery.label}</span>
+                  <p>{recovery.summary}</p>
+                </div>
+              )}
+              {recovery.reason && (
+                <p className="selectable text-ui wrap-anywhere text-status-danger">
+                  {recovery.reason}
+                </p>
+              )}
+              {specific && specific !== recovery.reason && specific !== recovery.summary && (
+                <p className="selectable text-ui wrap-anywhere">{specific}</p>
+              )}
+              <p className="text-ui text-fg-secondary">{recovery.next}</p>
+            </>
+          ) : explanation.status === "pending" ? (
             // Two quiet lines where the explanation will be, as tall as one of two lines, so
             // nothing under it moves when it arrives.
             <span
@@ -272,7 +291,7 @@ export function OverviewReview({
           />
         ) : (
           <ReviewActions>
-            {failed ? (
+            {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
             ) : (
               <Button onClick={onOpen}>{paused ? "Review queue" : "Open chat"}</Button>

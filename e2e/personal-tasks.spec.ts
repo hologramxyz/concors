@@ -7,6 +7,29 @@ import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
 
+test("the first Tasks visit leads from an empty board to a project and a chat", async ({
+  page,
+}, info) => {
+  await signedIn(page);
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Tasks").click();
+  const intro = page.getByRole("heading", { name: "Your first task starts with a chat" });
+  await expect(intro).toBeVisible();
+  await page.screenshot({ path: info.outputPath("first-task.png") });
+  await button("Start a project").click();
+  await expect(page.getByRole("group", { name: "Start with" })).toBeVisible();
+  await button("Tasks").click();
+  await button("Start a chat").click();
+  await chooseProvider(page);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Review my changes");
+  await button("Send message").click();
+  await expect(page.getByRole("log")).toContainText("Hello from");
+  await button("Tasks").click();
+  await expect(page.locator("[data-session-card]")).toHaveCount(1);
+  await expect(intro).toHaveCount(0);
+});
+
 test("answer a personal task and follow up in the same session without a team", async ({
   page,
 }, info) => {
@@ -78,6 +101,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await dialog.getByLabel("Message this session").fill("hello again");
     await dialog.getByRole("button", { name: "Send to session" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Message sent" })).toBeVisible();
     await expect(waiting.locator("[data-session-card]")).toHaveCount(0);
     await expect(button("New personal channel")).toHaveCount(0);
     const next = ready.locator("[data-session-card]").filter({ hasText: "Personal studio" });
@@ -89,8 +113,12 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await button("Interrupt agent").click();
     await button("Tasks").click();
+    await expect(waiting.getByRole("button", { name: "Continue chat" })).toHaveCount(0);
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
     await expect(dialog).toContainText("Work stopped.");
+    await expect(dialog).toContainText("Last update");
+    await expect(dialog).toContainText("Hello from");
+    await expect(dialog).toContainText("where to pick up");
     await dialog.getByRole("link").click();
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await expect(button("Switch machine")).toHaveCount(0);
@@ -100,6 +128,69 @@ test("answer a personal task and follow up in the same session without a team", 
       "Personal studio",
     );
     expect(requests).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("queuing a task follow-up confirms delivery without answering the question", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-queued-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Website", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+    await button("Tasks").click();
+    const card = page.locator("[data-session-card]").filter({ hasText: "Which color?" });
+    await card.getByRole("button").filter({ hasText: "Website" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Message this session").fill("Check the page after that");
+    await dialog.getByRole("button", { name: "Queue follow-up" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Message queued" })).toBeVisible();
+    await expect(card).toBeVisible();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("failed sessions open from the card on the board and in the list", async ({ page }) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-failed-"));
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Website", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Please fail this");
+    await button("Send message").click();
+    await button("Tasks").click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    for (const view of ["Board", "List"]) {
+      await button(view).click();
+      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
+      await expect(card).toBeVisible();
+      await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
+      await card.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Your request");
+      await expect(dialog).toContainText("Fixture failure");
+      await expect(dialog).toContainText("Send a revised request");
+      await expect(dialog.getByRole("button", { name: "Try again" })).toBeEnabled();
+      await button("More actions").click();
+      await page.getByRole("menuitem", { name: "Show details" }).click();
+      await expect(dialog.locator("[data-overview-review-details]")).toContainText(
+        "Fixture failure",
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -338,32 +429,5 @@ test("a long command can be declined in the review but has no board shortcut", a
     ).toHaveCount(0);
   } finally {
     await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("a failed task opens from the card without a redundant action button", async ({ page }) => {
-  const directory = await mkdtemp(join(tmpdir(), "concors-session-"));
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
-  try {
-    await signedIn(page);
-    await page.goto("/");
-    await seedProject(page, "Website", directory, { initialPane: "default" });
-    await chooseProvider(page);
-    await page.getByRole("textbox", { name: "Message Codex" }).fill("Please fail this");
-    await button("Send message").click();
-    await button("Tasks").click();
-    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
-    for (const view of ["Board", "List"]) {
-      await button(view).click();
-      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
-      await expect(card).toBeVisible();
-      await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
-      await card.click();
-      await expect(page.getByRole("dialog")).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
   }
 });

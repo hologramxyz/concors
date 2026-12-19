@@ -11,10 +11,12 @@ export function TaskPrompt({
   agent,
   canEdit,
   close,
+  onDelivered,
 }: {
   agent: AgentInfo;
   canEdit: boolean;
   close: () => void;
+  onDelivered: (result: "sent" | "queued") => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [draft, setDraft] = useState("");
@@ -52,6 +54,9 @@ export function TaskPrompt({
         attempt.current = null;
         throw new Error(outcome.message);
       }
+      // A live session update can move this task out of Needs you before the acknowledgement.
+      // Report it to the board, but never close a different review.
+      onDelivered(operation.kind === "queue-add" ? "queued" : "sent");
       if (mounted.current) close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Message not sent. Try again.");
@@ -104,14 +109,21 @@ export function TaskPrompt({
           <ArrowUp />
         </Button>
       </div>
-      {queue && canEdit && (
-        <span className="text-xs text-fg-secondary">
-          {agent.pending.length
-            ? "Queued until you answer the request above."
-            : agent.queuePaused
-              ? "Resume the queue in chat to continue."
-              : "Sends after the current turn."}
+      {busy ? (
+        <span role="status" className="text-xs text-fg-secondary">
+          Sending…
         </span>
+      ) : (
+        queue &&
+        canEdit && (
+          <span className="text-xs text-fg-secondary">
+            {agent.pending.length
+              ? "Sends after you answer the request above."
+              : agent.queuePaused
+                ? "Resume the queue in chat to continue."
+                : "Sends after the current turn."}
+          </span>
+        )
       )}
       {(!ready || error) && (
         <span className="text-xs text-status-danger" role="alert">

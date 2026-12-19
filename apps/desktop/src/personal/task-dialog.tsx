@@ -19,6 +19,7 @@ export function TaskDialog({
   active,
   keys,
   open,
+  onDelivered,
   review,
   setReview,
   briefs,
@@ -29,6 +30,7 @@ export function TaskDialog({
   active: PersonalTask & { source: Source | undefined };
   keys: string[];
   open: () => void;
+  onDelivered: (result: "sent" | "queued") => void;
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
@@ -94,8 +96,8 @@ export function TaskDialog({
   const { agent, title } = active;
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
-  const reply = currentBrief(agent, briefs?.get(agent.id))?.reply ?? "";
-  const summary = reply || taskSummary(agent, briefs?.get(agent.id));
+  const brief = currentBrief(agent, briefs?.get(agent.id));
+  const summary = brief?.reply || taskSummary(agent, brief);
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -138,7 +140,7 @@ export function TaskDialog({
                 row={active}
                 workspace={active.project}
                 machine={machine}
-                reply={reply}
+                brief={brief}
                 canEdit={canEdit}
                 waited={age === "now" ? "Waiting since just now" : `Waiting ${age}`}
                 index={position}
@@ -209,7 +211,13 @@ export function TaskDialog({
               </div>
             )}
           </div>
-          <TaskPrompt key={review.key} agent={agent} canEdit={canEdit} close={close} />
+          <TaskPrompt
+            key={review.key}
+            agent={agent}
+            canEdit={canEdit}
+            close={close}
+            onDelivered={onDelivered}
+          />
         </MachineScope>
       </DialogContent>
     </Dialog>
