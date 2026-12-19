@@ -31,6 +31,7 @@ import {
 import { cn } from "cn";
 import { AgentMarkdown } from "@/agents/markdown";
 import { useAgents } from "@/agents/context";
+import { useFleet } from "@/machines/fleet-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -83,7 +84,7 @@ import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles"
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
-import { botStartFor } from "./bot-start";
+import { botStartFor, connectedBotChatSource } from "./bot-start";
 import { BotStartedChatPanel } from "./bot-started-chat";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
@@ -220,9 +221,16 @@ export function TeamConversation({
   const thread = local ? { ...remote, data: local.data } : remote;
   const conn = useContext(TerminalConnectionContext);
   const agents = useAgents();
-  const [botChatId, setBotChatId] = useState<string | null>(null);
-  const botChat =
-    conn?.state.status === "ready" ? agents.find((agent) => agent.id === botChatId) : undefined;
+  const fleet = useFleet();
+  const [botChatTarget, setBotChatTarget] = useState<{ machine: string; id: string } | null>(null);
+  const botChatSource = botChatTarget
+    ? connectedBotChatSource(
+        botChatTarget.machine,
+        { machine, agents, connection: conn },
+        fleet?.sources,
+      )
+    : undefined;
+  const botChat = botChatSource?.agents.find((agent) => agent.id === botChatTarget?.id);
   const startedBy = botStartFor(botChat, user, teamId);
   const botChatOwner = view.bots.find((bot) => bot.id === startedBy?.botId);
   const target = useContext(TeamBindingContext);
@@ -268,7 +276,7 @@ export function TeamConversation({
 
   useEffect(() => {
     setActiveThreadId(null);
-    setBotChatId(null);
+    setBotChatTarget(null);
     setEditing(null);
     setArchive(null);
     setSearchOpen(false);
@@ -469,7 +477,7 @@ export function TeamConversation({
   }, [allMessages, normalizedQuery]);
 
   const openThread = (threadId: string | null) => {
-    setBotChatId(null);
+    setBotChatTarget(null);
     setActiveThreadId(threadId);
   };
   const jumpToMessage = (m: TeamMessage) => {
@@ -601,7 +609,7 @@ export function TeamConversation({
     workspace,
     connection: conn,
     teamId,
-    onOpenBotChat: setBotChatId,
+    onOpenBotChat: (machine: string, id: string) => setBotChatTarget({ machine, id }),
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
 
@@ -1436,13 +1444,14 @@ export function TeamConversation({
       </div>
 
       <SidePanelPresence key={id}>
-        {botChat && botChatOwner ? (
-          <BotStartedChatPanel
-            key={botChat.id}
-            agent={botChat}
-            bot={botChatOwner}
-            onClose={() => setBotChatId(null)}
-          />
+        {botChat && botChatOwner && botChatSource ? (
+          <TerminalConnectionContext.Provider value={botChatSource.connection} key={botChat.id}>
+            <BotStartedChatPanel
+              agent={botChat}
+              bot={botChatOwner}
+              onClose={() => setBotChatTarget(null)}
+            />
+          </TerminalConnectionContext.Provider>
         ) : activeParent ? (
           <SidePanel
             label="Thread"

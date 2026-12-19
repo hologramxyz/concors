@@ -29,8 +29,9 @@ import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { manualBoardsEnabled, STAGES, useTeam } from "./state";
 import { AGENT_STATUS, useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
+import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "./avatars";
-import { botStartFor } from "./bot-start";
+import { botStartFor, connectedBotChatSource } from "./bot-start";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
@@ -59,10 +60,11 @@ export function MessageCards({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   teamId?: string;
-  onOpenBotChat?: (id: string) => void;
+  onOpenBotChat?: (machine: string, id: string) => void;
 }) {
   const { go, user } = useTeam();
   const agents = useAgents();
+  const fleet = useFleet();
   const links = cards.flatMap((c) => {
     if (c.kind === "task") {
       if (!manualBoardsEnabled) return [];
@@ -146,10 +148,14 @@ export function MessageCards({
         <WorkLines>
           {mine.map((action) => {
             const agent =
-              onOpenBotChat &&
-              action.operation.kind === "start_session" &&
-              action.machine === machine
-                ? agents.find((agent) => botStartFor(agent, user, teamId)?.actionId === action.id)
+              onOpenBotChat && action.operation.kind === "start_session"
+                ? connectedBotChatSource(
+                    action.machine,
+                    { machine, agents, connection },
+                    fleet?.sources,
+                  )?.agents.find(
+                    (agent) => botStartFor(agent, user, teamId)?.actionId === action.id,
+                  )
                 : undefined;
             const author = view.bots.find((bot) => bot.id === agent?.botStart?.botId);
             return (
@@ -168,7 +174,7 @@ export function MessageCards({
                       type="button"
                       className={cn(chip, "mb-ds-1")}
                       data-bot-started-chat-card=""
-                      onClick={() => onOpenBotChat(agent.id)}
+                      onClick={() => onOpenBotChat(action.machine, agent.id)}
                     >
                       <BotAvatar name={author.name} appearance={author.appearance} />
                       <span className="truncate font-medium">{chatName(agent)}</span>
