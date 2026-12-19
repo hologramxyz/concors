@@ -860,6 +860,56 @@ it("pauses queued work across an interrupted daemon restart until explicitly res
   expect(resumed?.requests.filter((r) => r.method === "turn/start")).toHaveLength(1);
 });
 
+it("persists only the delegated turn outcome across reconnect and restart", async () => {
+  const { a, b, id } = await setup();
+  await action(a, { kind: "send", sessionId: id, text: "hold unrelated work" });
+  await expect.poll(() => a.agents[0]?.turnId?.startsWith("turn-")).toBe(true);
+  const prior = a.agents[0]!.turnId;
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  expect(
+    (
+      await action(
+        a,
+        {
+          kind: "queue-add",
+          sessionId: id,
+          text: "hold delegated work",
+          trackCompletion: true,
+        },
+        requestId,
+      )
+    ).outcome.status,
+  ).toBe("ok");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  providers[0]!.emit("item/completed", {
+    item: { id: "unrelated", type: "agentMessage", text: "Unrelated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(prior);
+  expect(a.agents[0]?.status).toBe("working");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  a.disconnect();
+  b.disconnect();
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await server!.close();
+  const c = await open(await boot());
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+  await action(c, { kind: "send", sessionId: id, text: "fail" });
+  await expect.poll(() => c.agents[0]?.status).toBe("failed");
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
 it("keeps queued attachment bytes private and removes canceled follow-ups", async () => {
   const { a, id } = await setup();
   await action(a, { kind: "queue-pause", sessionId: id, paused: true });

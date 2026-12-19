@@ -264,6 +264,10 @@ export class AgentManager {
     // them too, and would otherwise read as done with nothing more to come.
     for (const info of store.agents())
       if (["starting", "working", "needs_input"].includes(info.status) || info.backgroundAgents) {
+        const error = outOfMemory
+          ? "This machine ran out of memory, which stopped its agents. Your saved conversation can be continued; the previous prompt will not be resent. A machine with more memory, or swap, keeps large tasks running."
+          : "The daemon restarted. Your saved conversation can be continued; the previous prompt will not be resent.";
+        store.finishDelegatedTurn(info, "interrupted", error);
         store.saveAgent({
           ...info,
           status: "interrupted",
@@ -272,9 +276,7 @@ export class AgentManager {
           pending: info.pending.filter((p) => p.asynchronous),
           attention: info.pending.some((p) => p.asynchronous) ? info.attention : null,
           turnId: null,
-          error: outOfMemory
-            ? "This machine ran out of memory, which stopped its agents. Your saved conversation can be continued; the previous prompt will not be resent. A machine with more memory, or swap, keeps large tasks running."
-            : "The daemon restarted. Your saved conversation can be continued; the previous prompt will not be resent.",
+          error,
           revision: info.revision + 1,
           updatedAt: new Date().toISOString(),
         });
@@ -310,8 +312,13 @@ export class AgentManager {
         return;
       }
       const result = await this.request(request, trigger ? "webhook" : "local");
-      if (result.outcome.status === "error")
+      if (result.outcome.status === "error") {
+        this.#store.finishQueuedCompletion(head.id, id, {
+          status: "failed",
+          result: result.outcome.message.slice(0, 7000),
+        });
         this.update(id, { queuePaused: true, error: result.outcome.message });
+      }
     } finally {
       this.deliveries.delete(request.requestId);
       this.draining.delete(id);
@@ -405,6 +412,11 @@ export class AgentManager {
     else if (next.status === "done" && (prior.status !== "done" || next.turnId !== prior.turnId))
       next.attention = { id: randomUUID(), kind: "done", createdAt: next.updatedAt, seen: false };
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
+    if (
+      prior.turnId === next.turnId &&
+      (next.status === "done" || next.status === "failed" || next.status === "interrupted")
+    )
+      this.#store.finishDelegatedTurn(prior, next.status, next.error);
     this.#store.saveAgent(next);
     this.#emit({ type: "agent.state", agent: next });
     const runtime = this.#runtimes.get(id);
@@ -1283,6 +1295,19 @@ export class AgentManager {
           },
         };
       }
+      if (op.kind === "queue-completion") {
+        const info = this.#store.agent(op.sessionId);
+        const queuedCompletion = this.#store.queuedCompletion(op.id, info.id);
+        return {
+          type: "agent.result",
+          requestId: request.requestId,
+          outcome: {
+            status: "ok",
+            conversation: { agent: info, items: [], hasMore: false },
+            ...(queuedCompletion ? { queuedCompletion } : {}),
+          },
+        };
+      }
       if (op.kind === "read") {
         const info = this.#store.agent(op.sessionId);
         if (
@@ -1913,6 +1938,8 @@ export class AgentManager {
               ? "This agent cannot take attachments mid-turn. The follow-up stays queued."
               : "A follow-up can steer only while the agent works, and not as a slash command. It stays queued.",
           );
+        if (this.#store.queuedCompletion(entry.id, info.id) === null)
+          throw new Error("Delegated work runs in its own turn and cannot steer this chat.");
         const queued = this.#store.queuedRequest(entry.id, info.id)?.operation;
         const files: MessageFiles =
           queued?.kind === "send"
@@ -1951,6 +1978,8 @@ export class AgentManager {
           paused = info.queuePaused ?? false;
         let delivery: AgentRequest | undefined;
         if (op.kind === "queue-add") {
+          if (op.trackCompletion && op.text.startsWith("/"))
+            throw new Error("Delegated work must use a message, not a slash command.");
           if (queue.length >= 20) throw new Error("Queue up to 20 follow-ups per agent.");
           queue = [
             ...queue,
