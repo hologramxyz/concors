@@ -1096,12 +1096,7 @@ export class WorkspaceStore {
       )
       .run(JSON.stringify(completion), id, sessionId);
   }
-  finishDelegatedTurn(
-    prior: AgentInfo,
-    status: QueuedCompletion["status"],
-    error: string | null,
-  ): void {
-    if (!prior.turnId || !ACTIVE_AGENT.includes(prior.status)) return;
+  pendingDelegatedAction(sessionId: string, turnId: string): string | undefined {
     const row = this.#db
       .prepare(
         `SELECT c.id FROM agent_queue_completions c
@@ -1109,15 +1104,24 @@ export class WorkspaceStore {
         WHERE c.session_id = ? AND c.completion IS NULL
           AND (json_extract(p.item, '$.turnId') = ? OR 'pending:' || c.delivery_id = ?)`,
       )
-      .get(prior.id, prior.turnId, prior.turnId);
-    if (!row) return;
+      .get(sessionId, turnId, turnId);
+    return row ? String(row["id"]) : undefined;
+  }
+  finishDelegatedTurn(
+    prior: AgentInfo,
+    status: QueuedCompletion["status"],
+    error: string | null,
+  ): void {
+    if (!prior.turnId || !ACTIVE_AGENT.includes(prior.status)) return;
+    const id = this.pendingDelegatedAction(prior.id, prior.turnId);
+    if (!id) return;
     const reply =
       status === "done"
         ? this.agentTurnItems(prior.id, prior.turnId).findLast(
             (item) => item.kind === "assistant" && item.status === "completed" && item.text.trim(),
           )?.text
         : error;
-    this.finishQueuedCompletion(String(row["id"]), prior.id, {
+    this.finishQueuedCompletion(id, prior.id, {
       status,
       ...(reply ? { result: reply.trim().slice(0, 7000) } : {}),
     });

@@ -910,6 +910,32 @@ it("persists only the delegated turn outcome across reconnect and restart", asyn
   });
 });
 
+it("keeps private steering out of a delegated turn whose result goes to Teams", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const turnId = a.agents[0]!.turnId!;
+  const privateText = "Private local message";
+  const queued = randomUUID();
+  await action(a, { kind: "queue-add", sessionId: id, text: privateText }, queued);
+  for (const op of [
+    { kind: "steer", sessionId: id, turnId, text: privateText },
+    { kind: "queue-steer", sessionId: id, turnId, id: queued },
+  ] as const) {
+    expect((await action(a, op)).outcome).toMatchObject({
+      status: "error",
+      message: expect.stringContaining("result of this turn is shared"),
+    });
+  }
+  expect(providers[0]!.requests.some((request) => request.method === "session/steer")).toBe(false);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: queued }));
+});
+
 it("recovers an interrupted delegated turn reserved just before restart", async () => {
   const { a, b, id } = await setup();
   const requestId = randomUUID();

@@ -1856,6 +1856,11 @@ export class AgentManager {
         op.uploads?.length
       )
         await claimUploads(this.#store.attachmentsDirectory, info.id, op.uploads);
+      if (
+        (op.kind === "steer" || op.kind === "queue-steer") &&
+        this.#store.pendingDelegatedAction(info.id, op.turnId)
+      )
+        throw new Error("Queue the message instead. The result of this turn is shared with Teams.");
       if (op.kind === "steer") {
         if (
           !info.controls?.steer ||
