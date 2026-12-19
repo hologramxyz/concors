@@ -10,12 +10,14 @@ export function ControlTooltip({
   text,
   shortcut,
   hidden = false,
+  disabled,
   side = "top",
   children,
 }: {
   text: string;
   shortcut?: string | undefined;
   hidden?: boolean;
+  disabled?: boolean | undefined;
   /** Above, for the composer's controls; below for one with other controls above it. */
   side?: "top" | "bottom";
   children: ReactElement;
@@ -25,6 +27,7 @@ export function ControlTooltip({
       content={text}
       keys={shortcut}
       hidden={hidden}
+      disabled={disabled}
       place={side === "top" ? "above" : "title-bar"}
     >
       {children}
