@@ -11,8 +11,8 @@
 
 mod daemon;
 mod downloads;
-#[cfg(target_os = "macos")]
 mod mcp_apps;
+#[cfg(target_os = "macos")]
 mod menu;
 mod microphone;
 mod notifications;
