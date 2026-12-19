@@ -1,3 +1,4 @@
+import { mcpCallResult, splitMcpToolName } from "../mcp-result.ts";
 import { planSteps } from "../providers/plans.ts";
 import { z } from "zod";
 import { AgentActivityStepSchema, SUB_AGENT_STEPS, type AgentItem } from "@concors/protocol";
@@ -195,6 +196,7 @@ export function mapCodexItem(
           type: "mcp",
           input: detail(item["arguments"]).slice(0, 16000),
           output: detail(item["result"] ?? item["error"]).slice(0, 16000),
+          ...mcpPresentation(item),
         },
         text: text(item["tool"]),
         detail: detail({ input: item["arguments"], output: item["result"], error: item["error"] }),
@@ -275,4 +277,15 @@ export function mapCodexItem(
         detail: detail(item),
       };
   }
+}
+
+/** The server and structured result of an MCP call, for MCP Apps cards. */
+function mcpPresentation(item: Record<string, unknown>): {
+  server?: string;
+  mcpResult?: Record<string, unknown>;
+} {
+  const named = typeof item["server"] === "string" && item["server"] ? item["server"] : undefined;
+  const server = named ?? splitMcpToolName(text(item["tool"]))?.server;
+  const mcpResult = item["error"] ? undefined : mcpCallResult(item["result"]);
+  return { ...(server ? { server } : {}), ...(mcpResult ? { mcpResult } : {}) };
 }
