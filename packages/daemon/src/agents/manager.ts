@@ -1,3 +1,4 @@
+import { McpAppHost } from "../mcp-apps/host.ts";
 import { isPersonalBotChat, sessionProjects, subscriptionEngine } from "@concors/protocol";
 import { runsUnattended, UNATTENDED_REFUSAL } from "../triggers/manager.ts";
 import { questionAnswers } from "./questions.ts";
@@ -191,6 +192,10 @@ export class AgentManager {
     }
   >();
   private readonly tools: ((info: AgentInfo) => AgentToolContext) | undefined;
+  /** Cards from the machine's MCP servers, and their calls back to those servers. */
+  private readonly mcpApps: McpAppHost;
+  private readonly cardCalls = new Map<string, Promise<Record<string, unknown>>>();
+  private readonly cardResults = new Map<string, Record<string, unknown>>();
   private readonly stopVersionWatch: () => void;
   constructor(
     store: WorkspaceStore,
@@ -203,6 +208,7 @@ export class AgentManager {
   ) {
     this.tools = tools;
     this.registry = registry;
+    this.mcpApps = new McpAppHost(() => registry.mcpServers());
     this.#store = store;
     this.#emit = emit;
     // Old closed chats removed to make room for a new one: stop anything still attached to them,
@@ -778,6 +784,7 @@ export class AgentManager {
    * restart and keep their conversations, and busy ones reload once they are idle.
    */
   mcpServersChanged(): void {
+    this.mcpApps.reset();
     this.refreshSessions(() => true, false);
   }
   private refreshSessions(matches: (info: AgentInfo) => boolean, resetEmptyThreads = true): void {
@@ -1108,6 +1115,39 @@ export class AgentManager {
     return this.#store.agent(info.id);
   }
 
+  // The socket replays outstanding requests on reconnect. Reserve before the first await,
+  // even if the server might never return. Keep small results only in memory, so a lost
+  // response after a restart cannot turn into a second external action.
+  private async callCardTool(
+    request: AgentRequest,
+    info: AgentInfo,
+    op: Extract<AgentRequest["operation"], { kind: "mcp-app-call" }>,
+  ): Promise<Record<string, unknown>> {
+    const id = request.requestId;
+    if (this.#store.agentReceipt(request)) {
+      const prior = this.cardCalls.get(id) ?? this.cardResults.get(id);
+      if (prior) return prior;
+      throw new Error(
+        this.#store.agentActionError(id) ??
+          "This card action was already submitted. Check the result on the server before trying again.",
+      );
+    }
+    this.#store.reserveAgentAction(request, info);
+    const call = this.mcpApps.call(op.server, op.tool, op.arguments);
+    this.cardCalls.set(id, call);
+    try {
+      const result = await call;
+      if (JSON.stringify(result).length <= 64_000) {
+        const oldest = this.cardResults.keys().next().value;
+        if (this.cardResults.size >= 64 && oldest !== undefined) this.cardResults.delete(oldest);
+        this.cardResults.set(id, result);
+      }
+      return result;
+    } finally {
+      this.cardCalls.delete(id);
+    }
+  }
+
   /** Only daemon-owned event receipts can label a user prompt, including queued deliveries. */
   triggerLabel?: (eventId: string) => AgentItem["trigger"];
 
@@ -1347,6 +1387,25 @@ export class AgentManager {
             conversation: this.#store.agentConversation(info.id),
             childItems: childItems.slice(-80),
           },
+        };
+      }
+      if (op.kind === "mcp-app-view" || op.kind === "mcp-app-call" || op.kind === "mcp-app-read") {
+        // The session only scopes the request to a chat the viewer can see; cards come from the
+        // machine-wide servers, which every chat on this machine shares.
+        const info = this.#store.agent(op.sessionId);
+        const extra =
+          op.kind === "mcp-app-view"
+            ? { mcpApp: await this.mcpApps.view(op.server, op.tool) }
+            : {
+                mcpAppResult:
+                  op.kind === "mcp-app-call"
+                    ? await this.callCardTool(request, info, op)
+                    : await this.mcpApps.read(op.server, op.uri),
+              };
+        return {
+          type: "agent.result",
+          requestId: request.requestId,
+          outcome: { status: "ok", conversation: this.#store.agentConversation(info.id), ...extra },
         };
       }
       if (op.kind === "mcp-status") {
@@ -3291,6 +3350,7 @@ export class AgentManager {
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
+    await this.mcpApps.close();
     clearInterval(this.#memoryTimer);
     this.stopVersionWatch();
     await this.nativeSessions.close();

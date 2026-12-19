@@ -38,6 +38,7 @@ import {
   type WorkspaceTab,
 } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { cardFor, lookUpCards, useCardLookups } from "./mcp-app-views";
 import { PlanProgress } from "./plan-progress";
 import { useAgents } from "./context";
 import { useConversation } from "./conversation";
@@ -1015,10 +1016,21 @@ function HistoryError({ message, onRetry }: { message: string; onRetry: () => vo
  */
 function useTimelineRows(items: AgentItem[], agent: AgentInfo | undefined) {
   const pending = agent?.pending;
+  const connection = useContext(TerminalConnectionContext);
+  const sessionId = agent?.id;
+  // Which MCP tools have cards is asked once per tool; an answer re-derives the rows.
+  const lookups = useCardLookups();
+  useEffect(() => {
+    if (sessionId) lookUpCards(connection, sessionId, items);
+  }, [connection, sessionId, items]);
   return useMemo(() => {
     const waiting = new Set(
       pending?.flatMap((request) => (request.sourceItemId ? [request.sourceItemId] : [])),
     );
-    return groupTurnActivity(activitySteps(timelineView(items), waiting));
-  }, [items, pending]);
+    return groupTurnActivity(
+      activitySteps(timelineView(items), waiting, (item) => cardFor(connection, item)),
+    );
+    // `lookups` changes when a card lookup answers, which `cardFor` reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, pending, connection, lookups]);
 }

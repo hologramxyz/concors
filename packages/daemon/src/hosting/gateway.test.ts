@@ -98,9 +98,10 @@ async function cliGateway(directory: string, env: NodeJS.ProcessEnv = {}) {
   child.stdout.on("data", (data: Buffer) => {
     output += data.toString();
   });
-  await expect
-    .poll(() => /ready at (http:\/\/[^\s]+)/.exec(output)?.[1], { timeout: 15000 })
-    .toBeTruthy();
+  // A cold Windows launch starts two Node processes. The host alone can take 20s before
+  // the gateway prints its URL. Keep the subsequent token handshakes on their own deadlines.
+  const timeout = process.platform === "win32" ? 30_000 : 15_000;
+  await expect.poll(() => /ready at (http:\/\/[^\s]+)/.exec(output)?.[1], { timeout }).toBeTruthy();
   return { child, exited, url: /ready at (http:\/\/[^\s]+)/.exec(output)![1]! };
 }
 

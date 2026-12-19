@@ -1,4 +1,4 @@
-import type { AgentItem } from "@concors/protocol";
+import type { AgentItem, McpAppView } from "@concors/protocol";
 import { toolGroupKey } from "./tool-label";
 
 /**
@@ -12,6 +12,8 @@ export type TimelineEntry = AgentItem & {
   activity?: TimelineEntry[];
   quiet?: true;
   approval?: string;
+  /** An MCP call whose tool has an MCP Apps card: shown as that card, not folded into activity. */
+  card?: McpAppView;
 };
 
 /**

@@ -9,6 +9,7 @@ import { ChevronRight, FileCode, GitFork, Terminal, Wrench, XCircle } from "luci
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { PlanProgress } from "./plan-progress";
 import { SubAgentCard } from "./sub-agent-card";
+import { McpAppCard } from "./mcp-app-card";
 import { BrailleSpinner } from "./activity";
 import { Collapse } from "./collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
@@ -134,6 +135,7 @@ function TimelineItemRow({
   if (data?.type === "thinking")
     return <Thinking item={item} running={running} animate={animate} />;
   if (data?.type === "sub_agent") return <SubAgentCard item={item} running={running} />;
+  if (item.card) return <McpAppCard item={item} view={item.card} running={running} />;
   if (item.kind === "system") {
     const worked =
       item.id === `turn:${item.turnId}` && item.status === "completed" && /^\d+s$/.test(item.text)

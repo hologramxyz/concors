@@ -243,6 +243,13 @@ const AgentPresentationSchema = z.object({
    * turn that started it and its row stays live until the CLI says it finished.
    */
   background: z.boolean().optional(),
+  /** The MCP server an `mcp` call went to, when the provider names it. */
+  server: z.string().max(256).optional(),
+  /**
+   * An `mcp` call's result as the server sent it (`content`, `structuredContent`, `_meta`), for an
+   * MCP Apps card to show. Kept only while small; `output` always carries it as text.
+   */
+  mcpResult: z.record(z.string(), z.unknown()).optional(),
 });
 export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
 /** A personal bot lives on the machine and follows its active provider conversation. */
@@ -402,6 +409,26 @@ export const AgentMessageIndexSchema = z.object({
   hasMore: z.boolean(),
 });
 export type AgentMessageIndex = z.infer<typeof AgentMessageIndexSchema>;
+const McpName = z.string().min(1).max(256);
+const McpToolName = z.string().min(1).max(256);
+/** The MIME type of an MCP Apps card (MCP Apps extension, `io.modelcontextprotocol/ui`). */
+export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
+/** Where a card may load from or connect to, as its server declares (`_meta.ui.csp`). */
+export const McpAppCspSchema = z.object({
+  connectDomains: z.array(z.string().max(2048)).max(64).optional(),
+  resourceDomains: z.array(z.string().max(2048)).max(64).optional(),
+  frameDomains: z.array(z.string().max(2048)).max(64).optional(),
+  baseUriDomains: z.array(z.string().max(2048)).max(64).optional(),
+});
+export type McpAppCsp = z.infer<typeof McpAppCspSchema>;
+export const McpAppViewSchema = z.object({
+  uri: z.string().max(4096),
+  html: z.string().max(4_000_000),
+  csp: McpAppCspSchema.optional(),
+  permissions: z.record(z.string(), z.object({}).passthrough()).optional(),
+  prefersBorder: z.boolean().optional(),
+});
+export type McpAppView = z.infer<typeof McpAppViewSchema>;
 export const AgentOperationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("open-session"),
@@ -454,6 +481,23 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
     server: z.string().min(1).max(256),
     action: z.enum(["start", "callback", "check"]),
     callbackUrl: z.string().url().max(8192).optional(),
+  }),
+  /** The MCP Apps card a tool names, read from the machine's MCP server; null when it has none. */
+  z.object({ kind: z.literal("mcp-app-view"), sessionId: Id, server: McpName, tool: McpToolName }),
+  /** A card calling a tool on its own server; refused unless the tool is visible to apps. */
+  z.object({
+    kind: z.literal("mcp-app-call"),
+    sessionId: Id,
+    server: McpName,
+    tool: McpToolName,
+    arguments: z.record(z.string(), z.unknown()).default({}),
+  }),
+  /** A card reading a resource from its own server. */
+  z.object({
+    kind: z.literal("mcp-app-read"),
+    sessionId: Id,
+    server: McpName,
+    uri: z.string().min(1).max(4096),
   }),
   z.object({ kind: z.literal("sessions-list"), sessionId: Id }),
   z.object({
@@ -632,6 +676,10 @@ export const AgentResultSchema = z.object({
       file: AgentFileSchema.optional(),
       messageIndex: AgentMessageIndexSchema.optional(),
       usage: AgentPlanUsageSchema.optional(),
+      /** `mcp-app-view`: the card, or null when the tool has none. */
+      mcpApp: McpAppViewSchema.nullable().optional(),
+      /** `mcp-app-call`: the tool's result; `mcp-app-read`: the resource's `contents`. */
+      mcpAppResult: z.record(z.string(), z.unknown()).optional(),
     }),
     z.object({ status: z.literal("error"), message: z.string() }),
   ]),
@@ -643,6 +691,8 @@ export const AGENT_SESSION_LIMIT = 128;
 export const AGENT_SESSION_WARNING = 110;
 /** The daemon accepts `pin` and `delete`, and skips pinned chats when it makes room. */
 export const AGENT_PIN_DELETE_CAPABILITY = "agent-pin-delete";
+/** The daemon accepts `mcp-app-view`, `mcp-app-call` and `mcp-app-read`, and fills `mcpResult`. */
+export const MCP_APPS_CAPABILITY = "mcp-apps";
 /** The daemon accepts `mcp-reload`. */
 export const MCP_RELOAD_CAPABILITY = "mcp-reload";
 export const RetiredAgentSchema = z.object({
