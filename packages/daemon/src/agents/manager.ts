@@ -1233,6 +1233,9 @@ export class AgentManager {
           text: `Implement this plan:\n\n${text}`.slice(0, 16000),
         };
       } else operation = original;
+      const delegatedSteer =
+        (operation.kind === "steer" || operation.kind === "queue-steer") &&
+        this.#store.pendingDelegatedAction(operation.sessionId, operation.turnId);
       const op =
         operation.kind === "command"
           ? {
@@ -1242,7 +1245,9 @@ export class AgentManager {
               attachments: undefined,
               uploads: undefined,
             }
-          : operation;
+          : operation.kind === "steer" && delegatedSteer && !parseAgentCommand(operation.text)
+            ? { ...operation, kind: "queue-add" as const, trackCompletion: false }
+            : operation;
       if (op.kind === "read-attachment") {
         const info = this.#store.agent(op.sessionId);
         const kept = this.#store.agentAttachment(info.id, op.itemId, op.index);
@@ -1850,18 +1855,28 @@ export class AgentManager {
       }
       if (this.mutations.has(info.id))
         throw new Error("This session is being changed. Try again when it finishes.");
+      if (delegatedSteer) {
+        if (op.kind === "queue-steer")
+          throw new Error(
+            "Queue the message instead. The result of this turn is shared with Teams.",
+          );
+        if (op.kind === "steer") throw new Error("Steering does not run slash commands.");
+      }
+      if (op.kind === "queue-add") {
+        if (op.trackCompletion && parseAgentCommand(op.text))
+          throw new Error("Delegated work must use a message, not a slash command.");
+        if ((info.queue?.length ?? 0) >= 20)
+          throw new Error("Queue up to 20 follow-ups per agent.");
+      }
       // Uploaded files become the chat's before anything refers to them, so they cannot be swept
       // away while a message waits in the queue.
       if (
         (op.kind === "send" || op.kind === "steer" || op.kind === "queue-add") &&
         op.uploads?.length
-      )
+      ) {
         await claimUploads(this.#store.attachmentsDirectory, info.id, op.uploads);
-      if (
-        (op.kind === "steer" || op.kind === "queue-steer") &&
-        this.#store.pendingDelegatedAction(info.id, op.turnId)
-      )
-        throw new Error("Queue the message instead. The result of this turn is shared with Teams.");
+        if (op.kind === "queue-add") info = this.#store.agent(info.id);
+      }
       if (op.kind === "steer") {
         if (
           !info.controls?.steer ||
@@ -1984,9 +1999,6 @@ export class AgentManager {
           paused = info.queuePaused ?? false;
         let delivery: AgentRequest | undefined;
         if (op.kind === "queue-add") {
-          if (op.trackCompletion && parseAgentCommand(op.text))
-            throw new Error("Delegated work must use a message, not a slash command.");
-          if (queue.length >= 20) throw new Error("Queue up to 20 follow-ups per agent.");
           queue = [
             ...queue,
             {

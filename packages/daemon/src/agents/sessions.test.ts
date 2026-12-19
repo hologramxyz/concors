@@ -958,7 +958,7 @@ it("accepts delegated prompts with absolute paths but not slash commands", async
   ).toMatchObject({ input: [{ type: "text", text }] });
 });
 
-it("keeps private steering out of a delegated turn whose result goes to Teams", async () => {
+it("queues private steering and its upload for a separate turn from the Teams result", async () => {
   const { a, id } = await setup();
   const requestId = randomUUID();
   await action(
@@ -970,18 +970,82 @@ it("keeps private steering out of a delegated turn whose result goes to Teams", 
   const turnId = a.agents[0]!.turnId!;
   const privateText = "Private local message";
   const queued = randomUUID();
-  await action(a, { kind: "queue-add", sessionId: id, text: privateText }, queued);
-  for (const op of [
-    { kind: "steer", sessionId: id, turnId, text: privateText },
-    { kind: "queue-steer", sessionId: id, turnId, id: queued },
-  ] as const) {
-    expect((await action(a, op)).outcome).toMatchObject({
-      status: "error",
-      message: expect.stringContaining("result of this turn is shared"),
-    });
-  }
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  const steer = {
+    kind: "steer",
+    sessionId: id,
+    turnId,
+    text: privateText,
+    uploads: [upload],
+  } satisfies AgentOperation;
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  await expect
+    .poll(() => a.agents[0]?.queue)
+    .toEqual([
+      expect.objectContaining({
+        id: queued,
+        text: privateText,
+        attachments: [{ name: upload.name, mime: upload.mime }],
+      }),
+    ]);
+  expect(
+    (await action(a, { kind: "queue-steer", sessionId: id, turnId, id: queued })).outcome,
+  ).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("result of this turn is shared"),
+  });
   expect(providers[0]!.requests.some((request) => request.method === "session/steer")).toBe(false);
   expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: queued }));
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toHaveLength(
+    1,
+  );
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(turnId);
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toEqual([
+    expect.anything(),
+    expect.objectContaining({
+      params: expect.objectContaining({
+        input: [
+          { type: "text", text: privateText },
+          { type: "text", text: expect.stringContaining('attached "notes.txt"') },
+        ],
+      }),
+    }),
+  ]);
+  expect(
+    (await action(a, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("keeps uploads staged when a delegated-turn steer cannot be queued", async () => {
+  const { a, id } = await setup();
+  await action(a, { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true });
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  expect(
+    (
+      await action(a, {
+        kind: "steer",
+        sessionId: id,
+        turnId: a.agents[0]!.turnId!,
+        text: "/clear",
+        uploads: [upload],
+      })
+    ).outcome,
+  ).toMatchObject({ status: "error", message: expect.stringContaining("slash commands") });
+  const root = join(directory, "attachments");
+  expect(await readFile(join(root, "uploads", upload.uploadId, upload.name), "utf8")).toBe(
+    "private",
+  );
+  await expect(readdir(join(root, id, upload.uploadId))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("recovers an interrupted delegated turn reserved just before restart", async () => {
