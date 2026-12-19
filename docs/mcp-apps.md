@@ -30,7 +30,11 @@ Agents connect to MCP servers themselves, so a card cannot reach the agent's con
      `"app"`;
    - read that server's resources (`mcp-app-read`);
    - open web links in the browser;
-   - send a message into the chat it sits in.
+   - propose a text message for that chat. Concors shows the exact text and asks before sending.
+
+A card tool call reserves its request ID before reaching the MCP server. Reconnects reuse a pending
+call or its recent result. If that result is no longer available, Concors reports the uncertainty
+and leaves the external action alone.
 
 ## Not yet
 
