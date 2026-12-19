@@ -7,7 +7,7 @@ test("consecutive messages in a bot DM share one working mascot", async ({ page 
   const bot = { id: "bot", name: "pm", owner: user, model: "fixture", sharedWith: [], canDm: true };
   const room = { id: "chat", name: bot.name, kind: "dm", people: [user], bots: [bot.id] };
   const messages: { id: string; text: string; userId: string; createdAt: string }[] = [];
-  const acceptSecond = Promise.withResolvers<void>();
+  const acceptSecond = Promise.withResolvers<boolean>();
   let replies = ["", ""];
   let done = false;
   await page.route("**/api/v1/team/**", async (route) => {
@@ -88,7 +88,7 @@ test("consecutive messages in a bot DM share one working mascot", async ({ page 
   await expect(log.getByText("Also call out any blockers.", { exact: true })).toBeVisible();
   await expect(prompts).toHaveCount(1);
   await expect(working).toHaveCount(1);
-  acceptSecond.resolve();
+  acceptSecond.resolve(true);
   await expect(prompts).toHaveCount(2);
   await expect(working).toHaveCount(1);
   await expect(
