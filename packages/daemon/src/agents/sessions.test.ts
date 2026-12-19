@@ -910,6 +910,19 @@ it("persists only the delegated turn outcome across reconnect and restart", asyn
   });
 });
 
+it("accepts delegated prompts with absolute paths but not slash commands", async () => {
+  const { a, id } = await setup();
+  const queue = (text: string) =>
+    action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true });
+  expect((await queue("  /clear")).outcome.status).toBe("error");
+  const text = "/home/me/app is the project to inspect.";
+  expect((await queue(text)).outcome.status).toBe("ok");
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(
+    providers[0]!.requests.find((request) => request.method === "turn/start")?.params,
+  ).toMatchObject({ input: [{ type: "text", text }] });
+});
+
 it("keeps private steering out of a delegated turn whose result goes to Teams", async () => {
   const { a, id } = await setup();
   const requestId = randomUUID();

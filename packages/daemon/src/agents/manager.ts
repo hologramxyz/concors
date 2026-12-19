@@ -1983,7 +1983,7 @@ export class AgentManager {
           paused = info.queuePaused ?? false;
         let delivery: AgentRequest | undefined;
         if (op.kind === "queue-add") {
-          if (op.trackCompletion && op.text.startsWith("/"))
+          if (op.trackCompletion && parseAgentCommand(op.text))
             throw new Error("Delegated work must use a message, not a slash command.");
           if (queue.length >= 20) throw new Error("Queue up to 20 follow-ups per agent.");
           queue = [
