@@ -313,10 +313,11 @@ export class AgentManager {
       }
       const result = await this.request(request, trigger ? "webhook" : "local");
       if (result.outcome.status === "error") {
-        this.#store.finishQueuedCompletion(head.id, id, {
-          status: "failed",
-          result: result.outcome.message.slice(0, 7000),
-        });
+        if (!this.#store.queuedRequest(head.id, id))
+          this.#store.finishQueuedCompletion(head.id, id, {
+            status: "failed",
+            result: result.outcome.message.slice(0, 7000),
+          });
         this.update(id, { queuePaused: true, error: result.outcome.message });
       }
     } finally {

@@ -17,6 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
 import { McpAppHost } from "../mcp-apps/host.ts";
+import { AgentManager } from "./manager.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -907,6 +908,40 @@ it("persists only the delegated turn outcome across reconnect and restart", asyn
   expect((await action(c, query)).outcome).toMatchObject({
     status: "ok",
     queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("does not settle a delegated message when it remains queued for retry", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  const text = "Retry this delegated work";
+  const original = AgentManager.prototype.request;
+  let reject = true;
+  vi.spyOn(AgentManager.prototype, "request").mockImplementation(function (
+    this: AgentManager,
+    request,
+    owner,
+  ) {
+    if (reject && request.operation.kind === "send" && request.operation.text === text) {
+      reject = false;
+      return Promise.resolve({
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "error", message: "Reopen this chat to send messages." },
+      });
+    }
+    return original.call(this, request, owner);
+  });
+  await action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true }, requestId);
+  await expect.poll(() => a.agents[0]?.queuePaused).toBe(true);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: requestId }));
+  expect((await action(a, query)).outcome).not.toHaveProperty("queuedCompletion");
+  await action(a, { kind: "queue-pause", sessionId: id, paused: false });
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect((await action(a, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done" },
   });
 });
 
