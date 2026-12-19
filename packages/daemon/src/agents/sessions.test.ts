@@ -910,6 +910,38 @@ it("persists only the delegated turn outcome across reconnect and restart", asyn
   });
 });
 
+it("recovers an interrupted delegated turn reserved just before restart", async () => {
+  const { a, b, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const database = new DatabaseSync(join(directory, "state.db"));
+  try {
+    const delivery = database
+      .prepare("SELECT delivery_id FROM agent_queue_completions WHERE id = ?")
+      .get(requestId)!["delivery_id"];
+    database
+      .prepare("DELETE FROM agent_items WHERE session_id = ? AND item_id = ?")
+      .run(id, `prompt:${delivery}`);
+    database
+      .prepare("UPDATE agents SET info = json_set(info, '$.turnId', ?) WHERE id = ?")
+      .run(`pending:${delivery}`, id);
+  } finally {
+    database.close();
+  }
+  const c = await open(await boot());
+  expect(
+    (await action(c, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({ status: "ok", queuedCompletion: { status: "interrupted" } });
+});
+
 it("keeps queued attachment bytes private and removes canceled follow-ups", async () => {
   const { a, id } = await setup();
   await action(a, { kind: "queue-pause", sessionId: id, paused: true });

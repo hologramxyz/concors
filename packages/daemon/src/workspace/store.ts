@@ -1105,10 +1105,11 @@ export class WorkspaceStore {
     const row = this.#db
       .prepare(
         `SELECT c.id FROM agent_queue_completions c
-        JOIN agent_items p ON p.session_id = c.session_id AND p.item_id = 'prompt:' || c.delivery_id
-        WHERE c.session_id = ? AND c.completion IS NULL AND json_extract(p.item, '$.turnId') = ?`,
+        LEFT JOIN agent_items p ON p.session_id = c.session_id AND p.item_id = 'prompt:' || c.delivery_id
+        WHERE c.session_id = ? AND c.completion IS NULL
+          AND (json_extract(p.item, '$.turnId') = ? OR 'pending:' || c.delivery_id = ?)`,
       )
-      .get(prior.id, prior.turnId);
+      .get(prior.id, prior.turnId, prior.turnId);
     if (!row) return;
     const reply =
       status === "done"
