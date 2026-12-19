@@ -26,3 +26,15 @@ it("shows the reservation for an empty bot draft and skips human DMs", () => {
   expect(addressedBots("@chief", { ...room, kind: "dm", bots: [] }, view)).toBe(0);
   expect(money(249999)).toBe("$0.249999");
 });
+
+it("does not reserve managed credits for a private external bot", () => {
+  const dm = { ...room, kind: "dm" as const, bots: ["one"] };
+  for (const externalProvider of ["devin", "grok-bot"] as const) {
+    expect(
+      addressedBots("hello", dm, {
+        ...view,
+        bots: [{ id: "one", name: "chief", externalProvider }],
+      }),
+    ).toBe(0);
+  }
+});
