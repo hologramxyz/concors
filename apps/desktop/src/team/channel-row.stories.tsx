@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
+import type { AgentInfo } from "@concors/protocol";
+import { FleetContext, type Source } from "@/machines/fleet-context";
 
 import { TeamConversations } from "./sidebar";
 import { TeamContext } from "./state";
@@ -42,5 +44,95 @@ export const Rows: Story = {
     await expect(getComputedStyle(unread).fontWeight).toBe("500");
     const plain = nav.getByRole("button", { name: "leads" });
     await expect(getComputedStyle(plain).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  },
+};
+
+const startedChatSource = (teamId: string): Source => ({
+  host: {
+    machineId: "background",
+    label: "Background",
+    connections: [],
+    preferredConnectionId: null,
+  },
+  indexed: true,
+  connection: {
+    state: { status: "disconnected" },
+    workspace: null,
+    transport: null,
+    execute: async () => {
+      throw new Error("No interactive relay");
+    },
+    link: "connected",
+    failed: false,
+  },
+  agents: [
+    {
+      id: "qa-session",
+      name: "QA session",
+      provider: "codex",
+      status: "idle",
+      botStart: { actionId: ids.actionDone, botId: ids.bot, teamId, userId: ids.you },
+    } as AgentInfo,
+  ],
+  channels: [],
+  canEdit: false,
+});
+
+const visit = fn();
+
+export const IndexedBotStartedChat: Story = {
+  render: () => {
+    const team = storyTeam();
+    if (!team.activeTeam) throw new Error("Team missing");
+    const source = startedChatSource(team.activeTeam.id);
+    return (
+      <TeamContext.Provider value={team}>
+        <FleetContext.Provider
+          value={{ sources: [source], focused: "current", unavailable: [], visit, report: fn() }}
+        >
+          <TeamConversations active />
+        </FleetContext.Provider>
+      </TeamContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const group = canvasElement.querySelector<HTMLElement>(`[data-bot-sidebar-group="${ids.bot}"]`);
+    if (!group) throw new Error("Bot row missing");
+    await userEvent.click(within(group).getByRole("button", { name: /QA session/ }));
+    await expect(visit).toHaveBeenCalledWith(expect.objectContaining({ machineId: "background" }), {
+      kind: "agent",
+      id: "qa-session",
+    });
+  },
+};
+
+export const ChannelOnlyBotStartedChat: Story = {
+  render: () => {
+    const team = storyTeam();
+    const view = team.data.data;
+    if (!team.activeTeam || !view) throw new Error("Team missing");
+    const source = startedChatSource(team.activeTeam.id);
+    const channelOnly = {
+      ...team,
+      data: {
+        ...team.data,
+        data: { ...view, bots: view.bots.map((bot) => ({ ...bot, canDm: false })) },
+      },
+    };
+    return (
+      <TeamContext.Provider value={channelOnly}>
+        <FleetContext.Provider
+          value={{ sources: [source], focused: "current", unavailable: [], visit, report: fn() }}
+        >
+          <TeamConversations active />
+        </FleetContext.Provider>
+      </TeamContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const group = canvasElement.querySelector<HTMLElement>(`[data-bot-sidebar-group="${ids.bot}"]`);
+    if (!group) throw new Error("Bot row missing");
+    await expect(within(group).getByRole("button", { name: "scout" })).toBeDisabled();
+    await expect(within(group).getByRole("button", { name: /QA session/ })).toBeEnabled();
   },
 };
