@@ -16,6 +16,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
+import { McpAppHost } from "../mcp-apps/host.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -123,6 +124,67 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("replays a card result without repeating the action, even after losing the socket", async () => {
+  const { a, b, id } = await setup();
+  const response = { content: [{ type: "text", text: "incremented" }] };
+  let complete!: (result: typeof response) => void;
+  const pending = new Promise<typeof response>((resolve) => {
+    complete = resolve;
+  });
+  const call = vi.spyOn(McpAppHost.prototype, "call").mockReturnValue(pending);
+  const op = {
+    kind: "mcp-app-call",
+    sessionId: id,
+    server: "fixture",
+    tool: "increment",
+    arguments: { count: 1 },
+  } as const;
+  const requestId = randomUUID();
+  const first = action(a, op, requestId);
+  await expect.poll(() => call.mock.calls.length).toBe(1);
+  const replay = action(b, op, requestId);
+  // A subsequent read on the same socket ensures the duplicate has reached the daemon.
+  await action(b, { kind: "read", sessionId: id });
+  complete(response);
+  for (const result of await Promise.all([first, replay])) {
+    expect(result.outcome).toMatchObject({ status: "ok", mcpAppResult: response });
+  }
+  expect((await action(a, op, requestId)).outcome).toMatchObject({
+    status: "ok",
+    mcpAppResult: response,
+  });
+  expect((await action(b, { ...op, arguments: { count: 2 } }, requestId)).outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("different parameters"),
+  });
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const fresh = await open(await boot());
+  expect((await action(fresh, op, requestId)).outcome).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("already submitted"),
+  });
+  expect(call).toHaveBeenCalledTimes(1);
+});
+
+it("returns the original card error on retry", async () => {
+  const { a, id } = await setup();
+  const call = vi
+    .spyOn(McpAppHost.prototype, "call")
+    .mockRejectedValue(new Error("Card went offline"));
+  const requestId = randomUUID();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await action(
+      a,
+      { kind: "mcp-app-call", sessionId: id, server: "fixture", tool: "increment", arguments: {} },
+      requestId,
+    );
+    expect(result.outcome).toMatchObject({ status: "error", message: "Card went offline" });
+  }
+  expect(call).toHaveBeenCalledTimes(1);
+});
+
 it("reloads a chat's MCP servers by restarting its agent, keeping the conversation", async () => {
   const { a, id } = await setup();
   expect((await action(a, { kind: "send", sessionId: id, text: "hello" })).outcome.status).toBe(
