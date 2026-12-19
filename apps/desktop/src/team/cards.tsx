@@ -3,6 +3,7 @@ import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
+  ChevronRight,
   Columns2,
   Eye,
   FileText,
@@ -26,6 +27,10 @@ import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { operationParts } from "./machine";
 import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { manualBoardsEnabled, STAGES, useTeam } from "./state";
+import { AGENT_STATUS, useAgents } from "@/agents/context";
+import { chatName } from "@/agents/chat-actions";
+import { BotAvatar } from "./avatars";
+import { botStartFor } from "./bot-start";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
@@ -43,6 +48,8 @@ export function MessageCards({
   workspace,
   connection,
   onSettled,
+  teamId,
+  onOpenBotChat,
 }: {
   cards: TeamCard[];
   view: TeamView;
@@ -51,8 +58,11 @@ export function MessageCards({
   workspace: WorkspaceSnapshot | null;
   connection: DaemonConnection | null;
   onSettled: () => unknown;
+  teamId?: string;
+  onOpenBotChat?: (id: string) => void;
 }) {
-  const { go } = useTeam();
+  const { go, user } = useTeam();
+  const agents = useAgents();
   const links = cards.flatMap((c) => {
     if (c.kind === "task") {
       if (!manualBoardsEnabled) return [];
@@ -134,16 +144,47 @@ export function MessageCards({
       {links.length > 0 && <div className="flex flex-wrap gap-ds-2">{links}</div>}
       {mine.length > 0 && (
         <WorkLines>
-          {mine.map((action) => (
-            <ActionLine
-              key={action.id}
-              action={action}
-              machine={machine}
-              workspace={workspace}
-              connection={connection}
-              onSettled={onSettled}
-            />
-          ))}
+          {mine.map((action) => {
+            const agent =
+              onOpenBotChat &&
+              action.operation.kind === "start_session" &&
+              action.machine === machine
+                ? agents.find((agent) => botStartFor(agent, user, teamId)?.actionId === action.id)
+                : undefined;
+            const author = view.bots.find((bot) => bot.id === agent?.botStart?.botId);
+            return (
+              <ActionLine
+                key={action.id}
+                action={action}
+                machine={machine}
+                workspace={workspace}
+                connection={connection}
+                onSettled={onSettled}
+                chatCard={
+                  agent &&
+                  author &&
+                  onOpenBotChat && (
+                    <button
+                      type="button"
+                      className={cn(chip, "mb-ds-1")}
+                      data-bot-started-chat-card=""
+                      onClick={() => onOpenBotChat(agent.id)}
+                    >
+                      <BotAvatar name={author.name} appearance={author.appearance} />
+                      <span className="truncate font-medium">{chatName(agent)}</span>
+                      <span className="shrink-0 text-xs text-fg-secondary">
+                        {AGENT_STATUS[agent.status]}
+                      </span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="size-ds-icon-xs shrink-0 text-fg-secondary"
+                      />
+                    </button>
+                  )
+                }
+              />
+            );
+          })}
         </WorkLines>
       )}
     </div>
@@ -176,12 +217,14 @@ function ActionLine({
   workspace,
   connection,
   onSettled,
+  chatCard,
 }: {
   action: TeamAction;
   machine: string;
   workspace: WorkspaceSnapshot | null;
   connection: DaemonConnection | null;
   onSettled: () => unknown;
+  chatCard: ReactNode;
 }) {
   const local = useOutcome(action.id);
   // Another device may have claimed the request since our failed attempt.
@@ -222,6 +265,7 @@ function ActionLine({
   const parts = operationParts(action.operation);
   return (
     <div data-team-action={action.operation.kind}>
+      {chatCard}
       <WorkLine
         icon={WORK_ICON[action.operation.kind]}
         label={parts.label}

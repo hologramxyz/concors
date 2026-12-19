@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { AgentMarkdown } from "@/agents/markdown";
+import { useAgents } from "@/agents/context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -82,6 +83,8 @@ import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles"
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
+import { botStartFor } from "./bot-start";
+import { BotStartedChatPanel } from "./bot-started-chat";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
 function sameGroup(previous: TeamMessage | undefined, m: TeamMessage | undefined) {
@@ -216,6 +219,12 @@ export function TeamConversation({
   });
   const thread = local ? { ...remote, data: local.data } : remote;
   const conn = useContext(TerminalConnectionContext);
+  const agents = useAgents();
+  const [botChatId, setBotChatId] = useState<string | null>(null);
+  const botChat =
+    conn?.state.status === "ready" ? agents.find((agent) => agent.id === botChatId) : undefined;
+  const startedBy = botStartFor(botChat, user, teamId);
+  const botChatOwner = view.bots.find((bot) => bot.id === startedBy?.botId);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
     [pending, setPending] = useState<Sending | null>(null),
@@ -259,6 +268,7 @@ export function TeamConversation({
 
   useEffect(() => {
     setActiveThreadId(null);
+    setBotChatId(null);
     setEditing(null);
     setArchive(null);
     setSearchOpen(false);
@@ -458,8 +468,12 @@ export function TeamConversation({
       .reverse();
   }, [allMessages, normalizedQuery]);
 
+  const openThread = (threadId: string | null) => {
+    setBotChatId(null);
+    setActiveThreadId(threadId);
+  };
   const jumpToMessage = (m: TeamMessage) => {
-    setActiveThreadId(m.threadId);
+    openThread(m.threadId);
     setHighlightedId(m.id);
     requestAnimationFrame(() => {
       const el = document.querySelector(`[data-team-message="${CSS.escape(m.id)}"]`);
@@ -586,6 +600,8 @@ export function TeamConversation({
     machine,
     workspace,
     connection: conn,
+    teamId,
+    onOpenBotChat: setBotChatId,
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
 
@@ -695,7 +711,7 @@ export function TeamConversation({
             : undefined
         }
         react={(emoji) => toggleReaction(m.id, emoji)}
-        reply={options.allowReply ? () => setActiveThreadId(m.id) : undefined}
+        reply={options.allowReply ? () => openThread(m.id) : undefined}
         edit={() => setEditing(m.id)}
         update={updateMessage}
         onError={setError}
@@ -728,7 +744,7 @@ export function TeamConversation({
         data-team-thread-summary={m.id}
         // The thread open in the panel: the soft fill of a selected row, at once.
         aria-current={m.id === activeThreadId || undefined}
-        onClick={() => setActiveThreadId(m.id)}
+        onClick={() => openThread(m.id)}
         className="group/thread mt-ds-1 inline-flex min-h-[28px] max-w-full items-center gap-ds-2 rounded-ds-md px-ds-2 text-xs outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus aria-[current=true]:bg-fill-active"
       >
         {!bot && (
@@ -1420,7 +1436,14 @@ export function TeamConversation({
       </div>
 
       <SidePanelPresence key={id}>
-        {activeParent && (
+        {botChat && botChatOwner ? (
+          <BotStartedChatPanel
+            key={botChat.id}
+            agent={botChat}
+            bot={botChatOwner}
+            onClose={() => setBotChatId(null)}
+          />
+        ) : activeParent ? (
           <SidePanel
             label="Thread"
             data-team-thread-panel=""
@@ -1500,7 +1523,7 @@ export function TeamConversation({
               />
             </div>
           </SidePanel>
-        )}
+        ) : null}
       </SidePanelPresence>
 
       {adding && <ConversationDialog mode="add" roomId={id} onClose={() => setAdding(false)} />}

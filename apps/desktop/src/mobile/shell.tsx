@@ -818,7 +818,10 @@ function MobileWorkspaceContent({
                             />
                             <TeamNav section="artifacts" active={page?.kind === "teams"} />
                           </div>
-                          <TeamConversations active={page?.kind === "teams"} />
+                          <TeamConversations
+                            active={page?.kind === "teams"}
+                            onOpenAgent={openAgent}
+                          />
                           <SidebarSection
                             title="Projects"
                             action={

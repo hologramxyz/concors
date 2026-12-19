@@ -82,7 +82,7 @@ async function open(url: string) {
 async function action(c: DaemonConnection, op: AgentOperation, id = randomUUID()) {
   return c.requestAgent(op, id);
 }
-async function setup(resumeError?: string) {
+async function setup(resumeError?: string, botStart?: AgentInfo["botStart"]) {
   directory = await mkdtemp(join(tmpdir(), "concors-chat-"));
   const url = await boot(resumeError);
   const a = await open(url),
@@ -115,6 +115,7 @@ async function setup(resumeError?: string) {
     tabId,
     paneId,
     expectedVersion: 1,
+    ...(botStart ? { botStart } : {}),
   };
   const result = await action(a, start, requestId);
   expect(result.outcome.status).toBe("ok");
@@ -124,6 +125,21 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("keeps optional bot provenance on the same session after a daemon restart", async () => {
+  const botStart = {
+    actionId: randomUUID(),
+    botId: randomUUID(),
+    teamId: randomUUID(),
+    userId: "requester",
+  };
+  const { a, b, id } = await setup(undefined, botStart);
+  await expect.poll(() => b.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  await expect.poll(() => next.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+});
 it("replays a card result without repeating the action, even after losing the socket", async () => {
   const { a, b, id } = await setup();
   const response = { content: [{ type: "text", text: "incremented" }] };

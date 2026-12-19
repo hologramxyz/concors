@@ -23,6 +23,11 @@ import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
+import { useAgents } from "@/agents/context";
+import { AgentStatusIcon } from "@/agents/activity";
+import { chatAgentStatus } from "@/agents/agent-status";
+import { chatName } from "@/agents/chat-actions";
+import { botStartFor } from "./bot-start";
 
 function Row({
   label,
@@ -128,8 +133,18 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   );
 }
 
-function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "channel" }) {
+function ConversationRows({
+  active,
+  kind,
+  onOpenAgent,
+}: {
+  active: boolean;
+  kind: "bot" | "channel";
+  onOpenAgent?: ((id: string) => void) | undefined;
+}) {
   const { user, team, data, go, place, seen, starred } = useTeam();
+  const fleet = useFleet();
+  const agents = useAgents();
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState("");
   const view = data.data;
@@ -193,23 +208,47 @@ function ConversationRows({ active, kind }: { active: boolean; kind: "bot" | "ch
       <RevealList>
         {bots.map((bot) => {
           const room = botRoom(view, user, bot.id);
+          const chats = (fleet?.sources ?? (onOpenAgent ? [undefined] : [])).flatMap((source) =>
+            source?.indexed
+              ? []
+              : (source?.agents ?? agents)
+                  .filter((agent) => botStartFor(agent, user, team.id)?.botId === bot.id)
+                  .map((agent) => ({ agent, source })),
+          );
           return (
-            <Row
-              key={bot.id}
-              roomId={room?.id}
-              label={bot.name}
-              icon={
-                <BotAvatar
-                  name={bot.name}
-                  appearance={bot.appearance}
-                  size={24}
-                  className="-mx-0.5"
-                />
-              }
-              current={!!room && on(room.id)}
-              unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-              onClick={() => void openBot(bot.id)}
-            />
+            <div key={bot.id} data-bot-sidebar-group={bot.id}>
+              <Row
+                roomId={room?.id}
+                label={bot.name}
+                icon={
+                  <BotAvatar
+                    name={bot.name}
+                    appearance={bot.appearance}
+                    size={24}
+                    className="-mx-0.5"
+                  />
+                }
+                current={!!room && on(room.id)}
+                unread={!!room && !on(room.id) && isUnread(room, seen, user)}
+                onClick={() => void openBot(bot.id)}
+              />
+              <RevealList className="pl-ds-4">
+                {chats.map(({ agent, source }) => (
+                  <SidebarItem
+                    key={resourceKey(source?.host.machineId ?? "", agent.id)}
+                    type="button"
+                    data-bot-started-chat-row=""
+                    icon={<AgentStatusIcon agent={chatAgentStatus(agent)} />}
+                    label={chatName(agent)}
+                    onClick={() =>
+                      source
+                        ? fleet?.visit(source.host, { kind: "agent", id: agent.id })
+                        : onOpenAgent?.(agent.id)
+                    }
+                  />
+                ))}
+              </RevealList>
+            </div>
           );
         })}
       </RevealList>
@@ -265,7 +304,13 @@ function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]
   );
 }
 
-export function TeamConversations({ active }: { active: boolean }) {
+export function TeamConversations({
+  active,
+  onOpenAgent,
+}: {
+  active: boolean;
+  onOpenAgent?: (id: string) => void;
+}) {
   const {
     user,
     activeTeam,
@@ -350,10 +395,12 @@ export function TeamConversations({ active }: { active: boolean }) {
     <>
       {(!activeTeam || kind === "bot") && solo && (
         <PersonalSpace>
-          <ConversationRows kind={kind} active={active && !!place.solo} />
+          <ConversationRows kind={kind} active={active && !!place.solo} onOpenAgent={onOpenAgent} />
         </PersonalSpace>
       )}
-      {activeTeam && <ConversationRows kind={kind} active={active && !place.solo} />}
+      {activeTeam && (
+        <ConversationRows kind={kind} active={active && !place.solo} onOpenAgent={onOpenAgent} />
+      )}
     </>
   );
   const views = [activeTeam ? data.data : soloData.data];

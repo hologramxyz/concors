@@ -33,7 +33,7 @@ async function expectDialogFits(dialog: Locator) {
     )
     .toBe(true);
 }
-async function connect(page: Page, fixture: Fixture, person: Person) {
+async function connect(page: Page, fixture: Fixture, person: Person, startBotName?: string) {
   await signedIn(page, person.name, undefined, {
     teamPilot: true,
     userId: person.id,
@@ -53,8 +53,27 @@ async function connect(page: Page, fixture: Fixture, person: Person) {
       url: fixture.url + path,
       headers: { authorization: "Bearer " + person.token, "content-type": "application/json" },
     });
+    let receipt: Record<string, unknown> | undefined;
+    if (response.ok() && uri.pathname.startsWith("/api/v1/team/actions/")) {
+      const body = route.request().postDataJSON();
+      const result = await response.json();
+      if (result.operation?.kind === "start_session" && body.state === "claimed") {
+        receipt = { ...result };
+        delete receipt.botId;
+        if (startBotName) {
+          const view = await page.request.get(fixture.url + "/api/v1/team/" + result.teamId, {
+            headers: { authorization: "Bearer " + person.token },
+          });
+          const { bots } = (await view.json()) as { bots: { id: string; name: string }[] };
+          const bot = bots.find(({ name }) => name === startBotName);
+          if (!bot) throw new Error("Missing fixture bot: " + startBotName);
+          receipt.botId = bot.id;
+        }
+      }
+    }
     await route.fulfill({
       response,
+      ...(receipt && { json: receipt }),
       headers: {
         ...response.headers(),
         "access-control-allow-origin":
@@ -176,6 +195,9 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.locator('[data-team-action="start_session"]')).toContainText("Done", {
       timeout: 20000,
     });
+    await expect(
+      page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
+    ).toHaveCount(0);
     await button(page, "Tasks").click();
     const personalCard = page
       .locator("[data-team-page]")
@@ -219,7 +241,7 @@ test("two teammates have separate session boards and can chat in the dock withou
         }
       };
     });
-    await connect(other, fixture, caller);
+    await connect(other, fixture, caller, "chief");
     await mkdir(join(dir, "qa"));
     await seedProject(other, "Personal QA", join(dir, "qa"), { url: "ws://127.0.0.1:7430/ws" });
     await button(other, "Join Hologram").click();
@@ -344,12 +366,63 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(action).toContainText("Codex session “Team QA”", { timeout: 20000 });
     await expect(action).toContainText("Done", { timeout: 20000 });
     await expect(
-      other.getByRole("navigation", { name: "Primary" }).getByText("Team QA"),
+      other.getByRole("navigation", { name: "Primary" }).getByText("Team QA").first(),
     ).toBeVisible();
     await action.getByRole("button", { name: "Result" }).click();
     await expect(action).toContainText("Started Team QA in Personal QA");
+    await action.getByRole("button", { name: "Hide result" }).click();
+    const group = primary
+      .locator("[data-bot-sidebar-group]")
+      .filter({ has: button(other, "chief") });
+    const row = group.locator("[data-bot-started-chat-row]");
+    const card = action.locator("[data-bot-started-chat-card]");
+    const panel = other.locator("[data-bot-started-chat-panel]");
+    await expect(row).toHaveText("Team QA");
+    await expect(card).toContainText("Team QA");
+    await card.click();
+    await expect(panel.getByRole("heading", { name: "Team QA" })).toBeVisible();
+    await expect(panel.getByRole("img", { name: "Started by chief" })).toBeVisible();
+    await expect(panel.getByLabel("Chat history")).toContainText(
+      "Record an onboarding check on the team board.",
+    );
+    await expect(panel.getByRole("textbox")).toHaveCount(0);
+    const demo = process.env["CONCORS_BOT_START_DEMO"];
+    if (demo) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await other.emulateMedia({ colorScheme });
+        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
+        await other.screenshot({
+          path: join(demo, `bot-started-chat-panel-${colorScheme}.png`),
+          animations: "disabled",
+        });
+      }
+    }
+    await panel.getByRole("button", { name: "Close bot-started chat" }).click();
+    await expect(panel).toHaveCount(0);
+    await row.click();
+    const ownerMark = other
+      .locator("[data-pane-id]")
+      .getByRole("img", { name: "Started by chief" });
+    await expect(ownerMark).toBeVisible();
+    if (demo) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await other.emulateMedia({ colorScheme });
+        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
+        await other.screenshot({
+          path: join(demo, `bot-started-chat-header-${colorScheme}.png`),
+          animations: "disabled",
+        });
+      }
+    }
+    await other.reload();
+    await expect(row).toBeVisible();
+    await button(other, "shipping").click();
+    await expect(card).toBeVisible();
     await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
+    await expect(
+      page.locator("[data-bot-started-chat-card], [data-bot-started-chat-row]"),
+    ).toHaveCount(0);
     await expect(page.getByRole("log")).not.toContainText("Started Team QA");
     await expect(
       page.getByRole("navigation", { name: "Primary" }).getByText("Personal QA"),
