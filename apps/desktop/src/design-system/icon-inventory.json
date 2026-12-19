@@ -513,12 +513,13 @@
   {
     "name": "Code",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Columns2",
@@ -1878,13 +1879,14 @@
   {
     "name": "Zap",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits",
       "text-status-warning-mark"
     ],
-    "uses": 5
+    "uses": 6
   },
   {
     "name": "ZoomIn",
