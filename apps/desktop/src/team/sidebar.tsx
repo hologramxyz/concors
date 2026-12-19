@@ -209,11 +209,9 @@ function ConversationRows({
         {bots.map((bot) => {
           const room = botRoom(view, user, bot.id);
           const chats = (fleet?.sources ?? (onOpenAgent ? [undefined] : [])).flatMap((source) =>
-            source?.indexed
-              ? []
-              : (source?.agents ?? agents)
-                  .filter((agent) => botStartFor(agent, user, team.id)?.botId === bot.id)
-                  .map((agent) => ({ agent, source })),
+            (source?.agents ?? agents)
+              .filter((agent) => botStartFor(agent, user, team.id)?.botId === bot.id)
+              .map((agent) => ({ agent, source })),
           );
           return (
             <div key={bot.id} data-bot-sidebar-group={bot.id}>
