@@ -127,7 +127,12 @@ export function StreamingReply({
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);
 
-  if (!text) return showWorking ? <WorkingRow bot={bot} direct={direct} /> : null;
+  if (!text)
+    return showWorking ? (
+      <WorkingRow bot={bot} direct={direct} />
+    ) : (
+      <span role="status" aria-label="Agent is working" className="sr-only" />
+    );
   if (direct)
     return (
       <BubbleRow

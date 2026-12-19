@@ -99,7 +99,11 @@ test("consecutive messages in a bot DM share one working mascot", async ({ page 
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.screenshot({ path: testInfo.outputPath("single-mascot-dark.png") });
 
-  replies = ["The project is on track.", "No blockers reported."];
+  replies = ["The project is on track.", ""];
+  await expect(log.locator("[data-team-stream]")).toHaveText(replies[0]);
+  await expect(log.getByRole("status", { name: "Agent is working" })).toHaveCount(1);
+  await expect(working).toHaveCount(1);
+  replies[1] = "No blockers reported.";
   await expect(log.locator("[data-team-stream]")).toHaveCount(2);
   await expect(log).toContainText(replies[0]);
   await expect(log).toContainText(replies[1]);
