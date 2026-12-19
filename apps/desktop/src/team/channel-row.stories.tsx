@@ -105,3 +105,34 @@ export const IndexedBotStartedChat: Story = {
     });
   },
 };
+
+export const ChannelOnlyBotStartedChat: Story = {
+  render: () => {
+    const team = storyTeam();
+    const view = team.data.data;
+    if (!team.activeTeam || !view) throw new Error("Team missing");
+    const source = startedChatSource(team.activeTeam.id);
+    const channelOnly = {
+      ...team,
+      data: {
+        ...team.data,
+        data: { ...view, bots: view.bots.map((bot) => ({ ...bot, canDm: false })) },
+      },
+    };
+    return (
+      <TeamContext.Provider value={channelOnly}>
+        <FleetContext.Provider
+          value={{ sources: [source], focused: "current", unavailable: [], visit, report: fn() }}
+        >
+          <TeamConversations active />
+        </FleetContext.Provider>
+      </TeamContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const group = canvasElement.querySelector<HTMLElement>(`[data-bot-sidebar-group="${ids.bot}"]`);
+    if (!group) throw new Error("Bot row missing");
+    await expect(within(group).getByRole("button", { name: "scout" })).toBeDisabled();
+    await expect(within(group).getByRole("button", { name: /QA session/ })).toBeEnabled();
+  },
+};

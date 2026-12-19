@@ -38,6 +38,7 @@ function Row({
   count,
   unread,
   needsYou,
+  disabled,
   onClick,
 }: {
   label: string;
@@ -49,6 +50,7 @@ function Row({
   unread?: boolean;
   /** What is unread waits for an answer: the attention mark. */
   needsYou?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   const { drafts, team, starred } = useTeam();
@@ -64,6 +66,7 @@ function Row({
       title={runtime}
       selected={current}
       data-unread={unread || undefined}
+      disabled={disabled}
       onClick={onClick}
       className={cn(!current && (unread ? "font-medium text-fg-primary" : "text-fg-secondary"))}
       icon={<span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>}
@@ -168,14 +171,6 @@ function ConversationRows({
     }
   };
   const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
-  const bots =
-    view?.bots
-      .filter((b) => b.canDm)
-      .sort((a, b) => {
-        const dm = (id: string) =>
-          view.rooms.find((r) => r.kind === "dm" && r.bots.includes(id))?.id ?? "";
-        return rank(dm(a.id)) - rank(dm(b.id));
-      }) ?? [];
   const channels =
     view?.rooms
       .filter((r) => r.kind === "channel")
@@ -203,16 +198,24 @@ function ConversationRows({
         ))}
       </RevealList>
     );
+  const startedChats = (fleet?.sources ?? (onOpenAgent ? [undefined] : [])).flatMap((source) =>
+    (source?.agents ?? agents).flatMap((agent) => {
+      const start = botStartFor(agent, user, team.id);
+      return start ? [{ agent, source, botId: start.botId }] : [];
+    }),
+  );
+  const bots = view.bots
+    .map((bot) => ({
+      bot,
+      room: bot.canDm ? botRoom(view, user, bot.id) : undefined,
+      chats: startedChats.filter(({ botId }) => botId === bot.id),
+    }))
+    .filter(({ bot, chats }) => bot.canDm || chats.length > 0)
+    .sort((a, b) => rank(a.room?.id ?? "") - rank(b.room?.id ?? ""));
   return (
     <>
       <RevealList>
-        {bots.map((bot) => {
-          const room = botRoom(view, user, bot.id);
-          const chats = (fleet?.sources ?? (onOpenAgent ? [undefined] : [])).flatMap((source) =>
-            (source?.agents ?? agents)
-              .filter((agent) => botStartFor(agent, user, team.id)?.botId === bot.id)
-              .map((agent) => ({ agent, source })),
-          );
+        {bots.map(({ bot, room, chats }) => {
           return (
             <div key={bot.id} data-bot-sidebar-group={bot.id}>
               <Row
@@ -228,7 +231,10 @@ function ConversationRows({
                 }
                 current={!!room && on(room.id)}
                 unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-                onClick={() => void openBot(bot.id)}
+                disabled={!bot.canDm}
+                onClick={() => {
+                  if (bot.canDm) void openBot(bot.id);
+                }}
               />
               <RevealList className="pl-ds-4">
                 {chats.map(({ agent, source }) => (

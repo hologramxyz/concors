@@ -2,11 +2,11 @@ import type { AgentInfo } from "@concors/protocol";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { Source } from "@/machines/fleet-context";
 
-type LocalBotChatSource<T> = {
+interface LocalBotChatSource<T> {
   machine: string;
   agents: AgentInfo[];
   connection: T | null;
-};
+}
 
 export function connectedBotChatSource<
   T extends { state: Pick<DaemonConnection["state"], "status"> },
