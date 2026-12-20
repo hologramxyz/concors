@@ -150,6 +150,7 @@ describe("WebSocket handshake", () => {
           "supervisor-v1",
           "supervisor-briefs-v1",
           "team-discovery-v1",
+          "queued-completion-v1",
           "supervisor-explain-v1",
           "supervisor-agent-settings-v1",
           "host-usage",

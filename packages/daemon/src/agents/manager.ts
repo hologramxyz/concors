@@ -264,6 +264,10 @@ export class AgentManager {
     // them too, and would otherwise read as done with nothing more to come.
     for (const info of store.agents())
       if (["starting", "working", "needs_input"].includes(info.status) || info.backgroundAgents) {
+        const error = outOfMemory
+          ? "This machine ran out of memory, which stopped its agents. Your saved conversation can be continued; the previous prompt will not be resent. A machine with more memory, or swap, keeps large tasks running."
+          : "The daemon restarted. Your saved conversation can be continued; the previous prompt will not be resent.";
+        store.finishDelegatedTurn(info, "interrupted", error);
         store.saveAgent({
           ...info,
           status: "interrupted",
@@ -272,9 +276,7 @@ export class AgentManager {
           pending: info.pending.filter((p) => p.asynchronous),
           attention: info.pending.some((p) => p.asynchronous) ? info.attention : null,
           turnId: null,
-          error: outOfMemory
-            ? "This machine ran out of memory, which stopped its agents. Your saved conversation can be continued; the previous prompt will not be resent. A machine with more memory, or swap, keeps large tasks running."
-            : "The daemon restarted. Your saved conversation can be continued; the previous prompt will not be resent.",
+          error,
           revision: info.revision + 1,
           updatedAt: new Date().toISOString(),
         });
@@ -310,8 +312,14 @@ export class AgentManager {
         return;
       }
       const result = await this.request(request, trigger ? "webhook" : "local");
-      if (result.outcome.status === "error")
+      if (result.outcome.status === "error") {
+        if (!this.#store.queuedRequest(head.id, id))
+          this.#store.finishQueuedCompletion(head.id, id, {
+            status: "failed",
+            result: result.outcome.message.slice(0, 7000),
+          });
         this.update(id, { queuePaused: true, error: result.outcome.message });
+      }
     } finally {
       this.deliveries.delete(request.requestId);
       this.draining.delete(id);
@@ -405,6 +413,11 @@ export class AgentManager {
     else if (next.status === "done" && (prior.status !== "done" || next.turnId !== prior.turnId))
       next.attention = { id: randomUUID(), kind: "done", createdAt: next.updatedAt, seen: false };
     else if (!["done", "needs_input"].includes(next.status)) next.attention = null;
+    if (
+      prior.turnId === next.turnId &&
+      (next.status === "done" || next.status === "failed" || next.status === "interrupted")
+    )
+      this.#store.finishDelegatedTurn(prior, next.status, next.error);
     this.#store.saveAgent(next);
     this.#emit({ type: "agent.state", agent: next });
     const runtime = this.#runtimes.get(id);
@@ -1220,6 +1233,9 @@ export class AgentManager {
           text: `Implement this plan:\n\n${text}`.slice(0, 16000),
         };
       } else operation = original;
+      const delegatedSteer =
+        (operation.kind === "steer" || operation.kind === "queue-steer") &&
+        this.#store.pendingDelegatedAction(operation.sessionId, operation.turnId);
       const op =
         operation.kind === "command"
           ? {
@@ -1229,7 +1245,9 @@ export class AgentManager {
               attachments: undefined,
               uploads: undefined,
             }
-          : operation;
+          : operation.kind === "steer" && delegatedSteer && !parseAgentCommand(operation.text)
+            ? { ...operation, kind: "queue-add" as const, trackCompletion: false }
+            : operation;
       if (op.kind === "read-attachment") {
         const info = this.#store.agent(op.sessionId);
         const kept = this.#store.agentAttachment(info.id, op.itemId, op.index);
@@ -1280,6 +1298,19 @@ export class AgentManager {
             status: "ok",
             conversation: { agent: this.#store.agent(op.sessionId), items: [], hasMore: false },
             messageIndex: this.#store.agentMessageIndex(op.sessionId, op.before),
+          },
+        };
+      }
+      if (op.kind === "queue-completion") {
+        const info = this.#store.agent(op.sessionId);
+        const queuedCompletion = this.#store.queuedCompletion(op.id, info.id);
+        return {
+          type: "agent.result",
+          requestId: request.requestId,
+          outcome: {
+            status: "ok",
+            conversation: { agent: info, items: [], hasMore: false },
+            ...(queuedCompletion ? { queuedCompletion } : {}),
           },
         };
       }
@@ -1826,13 +1857,28 @@ export class AgentManager {
       }
       if (this.mutations.has(info.id))
         throw new Error("This session is being changed. Try again when it finishes.");
+      if (delegatedSteer) {
+        if (op.kind === "queue-steer")
+          throw new Error(
+            "Queue the message instead. The result of this turn is shared with Teams.",
+          );
+        if (op.kind === "steer") throw new Error("Steering does not run slash commands.");
+      }
+      if (op.kind === "queue-add") {
+        if (op.trackCompletion && parseAgentCommand(op.text))
+          throw new Error("Delegated work must use a message, not a slash command.");
+        if ((info.queue?.length ?? 0) >= 20)
+          throw new Error("Queue up to 20 follow-ups per agent.");
+      }
       // Uploaded files become the chat's before anything refers to them, so they cannot be swept
       // away while a message waits in the queue.
       if (
         (op.kind === "send" || op.kind === "steer" || op.kind === "queue-add") &&
         op.uploads?.length
-      )
+      ) {
         await claimUploads(this.#store.attachmentsDirectory, info.id, op.uploads);
+        if (op.kind === "queue-add") info = this.#store.agent(info.id);
+      }
       if (op.kind === "steer") {
         if (
           !info.controls?.steer ||
@@ -1915,6 +1961,8 @@ export class AgentManager {
               ? "This agent cannot take attachments mid-turn. The follow-up stays queued."
               : "A follow-up can steer only while the agent works, and not as a slash command. It stays queued.",
           );
+        if (this.#store.queuedCompletion(entry.id, info.id) === null)
+          throw new Error("Delegated work runs in its own turn and cannot steer this chat.");
         const queued = this.#store.queuedRequest(entry.id, info.id)?.operation;
         const files: MessageFiles =
           queued?.kind === "send"
@@ -1953,7 +2001,6 @@ export class AgentManager {
           paused = info.queuePaused ?? false;
         let delivery: AgentRequest | undefined;
         if (op.kind === "queue-add") {
-          if (queue.length >= 20) throw new Error("Queue up to 20 follow-ups per agent.");
           queue = [
             ...queue,
             {

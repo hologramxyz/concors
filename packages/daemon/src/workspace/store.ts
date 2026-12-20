@@ -17,6 +17,7 @@ import {
   type AgentItem,
   type AgentRequest,
   type AgentConversation,
+  type QueuedCompletion,
   type RetiredAgent,
   AGENT_SESSION_LIMIT,
   MAX_LIVE_SUB_AGENTS,
@@ -123,6 +124,8 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_native_turns (session_id TEXT NOT NULL, native_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (session_id, native_id));
         CREATE TABLE IF NOT EXISTS agent_request_errors (id TEXT PRIMARY KEY, message TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_queue (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, request TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_queue_completions (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, delivery_id TEXT NOT NULL, completion TEXT);
+        CREATE INDEX IF NOT EXISTS agent_queue_completions_pending ON agent_queue_completions (session_id) WHERE completion IS NULL;
         CREATE TABLE IF NOT EXISTS agent_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, session_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -1080,6 +1083,49 @@ export class WorkspaceStore {
       .get(id, sessionId);
     return row ? (JSON.parse(String(row["request"])) as AgentRequest) : null;
   }
+  queuedCompletion(id: string, sessionId: string): QueuedCompletion | null | undefined {
+    const row = this.#db
+      .prepare("SELECT completion FROM agent_queue_completions WHERE id = ? AND session_id = ?")
+      .get(id, sessionId);
+    return row ? (row["completion"] ? JSON.parse(String(row["completion"])) : null) : undefined;
+  }
+  finishQueuedCompletion(id: string, sessionId: string, completion: QueuedCompletion): void {
+    this.#db
+      .prepare(
+        "UPDATE agent_queue_completions SET completion = ? WHERE id = ? AND session_id = ? AND completion IS NULL",
+      )
+      .run(JSON.stringify(completion), id, sessionId);
+  }
+  pendingDelegatedAction(sessionId: string, turnId: string): string | undefined {
+    const row = this.#db
+      .prepare(
+        `SELECT c.id FROM agent_queue_completions c
+        LEFT JOIN agent_items p ON p.session_id = c.session_id AND p.item_id = 'prompt:' || c.delivery_id
+        WHERE c.session_id = ? AND c.completion IS NULL
+          AND (json_extract(p.item, '$.turnId') = ? OR 'pending:' || c.delivery_id = ?)`,
+      )
+      .get(sessionId, turnId, turnId);
+    return row ? String(row["id"]) : undefined;
+  }
+  finishDelegatedTurn(
+    prior: AgentInfo,
+    status: QueuedCompletion["status"],
+    error: string | null,
+  ): void {
+    if (!prior.turnId || !ACTIVE_AGENT.includes(prior.status)) return;
+    const id = this.pendingDelegatedAction(prior.id, prior.turnId);
+    if (!id) return;
+    const reply =
+      status === "done"
+        ? this.agentTurnItems(prior.id, prior.turnId).findLast(
+            (item) => item.kind === "assistant" && item.status === "completed" && item.text.trim(),
+          )?.text
+        : error;
+    this.finishQueuedCompletion(id, prior.id, {
+      status,
+      ...(reply ? { result: reply.trim().slice(0, 7000) } : {}),
+    });
+  }
   rejectQueued(sessionId: string, id: string, message: string): AgentInfo {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
@@ -1128,6 +1174,14 @@ export class WorkspaceStore {
         this.#db
           .prepare("INSERT INTO agent_queue (id, session_id, request) VALUES (?, ?, ?)")
           .run(request.requestId, info.id, JSON.stringify(queue.add));
+      if (queue?.add && request.operation.kind === "queue-add" && request.operation.trackCompletion)
+        this.#db
+          .prepare(
+            "INSERT INTO agent_queue_completions (id, session_id, delivery_id) VALUES (?, ?, ?)",
+          )
+          .run(request.requestId, info.id, queue.add.requestId);
+      if (queue?.remove && request.operation.kind === "queue-remove")
+        this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
       if (queue?.remove)
         this.#db
           .prepare("DELETE FROM agent_queue WHERE id = ? AND session_id = ?")

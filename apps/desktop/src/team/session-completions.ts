@@ -1,0 +1,107 @@
+import { ApiError, type TeamAction } from "@concors/api-client";
+import type { DaemonConnection } from "@concors/daemon-client";
+import { QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
+import { z } from "zod";
+import { api } from "@/auth/api";
+
+const watchSchema = z.object({
+  id: z.string().uuid(),
+  machine: z.string(),
+  project: z.string().uuid(),
+  daemonId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+});
+type Watch = z.infer<typeof watchSchema>;
+
+const watches = new Map<string, Watch>();
+const sending = new Set<string>();
+const prefix = (user: string) => "concors:team-completion:" + encodeURIComponent(user) + ":";
+
+function forget(key: string) {
+  watches.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Restricted WebViews can still deliver in memory.
+  }
+}
+
+export function trackSessionCompletion(
+  user: string,
+  { id, machine, project }: TeamAction,
+  daemonId: string,
+  sessionId: string,
+) {
+  const watch = { id, machine, project, daemonId, sessionId };
+  const key = prefix(user) + id;
+  watches.set(key, watch);
+  try {
+    localStorage.setItem(key, JSON.stringify(watch));
+  } catch {
+    // Restricted WebViews can still deliver in memory.
+  }
+  return () => forget(key);
+}
+
+export function resumeSessionCompletions(user: string, machine: string, c: DaemonConnection) {
+  const owner = prefix(user);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(owner)) continue;
+      const watch = watchSchema.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
+      if (watch.success && key === owner + watch.data.id) watches.set(key, watch.data);
+    }
+  } catch {
+    // Storage is optional.
+  }
+  let active = true;
+  async function deliver(key: string, watch: Watch) {
+    if (sending.has(key)) return;
+    sending.add(key);
+    try {
+      const { id, project, sessionId } = watch;
+      const { outcome } = await c.requestAgent(
+        { kind: "queue-completion", sessionId, id },
+        crypto.randomUUID(),
+      );
+      if (!active || outcome.status !== "ok" || !outcome.queuedCompletion) return;
+      const { status, result } = outcome.queuedCompletion;
+      await api.teamSessionCompletion(id, {
+        machine,
+        project,
+        sessionId,
+        status,
+        ...(result !== undefined ? { result } : {}),
+      });
+      forget(key);
+    } catch (error) {
+      if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status))
+        forget(key);
+    } finally {
+      sending.delete(key);
+    }
+  }
+  const check = () => {
+    if (
+      c.state.status !== "ready" ||
+      !c.state.daemon.capabilities?.includes(QUEUED_COMPLETION_CAPABILITY)
+    )
+      return;
+    for (const [key, watch] of watches)
+      if (
+        key.startsWith(owner) &&
+        watch.machine === machine &&
+        watch.daemonId === c.workspace?.machineId
+      )
+        void deliver(key, watch);
+  };
+  check();
+  const timer = setInterval(check, 2500);
+  window.addEventListener("online", check);
+  return () => {
+    active = false;
+    clearInterval(timer);
+    window.removeEventListener("online", check);
+  };
+}
