@@ -29,22 +29,12 @@ import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
-import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
 import { useTeam } from "./state";
 import { addressedBots, money } from "./credits";
 import { ModelPicker } from "./model-picker";
-
-interface Candidate {
-  kind: "bot" | "person";
-  id: string;
-  name: string;
-  handle: string;
-  detail: string;
-  image?: string | null | undefined;
-  appearance?: Record<string, unknown> | null;
-}
+import { mentionCandidates, useMentions } from "./mentions";
 
 function wrapSelection(
   input: HTMLTextAreaElement | null,
@@ -202,73 +192,22 @@ export function TeamComposer({
     field.style.setProperty("height", "auto");
     field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
   }, [draft, input, dictation.active]);
-  const [caret, setCaret] = useState(0);
-  const pendingCaret = useRef<{ text: string; position: number } | null>(null);
-  // A frame callback can run after the next keystrokes and move them into the middle of a word.
-  // Restore the caret as soon as React commits the inserted mention or emoji.
-  useLayoutEffect(() => {
-    const selection = pendingCaret.current;
-    pendingCaret.current = null;
-    if (selection?.text !== draft) return;
-    input.current?.focus();
-    input.current?.setSelectionRange(selection.position, selection.position);
-  });
-  const insertAt = (next: string, position: number) => {
-    pendingCaret.current = { text: next, position };
-    setCaret(position);
-    onDraft(next);
-  };
-  const [active, setActive] = useState(0);
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(false);
-
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
   );
-  const candidates: Candidate[] = [
-    ...roomMembers
-      .filter((m) => m.id !== user)
-      .map((m) => ({
-        kind: "person" as const,
-        id: m.id,
-        name: m.name,
-        handle: (m.name.trim().split(/\s+/)[0] ?? m.name).toLowerCase(),
-        detail: "Teammate",
-        image: m.image,
-      })),
-    ...view.bots
-      .filter((b) => room.bots.includes(b.id))
-      .map((b) => ({
-        kind: "bot" as const,
-        id: b.id,
-        name: b.name,
-        handle: roomMembers.some((m) => m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name)
-          ? "bot:" + b.name
-          : b.name,
-        detail: b.role || b.instructions,
-        appearance: b.appearance,
-      })),
-  ];
-
-  const match = /(^|\s)@([\w-]*)$/.exec(draft.slice(0, caret));
-  const query = match && dismissed !== draft ? (match[2] ?? "").toLowerCase() : null;
-  const options =
-    query === null
-      ? []
-      : candidates
-          .filter(
-            (c) => c.name.toLowerCase().includes(query) || c.handle.toLowerCase().startsWith(query),
-          )
-          .slice(0, 8);
-
-  const choose = (c: Candidate) => {
-    const tag = c.kind === "bot" ? c.handle : (c.name.trim().split(/\s+/)[0] ?? c.name);
-    const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + tag + " ");
-    const next = before + draft.slice(caret);
-    insertAt(next, before.length);
-    setDismissed(next);
-  };
+  const mentions = useMentions({
+    draft,
+    onDraft,
+    input,
+    candidates: mentionCandidates(
+      roomMembers,
+      view.bots.filter((b) => room.bots.includes(b.id)),
+      user,
+    ),
+  });
+  const { insertAt, sync } = mentions;
+  const [picking, setPicking] = useState(false);
+  const [showFormat, setShowFormat] = useState(false);
 
   const insertText = (snippet: string) => {
     const start = input.current?.selectionStart ?? draft.length;
@@ -277,7 +216,6 @@ export function TeamComposer({
     insertAt(next, start + snippet.length);
   };
 
-  const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
   const canSend = !local?.disabled && !short && !!draft.trim() && draft.length <= 4000 && !pending;
   const microphone = (
     <ControlTooltip
@@ -368,38 +306,7 @@ export function TeamComposer({
           {notice}
         </p>
       )}
-      {options.length > 0 && (
-        <div
-          role="listbox"
-          aria-label="Mention"
-          className="absolute bottom-full left-0 z-30 mb-ds-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-ds-lg ds-glass p-ds-1"
-        >
-          {options.map((c, i) => (
-            <button
-              key={c.kind + c.id}
-              type="button"
-              role="option"
-              aria-selected={i === Math.min(active, options.length - 1)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(c)}
-              className={cn(
-                "flex min-h-(--ds-size-menu-item) w-full items-center gap-ds-2 rounded-ds-sm px-ds-2 py-[6px] text-left text-sm leading-[20px]",
-                i === Math.min(active, options.length - 1) && "bg-accent",
-              )}
-            >
-              {c.kind === "bot" ? (
-                <BotAvatar name={c.name} appearance={c.appearance} size={20} />
-              ) : (
-                <PersonAvatar id={c.id} name={c.name} image={c.image} size={20} />
-              )}
-              <span className="min-w-0 truncate font-medium">
-                {c.kind === "bot" ? "@" + c.handle : c.name}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{c.detail}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {mentions.menu}
 
       {mode === "slack" && showFormat && (
         <div
@@ -511,8 +418,7 @@ export function TeamComposer({
           dictation.dismissError();
           setHelp(false);
           onDraft(e.target.value);
-          setCaret(e.target.selectionStart);
-          setActive(0);
+          mentions.changed(e.target.selectionStart);
         }}
         onSelect={sync}
         onClick={sync}
@@ -535,26 +441,7 @@ export function TeamComposer({
             wrapSelection(input.current, draft, onDraft, marker, marker, bold ? "bold" : "italic");
             return;
           }
-          if (options.length) {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              setActive(
-                (a) => (a + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length,
-              );
-              return;
-            }
-            if (e.key === "Enter" || e.key === "Tab") {
-              e.preventDefault();
-              const option = options[Math.min(active, options.length - 1)];
-              if (option) choose(option);
-              return;
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setDismissed(draft);
-              return;
-            }
-          }
+          if (mentions.keyDown(e)) return;
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             onSend(!mobile && (e.metaKey || e.ctrlKey));
@@ -642,11 +529,7 @@ export function TeamComposer({
             className={fmtBtn}
             aria-label="Mention someone"
             title="Mention"
-            onClick={() => {
-              const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
-              insertAt(next, next.length);
-              setDismissed(null);
-            }}
+            onClick={mentions.start}
           >
             <AtSign className="size-ds-icon-md" />
           </button>
