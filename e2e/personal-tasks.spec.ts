@@ -441,7 +441,9 @@ test("failed sessions open from the card on the board and in the list", async ({
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     for (const view of ["Board", "List"]) {
       await button(view).click();
-      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
+      const card = waiting
+        .getByRole("button")
+        .filter({ hasText: "Check the error and decide whether to retry" });
       await expect(card).toBeVisible();
       await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
       await card.click();
@@ -513,7 +515,7 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await expect(waiting.locator("[data-task-project]")).toHaveText(["Desktop", "Website"]);
     await expect(waiting.locator("[data-task-summary]")).toHaveText([
-      "Review command: pnpm test",
+      "Decide whether to run “pnpm test”",
       "Which color?",
     ]);
     await expect(waiting.getByRole("button", { name: /^(Blue|Allow once)$/ })).toHaveCount(0);
@@ -576,8 +578,12 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await expect(button("Projects shown: Website")).toBeVisible();
     await expect(cards).toHaveCount(1);
-    await expect(waiting.locator("[data-task-project]")).toHaveCount(0);
+    await expect(waiting.locator("[data-task-project]")).toHaveText("Website");
+    await expect(waiting.locator("[data-task-project]")).toBeVisible();
+    await captureTaskPopup(page, info, "filtered-list");
     await button("Board").click();
+    await expect(waiting.locator("[data-task-project]")).toHaveText("Website");
+    await expect(waiting.locator("[data-task-project]")).toBeVisible();
     await waiting.getByRole("button", { name: "Blue", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(review).toContainText("Website");
@@ -594,6 +600,7 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(page.getByRole("log")).toContainText("All checks passed.");
     await button("Tasks").click();
     await expect(done).toContainText("Desktop");
+    await expect(done).toContainText("The fixture test suite finished.");
     await expect(review).toContainText("Website");
     await expect(review).not.toContainText("Desktop");
 

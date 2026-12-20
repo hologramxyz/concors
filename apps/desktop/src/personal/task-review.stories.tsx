@@ -47,40 +47,26 @@ const agent: AgentInfo = {
 
 const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
   {
-    task: { agent, title: agent.name, project: "Concors", stage: "Ready for review" },
-    brief: {
-      sessionId: agent.id,
-      turnId: agent.turnId,
-      prompt: "Check the channel invitation flow.",
-      reply: "An expired invite opens a blank page. The other four invitation tests passed.",
-      nextSteps: [
-        {
-          id: "fix",
-          label: "Handle expired invites",
-          reply: "Show a clear message and let the visitor request a new link.",
-        },
-        {
-          id: "test",
-          label: "Add a regression test",
-          reply: "Write a failing test for an expired channel invite.",
-        },
-      ],
-      recommendedStepId: "fix",
-    },
-  },
-  {
     task: {
-      agent: { ...agent, id: "notes", attention: null },
-      title: "Draft release notes",
-      project: "Concors",
-      stage: "Done",
+      agent: {
+        ...agent,
+        id: "queue",
+        attention: null,
+        queuePaused: true,
+        queue: [
+          {
+            id: "follow-up",
+            text: "Recheck staging after the deploy",
+            queuedAt: updatedAt,
+            attachments: [],
+          },
+        ],
+      },
+      title: "Staging checks",
+      project: "Website",
+      stage: "Needs you",
     },
-    brief: {
-      sessionId: "notes",
-      turnId: agent.turnId,
-      prompt: "Summarize the channel updates.",
-      reply: "The release notes now cover channel invitations and private bot conversations.",
-    },
+    brief: { sessionId: "queue", turnId: agent.turnId, prompt: "Check staging", reply: "" },
   },
   {
     task: {
@@ -115,6 +101,42 @@ const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
       turnId: agent.turnId,
       prompt: "Check that the tests pass.",
       reply: "",
+    },
+  },
+  {
+    task: { agent, title: agent.name, project: "Concors", stage: "Ready for review" },
+    brief: {
+      sessionId: agent.id,
+      turnId: agent.turnId,
+      prompt: "Check the channel invitation flow.",
+      reply: "An expired invite opens a blank page. The other four invitation tests passed.",
+      nextSteps: [
+        {
+          id: "fix",
+          label: "Handle expired invites",
+          reply: "Show a clear message and let the visitor request a new link.",
+        },
+        {
+          id: "test",
+          label: "Add a regression test",
+          reply: "Write a failing test for an expired channel invite.",
+        },
+      ],
+      recommendedStepId: "fix",
+    },
+  },
+  {
+    task: {
+      agent: { ...agent, id: "notes", attention: null },
+      title: "Draft release notes",
+      project: "Concors",
+      stage: "Done",
+    },
+    brief: {
+      sessionId: "notes",
+      turnId: agent.turnId,
+      prompt: "Summarize the channel updates.",
+      reply: "The release notes now cover channel invitations and private bot conversations.",
     },
   },
 ];
@@ -156,16 +178,21 @@ function TaskReview({ list }: { list: boolean }) {
           Open a sample task. Replies and approvals stay in this preview.
         </p>
         <div
-          className={list ? "@container grid gap-ds-3" : "grid items-start gap-ds-4 md:grid-cols-3"}
+          className={
+            list
+              ? "@container grid gap-ds-3"
+              : "grid items-start gap-ds-4 md:grid-cols-2 xl:grid-cols-4"
+          }
         >
-          {samples.map((sample) => (
+          {samples.map((sample, index) => (
             <section key={sample.task.agent.id} className="grid min-w-0 gap-ds-2">
-              <h2 className="text-ui font-medium">{sample.task.stage}</h2>
+              {(!list || sample.task.stage !== samples[index - 1]?.task.stage) && (
+                <h2 className="text-ui font-medium">{sample.task.stage}</h2>
+              )}
               <TaskCard
                 task={sample.task}
                 brief={sample.brief}
                 list={list}
-                showProject
                 showMachine={false}
                 projectImage={null}
                 now={now}
@@ -182,7 +209,7 @@ function TaskReview({ list }: { list: boolean }) {
         <output className="text-ui text-fg-secondary">
           {receipt && (
             <>
-              <strong>Simulated action</strong> · {receipt}
+              <strong>Simulated action</strong> {receipt}
             </>
           )}
         </output>
@@ -231,6 +258,11 @@ export const Board: StoryObj = {
 export const List: StoryObj = {
   render: () => <TaskReview list />,
   play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText("Decide whether to send “Recheck staging after the deploy”"),
+    ).toBeVisible();
+    await expect(canvas.getByText("Website")).toBeVisible();
+    await expect(canvas.getByText("Decide whether to run “pnpm test”")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /Run the test suite/ }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Allow once" })).toBeEnabled();

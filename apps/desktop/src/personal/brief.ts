@@ -54,3 +54,17 @@ export function stripMarkdown(line: string) {
     .replace(/`([^`]+)`/g, "$1")
     .trim();
 }
+
+/** A question's text as its question sentence (the first ending in "?") and the rest of it. */
+export function questionSentence(text: string): { sentence: string; rest: string } {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const sentences = (flat.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [flat]).map((part) =>
+    part.trim(),
+  );
+  const index = sentences.findIndex((part) => part.endsWith("?"));
+  if (index < 0) return { sentence: flat, rest: "" };
+  return {
+    sentence: sentences[index] ?? flat,
+    rest: sentences.filter((_, at) => at !== index).join(" "),
+  };
+}

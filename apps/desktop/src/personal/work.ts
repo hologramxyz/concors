@@ -7,6 +7,7 @@ import {
 import { chatDot } from "@/agents/agent-status";
 import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
+import { taskAction, webhookTitle } from "./task-action";
 
 export const stages = ["Needs you", "Working", "Ready for review", "Done"] as const;
 export type Stage = (typeof stages)[number];
@@ -44,7 +45,8 @@ export function personalTasks(agents: readonly AgentInfo[], workspace: Workspace
       const project = projects.get(agent.projectId);
       const stage = stageFor(agent);
       if (agent.supervisor || !project || !stage) return [];
-      return [{ agent, stage, project, title: agent.paneName || agent.tabName || agent.name }];
+      const title = agent.paneName || agent.tabName || agent.name;
+      return [{ agent, stage, project, title: webhookTitle(title) ?? title }];
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }
@@ -134,18 +136,34 @@ export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
   return briefLine(turn.reply, 112, 48) || briefLine(turn.prompt, 112, 48);
 }
 
-const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
-
-export function taskCardSummary({ agent, stage, title }: PersonalTask, brief?: SupervisorBrief) {
-  if (stage === "Needs you") return taskSummary(agent, brief);
+export function taskCardSummary(
+  { agent, stage, title }: PersonalTask,
+  brief?: SupervisorBrief,
+  canEdit = true,
+) {
+  if (stage === "Needs you") return taskAction(agent, canEdit);
   const current = currentBrief(agent, brief);
-  if (stage === "Ready for review" || stage === "Done") {
-    const recommended = current?.nextSteps?.find(({ id }) => id === current.recommendedStepId);
-    if (recommended) return recommended.label;
+  if (stage === "Working") {
+    const prompt = current?.prompt ?? "";
+    return webhookTitle(prompt) ?? briefLine(prompt, 112, 48);
   }
-  const prompt = briefLine(current?.prompt ?? "", 600);
-  const first = sentences.segment(prompt)[Symbol.iterator]().next().value?.segment.trim() ?? "";
-  if (first && first !== title)
-    return first.length > 112 ? first.slice(0, 111).trimEnd() + "…" : first;
-  return stage === "Ready for review" ? "Review the result." : "";
+
+  const steps = current?.nextSteps;
+  const recommended = steps?.find(({ id }) => id === current?.recommendedStepId);
+  if (recommended && canEdit) return recommended.label;
+  if (steps?.length && canEdit) {
+    if (steps.length === 1) return `Consider “${steps[0]?.label}”`;
+    return `Choose from ${steps.length} next steps, including “${steps[0]?.label}”`;
+  }
+
+  // Older turns have no proposed actions. Show what came back, never replay the original ask.
+  const reply = current?.reply ?? "";
+  const result = emptyReply(reply) ? "" : briefLine(reply, 96, 48);
+  const outcome =
+    result && result !== title && result !== current?.prompt && !webhookTitle(result) ? result : "";
+  const files = current?.files;
+  const changed = files ? `${files} file${files === 1 ? "" : "s"}` : "";
+  if (stage === "Done") return outcome || (changed ? `${changed} changed` : "");
+  if (changed) return `Review changes to ${changed}`;
+  return outcome ? `Review the reply — ${outcome}` : "Review the latest reply";
 }

@@ -465,7 +465,6 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                           origin={task.origin}
                           brief={previews.get(task.machine)?.briefs?.get(task.agent.id)}
                           list={list}
-                          showProject={filter === ALL_WORKSPACES}
                           showMachine={(projectMachines.get(task.project)?.size ?? 0) > 1}
                           projectImage={
                             previews.get(task.machine)?.projectImage(task.agent.projectId) ?? null

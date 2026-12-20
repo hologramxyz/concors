@@ -33,7 +33,6 @@ export function TaskCard({
   origin,
   brief,
   list,
-  showProject,
   showMachine,
   projectImage,
   now,
@@ -48,7 +47,6 @@ export function TaskCard({
     | undefined;
   brief: SupervisorBrief | undefined;
   list: boolean;
-  showProject: boolean;
   showMachine: boolean;
   projectImage: WorkspaceImage | null;
   now: number;
@@ -78,9 +76,13 @@ export function TaskCard({
   const pending = agent.pending[0];
   const choices = pending && canEdit && !list ? quickResponses(pending) : [];
   const command = choices.length && pending?.kind === "approval" ? quickCommand(pending) : null;
-  const summary = command || taskCardSummary(task, brief);
-  const reviewCommand = list && pending ? quickCommand(pending) : null;
-  const listSummary = reviewCommand ? `Review command: ${reviewCommand}` : summary;
+  // A one-click answer must keep the complete command or original question in view.
+  const summary =
+    command ||
+    (choices.length && pending?.kind === "questions"
+      ? pending.questions[0]?.question
+      : undefined) ||
+    taskCardSummary(task, brief, canEdit);
   const progress = taskProgress(task);
   const files = currentBrief(agent, brief)?.files;
   const trigger = {
@@ -88,6 +90,21 @@ export function TaskCard({
     "aria-haspopup": review ? ("dialog" as const) : undefined,
   };
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
+  const projectPill = (
+    <Badge
+      data-task-project=""
+      variant="outline"
+      className="max-w-full min-w-0 shrink"
+      title={origin ? `${heading} / ${origin.label}` : heading}
+    >
+      <ProjectImage
+        key={projectImage?.source ?? "fallback"}
+        {...projectImageProps(projectImage, heading)}
+        size={16}
+      />
+      <span className="truncate">{heading}</span>
+    </Badge>
+  );
   const metadata = (
     <span
       data-task-metadata=""
@@ -97,7 +114,7 @@ export function TaskCard({
       )}
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
     >
-      <span className="truncate">{heading}</span>
+      {projectPill}
       <span className="min-w-0 truncate">{provider}</span>
       {origin && (
         <span className="flex min-w-0 items-center gap-ds-1">
@@ -161,9 +178,7 @@ export function TaskCard({
             focus,
             "grid flex-1 grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm",
             stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
-            showProject
-              ? "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]"
-              : "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_var(--task-age-width,var(--ds-size-control))]",
+            "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
           <span
@@ -191,42 +206,23 @@ export function TaskCard({
           <span
             data-task-summary=""
             className="col-start-2 row-start-2 truncate text-xs text-fg-secondary empty:hidden @3xl:col-start-3 @3xl:row-start-1"
-            title={listSummary}
+            title={summary}
           >
-            {listSummary === title ? "" : listSummary}
+            {summary === title ? "" : summary}
           </span>
-          {showProject && (
-            <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
-              <Badge
-                data-task-project=""
-                variant="outline"
-                className="max-w-full min-w-0 shrink"
-                title={origin ? `${heading} / ${origin.label}` : heading}
+          <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
+            {projectPill}
+            {origin && (
+              <span
+                className={
+                  showMachine ? "truncate text-xs text-fg-secondary @3xl:order-first" : "sr-only"
+                }
               >
-                <ProjectImage
-                  key={projectImage?.source ?? "fallback"}
-                  {...projectImageProps(projectImage, heading)}
-                  size={16}
-                />
-                <span className="truncate">{heading}</span>
-              </Badge>
-              {origin && (
-                <span
-                  className={
-                    showMachine ? "truncate text-xs text-fg-secondary @3xl:order-first" : "sr-only"
-                  }
-                >
-                  {origin.label}
-                </span>
-              )}
-            </span>
-          )}
-          <span
-            className={cn(
-              "col-start-3 row-start-1 text-right text-xs text-fg-secondary tabular-nums",
-              showProject ? "@3xl:col-start-5" : "@3xl:col-start-4",
+                {origin.label}
+              </span>
             )}
-          >
+          </span>
+          <span className="col-start-3 row-start-1 text-right text-xs text-fg-secondary tabular-nums @3xl:col-start-5">
             {time}
           </span>
         </button>
