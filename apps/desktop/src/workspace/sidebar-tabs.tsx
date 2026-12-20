@@ -288,7 +288,7 @@ export function SidebarTabRow({
       data-tab-row=""
       data-selected={selected || undefined}
       className={cn(
-        "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
+        "group/row flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius) pr-ds-1",
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
