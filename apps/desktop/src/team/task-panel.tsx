@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { Archive, ArchiveRestore, ArrowUp, Plus, X } from "lucide-react";
@@ -21,6 +21,7 @@ import { useTeam, useTeamDraft, authorOf, STAGES } from "./state";
 import { TaskEditor } from "./task-editor";
 import { taskKey, priorities, priorityName, type Task } from "./tasks";
 import { LabelChip, PriorityIcon } from "./task-meta";
+import { mentionCandidates, useMentions } from "./mentions";
 
 const notes = z.object({
   comments: z.array(
@@ -35,10 +36,18 @@ const notes = z.object({
   nextOffset: z.number().nullable(),
 });
 function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId: string }) {
-  const { data } = useTeam();
+  const { data, user } = useTeam();
   // Opening the bot chat unmounts the board. Keep unsent comments scoped to this task.
   const [draft, setText, clearDraft] = useTeamDraft(teamId, "task:" + task.id, null);
   const text = draft?.text ?? "";
+  const field = useRef<HTMLTextAreaElement>(null);
+  // The board is the whole team's, so anyone on it, and any bot, can be mentioned.
+  const mentions = useMentions({
+    draft: text,
+    onDraft: setText,
+    input: field,
+    candidates: mentionCandidates(view.members, view.bots, user),
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
@@ -95,7 +104,7 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           );
         })}
       <form
-        className={cn("flex items-end gap-ds-1 rounded-ds-sm p-ds-1", fieldBoxEdge)}
+        className={cn("relative flex items-end gap-ds-1 rounded-ds-sm p-ds-1", fieldBoxEdge)}
         onSubmit={async (e) => {
           e.preventDefault();
           if (!draft || !text.trim() || busy) return;
@@ -113,7 +122,9 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           }
         }}
       >
+        {mentions.menu}
         <Textarea
+          ref={field}
           aria-label="Add a comment"
           disabled={busy}
           maxLength={4000}
@@ -121,8 +132,14 @@ function Discussion({ task, view, teamId }: { task: Task; view: TeamView; teamId
           rows={2}
           className="min-h-12 border-0 bg-transparent disabled:opacity-100"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            mentions.changed(e.target.selectionStart);
+          }}
+          onSelect={mentions.sync}
+          onClick={mentions.sync}
           onKeyDown={(e) => {
+            if (mentions.keyDown(e)) return;
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey))
               e.currentTarget.form?.requestSubmit();
           }}
