@@ -495,6 +495,35 @@ it("steers a just-sent turn once it has started, and reports how the instruction
     await f.control({ kind: "send", sessionId: target.id, text: "Summarize", whenBusy: "steer" }),
   ).toMatchObject({ delivered: "sent" });
 });
+it("reports a steer into a Teams-delegated turn as queued", async () => {
+  const f = await setup(),
+    target = await f.target();
+  await f.request({
+    kind: "queue-add",
+    sessionId: target.id,
+    text: "hold delegated work",
+    trackCompletion: true,
+  });
+  await expect.poll(() => f.store.agent(target.id).turnId).toMatch(/^turn-/);
+  const requests = vi.spyOn(f.agents, "request");
+  const op = {
+    kind: "send",
+    sessionId: target.id,
+    text: "Follow up privately",
+    whenBusy: "steer",
+  } as const;
+  const requestId = randomUUID();
+  expect(await f.control(op, requestId)).toMatchObject({
+    delivered: "queued",
+    delivery: { status: "queued" },
+  });
+  expect(requests.mock.calls[0]?.[0].operation.kind).toBe("steer");
+  expect(f.store.agent(target.id).queue).toHaveLength(1);
+  f.providers.at(-1)!.finish();
+  await expect.poll(() => f.store.agent(target.id).queue).toHaveLength(0);
+  expect(await f.control(op, requestId)).toMatchObject({ delivered: "queued" });
+});
+
 it("lets Supervisor use its own tool without asking while its other tools still ask", async () => {
   const f = await setup();
   const changed = await f.request({

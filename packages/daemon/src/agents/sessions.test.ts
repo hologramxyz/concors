@@ -17,6 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
 import { McpAppHost } from "../mcp-apps/host.ts";
+import { AgentManager } from "./manager.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -858,6 +859,225 @@ it("pauses queued work across an interrupted daemon restart until explicitly res
   expect(c.agents[0]?.queue).toHaveLength(0);
   const resumed = providers[1];
   expect(resumed?.requests.filter((r) => r.method === "turn/start")).toHaveLength(1);
+});
+
+it("persists only the delegated turn outcome across reconnect and restart", async () => {
+  const { a, b, id } = await setup();
+  await action(a, { kind: "send", sessionId: id, text: "hold unrelated work" });
+  await expect.poll(() => a.agents[0]?.turnId?.startsWith("turn-")).toBe(true);
+  const prior = a.agents[0]!.turnId;
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  expect(
+    (
+      await action(
+        a,
+        {
+          kind: "queue-add",
+          sessionId: id,
+          text: "hold delegated work",
+          trackCompletion: true,
+        },
+        requestId,
+      )
+    ).outcome.status,
+  ).toBe("ok");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  providers[0]!.emit("item/completed", {
+    item: { id: "unrelated", type: "agentMessage", text: "Unrelated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(prior);
+  expect(a.agents[0]?.status).toBe("working");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  a.disconnect();
+  b.disconnect();
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await server!.close();
+  const c = await open(await boot());
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+  await action(c, { kind: "send", sessionId: id, text: "fail" });
+  await expect.poll(() => c.agents[0]?.status).toBe("failed");
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("does not settle a delegated message when it remains queued for retry", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  const text = "Retry this delegated work";
+  const original = AgentManager.prototype.request;
+  let reject = true;
+  vi.spyOn(AgentManager.prototype, "request").mockImplementation(function (
+    this: AgentManager,
+    request,
+    owner,
+  ) {
+    if (reject && request.operation.kind === "send" && request.operation.text === text) {
+      reject = false;
+      return Promise.resolve({
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "error", message: "Reopen this chat to send messages." },
+      });
+    }
+    return original.call(this, request, owner);
+  });
+  await action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true }, requestId);
+  await expect.poll(() => a.agents[0]?.queuePaused).toBe(true);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: requestId }));
+  expect((await action(a, query)).outcome).not.toHaveProperty("queuedCompletion");
+  await action(a, { kind: "queue-pause", sessionId: id, paused: false });
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect((await action(a, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done" },
+  });
+});
+
+it("accepts delegated prompts with absolute paths but not slash commands", async () => {
+  const { a, id } = await setup();
+  const queue = (text: string) =>
+    action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true });
+  expect((await queue("  /clear")).outcome.status).toBe("error");
+  const text = "/home/me/app is the project to inspect.";
+  expect((await queue(text)).outcome.status).toBe("ok");
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(
+    providers[0]!.requests.find((request) => request.method === "turn/start")?.params,
+  ).toMatchObject({ input: [{ type: "text", text }] });
+});
+
+it("queues private steering and its upload for a separate turn from the Teams result", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const turnId = a.agents[0]!.turnId!;
+  const privateText = "Private local message";
+  const queued = randomUUID();
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  const steer = {
+    kind: "steer",
+    sessionId: id,
+    turnId,
+    text: privateText,
+    uploads: [upload],
+  } satisfies AgentOperation;
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  await expect
+    .poll(() => a.agents[0]?.queue)
+    .toEqual([
+      expect.objectContaining({
+        id: queued,
+        text: privateText,
+        attachments: [{ name: upload.name, mime: upload.mime }],
+      }),
+    ]);
+  expect(
+    (await action(a, { kind: "queue-steer", sessionId: id, turnId, id: queued })).outcome,
+  ).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("result of this turn is shared"),
+  });
+  expect(providers[0]!.requests.some((request) => request.method === "session/steer")).toBe(false);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: queued }));
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toHaveLength(
+    1,
+  );
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(turnId);
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toEqual([
+    expect.anything(),
+    expect.objectContaining({
+      params: expect.objectContaining({
+        input: [
+          { type: "text", text: privateText },
+          { type: "text", text: expect.stringContaining('attached "notes.txt"') },
+        ],
+      }),
+    }),
+  ]);
+  expect(
+    (await action(a, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("keeps uploads staged when a delegated-turn steer cannot be queued", async () => {
+  const { a, id } = await setup();
+  await action(a, { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true });
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  expect(
+    (
+      await action(a, {
+        kind: "steer",
+        sessionId: id,
+        turnId: a.agents[0]!.turnId!,
+        text: "/clear",
+        uploads: [upload],
+      })
+    ).outcome,
+  ).toMatchObject({ status: "error", message: expect.stringContaining("slash commands") });
+  const root = join(directory, "attachments");
+  expect(await readFile(join(root, "uploads", upload.uploadId, upload.name), "utf8")).toBe(
+    "private",
+  );
+  await expect(readdir(join(root, id, upload.uploadId))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("recovers an interrupted delegated turn reserved just before restart", async () => {
+  const { a, b, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const database = new DatabaseSync(join(directory, "state.db"));
+  try {
+    const delivery = database
+      .prepare("SELECT delivery_id FROM agent_queue_completions WHERE id = ?")
+      .get(requestId)!["delivery_id"];
+    database
+      .prepare("DELETE FROM agent_items WHERE session_id = ? AND item_id = ?")
+      .run(id, `prompt:${delivery}`);
+    database
+      .prepare("UPDATE agents SET info = json_set(info, '$.turnId', ?) WHERE id = ?")
+      .run(`pending:${delivery}`, id);
+  } finally {
+    database.close();
+  }
+  const c = await open(await boot());
+  expect(
+    (await action(c, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({ status: "ok", queuedCompletion: { status: "interrupted" } });
 });
 
 it("keeps queued attachment bytes private and removes canceled follow-ups", async () => {

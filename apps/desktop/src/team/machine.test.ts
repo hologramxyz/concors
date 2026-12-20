@@ -6,6 +6,7 @@ import {
   type TeamOperation,
 } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
+import { QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { runPersonalAction } from "./machine";
 vi.mock("@/auth/api", () => ({ api: { teamAction: vi.fn() } }));
@@ -52,6 +53,26 @@ it("checks the machine binding before claiming anything", async () => {
     "machine you sent this request from",
   );
   expect(api.teamAction).not.toHaveBeenCalled();
+});
+it("queues a bot follow-up with the exact action ID on a supporting daemon", async () => {
+  const { action, connection, requestAgent } = setup({
+    kind: "follow_up",
+    sessionId: "s",
+    instruction: "Audit this.",
+  });
+  Object.assign(connection.state, { daemon: { capabilities: [QUEUED_COMPLETION_CAPABILITY] } });
+  Object.assign(connection.workspace!, { machineId: "daemon" });
+  vi.mocked(api.teamAction).mockResolvedValue({
+    id: action.id,
+    operation: action.operation,
+    userId: "owner",
+  });
+  requestAgent.mockResolvedValueOnce({ outcome: { status: "ok" } });
+  await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Completed on App");
+  expect(requestAgent).toHaveBeenCalledExactlyOnceWith(
+    { kind: "queue-add", sessionId: "s", text: "Audit this.", trackCompletion: true },
+    action.id,
+  );
 });
 it("merges only while a commit the bot named is still the head, with a supported method", async () => {
   const op = {
