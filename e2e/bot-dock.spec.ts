@@ -1,10 +1,18 @@
+import { tmpdir } from "node:os";
 import { expect, signedIn, test } from "./signed-in";
+import { chooseProvider } from "./support/agents";
+import { seedProject } from "./support/projects";
 
 test("opens bot conversations from the Tasks board", async ({ page }, testInfo) => {
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
   const team = { id: "pilot", name: "Studio", owner: user };
-  const bots = ["pm", "scribe", "research"].map((name) => ({
+  const bots = [
+    "scribe",
+    "research",
+    ...Array.from({ length: 10 }, (_, i) => `bot-${i}`),
+    "pm",
+  ].map((name) => ({
     id: name,
     name,
     owner: user,
@@ -77,13 +85,24 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
+  await seedProject(page, "Website", tmpdir());
+  await page.getByRole("button", { name: "New tab options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+  await chooseProvider(page);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("log")).toContainText("Hello from Codex");
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const all = dock.getByRole("button", { name: "Open bot chats", exact: true });
   const pm = dock.getByRole("button", { name: "Open chat with pm", exact: true });
   const scribe = dock.getByRole("button", { name: "Open chat with scribe", exact: true });
   const heads = dock.getByRole("button", { name: /^Open chat with / });
+  const done = page.getByRole("region", { name: "Done", exact: true });
+  const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
+  await expect(dismiss).toHaveCount(1);
   await expect(heads).toHaveCount(3);
+  await expect(heads.first()).toHaveAccessibleName("Open chat with pm");
   await expect(pm).toHaveAccessibleDescription("Unread");
   await expect(scribe).not.toHaveAccessibleDescription("Unread");
   await expect(pm.locator("[data-bot-avatar] svg")).toBeVisible();
@@ -111,7 +130,21 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
   await all.click();
-  await dock.getByRole("button", { name: "scribe", exact: true }).click();
-  await expect(dock.getByPlaceholder("Message @scribe")).toBeVisible();
+  await dock.getByRole("button", { name: "bot-9", exact: true }).click();
+  await expect(dock.getByPlaceholder("Message @bot-9")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("chat-dark.png"), animations: "disabled" });
+  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await expect(dock.getByRole("button", { name: "Open chat with bot-9" })).toBeVisible();
+
+  expect(
+    await dock.evaluate((element) => {
+      const { left, top } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(left + 1, top + 1));
+    }),
+  ).toBe(false);
+  const board = await done.boundingBox();
+  const launcher = await dock.boundingBox();
+  expect((board?.x ?? Infinity) + (board?.width ?? 0)).toBeLessThanOrEqual(launcher?.x ?? 0);
+  await dismiss.click();
+  await expect(dismiss).toHaveCount(0);
 });

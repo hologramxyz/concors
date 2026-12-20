@@ -15,8 +15,9 @@ import { TeamConversation } from "./conversation";
 import { isUnread, TeamContext, useTeam } from "./state";
 
 type Props = PersonalWorkspace & { machine: string };
+const quickChatLimit = 3;
 const launcherClass =
-  "ds-glass relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
+  "ds-glass pointer-events-auto relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
 
 export function BotDock(props: Props) {
   const { activeTeam, user } = useTeam();
@@ -46,6 +47,7 @@ function Dock(props: Props) {
           name: bot.name,
           scope: source?.host.label ?? "",
           unread: !!agent.attention && !agent.attention.seen,
+          lastActive: Date.parse(agent.updatedAt),
           avatar: <BotAvatar name={bot.name} size={24} working={agent.status === "working"} />,
           enter: () => Promise.resolve(),
           expand: () =>
@@ -82,6 +84,7 @@ function Dock(props: Props) {
           name: bot.name,
           scope: team.name,
           unread: !!room && isUnread(room, seen, user),
+          lastActive: Date.parse(room?.lastAt ?? "") || 0,
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
           enter: async () => {
             if (!room) {
@@ -121,6 +124,17 @@ function Dock(props: Props) {
   const entries = [...personal, ...managed];
   const current = entries.find((e) => e.key === selected);
   if (!entries.length) return null;
+  const hasOverflow = entries.length > quickChatLimit;
+  const quickChats = hasOverflow
+    ? [...entries]
+        .sort(
+          (a, b) =>
+            Number(b.key === selected) - Number(a.key === selected) ||
+            Number(b.unread) - Number(a.unread) ||
+            b.lastActive - a.lastActive,
+        )
+        .slice(0, quickChatLimit)
+    : entries;
   const scopeOf = (entry: (typeof entries)[number]) =>
     entries.some((other) => other.key !== entry.key && other.name === entry.name)
       ? entry.scope
@@ -147,7 +161,11 @@ function Dock(props: Props) {
   };
   return (
     <aside
-      className="absolute right-ds-4 bottom-0 z-20 flex max-h-[calc(100%-var(--ds-layout-header))] max-w-[calc(100%-2*var(--ds-space-4))] flex-col items-end"
+      data-bot-dock=""
+      className={cn(
+        "absolute right-ds-4 bottom-0 z-20 flex max-h-[calc(100%-var(--ds-layout-header))] max-w-[calc(100%-2*var(--ds-space-4))] flex-col items-end",
+        !open && "pointer-events-none",
+      )}
       aria-label="Bot chats"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
@@ -159,7 +177,7 @@ function Dock(props: Props) {
       {!open ? (
         <div className="flex min-h-0 flex-col items-end gap-ds-1 pb-ds-4">
           <div className="flex min-h-0 flex-col gap-ds-2 overflow-y-auto p-ds-2">
-            {entries.map((entry) => {
+            {quickChats.map((entry) => {
               const scope = scopeOf(entry);
               const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;
               return (
@@ -190,7 +208,7 @@ function Dock(props: Props) {
             aria-label="Open bot chats"
             title="Open bot chats"
             disabled={busy}
-            onClick={() => setOpen(true)}
+            onClick={hasOverflow ? openList : () => setOpen(true)}
           >
             <MessagesSquare className="size-ds-icon-lg" />
           </button>

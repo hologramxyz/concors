@@ -368,8 +368,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
           className={cn(
-            // Room at the foot for the bot dock, which floats over the board's corner.
-            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group sm:pb-12",
+            // Keep task controls clear of the floating bot dock.
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--task-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
             list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
