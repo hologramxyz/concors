@@ -88,5 +88,19 @@
       "title": "Outbound callbacks for bot automations",
       "body": "Managed bot automations can now POST signed completion callbacks to a webhook URL and show delivery status in Bot settings."
     }
+  ],
+  "0.20.21": [
+    {
+      "title": "Faster first file open",
+      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash."
+    },
+    {
+      "title": "Faster Plugins settings",
+      "body": "The Plugins settings page loads in one round trip instead of two."
+    },
+    {
+      "title": "Bots report when sessions finish",
+      "body": "When a bot starts a coding session for you, it now tells you the result in the conversation once the session finishes."
+    }
   ]
 }
