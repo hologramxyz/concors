@@ -1,5 +1,7 @@
 import type { AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { AgentProvider, AgentProviderFactory } from "../manager.ts";
 
 /** The command a fixture asks to run: one short, one long enough to wrap, any other a stand-in. */
@@ -332,10 +334,22 @@ export class TestAgentProvider implements AgentProvider {
     if (method !== "turn/start") throw new Error(`Unexpected method: ${method}`);
     this.turnId = `turn-${++TestAgentProvider.turns}`;
     this.emit("turn/started", { turn: { id: this.turnId, status: "inProgress", items: [] } });
-    const text = ((input["input"] as { text: string }[])[0]?.text ?? "").replace(
-      /^<concors-tools>[\s\S]*?<\/concors-tools>\n\n/,
-      "",
-    );
+    const prompt = (input["input"] as { text: string }[])[0]?.text ?? "";
+    const proposal =
+      typeof input["proposalInstruction"] === "string" ? input["proposalInstruction"] : "";
+    const text = prompt.replace(/^<concors-tools>[\s\S]*?<\/concors-tools>\n\n/, "");
+    if (text.includes("NEXT-STEPS-DEMO")) {
+      const turnId = this.turnId;
+      void this.proposeNextSteps(proposal)
+        .then(() =>
+          this.reply(
+            turnId,
+            "The sample checkout mockup is ready for review. The two palettes use the same layout.",
+          ),
+        )
+        .catch(() => this.finish("failed", turnId));
+      return { turn: { id: turnId, status: "inProgress", items: [] } };
+    }
     if (text === "Review the workspace and recommend what to do next") {
       const turnId = this.turnId;
       this.reviewTurn = turnId;
@@ -621,11 +635,16 @@ export class TestAgentProvider implements AgentProvider {
         },
         "question-1",
       )
-        .then(() => {
-          if (checkout) this.reply(this.turnId, checkoutSummary);
-          else this.finish();
+        .then(async () => {
+          if (checkout) {
+            const turnId = this.turnId;
+            await this.proposeNextSteps(proposal);
+            this.reply(turnId, checkoutSummary);
+          } else this.finish();
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (checkout) this.finish("failed");
+        });
     } else if (text.includes("fail")) this.finish("failed");
     else if (text.includes("long-summary")) {
       // One long opening sentence, which Overview keeps whole and clamps at two lines.
@@ -1048,6 +1067,46 @@ export class TestAgentProvider implements AgentProvider {
       });
     this.reply(turnId, "Both chats are on it.");
   }
+  private async proposeNextSteps(prompt: string) {
+    const mcp = this.tools?.nextSteps?.mcp;
+    const turnToken = /Use turnToken "([a-f0-9]{32})"/.exec(prompt)?.[1];
+    if (!mcp || mcp.type !== "http" || !turnToken) return;
+    const client = new Client({ name: this.provider, version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
+      requestInit: { headers: mcp.headers ?? {} },
+    });
+    try {
+      await client.connect(transport as Parameters<typeof client.connect>[0]);
+      const result = await client.callTool({
+        name: "propose_next_steps",
+        arguments: {
+          turnToken,
+          nextSteps: [
+            {
+              id: "contrast",
+              label: "Check the blue button’s contrast.",
+              reply: "Check the blue button’s contrast against AA and report the ratio.",
+            },
+            {
+              id: "neutral",
+              label: "Compare the neutral palette.",
+              reply: "Compare the neutral palette with the blue one.\nKeep the layout unchanged.",
+            },
+            {
+              id: "reference",
+              label: "Read https://example.test/checkout",
+              reply: "Compare the mockup with https://example.test/checkout. Do not publish it.",
+            },
+          ],
+          recommendedStepId: "contrast",
+        },
+      });
+      if (result.isError) throw new Error("The fixture proposal was rejected");
+    } finally {
+      await client.close();
+    }
+  }
+
   private reply(turnId: string, text: string) {
     if (this.turnId !== turnId || this.closed) return;
     this.emit("item/completed", {

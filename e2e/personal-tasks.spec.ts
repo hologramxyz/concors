@@ -21,6 +21,59 @@ async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
+for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
+  test(`${provider} proposes next steps in its own turn and waits for confirmation`, async ({
+    page,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), "concors-task-proposals-"));
+    const prompt = "Review the sample checkout. NEXT-STEPS-DEMO";
+    const reply = "Compare the neutral palette with the blue one.\nKeep the layout unchanged.";
+    const sent: string[] = [];
+    try {
+      await signedIn(page);
+      await managedHost(page);
+      await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+        const daemon = client.connectToServer();
+        client.onMessage((raw) => {
+          const message = JSON.parse(String(raw));
+          if (message.type === "agent.request" && message.operation.kind === "send")
+            sent.push(message.operation.text);
+          daemon.send(raw);
+        });
+      });
+      await page.goto("/");
+      await seedProject(page, "Sample checkout", directory, { initialPane: "default" });
+      await chooseProvider(page, provider);
+      await page.getByRole("textbox", { name: `Message ${provider}`, exact: true }).fill(prompt);
+      await page.getByRole("button", { name: "Send message", exact: true }).click();
+      await page.getByRole("button", { name: "Tasks", exact: true }).click();
+      const card = page
+        .getByRole("region", { name: /^(Ready for review|Done)$/ })
+        .locator("[data-session-card]")
+        .filter({ hasText: "Review the sample checkout" });
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("radio", { name: /Check the blue button.*Recommended/ }),
+      ).toBeChecked();
+      expect(sent).toEqual([prompt]);
+      await dialog.getByText("Compare the neutral palette.", { exact: true }).click();
+      expect(sent).toEqual([prompt]);
+      await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(sent).toEqual([prompt, reply]);
+      await expect(card).not.toContainText("Check the blue button’s contrast.");
+      await card.getByRole("button").first().click();
+      await expect(
+        dialog.getByRole("button", { name: /^(Mark reviewed|Write follow-up)$/ }),
+      ).toBeVisible();
+      await expect(dialog.getByRole("radio")).toHaveCount(0);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test("task details show the current request and its attached media", async ({ page }, info) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-task-hierarchy-"));

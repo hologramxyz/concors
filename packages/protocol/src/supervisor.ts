@@ -66,6 +66,10 @@ const NextStep = z.object({
     .max(1000)
     .refine((text) => !text.startsWith("/")),
 });
+export const SupervisorNextStepsProposalSchema = z.object({
+  nextSteps: z.array(NextStep).min(1).max(4),
+  recommendedStepId: StepId.optional(),
+});
 export const SupervisorBriefNextStepsSchema = z
   .object({
     nextSteps: z.array(NextStep.optional().catch(undefined)).max(4).optional().catch(undefined),

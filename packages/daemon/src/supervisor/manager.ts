@@ -3,7 +3,6 @@ import {
   AgentApprovalModeSchema,
   SupervisorControlSchema,
   SupervisorDeliverySchema,
-  SupervisorBriefNextStepsSchema,
   supervisorExplainKey,
   agentProviderName,
   hasChosenChatName,
@@ -112,7 +111,7 @@ interface Receipt {
   error?: string;
 }
 
-export type BriefNextStepsFixture = (brief: SupervisorBrief) => unknown;
+type BriefNextSteps = Pick<SupervisorBrief, "nextSteps" | "recommendedStepId">;
 
 /** Calls the same managers as clients. Receipts and lifecycle events, never model claims, describe delivery. */
 export class SupervisorManager {
@@ -126,7 +125,8 @@ export class SupervisorManager {
   private readonly workspace: (command: WorkspaceCommand) => unknown;
   /** Each waiting item's written explanation (see `Explanations`). */
   private readonly explanations: Explanations;
-  private readonly briefNextStepsFixture: BriefNextStepsFixture | undefined;
+  private readonly briefNextSteps:
+    ((sessionId: string, turnId: string) => BriefNextSteps | undefined) | undefined;
   /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
   private readonly statuses = new Map<string, string>();
   constructor(
@@ -138,10 +138,10 @@ export class SupervisorManager {
     /** Writes explanations; without one, items have none and Needs you shows what it did. */
     explain: ExplainModel | null = null,
     explainTimeoutMs?: number,
-    briefNextStepsFixture?: BriefNextStepsFixture,
+    briefNextSteps?: (sessionId: string, turnId: string) => BriefNextSteps | undefined,
   ) {
     this.explanations = new Explanations(store, explain, explainTimeoutMs);
-    this.briefNextStepsFixture = briefNextStepsFixture;
+    this.briefNextSteps = briefNextSteps;
     this.store = store;
     this.agents = agents;
     this.providers = providers;
@@ -194,10 +194,10 @@ export class SupervisorManager {
               files: changedFiles(items),
             };
             const steps =
-              agent.status === "done" && agent.turnId && reply && this.briefNextStepsFixture
-                ? SupervisorBriefNextStepsSchema.safeParse(this.briefNextStepsFixture(brief))
+              agent.status === "done" && agent.turnId
+                ? this.briefNextSteps?.(sessionId, agent.turnId)
                 : undefined;
-            return [{ ...brief, ...(steps?.success ? steps.data : {}) }];
+            return [{ ...brief, ...steps }];
           } catch {
             return [];
           }
