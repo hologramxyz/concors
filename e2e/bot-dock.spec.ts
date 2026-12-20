@@ -1,0 +1,117 @@
+import { expect, signedIn, test } from "./signed-in";
+
+test("opens bot conversations from the Tasks board", async ({ page }, testInfo) => {
+  await signedIn(page, "Maya", undefined, { teamPilot: true });
+  const user = "e2e-user";
+  const team = { id: "pilot", name: "Studio", owner: user };
+  const bots = ["pm", "scribe", "research"].map((name) => ({
+    id: name,
+    name,
+    owner: user,
+    model: "fixture",
+    sharedWith: [],
+    canDm: true,
+  }));
+  const lastAt = "2026-12-19T12:00:00.000Z";
+  const rooms = bots.map((bot) => ({
+    id: `${bot.id}-chat`,
+    name: bot.name,
+    kind: "dm",
+    people: [user],
+    bots: [bot.id],
+    ...(bot.id === "pm" ? { lastAt } : {}),
+  }));
+  await page.route("**/api/v1/team/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fallback();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/team/")) {
+      return route.fulfill({
+        json: {
+          personalSpaceId: null,
+          teams: [team],
+          invitations: [],
+          models: ["fixture"],
+          held: 0,
+          spent: 0,
+          micros: 1000000,
+          turnReserve: 250000,
+          ledger: [],
+        },
+      });
+    }
+    if (path.endsWith("/pilot")) {
+      return route.fulfill({
+        json: {
+          members: [{ id: user, name: "Maya" }],
+          rooms,
+          bots,
+          tasks: [],
+          artifacts: [],
+          pulls: [],
+        },
+      });
+    }
+    const room = rooms.find((candidate) => path.endsWith(`/rooms/${candidate.id}`));
+    if (room) {
+      return route.fulfill({
+        json: {
+          messages: room.lastAt
+            ? [
+                {
+                  id: "update",
+                  botId: room.name,
+                  userId: null,
+                  text: "The launch checklist is ready for review.",
+                  createdAt: lastAt,
+                },
+              ]
+            : [],
+          turns: [],
+          actions: [],
+        },
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto("/?view=teams");
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const all = dock.getByRole("button", { name: "Open bot chats", exact: true });
+  const pm = dock.getByRole("button", { name: "Open chat with pm", exact: true });
+  const scribe = dock.getByRole("button", { name: "Open chat with scribe", exact: true });
+  const heads = dock.getByRole("button", { name: /^Open chat with / });
+  await expect(heads).toHaveCount(3);
+  await expect(pm).toHaveAccessibleDescription("Unread");
+  await expect(scribe).not.toHaveAccessibleDescription("Unread");
+  await expect(pm.locator("[data-bot-avatar] svg")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
+  await pm.click();
+  await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
+  await expect(dock).toHaveCSS("height", "720px");
+  await page.screenshot({ path: testInfo.outputPath("chat.png"), animations: "disabled" });
+
+  const draft = dock.getByPlaceholder("Message @pm");
+  await draft.fill("Can you highlight the open items?");
+  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await expect(pm).not.toHaveAccessibleDescription("Unread");
+  await pm.click();
+  await expect(draft).toHaveValue("Can you highlight the open items?");
+
+  await page.setViewportSize({ width: 1360, height: 600 });
+  const bounds = await dock.boundingBox();
+  expect(bounds?.height).toBeLessThanOrEqual(540);
+  expect(bounds?.y).toBeGreaterThanOrEqual(0);
+
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
+  await page.setViewportSize({ width: 1360, height: 850 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
+  await all.click();
+  await dock.getByRole("button", { name: "scribe", exact: true }).click();
+  await expect(dock.getByPlaceholder("Message @scribe")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("chat-dark.png"), animations: "disabled" });
+});

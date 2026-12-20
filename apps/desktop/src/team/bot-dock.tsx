@@ -12,9 +12,12 @@ import { useAgentBots, workspaceBots } from "./agent-bots";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { TeamConversation } from "./conversation";
-import { TeamContext, useTeam } from "./state";
+import { isUnread, TeamContext, useTeam } from "./state";
 
 type Props = PersonalWorkspace & { machine: string };
+const launcherClass =
+  "ds-glass relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
+
 export function BotDock(props: Props) {
   const { activeTeam, user } = useTeam();
   const compact = useContext(CompactLayoutContext);
@@ -23,7 +26,7 @@ export function BotDock(props: Props) {
 
 function Dock(props: Props) {
   const state = useTeam();
-  const { activeTeam, solo, soloData, data, user, go, goSolo } = state;
+  const { activeTeam, solo, soloData, data, user, seen, go, goSolo } = state;
   const fleet = useFleet();
   const local = useAgentBots();
   const [open, setOpen] = useState(false);
@@ -42,6 +45,7 @@ function Dock(props: Props) {
           key,
           name: bot.name,
           scope: source?.host.label ?? "",
+          unread: !!agent.attention && !agent.attention.seen,
           avatar: <BotAvatar name={bot.name} size={24} working={agent.status === "working"} />,
           enter: () => Promise.resolve(),
           expand: () =>
@@ -76,7 +80,8 @@ function Dock(props: Props) {
         return {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
-          scope: "",
+          scope: team.name,
+          unread: !!room && isUnread(room, seen, user),
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
           enter: async () => {
             if (!room) {
@@ -116,16 +121,33 @@ function Dock(props: Props) {
   const entries = [...personal, ...managed];
   const current = entries.find((e) => e.key === selected);
   if (!entries.length) return null;
+  const scopeOf = (entry: (typeof entries)[number]) =>
+    entries.some((other) => other.key !== entry.key && other.name === entry.name)
+      ? entry.scope
+      : "";
+  const openList = () => {
+    fail("");
+    pick(null);
+    setOpen(true);
+  };
+  const openChat = async (entry: (typeof entries)[number]) => {
+    start(true);
+    fail("");
+    try {
+      await entry.enter();
+      pick(entry.key);
+      setOpen(true);
+    } catch (err) {
+      pick(null);
+      setOpen(true);
+      fail(describeAuthError(err));
+    } finally {
+      start(false);
+    }
+  };
   return (
     <aside
-      // Shut, it is a label floating over the board, so glass. Open, it is read in: the page's own
-      // surface with the floating shadow, as the bubbles in it are the raised one.
-      className={cn(
-        "absolute right-ds-4 bottom-0 z-20 max-w-[calc(100%-2*var(--ds-space-4))] overflow-hidden rounded-t-ds-lg rounded-b-none!",
-        open
-          ? "border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating)"
-          : "ds-glass",
-      )}
+      className="absolute right-ds-4 bottom-0 z-20 flex max-h-[calc(100%-var(--ds-layout-header))] max-w-[calc(100%-2*var(--ds-space-4))] flex-col items-end"
       aria-label="Bot chats"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
@@ -135,29 +157,55 @@ function Dock(props: Props) {
       }}
     >
       {!open ? (
-        <button
-          type="button"
-          className="flex h-(--ds-size-row) items-center gap-ds-2 px-ds-4 text-ui font-medium text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
-          onClick={() => setOpen(true)}
-          aria-label="Open bot chats"
-        >
-          {current?.avatar ?? <MessagesSquare className="size-ds-icon-sm text-fg-secondary" />}
-          {current?.name ?? "Bot chats"}
-          {!current && (
-            <span className="text-xs text-fg-secondary tabular-nums">{entries.length}</span>
-          )}
-        </button>
+        <div className="flex min-h-0 flex-col items-end gap-ds-1 pb-ds-4">
+          <div className="flex min-h-0 flex-col gap-ds-2 overflow-y-auto p-ds-2">
+            {entries.map((entry) => {
+              const scope = scopeOf(entry);
+              const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;
+              return (
+                <button
+                  key={entry.key}
+                  type="button"
+                  className={launcherClass}
+                  aria-label={label}
+                  aria-description={entry.unread ? "Unread" : undefined}
+                  title={label}
+                  disabled={busy}
+                  onClick={() => void openChat(entry)}
+                >
+                  {entry.avatar}
+                  {entry.unread && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 right-0 size-ds-2 rounded-full bg-attention-mark ring-2 ring-surface"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className={cn(launcherClass, "mr-ds-2")}
+            aria-label="Open bot chats"
+            title="Open bot chats"
+            disabled={busy}
+            onClick={() => setOpen(true)}
+          >
+            <MessagesSquare className="size-ds-icon-lg" />
+          </button>
+        </div>
       ) : null}
       <div
         className={
           open
-            ? "flex h-[min(480px,75dvh)] w-[360px] max-w-full flex-col duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
+            ? "flex h-[min(720px,90dvh)] min-h-0 w-[360px] max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
             : "hidden"
         }
       >
         <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
           {current && (
-            <Button variant="ghost" size="icon" aria-label="All bots" onClick={() => pick(null)}>
+            <Button variant="ghost" size="icon" aria-label="All bots" onClick={openList}>
               <ChevronLeft />
             </Button>
           )}
@@ -204,33 +252,21 @@ function Dock(props: Props) {
           </div>
         ) : (
           <div className="min-h-0 flex-1 space-y-px overflow-auto px-ds-2 pb-ds-2">
-            {entries.map((e) => (
+            {entries.map((entry) => (
               <button
                 type="button"
-                key={e.key}
+                key={entry.key}
                 disabled={busy}
-                onClick={async () => {
-                  start(true);
-                  fail("");
-                  try {
-                    await e.enter();
-                    pick(e.key);
-                  } catch (err) {
-                    fail(describeAuthError(err));
-                  } finally {
-                    start(false);
-                  }
-                }}
+                onClick={() => void openChat(entry)}
                 className="flex min-h-(--ds-size-row) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)"
               >
-                {e.avatar}
-                <span className="flex-1 truncate font-medium">{e.name}</span>
-                {e.scope &&
-                  entries.some((other) => other.key !== e.key && other.name === e.name) && (
-                    <span className="max-w-[45%] truncate text-xs text-fg-secondary">
-                      {e.scope}
-                    </span>
-                  )}
+                {entry.avatar}
+                <span className="flex-1 truncate font-medium">{entry.name}</span>
+                {scopeOf(entry) && (
+                  <span className="max-w-[45%] truncate text-xs text-fg-secondary">
+                    {entry.scope}
+                  </span>
+                )}
               </button>
             ))}
             {error && (

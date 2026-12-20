@@ -1186,9 +1186,11 @@
   {
     "name": "MessagesSquare",
     "sizes": [
-      "14"
+      "14",
+      "20"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
     "uses": 2
