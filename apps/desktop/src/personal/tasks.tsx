@@ -267,7 +267,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         );
       })}
       <TeamHeader
-        icon={<SquareKanban className="size-ds-icon-sm text-fg-secondary" />}
+        shrinkActions
+        icon={<SquareKanban className="size-ds-icon-sm shrink-0 text-fg-secondary" />}
         title="Tasks"
       >
         {hidden.length > 0 && (
@@ -305,7 +306,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex rounded-ds-md bg-(--ds-segmented-track) p-0.5"
+          className="flex shrink-0 rounded-ds-md bg-(--ds-segmented-track) p-0.5"
         >
           {(["board", "list"] as const).map((mode) => (
             <Button
