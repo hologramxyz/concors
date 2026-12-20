@@ -518,7 +518,7 @@ test("filter sessions, step through requests and review an unread result once", 
     ]);
     await expect(waiting.getByRole("button", { name: /^(Blue|Allow once)$/ })).toHaveCount(0);
     let left = -1;
-    for (const column of ["owner", "title", "summary", "project"]) {
+    for (const column of ["owner", "title", "summary"]) {
       const bounds = await waiting
         .locator(`[data-task-${column}]`)
         .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().x));
@@ -527,6 +527,30 @@ test("filter sessions, step through requests and review an unread result once", 
       expect(first).toBe(second);
       expect(first).toBeGreaterThan(left);
       left = first;
+    }
+    const projectAndAge = await waiting.locator("[data-task-project]").evaluateAll((pills) =>
+      pills.map((pill) => {
+        const row = pill.closest("button");
+        const age = row?.querySelector("time");
+        if (!row || !age) throw new Error("Missing task age");
+        const project = pill.getBoundingClientRect();
+        const time = age.getBoundingClientRect();
+        return {
+          left: project.left,
+          right: project.right,
+          ageRight: time.right,
+          gap: time.left - project.right,
+          columnGap: parseFloat(getComputedStyle(row).columnGap),
+        };
+      }),
+    );
+    const [firstPill, secondPill] = projectAndAge;
+    expect(firstPill?.right).toBe(secondPill?.right);
+    expect(firstPill?.ageRight).toBe(secondPill?.ageRight);
+    for (const pill of projectAndAge) {
+      expect(pill.left).toBeGreaterThan(left);
+      expect(pill.gap).toBeGreaterThanOrEqual(pill.columnGap);
+      expect(pill.gap).toBeLessThanOrEqual(2 * pill.columnGap);
     }
     await captureTaskPopup(page, info, "personal-task-list");
     await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();

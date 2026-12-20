@@ -111,12 +111,12 @@ export function TaskCard({
       )}
     </span>
   );
-  const time =
-    stage === "Working" && agent.status === "working" && agent.turnStartedAt ? (
-      <TurnTime since={agent.turnStartedAt} />
-    ) : (
-      <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
-    );
+  const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
+  const time = workingSince ? (
+    <TurnTime since={workingSince} />
+  ) : (
+    <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
+  );
   const controls =
     pending && choices.length ? (
       <QuickResponses
@@ -160,9 +160,10 @@ export function TaskCard({
           className={cn(
             focus,
             "grid flex-1 grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm",
+            stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
             showProject
-              ? "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_min(20%,5*var(--ds-size-control-lg))_calc(2*var(--ds-size-control-lg))]"
-              : "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_calc(2*var(--ds-size-control-lg))]",
+              ? "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]"
+              : "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
           <span
@@ -195,7 +196,7 @@ export function TaskCard({
             {listSummary === title ? "" : listSummary}
           </span>
           {showProject && (
-            <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1">
+            <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
               <Badge
                 data-task-project=""
                 variant="outline"
@@ -210,7 +211,11 @@ export function TaskCard({
                 <span className="truncate">{heading}</span>
               </Badge>
               {origin && (
-                <span className={showMachine ? "truncate text-xs text-fg-secondary" : "sr-only"}>
+                <span
+                  className={
+                    showMachine ? "truncate text-xs text-fg-secondary @3xl:order-first" : "sr-only"
+                  }
+                >
                   {origin.label}
                 </span>
               )}
