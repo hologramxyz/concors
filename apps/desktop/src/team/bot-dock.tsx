@@ -19,6 +19,15 @@ const quickChatLimit = 3;
 const launcherClass =
   "ds-glass pointer-events-auto relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
 
+function UnreadDot({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("size-ds-2 shrink-0 rounded-full bg-attention-mark", className)}
+    />
+  );
+}
+
 export function BotDock(props: Props) {
   const { activeTeam, user } = useTeam();
   const compact = useContext(CompactLayoutContext);
@@ -129,12 +138,14 @@ function Dock(props: Props) {
     ? [...entries]
         .sort(
           (a, b) =>
-            Number(b.key === selected) - Number(a.key === selected) ||
             Number(b.unread) - Number(a.unread) ||
+            Number(b.key === selected) - Number(a.key === selected) ||
             b.lastActive - a.lastActive,
         )
         .slice(0, quickChatLimit)
     : entries;
+  const unreadOverflow =
+    hasOverflow && entries.filter((entry) => entry.unread).length > quickChatLimit;
   const scopeOf = (entry: (typeof entries)[number]) =>
     entries.some((other) => other.key !== entry.key && other.name === entry.name)
       ? entry.scope
@@ -193,10 +204,7 @@ function Dock(props: Props) {
                 >
                   {entry.avatar}
                   {entry.unread && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-0 right-0 size-ds-2 rounded-full bg-attention-mark ring-2 ring-surface"
-                    />
+                    <UnreadDot className="absolute top-0 right-0 ring-2 ring-surface" />
                   )}
                 </button>
               );
@@ -206,11 +214,13 @@ function Dock(props: Props) {
             type="button"
             className={cn(launcherClass, "mr-ds-2")}
             aria-label="Open bot chats"
+            aria-description={unreadOverflow ? "Unread" : undefined}
             title="Open bot chats"
             disabled={busy}
             onClick={hasOverflow ? openList : () => setOpen(true)}
           >
             <MessagesSquare className="size-ds-icon-lg" />
+            {unreadOverflow && <UnreadDot className="absolute top-0 right-0 ring-2 ring-surface" />}
           </button>
         </div>
       ) : null}
@@ -275,6 +285,7 @@ function Dock(props: Props) {
                 type="button"
                 key={entry.key}
                 disabled={busy}
+                aria-description={entry.unread ? "Unread" : undefined}
                 onClick={() => void openChat(entry)}
                 className="flex min-h-(--ds-size-row) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)"
               >
@@ -285,6 +296,7 @@ function Dock(props: Props) {
                     {entry.scope}
                   </span>
                 )}
+                {entry.unread && <UnreadDot />}
               </button>
             ))}
             {error && (

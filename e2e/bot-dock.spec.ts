@@ -4,6 +4,7 @@ import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 
 test("opens bot conversations from the Tasks board", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
   const team = { id: "pilot", name: "Studio", owner: user };
@@ -147,4 +148,29 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   expect((board?.x ?? Infinity) + (board?.width ?? 0)).toBeLessThanOrEqual(launcher?.x ?? 0);
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
+
+  for (const room of rooms.slice(2, 6)) room.lastAt = lastAt;
+  await page.reload();
+  await expect(heads).toHaveCount(3);
+  await expect(heads.nth(0)).toHaveAccessibleDescription("Unread");
+  await expect(heads.nth(1)).toHaveAccessibleDescription("Unread");
+  await expect(heads.nth(2)).toHaveAccessibleDescription("Unread");
+  await expect(all).toHaveAccessibleDescription("Unread");
+  await all.click();
+  await expect(
+    dock.getByRole("button", { name: "bot-3", exact: true }),
+  ).toHaveAccessibleDescription("Unread");
+  await expect(
+    dock.getByRole("button", { name: "pm", exact: true }),
+  ).not.toHaveAccessibleDescription("Unread");
+  await dock.getByRole("button", { name: "bot-9", exact: true }).click();
+  await expect(dock.getByPlaceholder("Message @bot-9")).toBeVisible();
+  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await expect(dock.getByRole("button", { name: "Open chat with bot-9" })).toHaveCount(0);
+  await expect(all).toHaveAccessibleDescription("Unread");
+  await all.click();
+  await dock.getByRole("button", { name: "bot-3", exact: true }).click();
+  await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
+  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await expect(all).not.toHaveAccessibleDescription("Unread");
 });
