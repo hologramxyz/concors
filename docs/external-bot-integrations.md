@@ -26,6 +26,6 @@ On each send Concors posts the text and a unique `request_id`. An HTTP 200 recei
 
 ## Deployment and pilot checks
 
-Merge and deploy the control plane first. Migration 0052 stores the binding, polling cursor and delivery receipts. The server advertises `externalBots` when its existing `MACHINE_SECRETS_KEY` is configured. Do not rotate that key to enable this feature. The client hides both options on older servers.
+Merge and deploy the control plane first. The private external bots migration stores the binding, polling cursor and delivery receipts. The server advertises `externalBots` when its existing `MACHINE_SECRETS_KEY` is configured. Do not rotate that key to enable this feature. The client hides both options on older servers.
 
 Use a limited test organization and a harmless routine for the first live checks. Send a message, reconnect and send a follow-up. Check the session ID, provider bill, Grok receipt, visibility from a second account, disconnect behavior and unchanged Concors balance. Automated tests use simulated provider responses. Keep shared sessions out of the pilot until costs and access boundaries have been verified.
