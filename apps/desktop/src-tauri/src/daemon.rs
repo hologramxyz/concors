@@ -12,6 +12,14 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
+/// How long the gateway gets to print its readiness line before it is stopped.
+///
+/// The gateway itself waits up to 20 s for its session host (`ensureSessionHost`), and only then
+/// starts listening. A cold Windows launch starts two Node processes from a just-installed bundle,
+/// which antivirus scanning slows further, and was measured taking 20 s for the host alone. A
+/// shorter budget stops the gateway mid-start on every attempt, so a fresh install never opens.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum LocalDaemonStatus {
@@ -91,7 +99,7 @@ impl LocalDaemon {
             &log_path,
             &profile,
             data_dir.as_deref(),
-            Duration::from_secs(15),
+            STARTUP_TIMEOUT,
         )?;
         let status = LocalDaemonStatus::Running {
             pid: running.child.id(),
@@ -398,6 +406,13 @@ mod tests {
         assert_eq!(separate_data_dir(false, home(), false), None);
         assert_eq!(separate_data_dir(true, home(), true), None);
         assert_eq!(separate_data_dir(true, None, false), None);
+    }
+
+    #[test]
+    fn startup_outlasts_the_gateways_own_wait_for_its_session_host() {
+        // `ensureSessionHost` waits 20 s before the gateway even listens; a cold Windows start
+        // needs about that long. Anything near it kills a fresh install's runtime mid-start.
+        assert!(super::STARTUP_TIMEOUT >= std::time::Duration::from_secs(45));
     }
 
     #[test]

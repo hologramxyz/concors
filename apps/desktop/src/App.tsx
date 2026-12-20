@@ -659,7 +659,9 @@ function AppContent() {
         <StandaloneWindowBar />
         {starting ? (
           <StartupScreen
-            {...(usable ? { onOpenSettings: connectionSettings } : {})}
+            error={localStartupError}
+            {...(signedIn ? { onOpenSettings: connectionSettings } : {})}
+            {...(guest ? { onSignIn: () => setSigningIn(true) } : {})}
             {...(pilotUser && needsWorkspace ? { onOpenTeams: () => setView("teams") } : {})}
           />
         ) : auth.state.status !== "signed-in" ? (
@@ -1145,7 +1147,13 @@ function AppContent() {
                                         onOpenFolder={openProjectDialog}
                                       />
                                     ) : (
-                                      <StartupScreen embedded onOpenSettings={connectionSettings} />
+                                      <StartupScreen
+                                        embedded
+                                        error={localStartupError}
+                                        {...(guest
+                                          ? { onSignIn: signIn }
+                                          : { onOpenSettings: connectionSettings })}
+                                      />
                                     )
                                   ) : (
                                     <ResourcesView />
