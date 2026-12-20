@@ -204,9 +204,8 @@ test("task details show the current request and its attached media", async ({ pa
       .locator("[data-session-card]");
     await expect(card).toContainText("This computer");
     if (!baseline) {
-      await expect(card.locator("[data-task-metadata]")).toContainText(
-        /Storefront.*Codex.*This computer/,
-      );
+      await expect(card.locator("[data-task-owner]")).toHaveText("Codex");
+      await expect(card.locator("[data-task-project]")).toHaveText("Storefront");
       await expect(
         card.getByText("Check the blue button’s contrast.", { exact: true }),
       ).toBeVisible();
@@ -321,6 +320,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Send message").click();
     await expect(page.getByRole("log")).toContainText("Hello from");
     await button("Tasks").click();
+    await button("Board").click();
     const working = page.getByRole("region", { name: "Working", exact: true });
     const busy = working.getByRole("button").filter({ hasText: "hold this stream" });
     await expect(busy).toHaveCount(1);
@@ -508,7 +508,25 @@ test("filter sessions, step through requests and review an unread result once", 
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
     await button("Tasks").click();
-    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
+    const cards = waiting.locator("[data-session-card]");
+    await expect(cards).toHaveCount(2);
+    await expect(button("List")).toHaveAttribute("aria-pressed", "true");
+    await expect(waiting.locator("[data-task-project]")).toHaveText(["Desktop", "Website"]);
+    await expect(waiting.locator("[data-task-summary]")).toHaveText([
+      "Review command: pnpm test",
+      "Which color?",
+    ]);
+    await expect(waiting.getByRole("button", { name: /^(Blue|Allow once)$/ })).toHaveCount(0);
+    let left = -1;
+    for (const column of ["owner", "title", "summary", "project"]) {
+      const bounds = await waiting
+        .locator(`[data-task-${column}]`)
+        .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().x));
+      expect(bounds[0]).toBe(bounds[1]);
+      expect(bounds[0]).toBeGreaterThan(left);
+      left = bounds[0]!;
+    }
+    await captureTaskPopup(page, info, "personal-task-list");
     await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("1 of 2");
@@ -531,6 +549,9 @@ test("filter sessions, step through requests and review an unread result once", 
     await button("Tasks").click();
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await expect(button("Projects shown: Website")).toBeVisible();
+    await expect(cards).toHaveCount(1);
+    await expect(waiting.locator("[data-task-project]")).toHaveCount(0);
+    await button("Board").click();
     await waiting.getByRole("button", { name: "Blue", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(review).toContainText("Website");
