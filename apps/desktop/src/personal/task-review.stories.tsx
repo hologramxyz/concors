@@ -141,9 +141,33 @@ const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
   },
 ];
 
+const report = {
+  task: {
+    agent,
+    title: "Campaign review",
+    project: "Marketing",
+    stage: "Ready for review" as const,
+  },
+  brief: {
+    sessionId: agent.id,
+    turnId: agent.turnId,
+    prompt: "Review the last day of campaign activity.",
+    reply: [
+      "**Campaign review for Sunday**",
+      "",
+      "- Four scheduled reviews covered 32 ads.",
+      "- No receipt was found. Delivery remains unverified.",
+      "- **Correction needed.** At $60 spent and a $15 target, four sign-ups are required.",
+    ].join("\n"),
+  },
+};
+
 // Keep the real task controls and replace only the transport. A preview must never contact an agent.
-function TaskReview({ list }: { list: boolean }) {
-  const [active, setActive] = useState<(typeof samples)[number]>();
+function TaskReview({ list, showReport = false }: { list: boolean; showReport?: boolean }) {
+  const [active, setActive] = useState<(typeof samples)[number] | undefined>(
+    showReport ? report : undefined,
+  );
+  const rows = showReport ? [report] : samples;
   const [receipt, record] = useState("");
   const [connection] = useState(
     () =>
@@ -184,9 +208,9 @@ function TaskReview({ list }: { list: boolean }) {
               : "grid items-start gap-ds-4 md:grid-cols-2 xl:grid-cols-4"
           }
         >
-          {samples.map((sample, index) => (
+          {rows.map((sample, index) => (
             <section key={sample.task.agent.id} className="grid min-w-0 gap-ds-2">
-              {(!list || sample.task.stage !== samples[index - 1]?.task.stage) && (
+              {(!list || sample.task.stage !== rows[index - 1]?.task.stage) && (
                 <h2 className="text-ui font-medium">{sample.task.stage}</h2>
               )}
               <TaskCard
@@ -269,5 +293,26 @@ export const List: StoryObj = {
     await expect(dialog.getByRole("button", { name: "Decline" })).toBeEnabled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+export const Report: StoryObj = {
+  render: () => <TaskReview list showReport />,
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("Campaign review for Sunday").tagName).toBe("STRONG");
+    await expect(dialog.getAllByRole("listitem")).toHaveLength(3);
+    await expect(dialog.getByText("Correction needed.").tagName).toBe("STRONG");
+    const draft = dialog.getByLabelText<HTMLTextAreaElement>("Message this session");
+    await userEvent.click(dialog.getByRole("button", { name: "Verify delivery" }));
+    await expect(draft).toHaveFocus();
+    await expect(draft.value).toContain("delivery records");
+    await userEvent.click(dialog.getByRole("button", { name: "Check the correction" }));
+    await expect(draft.value).toContain("Recheck the correction");
+    await userEvent.type(draft, " Include sources.");
+    await expect(dialog.getByRole("button", { name: "Verify delivery" })).toBeDisabled();
+    await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
+    await userEvent.clear(draft);
+    await expect(dialog.getByRole("button", { name: "Verify delivery" })).toBeEnabled();
   },
 };

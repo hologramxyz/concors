@@ -1,5 +1,7 @@
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
+import { TaskMarkdown } from "./task-markdown";
+import { followUpDrafts } from "./task-follow-ups";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -102,8 +104,9 @@ export function TaskDialog({
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
-  const steps =
-    active.stage === "Ready for review" || active.stage === "Done" ? brief?.nextSteps : undefined;
+  const finished = active.stage === "Ready for review" || active.stage === "Done";
+  const steps = finished ? brief?.nextSteps : undefined;
+  const drafts = finished && canEdit ? followUpDrafts(brief) : [];
   const [choice, setChoice] = useState<{ turn: string | null; id: string | null }>();
   const [nextStepActions, setNextStepActions] = useState<HTMLSpanElement | null>(null);
   const pick = (id: string | null) => setChoice({ turn: agent.turnId, id });
@@ -206,11 +209,7 @@ export function TaskDialog({
                   {title}
                 </button>
                 {summary ? (
-                  <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap">
-                    {summary
-                      .split(/(\r?\n[ \t]*\r?\n)/)
-                      .map((part, index) => (index % 2 ? part : <span key={index}>{part}</span>))}
-                  </p>
+                  <TaskMarkdown>{summary}</TaskMarkdown>
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}
@@ -258,6 +257,7 @@ export function TaskDialog({
             canEdit={canEdit}
             close={close}
             onDelivered={onDelivered}
+            drafts={drafts}
             nextStepReply={chosen?.reply}
             nextStepActions={steps ? nextStepActions : null}
           />

@@ -1,15 +1,17 @@
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useEffect, useContext, useState, useRef, type Ref } from "react";
+import { useEffect, useContext, useState, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp } from "lucide-react";
 import type { AgentInfo } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
+import type { FollowUpDraft } from "./task-follow-ups";
 import { taskOperation } from "./task-operation";
 export function TaskPrompt({
   promptRef,
+  drafts,
   agent,
   canEdit,
   close,
@@ -17,7 +19,8 @@ export function TaskPrompt({
   nextStepReply,
   nextStepActions,
 }: {
-  promptRef: Ref<HTMLTextAreaElement>;
+  promptRef: RefObject<HTMLTextAreaElement | null>;
+  drafts: FollowUpDraft[];
   agent: AgentInfo;
   canEdit: boolean;
   close: () => void;
@@ -83,6 +86,33 @@ export function TaskPrompt({
       // The popup's own surface, radius and left edge, so it reads as the foot of it.
       className="relative grid shrink-0 gap-ds-1 rounded-ds-xl ds-glass-rim ds-floating py-ds-2 pr-ds-2 pl-ds-6 text-fg-primary outline-transparent [--ds-floating-edge:var(--ds-glass-shade)] has-data-keyboard-focus:outline-1 has-data-keyboard-focus:-outline-offset-1 has-data-keyboard-focus:outline-focus"
     >
+      {drafts.length > 0 && (
+        <div
+          role="group"
+          aria-label="Draft a follow-up"
+          className="flex flex-wrap gap-ds-2 pt-ds-1"
+        >
+          {drafts.map(({ label, text: suggestion }) => (
+            <Button
+              key={label}
+              type="button"
+              size="sm"
+              variant="outline"
+              title={suggestion}
+              aria-pressed={draft === suggestion}
+              disabled={
+                !canEdit || busy || (!!draft && !drafts.some((option) => option.text === draft))
+              }
+              onClick={() => {
+                setDraft(draft === suggestion ? "" : suggestion);
+                promptRef.current?.focus();
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="flex items-end gap-ds-2 pointer-coarse:items-center">
         <textarea
           ref={promptRef}

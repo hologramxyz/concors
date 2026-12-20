@@ -494,7 +494,8 @@ test("filter sessions, step through requests and review an unread result once", 
           return;
         }
         for (const brief of message.outcome.briefs)
-          if (brief.reply.includes("All checks passed.")) brief.reply += `\n\n${preview}`;
+          if (brief.reply.includes("All checks passed."))
+            brief.reply += `\n\n**Results**\n\n- Tests completed.\n- Delivery remains unverified.\n\n${preview}\n\n![preview](https://example.invalid/preview.png)`;
         client.send(JSON.stringify(message));
       });
     });
@@ -609,6 +610,15 @@ test("filter sessions, step through requests and review an unread result once", 
     await dialog.getByRole("button", { name: "Close task" }).click();
     await done.getByRole("button").filter({ hasText: "Desktop" }).click();
     await expect(dialog).toContainText(preview);
+    await expect(dialog.locator("[data-task-markdown] strong")).toHaveText("Results");
+    await expect(dialog.locator("[data-task-markdown] li")).toHaveCount(2);
+    await expect(dialog.locator("[data-task-markdown] img")).toHaveCount(0);
+    const draft = dialog.getByLabel("Message this session");
+    const beforeDraft = operations.length;
+    await dialog.getByRole("button", { name: "Verify delivery" }).click();
+    await expect(draft).toHaveValue(/delivery records/);
+    await expect(draft).toBeFocused();
+    expect(operations.slice(beforeDraft).filter((kind) => kind !== "read")).toEqual([]);
     await expect(dialog.getByRole("link")).toHaveCount(0);
     await expect(
       dialog.getByRole("button", { name: /^(Open PR|Approve|Approve it)$/i }),

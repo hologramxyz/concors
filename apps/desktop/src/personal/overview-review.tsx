@@ -13,7 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
+import { TaskMarkdown } from "./task-markdown";
+import { pickOf, useExplanation, withoutFiller, pickLine } from "./explanation";
 import { useStepMotion, type LastStep } from "./use-step-motion";
 import { NeedsYouPill } from "./needs-you-pill";
 import { quickCommand } from "./quick-responses";
@@ -240,11 +241,7 @@ export function OverviewReview({
             </p>
           ) : null}
           {!recovery && message && explanation.status !== "pending" && (
-            <div className="selectable min-w-0 space-y-ds-2 text-ui wrap-anywhere">
-              {plainParagraphs(message).map((paragraph, i) => (
-                <p key={i}>{paragraph}</p>
-              ))}
-            </div>
+            <TaskMarkdown>{message}</TaskMarkdown>
           )}
         </div>
         {inline && !shown && (
@@ -269,9 +266,7 @@ export function OverviewReview({
             ))}
           </div>
         )}
-        {approval?.plan && (
-          <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
-        )}
+        {approval?.plan && <TaskMarkdown>{approval.plan}</TaskMarkdown>}
         <TaskMedia key={agent.id} agent={agent} />
         {pick && !marked && !decided && (
           <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-fg-primary">

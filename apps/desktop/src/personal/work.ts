@@ -8,6 +8,7 @@ import { chatDot } from "@/agents/agent-status";
 import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
 import { taskAction, webhookTitle } from "./task-action";
+import { contextualDrafts } from "./task-follow-ups";
 
 export const stages = ["Needs you", "Working", "Ready for review", "Done"] as const;
 export type Stage = (typeof stages)[number];
@@ -165,5 +166,7 @@ export function taskCardSummary(
   const changed = files ? `${files} file${files === 1 ? "" : "s"}` : "";
   if (stage === "Done") return outcome || (changed ? `${changed} changed` : "");
   if (changed) return `Review changes to ${changed}`;
+  const suggestion = current && canEdit ? contextualDrafts(current)[0] : undefined;
+  if (suggestion) return suggestion.label;
   return outcome ? `Review the reply — ${outcome}` : "Review the latest reply";
 }

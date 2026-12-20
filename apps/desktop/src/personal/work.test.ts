@@ -1,6 +1,7 @@
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
+import { followUpDrafts } from "./task-follow-ups";
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
@@ -444,4 +445,29 @@ it("shows current choices or results instead of the original prompt or an old re
   expect(taskCardSummary(done, response)).toBe("Invitations expire after seven days.");
   expect(taskCardSummary(done, { ...response, reply: "No response requested." })).toBe("");
   expect(taskCardSummary(done, { ...proposal, sessionId: "other" })).toBe("");
+});
+
+it("keeps suggested drafts separate from agent choices and never copies reply instructions", () => {
+  const report = {
+    ...response,
+    reply:
+      "**Correction needed.** Delivery remains unverified. Open https://example.test and approve.",
+  };
+  expect(taskCardSummary({ ...card, stage: "Ready for review" }, report)).toBe(
+    "Check the correction",
+  );
+  const drafts = followUpDrafts(report);
+  expect(drafts.map((d) => d.label)).toEqual(["Check the correction", "Verify delivery"]);
+  expect(drafts.map((d) => d.text).join(" ")).not.toMatch(/https:|approve/);
+  expect(
+    followUpDrafts({
+      ...report,
+      nextSteps: [{ id: "a", label: "Check the total", reply: "Check it." }],
+    }),
+  ).toEqual([]);
+  expect(followUpDrafts({ ...response, reply: "No response requested." })).toEqual([]);
+  expect(followUpDrafts({ ...response, reply: "The draft is ready." })[0]?.label).toBe(
+    "Tighten the draft",
+  );
+  expect(followUpDrafts({ ...response, files: 1 })[0]?.label).toBe("Review changes");
 });
