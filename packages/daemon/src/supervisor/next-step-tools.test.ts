@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WorkspaceStore } from "../workspace/store.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it } from "vitest";
@@ -11,9 +15,9 @@ afterEach(async () => {
   await bridge.close();
 });
 
-async function session(id: string, provider: "claude" | "codex" | "opencode") {
+async function session(id: string, provider: "claude" | "codex" | "opencode", tools = bridge) {
   const agent = { id, provider } as AgentInfo;
-  const context = bridge.context(agent).nextSteps;
+  const context = tools.context(agent).nextSteps;
   if (!context || context.mcp.type !== "http") throw new Error("Expected HTTP MCP");
   const client = new Client({ name: provider, version: "1.0.0" });
   clients.push(client);
@@ -24,11 +28,11 @@ async function session(id: string, provider: "claude" | "codex" | "opencode") {
   return {
     client,
     state: (turnId: string, status: AgentInfo["status"]) =>
-      bridge.observe({ ...agent, turnId, status }),
+      tools.observe({ ...agent, turnId, status }),
     begin: (turnId: string) => {
       const token = /Use turnToken "([a-f0-9]{32})"/.exec(context.begin())?.[1];
       if (!token) throw new Error("Expected turn token");
-      bridge.observe({ ...agent, turnId, status: "working" });
+      tools.observe({ ...agent, turnId, status: "working" });
       return token;
     },
     call: (turnToken: string, nextSteps: unknown[], recommendedStepId?: string) =>
@@ -94,3 +98,60 @@ for (const provider of ["claude", "codex", "opencode"] as const) {
     expect(bridge.read("original", "without-proposal")).toBeUndefined();
   });
 }
+
+it("restores only successfully completed, validated task metadata after reopening the workspace", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "concors-proposals-"));
+  const path = join(directory, "workspace.sqlite");
+  let store = new WorkspaceStore(path);
+  const tools = new NextStepTools(store);
+  try {
+    await tools.start();
+    const s = await session("test", "codex", tools);
+    const task = {
+      title: "Checkout",
+      oneLiner: "Check contrast",
+      summary: "**Low contrast** on blue.",
+      attachmentNames: ["checkout.png"],
+    };
+    const propose = (turnToken: string, fields: object) =>
+      s.client.callTool({
+        name: "propose_next_steps",
+        arguments: { turnToken, ...fields },
+      });
+    const first = s.begin("first");
+    expect((await propose(first, {})).isError).toBe(true);
+    expect((await propose(first, { task })).isError).not.toBe(true);
+    expect(store.taskProposal("test", "first")).toBeUndefined();
+    s.state("first", "done");
+    expect(store.taskProposal("test", "first")).toEqual({ task });
+    const token = s.begin("second");
+    const fields = {
+      task,
+      nextSteps: [{ id: "check", label: "Check contrast", reply: "Measure the contrast." }],
+      recommendedStepId: "check",
+    };
+    expect((await propose(token, fields)).isError).not.toBe(true);
+    for (const invalid of [
+      { title: "two\nlines" },
+      { attachmentNames: ["../private"] },
+      { summary: "a".repeat(3001) },
+    ]) {
+      expect((await propose(token, { task: { ...task, ...invalid } })).isError).toBe(true);
+    }
+    s.state("second", "done");
+    const last = s.begin("failed");
+    await propose(last, { task });
+    s.state("failed", "failed");
+    store.close();
+    store = new WorkspaceStore(path);
+    const restored = new NextStepTools(store);
+    expect(restored.read("test", "second")).toEqual(fields);
+    expect(restored.read("another", "second")).toBeUndefined();
+    expect(restored.read("test", "first")).toBeUndefined();
+    expect(restored.read("test", "failed")).toBeUndefined();
+  } finally {
+    await tools.close();
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

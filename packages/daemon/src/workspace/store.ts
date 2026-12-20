@@ -5,6 +5,8 @@ import { z } from "zod";
 import {
   sessionProjects,
   isPersonalBotChat,
+  SupervisorBriefNextStepsSchema,
+  type TaskProposal,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -115,6 +117,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS closed_projects (id TEXT PRIMARY KEY, directory TEXT NOT NULL, project TEXT NOT NULL, closed_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS project_setups (id TEXT PRIMARY KEY, request TEXT NOT NULL, setup TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_task_proposals (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, proposal TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_items (position INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, item_id TEXT NOT NULL, item TEXT NOT NULL, UNIQUE(session_id, item_id));
         CREATE INDEX IF NOT EXISTS agent_conversation_index ON agent_items (session_id, position);
         CREATE INDEX IF NOT EXISTS agent_message_index ON agent_items (session_id, position) WHERE json_extract(item, '$.kind') = 'user';
@@ -943,6 +946,7 @@ export class WorkspaceStore {
         for (const table of [
           "agent_items",
           "agent_item_images",
+          "agent_task_proposals",
           "agent_native_turns",
           "agent_queue",
           "agent_requests",
@@ -953,6 +957,21 @@ export class WorkspaceStore {
   }
   #deleteAgentFiles(id: string): void {
     rmSync(join(this.attachmentsDirectory, id), { recursive: true, force: true });
+  }
+  // Keep only the latest completed proposal per chat. Never store MCP credentials.
+  saveTaskProposal(sessionId: string, turnId: string, proposal: TaskProposal): void {
+    this.#db
+      .prepare(
+        "INSERT OR REPLACE INTO agent_task_proposals (session_id, turn_id, proposal) VALUES (?, ?, ?)",
+      )
+      .run(sessionId, turnId, JSON.stringify(SupervisorBriefNextStepsSchema.parse(proposal)));
+  }
+  taskProposal(sessionId: string, turnId: string): TaskProposal | undefined {
+    const row = this.#db
+      .prepare("SELECT proposal FROM agent_task_proposals WHERE session_id = ? AND turn_id = ?")
+      .get(sessionId, turnId);
+    if (!row) return;
+    return SupervisorBriefNextStepsSchema.parse(JSON.parse(String(row["proposal"])));
   }
   mapNativeTurn(sessionId: string, nativeId: string, turnId: string): void {
     this.#db

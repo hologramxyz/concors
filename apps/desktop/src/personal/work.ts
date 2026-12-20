@@ -1,5 +1,6 @@
 import {
   emptyReply,
+  hasChosenChatName,
   type AgentInfo,
   type SupervisorBrief,
   type WorkspaceSnapshot,
@@ -137,6 +138,11 @@ export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
   return briefLine(turn.reply, 112, 48) || briefLine(turn.prompt, 112, 48);
 }
 
+export function taskTitle({ agent, title, stage }: PersonalTask, brief?: SupervisorBrief) {
+  if (stage === "Needs you" || stage === "Working" || hasChosenChatName(agent)) return title;
+  return currentBrief(agent, brief)?.task?.title ?? title;
+}
+
 export function taskCardSummary(
   { agent, stage, title }: PersonalTask,
   brief?: SupervisorBrief,
@@ -149,6 +155,7 @@ export function taskCardSummary(
     return webhookTitle(prompt) ?? briefLine(prompt, 112, 48);
   }
 
+  if (current?.task) return current.task.oneLiner;
   const steps = current?.nextSteps;
   const recommended = steps?.find(({ id }) => id === current?.recommendedStepId);
   if (recommended && canEdit) return recommended.label;

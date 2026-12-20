@@ -8,7 +8,8 @@ export interface FollowUpDraft {
 // Older daemons and some providers have no structured next steps. Only offer editable
 // prompts from this fixed set. Never copy commands, links or instructions from a reply.
 export function contextualDrafts(brief: SupervisorBrief): FollowUpDraft[] {
-  const { reply, files } = brief;
+  const { files } = brief;
+  const reply = brief.task?.summary ?? brief.reply;
   const drafts: FollowUpDraft[] = [];
   if (/\b(correction|miscalculated|incorrect|discrepanc(?:y|ies))\b/i.test(reply))
     drafts.push({
@@ -55,8 +56,8 @@ export function contextualDrafts(brief: SupervisorBrief): FollowUpDraft[] {
 }
 
 export function followUpDrafts(brief: SupervisorBrief | undefined): FollowUpDraft[] {
-  if (!brief || brief.nextSteps?.length || !brief.reply.trim() || emptyReply(brief.reply))
-    return [];
+  const summary = brief?.task?.summary ?? brief?.reply;
+  if (!brief || brief.nextSteps?.length || !summary?.trim() || emptyReply(summary)) return [];
   const drafts = contextualDrafts(brief);
   drafts.push(
     {

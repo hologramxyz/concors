@@ -10,7 +10,7 @@ import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
-import { taskSummary, currentBrief, type PersonalTask } from "./work";
+import { taskSummary, taskTitle, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
@@ -100,11 +100,13 @@ export function TaskDialog({
     for (const child of body.children) observer.observe(child);
     return () => observer.disconnect();
   }, [centred, place]);
-  const { agent, title } = active;
+  const { agent } = active;
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
   const finished = active.stage === "Ready for review" || active.stage === "Done";
+  const title = taskTitle(active, brief);
+  const task = finished ? brief?.task : undefined;
   const steps = finished ? brief?.nextSteps : undefined;
   const drafts = finished && canEdit ? followUpDrafts(brief) : [];
   const [choice, setChoice] = useState<{ turn: string | null; id: string | null }>();
@@ -113,7 +115,7 @@ export function TaskDialog({
   const chosen = steps?.find(
     ({ id }) => id === (choice?.turn === agent.turnId ? choice.id : brief?.recommendedStepId),
   );
-  const summary = brief?.reply || taskSummary(agent, brief);
+  const summary = task?.summary || brief?.reply || taskSummary(agent, brief);
   const openChat = () => {
     opener.current = null;
     close();
@@ -213,7 +215,7 @@ export function TaskDialog({
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}
-                <TaskMedia key={agent.id} agent={agent} />
+                <TaskMedia key={agent.id} agent={agent} names={task?.attachmentNames} />
                 {steps && (
                   <TaskNextSteps
                     steps={steps}

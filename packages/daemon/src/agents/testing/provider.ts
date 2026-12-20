@@ -340,7 +340,12 @@ export class TestAgentProvider implements AgentProvider {
     const text = prompt.replace(/^<concors-tools>[\s\S]*?<\/concors-tools>\n\n/, "");
     if (text.includes("NEXT-STEPS-DEMO")) {
       const turnId = this.turnId;
-      void this.proposeNextSteps(proposal)
+      void this.proposeNextSteps(proposal, {
+        title: "Checkout palette review",
+        oneLiner: "Verify that the blue button meets the contrast requirement.",
+        summary:
+          "**Both palettes use the same layout.** Test the primary action.\n\nprintf '%s\\n' \\\n  'Checkout ready'",
+      })
         .then(() =>
           this.reply(
             turnId,
@@ -1078,7 +1083,10 @@ export class TestAgentProvider implements AgentProvider {
       });
     this.reply(turnId, "Both chats are on it.");
   }
-  private async proposeNextSteps(prompt: string) {
+  private async proposeNextSteps(
+    prompt: string,
+    task?: { title: string; oneLiner: string; summary: string },
+  ) {
     const mcp = this.tools?.nextSteps?.mcp;
     const turnToken = /Use turnToken "([a-f0-9]{32})"/.exec(prompt)?.[1];
     if (!mcp || mcp.type !== "http" || !turnToken) return;
@@ -1092,6 +1100,7 @@ export class TestAgentProvider implements AgentProvider {
         name: "propose_next_steps",
         arguments: {
           turnToken,
+          task,
           nextSteps: [
             {
               id: "contrast",

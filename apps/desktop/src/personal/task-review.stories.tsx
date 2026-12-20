@@ -110,6 +110,11 @@ const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
       turnId: agent.turnId,
       prompt: "Check the channel invitation flow.",
       reply: "An expired invite opens a blank page. The other four invitation tests passed.",
+      task: {
+        title: "Expired channel invites",
+        oneLiner: "Choose what visitors should see when their invite expires.",
+        summary: "**Expired links open a blank page.** Four other invitation tests passed.",
+      },
       nextSteps: [
         {
           id: "fix",
@@ -259,8 +264,12 @@ function TaskReview({ list, showReport = false }: { list: boolean; showReport?: 
 export const Board: StoryObj = {
   render: () => <TaskReview list={false} />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Review channel invites/ }));
+    await expect(
+      canvas.getByText("Choose what visitors should see when their invite expires."),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Expired channel invites/ }));
     const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("Expired links open a blank page.").tagName).toBe("STRONG");
     await waitFor(() =>
       expect(dialog.getByRole("radio", { name: /Handle expired invites/ })).toBeChecked(),
     );

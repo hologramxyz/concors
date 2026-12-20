@@ -12,6 +12,7 @@ import {
   stageFor,
   taskProgress,
   taskCardSummary,
+  taskTitle,
   taskRecovery,
   taskSummary,
 } from "./work";
@@ -470,4 +471,30 @@ it("keeps suggested drafts separate from agent choices and never copies reply in
     "Tighten the draft",
   );
   expect(followUpDrafts({ ...response, files: 1 })[0]?.label).toBe("Review changes");
+});
+
+it("uses the completed turn's task copy without renaming a user's chat or replacing live actions", () => {
+  const row = {
+    agent: { ...session, status: "done" as const },
+    stage: "Ready for review" as const,
+    title: session.name,
+    project: "Site",
+  };
+  const brief = {
+    sessionId: session.id,
+    turnId: session.turnId,
+    prompt: "Test invites",
+    reply: "Raw reply",
+    task: { title: "Expired invites", oneLiner: "Choose a recovery flow", summary: "**Expired**" },
+    nextSteps: [{ id: "fix", label: "Fix", reply: "Fix it." }],
+    recommendedStepId: "fix",
+  };
+  expect(taskTitle(row, brief)).toBe("Expired invites");
+  expect(taskCardSummary(row, brief)).toBe("Choose a recovery flow");
+  expect(
+    taskTitle({ ...row, agent: { ...row.agent, paneName: "My chat" }, title: "My chat" }, brief),
+  ).toBe("My chat");
+  expect(taskTitle(row, { ...brief, turnId: "old" })).toBe(session.name);
+  expect(taskCardSummary({ ...row, stage: "Working" }, brief)).toBe("Test invites");
+  expect(taskCardSummary(row, { ...brief, sessionId: "other" })).not.toBe("Choose a recovery flow");
 });

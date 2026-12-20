@@ -242,7 +242,7 @@ export function registerProtocolEndpoint(
       }),
   );
   const supervisorTools = new SupervisorTools();
-  const nextSteps = new NextStepTools();
+  const nextSteps = new NextStepTools(options.workspace);
   const agents = new AgentManager(
     options.workspace,
     (event) => {

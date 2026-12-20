@@ -6,21 +6,21 @@ import {
   SupervisorBriefNextStepsSchema,
   SupervisorNextStepsProposalSchema,
   type AgentInfo,
-  type SupervisorBrief,
+  type TaskProposal,
 } from "@concors/protocol";
 import { z } from "zod";
+import type { WorkspaceStore } from "../workspace/store.ts";
 import type { AgentToolContext } from "../agents/providers/index.ts";
 
 const name = "concors-next-steps";
 const inputSchema = SupervisorNextStepsProposalSchema.extend({
   turnToken: z.string().length(32).describe("The opaque token supplied in the current turn."),
 });
-type Steps = Pick<SupervisorBrief, "nextSteps" | "recommendedStepId">;
 interface Turn {
   token: string;
   turnId?: string;
   status: "starting" | "working" | "blocked" | "done";
-  steps?: Steps;
+  steps?: TaskProposal;
 }
 
 export class NextStepTools {
@@ -29,6 +29,12 @@ export class NextStepTools {
   private readonly turns = new Map<string, Turn>();
   private origin = "";
   private readonly server = createServer((req, res) => void this.handle(req, res));
+
+  private readonly store: Pick<WorkspaceStore, "saveTaskProposal" | "taskProposal"> | undefined;
+
+  constructor(store?: Pick<WorkspaceStore, "saveTaskProposal" | "taskProposal">) {
+    this.store = store;
+  }
 
   async start() {
     this.server.requestTimeout = 15000;
@@ -66,7 +72,7 @@ export class NextStepTools {
           // A session credential alone cannot distinguish a delayed call from an earlier turn.
           const token = randomBytes(16).toString("hex");
           this.turns.set(agent.id, { token, status: "starting" });
-          return `At the end of this turn, if you have useful follow-ups, call propose_next_steps with up to four of your own options, their suggested user replies, and your recommendedStepId. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
+          return `Before your final answer, call propose_next_steps once with a task object. Give it a short plain-text title, a oneLiner stating exactly what the user should decide or do next (or the outcome if finished), and a concise Markdown summary of results and uncertainties. Optionally list up to three relevant files or screenshots already attached this turn in attachmentNames. When useful, include up to three distinct nextSteps with suggested replies and a recommendedStepId. Omit nextSteps if no action is needed. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
         },
       },
     };
@@ -92,6 +98,13 @@ export class NextStepTools {
       this.turns.delete(agent.id);
       return;
     }
+    if (agent.status === "done" && turn.status !== "done" && turn.turnId && turn.steps) {
+      try {
+        this.store?.saveTaskProposal(agent.id, turn.turnId, turn.steps);
+      } catch {
+        // An optional review preview must never interrupt the agent event stream.
+      }
+    }
     turn.status =
       agent.status === "done" ? "done" : agent.status === "working" ? "working" : "blocked";
   }
@@ -103,9 +116,15 @@ export class NextStepTools {
     this.sessions.delete(sessionId);
   }
 
-  read(sessionId: string, turnId: string): Steps | undefined {
+  read(sessionId: string, turnId: string): TaskProposal | undefined {
     const turn = this.turns.get(sessionId);
-    return turn?.turnId === turnId && turn.status === "done" ? turn.steps : undefined;
+    if (turn) return turn.turnId === turnId && turn.status === "done" ? turn.steps : undefined;
+    try {
+      return this.store?.taskProposal(sessionId, turnId);
+    } catch {
+      // Keep showing the saved chat reply if the optional proposal is unreadable.
+      return undefined;
+    }
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse) {
@@ -136,7 +155,7 @@ export class NextStepTools {
         "propose_next_steps",
         {
           description:
-            "Record optional follow-up choices for the user. Does not send messages or perform any actions.",
+            "Record the task brief and optional follow-up choices for the user. Does not send messages or perform any actions.",
           inputSchema,
         },
         (args) => {
@@ -145,7 +164,8 @@ export class NextStepTools {
           if (
             turn?.status !== "working" ||
             turn.token !== args.turnToken ||
-            steps.nextSteps?.length !== args.nextSteps.length ||
+            (!steps.task && !steps.nextSteps) ||
+            steps.nextSteps?.length !== args.nextSteps?.length ||
             steps.recommendedStepId !== args.recommendedStepId
           )
             return {

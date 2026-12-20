@@ -13,6 +13,7 @@ import {
   type AgentSettings,
   type AgentEvent,
   type SupervisorBrief,
+  type TaskProposal,
   type SupervisorControl,
   type SupervisorDiscovery,
   type SupervisorDelivery,
@@ -111,8 +112,6 @@ interface Receipt {
   error?: string;
 }
 
-type BriefNextSteps = Pick<SupervisorBrief, "nextSteps" | "recommendedStepId">;
-
 /** Calls the same managers as clients. Receipts and lifecycle events, never model claims, describe delivery. */
 export class SupervisorManager {
   private readonly pending = new Map<string, Promise<unknown>>();
@@ -126,7 +125,7 @@ export class SupervisorManager {
   /** Each waiting item's written explanation (see `Explanations`). */
   private readonly explanations: Explanations;
   private readonly briefNextSteps:
-    ((sessionId: string, turnId: string) => BriefNextSteps | undefined) | undefined;
+    ((sessionId: string, turnId: string) => TaskProposal | undefined) | undefined;
   /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
   private readonly statuses = new Map<string, string>();
   constructor(
@@ -138,7 +137,7 @@ export class SupervisorManager {
     /** Writes explanations; without one, items have none and Needs you shows what it did. */
     explain: ExplainModel | null = null,
     explainTimeoutMs?: number,
-    briefNextSteps?: (sessionId: string, turnId: string) => BriefNextSteps | undefined,
+    briefNextSteps?: (sessionId: string, turnId: string) => TaskProposal | undefined,
   ) {
     this.explanations = new Explanations(store, explain, explainTimeoutMs);
     this.briefNextSteps = briefNextSteps;

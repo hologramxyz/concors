@@ -12,7 +12,7 @@ import { BotAvatar } from "@/team/avatars";
 import { taskCardClass } from "@/team/task-card-class";
 import { ProjectImage } from "@/workspace/project-image";
 import { projectImageProps, type WorkspaceImage } from "@/workspace/use-project-icons";
-import { currentBrief, taskCardSummary, taskProgress, type PersonalTask } from "./work";
+import { currentBrief, taskCardSummary, taskTitle, taskProgress, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
 
@@ -55,7 +55,8 @@ export function TaskCard({
   dismiss?: () => void;
   review: (() => void) | undefined;
 }) {
-  const { agent, stage, project, title } = task;
+  const { agent, stage, project } = task;
+  const title = taskTitle(task, brief);
   const dismissButton = dismiss && (
     <Button
       type="button"

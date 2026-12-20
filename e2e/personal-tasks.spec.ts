@@ -62,12 +62,17 @@ for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
       const card = page
         .getByRole("region", { name: /^(Ready for review|Done)$/ })
         .locator("[data-session-card]")
-        .filter({ hasText: "Review the sample checkout" });
+        .filter({ hasText: /Review the sample checkout|Checkout palette review/ });
+      await expect(card).toContainText("Checkout palette review");
+      await expect(card).toContainText(
+        "Verify that the blue button meets the contrast requirement.",
+      );
       await card.getByRole("button").first().click();
       const dialog = page.getByRole("dialog");
       await expect(
         dialog.getByRole("radio", { name: /Check the blue button.*Recommended/ }),
       ).toBeChecked();
+      await expect(dialog.locator("strong")).toHaveText("Both palettes use the same layout.");
       expect(await dialog.getByText(/printf/).textContent()).toBe(
         "printf '%s\\n' \\\n  'Checkout ready'",
       );
