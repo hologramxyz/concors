@@ -344,7 +344,8 @@ export class TestAgentProvider implements AgentProvider {
         .then(() =>
           this.reply(
             turnId,
-            "The sample checkout mockup is ready for review. The two palettes use the same layout.",
+            "The sample checkout mockup is ready for review. The two palettes use the same layout.\n\n" +
+              "printf '%s\\n' \\\n  'Checkout ready'",
           ),
         )
         .catch(() => this.finish("failed", turnId));

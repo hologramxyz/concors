@@ -13,7 +13,6 @@ import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { plainParagraphs } from "./explanation";
 import { TaskMedia } from "./task-media";
 import { TaskNextSteps } from "./task-next-steps";
 
@@ -207,13 +206,11 @@ export function TaskDialog({
                   {title}
                 </button>
                 {summary ? (
-                  <div className="selectable space-y-ds-3 text-ui wrap-anywhere">
-                    {plainParagraphs(summary).map((paragraph, index) => (
-                      <p key={index} className="whitespace-pre-wrap">
-                        {paragraph}
-                      </p>
-                    ))}
-                  </div>
+                  <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap">
+                    {summary
+                      .split(/(\r?\n[ \t]*\r?\n)/)
+                      .map((part, index) => (index % 2 ? part : <span key={index}>{part}</span>))}
+                  </p>
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}

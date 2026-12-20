@@ -68,6 +68,9 @@ for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
       await expect(
         dialog.getByRole("radio", { name: /Check the blue button.*Recommended/ }),
       ).toBeChecked();
+      expect(await dialog.getByText(/printf/).textContent()).toBe(
+        "printf '%s\\n' \\\n  'Checkout ready'",
+      );
       const sessionId = sent[0]?.sessionId;
       expect(sessionId).toBeTruthy();
       expect(sent).toEqual([{ sessionId, text: prompt }]);
