@@ -1,0 +1,241 @@
+import { useState } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, screen, waitFor, within } from "storybook/test";
+import type { DaemonConnection } from "@concors/daemon-client";
+import type { AgentInfo, SupervisorBrief } from "@concors/protocol";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { storyTeam } from "@/team/story-fixtures";
+import { TeamContext } from "@/team/state";
+import { TaskCard } from "./task-card";
+import { TaskDialog } from "./task-dialog";
+import { reviewKey } from "./task-review";
+import type { PersonalTask } from "./work";
+
+const meta: Meta = {
+  title: "Personal/Task review",
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <TeamContext.Provider value={storyTeam()}>
+        <Story />
+      </TeamContext.Provider>
+    ),
+  ],
+};
+export default meta;
+
+const updatedAt = "2026-12-20T10:00:00Z";
+const now = Date.parse(updatedAt) + 120_000;
+const agent: AgentInfo = {
+  id: "review",
+  name: "Review channel invites",
+  provider: "codex",
+  projectId: "concors",
+  directory: "/concors",
+  model: null,
+  turnId: "turn",
+  threadId: null,
+  status: "done",
+  error: null,
+  revision: 0,
+  pending: [],
+  attention: { kind: "done", id: "reviewed", createdAt: updatedAt, seen: false },
+  startedAt: updatedAt,
+  updatedAt,
+  turnStartedAt: null,
+};
+
+const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
+  {
+    task: { agent, title: agent.name, project: "Concors", stage: "Ready for review" },
+    brief: {
+      sessionId: agent.id,
+      turnId: agent.turnId,
+      prompt: "Check the channel invitation flow.",
+      reply: "An expired invite opens a blank page. The other four invitation tests passed.",
+      nextSteps: [
+        {
+          id: "fix",
+          label: "Handle expired invites",
+          reply: "Show a clear message and let the visitor request a new link.",
+        },
+        {
+          id: "test",
+          label: "Add a regression test",
+          reply: "Write a failing test for an expired channel invite.",
+        },
+      ],
+      recommendedStepId: "fix",
+    },
+  },
+  {
+    task: {
+      agent: { ...agent, id: "notes", attention: null },
+      title: "Draft release notes",
+      project: "Concors",
+      stage: "Done",
+    },
+    brief: {
+      sessionId: "notes",
+      turnId: agent.turnId,
+      prompt: "Summarize the channel updates.",
+      reply: "The release notes now cover channel invitations and private bot conversations.",
+    },
+  },
+  {
+    task: {
+      agent: {
+        ...agent,
+        id: "tests",
+        status: "needs_input",
+        attention: null,
+        pending: [
+          {
+            id: "approve",
+            turnId: "turn",
+            kind: "approval",
+            title: "Allow command execution?",
+            summary: "pnpm test",
+            detail: JSON.stringify({ command: "pnpm test" }),
+            decisions: ["accept", "decline"],
+            questions: [],
+            actions: [
+              { id: "accept", decision: "accept", label: "Allow once" },
+              { id: "decline", decision: "decline", label: "Decline" },
+            ],
+          },
+        ],
+      },
+      title: "Run the test suite",
+      project: "Concors",
+      stage: "Needs you",
+    },
+    brief: {
+      sessionId: "tests",
+      turnId: agent.turnId,
+      prompt: "Check that the tests pass.",
+      reply: "",
+    },
+  },
+];
+
+// Keep the real task controls and replace only the transport. A preview must never contact an agent.
+function TaskReview({ list }: { list: boolean }) {
+  const [active, setActive] = useState<(typeof samples)[number]>();
+  const [receipt, record] = useState("");
+  const [connection] = useState(
+    () =>
+      ({
+        state: { status: "ready", daemon: { capabilities: ["agent-attention", "agent-queue"] } },
+        onAgent: () => () => undefined,
+        subscribe: () => () => undefined,
+        subscribeWorkspace: () => () => undefined,
+        requestAgent: async (op: { kind: string; text?: string; decision?: string }) => {
+          if (op.kind !== "read") {
+            record(
+              op.text ??
+                (op.kind === "seen"
+                  ? "Marked reviewed"
+                  : op.decision === "accept"
+                    ? "Allowed once"
+                    : "Declined"),
+            );
+            setActive(undefined);
+          }
+          return { outcome: { status: "ok" } };
+        },
+      }) as unknown as DaemonConnection,
+  );
+  const key = active ? reviewKey(active.task) : "";
+  const open = () => record("Open chat would take you to the project conversation.");
+  return (
+    <TerminalConnectionContext.Provider value={connection}>
+      <main className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-ds-4 p-ds-6">
+        <h1 className="ds-page-title">Task review</h1>
+        <p className="text-ui text-fg-secondary">
+          Open a sample task. Replies and approvals stay in this preview.
+        </p>
+        <div
+          className={list ? "@container grid gap-ds-3" : "grid items-start gap-ds-4 md:grid-cols-3"}
+        >
+          {samples.map((sample) => (
+            <section key={sample.task.agent.id} className="grid min-w-0 gap-ds-2">
+              <h2 className="text-ui font-medium">{sample.task.stage}</h2>
+              <TaskCard
+                task={sample.task}
+                brief={sample.brief}
+                list={list}
+                showProject
+                showMachine={false}
+                projectImage={null}
+                now={now}
+                canEdit
+                open={open}
+                review={() => {
+                  record("");
+                  setActive(sample);
+                }}
+              />
+            </section>
+          ))}
+        </div>
+        <output className="text-ui text-fg-secondary">
+          {receipt && (
+            <>
+              <strong>Simulated action</strong> · {receipt}
+            </>
+          )}
+        </output>
+        {active && (
+          <TaskDialog
+            active={{ ...active.task, source: undefined }}
+            keys={[key]}
+            open={open}
+            onDelivered={() => undefined}
+            review={{ key, following: [] }}
+            setReview={() => setActive(undefined)}
+            briefs={new Map([[active.task.agent.id, active.brief]])}
+            machine={undefined}
+            now={now}
+            canEdit
+          />
+        )}
+      </main>
+    </TerminalConnectionContext.Provider>
+  );
+}
+
+export const Board: StoryObj = {
+  render: () => <TaskReview list={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Review channel invites/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(dialog.getByRole("radio", { name: /Handle expired invites/ })).toBeChecked(),
+    );
+    await userEvent.click(dialog.getByText("Add a regression test"));
+    await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
+    await userEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(
+        "Write a failing test for an expired channel invite.",
+      ),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: /Draft release notes/ }));
+    const followUp = within(await screen.findByRole("dialog"));
+    await expect(followUp.queryByRole("radiogroup")).toBeNull();
+    await userEvent.click(followUp.getByRole("button", { name: "Close task" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+export const List: StoryObj = {
+  render: () => <TaskReview list />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Run the test suite/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("button", { name: "Allow once" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Decline" })).toBeEnabled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
