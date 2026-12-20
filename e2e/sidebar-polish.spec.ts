@@ -34,6 +34,7 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     });
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Primary" });
+    await expect(nav).toHaveCSS("width", "256px");
     for (const name of ["Sidebar images", "Local sidebar"]) {
       await mkdir(join(directory, name));
       await openFolder(page, join(directory, name));
@@ -76,6 +77,8 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     await expect(row.locator("svg.lucide-folder")).toBeVisible();
     await expect(row.locator("img")).toHaveCount(0);
     expect(remoteImages).toEqual([]);
+    await page.setViewportSize({ width: 560, height: 850 });
+    await expect(nav).toHaveCSS("width", "216px");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
