@@ -1,5 +1,5 @@
 import { providerExplainer, type ExplainModel } from "../supervisor/explain.ts";
-import { SupervisorManager } from "../supervisor/manager.ts";
+import { SupervisorManager, type BriefNextStepsFixture } from "../supervisor/manager.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
 import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
@@ -57,6 +57,7 @@ export interface ProtocolEndpointOptions {
    * that inject providers get none unless they pass one.
    */
   readonly explainModel?: ExplainModel;
+  readonly briefNextStepsFixture?: BriefNextStepsFixture;
   readonly accountBackendFactory?: AccountBackendFactory;
   readonly gitHub?: GitHubSource;
   readonly speechModelsDirectory?: string;
@@ -321,6 +322,8 @@ export function registerProtocolEndpoint(
       return result;
     },
     options.explainModel ?? (options.agentProviderFactory ? null : providerExplainer),
+    undefined,
+    options.briefNextStepsFixture,
   );
   app.addHook("onReady", async () => {
     // Injected providers (tests) never run the real CLIs, so there are no versions to check.

@@ -14,6 +14,7 @@ import type { DaemonConfig } from "./config.ts";
 import { WorkspaceStore } from "./workspace/store.ts";
 import { DaemonState } from "./state.ts";
 import type { ExplainModel } from "./supervisor/explain.ts";
+import type { BriefNextStepsFixture } from "./supervisor/manager.ts";
 import { registerProtocolEndpoint } from "./ws/protocol-endpoint.ts";
 import { machineActivity } from "./managed/activity.ts";
 import type { GitHubSource } from "./projects/pull-requests.ts";
@@ -24,6 +25,7 @@ export interface DaemonServerOptions {
   readonly agentProviderFactory?: AgentProviderFactory;
   /** Test-only stand-in for the small models that explain waiting items. */
   readonly explainModel?: ExplainModel;
+  readonly briefNextStepsFixture?: BriefNextStepsFixture;
   readonly accountBackendFactory?: AccountBackendFactory;
   /** Test-only GitHub token and API; production uses the machine's own. */
   readonly gitHub?: GitHubSource;
@@ -107,6 +109,9 @@ export function createDaemonServer(
         : {}),
       ...(options.gitHub ? { gitHub: options.gitHub } : {}),
       ...(options.explainModel ? { explainModel: options.explainModel } : {}),
+      ...(options.briefNextStepsFixture
+        ? { briefNextStepsFixture: options.briefNextStepsFixture }
+        : {}),
       ...(options.speechModelsDirectory
         ? { speechModelsDirectory: options.speechModelsDirectory }
         : {}),

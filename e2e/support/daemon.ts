@@ -40,6 +40,29 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
   googleAccounts: google,
   accountBackendFactory: (info) => new TestAccountBackend(info),
   gitHub: fixtureGitHub,
+  briefNextStepsFixture: ({ prompt }) =>
+    prompt.includes("EXPLAIN-CHECKOUT")
+      ? {
+          nextSteps: [
+            {
+              id: "contrast",
+              label: "Check the blue button’s contrast.",
+              reply: "Check the blue button’s contrast against AA and report the ratio.",
+            },
+            {
+              id: "neutral",
+              label: "Compare the neutral palette.",
+              reply: "Compare the neutral palette with the blue one.\nKeep the layout unchanged.",
+            },
+            {
+              id: "reference",
+              label: "Read https://example.test/checkout",
+              reply: "Compare the mockup with https://example.test/checkout. Do not publish it.",
+            },
+          ],
+          recommendedStepId: "contrast",
+        }
+      : undefined,
   // Explanations of waiting items, written from what the model is given, only for a turn whose
   // trigger asks for one, so other specs keep the agent's message: EXPLAIN-OK writes one a moment
   // late (the card shows its loading line first), EXPLAIN-FAIL gets none, and EXPLAIN-SKIP is a

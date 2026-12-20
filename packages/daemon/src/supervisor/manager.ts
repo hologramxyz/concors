@@ -3,6 +3,7 @@ import {
   AgentApprovalModeSchema,
   SupervisorControlSchema,
   SupervisorDeliverySchema,
+  SupervisorBriefNextStepsSchema,
   supervisorExplainKey,
   agentProviderName,
   hasChosenChatName,
@@ -111,6 +112,8 @@ interface Receipt {
   error?: string;
 }
 
+export type BriefNextStepsFixture = (brief: SupervisorBrief) => unknown;
+
 /** Calls the same managers as clients. Receipts and lifecycle events, never model claims, describe delivery. */
 export class SupervisorManager {
   private readonly pending = new Map<string, Promise<unknown>>();
@@ -123,6 +126,7 @@ export class SupervisorManager {
   private readonly workspace: (command: WorkspaceCommand) => unknown;
   /** Each waiting item's written explanation (see `Explanations`). */
   private readonly explanations: Explanations;
+  private readonly briefNextStepsFixture: BriefNextStepsFixture | undefined;
   /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
   private readonly statuses = new Map<string, string>();
   constructor(
@@ -134,8 +138,10 @@ export class SupervisorManager {
     /** Writes explanations; without one, items have none and Needs you shows what it did. */
     explain: ExplainModel | null = null,
     explainTimeoutMs?: number,
+    briefNextStepsFixture?: BriefNextStepsFixture,
   ) {
     this.explanations = new Explanations(store, explain, explainTimeoutMs);
+    this.briefNextStepsFixture = briefNextStepsFixture;
     this.store = store;
     this.agents = agents;
     this.providers = providers;
@@ -180,15 +186,18 @@ export class SupervisorManager {
             const items = agent.turnId ? this.store.agentTurnItems(sessionId, agent.turnId) : [];
             const prompt = items.find((item) => item.kind === "user")?.text ?? "";
             const reply = latestReply(this.store, agent, items)?.text ?? "";
-            return [
-              {
-                sessionId,
-                turnId: agent.turnId,
-                prompt: prompt.slice(0, 600),
-                reply: reply.slice(0, 1200),
-                files: changedFiles(items),
-              },
-            ];
+            const brief = {
+              sessionId,
+              turnId: agent.turnId,
+              prompt: prompt.slice(0, 600),
+              reply: reply.slice(0, 1200),
+              files: changedFiles(items),
+            };
+            const steps =
+              agent.status === "done" && agent.turnId && reply && this.briefNextStepsFixture
+                ? SupervisorBriefNextStepsSchema.safeParse(this.briefNextStepsFixture(brief))
+                : undefined;
+            return [{ ...brief, ...(steps?.success ? steps.data : {}) }];
           } catch {
             return [];
           }

@@ -1,6 +1,7 @@
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useEffect, useContext, useState, useRef, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUp } from "lucide-react";
 import type { AgentInfo } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
@@ -13,12 +14,16 @@ export function TaskPrompt({
   canEdit,
   close,
   onDelivered,
+  nextStepReply,
+  nextStepActions,
 }: {
   promptRef: Ref<HTMLTextAreaElement>;
   agent: AgentInfo;
   canEdit: boolean;
   close: () => void;
   onDelivered: (result: "sent" | "queued") => void;
+  nextStepReply?: string | undefined;
+  nextStepActions?: HTMLElement | null;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [draft, setDraft] = useState("");
@@ -42,9 +47,10 @@ export function TaskPrompt({
     connection?.state.status === "ready" &&
     (kind !== "queue-add" || connection.state.daemon.capabilities?.includes("agent-queue"));
   const ready = available(op.kind);
-  const send = async (alternate = false) => {
-    const operation = alternate ? taskOperation(agent, text, mode, true) : op;
-    if (!connection || !canEdit || !available(operation.kind) || !text || sending.current) return;
+  const send = async (message: string, alternate = false) => {
+    const operation = taskOperation(agent, message, mode, alternate);
+    if (!connection || !canEdit || !available(operation.kind) || !message.trim() || sending.current)
+      return;
     sending.current = true;
     setBusy(true);
     setError("");
@@ -72,7 +78,7 @@ export function TaskPrompt({
       data-needs-you-reply=""
       onSubmit={(e) => {
         e.preventDefault();
-        void send();
+        void send(text);
       }}
       // The popup's own surface, radius and left edge, so it reads as the foot of it.
       className="relative grid shrink-0 gap-ds-1 rounded-ds-xl ds-glass-rim ds-floating py-ds-2 pr-ds-2 pl-ds-6 text-fg-primary outline-transparent [--ds-floating-edge:var(--ds-glass-shade)] has-data-keyboard-focus:outline-1 has-data-keyboard-focus:-outline-offset-1 has-data-keyboard-focus:outline-focus"
@@ -99,7 +105,7 @@ export function TaskPrompt({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void send(!compact && (e.metaKey || e.ctrlKey));
+              void send(text, !compact && (e.metaKey || e.ctrlKey));
             }
           }}
         />
@@ -112,6 +118,24 @@ export function TaskPrompt({
           <ArrowUp />
         </Button>
       </div>
+      {nextStepActions &&
+        createPortal(
+          <Button
+            type="button"
+            disabled={
+              !nextStepReply ||
+              !canEdit ||
+              busy ||
+              !available(taskOperation(agent, nextStepReply, mode).kind)
+            }
+            onClick={() => {
+              if (nextStepReply) void send(nextStepReply);
+            }}
+          >
+            Confirm
+          </Button>,
+          nextStepActions,
+        )}
       {busy ? (
         <span role="status" className="text-xs text-fg-secondary">
           Sending…

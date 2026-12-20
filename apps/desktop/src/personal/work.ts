@@ -138,7 +138,12 @@ const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 
 export function taskCardSummary({ agent, stage, title }: PersonalTask, brief?: SupervisorBrief) {
   if (stage === "Needs you") return taskSummary(agent, brief);
-  const prompt = briefLine(currentBrief(agent, brief)?.prompt ?? "", 600);
+  const current = currentBrief(agent, brief);
+  if (stage === "Ready for review" || stage === "Done") {
+    const recommended = current?.nextSteps?.find(({ id }) => id === current.recommendedStepId);
+    if (recommended) return recommended.label;
+  }
+  const prompt = briefLine(current?.prompt ?? "", 600);
   const first = sentences.segment(prompt)[Symbol.iterator]().next().value?.segment.trim() ?? "";
   if (first && first !== title)
     return first.length > 112 ? first.slice(0, 111).trimEnd() + "…" : first;

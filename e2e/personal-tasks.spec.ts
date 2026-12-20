@@ -28,6 +28,8 @@ test("task details show the current request and its attached media", async ({ pa
   const prompt = `${summary} Check the mockup and answer the question. EXPLAIN-CHECKOUT`;
   const baseline = process.env["CONCORS_HIERARCHY_BASELINE"] === "1";
   const responses: unknown[] = [];
+  const sent: string[] = [];
+  const nextReply = "Compare the neutral palette with the blue one.\nKeep the layout unchanged.";
   try {
     await signedIn(page);
     await managedHost(page);
@@ -37,6 +39,8 @@ test("task details show the current request and its attached media", async ({ pa
         const message = JSON.parse(String(raw));
         if (message.type === "agent.request" && message.operation.kind === "respond")
           responses.push(message.operation.answers);
+        if (message.type === "agent.request" && message.operation.kind === "send")
+          sent.push(message.operation.text);
         daemon.send(raw);
       });
     });
@@ -117,7 +121,9 @@ test("task details show the current request and its attached media", async ({ pa
       await expect(card.locator("[data-task-metadata]")).toContainText(
         /Storefront.*Codex.*This computer/,
       );
-      await expect(card.getByText(summary, { exact: true })).toBeVisible();
+      await expect(
+        card.getByText("Check the blue button’s contrast.", { exact: true }),
+      ).toBeVisible();
     }
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
@@ -132,6 +138,20 @@ test("task details show the current request and its attached media", async ({ pa
         await expect(
           dialog.getByRole("button", { name: "Open Checkout mockup.png" }),
         ).toBeVisible();
+        await expect(
+          dialog.getByRole("radio", { name: /Check the blue button’s contrast.*Recommended/ }),
+        ).toBeChecked();
+        await expect(dialog.getByText("Read https://example.test/checkout")).toBeVisible();
+        await expect(
+          dialog.getByText(
+            "Compare the mockup with https://example.test/checkout. Do not publish it.",
+          ),
+        ).toBeVisible();
+        await expect(dialog.getByRole("link")).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Mark reviewed" })).toHaveAttribute(
+          "data-variant",
+          "outline",
+        );
       }
       await expect(dialog.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
       await dialog.screenshot({
@@ -139,6 +159,23 @@ test("task details show the current request and its attached media", async ({ pa
         animations: "disabled",
       });
       await dialog.getByRole("button", { name: "Close task" }).click();
+    }
+    if (!baseline) {
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      const confirm = dialog.getByRole("button", { name: "Confirm", exact: true });
+      await dialog.getByRole("button", { name: "Something else" }).click();
+      await expect(dialog.getByRole("textbox", { name: "Message this session" })).toBeFocused();
+      await expect(confirm).toBeDisabled();
+      await dialog.getByText("Compare the neutral palette.", { exact: true }).click();
+      await expect(
+        dialog.getByRole("radio", { name: /Compare the neutral palette\./ }),
+      ).toBeChecked();
+      expect(sent).toEqual([prompt]);
+      await confirm.click();
+      await expect(dialog).toBeHidden();
+      expect(sent).toEqual([prompt, nextReply]);
+      expect(responses).toEqual([{ color: ["Neutral"] }]);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
