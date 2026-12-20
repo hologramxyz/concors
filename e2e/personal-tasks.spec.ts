@@ -522,9 +522,11 @@ test("filter sessions, step through requests and review an unread result once", 
       const bounds = await waiting
         .locator(`[data-task-${column}]`)
         .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().x));
-      expect(bounds[0]).toBe(bounds[1]);
-      expect(bounds[0]).toBeGreaterThan(left);
-      left = bounds[0]!;
+      const [first, second] = bounds;
+      if (first === undefined) throw new Error(`Missing task column: ${column}`);
+      expect(first).toBe(second);
+      expect(first).toBeGreaterThan(left);
+      left = first;
     }
     await captureTaskPopup(page, info, "personal-task-list");
     await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
