@@ -678,6 +678,8 @@ export class TestAgentProvider implements AgentProvider {
               "---",
               "",
               "> Put the site live at [the domain](https://example.com).",
+              '::browser-complete{title="Checked development app startup"}',
+              "> Then check that it responds.",
               ">",
               "> **Part 1: Railway**",
               ">",

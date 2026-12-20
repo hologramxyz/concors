@@ -252,6 +252,7 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
       .toBe(
         [
           "Put the site live at [the domain](https://example.com).",
+          "Then check that it responds.",
           "",
           "**Part 1: Railway**",
           "",

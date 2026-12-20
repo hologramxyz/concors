@@ -85,6 +85,21 @@ describe("browser-complete markers in agent replies", () => {
     expect(html).toContain("<p>The page loaded.</p>");
   });
 
+  it("keeps one quote paragraph around a hidden marker on a lazy continuation line", () => {
+    const html = renderReply(
+      [
+        "> Check the **first** step.",
+        '::browser-complete{title="Found a startup delay"}',
+        "> Then check the second step.",
+      ].join("\n"),
+    );
+
+    expect(html.match(/<blockquote>/g)).toHaveLength(1);
+    expect(html).toContain(
+      "<p>Check the <strong>first</strong> step.\nThen check the second step.</p>",
+    );
+  });
+
   it("does not filter other markdown surfaces or snippets in the middle of prose", () => {
     const marker = '::browser-complete{title="Preserved"}';
     expect(renderToStaticMarkup(createElement(AgentMarkdown, { children: marker }))).toContain(

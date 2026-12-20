@@ -28,7 +28,7 @@ import { remarkFileMentions } from "./file-mentions";
 import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
-import { quotedSource } from "./markdown-quote";
+import { QUOTE_COPY_SOURCE, quotedSource } from "./markdown-quote";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 const HighlightedCode = lazy(() => import("./highlighted-code"));
 
@@ -115,14 +115,19 @@ function MarkdownQuote({ children, node }: ComponentProps<"blockquote"> & ExtraP
   const start = node?.position?.start.offset,
     end = node?.position?.end.offset;
   if (nested) return <blockquote>{children}</blockquote>;
+  const filtered = node?.properties[QUOTE_COPY_SOURCE];
+  const copy =
+    typeof filtered === "string"
+      ? filtered
+      : source !== undefined && start !== undefined && end !== undefined
+        ? quotedSource(source, start, end)
+        : undefined;
   return (
     <div data-panel className="chat-quote">
       <InsideQuote value>
         <blockquote>{children}</blockquote>
       </InsideQuote>
-      {source !== undefined && start !== undefined && end !== undefined && (
-        <CopyButton text={quotedSource(source, start, end)} label="Copy quote" />
-      )}
+      {copy !== undefined && <CopyButton text={copy} label="Copy quote" />}
     </div>
   );
 }
