@@ -29,7 +29,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
       send({method:'thread/compacted',params:{threadId:frame.params.threadId,turnId:'compact-turn'}});
       break;
     }
-    case 'thread/start': case 'thread/resume': case 'thread/fork': case 'turn/steer':send({id:frame.id,result:frame.params});break;
+    case 'thread/start': case 'thread/resume': case 'thread/fork': case 'turn/start': case 'turn/steer':send({id:frame.id,result:frame.params});break;
     case 'thread/rollback':send({method:'rolledBack',params:frame.params});send({id:frame.id,result:{}});break;
     case 'echo':setTimeout(()=>send({id:frame.id,result:frame.params}),frame.params.delay || 0);break;
     case 'notify': {
@@ -51,10 +51,14 @@ const clients: CodexAppServer[] = [];
 afterEach(async () => {
   for (const client of clients.splice(0)) await client.close();
 });
-function open(handler?: ConstructorParameters<typeof CodexAppServer>[1]) {
+function open(
+  handler?: ConstructorParameters<typeof CodexAppServer>[1],
+  mcp?: ConstructorParameters<typeof CodexAppServer>[2],
+) {
   const client = new CodexAppServer(
     spawn(process.execPath, ["-e", fixture], { stdio: "pipe" }),
     handler,
+    mcp,
   );
   clients.push(client);
   return client;
@@ -82,6 +86,28 @@ it("gives every Codex thread Concors's instructions alongside its MCP servers", 
       cwd: "/repo",
       developerInstructions: AGENT_INSTRUCTIONS,
     });
+});
+it("passes the next-step tool and instruction to the existing Codex turn", async () => {
+  const url = "http://127.0.0.1:10001/mcp";
+  const client = open(undefined, [{ name: "concors-next-steps", type: "http", url }]);
+  await client.initialize();
+  expect(await client.request("thread/start", { cwd: "/repo" })).toMatchObject({
+    config: { mcp_servers: { "concors-next-steps": { url } } },
+  });
+  const input = [{ type: "text", text: "hello" }];
+  expect(
+    await client.request("turn/start", {
+      threadId: "thread",
+      input,
+      proposalInstruction: "Call propose_next_steps.",
+    }),
+  ).toEqual({
+    threadId: "thread",
+    input: [
+      { type: "text", text: "<concors-tools>\nCall propose_next_steps.\n</concors-tools>" },
+      ...input,
+    ],
+  });
 });
 it("forks from an earlier turn by rolling back only the new thread", async () => {
   const client = open();

@@ -3027,10 +3027,13 @@ export class AgentManager {
     )
       throw new Error(`Unsupported input request: ${method}`);
     const tools = this.tools?.(info);
+    const engine = info.engine ?? info.provider;
     if (
-      tools?.preapproved &&
-      tools.mcp &&
-      preapprovedTool(info.engine ?? info.provider, tools.mcp.name, method, params)
+      (tools?.preapproved &&
+        tools.mcp &&
+        preapprovedTool(engine, tools.mcp.name, method, params)) ||
+      (tools?.nextSteps &&
+        preapprovedTool(engine, tools.nextSteps.mcp.name, method, params, "propose_next_steps"))
     ) {
       if (elicitation) return Promise.resolve({ action: "accept", content: {} });
       const { actions, values } = approvalActions(params);

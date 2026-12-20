@@ -1,4 +1,4 @@
-import type { AgentProviderId } from "@concors/protocol";
+import { agentProviderName, type AgentProviderId } from "@concors/protocol";
 import type { AgentPlanUsage } from "@concors/protocol";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -872,7 +872,7 @@ export class TestAgentProvider implements AgentProvider {
               // the second sits in a sentence.
               text: text.includes("show-image")
                 ? "Here is the page:\n\n![The pricing page](shot.png)\n\nAnd ![a missing one](gone.png)."
-                : "Hello from Codex",
+                : `Hello from ${agentProviderName(this.provider)}`,
             },
           });
           this.finish();

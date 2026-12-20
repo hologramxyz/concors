@@ -271,10 +271,14 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) =>
-      info.supervisor || info.personalBot
-        ? supervisorTools.context(info)
-        : { ...scheduleTools.context(info), ...nextSteps.context(info) },
+    (info) => {
+      if (info.supervisor || info.personalBot) return supervisorTools.context(info);
+      const config = providers.configs().find((provider) => provider.id === info.provider);
+      return {
+        ...scheduleTools.context(info),
+        ...(config?.params?.supportsMcpServers === false ? {} : nextSteps.context(info)),
+      };
+    },
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(

@@ -38,6 +38,16 @@ const turn = {
   input: [{ type: "text", text: "hello" }],
   sandboxPolicy: { type: "workspaceWrite" },
 };
+const proposalServer = {
+  name: "concors-next-steps",
+  type: "http",
+  url: "http://127.0.0.1:10001/mcp",
+} as const;
+const proposalInstruction = "Call propose_next_steps.";
+const proposalBlock = {
+  type: "text",
+  text: "<concors-tools>\nCall propose_next_steps.\n</concors-tools>",
+};
 function observe(provider: ConversationProvider) {
   const notifications: { method: string; params: Record<string, unknown> }[] = [];
   const failures: Error[] = [];
@@ -76,6 +86,33 @@ it("does not offer Claude's bypass mode to root outside a sandbox", () => {
   expect(canBypassPermissions(0, undefined)).toBe(false);
   expect(canBypassPermissions(0, "0")).toBe(false);
   expect(canBypassPermissions(0, "1")).toBe(true);
+});
+it("passes the next-step tool and instruction to the existing Claude Code turn", async () => {
+  const createQuery = vi.fn((_: Parameters<typeof query>[0]) => {
+    const messages = new PassThrough({ objectMode: true });
+    return Object.assign(messages, {
+      initializationResult: async () => ({ models: [] }),
+      setModel: async () => undefined,
+      setPermissionMode: async () => undefined,
+      close: () => messages.end(),
+    }) as unknown as Query;
+  });
+  const provider = new ClaudeProvider(tmpdir(), vi.fn(), createQuery, vi.fn(), undefined, [
+    proposalServer,
+  ]);
+  observe(provider);
+  await provider.initialize();
+  await provider.request("thread/start");
+  const queryInput = createQuery.mock.calls[0]?.[0];
+  expect(queryInput?.options?.mcpServers).toEqual({
+    [proposalServer.name]: { type: "http", url: proposalServer.url },
+  });
+  await provider.request("turn/start", { ...turn, proposalInstruction });
+  const prompt = queryInput?.prompt;
+  if (!prompt || typeof prompt === "string") throw new Error("Expected a streaming prompt");
+  expect((await prompt[Symbol.asyncIterator]().next()).value).toMatchObject({
+    message: { role: "user", content: [proposalBlock, ...turn.input] },
+  });
 });
 it("lets a Claude chat switch into bypass mode and back, starting in the default mode", async () => {
   vi.stubEnv("IS_SANDBOX", "1");
@@ -551,14 +588,25 @@ it("reads OpenCode SSE deltas, scopes events, forwards decisions, and interrupts
     return process;
   });
   const input = vi.fn(async (): Promise<Record<string, unknown>> => ({ decision: "decline" }));
-  const provider = new OpenCodeProvider(tmpdir(), input);
+  const provider = new OpenCodeProvider(tmpdir(), input, launch, [proposalServer]);
   const { notifications, failures } = observe(provider);
   await provider.initialize();
   expect(await provider.request("model/list")).toMatchObject({
     data: [{ model: "own-account/model" }],
   });
   await provider.request("thread/start");
-  await provider.request("turn/start", { ...turn, model: "own-account/model" });
+  await provider.request("turn/start", {
+    ...turn,
+    model: "own-account/model",
+    proposalInstruction,
+  });
+  const config = vi.mocked(launch).mock.calls[0]?.[3]?.["OPENCODE_CONFIG_CONTENT"];
+  expect(JSON.parse(config ?? "{}")).toMatchObject({
+    mcp: { [proposalServer.name]: { type: "remote", url: proposalServer.url } },
+  });
+  expect(requests.find((request) => request.path.endsWith("/prompt_async"))?.body).toMatchObject({
+    parts: [proposalBlock, ...turn.input],
+  });
   const event = (type: string, properties: unknown) =>
     stream!.write(`data: ${JSON.stringify({ type, properties })}\n\n`);
   event("message.updated", {

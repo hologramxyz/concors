@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseDaemonMessage, type AgentItem } from "../packages/protocol/src/index";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 import { managedHost } from "./support/managed-host";
@@ -24,11 +25,12 @@ async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
 for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
   test(`${provider} proposes next steps in its own turn and waits for confirmation`, async ({
     page,
-  }) => {
+  }, info) => {
     const directory = await mkdtemp(join(tmpdir(), "concors-task-proposals-"));
     const prompt = "Review the sample checkout. NEXT-STEPS-DEMO";
     const reply = "Compare the neutral palette with the blue one.\nKeep the layout unchanged.";
-    const sent: string[] = [];
+    const sent: { sessionId: string; text: string }[] = [];
+    const completedItems = new Map<string, AgentItem>();
     try {
       await signedIn(page);
       await managedHost(page);
@@ -36,9 +38,19 @@ for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
         const daemon = client.connectToServer();
         client.onMessage((raw) => {
           const message = JSON.parse(String(raw));
-          if (message.type === "agent.request" && message.operation.kind === "send")
-            sent.push(message.operation.text);
+          if (message.type === "agent.request" && message.operation.kind === "send") {
+            const { sessionId, text } = message.operation;
+            sent.push({ sessionId, text });
+          }
           daemon.send(raw);
+        });
+        daemon.onMessage((raw) => {
+          const message = parseDaemonMessage(JSON.parse(String(raw)));
+          if (message.success && message.data.type === "agent.item") {
+            const { item } = message.data;
+            if (item.status === "completed") completedItems.set(item.id, item);
+          }
+          client.send(raw);
         });
       });
       await page.goto("/");
@@ -56,18 +68,36 @@ for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
       await expect(
         dialog.getByRole("radio", { name: /Check the blue button.*Recommended/ }),
       ).toBeChecked();
-      expect(sent).toEqual([prompt]);
+      const sessionId = sent[0]?.sessionId;
+      expect(sessionId).toBeTruthy();
+      expect(sent).toEqual([{ sessionId, text: prompt }]);
+      if (provider === "OpenCode") await captureTaskPopup(page, info, "next-steps");
       await dialog.getByText("Compare the neutral palette.", { exact: true }).click();
-      expect(sent).toEqual([prompt]);
+      expect(sent).toEqual([{ sessionId, text: prompt }]);
       await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
       await expect(dialog).toBeHidden();
-      expect(sent).toEqual([prompt, reply]);
+      expect(sent).toEqual([
+        { sessionId, text: prompt },
+        { sessionId, text: reply },
+      ]);
       await expect(card).not.toContainText("Check the blue button’s contrast.");
       await card.getByRole("button").first().click();
       await expect(
         dialog.getByRole("button", { name: /^(Mark reviewed|Write follow-up)$/ }),
       ).toBeVisible();
       await expect(dialog.getByRole("radio")).toHaveCount(0);
+      await expect(dialog.getByText(`Hello from ${provider}`, { exact: true })).toBeVisible();
+      const items = [...completedItems.values()];
+      const user = items.find((item) => item.kind === "user" && item.text === reply);
+      const assistant = items.find(
+        (item) => item.kind === "assistant" && item.text === `Hello from ${provider}`,
+      );
+      expect(user).toMatchObject({ sessionId });
+      expect(assistant).toMatchObject({ sessionId, turnId: user?.turnId });
+      await info.attach("confirm-routing", {
+        contentType: "application/json",
+        body: JSON.stringify({ provider, sent, user, assistant }, null, 2),
+      });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
