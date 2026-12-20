@@ -700,6 +700,27 @@ export class TestAgentProvider implements AgentProvider {
           },
         });
       }
+      if (text === "Show browser-check results") {
+        this.emit("item/completed", {
+          item: {
+            id: `browser-check-${this.turnId}`,
+            type: "agentMessage",
+            text: [
+              "I checked the development app startup.",
+              '::browser-complete{title="Checked development app startup"}',
+              "The first request took longer than expected.",
+              "",
+              '::browser-complete{title="Found a startup delay"}',
+              "",
+              'Inline example: `::browser-complete{title="Example"}`.',
+              "",
+              "```",
+              '::browser-complete{title="Example"}',
+              "```",
+            ].join("\n"),
+          },
+        });
+      }
       if (text.includes("file-links")) {
         this.emit("item/completed", {
           item: {

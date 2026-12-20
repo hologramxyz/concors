@@ -25,6 +25,7 @@ import { canSaveFiles, saveFile } from "@/tauri";
 import { LinkMenu } from "./link-menu";
 import { isFileLink, localPreviewLink, previewLinkUrl } from "./preview-links";
 import { remarkFileMentions } from "./file-mentions";
+import { remarkHideBrowserComplete } from "./browser-complete-markers";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
@@ -273,6 +274,8 @@ const components: Components = {
 const PLAIN = [remarkGfm];
 // Only where files can open: elsewhere a mention would turn into a link to nowhere.
 const WITH_FILE_MENTIONS = [remarkGfm, remarkFileMentions];
+const REPLY = [remarkGfm, remarkHideBrowserComplete];
+const REPLY_WITH_FILE_MENTIONS = [remarkGfm, remarkHideBrowserComplete, remarkFileMentions];
 
 export function AgentMarkdown({
   children,
@@ -285,11 +288,19 @@ export function AgentMarkdown({
   item?: AgentItem;
 }) {
   const openFile = useContext(FileLinkContext);
+  const plugins =
+    item?.kind === "assistant"
+      ? openFile
+        ? REPLY_WITH_FILE_MENTIONS
+        : REPLY
+      : openFile
+        ? WITH_FILE_MENTIONS
+        : PLAIN;
   return (
     <MarkdownScope value={{ item, sourcePath, source: children }}>
       <div className="chat-markdown min-w-0 break-words">
         <Markdown
-          remarkPlugins={openFile ? WITH_FILE_MENTIONS : PLAIN}
+          remarkPlugins={plugins}
           // Attachment and image destinations are only matched against the files the daemon kept.
           urlTransform={(url, key) =>
             key === "src" ||

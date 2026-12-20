@@ -1,0 +1,74 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { AgentItem } from "@concors/protocol";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AgentMarkdown } from "./markdown";
+
+const item: AgentItem = {
+  id: "reply",
+  sessionId: "00000000-0000-4000-8000-000000000001",
+  turnId: "turn",
+  position: 1,
+  revision: 0,
+  kind: "assistant",
+  title: "Codex",
+  text: "",
+  detail: "",
+  status: "completed",
+  createdAt: "2026-12-21T00:00:00.000Z",
+};
+
+const renderReply = (children: string) =>
+  renderToStaticMarkup(
+    createElement(TooltipProvider, null, createElement(AgentMarkdown, { item, children })),
+  );
+
+describe("browser-complete markers in agent replies", () => {
+  it("hides standalone markers without removing surrounding prose", () => {
+    const text = [
+      "Checked the app.",
+      '::browser-complete{title="Checked development app startup"}',
+      "The page loaded.",
+      "",
+      '::browser-complete{title="Found a startup delay"}',
+    ].join("\n");
+    const html = renderReply(text);
+
+    expect(html).not.toContain("browser-complete");
+    expect(html).toContain("Checked the app.");
+    expect(html).toContain("The page loaded.");
+  });
+
+  it("keeps inline and fenced code, including a marker on its own line within a code span", () => {
+    const text = [
+      'Example: `::browser-complete{title="Inline"}`.',
+      "",
+      "A multiline `example:",
+      '::browser-complete{title="Multiline"}',
+      "end`.",
+      "",
+      "```",
+      '::browser-complete{title="Fenced"}',
+      "```",
+      "",
+      '::browser-complete{title="Hidden"}',
+    ].join("\n");
+    const html = renderReply(text);
+
+    expect(html).toContain("<code>::browser-complete{title=&quot;Inline&quot;}</code>");
+    expect(html).toContain(
+      "<code>example: ::browser-complete{title=&quot;Multiline&quot;} end</code>",
+    );
+    expect(html).toContain("<code>::browser-complete{title=&quot;Fenced&quot;}");
+    expect(html).not.toContain("Hidden");
+  });
+
+  it("does not filter other markdown surfaces or snippets in the middle of prose", () => {
+    const marker = '::browser-complete{title="Preserved"}';
+    expect(renderToStaticMarkup(createElement(AgentMarkdown, { children: marker }))).toContain(
+      "browser-complete",
+    );
+    expect(renderReply(`Explain ${marker} here.`)).toContain("browser-complete");
+  });
+});
