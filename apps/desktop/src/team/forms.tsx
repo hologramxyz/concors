@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
-import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { BotAvatar, CustomizeBotDialog, NewBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
@@ -160,43 +160,61 @@ export function BotProfileFields({
             )}
           </div>
         </Field>
-        <Details defaultOpen={!!bot} className="group/profile">
-          <summary className={optional}>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/profile:rotate-90 motion-reduce:transition-none"
-            />
-            Role and responsibilities (optional)
-          </summary>
-          <div className={cn("mt-ds-3", fieldStack)}>
-            <Field label="Role" optional>
-              <Input
-                name="role"
-                maxLength={80}
-                defaultValue={bot?.role}
-                placeholder="Release manager"
-              />
-            </Field>
-            <Field
-              label="Responsibilities"
-              help={
-                !personal &&
-                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
-              }
-            >
-              <Textarea
-                name="instructions"
-                className="min-w-0 resize-y"
-                maxLength={1800}
-                rows={personal ? 3 : 4}
-                defaultValue={bot?.instructions}
-                placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
-              />
-            </Field>
-          </div>
-        </Details>
+        <BotRoleDetails bot={bot} personal={personal} />
       </div>
     </>
+  );
+}
+
+/**
+ * A bot's role and responsibilities, folded away: whatever is left out is read from its name
+ * (see `botProfile`), so a new bot needs neither.
+ */
+export function BotRoleDetails({
+  bot,
+  personal = false,
+}: {
+  bot?: Pick<Bot, "role" | "instructions"> | undefined;
+  personal?: boolean;
+}) {
+  return (
+    <Details defaultOpen={!!bot} className="group/profile">
+      <summary className={optional}>
+        <ChevronRight
+          aria-hidden="true"
+          className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/profile:rotate-90 motion-reduce:transition-none"
+        />
+        Role and responsibilities (optional)
+      </summary>
+      <div className={cn("mt-ds-3", fieldStack)}>
+        <Field label="Role" optional>
+          <Input
+            name="role"
+            maxLength={80}
+            defaultValue={bot?.role}
+            placeholder="Release manager"
+          />
+        </Field>
+        <Field
+          label="Responsibilities"
+          help={
+            bot
+              ? !personal &&
+                "The bot uses this role and these instructions on every request. People who can use the bot can read both."
+              : "Left blank, both come from the bot’s name."
+          }
+        >
+          <Textarea
+            name="instructions"
+            className="min-w-0 resize-y"
+            maxLength={1800}
+            rows={personal ? 3 : 4}
+            defaultValue={bot?.instructions}
+            placeholder="Track release blockers, follow up on open reviews, and summarize what’s ready to ship."
+          />
+        </Field>
+      </div>
+    </Details>
   );
 }
 
@@ -277,6 +295,7 @@ export function ConversationDialog({
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
   const effectiveModel = models.includes(selectedModel) ? selectedModel : (models[0] ?? "");
   const room = view?.rooms.find((r) => r.id === roomId);
   const peers = view?.members.filter((m) => m.id !== user) ?? [];
@@ -318,6 +337,7 @@ export function ConversationDialog({
         ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
         model: effectiveModel,
         ...botProfile(f),
+        ...(appearance ? { appearance } : {}),
         people,
       };
     else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
@@ -341,7 +361,7 @@ export function ConversationDialog({
       result = await api.teamCommand(space, {
         kind: "room",
         type: "dm",
-        name: value(f, "name"),
+        name: botProfile(f).name,
         people: [],
         bots: [result.id],
       });
@@ -377,6 +397,89 @@ export function ConversationDialog({
     bot: "Create bot",
     add: solo ? "Add bots" : "Add participants",
   }[mode];
+  if (mode === "bot")
+    return (
+      <NewBotDialog
+        title={title}
+        description={description}
+        taken={[
+          ...(view?.bots.map((b) => b.name) ?? []),
+          ...runtime.bots.map((a) => a.personalBot.name),
+        ]}
+        customizable={!runtime.own}
+        busy={busy}
+        error={error}
+        canCreate={
+          runtime.own ? runtime.ready : !!models.length && (!personalBot || runtime.managed)
+        }
+        onAppearance={setAppearance}
+        onSubmit={onSubmit}
+        onClose={onClose}
+        setup={
+          <>
+            {personalBot && <BotRuntimeChoice runtime={runtime} />}
+            {runtime.own ? (
+              <MachineScope source={runtime.source}>
+                {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
+                  <Field label="Machine">
+                    <Select
+                      aria-label="Machine"
+                      value={runtime.machine ?? ""}
+                      onValueChange={runtime.pick}
+                      disabled={busy}
+                    >
+                      {!runtime.source && (
+                        <SelectOption value={runtime.machine ?? ""} disabled>
+                          Disconnected
+                        </SelectOption>
+                      )}
+                      {runtime.machines.map(({ host, canEdit, indexed }) => (
+                        <SelectOption
+                          key={host.machineId}
+                          value={host.machineId}
+                          disabled={!canEdit && !indexed}
+                        >
+                          {host.label}
+                        </SelectOption>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                <AgentBotSetup runtime={runtime} />
+              </MachineScope>
+            ) : (
+              <Field group label="Model">
+                {models.length > 0 ? (
+                  <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
+                ) : (
+                  <EmptyState
+                    compact
+                    role="status"
+                    title="No models on this server yet"
+                    inset="flush"
+                  />
+                )}
+              </Field>
+            )}
+            <BotRoleDetails personal={!!personalBot} />
+            {!solo && !!peers.length && (
+              <Details className="group/share">
+                <summary className={optional}>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/share:rotate-90 motion-reduce:transition-none"
+                  />
+                  Share with teammates (optional)
+                </summary>
+                <div className="mt-ds-3">
+                  <Picker title="Who else can message it" people={peers} />
+                </div>
+              </Details>
+            )}
+          </>
+        }
+      />
+    );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -389,69 +492,6 @@ export function ConversationDialog({
             <Field label="Channel name" error={<InlineError name="name" />}>
               <Input required name="name" maxLength={80} placeholder="release" />
             </Field>
-          )}
-          {mode === "bot" && (
-            <>
-              <BotProfileFields personal={!!personalBot} />
-              {personalBot && <BotRuntimeChoice runtime={runtime} />}
-              {runtime.own ? (
-                <MachineScope source={runtime.source}>
-                  {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
-                    <Field label="Machine">
-                      <Select
-                        aria-label="Machine"
-                        value={runtime.machine ?? ""}
-                        onValueChange={runtime.pick}
-                        disabled={busy}
-                      >
-                        {!runtime.source && (
-                          <SelectOption value={runtime.machine ?? ""} disabled>
-                            Disconnected
-                          </SelectOption>
-                        )}
-                        {runtime.machines.map(({ host, canEdit, indexed }) => (
-                          <SelectOption
-                            key={host.machineId}
-                            value={host.machineId}
-                            disabled={!canEdit && !indexed}
-                          >
-                            {host.label}
-                          </SelectOption>
-                        ))}
-                      </Select>
-                    </Field>
-                  )}
-                  <AgentBotSetup runtime={runtime} />
-                </MachineScope>
-              ) : (
-                <Field group label="Model">
-                  {models.length > 0 ? (
-                    <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
-                  ) : (
-                    <EmptyState
-                      compact
-                      role="status"
-                      title="No models on this server yet"
-                      inset="flush"
-                    />
-                  )}
-                </Field>
-              )}
-              {!solo && !!peers.length && (
-                <Details className="group/share">
-                  <summary className={optional}>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/share:rotate-90 motion-reduce:transition-none"
-                    />
-                    Share with teammates (optional)
-                  </summary>
-                  <div className="mt-ds-3">
-                    <Picker title="Who else can message it" people={peers} />
-                  </div>
-                </Details>
-              )}
-            </>
           )}
           {mode === "channel" && (
             <div className={fieldStack}>
@@ -520,16 +560,7 @@ export function ConversationDialog({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                busy ||
-                (mode === "bot" &&
-                  (runtime.own
-                    ? !runtime.ready
-                    : !models.length || (!!personalBot && !runtime.managed)))
-              }
-            >
+            <Button type="submit" disabled={busy}>
               {busy ? "Working…" : submit}
             </Button>
           </DialogFooter>
