@@ -46,7 +46,10 @@ export function TeamPage(props: PersonalWorkspace & { machine: string }) {
       : null;
   return (
     <TeamBindingContext value={binding}>
-      <div data-team-page className="relative h-full">
+      <div
+        data-team-page
+        className="relative h-full has-[>[data-bot-dock]]:[--task-dock-gutter:calc(var(--ds-space-8)+var(--ds-size-touch))]"
+      >
         {place.section === "personal" ? (
           <>
             <PersonalTasks {...props} />
