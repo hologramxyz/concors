@@ -142,6 +142,7 @@ export async function runPersonalAction(
     operation: op,
     teamId,
     userId,
+    botId,
   } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
   onClaim?.();
   let detail = "";
@@ -185,6 +186,9 @@ export async function runPersonalAction(
         expectedVersion: current().version,
         ...place,
         provider,
+        ...(op.kind === "start_session" && teamId && userId && botId
+          ? { botStart: { actionId: action.id, teamId, userId, botId } }
+          : {}),
       });
       if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);
       await queue(started.agent.id, text);

@@ -54,6 +54,42 @@ it("checks the machine binding before claiming anything", async () => {
   );
   expect(api.teamAction).not.toHaveBeenCalled();
 });
+it.each([undefined, "bot-id"])(
+  "records only a claimed start's optional bot ID (%s)",
+  async (botId) => {
+    const operation = {
+      kind: "start_session",
+      name: "QA",
+      provider: "codex",
+      instruction: "Check onboarding",
+    } as const;
+    const { action, connection, requestAgent } = setup(operation);
+    Object.assign(connection.state, { daemon: { capabilities: [] } });
+    const executeWorkspace = vi.fn().mockResolvedValue({ outcome: { status: "accepted" } });
+    Object.assign(connection, { executeWorkspace, bindTeamBoard: vi.fn() });
+    vi.mocked(api.teamAction).mockResolvedValue({
+      id: action.id,
+      operation,
+      teamId: "team",
+      userId: "user",
+      ...(botId ? { botId } : {}),
+    });
+    requestAgent.mockResolvedValue({
+      outcome: { status: "ok", conversation: { agent: { id: "s" } } },
+    });
+    await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Started QA in App");
+    const start = requestAgent.mock.calls[0]?.[0];
+    expect(start).toMatchObject({ kind: "start", provider: "codex" });
+    if (botId)
+      expect(start.botStart).toEqual({ actionId: "a", teamId: "team", userId: "user", botId });
+    else expect(start).not.toHaveProperty("botStart");
+    expect(requestAgent.mock.calls[1]?.[0]).toEqual({
+      kind: "queue-add",
+      sessionId: "s",
+      text: operation.instruction,
+    });
+  },
+);
 it("queues a bot follow-up with the exact action ID on a supporting daemon", async () => {
   const { action, connection, requestAgent } = setup({
     kind: "follow_up",

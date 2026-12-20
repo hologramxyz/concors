@@ -320,7 +320,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 26
+    "uses": 27
   },
   {
     "name": "ChevronsDownUp",
@@ -1172,7 +1172,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 15
   },
   {
     "name": "MessageSquarePlus",

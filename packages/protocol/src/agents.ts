@@ -265,7 +265,9 @@ export const PersonalBotProfileSchema = z.object({
   instructions: z.string().trim().min(1).max(1800),
 });
 export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
+const BotStartSchema = z.object({ actionId: Id, botId: Id, teamId: Id, userId: z.string().min(1) });
 export const AgentInfoSchema = z.object({
+  botStart: BotStartSchema.optional(),
   personalBot: PersonalBotProfileSchema.extend({ id: Id, workspaceId: Id.optional() }).optional(),
   // Removing a profile must not make a private transcript available to managed tools.
   privateBotHistory: z.literal(true).optional(),
@@ -589,6 +591,7 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("start"),
+    botStart: BotStartSchema.optional(),
     provider: AgentProviderIdSchema.optional(),
     epoch: Id,
     projectId: Id,

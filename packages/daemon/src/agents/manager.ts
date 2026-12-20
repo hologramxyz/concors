@@ -1674,6 +1674,7 @@ export class AgentManager {
           ...previous,
           id: randomUUID(),
           providerGroupId: undefined,
+          botStart: undefined,
           name:
             op.kind === "fork-session"
               ? `${previous.name.slice(0, 70)} (fork)`
@@ -1776,6 +1777,7 @@ export class AgentManager {
         const info: AgentInfo = {
           id: randomUUID(),
           projectId,
+          ...(op.kind === "start" && op.botStart ? { botStart: op.botStart } : {}),
           ...(op.kind === "create-personal-bot"
             ? {
                 personalBot: {
