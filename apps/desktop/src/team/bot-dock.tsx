@@ -138,14 +138,14 @@ function Dock(props: Props) {
     ? [...entries]
         .sort(
           (a, b) =>
-            Number(b.unread) - Number(a.unread) ||
             Number(b.key === selected) - Number(a.key === selected) ||
+            Number(b.unread) - Number(a.unread) ||
             b.lastActive - a.lastActive,
         )
         .slice(0, quickChatLimit)
     : entries;
   const unreadOverflow =
-    hasOverflow && entries.filter((entry) => entry.unread).length > quickChatLimit;
+    hasOverflow && entries.some((entry) => entry.unread && !quickChats.includes(entry));
   const scopeOf = (entry: (typeof entries)[number]) =>
     entries.some((other) => other.key !== entry.key && other.name === entry.name)
       ? entry.scope
