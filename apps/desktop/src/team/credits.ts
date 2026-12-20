@@ -13,10 +13,14 @@ export const money = (micros: number) => dollars.format(micros / 1_000_000);
 export function addressedBots(
   text: string,
   room: Pick<TeamView["rooms"][number], "kind" | "visibility" | "people" | "bots">,
-  view: { bots: Pick<TeamView["bots"][number], "id" | "name">[]; members: TeamView["members"] },
+  view: {
+    bots: Pick<TeamView["bots"][number], "id" | "name" | "externalProvider">[];
+    members: TeamView["members"];
+  },
 ) {
   if (!room.bots.length) return 0;
-  if (room.kind === "dm") return 1;
+  if (room.kind === "dm")
+    return view.bots.find((b) => b.id === room.bots[0])?.externalProvider ? 0 : 1;
   if (!text.includes("@")) return 0;
   const handles = new Set(
     [

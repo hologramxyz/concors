@@ -27,6 +27,8 @@ import { Section as SettingsSection, SettingsCard } from "@/views/settings-primi
 import { BotAvatar, CustomizeBotDialog, NewBotDialog, PersonAvatar } from "./avatars";
 import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
 import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
+import { ExternalSetup } from "./external-setup";
+import { externalConfig, type ExternalProvider } from "./external-provider";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
@@ -292,6 +294,8 @@ export function ConversationDialog({
       (!activeTeam || !!home.data?.privateBotWorkspaces),
   );
   const view = data.data;
+  const [external, setExternal] = useState<ExternalProvider | null>(null);
+  const canConnect = !!personalBot && !activeTeam && !!home.data?.externalBots;
   const models = home.data?.models ?? [];
   const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
@@ -307,7 +311,9 @@ export function ConversationDialog({
         view?.bots.some((b) => b.name === profile.name)
       )
         throw new Error("You already have a personal bot with that name.");
-      if (runtime.own) {
+      if (external && !canConnect)
+        throw new Error("Return to Personal and reconnect your account.");
+      if (!external && runtime.own) {
         const id = await runtime.create(profile);
         onClose();
         if (fleet && runtime.source)
@@ -315,10 +321,10 @@ export function ConversationDialog({
         else go("agent-bot", id);
         return;
       }
-      if (!runtime.managed || !effectiveModel)
+      if (!external && (!runtime.managed || !effectiveModel))
         throw new Error("Choose an available managed model.");
     }
-    // Only the managed path creates a private space on the control plane.
+    // Private bots backed by a service use the owner’s personal space.
     let space = team?.id;
     if (personalBot && !space) {
       const { id } = await api.ensurePersonalSpace();
@@ -331,7 +337,13 @@ export function ConversationDialog({
     let op: TeamCommand;
     const people = values(f, "people"),
       bots = values(f, "bots");
-    if (mode === "bot")
+    if (mode === "bot" && external)
+      op = {
+        kind: "connect_bot",
+        name: botProfile(f).name,
+        connection: externalConfig(external, f),
+      };
+    else if (mode === "bot")
       op = {
         kind: "bot",
         ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
@@ -373,7 +385,7 @@ export function ConversationDialog({
     go("room", result.id);
   });
   if (!personalBot && (!team || !view)) return null;
-  const usable = view?.bots.filter((b) => b.canDm) ?? [];
+  const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
     bot: solo ? "New personal bot" : "New bot",
@@ -406,19 +418,32 @@ export function ConversationDialog({
           ...(view?.bots.map((b) => b.name) ?? []),
           ...runtime.bots.map((a) => a.personalBot.name),
         ]}
-        customizable={!runtime.own}
+        customizable={!external && !runtime.own}
+        external={!!external}
         busy={busy}
         error={error}
         canCreate={
-          runtime.own ? runtime.ready : !!models.length && (!personalBot || runtime.managed)
+          external
+            ? canConnect
+            : runtime.own
+              ? runtime.ready
+              : !!models.length && (!personalBot || runtime.managed)
         }
         onAppearance={setAppearance}
         onSubmit={onSubmit}
         onClose={onClose}
         setup={
           <>
-            {personalBot && <BotRuntimeChoice runtime={runtime} />}
-            {runtime.own ? (
+            {personalBot && (
+              <BotRuntimeChoice
+                runtime={runtime}
+                external={external}
+                onExternal={canConnect ? setExternal : undefined}
+              />
+            )}
+            {external ? (
+              <ExternalSetup provider={external} />
+            ) : runtime.own ? (
               <MachineScope source={runtime.source}>
                 {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
                   <Field label="Machine">
@@ -461,7 +486,7 @@ export function ConversationDialog({
                 )}
               </Field>
             )}
-            <BotRoleDetails personal={!!personalBot} />
+            {!external && <BotRoleDetails personal={!!personalBot} />}
             {!solo && !!peers.length && (
               <Details className="group/share">
                 <summary className={optional}>

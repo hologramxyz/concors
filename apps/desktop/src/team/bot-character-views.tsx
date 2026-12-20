@@ -656,6 +656,7 @@ export function NewBotStudio({
   description,
   taken,
   customizable,
+  external = false,
   setup,
   error,
   busy,
@@ -669,6 +670,7 @@ export function NewBotStudio({
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
   customizable: boolean;
+  external?: boolean;
   setup: ReactNode;
   error: string;
   busy: boolean;
@@ -745,7 +747,7 @@ export function NewBotStudio({
       disabled={busy || !canCreate}
       className={cn(!stacked && "w-full", compact && "w-full")}
     >
-      {busy ? "Creating…" : "Create bot"}
+      {external ? (busy ? "Connecting…" : "Connect bot") : busy ? "Creating…" : "Create bot"}
     </Button>
   );
   const groups = customizable && (
