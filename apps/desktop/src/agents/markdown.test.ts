@@ -64,6 +64,27 @@ describe("browser-complete markers in agent replies", () => {
     expect(html).not.toContain("Hidden");
   });
 
+  it("hides a flush-left marker parsed as part of the preceding list item", () => {
+    const html = renderReply(
+      ["- Checked the app.", '::browser-complete{title="Found a startup delay"}'].join("\n"),
+    );
+
+    expect(html).toContain("<li>Checked the app.</li>");
+    expect(html).not.toContain("browser-complete");
+  });
+
+  it("hides a marker parsed as a setext heading and keeps the thematic break", () => {
+    const html = renderReply(
+      ['::browser-complete{title="Found a startup delay"}', "---", "", "The page loaded."].join(
+        "\n",
+      ),
+    );
+
+    expect(html).not.toContain("browser-complete");
+    expect(html).toContain("<hr/>");
+    expect(html).toContain("<p>The page loaded.</p>");
+  });
+
   it("does not filter other markdown surfaces or snippets in the middle of prose", () => {
     const marker = '::browser-complete{title="Preserved"}';
     expect(renderToStaticMarkup(createElement(AgentMarkdown, { children: marker }))).toContain(
