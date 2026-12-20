@@ -133,3 +133,14 @@ export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
   if (!turn) return "";
   return briefLine(turn.reply, 112, 48) || briefLine(turn.prompt, 112, 48);
 }
+
+const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+export function taskCardSummary({ agent, stage, title }: PersonalTask, brief?: SupervisorBrief) {
+  if (stage === "Needs you") return taskSummary(agent, brief);
+  const prompt = briefLine(currentBrief(agent, brief)?.prompt ?? "", 600);
+  const first = sentences.segment(prompt)[Symbol.iterator]().next().value?.segment.trim() ?? "";
+  if (first && first !== title)
+    return first.length > 112 ? first.slice(0, 111).trimEnd() + "…" : first;
+  return stage === "Ready for review" ? "Review the result." : "";
+}

@@ -1,5 +1,5 @@
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
-import type { SupervisorBrief } from "@concors/protocol";
+import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,6 +13,8 @@ import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { plainParagraphs } from "./explanation";
+import { TaskMedia } from "./task-media";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its project and machine. */
@@ -172,6 +174,9 @@ export function TaskDialog({
               <div className="grid gap-ds-3 pb-ds-6">
                 <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
                   <span className="min-w-0 truncate">{active.project}</span>
+                  <span className="min-w-0 truncate">
+                    {agent.providerLabel ?? agentProviderName(agent.provider)}
+                  </span>
                   {machine && <span className="min-w-0 truncate">{machine}</span>}
                   <span className="shrink-0">{active.stage}</span>
                   <span className="shrink-0 tabular-nums">{age}</span>
@@ -193,12 +198,17 @@ export function TaskDialog({
                   {title}
                 </button>
                 {summary ? (
-                  <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
-                    {summary}
-                  </p>
+                  <div className="selectable space-y-ds-3 text-ui wrap-anywhere">
+                    {plainParagraphs(summary).map((paragraph, index) => (
+                      <p key={index} className="whitespace-pre-wrap">
+                        {paragraph}
+                      </p>
+                    ))}
+                  </div>
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}
+                <TaskMedia key={agent.id} agent={agent} />
                 <div className="flex flex-wrap justify-end gap-ds-2 pointer-coarse:[&_button]:min-h-(--ds-size-touch)">
                   <Button variant="outline" onClick={openChat}>
                     Open chat

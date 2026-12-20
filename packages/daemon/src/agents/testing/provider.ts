@@ -592,6 +592,15 @@ export class TestAgentProvider implements AgentProvider {
         .then(() => this.finish())
         .catch(() => undefined);
     } else if (text.includes("question")) {
+      const checkout = text.includes("EXPLAIN-CHECKOUT");
+      const checkoutSummary =
+        "The checkout mockup is ready for review. The two palette options use the same layout so the color choice is easier to compare.\n\n" +
+        "Blue makes the primary action easier to pick out. The neutral palette keeps the focus on the order summary, but the button is less distinct.\n\n" +
+        "The attached mockup is for this checkout review. Compare both versions before choosing the palette.";
+      if (checkout)
+        this.emit("item/completed", {
+          item: { id: `checkout-${this.turnId}`, type: "agentMessage", text: checkoutSummary },
+        });
       void this.onRequest(
         "item/tool/requestUserInput",
         {
@@ -603,13 +612,19 @@ export class TestAgentProvider implements AgentProvider {
               id: "color",
               header: "Color",
               question: "Which color?",
-              options: [{ label: "Blue", description: "Use blue" }],
+              options: [
+                { label: "Blue", description: "Use blue" },
+                ...(checkout ? [{ label: "Neutral", description: "Use a neutral palette" }] : []),
+              ],
             },
           ],
         },
         "question-1",
       )
-        .then(() => this.finish())
+        .then(() => {
+          if (checkout) this.reply(this.turnId, checkoutSummary);
+          else this.finish();
+        })
         .catch(() => undefined);
     } else if (text.includes("fail")) this.finish("failed");
     else if (text.includes("long-summary")) {

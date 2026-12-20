@@ -21,6 +21,130 @@ async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
+test("task details show the current request and its attached media", async ({ page }, info) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-task-hierarchy-"));
+  const summary = "Choose a color palette for the sample checkout.";
+  const prompt = `${summary} Check the mockup and answer the question. EXPLAIN-CHECKOUT`;
+  const baseline = process.env["CONCORS_HIERARCHY_BASELINE"] === "1";
+  const responses: unknown[] = [];
+  try {
+    await signedIn(page);
+    await managedHost(page);
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+      const daemon = client.connectToServer();
+      client.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type === "agent.request" && message.operation.kind === "respond")
+          responses.push(message.operation.answers);
+        daemon.send(raw);
+      });
+    });
+    await page.goto("/");
+    await seedProject(page, "Storefront", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Missing canvas context");
+      context.fillStyle = "#f0f4fa";
+      context.fillRect(0, 0, 320, 240);
+      context.fillStyle = "#223452";
+      context.font = "bold 24px sans-serif";
+      context.fillText("Sample checkout", 32, 52);
+      context.fillStyle = "#ffffff";
+      context.fillRect(32, 78, 256, 118);
+      context.fillStyle = "#223452";
+      context.font = "18px sans-serif";
+      context.fillText("Order total    $24", 46, 112);
+      context.fillStyle = "#305dc5";
+      context.fillRect(46, 134, 228, 44);
+      context.fillStyle = "#ffffff";
+      context.fillText("Continue", 124, 162);
+      return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+    });
+    await page.getByLabel("Upload files").setInputFiles({
+      name: "Checkout mockup.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await waiting.locator("[data-session-card] button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("radio", { name: /Blue Recommended/ })).toBeVisible();
+      if (!baseline) {
+        await expect(dialog.getByText(/^Blue makes the primary action/)).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Open Checkout mockup.png" }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("radio", { name: "Neutral Use a neutral palette" }),
+        ).toBeVisible();
+      }
+      await dialog.screenshot({
+        path: info.outputPath(`options-${theme}.png`),
+        animations: "disabled",
+      });
+      await dialog.getByRole("button", { name: "Close review" }).click();
+    }
+    await waiting.locator("[data-session-card] button").first().click();
+    const options = page.getByRole("dialog");
+    await options.getByRole("radio", { name: "Something else" }).click();
+    await expect(
+      options.getByRole("textbox", { name: "Other answer: Which color?" }),
+    ).toBeFocused();
+    expect(responses).toEqual([]);
+    await options.getByRole("radio", { name: "Neutral Use a neutral palette" }).click();
+    expect(responses).toEqual([]);
+    await options.getByRole("button", { name: "Confirm", exact: true }).click();
+    expect(responses).toEqual([{ color: ["Neutral"] }]);
+    await expect(options).toBeHidden();
+    const card = page
+      .getByRole("region", { name: "Ready for review", exact: true })
+      .locator("[data-session-card]");
+    await expect(card).toContainText("This computer");
+    if (!baseline) {
+      await expect(card.locator("[data-task-metadata]")).toContainText(
+        /Storefront.*Codex.*This computer/,
+      );
+      await expect(card.getByText(summary, { exact: true })).toBeVisible();
+    }
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await card.screenshot({ path: info.outputPath(`card-${theme}.png`), animations: "disabled" });
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("The checkout mockup is ready for review.");
+      if (!baseline) {
+        await expect(dialog.getByText(/^Blue makes the primary action/)).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Open Checkout mockup.png" }),
+        ).toBeVisible();
+      }
+      await expect(dialog.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
+      await dialog.screenshot({
+        path: info.outputPath(`popup-${theme}.png`),
+        animations: "disabled",
+      });
+      await dialog.getByRole("button", { name: "Close task" }).click();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("the first Tasks visit leads from an empty board to a project and a chat", async ({
   page,
 }, info) => {

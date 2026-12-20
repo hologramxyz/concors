@@ -21,6 +21,7 @@ import { reviewTitle } from "./review-title";
 import { taskRecovery, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { ReviewActions, ReviewRequest, TryAgain } from "./task-responses";
+import { TaskMedia } from "./task-media";
 
 /** The body of Dekid's Needs you popup. Keep the request details separate
  * from the explanation, with the decision always at the foot of the review. */
@@ -237,16 +238,13 @@ export function OverviewReview({
             >
               {explained}
             </p>
-          ) : (
-            <>
-              {explanation.status !== "skipped" && message && (
-                <div className="selectable min-w-0 space-y-ds-2 text-ui wrap-anywhere">
-                  {plainParagraphs(message).map((paragraph, i) => (
-                    <p key={i}>{paragraph}</p>
-                  ))}
-                </div>
-              )}
-            </>
+          ) : null}
+          {!recovery && message && explanation.status !== "pending" && (
+            <div className="selectable min-w-0 space-y-ds-2 text-ui wrap-anywhere">
+              {plainParagraphs(message).map((paragraph, i) => (
+                <p key={i}>{paragraph}</p>
+              ))}
+            </div>
           )}
         </div>
         {inline && !shown && (
@@ -274,6 +272,7 @@ export function OverviewReview({
         {approval?.plan && (
           <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
         )}
+        <TaskMedia key={agent.id} agent={agent} />
         {pick && !marked && !decided && (
           <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-fg-primary">
             <span className="text-fg-secondary">My pick:</span>{" "}
