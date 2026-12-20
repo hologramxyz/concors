@@ -2531,11 +2531,12 @@ export class AgentManager {
       ? await messageInputs(this.#store.attachmentsDirectory, id, files)
       : [];
     const command = parseAgentCommand(text);
+    const context = this.tools?.(info);
     const tools =
       info.supervisor ||
       info.personalBot ||
       ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
-        ? this.tools?.(info).instructions
+        ? context?.instructions
         : undefined;
     // The role is the owner's own standing instruction, scoped to this chat. No extra
     // provider call, privileged tools or server-side bot turn is involved.
@@ -2553,10 +2554,12 @@ export class AgentManager {
       instructions && !command
         ? `<concors-tools>\n${instructions}\n</concors-tools>\n\n${prompt}`
         : prompt;
+    const proposalInstruction = !command ? context?.nextSteps?.begin() : undefined;
     const response = z.object({ turn: Turn }).parse(
       await provider.request(command ? "command/execute" : "turn/start", {
         threadId: info.threadId,
         input: [...(prompt || bot ? [{ type: "text", text: inputText }] : []), ...uploaded],
+        ...(proposalInstruction ? { proposalInstruction } : {}),
         ...(command ?? {}),
         ...turnControls({ ...info, settings: settings ?? defaultSettings }),
       }),
@@ -3073,10 +3076,13 @@ export class AgentManager {
     )
       throw new Error(`Unsupported input request: ${method}`);
     const tools = this.tools?.(info);
+    const engine = info.engine ?? info.provider;
     if (
-      tools?.preapproved &&
-      tools.mcp &&
-      preapprovedTool(info.engine ?? info.provider, tools.mcp.name, method, params)
+      (tools?.preapproved &&
+        tools.mcp &&
+        preapprovedTool(engine, tools.mcp.name, method, params)) ||
+      (tools?.nextSteps &&
+        preapprovedTool(engine, tools.nextSteps.mcp.name, method, params, "propose_next_steps"))
     ) {
       if (elicitation) return Promise.resolve({ action: "accept", content: {} });
       const { actions, values } = approvalActions(params);

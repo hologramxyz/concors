@@ -1,5 +1,6 @@
 import { providerExplainer, type ExplainModel } from "../supervisor/explain.ts";
 import { SupervisorManager } from "../supervisor/manager.ts";
+import { NextStepTools } from "../supervisor/next-step-tools.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
 import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
@@ -241,10 +242,14 @@ export function registerProtocolEndpoint(
       }),
   );
   const supervisorTools = new SupervisorTools();
+  const nextSteps = new NextStepTools();
   const agents = new AgentManager(
     options.workspace,
     (event) => {
+      if (event.type === "agent.list")
+        for (const retired of event.retired ?? []) nextSteps.retire(retired.id);
       if (event.type === "agent.state") {
+        nextSteps.observe(event.agent);
         schedules?.observe(event.agent);
         queueMicrotask(() => triggers?.observe(event.agent));
         if (event.agent.supervisor) supervisorSessions.add(event.agent.id);
@@ -266,10 +271,14 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) =>
-      info.supervisor || info.personalBot
-        ? supervisorTools.context(info)
-        : scheduleTools.context(info),
+    (info) => {
+      if (info.supervisor || info.personalBot) return supervisorTools.context(info);
+      const config = providers.configs().find((provider) => provider.id === info.provider);
+      return {
+        ...scheduleTools.context(info),
+        ...(config?.params?.supportsMcpServers === false ? {} : nextSteps.context(info)),
+      };
+    },
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(
@@ -321,6 +330,8 @@ export function registerProtocolEndpoint(
       return result;
     },
     options.explainModel ?? (options.agentProviderFactory ? null : providerExplainer),
+    undefined,
+    (sessionId, turnId) => nextSteps.read(sessionId, turnId),
   );
   app.addHook("onReady", async () => {
     // Injected providers (tests) never run the real CLIs, so there are no versions to check.
@@ -335,6 +346,7 @@ export function registerProtocolEndpoint(
       agent: (id) => options.workspace.agent(id),
     });
     if (supervisor) await supervisorTools.start(supervisor);
+    await nextSteps.start();
     schedules.start();
   });
   app.addHook("onClose", async () => {
@@ -343,6 +355,7 @@ export function registerProtocolEndpoint(
     await scheduleTools.close();
     supervisor?.close();
     await supervisorTools.close();
+    await nextSteps.close();
     providers.close();
     hostUsage.close();
     dictation?.close();

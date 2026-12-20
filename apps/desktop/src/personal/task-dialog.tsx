@@ -1,5 +1,5 @@
-import { useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
-import type { SupervisorBrief } from "@concors/protocol";
+import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,6 +12,9 @@ import { taskSummary, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
+import { TaskMedia } from "./task-media";
+import { TaskNextSteps } from "./task-next-steps";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its project and machine. */
@@ -41,6 +44,8 @@ export function TaskDialog({
 }) {
   const position = keys.indexOf(review.key);
   const opener = useRef<HTMLElement | null>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  const writeFollowUp = () => prompt.current?.focus();
   const close = () => setReview(null);
   // Measure the opening item over the workspace, then keep the arrows in place
   // when the request changes or the person opens the command details.
@@ -97,7 +102,20 @@ export function TaskDialog({
   const waiting = active.stage === "Needs you";
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
+  const steps =
+    active.stage === "Ready for review" || active.stage === "Done" ? brief?.nextSteps : undefined;
+  const [choice, setChoice] = useState<{ turn: string | null; id: string | null }>();
+  const [nextStepActions, setNextStepActions] = useState<HTMLSpanElement | null>(null);
+  const pick = (id: string | null) => setChoice({ turn: agent.turnId, id });
+  const chosen = steps?.find(
+    ({ id }) => id === (choice?.turn === agent.turnId ? choice.id : brief?.recommendedStepId),
+  );
   const summary = brief?.reply || taskSummary(agent, brief);
+  const openChat = () => {
+    opener.current = null;
+    close();
+    open();
+  };
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -157,16 +175,16 @@ export function TaskDialog({
                 }}
                 step={review}
                 onClose={close}
-                onOpen={() => {
-                  opener.current = null;
-                  close();
-                  open();
-                }}
+                onOpen={openChat}
+                onWriteFollowUp={writeFollowUp}
               />
             ) : (
               <div className="grid gap-ds-3 pb-ds-6">
                 <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
                   <span className="min-w-0 truncate">{active.project}</span>
+                  <span className="min-w-0 truncate">
+                    {agent.providerLabel ?? agentProviderName(agent.provider)}
+                  </span>
                   {machine && <span className="min-w-0 truncate">{machine}</span>}
                   <span className="shrink-0">{active.stage}</span>
                   <span className="shrink-0 tabular-nums">{age}</span>
@@ -182,44 +200,124 @@ export function TaskDialog({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    close();
-                    open();
-                  }}
+                  onClick={openChat}
                   className="rounded-ds-sm text-left ds-page-title wrap-anywhere text-fg-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
                 >
                   {title}
                 </button>
                 {summary ? (
-                  <p className="line-clamp-6 text-ui wrap-anywhere whitespace-pre-wrap">
-                    {summary}
+                  <p className="selectable text-ui wrap-anywhere whitespace-pre-wrap">
+                    {summary
+                      .split(/(\r?\n[ \t]*\r?\n)/)
+                      .map((part, index) => (index % 2 ? part : <span key={index}>{part}</span>))}
                   </p>
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}
-                <Button
-                  className="justify-self-end"
-                  variant="outline"
-                  size="md"
-                  onClick={() => {
-                    close();
-                    open();
-                  }}
-                >
-                  Open chat
-                </Button>
+                <TaskMedia key={agent.id} agent={agent} />
+                {steps && (
+                  <TaskNextSteps
+                    steps={steps}
+                    recommended={brief?.recommendedStepId}
+                    selected={chosen?.id}
+                    onSelect={pick}
+                    onOther={() => {
+                      pick(null);
+                      writeFollowUp();
+                    }}
+                    canEdit={canEdit}
+                  />
+                )}
+                <div className="flex flex-wrap justify-end gap-ds-2 pointer-coarse:[&_button]:min-h-(--ds-size-touch)">
+                  <Button variant="outline" onClick={openChat}>
+                    Open chat
+                  </Button>
+                  {active.stage === "Ready for review" &&
+                    agent.attention?.kind === "done" &&
+                    !agent.attention.seen && (
+                      <MarkReviewed
+                        key={agent.attention.id}
+                        sessionId={agent.id}
+                        attentionId={agent.attention.id}
+                        canEdit={canEdit}
+                        secondary={!!steps}
+                      />
+                    )}
+                  {!steps && (active.stage === "Working" || active.stage === "Done") && canEdit && (
+                    <Button onClick={writeFollowUp}>Write follow-up</Button>
+                  )}
+                  {steps && <span ref={setNextStepActions} className="contents" />}
+                </div>
               </div>
             )}
           </div>
           <TaskPrompt
             key={review.key}
+            promptRef={prompt}
             agent={agent}
             canEdit={canEdit}
             close={close}
             onDelivered={onDelivered}
+            nextStepReply={chosen?.reply}
+            nextStepActions={steps ? nextStepActions : null}
           />
         </MachineScope>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function MarkReviewed({
+  sessionId,
+  attentionId,
+  canEdit,
+  secondary,
+}: {
+  sessionId: string;
+  attentionId: string;
+  canEdit: boolean;
+  secondary: boolean;
+}) {
+  const connection = useContext(TerminalConnectionContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const sending = useRef(false);
+  const state = connection?.state;
+  const supported =
+    state?.status === "ready" && state.daemon.capabilities?.includes("agent-attention");
+  const markReviewed = async () => {
+    if (!connection || !supported || !canEdit || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await connection.requestAgent(
+        { kind: "seen", sessionId, attentionId },
+        crypto.randomUUID(),
+      );
+      if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not mark this task reviewed.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  if (state?.status === "ready" && !supported) return null;
+  return (
+    <>
+      <Button
+        variant={secondary ? "outline" : "default"}
+        disabled={!supported || !canEdit || busy}
+        onClick={() => void markReviewed()}
+      >
+        Mark reviewed
+      </Button>
+      {error && (
+        <p role="alert" className="basis-full text-xs wrap-anywhere text-status-danger">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

@@ -19,7 +19,7 @@ import {
   type PermissionMode,
 } from "@anthropic-ai/claude-agent-sdk";
 import { AgentControlsSchema } from "@concors/protocol";
-import { claudeMcp } from "./mcp.ts";
+import { claudeMcp, withProposalInstruction } from "./mcp.ts";
 import type { McpServer } from "@concors/protocol";
 import { claudeStore, TRANSCRIPT_READ_LIMIT, TranscriptTooLargeError } from "./claude-store.ts";
 import { claudeTranscript, forkClaudeTranscript } from "./claude-fork.ts";
@@ -651,7 +651,9 @@ export class ClaudeProvider extends EventProvider {
     }
     this.controlsChanged();
     const command = method === "command/execute" ? string(p["name"]) : null;
-    const content = await this.content(array(p["input"]));
+    const content = await this.content(
+      withProposalInstruction(p["input"], p["proposalInstruction"]),
+    );
     // A message sent just as Claude woke up by itself waits behind that turn in Claude Code, and
     // its reply arrives as the next turn Claude starts.
     const result =
