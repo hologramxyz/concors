@@ -10,38 +10,44 @@ export function TaskMedia({ agent }: { agent: AgentInfo }) {
   const [loaded, setLoaded] = useState<{
     connection: typeof connection;
     turnId: string;
-    items: AgentItem[];
+    images: ReturnType<typeof previewImages>;
   }>();
   useEffect(() => {
     if (!connection || connection.state.status !== "ready" || !turnId) return;
     let current = true;
-    // An explicit history cursor reads saved messages without waking a dormant agent.
-    void connection
-      .requestAgent(
-        { kind: "read", sessionId: id, before: Number.MAX_SAFE_INTEGER },
-        crypto.randomUUID(),
-      )
-      .then(({ outcome }) => {
-        if (current && outcome.status === "ok")
-          setLoaded({ connection, turnId, items: outcome.conversation.items });
-      })
-      .catch(() => undefined);
+    const read = async () => {
+      const images: ReturnType<typeof previewImages> = [];
+      // An explicit history cursor reads saved messages without waking a dormant agent.
+      let before = Number.MAX_SAFE_INTEGER;
+      while (current) {
+        const { outcome } = await connection.requestAgent(
+          { kind: "read", sessionId: id, before },
+          crypto.randomUUID(),
+        );
+        if (!current || outcome.status !== "ok") return;
+        const { items, hasMore } = outcome.conversation;
+        const turn = items.filter((item) => item.sessionId === id && item.turnId === turnId);
+        images.unshift(...previewImages(turn));
+        const first = items[0]?.position;
+        if (
+          images.length >= 3 ||
+          !hasMore ||
+          first === undefined ||
+          first >= before ||
+          turn.some((item) => item.kind === "user" && item.id.startsWith("prompt:"))
+        )
+          break;
+        before = first;
+      }
+      if (current) setLoaded({ connection, turnId, images: images.slice(-3) });
+    };
+    void read().catch(() => undefined);
     return () => {
       current = false;
     };
   }, [connection, id, status, turnId]);
-  const items =
-    loaded && loaded.connection === connection && loaded.turnId === turnId ? loaded.items : [];
-  const images = items
-    .filter(
-      (item) => item.sessionId === id && item.turnId === turnId && item.status === "completed",
-    )
-    .flatMap((item) =>
-      (item.attachments ?? []).flatMap((attachment, index) =>
-        isPreviewableImage(attachment.mime) ? [{ item, attachment, index }] : [],
-      ),
-    )
-    .slice(-3);
+  const images =
+    loaded && loaded.connection === connection && loaded.turnId === turnId ? loaded.images : [];
   if (!images.length) return null;
   return (
     <div aria-label="Task attachments" role="group" className="flex flex-wrap gap-ds-3">
@@ -55,4 +61,14 @@ export function TaskMedia({ agent }: { agent: AgentInfo }) {
       ))}
     </div>
   );
+}
+
+function previewImages(items: AgentItem[]) {
+  return items
+    .filter((item) => item.status === "completed")
+    .flatMap((item) =>
+      (item.attachments ?? []).flatMap((attachment, index) =>
+        isPreviewableImage(attachment.mime) ? [{ item, attachment, index }] : [],
+      ),
+    );
 }

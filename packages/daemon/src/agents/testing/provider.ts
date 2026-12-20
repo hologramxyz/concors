@@ -611,6 +611,16 @@ export class TestAgentProvider implements AgentProvider {
         "The checkout mockup is ready for review. The two palette options use the same layout so the color choice is easier to compare.\n\n" +
         "Blue makes the primary action easier to pick out. The neutral palette keeps the focus on the order summary, but the button is less distinct.\n\n" +
         "The attached mockup is for this checkout review. Compare both versions before choosing the palette.";
+      if (text.includes("CHECKOUT-HISTORY"))
+        for (let index = 0; index < 80; index++)
+          this.emit("item/completed", {
+            item: {
+              id: `checkout-check-${this.turnId}-${index}`,
+              type: "commandExecution",
+              command: "echo check",
+              status: "completed",
+            },
+          });
       if (checkout)
         this.emit("item/completed", {
           item: { id: `checkout-${this.turnId}`, type: "agentMessage", text: checkoutSummary },

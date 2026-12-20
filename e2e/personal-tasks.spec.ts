@@ -108,7 +108,7 @@ test("task details show the current request and its attached media", async ({ pa
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-task-hierarchy-"));
   const summary = "Choose a color palette for the sample checkout.";
-  const prompt = `${summary} Check the mockup and answer the question. EXPLAIN-CHECKOUT`;
+  const prompt = `${summary} Check the mockup and answer the question. EXPLAIN-CHECKOUT CHECKOUT-HISTORY`;
   const baseline = process.env["CONCORS_HIERARCHY_BASELINE"] === "1";
   const responses: unknown[] = [];
   const sent: string[] = [];
