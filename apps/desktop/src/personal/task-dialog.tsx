@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { taskSummary, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
+import { TerminalConnectionContext } from "@/terminal/connection-context";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
  * through it. Opening the linked chat always takes you back to its project and machine. */
@@ -41,6 +42,8 @@ export function TaskDialog({
 }) {
   const position = keys.indexOf(review.key);
   const opener = useRef<HTMLElement | null>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  const writeFollowUp = () => prompt.current?.focus();
   const close = () => setReview(null);
   // Measure the opening item over the workspace, then keep the arrows in place
   // when the request changes or the person opens the command details.
@@ -98,6 +101,11 @@ export function TaskDialog({
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
   const summary = brief?.reply || taskSummary(agent, brief);
+  const openChat = () => {
+    opener.current = null;
+    close();
+    open();
+  };
   return (
     <Dialog open onOpenChange={(visible) => !visible && close()}>
       <DialogContent
@@ -157,11 +165,8 @@ export function TaskDialog({
                 }}
                 step={review}
                 onClose={close}
-                onOpen={() => {
-                  opener.current = null;
-                  close();
-                  open();
-                }}
+                onOpen={openChat}
+                onWriteFollowUp={writeFollowUp}
               />
             ) : (
               <div className="grid gap-ds-3 pb-ds-6">
@@ -182,10 +187,7 @@ export function TaskDialog({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    close();
-                    open();
-                  }}
+                  onClick={openChat}
                   className="rounded-ds-sm text-left ds-page-title wrap-anywhere text-fg-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
                 >
                   {title}
@@ -197,22 +199,30 @@ export function TaskDialog({
                 ) : (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 )}
-                <Button
-                  className="justify-self-end"
-                  variant="outline"
-                  size="md"
-                  onClick={() => {
-                    close();
-                    open();
-                  }}
-                >
-                  Open chat
-                </Button>
+                <div className="flex flex-wrap justify-end gap-ds-2 pointer-coarse:[&_button]:min-h-(--ds-size-touch)">
+                  <Button variant="outline" onClick={openChat}>
+                    Open chat
+                  </Button>
+                  {active.stage === "Ready for review" &&
+                    agent.attention?.kind === "done" &&
+                    !agent.attention.seen && (
+                      <MarkReviewed
+                        key={agent.attention.id}
+                        sessionId={agent.id}
+                        attentionId={agent.attention.id}
+                        canEdit={canEdit}
+                      />
+                    )}
+                  {(active.stage === "Working" || active.stage === "Done") && canEdit && (
+                    <Button onClick={writeFollowUp}>Write follow-up</Button>
+                  )}
+                </div>
               </div>
             )}
           </div>
           <TaskPrompt
             key={review.key}
+            promptRef={prompt}
             agent={agent}
             canEdit={canEdit}
             close={close}
@@ -221,5 +231,54 @@ export function TaskDialog({
         </MachineScope>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function MarkReviewed({
+  sessionId,
+  attentionId,
+  canEdit,
+}: {
+  sessionId: string;
+  attentionId: string;
+  canEdit: boolean;
+}) {
+  const connection = useContext(TerminalConnectionContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const sending = useRef(false);
+  const state = connection?.state;
+  const supported =
+    state?.status === "ready" && state.daemon.capabilities?.includes("agent-attention");
+  const markReviewed = async () => {
+    if (!connection || !supported || !canEdit || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await connection.requestAgent(
+        { kind: "seen", sessionId, attentionId },
+        crypto.randomUUID(),
+      );
+      if (result.outcome.status === "error") throw new Error(result.outcome.message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not mark this task reviewed.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  if (state?.status === "ready" && !supported) return null;
+  return (
+    <>
+      <Button disabled={!supported || !canEdit || busy} onClick={() => void markReviewed()}>
+        Mark reviewed
+      </Button>
+      {error && (
+        <p role="alert" className="basis-full text-xs wrap-anywhere text-status-danger">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

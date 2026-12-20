@@ -34,6 +34,7 @@ export function OverviewReview({
   onMove,
   onClose,
   onOpen,
+  onWriteFollowUp,
   waited,
   step,
   canEdit,
@@ -47,6 +48,7 @@ export function OverviewReview({
   onMove: (direction: number) => void;
   onClose: () => void;
   onOpen: () => void;
+  onWriteFollowUp: () => void;
   waited: string;
   step: ReviewState;
   canEdit: boolean;
@@ -294,7 +296,14 @@ export function OverviewReview({
             {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
             ) : (
-              <Button onClick={onOpen}>{paused ? "Review queue" : "Open chat"}</Button>
+              <>
+                <Button variant="outline" onClick={onOpen}>
+                  {paused ? "Review queue" : "Open chat"}
+                </Button>
+                {recovery && !failed && canEdit && (
+                  <Button onClick={onWriteFollowUp}>Write follow-up</Button>
+                )}
+              </>
             )}
           </ReviewActions>
         )}

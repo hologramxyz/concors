@@ -1,6 +1,6 @@
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
-import { useEffect, useContext, useState, useRef } from "react";
+import { useEffect, useContext, useState, useRef, type Ref } from "react";
 import { ArrowUp } from "lucide-react";
 import type { AgentInfo } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,13 @@ import { TerminalConnectionContext } from "@/terminal/connection-context";
 
 import { taskOperation } from "./task-operation";
 export function TaskPrompt({
+  promptRef,
   agent,
   canEdit,
   close,
   onDelivered,
 }: {
+  promptRef: Ref<HTMLTextAreaElement>;
   agent: AgentInfo;
   canEdit: boolean;
   close: () => void;
@@ -77,6 +79,7 @@ export function TaskPrompt({
     >
       <div className="flex items-end gap-ds-2 pointer-coarse:items-center">
         <textarea
+          ref={promptRef}
           aria-label="Message this session"
           className="field-sizing-content max-h-28 min-h-(--ds-size-control) min-w-0 flex-1 resize-none bg-transparent py-ds-1 text-ui leading-[20px] outline-none placeholder:text-fg-tertiary"
           disabled={!canEdit || busy}

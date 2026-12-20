@@ -1,11 +1,25 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
+
+async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    const root = page.locator("html");
+    if (theme === "dark") await expect(root).toHaveClass(/\bdark\b/);
+    else await expect(root).not.toHaveClass(/\bdark\b/);
+    await page.screenshot({
+      path: info.outputPath(`${state}-${theme}.png`),
+      animations: "disabled",
+    });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
 
 test("the first Tasks visit leads from an empty board to a project and a chat", async ({
   page,
@@ -83,6 +97,12 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.getByRole("menuitem", { name: /hold this stream/ }).click();
     await expect(busy).toHaveCount(1);
     await busy.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Write follow-up" }).click();
+    await expect(dialog.getByLabel("Message this session")).toBeFocused();
+    await expect(dialog.getByLabel("Message this session")).toHaveValue("");
+    await expect(dialog.getByText("Working", { exact: true })).toBeVisible();
+    await captureTaskPopup(page, info, "working");
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("[data-team-page]")).toHaveCount(0);
@@ -90,8 +110,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Tasks").click();
     await button("List").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
-    const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    await captureTaskPopup(page, info, "needs-you");
     await page.screenshot({ path: info.outputPath("answer.png") });
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();
     await button("Confirm").click();
@@ -198,7 +218,7 @@ test("failed sessions open from the card on the board and in the list", async ({
 
 test("filter sessions, step through requests and review an unread result once", async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(90000);
   const first = await mkdtemp(join(tmpdir(), "concors-session-"));
   const second = await mkdtemp(join(tmpdir(), "concors-session-"));
@@ -207,8 +227,28 @@ test("filter sessions, step through requests and review an unread result once", 
   const waiting = tasks.getByRole("region", { name: "Needs you", exact: true });
   const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
   const done = tasks.getByRole("region", { name: "Done", exact: true });
+  const preview = "Open PR https://github.com/example/project/pull/42 and approve it.";
+  const operations: string[] = [];
   try {
     await signedIn(page);
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+      const server = client.connectToServer();
+      client.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type === "agent.request") operations.push(message.operation.kind);
+        server.send(raw);
+      });
+      server.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type !== "supervisor.result" || !message.outcome.briefs) {
+          client.send(raw);
+          return;
+        }
+        for (const brief of message.outcome.briefs)
+          if (brief.reply.includes("All checks passed.")) brief.reply += `\n\n${preview}`;
+        client.send(JSON.stringify(message));
+      });
+    });
     await page.goto("/");
     for (const [name, dir, text] of [
       ["Website", first, "question"],
@@ -262,6 +302,34 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(done).toContainText("Desktop");
     await expect(review).toContainText("Website");
     await expect(review).not.toContainText("Desktop");
+
+    await review.getByRole("button").filter({ hasText: "Website" }).click();
+    await captureTaskPopup(page, info, "ready-for-review");
+    await dialog.getByRole("button", { name: "Close task" }).click();
+    await done.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await expect(dialog).toContainText(preview);
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /^(Open PR|Approve|Approve it)$/i }),
+    ).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close task" }).click();
+
+    await review.getByRole("button").filter({ hasText: "Website" }).click();
+    const beforeReview = operations.length;
+    await dialog.getByRole("button", { name: "Mark reviewed" }).click();
+    await expect(dialog.getByText("Done", { exact: true })).toBeVisible();
+    expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
+    const beforeFollowUp = operations.length;
+    await dialog.getByRole("button", { name: "Write follow-up" }).click();
+    await expect(dialog.getByLabel("Message this session")).toBeFocused();
+    await expect(dialog.getByLabel("Message this session")).toHaveValue("");
+    await captureTaskPopup(page, info, "done");
+    expect(operations.slice(beforeFollowUp).filter((kind) => kind !== "read")).toEqual([]);
+    await dialog.getByRole("button", { name: "Close task" }).click();
+    await expect(tasks).toBeVisible();
+    await expect(review).not.toContainText("Website");
+    await expect(done).toContainText("Website");
+    await expect(done).toContainText("Desktop");
   } finally {
     await rm(first, { recursive: true, force: true });
     await rm(second, { recursive: true, force: true });

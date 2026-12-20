@@ -119,6 +119,9 @@ export function ReviewRequest(
       )}
       {error}
       <ReviewActions>
+        <Button variant="outline" onClick={onOpen}>
+          Open chat
+        </Button>
         {question ? (
           <div ref={setActions} className="flex flex-wrap items-center gap-ds-2" />
         ) : choices ? (
@@ -137,9 +140,7 @@ export function ReviewRequest(
               )}
             </Button>
           ))
-        ) : (
-          <Button onClick={onOpen}>Open chat</Button>
-        )}
+        ) : null}
       </ReviewActions>
     </>
   );
@@ -162,7 +163,11 @@ export function TryAgain({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)
-    return <Button onClick={onOpen}>Open chat</Button>;
+    return (
+      <Button variant="outline" onClick={onOpen}>
+        Open chat
+      </Button>
+    );
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
     setBusy(true);
@@ -185,6 +190,9 @@ export function TryAgain({
           {error}
         </span>
       )}
+      <Button variant="outline" onClick={onOpen}>
+        Open chat
+      </Button>
       <Button
         disabled={!canEdit || busy || connection?.state.status !== "ready"}
         onClick={() => void retry()}
