@@ -278,7 +278,7 @@ test("an account signed in on no machine in reach says so instead of loading", a
     await page.getByRole("button", { name: "Second machine Claude subscription" }).click();
     const choices = page.getByRole("menuitemradio", { name: "Use me@example.test" });
     await expect(choices).toHaveCount(2);
-    await expect(choices.filter({ hasText: "Session" })).toHaveCount(1);
+    await expect(choices.filter({ hasText: /Session/ })).toHaveCount(1);
     await expect(
       choices.filter({ hasText: "Connect this account to see session and weekly usage" }),
     ).toHaveCount(1);
