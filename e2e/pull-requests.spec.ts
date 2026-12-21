@@ -69,7 +69,7 @@ test("a folder of repositories shows a child favicon, its pull request count and
     if (!toggle) throw new Error("Missing project disclosure");
     expect(box.x).toBeCloseTo(menu.x + menu.width);
     expect(toggle.x).toBeCloseTo(box.x + box.width);
-    expect(rowBox.x + rowBox.width - (toggle.x + toggle.width)).toBe(4);
+    expect(rowBox.x + rowBox.width - (toggle.x + toggle.width)).toBe(8);
     // The actions keep their place while hidden, so the count never moves when they appear.
     await row.hover();
     await expect(actions).toHaveCSS("opacity", "1");
@@ -326,7 +326,8 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     // Drafts count as open; merged and closed pull requests never count.
     const count = sidebar.getByRole("button", { name: "3 open pull requests in Rows" });
-    await expect(count.locator("svg")).toHaveClass(/text-status-info/);
+    await expect(count).toHaveClass(/text-muted-foreground/);
+    await expect(count.locator("svg")).toHaveClass(/lucide-git-pull-request/);
     await count.click();
 
     await expect(page.getByRole("tab", { name: /^Open/, selected: true })).toContainText("3");
