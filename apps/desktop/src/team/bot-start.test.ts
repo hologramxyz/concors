@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentInfo } from "@concors/protocol";
-import { botStartFor, connectedBotChatSource } from "./bot-start";
+import { botStartFor, connectedBotChatSource, sessionState } from "./bot-start";
 
 const botStart = { actionId: "action", botId: "bot", teamId: "team", userId: "requester" };
 const agent = { id: "session", botStart } as AgentInfo;
@@ -22,4 +22,15 @@ it("resolves a completed start from its original connection after switching mach
   expect(
     connectedBotChatSource("first", local, [{ ...owner, connection: { transport: null } }]),
   ).toBeUndefined();
+});
+
+it("never treats a queued session as a successful result", () => {
+  expect(sessionState("start_session", "done", null)).toBe("started");
+  expect(sessionState("start_session", "done", undefined, "failed")).toBe("failed");
+  expect(sessionState("start_session", "done", "failed", "done")).toBe("failed");
+  expect(sessionState("start_session", "failed", "done")).toBe("done");
+  expect(sessionState("start_session", "done", "interrupted")).toBe("interrupted");
+  expect(sessionState("follow_up", "done", null)).toBe("sent");
+  expect(sessionState("review_pr", "done", null)).toBe("started");
+  expect(sessionState("create_tab", "done", null)).toBe("done");
 });

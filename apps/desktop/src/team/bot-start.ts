@@ -38,3 +38,20 @@ export function botStartFor(
   const start = agent?.botStart;
   return start && start.userId === userId && start.teamId === teamId ? start : undefined;
 }
+
+/** A queue receipt only acknowledges delivery. A later chat turn must never rewrite a
+ * recorded outcome for the original request. Older servers may have neither. */
+export function sessionState(
+  kind: string,
+  receipt: "done" | "failed" | "running" | "stale" | "away",
+  completion: "done" | "failed" | "interrupted" | null | undefined,
+  live?: AgentInfo["status"],
+) {
+  if (kind !== "start_session" && kind !== "follow_up" && kind !== "review_pr") return receipt;
+  if (completion) return completion;
+  if (receipt !== "done") return receipt;
+  if (kind === "follow_up") return "sent";
+  if (live === "done" || live === "failed" || live === "interrupted") return live;
+  if (live === "needs_input") return "needs_input";
+  return live === "working" ? "running" : "started";
+}
