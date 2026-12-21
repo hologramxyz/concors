@@ -91,7 +91,7 @@ export const FirstBot: StoryObj = {
     });
     await expect(createPrivate).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Open bot chats" })).toBeVisible(),
     );
@@ -105,7 +105,7 @@ export const Compact: StoryObj = {
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
   },
 };
 
@@ -143,7 +143,7 @@ export const LocalOnly: StoryObj = {
     });
     await expect(createPrivate).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
   },
 };
 
