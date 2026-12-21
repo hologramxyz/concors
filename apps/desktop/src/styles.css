@@ -1061,6 +1061,25 @@ html[data-pane-resizing="row"] * {
     0px
   );
 }
+/* Apply the same offset to the conversation and Jump to latest as to its
+   composer. A wide pane already has room for the launcher in its margins. */
+.dock-aware-log {
+  margin-right: clamp(
+    0px,
+    calc(var(--ds-layout-reading) + 2 * var(--bot-dock-gutter, 0px) - 100%),
+    max(0px, var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter))
+  );
+}
+/* A narrow split cannot spare a whole launcher width. Leave space below the
+   controls instead, even when two splits share the same dock. */
+@container agent-conversation (max-width: 360px) {
+  .agent-conversation .dock-aware-composer {
+    margin-right: auto;
+  }
+  .agent-conversation .agent-composer-dock {
+    padding-bottom: var(--bot-dock-gutter, var(--ds-space-3));
+  }
+}
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {

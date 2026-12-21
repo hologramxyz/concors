@@ -1318,7 +1318,12 @@ export function TeamConversation({
             </div>
           </div>
         )}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          className={cn(
+            "relative flex min-h-0 flex-1 flex-col",
+            !docked && !activeParent && !botChat && !activeShare && "dock-aware-log",
+          )}
+        >
           {bot && !docked && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
@@ -1599,7 +1604,12 @@ export function TeamConversation({
               </>
             }
           >
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div
+              className={cn(
+                "relative flex min-h-0 flex-1 flex-col",
+                !docked && "mr-[max(0px,calc(var(--bot-dock-gutter,0px)-var(--ds-space-4)))]",
+              )}
+            >
               <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
                 <div
                   ref={threadLog}
