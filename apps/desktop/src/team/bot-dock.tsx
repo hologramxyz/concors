@@ -297,7 +297,7 @@ function Dock(props: Props) {
       type="button"
       className={
         compact
-          ? "mobile-glass pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          ? "mobile-glass mobile-tap-target pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           : launcherClass
       }
       aria-label="Open bot chats"
