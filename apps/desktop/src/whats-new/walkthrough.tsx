@@ -6,6 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { Highlight } from "./model";
 import { HighlightPreview } from "./previews";
 
+const cardTitle = "mb-1 text-[24px] leading-tight font-semibold tracking-tight";
+const cardBody = "text-sm leading-relaxed";
+
 export function Walkthrough({
   version,
   cards,
@@ -35,8 +38,9 @@ export function Walkthrough({
         className="max-w-[560px] gap-5 p-6 sm:gap-[20px] sm:p-[24px]"
         closeLabel="Close What’s new"
         onOpenAutoFocus={(event) => {
+          // The dialog itself, not a button: opening it is not a reason to draw a focus ring.
           event.preventDefault();
-          primary.current?.focus();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
         }}
         onCloseAutoFocus={(event) => {
           const target = returnFocus();
@@ -58,20 +62,29 @@ export function Walkthrough({
           What’s new in v{version}
         </DialogTitle>
         <HighlightPreview key={index} demo={card.demo} />
-        <div aria-live="polite" aria-atomic="true">
-          <span className="sr-only">
-            Step {index + 1} of {cards.length}
-          </span>
-          <h2 className="mb-1 text-[24px] leading-tight font-semibold tracking-tight">
-            {card.title}
-          </h2>
-          <DialogDescription className="text-sm leading-relaxed">{card.body}</DialogDescription>
+        {/* Every card takes the same grid cell, so the tallest sets the height on every page. */}
+        <div className="grid">
+          <div aria-live="polite" aria-atomic="true" className="[grid-area:1/1]">
+            <span className="sr-only">
+              Step {index + 1} of {cards.length}
+            </span>
+            <h2 className={cardTitle}>{card.title}</h2>
+            <DialogDescription className={cardBody}>{card.body}</DialogDescription>
+          </div>
+          {cards.map((other, i) => (
+            <div key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
+              <p className={cardTitle}>{other.title}</p>
+              <p className={cardBody}>{other.body}</p>
+            </div>
+          ))}
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 border-t pt-3">
           <div>
-            <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
-              Skip
-            </Button>
+            {index < last && (
+              <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
+                Skip
+              </Button>
+            )}
           </div>
           <div className="flex" role="group" aria-label="Walkthrough steps">
             {cards.length > 1 &&
