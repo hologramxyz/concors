@@ -258,6 +258,9 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await expect(decision).toHaveCount(0);
       await expect(job).toContainText("Done condition met.", { timeout: 30000 });
       await expect(job).toContainText("Step 2 of 2");
+      await expect(other.locator("[data-team-page]")).not.toContainText(
+        "matches the package version",
+      );
       await other.screenshot({ path: testInfo.outputPath("job.png") });
       const result = await other.request.get(api + team + "/jobs", { headers: headers(viewer) });
       const { jobs } = await result.json();
