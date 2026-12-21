@@ -170,7 +170,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(done).toContainText("Website");
   await button("Open bot chats").click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await expect(dock.getByRole("img", { name: "Private bot" }).first()).toBeVisible();
+  await expect(
+    dock.getByRole("button", { name: "writer", exact: true }),
+  ).toHaveAccessibleDescription(/Private bot/);
   await dock.getByRole("button", { name: "writer", exact: true }).click();
   await expect(dock.getByRole("log")).toContainText("Draft the announcement.");
   await dock.getByPlaceholder("Message @writer").fill("Shorten this draft");

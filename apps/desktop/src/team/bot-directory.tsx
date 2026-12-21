@@ -150,10 +150,14 @@ export function BotDirectory({
             type="button"
             key={entry.key}
             disabled={busy}
-            aria-label={
-              entry.privateBot ? [entry.name, scopeOf(entry)].filter(Boolean).join(" ") : undefined
+            aria-description={
+              [
+                entry.needsYou ? "Needs you" : entry.unread ? "Unread" : "",
+                entry.privateBot ? "Private bot. Only you can use it." : "",
+              ]
+                .filter(Boolean)
+                .join(". ") || undefined
             }
-            aria-description={entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined}
             onClick={() => openChat(entry)}
             className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
@@ -170,8 +174,7 @@ export function BotDirectory({
             {entry.privateBot && (
               <span
                 title="Only you can use this bot. It can’t join team channels."
-                aria-label="Private bot"
-                role="img"
+                aria-hidden="true"
               >
                 <Lock className="size-ds-icon-xs text-fg-secondary" />
               </span>
