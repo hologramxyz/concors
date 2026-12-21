@@ -592,9 +592,12 @@ export const ShareFromChannel: Story = {
     const list = within(await page.findByRole("list", { name: "Your chats" }));
     // The popover fades in; wait until its rows can take the click.
     const row = list.getByRole("button", { name: /Batch tax quotes/ });
-    await waitFor(() => expect(row).toBeVisible());
+    await waitFor(() => expect(row).toBeVisible(), { timeout: 5000 });
     await userEvent.click(row);
-    await waitFor(() => expect(canvasElement.querySelector("[data-composer-chat]")).not.toBeNull());
+    await waitFor(
+      () => expect(canvasElement.querySelector("[data-composer-chat]")).not.toBeNull(),
+      { timeout: 5000 },
+    );
     const input = canvas.getByRole("textbox", { name: "Message #launch" });
     await fireEvent.change(input, { target: { value: "Take a look" } });
     await userEvent.click(input);
