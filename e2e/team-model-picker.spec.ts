@@ -1,3 +1,4 @@
+import { newBot } from "./support/bot-dock";
 import { openBot } from "./support/team-bot";
 import { expect, test } from "./signed-in";
 
@@ -42,7 +43,7 @@ test("bot owners can compare providers, filter models and change a model without
   await expect(button("Bot model")).toContainText("Kimi K3.1 Pro");
   await expect(button("Bot model").locator("img")).toHaveAttribute("src", moonshot);
   await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
-  await button("New bot").click();
+  await newBot(page);
   await page.getByLabel("Bot name").fill("planner");
   await button("Model").click();
   await page.setViewportSize({ width: 360, height: 720 });
@@ -76,7 +77,7 @@ test("retired bots wait for an explicit replacement and show only available mode
 test("a new bot needs only a name: its role comes from the name and its look from the board", async ({
   page,
 }) => {
-  const button = await openBot(page);
+  await openBot(page);
   const sent: Record<string, unknown>[] = [];
   await page.route("**/api/v1/team/*/commands", async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -84,7 +85,7 @@ test("a new bot needs only a name: its role comes from the name and its look fro
     sent.push(body);
     return route.fulfill({ status: 400, json: { message: "Stopped here" } });
   });
-  await button("New bot").click();
+  await newBot(page);
   const dialog = page.getByRole("dialog", { name: "New bot" });
   await expect(dialog.getByRole("textbox", { name: "Responsibilities" })).toBeHidden();
   // A role under the name names the bot, and a second bot of that role gets a name of its own.

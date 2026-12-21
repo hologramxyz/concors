@@ -1048,6 +1048,7 @@ export class AgentManager {
     model: string | null,
     name?: string,
     controls?: () => Partial<Pick<AgentSettings, "mode" | "effort">>,
+    personalBotStartId?: string,
   ): Promise<AgentInfo> {
     let info = this.#store.agents().find((agent) => agent.id === id);
     const created = !info;
@@ -1062,6 +1063,7 @@ export class AgentManager {
         id,
         projectId,
         name: name ?? UNTITLED_CHAT_NAME,
+        ...(personalBotStartId ? { personalBotStartId } : {}),
         ...(name ? { tabName: name } : {}),
         engine: config.engine,
         providerLabel: config.label,
@@ -1675,6 +1677,7 @@ export class AgentManager {
           id: randomUUID(),
           providerGroupId: undefined,
           botStart: undefined,
+          personalBotStartId: undefined,
           name:
             op.kind === "fork-session"
               ? `${previous.name.slice(0, 70)} (fork)`

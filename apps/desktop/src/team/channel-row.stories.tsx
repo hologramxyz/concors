@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
-import type { AgentInfo } from "@concors/protocol";
 import { FleetContext, type Source } from "@/machines/fleet-context";
 
 import { TeamConversations } from "./sidebar";
@@ -11,19 +10,7 @@ const meta: Meta = { title: "Team/Channel row" };
 export default meta;
 type Story = StoryObj;
 
-/**
- * The sidebar's agents, channels and direct messages, as SidebarItem rows: 36px at radius 8 (rows
- * are never pills). The open channel is the selected row (ink in light, a lighter grey with white
- * text in dark); an unread
- * one is medium weight with an ink dot; a starred one has a filled star; one with a draft, a pencil.
- */
 export const Rows: Story = {
-  // A bot's row is named by the bot and describes how it runs (aria-description, "Managed"), the
-  // way the app draws it; axe's label-content-name-mismatch asks for the visible runtime in the
-  // name too, so that one rule is off here.
-  parameters: {
-    a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } },
-  },
   render: () => (
     <TeamContext.Provider
       value={storyTeam({ current: ids.design, starred: [ids.releases, ids.leads] })}
@@ -35,6 +22,7 @@ export const Rows: Story = {
   ),
   play: async ({ canvasElement }) => {
     const nav = within(canvasElement);
+    await expect(nav.queryByRole("region", { name: "Bots" })).toBeNull();
     const open = nav.getByRole("button", { name: "design" });
     await expect(open).toHaveAttribute("aria-current", "page");
     await expect(open.getBoundingClientRect().height).toBe(36);
@@ -70,9 +58,27 @@ const startedChatSource = (teamId: string): Source => ({
       id: "qa-session",
       name: "QA session",
       provider: "codex",
-      status: "idle",
-      botStart: { actionId: ids.actionDone, botId: ids.bot, teamId, userId: ids.you },
-    } as AgentInfo,
+      status: "working",
+      projectId: "website",
+      directory: "/website",
+      model: null,
+      threadId: null,
+      turnId: "turn",
+      error: null,
+      revision: 1,
+      pending: [],
+      attention: null,
+      startedAt: "2026-12-12T11:00:00Z",
+      updatedAt: "2026-12-12T11:00:00Z",
+      turnStartedAt: "2026-12-12T11:00:00Z",
+      botStart: {
+        roomId: ids.design,
+        actionId: ids.actionDone,
+        botId: ids.bot,
+        teamId,
+        userId: ids.you,
+      },
+    },
   ],
   channels: [],
   canEdit: false,
@@ -96,8 +102,10 @@ export const IndexedBotStartedChat: Story = {
     );
   },
   play: async ({ canvasElement }) => {
-    const group = canvasElement.querySelector<HTMLElement>(`[data-bot-sidebar-group="${ids.bot}"]`);
-    if (!group) throw new Error("Bot row missing");
+    const group = canvasElement.querySelector<HTMLElement>(
+      `[data-channel-sidebar-group="${ids.design}"]`,
+    );
+    if (!group) throw new Error("Channel missing");
     await userEvent.click(within(group).getByRole("button", { name: /QA session/ }));
     await expect(visit).toHaveBeenCalledWith(expect.objectContaining({ machineId: "background" }), {
       kind: "agent",
@@ -130,9 +138,77 @@ export const ChannelOnlyBotStartedChat: Story = {
     );
   },
   play: async ({ canvasElement }) => {
-    const group = canvasElement.querySelector<HTMLElement>(`[data-bot-sidebar-group="${ids.bot}"]`);
-    if (!group) throw new Error("Bot row missing");
-    await expect(within(group).getByRole("button", { name: "scout" })).toBeDisabled();
+    const group = canvasElement.querySelector<HTMLElement>(
+      `[data-channel-sidebar-group="${ids.design}"]`,
+    );
+    if (!group) throw new Error("Channel missing");
+    await expect(within(group).queryByRole("button", { name: "scout" })).toBeNull();
+    await expect(within(group).getByRole("img", { name: "Started by scout" })).toBeVisible();
     await expect(within(group).getByRole("button", { name: /QA session/ })).toBeEnabled();
+  },
+};
+
+export const PersonalChannelShortcuts: Story = {
+  render: () => {
+    const team = storyTeam();
+    if (!team.activeTeam) throw new Error("Team missing");
+    const source = startedChatSource(team.activeTeam.id);
+    const agent = source.agents[0];
+    const start = agent?.botStart;
+    if (!agent || !start) throw new Error("Chat missing");
+    source.agents.push(
+      { ...agent, id: "pinned", name: "Release notes", status: "done", pinned: true },
+      { ...agent, id: "read", name: "Reviewed", status: "done" },
+      { ...agent, id: "dm", name: "Private chat", botStart: { ...start, roomId: ids.dm } },
+      { ...agent, id: "legacy", name: "Unknown room", botStart: { ...start, roomId: undefined } },
+      { ...agent, id: "other", name: "Other person", botStart: { ...start, userId: ids.sam } },
+      {
+        ...agent,
+        id: "different-team",
+        name: "Other team",
+        botStart: { ...start, teamId: "another-team" },
+      },
+      {
+        ...agent,
+        id: "needs-input",
+        name: "Approve the deploy",
+        status: "needs_input",
+        botStart: { ...start, roomId: ids.leads },
+      },
+    );
+    return (
+      <TeamContext.Provider
+        value={{
+          ...team,
+          activeTeam: undefined,
+          solo: { ...team.activeTeam, owner: ids.you },
+          soloData: team.data,
+        }}
+      >
+        <FleetContext.Provider
+          value={{ sources: [source], focused: "current", unavailable: [], visit, report: fn() }}
+        >
+          <nav
+            aria-label="Personal"
+            className="flex w-(--sidebar-width) flex-col gap-ds-4 bg-canvas p-ds-2"
+          >
+            <TeamConversations active />
+          </nav>
+        </FleetContext.Provider>
+      </TeamContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const design = canvasElement.querySelector<HTMLElement>(
+      `[data-channel-sidebar-group="${ids.design}"]`,
+    );
+    const leads = canvasElement.querySelector<HTMLElement>(
+      `[data-channel-sidebar-group="${ids.leads}"]`,
+    );
+    if (!design || !leads) throw new Error("Channels missing");
+    await expect(within(design).getByRole("button", { name: /QA session/ })).toBeVisible();
+    await expect(within(design).getByRole("button", { name: /Release notes/ })).toBeVisible();
+    await expect(within(leads).getByRole("button", { name: /Approve the deploy/ })).toBeVisible();
+    await expect(canvasElement.querySelectorAll("[data-bot-started-chat-row]")).toHaveLength(3);
   },
 };

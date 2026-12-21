@@ -667,6 +667,7 @@ export class SupervisorManager {
               return controls;
             }
           : undefined,
+        source.personalBot?.id,
       );
       if (op.open) {
         const opened = await this.agents.request(

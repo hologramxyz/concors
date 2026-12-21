@@ -93,6 +93,18 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
+  const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
+  await expect(globalLauncher).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }).getByText("Bots", { exact: true }),
+  ).toHaveCount(0);
+  await globalLauncher.click();
+  await page.getByRole("searchbox", { name: "Search bots" }).fill("scribe");
+  await expect(page.getByRole("button", { name: "scribe", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close bot chats" }).click();
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await globalLauncher.click();
+  await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const all = dock.getByRole("button", { name: "Open bot chats", exact: true });

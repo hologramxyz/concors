@@ -1,3 +1,4 @@
+import { openFullBot } from "./support/bot-dock";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 
@@ -92,7 +93,8 @@ for (const size of sizes) {
     await sidebar.getByRole("button", { name: "Workspace: Personal" }).click();
     await page.getByRole("menuitem", { name: "Design", exact: true }).click();
     for (const view of ["Tasks", "chief", "channel-24"]) {
-      await sidebar.getByRole("button", { name: view, exact: true }).click();
+      if (view === "chief") await openFullBot(page, "chief");
+      else await sidebar.getByRole("button", { name: view, exact: true }).click();
       await expect(account).toBeVisible();
       await insideWindow(page, account);
     }

@@ -128,6 +128,7 @@ async function setup(resumeError?: string, botStart?: AgentInfo["botStart"]) {
 }
 it("keeps optional bot provenance on the same session after a daemon restart", async () => {
   const botStart = {
+    roomId: randomUUID(),
     actionId: randomUUID(),
     botId: randomUUID(),
     teamId: randomUUID(),

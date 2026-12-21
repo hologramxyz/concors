@@ -1,6 +1,6 @@
 # Personal bots with external providers
 
-In **Personal**, open **Bots → +** and choose **Devin** or **Grok Bot**. These choices require a pilot account and an updated control plane with encrypted secret storage. Your agent and Concors Managed still work as before.
+In **Personal**, open **Bot chats → New bot** and choose **Devin** or **Grok Bot**. These choices require a pilot account and an updated control plane with encrypted secret storage. Your agent and Concors Managed still work as before.
 
 Each external bot belongs to you. You can use it in its own private conversation, including in the bot dock. Channels, team workspaces, conversation threads, and automatic triggers cannot send messages through your personal connection. Connecting a bot saves its settings. Sending the first message contacts the provider.
 

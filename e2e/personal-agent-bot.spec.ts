@@ -1,7 +1,21 @@
+import type { Page } from "@playwright/test";
 import { tmpdir } from "node:os";
+import { newBot, openFullBot } from "./support/bot-dock";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 import { expect, signedIn, test } from "./signed-in";
+
+async function botDirectory(page: Page) {
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await dock.getByRole("button", { name: "Open bot chats", exact: true }).click();
+  return dock;
+}
+
+async function expectBotAbsent(page: Page, name: string) {
+  const dock = await botDirectory(page);
+  await expect(dock.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
+}
 
 test("a personal bot runs independently of coding projects while team bots stay managed", async ({
   page,
@@ -42,7 +56,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
   await button("Workspace: Personal").click();
   await item("Studio").click();
-  await button("New bot").click();
+  await newBot(page);
   await expect(item("Personal bot")).toHaveText("Personal");
   await expect(item("Team bot")).toHaveText("Team");
   for (const choice of ["Personal bot", "Team bot"]) {
@@ -111,7 +125,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(prompt).toHaveValue("Draft the announcement.");
   await prompt.fill("");
   await page.reload();
-  await button("scribe").click();
+  await openFullBot(page, "scribe");
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeVisible();
   await button("Bot settings").click();
   await expect(page.getByRole("textbox", { name: "Responsibilities", exact: true })).toHaveValue(
@@ -120,6 +134,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Cancel").click();
   // A task is a separate coding chat. The bot never opens a project tab of its own.
   await button("Website").click();
+  // Opening the bot here leaves the selected project in place.
+  const projectDock = await botDirectory(page);
+  await projectDock.getByRole("button", { name: "scribe", exact: true }).click();
+  await expect(projectDock.getByRole("log")).toContainText("Draft the announcement.");
+  await projectDock.getByRole("button", { name: "Close bot chats" }).click();
   await button("New tab options").click();
   await item("New chat").click();
   await chooseProvider(page);
@@ -138,21 +157,21 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dock.getByRole("log")).toContainText("Shorten this draft");
   await button("Open full chat").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
-  await button("New bot").click();
+  await newBot(page);
   await item("Team bot").click();
   await expect(page.getByText(/Concors Managed runs team bots/)).toBeVisible();
   await expect(own).toHaveCount(0);
   await page.keyboard.press("Escape");
   await button("Workspace: Studio").click();
   await item("Personal").click();
-  await expect(button("scribe")).toHaveCount(0);
+  await expectBotAbsent(page, "scribe");
   await button("Workspace: Personal").click();
   await item("Studio").click();
-  await button("scribe").click();
+  await openFullBot(page, "scribe");
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
-  await expect(button("scribe")).toHaveCount(0);
+  await expectBotAbsent(page, "scribe");
   expect(writes).toEqual([]);
 });
 
@@ -166,7 +185,7 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   await page.goto("/");
 
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("New bot").click();
+  await newBot(page);
   await expect(page.getByRole("radio", { name: "Your agent" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Concors Managed" })).toBeDisabled();
   await page.getByLabel("Bot name").fill("solo");
@@ -182,7 +201,7 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
-  await expect(button("solo")).toHaveCount(0);
+  await expectBotAbsent(page, "solo");
   expect(requests).toEqual([]);
 });
 
@@ -191,7 +210,7 @@ test("a personal bot's conversation is bubble chat, as a team bot's is", async (
   await signedIn(page);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("New bot").click();
+  await newBot(page);
   await page.getByLabel("Bot name").fill("bubbles");
   await page.getByText("Role and responsibilities (optional)").click();
   await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
@@ -263,7 +282,7 @@ test("a personal bot's conversation is bubble chat, as a team bot's is", async (
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
-  await expect(button("bubbles")).toHaveCount(0);
+  await expectBotAbsent(page, "bubbles");
 });
 
 test("personal bots respect Queue, recover after Stop and can stop a pending question", async ({
@@ -274,7 +293,7 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   await page.addInitScript(() => localStorage.setItem("concors.follow-ups", "queue"));
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("New bot").click();
+  await newBot(page);
   await page.getByLabel("Bot name").fill("writer");
   await button("Create bot").click();
   const prompt = page.getByPlaceholder("Message @writer");
@@ -308,7 +327,7 @@ test("personal bots respect Queue, recover after Stop and can stop a pending que
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
-  await expect(button("writer")).toHaveCount(0);
+  await expectBotAbsent(page, "writer");
 });
 
 test("retrying a queued bot command with a different shortcut reuses its receipt", async ({
@@ -338,7 +357,7 @@ test("retrying a queued bot command with a different shortcut reuses its receipt
   await signedIn(page);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("New bot").click();
+  await newBot(page);
   await page.getByLabel("Bot name").fill("retrybot");
   await button("Create bot").click();
   const prompt = page.getByPlaceholder("Message @retrybot");
@@ -370,5 +389,5 @@ test("retrying a queued bot command with a different shortcut reuses its receipt
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();
-  await expect(button("retrybot")).toHaveCount(0);
+  await expectBotAbsent(page, "retrybot");
 });

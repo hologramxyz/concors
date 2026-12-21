@@ -7,7 +7,7 @@ import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamConversations, TeamNav, TeamTitle } from "@/team/sidebar";
 import { TeamActionRunner } from "@/team/runner";
-import { TeamPage } from "@/team/page";
+import { TeamPage, WorkspaceBotDock } from "@/team/page";
 import { SchedulesPage } from "@/schedules/page";
 import { WebhooksPage } from "@/webhooks/page";
 import { PullRequestsNav } from "@/pull-requests/nav";
@@ -973,6 +973,15 @@ function MobileWorkspaceContent({
                                   Project
                                 </h1>
                               )}
+                              <WorkspaceBotDock
+                                teamPage={page?.kind === "teams"}
+                                machine={host.machineId ?? ""}
+                                workspace={workspace}
+                                canEdit={canEdit}
+                                onStartChat={() =>
+                                  project ? createTab("chat") : setAddingProject("open")
+                                }
+                              />
                               <NativeHeaderButton
                                 icon="files"
                                 id="mobile-files-toggle"

@@ -837,6 +837,7 @@ export class ApiClient {
           teamId: z.uuid().optional(),
           userId: z.string().optional(),
           botId: z.string().optional(),
+          roomId: z.uuid().optional(),
         }),
       })
     ).data;

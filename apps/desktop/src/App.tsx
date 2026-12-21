@@ -4,7 +4,7 @@ import { type Destination } from "@/machines/fleet-context";
 import { channelKey } from "@/personal/channels";
 import { TeamProvider } from "@/team/provider";
 import { TeamActionRunner } from "@/team/runner";
-import { teamPage } from "@/startup/desktop-chunks";
+import { teamPage, workspaceBotDock } from "@/startup/desktop-chunks";
 import { LoaderCircle, X } from "lucide-react";
 import { webhookHostname } from "@/webhooks/helpers";
 import { allPullRequests, type PullRequestsView } from "@/pull-requests/view";
@@ -800,6 +800,19 @@ function AppContent() {
       <SearchButton onOpenSearch={openSearch} />
     </div>
   );
+  const teamProps = {
+    machine: selectedMachineId,
+    machineName: selectedHost.label,
+    workspace,
+    canEdit: canEdit && !newWorkspace.busy,
+    onStartChat: () => {
+      const project = activeProject ?? workspace?.projects[0];
+      if (!project) return startWorkspace();
+      void newChat(project.id).catch((cause: unknown) =>
+        setError(cause instanceof Error ? cause.message : "Could not start chat"),
+      );
+    },
+  };
   const titleBarToggle = windowChrome.inset ? null : collapsedToggle || null;
   return (
     <ColorThemeProvider
@@ -952,7 +965,8 @@ function AppContent() {
                               <div
                                 data-content-panel=""
                                 className={cn(
-                                  "workspace-surface mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
+                                  "workspace-surface relative mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
+                                  "has-[>[data-bot-dock]]:[--task-dock-gutter:calc(var(--ds-space-8)+var(--ds-size-touch))]",
                                   // Only Resources has the machine status under it, so the others are
                                   // that much taller: the status's one line of 11px text, its
                                   // padding being the margin here (empty-position.ts).
@@ -1071,21 +1085,7 @@ function AppContent() {
                                           ? auth.state.user.id
                                           : "guest"
                                       }
-                                      machine={selectedMachineId}
-                                      machineName={selectedHost.label}
-                                      workspace={workspace}
-                                      canEdit={canEdit && !newWorkspace.busy}
-                                      onStartChat={() => {
-                                        const project = activeProject ?? workspace?.projects[0];
-                                        if (!project) return startWorkspace();
-                                        void newChat(project.id).catch((cause: unknown) =>
-                                          setError(
-                                            cause instanceof Error
-                                              ? cause.message
-                                              : "Could not start chat",
-                                          ),
-                                        );
-                                      }}
+                                      {...teamProps}
                                     />
                                   ) : mainView === "schedules" ? (
                                     <schedules.Component
@@ -1159,6 +1159,15 @@ function AppContent() {
                                     <ResourcesView />
                                   )}
                                 </main>
+                                {(signedIn || guest) && (
+                                  <Suspense fallback={null}>
+                                    <workspaceBotDock.Component
+                                      key={view}
+                                      {...teamProps}
+                                      teamPage={view === "teams"}
+                                    />
+                                  </Suspense>
+                                )}
                               </div>
                               {view === "resources" && (
                                 <ResourceStatus

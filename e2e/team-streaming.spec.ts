@@ -1,3 +1,4 @@
+import { openFullBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 test("consecutive messages in a bot DM share one working mascot", async ({ page }, testInfo) => {
@@ -73,7 +74,7 @@ test("consecutive messages in a bot DM share one working mascot", async ({ page 
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
-  await page.getByRole("button", { name: "pm", exact: true }).click();
+  await openFullBot(page, "pm");
   const input = page.getByPlaceholder("Message @pm");
   const log = page.getByRole("log", { name: "Conversation" });
   const working = log.locator("[data-bot-working]");
@@ -200,7 +201,7 @@ test("bot replies reconnect, resume after navigation and reload, then settle onc
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Studio", exact: true }).click();
-  const open = () => page.getByRole("button", { name: "chief", exact: true }).click();
+  const open = () => openFullBot(page, "chief");
   await open();
   const partial = page.locator("[data-team-stream]");
   await expect(partial).toHaveText("First");

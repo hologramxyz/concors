@@ -1,16 +1,10 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
-import { workspaceBots } from "./agent-bots";
+import type { AgentInfo } from "@concors/protocol";
 import { useState, useSyncExternalStore } from "react";
 import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useAgentBots } from "./agent-bots";
 import { PersonalSpace } from "./provider";
 import { SidebarSection } from "@/components/sidebar-section";
@@ -19,13 +13,12 @@ import { SidebarItem } from "@/components/ui/sidebar-item";
 import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotAvatar } from "./avatars";
-import { botRoom, ensureBotRoom } from "./bot-room";
+import { BotStartedChatOwner } from "./bot-started-chat";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
 import { useAgents } from "@/agents/context";
 import { AgentStatusIcon } from "@/agents/activity";
-import { chatAgentStatus } from "@/agents/agent-status";
+import { chatAgentStatus, chatDot } from "@/agents/agent-status";
 import { chatName } from "@/agents/chat-actions";
 import { botStartFor } from "./bot-start";
 
@@ -37,8 +30,6 @@ function Row({
   current,
   count,
   unread,
-  needsYou,
-  disabled,
   onClick,
 }: {
   label: string;
@@ -48,9 +39,6 @@ function Row({
   current: boolean;
   count?: number;
   unread?: boolean;
-  /** What is unread waits for an answer: the attention mark. */
-  needsYou?: boolean;
-  disabled?: boolean;
   onClick: () => void;
 }) {
   const { drafts, team, starred } = useTeam();
@@ -66,7 +54,6 @@ function Row({
       title={runtime}
       selected={current}
       data-unread={unread || undefined}
-      disabled={disabled}
       onClick={onClick}
       className={cn(!current && (unread ? "font-medium text-fg-primary" : "text-fg-secondary"))}
       icon={<span className="flex h-4 min-w-4 shrink-0 items-center justify-center">{icon}</span>}
@@ -85,7 +72,7 @@ function Row({
               title="Unread"
               className="flex size-4 items-center justify-center"
             >
-              <SidebarDot dot={needsYou ? "attention" : "done"} />
+              <SidebarDot dot="done" />
             </span>
           ) : count ? (
             <span
@@ -136,52 +123,51 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   );
 }
 
-function ConversationRows({
+// Reviewed work stays in its project and on the original message. Keep shortcuts for
+// live work, unread results and pins. A bot can run in many channels and private DMs.
+function channelShortcut(agent: AgentInfo) {
+  return (
+    agent.pinned ||
+    agent.status === "starting" ||
+    agent.status === "working" ||
+    agent.backgroundAgents ||
+    agent.queue?.length ||
+    chatDot(agent)
+  );
+}
+
+function ChannelRows({
   active,
-  kind,
   onOpenAgent,
 }: {
   active: boolean;
-  kind: "bot" | "channel";
   onOpenAgent?: ((id: string) => void) | undefined;
 }) {
   const { user, team, data, go, place, seen, starred } = useTeam();
   const fleet = useFleet();
   const agents = useAgents();
-  const [opening, setOpening] = useState<string | null>(null);
-  const [error, setError] = useState("");
   const view = data.data;
-  const on = (room: string) => active && place.section === "room" && place.room === room;
   if (!user || !team || !view) return null;
-  // A bot's direct message is made the first time someone opens it.
-  const openBot = async (bot: string) => {
-    if (!user || !team || !view || opening) return;
-    const room = botRoom(view, user, bot);
-    if (room) return go("room", room.id);
-    setOpening(bot);
-    setError("");
-    try {
-      const id = await ensureBotRoom(team.id, view, user, bot);
-      await data.refresh();
-      go("room", id);
-    } catch (err) {
-      setError(describeAuthError(err));
-    } finally {
-      setOpening(null);
-    }
-  };
+  const on = (room: string) => active && place.section === "room" && place.room === room;
   const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
-  const channels =
-    view?.rooms
-      .filter((r) => r.kind === "channel")
-      .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name)) ?? [];
-
-  if (kind === "channel")
-    return (
-      <RevealList>
-        {channels.map((room) => (
+  const channels = view.rooms
+    .filter((r) => r.kind === "channel")
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+  const started = new Map<string, { agent: AgentInfo; source: Source | undefined }[]>();
+  for (const source of fleet?.sources ?? (onOpenAgent ? [undefined] : [])) {
+    for (const agent of source?.agents ?? agents) {
+      const roomId = botStartFor(agent, user, team.id)?.roomId;
+      if (!roomId || !channelShortcut(agent)) continue;
+      const chats = started.get(roomId) ?? [];
+      chats.push({ agent, source });
+      started.set(roomId, chats);
+    }
+  }
+  return (
+    <RevealList key={resourceKey(team.id, user)}>
+      {channels.map((room) => (
+        <div key={room.id} data-channel-sidebar-group={room.id}>
           <Row
-            key={room.id}
             roomId={room.id}
             label={room.name}
             icon={
@@ -195,116 +181,26 @@ function ConversationRows({
             unread={!on(room.id) && isUnread(room, seen, user)}
             onClick={() => go("room", room.id)}
           />
-        ))}
-      </RevealList>
-    );
-  const startedChats = (fleet?.sources ?? (onOpenAgent ? [undefined] : [])).flatMap((source) =>
-    (source?.agents ?? agents).flatMap((agent) => {
-      const start = botStartFor(agent, user, team.id);
-      return start ? [{ agent, source, botId: start.botId }] : [];
-    }),
-  );
-  const bots = view.bots
-    .map((bot) => ({
-      bot,
-      room: bot.canDm ? botRoom(view, user, bot.id) : undefined,
-      chats: startedChats.filter(({ botId }) => botId === bot.id),
-    }))
-    .filter(({ bot, chats }) => bot.canDm || chats.length > 0)
-    .sort((a, b) => rank(a.room?.id ?? "") - rank(b.room?.id ?? ""));
-  return (
-    <>
-      <RevealList>
-        {bots.map(({ bot, room, chats }) => {
-          return (
-            <div key={bot.id} data-bot-sidebar-group={bot.id}>
-              <Row
-                roomId={room?.id}
-                label={bot.name}
-                icon={
-                  <BotAvatar
-                    name={bot.name}
-                    appearance={bot.appearance}
-                    size={24}
-                    className="-mx-0.5"
-                  />
+          <RevealList className="pl-ds-4">
+            {(started.get(room.id) ?? []).map(({ agent, source }) => (
+              <SidebarItem
+                key={resourceKey(source?.host.machineId ?? "", agent.id)}
+                type="button"
+                data-bot-started-chat-row=""
+                icon={<AgentStatusIcon agent={chatAgentStatus(agent)} />}
+                label={chatName(agent)}
+                trailing={<BotStartedChatOwner agent={agent} />}
+                onClick={() =>
+                  source
+                    ? fleet?.visit(source.host, { kind: "agent", id: agent.id })
+                    : onOpenAgent?.(agent.id)
                 }
-                current={!!room && on(room.id)}
-                unread={!!room && !on(room.id) && isUnread(room, seen, user)}
-                disabled={!bot.canDm}
-                onClick={() => {
-                  if (bot.canDm) void openBot(bot.id);
-                }}
               />
-              <RevealList className="pl-ds-4">
-                {chats.map(({ agent, source }) => (
-                  <SidebarItem
-                    key={resourceKey(source?.host.machineId ?? "", agent.id)}
-                    type="button"
-                    data-bot-started-chat-row=""
-                    icon={<AgentStatusIcon agent={chatAgentStatus(agent)} />}
-                    label={chatName(agent)}
-                    onClick={() =>
-                      source
-                        ? fleet?.visit(source.host, { kind: "agent", id: agent.id })
-                        : onOpenAgent?.(agent.id)
-                    }
-                  />
-                ))}
-              </RevealList>
-            </div>
-          );
-        })}
-      </RevealList>
-      {error && (
-        <p role="alert" className="px-ds-2 text-xs text-status-danger">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-interface Choice {
-  label: string;
-  select: () => void;
-  icon: typeof Users;
-}
-
-function CreateAction({ name, choices, busy }: { name: string; choices: Choice[]; busy: boolean }) {
-  const first = choices[0];
-  if (!first) return null;
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      disabled={busy}
-      aria-label={name}
-      title={name}
-      onClick={choices.length === 1 ? first.select : undefined}
-      className="text-fg-secondary hover:text-fg-primary"
-    >
-      <Plus className="size-ds-icon-xs" />
-    </Button>
-  );
-  if (choices.length === 1) return trigger;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-max">
-        {choices.map(({ label, icon: Icon, select }) => (
-          <DropdownMenuItem
-            key={label}
-            onSelect={select}
-            aria-label={label}
-            className="whitespace-nowrap"
-          >
-            <Icon />
-            {label === "Personal bot" ? "Personal" : label === "Team bot" ? "Team" : label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            ))}
+          </RevealList>
+        </div>
+      ))}
+    </RevealList>
   );
 }
 
@@ -331,36 +227,25 @@ export function TeamConversations({
   } = useTeam();
   const invitations = user ? (home.data?.invitations ?? []) : [];
   const supportsPersonal = !!user && home.data?.personalSpaceId !== undefined;
-  const { available, bots: localBots } = useAgentBots();
   const fleet = useFleet();
   const multiple = (fleet?.sources.length ?? 0) > 1;
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
-  const bots = sources.flatMap((source) =>
-    (source ? workspaceBots(source.agents, activeTeam?.id) : localBots).map((agent) => ({
-      agent,
-      source,
-    })),
-  );
   // Keep existing personal groups reachable on their original machines, without offering new ones.
   const groups = activeTeam
     ? []
     : sources.flatMap((source) =>
         (source?.channels ?? personal.channels).map((channel) => ({ channel, source })),
       );
-  function openLocal(
-    source: Source | undefined,
-    section: "agent-bot" | "personal-channel",
-    id: string,
-  ) {
-    if (source && fleet)
-      return fleet.visit(source.host, { kind: "teams", then: () => go(section, id) });
-    go(section, id);
+  function openLocal(source: Source | undefined, id: string) {
+    const open = () => go("personal-channel", id);
+    if (source && fleet) return fleet.visit(source.host, { kind: "teams", then: open });
+    open();
   }
-  const supportsBots = supportsPersonal || (available && personal.available && !team);
+  const personalChannel = !activeTeam && supportsPersonal;
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
-  async function createPersonal(kind: "bot" | "channel") {
-    if (kind === "bot") return goSolo("bot");
+  async function createChannel() {
+    if (!personalChannel) return go("channel");
     if (opening || !user || !home.data) return;
     setError("");
     if (!solo) {
@@ -377,48 +262,9 @@ export function TeamConversations({
         setOpening(false);
       }
     }
-    goSolo(kind);
+    goSolo("channel");
   }
-  function choices(kind: "bot" | "channel") {
-    const items: Choice[] = [];
-    if (kind === "bot" ? supportsBots : supportsPersonal && !activeTeam)
-      items.push({
-        icon: Lock,
-        label: kind === "bot" ? "Personal bot" : "Channel with my bots",
-        select: () => void createPersonal(kind),
-      });
-    if (team && (kind === "bot" || !!activeTeam || !supportsPersonal))
-      items.push({
-        icon: Users,
-        label: kind === "bot" ? "Team bot" : "Team channel",
-        select: () => go(kind),
-      });
-    return items;
-  }
-  const conversations = (kind: "bot" | "channel") => (
-    <>
-      {(!activeTeam || kind === "bot") && solo && (
-        <PersonalSpace>
-          <ConversationRows kind={kind} active={active && !!place.solo} onOpenAgent={onOpenAgent} />
-        </PersonalSpace>
-      )}
-      {activeTeam && (
-        <ConversationRows kind={kind} active={active && !place.solo} onOpenAgent={onOpenAgent} />
-      )}
-    </>
-  );
-  const views = [activeTeam ? data.data : soloData.data];
-  const hasPrivate = bots.length > 0 || soloData.data?.bots.some((b) => b.canDm);
-  const hint = (label: string, select: () => void) => (
-    <button
-      type="button"
-      disabled={opening}
-      onClick={select}
-      className="rounded-ds-sm px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
-    >
-      {label}
-    </button>
-  );
+  const view = activeTeam ? data.data : soloData.data;
   return (
     <>
       {invitations.length > 0 && (
@@ -443,53 +289,22 @@ export function TeamConversations({
           {error}
         </p>
       )}
-      {(supportsBots || team || !!bots.length) && (
-        <SidebarSection
-          title="Bots"
-          action={<CreateAction choices={choices("bot")} name="New bot" busy={opening} />}
-        >
-          <div className="space-y-0.5">
-            <RevealList key={activeTeam?.id ?? "personal"}>
-              {bots.map(({ agent, source }) => (
-                <Row
-                  key={resourceKey(source?.host.machineId ?? "", agent.personalBot.id)}
-                  label={agent.personalBot.name}
-                  runtime={multiple ? source?.host.label : (agent.providerLabel ?? agent.provider)}
-                  icon={
-                    <BotAvatar
-                      name={agent.personalBot.name}
-                      working={agent.status === "working"}
-                      size={24}
-                      className="-mx-0.5"
-                    />
-                  }
-                  current={
-                    active &&
-                    source?.host.machineId === fleet?.focused &&
-                    place.section === "agent-bot" &&
-                    place.room === agent.personalBot.id
-                  }
-                  unread={!!agent.attention && !agent.attention.seen}
-                  needsYou={agent.attention?.kind === "needs_input"}
-                  onClick={() => openLocal(source, "agent-bot", agent.personalBot.id)}
-                />
-              ))}
-            </RevealList>
-            {conversations("bot")}
-            {!hasPrivate &&
-              !views.some((v) => v?.bots.some((b) => b.canDm)) &&
-              hint(!activeTeam && supportsBots ? "Create a personal bot" : "Make a bot", () =>
-                !activeTeam && supportsBots ? void createPersonal("bot") : go("bot"),
-              )}
-          </div>
-        </SidebarSection>
-      )}
       {(supportsPersonal || team || groups.length > 0) && (
         <SidebarSection
           title="Channels"
           action={
             supportsPersonal || team ? (
-              <CreateAction choices={choices("channel")} name="New channel" busy={opening} />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={opening}
+                aria-label="New channel"
+                title="New channel"
+                onClick={() => void createChannel()}
+                className="text-fg-secondary hover:text-fg-primary"
+              >
+                <Plus className="size-ds-icon-xs" />
+              </Button>
             ) : undefined
           }
         >
@@ -507,18 +322,26 @@ export function TeamConversations({
                     place.section === "personal-channel" &&
                     place.room === channel.id
                   }
-                  onClick={() => openLocal(source, "personal-channel", channel.id)}
+                  onClick={() => openLocal(source, channel.id)}
                 />
               ))}
             </RevealList>
-            {conversations("channel")}
-            {!groups.length &&
-              !views.some((v) => v?.rooms.some((r) => r.kind === "channel")) &&
-              (activeTeam
-                ? hint("Start a team channel", () => go("channel"))
-                : supportsPersonal
-                  ? hint("Channel with my bots", () => void createPersonal("channel"))
-                  : hint("Start a team channel", () => go("channel")))}
+            {!activeTeam && solo && (
+              <PersonalSpace>
+                <ChannelRows active={active && !!place.solo} onOpenAgent={onOpenAgent} />
+              </PersonalSpace>
+            )}
+            {activeTeam && <ChannelRows active={active && !place.solo} onOpenAgent={onOpenAgent} />}
+            {!groups.length && !view?.rooms.some((r) => r.kind === "channel") && (
+              <button
+                type="button"
+                disabled={opening}
+                onClick={() => void createChannel()}
+                className="rounded-ds-sm px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
+              >
+                {personalChannel ? "Channel with my bots" : "Start a team channel"}
+              </button>
+            )}
           </div>
         </SidebarSection>
       )}

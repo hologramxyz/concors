@@ -1402,6 +1402,12 @@ it("lets a personal bot coordinate coding chats without acquiring access to othe
   await expect(
     control({ kind: "start", projectId: f.projectId, provider: "codex", mode: "default" }),
   ).rejects.toThrow("Change settings");
+  const started = await control({ kind: "start", projectId: f.projectId, provider: "codex" });
+  expect(started).toMatchObject({ sessionId: expect.any(String) });
+  expect(f.store.agent((started as { sessionId: string }).sessionId).personalBotStartId).toBe(
+    lead.personalBot?.id,
+  );
+  expect(f.store.agent(target.id).personalBotStartId).toBeUndefined();
   await control({ kind: "send", sessionId: target.id, text: "Check the release notes." });
   await expect.poll(() => f.store.agent(target.id).status).toBe("done");
   const bridge = new SupervisorTools();

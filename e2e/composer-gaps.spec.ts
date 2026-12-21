@@ -1,3 +1,4 @@
+import { newBot } from "./support/bot-dock";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,7 +101,7 @@ test("a personal bot's composer has even gaps to its ink", async ({ page }) => {
   await signedIn(page);
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("New bot").click();
+  await newBot(page);
   await page.getByLabel("Bot name").fill("gaps");
   await page.getByText("Role and responsibilities (optional)").click();
   await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");

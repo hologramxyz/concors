@@ -143,6 +143,7 @@ export async function runPersonalAction(
     teamId,
     userId,
     botId,
+    roomId,
   } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
   onClaim?.();
   let detail = "";
@@ -187,7 +188,15 @@ export async function runPersonalAction(
         ...place,
         provider,
         ...(op.kind === "start_session" && teamId && userId && botId
-          ? { botStart: { actionId: action.id, teamId, userId, botId } }
+          ? {
+              botStart: {
+                actionId: action.id,
+                teamId,
+                userId,
+                botId,
+                ...(roomId ? { roomId } : {}),
+              },
+            }
           : {}),
       });
       if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);

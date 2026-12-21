@@ -11,6 +11,8 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { BotAvatar } from "@/team/avatars";
+import type { ProjectChatBot } from "./project-chat-bots";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
@@ -72,7 +74,7 @@ function RowBadge({
   children,
   ...props
 }: {
-  on: AgentStatus | null | undefined;
+  on: boolean;
   children: ReactNode;
   "data-row-working"?: string;
 }) {
@@ -96,32 +98,43 @@ function RowDot({
   state,
   status,
   session = false,
+  bot,
 }: {
   state: ReturnType<typeof rowState>;
   status: AgentStatus | null | undefined;
   session?: boolean;
+  bot?: ProjectChatBot | undefined;
 }) {
   const background = status?.background ?? 0;
+  const owner = bot && "Started by " + bot.name;
+  const hasIcon = !!status || !!bot;
   return (
     <span
-      role={status ? "img" : undefined}
-      aria-label={status ? `Agent status: ${status.status}` : undefined}
+      role={hasIcon ? "img" : undefined}
+      data-project-bot={bot ? "" : undefined}
+      title={owner}
+      aria-label={owner ?? (status ? `Agent status: ${status.status}` : undefined)}
+      aria-description={bot && status ? status.status : undefined}
       data-provider={status?.provider}
       data-row-state={state}
       data-background-agents={background || undefined}
       // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
       className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
-      {status && <ProviderIcon provider={status.provider} />}
+      {bot ? (
+        <BotAvatar name={bot.name} appearance={bot.appearance} />
+      ) : (
+        status && <ProviderIcon provider={status.provider} />
+      )}
       {state === "working" ? (
-        <RowBadge on={status} data-row-working="">
-          <AgentLoadingIcon className={status ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
+        <RowBadge on={hasIcon} data-row-working="">
+          <AgentLoadingIcon className={hasIcon ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
         </RowBadge>
       ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
         (session || state === "attention" || state === "failed" || state === "done") && (
-          <RowBadge on={status}>
+          <RowBadge on={hasIcon}>
             <span
               className={cn(
                 "size-[6px] rounded-full",
@@ -151,6 +164,7 @@ export function SidebarDot({ dot }: { dot: AgentDot }) {
  */
 export function SidebarTabRow({
   row,
+  chatBots,
   now,
   selected,
   scheduled,
@@ -167,6 +181,7 @@ export function SidebarTabRow({
   onMoveDragEnd,
 }: {
   row: SidebarRow;
+  chatBots: ReadonlyMap<string, ProjectChatBot>;
   now: number;
   selected: boolean;
   /** A schedule runs prompts in this chat. */
@@ -202,6 +217,8 @@ export function SidebarTabRow({
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
+  const chat = row.kind === "closed" ? row.chat.agent : row.kind === "tab" ? row.chat : undefined;
+  const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
@@ -249,7 +266,7 @@ export function SidebarTabRow({
           {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
         </span>
       ) : (
-        <RowDot state={state} status={status} />
+        <RowDot state={state} status={status} bot={bot} />
       )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
@@ -257,6 +274,7 @@ export function SidebarTabRow({
           content={
             <>
               <p className="font-medium break-words">{title}</p>
+              {bot && <p className="opacity-75">Started by {bot.name}</p>}
               {providerName && <p className="opacity-75">{providerName}</p>}
               {statusLabel && <p className="opacity-75">{statusLabel}</p>}
             </>
@@ -530,6 +548,7 @@ export function SidebarTabRow({
                 >
                   <RowDot
                     session
+                    bot={chatBots.get(status.id)}
                     status={status}
                     state={status.running || status.background > 0 ? "working" : status.dot}
                   />

@@ -1,3 +1,4 @@
+import { newBot, openFullBot } from "../support/bot-dock";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -924,7 +925,7 @@ test("design system latest capture: New personal bot", async ({ page }) => {
   await page.goto("/?view=teams");
   for (const theme of themes) {
     await inTheme(page, theme);
-    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    await newBot(page);
     await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "New personal bot" })).toBeVisible();
@@ -1397,7 +1398,7 @@ test("design system latest capture: page headers in the window band", async ({ p
     const row = band.locator("[data-page-header]");
     const panel = page.locator(".workspace-surface");
     // A bot on this machine, with a conversation long enough to scroll under its avatar.
-    await page.getByRole("button", { name: "New bot", exact: true }).click();
+    await newBot(page);
     await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
     await page.getByLabel("Bot name").fill("chief");
     await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
@@ -1409,7 +1410,7 @@ test("design system latest capture: page headers in the window band", async ({ p
     await page.waitForTimeout(600);
     for (const theme of themes) {
       await inTheme(page, theme);
-      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
+      await openFullBot(page, "chief");
       await characters(page);
       await take(page, `49-header-in-band-personal-bot-new-${theme}`);
     }
@@ -1438,7 +1439,7 @@ test("design system latest capture: page headers in the window band", async ({ p
     };
     for (const theme of themes) {
       await inTheme(page, theme);
-      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
+      await openFullBot(page, "chief");
       expect(await level("chief")).toBe(0);
       const floating = page.locator("[data-floating-agent-header] [data-bot-avatar]");
       const top = (await floating.boundingBox())?.y ?? 0;
@@ -1557,7 +1558,7 @@ test("design system latest capture: the top edge of bot conversations", async ({
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const sidebar = page.getByRole("navigation", { name: "Primary" });
   const panel = page.locator(".workspace-surface");
-  await button("New bot").click();
+  await newBot(page);
   await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
   await page.getByLabel("Bot name").fill("edge");
   await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");

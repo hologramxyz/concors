@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const provider of ["devin", "grok-bot"] as const) {
@@ -112,7 +113,8 @@ for (const provider of ["devin", "grok-bot"] as const) {
       });
       await page.goto("/");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
-      await button("New bot").click();
+      const dock = page.getByRole("complementary", { name: "Bot chats" });
+      await newBot(page);
       await page.getByLabel("Bot name").fill(name);
       await page.getByText(devin ? "Devin" : "Grok Bot", { exact: true }).click();
       if (devin) await page.getByLabel("Organization ID").fill("org-sample");
@@ -150,6 +152,15 @@ for (const provider of ["devin", "grok-bot"] as const) {
         path: testInfo.outputPath(provider + "-chat.png"),
         animations: "disabled",
       });
+      // The dock and full chat open the same external session without resending the request.
+      await button("Tasks").click();
+      await button("Open bot chats").click();
+      await dock.getByRole("button", { name, exact: true }).click();
+      await expect(
+        dock.getByText(devin ? /checklist is ready/ : /Grok Bot accepted/),
+      ).toBeVisible();
+      await dock.getByRole("button", { name: "Open full chat" }).click();
+      await expect(input).toBeVisible();
       await button("Bot settings").click();
       await button("Disconnect").click();
       await button("Confirm disconnect").click();
