@@ -581,6 +581,7 @@ function AppContent() {
     auth.state.status === "restoring" ||
     (!shellShown && !startupChunkSettled) ||
     (usable && !signingIn && needsWorkspace && openedScope !== hostScope && !workspace);
+  const [dockReady, setDockReady] = useState(false);
   if (!shellShown && !starting && usable && !signingIn) setShellShown(true);
   useEffect(() => {
     if (starting || !usable || signingIn) return;
@@ -588,10 +589,15 @@ function AppContent() {
     let afterPaint: number | undefined;
     const frame = window.requestAnimationFrame(() => {
       afterPaint = window.requestAnimationFrame(() => {
-        if (window.requestIdleCallback) {
-          idle = window.requestIdleCallback(preloadDesktopChunks);
-        } else {
+        // The dock shares the teams bundle. Let a cold chat take input before fetching it.
+        const preload = () => {
+          setDockReady(true);
           preloadDesktopChunks();
+        };
+        if (window.requestIdleCallback) {
+          idle = window.requestIdleCallback(preload, { timeout: 1000 });
+        } else {
+          preload();
         }
       });
     });
@@ -1159,7 +1165,7 @@ function AppContent() {
                                     <ResourcesView />
                                   )}
                                 </main>
-                                {(signedIn || guest) && (
+                                {(signedIn || guest) && (dockReady || view === "teams") && (
                                   <Suspense fallback={null}>
                                     <workspaceBotDock.Component key={view} {...teamProps} />
                                   </Suspense>
