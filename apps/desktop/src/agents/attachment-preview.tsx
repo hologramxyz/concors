@@ -312,6 +312,11 @@ function ImageThumbnail({
   );
 }
 
+/**
+ * An attachment that is not an image: clicking opens it in a dialog. An `interactive` one is a demo
+ * that opens in its own view, so its click opens that straight away and the dialog is only for what
+ * went wrong.
+ */
 export function AttachmentPreview({
   item,
   attachment,
@@ -332,19 +337,43 @@ export function AttachmentPreview({
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [demoError, setDemoError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const save = useSave(value);
+  const load = async () => {
+    if (!connection) throw new Error("Reconnect to preview this attachment.");
+    return loadAttachment(connection, item.sessionId, item.id, index);
+  };
+  const demo = async () => {
+    const attachment = value ?? (await load());
+    const page = staticDemo(attachment.data);
+    // Kept only once it could be read, so another click loads a damaged one again.
+    setValue(attachment);
+    return page;
+  };
+  const showDemo = async () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
+    try {
+      // Called from the click itself, before anything is awaited: a browser only opens a tab then.
+      await openDemo(attachment.name, demo());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open demo.");
+      setOpen(true);
+    } finally {
+      setOpening(false);
+    }
+  };
   const show = async () => {
     setError(null);
     if (value) return;
     try {
-      if (!connection) throw new Error("Reconnect to preview this attachment.");
-      const attachment = await loadAttachment(connection, item.sessionId, item.id, index);
+      const attachment = await load();
       if (attachment.mime === "application/pdf" || /\.pdf$/i.test(attachment.name))
         setPdf(Uint8Array.from(atob(attachment.data), (char) => char.charCodeAt(0)));
       let previewText: string | null = null;
       if (
-        (attachment.mime.startsWith("text/") && !interactive) ||
+        attachment.mime.startsWith("text/") ||
         ["application/json", "application/xml"].includes(attachment.mime)
       ) {
         try {
@@ -366,11 +395,22 @@ export function AttachmentPreview({
       <DialogTrigger asChild>
         <button
           type="button"
-          onClick={() => void show()}
+          // A demo opens in its own view: its button must not open, or announce, the dialog.
+          {...(interactive && {
+            "aria-haspopup": undefined,
+            "aria-expanded": undefined,
+            "aria-controls": undefined,
+            "aria-busy": opening || undefined,
+          })}
+          onClick={(event) => {
+            if (!interactive) return void show();
+            event.preventDefault();
+            void showDemo();
+          }}
           className={
             label === undefined
               ? "flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
-              : "inline cursor-pointer text-primary underline underline-offset-2"
+              : "inline cursor-pointer text-primary underline underline-offset-2 aria-busy:cursor-progress"
           }
         >
           {label ?? (
@@ -378,6 +418,12 @@ export function AttachmentPreview({
               <File className="size-ds-icon-sm shrink-0" />
               <span className="truncate">{attachment.name}</span>
             </>
+          )}
+          {opening && (
+            <LoaderCircle
+              className="ml-ds-1 inline size-ds-icon-xs shrink-0 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
           )}
         </button>
       </DialogTrigger>
@@ -398,20 +444,6 @@ export function AttachmentPreview({
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
-          ) : interactive ? (
-            <Button
-              onClick={() => {
-                setDemoError(null);
-                void openDemo(
-                  value.name,
-                  Promise.resolve().then(() => staticDemo(value.data)),
-                ).catch((cause) =>
-                  setDemoError(cause instanceof Error ? cause.message : "Could not open demo."),
-                );
-              }}
-            >
-              Open interactive demo
-            </Button>
           ) : pdf ? (
             <div className="flex min-h-0 flex-col gap-2">
               <div
@@ -456,9 +488,9 @@ export function AttachmentPreview({
           ) : (
             <p className="text-sm">Download this attachment to open it.</p>
           )}
-          {(demoError || save.error) && (
+          {save.error && (
             <p role="alert" className="mt-3 text-sm text-destructive">
-              {demoError || save.error}
+              {save.error}
             </p>
           )}
         </DialogBody>

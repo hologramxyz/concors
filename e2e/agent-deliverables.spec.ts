@@ -46,11 +46,12 @@ test("saved agent links download and open an isolated interactive demo after sou
     expect(await readFile(await download.path())).toEqual(archive);
     await dialog.getByRole("button", { name: "Close attachment" }).click();
 
-    await log.getByRole("button", { name: "Try the demo" }).click();
+    // One click opens the demo itself, with no dialog in between.
     const [popup] = await Promise.all([
       page.waitForEvent("popup"),
-      page.getByRole("button", { name: "Open interactive demo" }).click(),
+      log.getByRole("button", { name: "Try the demo" }).click(),
     ]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     const frame = popup.frameLocator('iframe[title="Interactive demo"]');
     await expect(frame.getByRole("heading", { name: "Pricing prototype" })).toBeVisible();
     await frame.getByRole("button", { name: "Try the demo" }).click();
