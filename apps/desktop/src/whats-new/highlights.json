@@ -88,5 +88,19 @@
       "title": "Outbound callbacks for bot automations",
       "body": "Managed bot automations can now POST signed completion callbacks to a webhook URL and show delivery status in Bot settings."
     }
+  ],
+  "0.20.21": [
+    {
+      "title": "Make a bot from its character",
+      "body": "New bot opens the character board, and a name is all it needs: its role comes from the name."
+    },
+    {
+      "title": "Faster first file open",
+      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash."
+    },
+    {
+      "title": "Faster Plugins settings",
+      "body": "The Plugins settings page loads in one round trip instead of two."
+    }
   ]
 }
