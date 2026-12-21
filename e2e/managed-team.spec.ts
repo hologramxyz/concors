@@ -361,6 +361,14 @@ test("two teammates have separate session boards and can chat in the dock withou
     await checkBots(other, ["chief"], ["researcher", "maya"]);
     await button(other, "shipping").click();
     await expect(other.getByLabel("Bot project")).toHaveCount(0);
+    const draft = other.getByLabel("Message", { exact: true });
+    await draft.fill("Keep this channel draft");
+    const creator = await newBot(other);
+    await expect(other.locator("[data-team-page]")).toContainText("shipping");
+    await other.keyboard.press("Escape");
+    await expect(creator).toHaveCount(0);
+    await expect(button(other, "shipping")).toHaveAttribute("aria-current", "page");
+    await expect(draft).toHaveValue("Keep this channel draft");
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");

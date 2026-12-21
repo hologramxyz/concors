@@ -30,19 +30,7 @@ export interface BotEntry {
   chat: () => ReactNode;
 }
 
-export function NewBot({
-  personal,
-  team,
-  busy,
-  close,
-}: {
-  personal: boolean;
-  team: boolean;
-  busy: boolean;
-  close: () => void;
-}) {
-  const { go, goSolo } = useTeam();
-  if (!personal && !team) return null;
+export function NewBot({ busy, onCreate }: { busy: boolean; onCreate: () => void }) {
   return (
     <Button
       variant="ghost"
@@ -50,11 +38,7 @@ export function NewBot({
       aria-label="New bot"
       title="New bot"
       disabled={busy}
-      onClick={() => {
-        close();
-        if (personal) goSolo("bot");
-        else go("bot");
-      }}
+      onClick={onCreate}
     >
       <Plus />
     </Button>

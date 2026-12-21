@@ -20,6 +20,7 @@ import type { PersonalWorkspace } from "@/personal/tasks";
 import { AgentBotPage } from "./agent-bot-page";
 import { useAgentBots, workspaceBots } from "./agent-bots";
 import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
+import { ConversationDialog } from "./forms";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { TeamConversation } from "./conversation";
@@ -57,6 +58,7 @@ function Dock(props: Props) {
     (local.available && state.personal.available && !state.team);
   const canCreateTeam = !!state.team;
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [windows, setWindows] = useState(emptyWindows);
   const dock = useRef<HTMLElement>(null);
   const [panelWidth, setPanelWidth] = useState(0);
@@ -262,8 +264,22 @@ function Dock(props: Props) {
       start(false);
     }
   };
-  const create = (
-    <NewBot personal={canCreatePersonal} team={canCreateTeam} busy={busy} close={close} />
+  // Keep the underlying page mounted so Cancel preserves its thread, scroll and draft.
+  const create = (canCreatePersonal || canCreateTeam) && (
+    <NewBot
+      busy={busy}
+      onCreate={() => {
+        close();
+        setCreating(true);
+      }}
+    />
+  );
+  const creator = creating && (
+    <ConversationDialog
+      mode="bot"
+      {...(canCreatePersonal ? { personalBot: props } : {})}
+      onClose={() => setCreating(false)}
+    />
   );
   const directory = (
     <BotDirectory
@@ -297,6 +313,7 @@ function Dock(props: Props) {
     return (
       <aside data-bot-dock="" aria-label="Bot chats">
         {launcher}
+        {creator}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
             size="fullscreen"
@@ -332,6 +349,7 @@ function Dock(props: Props) {
         }
       }}
     >
+      {creator}
       {[...active, ...minimized].map((current) => (
         <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
           <div
