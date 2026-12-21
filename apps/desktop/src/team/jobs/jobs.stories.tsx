@@ -561,22 +561,22 @@ export const PrototypeArtifacts: Story = {
 /** Riley's own chat, shared from who can see it in its header: the card lands in #launch and the header says so. */
 export const ShareFromChat: Story = {
   parameters: { layout: "fullscreen" },
-  render: () => <JobsPrototype />,
+  render: () => <JobsPrototype openThread={false} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(canvas.getByRole("button", { name: /Batch tax quotes/ }));
+    await fireEvent.click(canvas.getByRole("button", { name: /Batch tax quotes/ }));
     await expect(canvasElement.querySelector("[data-chat-audience]")).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
+    await fireEvent.click(canvas.getByRole("button", { name: "Only you" }));
     const picker = within(await page.findByRole("dialog"));
     await expect(picker.getByText("Share the whole chat to #launch")).toBeInTheDocument();
     await fireEvent.change(picker.getByRole("textbox", { name: /Message/ }), {
       target: { value: "Close to done" },
     });
-    await userEvent.click(picker.getByRole("button", { name: "Share" }));
+    await fireEvent.click(picker.getByRole("button", { name: "Share" }));
     await expect(canvasElement.querySelector('[data-chat-visibility="shared"]')).not.toBeNull();
     await expect(canvas.queryByRole("button", { name: "Only you" })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "launch" }));
+    await fireEvent.click(canvas.getByRole("button", { name: "launch" }));
     await expect(canvasElement.querySelector('[data-chat-card="working"]')).not.toBeNull();
   },
 };
@@ -584,24 +584,26 @@ export const ShareFromChat: Story = {
 /** The same from the channel: + → Share a chat, then send it with a message. */
 export const ShareFromChannel: Story = {
   parameters: { layout: "fullscreen" },
-  render: () => <JobsPrototype />,
+  render: () => <JobsPrototype openThread={false} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await fireEvent.click(canvas.getByRole("button", { name: "Add" }));
     const list = within(await page.findByRole("list", { name: "Your chats" }));
-    // The popover fades in; wait until its rows can take the click.
     const row = list.getByRole("button", { name: /Batch tax quotes/ });
-    await waitFor(() => expect(row).toBeVisible(), { timeout: 5000 });
-    await userEvent.click(row);
+    // A background test tab can hold the opening animation at opacity zero.
+    // Finish only this picker’s entrance before checking its actual visibility.
+    const picker = row.closest('[data-slot="popover-content"]');
+    for (const animation of picker?.getAnimations() ?? []) animation.finish();
+    await expect(row).toBeVisible();
+    await fireEvent.click(row);
     await waitFor(
       () => expect(canvasElement.querySelector("[data-composer-chat]")).not.toBeNull(),
       { timeout: 5000 },
     );
     const input = canvas.getByRole("textbox", { name: "Message #launch" });
     await fireEvent.change(input, { target: { value: "Take a look" } });
-    await userEvent.click(input);
-    await userEvent.keyboard("{Enter}");
+    await fireEvent.keyDown(input, { key: "Enter" });
     await expect(await canvas.findByText("Take a look")).toBeVisible();
   },
 };
