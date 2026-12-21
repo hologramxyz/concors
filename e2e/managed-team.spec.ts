@@ -172,6 +172,12 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await newBot(page);
+    await botSettings(page);
+    await botChoice(page, "Runs on", "Concors Cloud");
+    await botSettings(page);
+    await expect(page.getByLabel("Bot settings", { exact: true })).toContainText(
+      "Uses Concors credits",
+    );
     await chooseTemplate(page, "Writer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "writer", exact: true })).toBeVisible();

@@ -47,7 +47,7 @@ export function CreateBotDialog({
     home.data?.personalSpaceId !== undefined &&
     (!activeTeam || !!home.data?.privateBotWorkspaces) &&
     !!model;
-  const canShare = !!user && !!team && !!model;
+  const canShare = !!user && !!team && !!model && (!personalBot || !!activeTeam);
   const canConnect = !!personalBot && !activeTeam && !!home.data?.externalBots;
   const options: Runner[] = [];
   if (privateCloud || canShare) options.push("cloud");
@@ -61,7 +61,9 @@ export function CreateBotDialog({
     if (!personalBot) return "cloud";
     const saved = lastRunner(preference, options);
     if (saved && (saved !== "cloud" || privateCloud)) return saved;
-    return privateCloud ? "cloud" : "local";
+    // A connected computer gets first choice. Keep that choice stable while its
+    // catalog loads, even if no usable agent is installed.
+    return runtime.connected || !privateCloud ? "local" : "cloud";
   });
   const [pending, setPending] = useState<Runner | "share" | null>(null);
   const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
@@ -187,7 +189,21 @@ export function CreateBotDialog({
             <AccessIcon className="size-ds-icon-sm shrink-0" />
             <span className="truncate">{access}</span>
             <RunnerIcon className="ml-auto size-ds-icon-sm shrink-0" />
-            <span className="truncate">{runners[runner].label}</span>
+            <span className="min-w-0 text-right">
+              {runners[runner].label}
+              {runner === "local" || runner === "cloud" ? (
+                <small className="block text-xs group-open/settings:hidden">
+                  {runner === "cloud"
+                    ? "Uses Concors credits"
+                    : "Uses your subscription or API key"}
+                </small>
+              ) : null}
+              {runner === "local" && !runtime.ready && !expanded && (
+                <small role="status" className="block text-xs">
+                  {runtime.status || "Choose an agent in Bot settings."}
+                </small>
+              )}
+            </span>
             <ChevronDown className="size-ds-icon-sm shrink-0 group-open/settings:rotate-180" />
           </summary>
           <fieldset disabled={busy} className={cn(fieldStack, "p-px pb-ds-3")}>

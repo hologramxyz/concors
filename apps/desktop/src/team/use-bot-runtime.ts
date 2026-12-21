@@ -113,6 +113,7 @@ export function useBotRuntime(personal: BotMachine | undefined) {
     installed,
     catalog,
     status,
+    connected,
     ready: !status && !!selected,
     create,
     bots,

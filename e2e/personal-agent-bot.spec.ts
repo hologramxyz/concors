@@ -80,10 +80,14 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
   const summary = dialog.getByLabel("Bot settings", { exact: true });
   await expect(summary).toContainText("Only me");
+  await expect(summary).toContainText("Your computer");
+  await expect(summary).toContainText("Uses your subscription or API key");
   await page.screenshot({ path: testInfo.outputPath("new-bot.png"), animations: "disabled" });
   await botSettings(page);
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
   const agent = dialog.getByRole("combobox", { name: "Agent", exact: true });
+  await expect(runtime).toContainText("Your computer");
+  await botChoice(page, "Runs on", "Concors Cloud");
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
