@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import {
   ChevronRight,
   Columns2,
@@ -231,7 +231,7 @@ function ActionLine({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   chatCard: ReactNode;
-  live: import("@concors/protocol").AgentInfo["status"] | undefined;
+  live: AgentInfo["status"] | undefined;
 }) {
   const local = useOutcome(action.id);
   // Another device may have claimed the request since our failed attempt.
