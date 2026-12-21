@@ -210,10 +210,12 @@ const anaSays: JobMessage = {
   author: { kind: "person", id: ids.ana, name: "Ana Lima" },
 };
 
-export function JobsPrototype() {
+export function JobsPrototype({ openThread = true }: { openThread?: boolean }) {
   const [mine, setMine] = useState<Job>(needsYou);
-  const [panel, setPanel] = useState<Panel>({ kind: "thread", job: needsYou.id });
-  const [cameFromThread, setCameFromThread] = useState(true);
+  const [panel, setPanel] = useState<Panel>(
+    openThread ? { kind: "thread", job: needsYou.id } : null,
+  );
+  const [cameFromThread, setCameFromThread] = useState(openThread);
   const [forks, setForks] = useState<Fork[]>([]);
   const [main, setMain] = useState<Main>({ kind: "channel" });
   const [shares, setShares] = useState<Record<string, { room: string; stopped: boolean }>>({});
