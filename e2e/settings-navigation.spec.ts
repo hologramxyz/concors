@@ -26,7 +26,7 @@ test("settings replace the app sidebar with grouped pages and return to the app"
   const account = settingsNavigation.getByRole("button", { name: "Account", exact: true });
   await expect(account).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Organization", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cloud machines", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Session", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "VPS subscriptions" })).toHaveCount(0);
 
