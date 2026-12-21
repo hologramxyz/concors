@@ -728,6 +728,8 @@ export class TestAgentProvider implements AgentProvider {
               "---",
               "",
               "> Put the site live at [the domain](https://example.com).",
+              '::browser-complete{title="Checked development app startup"}',
+              "> Then check that it responds.",
               ">",
               "> **Part 1: Railway**",
               ">",
@@ -747,6 +749,27 @@ export class TestAgentProvider implements AgentProvider {
             id: `nested-link-${this.turnId}`,
             type: "agentMessage",
             text: "Rendered [the clip](clips/render.txt).",
+          },
+        });
+      }
+      if (text === "Show browser-check results") {
+        this.emit("item/completed", {
+          item: {
+            id: `browser-check-${this.turnId}`,
+            type: "agentMessage",
+            text: [
+              "I checked the development app startup.",
+              '::browser-complete{title="Checked development app startup"}',
+              "The first request took longer than expected.",
+              "",
+              '::browser-complete{title="Found a startup delay"}',
+              "",
+              'Inline example: `::browser-complete{title="Example"}`.',
+              "",
+              "```",
+              '::browser-complete{title="Example"}',
+              "```",
+            ].join("\n"),
           },
         });
       }
