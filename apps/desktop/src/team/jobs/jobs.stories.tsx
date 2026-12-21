@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 
 import { TeamContext } from "../state";
 import { ids, storyTeam, view } from "../story-fixtures";
@@ -570,7 +570,9 @@ export const ShareFromChat: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Only you" }));
     const picker = within(await page.findByRole("dialog"));
     await expect(picker.getByText("Share the whole chat to #launch")).toBeInTheDocument();
-    await userEvent.type(picker.getByRole("textbox", { name: /Message/ }), "Close to done");
+    await fireEvent.change(picker.getByRole("textbox", { name: /Message/ }), {
+      target: { value: "Close to done" },
+    });
     await userEvent.click(picker.getByRole("button", { name: "Share" }));
     await expect(canvasElement.querySelector('[data-chat-visibility="shared"]')).not.toBeNull();
     await expect(canvas.queryByRole("button", { name: "Only you" })).toBeNull();
@@ -593,10 +595,10 @@ export const ShareFromChannel: Story = {
     await waitFor(() => expect(row).toBeVisible());
     await userEvent.click(row);
     await waitFor(() => expect(canvasElement.querySelector("[data-composer-chat]")).not.toBeNull());
-    await userEvent.type(
-      canvas.getByRole("textbox", { name: "Message #launch" }),
-      "Take a look{Enter}",
-    );
+    const input = canvas.getByRole("textbox", { name: "Message #launch" });
+    await fireEvent.change(input, { target: { value: "Take a look" } });
+    await userEvent.click(input);
+    await userEvent.keyboard("{Enter}");
     await expect(await canvas.findByText("Take a look")).toBeVisible();
   },
 };
