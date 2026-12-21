@@ -88,6 +88,22 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     });
     await expect(expand).toBeAttached();
     await expect.poll(titleX).toBe(singleX);
+    const projects = page.getByRole("region", { name: "Projects", exact: true });
+    const folder = projects.locator("[data-project-icon]").first();
+    const centerX = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    await expand.hover();
+    const arrow = expand.locator("svg.lucide-chevron-right");
+    await expect(arrow).toBeVisible();
+    const folderX = await folder.evaluate(centerX);
+    expect(await expand.evaluate(centerX)).toBeCloseTo(folderX);
+    expect(await arrow.evaluate(centerX)).toBeCloseTo(folderX);
+    await projects.screenshot({
+      path: test.info().outputPath("split-arrow.png"),
+      animations: "disabled",
+    });
     await expand.click();
     const children = page.locator("[data-sidebar-session]");
     await expect(children).toHaveCount(2);

@@ -269,8 +269,8 @@ export function SidebarTabRow({
       onClick={onOpen}
       className={cn(
         "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        // The split disclosure already supplies half the gap before the title.
-        split && !phone ? "pl-ds-1" : "pl-ds-2",
+        // The desktop disclosure sits under the project icon. Keep the title aligned with other chats.
+        split && !phone ? "pl-ds-3" : "pl-ds-2",
       )}
     >
       {split ? (
@@ -331,7 +331,10 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="group/disclosure ml-ds-2 grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
+          className={cn(
+            phone && "ml-ds-2",
+            "group/disclosure grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto",
+          )}
         >
           {/* The tab summarizes all its agents. It has no single provider logo. */}
           {state && (
