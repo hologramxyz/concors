@@ -28,6 +28,8 @@ import { remarkFileMentions } from "./file-mentions";
 import { AttachmentPreview, InlineImage } from "./attachment-preview";
 import { messageImageIndex } from "./message-images";
 import { quotedSource } from "./markdown-quote";
+import { linkedSession } from "./linked-session";
+import { SessionLink } from "./session-link";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 const HighlightedCode = lazy(() => import("./highlighted-code"));
 
@@ -154,6 +156,13 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
     preview && connection?.endpoint.kind === "remote"
       ? connection.previewUrl(preview.preview)
       : null;
+  const session = href ? linkedSession(href) : null;
+  if (session)
+    return (
+      <SessionLink id={session} fallback={content}>
+        {content}
+      </SessionLink>
+    );
   if (href?.startsWith("attachment:")) {
     const index = item?.attachments?.findIndex(({ source }) => source === href) ?? -1;
     const attachment = item?.attachments?.[index];
@@ -294,6 +303,7 @@ export function AgentMarkdown({
           urlTransform={(url, key) =>
             key === "src" ||
             url.startsWith("attachment:") ||
+            linkedSession(url) ||
             (openFile &&
               (/^file:\/\//i.test(url) ||
                 /^[a-z]:[\\/]/i.test(url) ||

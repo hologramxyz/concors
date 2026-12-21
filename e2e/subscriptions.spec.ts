@@ -238,6 +238,57 @@ test("adds accounts to a library and assigns one per provider to each machine", 
   }
 });
 
+// Reported Dec 21: one email with a team and a personal plan. Only the team one was signed in on a
+// machine in reach, and the personal one's limits kept loading for good.
+test("an account signed in on no machine in reach says so instead of loading", async ({ page }) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-subscriptions-out-of-reach-"));
+  const library = new SubscriptionLibrary();
+  for (const id of ["claude-team-e2e", "claude-personal-e2e"])
+    library.save(id, { engine: "claude", nickname: "Account", accountLabel: "me@example.test" });
+  try {
+    await forgetSubscriptions();
+    await onDaemon(7430, async (provider) => {
+      const { revision } = await provider({ kind: "list" });
+      const saved = await provider({
+        kind: "save",
+        config: subscriptionConfig("claude-team-e2e", "claude", "Account"),
+        expectedRevision: revision,
+      });
+      await provider({
+        kind: "activate",
+        engine: "claude",
+        id: "claude-team-e2e",
+        expectedRevision: saved.revision,
+      });
+    });
+    await signedIn(page, undefined, library);
+    await managedHost(page);
+    await page.goto("/");
+    await seedProject(page, "Subscriptions out of reach", directory);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: /^Account:/ })
+      .click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("button", { name: "Subscriptions", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Second machine Claude subscription" }).click();
+    const choices = page.getByRole("menuitemradio", { name: "Use me@example.test" });
+    await expect(choices).toHaveCount(2);
+    await expect(choices.filter({ hasText: "Session" })).toHaveCount(1);
+    await expect(
+      choices.filter({ hasText: "Connect this account to see session and weekly usage" }),
+    ).toHaveCount(1);
+    await page.screenshot({ path: test.info().outputPath("out-of-reach.png") });
+  } finally {
+    await forgetSubscriptions().catch(() => undefined);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("another computer lists the same accounts, and what each machine uses", async ({ page }) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-subscriptions-other-computer-"));
