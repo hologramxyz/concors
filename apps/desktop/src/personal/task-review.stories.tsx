@@ -45,7 +45,11 @@ const agent: AgentInfo = {
   turnStartedAt: null,
 };
 
-const samples: { task: PersonalTask; brief: SupervisorBrief }[] = [
+interface Sample {
+  task: PersonalTask;
+  brief?: SupervisorBrief;
+}
+const samples: Sample[] = [
   {
     task: {
       agent: {
@@ -168,11 +172,9 @@ const report = {
 };
 
 // Keep the real task controls and replace only the transport. A preview must never contact an agent.
-function TaskReview({ list, showReport = false }: { list: boolean; showReport?: boolean }) {
-  const [active, setActive] = useState<(typeof samples)[number] | undefined>(
-    showReport ? report : undefined,
-  );
-  const rows = showReport ? [report] : samples;
+function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
+  const [active, setActive] = useState(initial);
+  const rows = initial ? [initial] : samples;
   const [receipt, record] = useState("");
   const [connection] = useState(
     () =>
@@ -250,7 +252,7 @@ function TaskReview({ list, showReport = false }: { list: boolean; showReport?: 
             onDelivered={() => undefined}
             review={{ key, following: [] }}
             setReview={() => setActive(undefined)}
-            briefs={new Map([[active.task.agent.id, active.brief]])}
+            briefs={active.brief && new Map([[active.task.agent.id, active.brief]])}
             machine={undefined}
             now={now}
             canEdit
@@ -306,7 +308,7 @@ export const List: StoryObj = {
 };
 
 export const Report: StoryObj = {
-  render: () => <TaskReview list showReport />,
+  render: () => <TaskReview list initial={report} />,
   play: async ({ canvas, userEvent }) => {
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByText("Campaign review for Sunday").tagName).toBe("STRONG");
@@ -323,5 +325,30 @@ export const Report: StoryObj = {
     await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
     await userEvent.clear(draft);
     await expect(dialog.getByRole("button", { name: "Verify delivery" })).toBeEnabled();
+  },
+};
+
+export const InterruptedWithoutBrief: StoryObj = {
+  render: () => (
+    <TaskReview
+      list
+      initial={{
+        task: {
+          agent: { ...agent, status: "interrupted", attention: null, turnId: null },
+          title: agent.name,
+          project: "Concors",
+          stage: "Needs you",
+        },
+      }}
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByRole("heading", { name: agent.name })).toBeVisible());
+    await expect(dialog.getByText(/Work stopped\./)).toBeVisible();
+    await expect(dialog.queryByText("Last update")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Write follow-up" }));
+    await expect(dialog.getByLabelText("Message this session")).toHaveFocus();
+    await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
   },
 };

@@ -71,6 +71,8 @@ export function OverviewReview({
   const paused = !pending && !failed && !!agent.queuePaused && !!agent.queue?.length;
   const error = failed ? agent.error?.trim() : "";
   const recovery = taskRecovery(agent, brief, canEdit);
+  // Interrupted turns can have no saved update. Keep the chat identifiable as briefs load.
+  const stoppedChat = recovery && !failed ? row.title.trim() : "";
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = pickOf(explanation);
   const recommended =
@@ -194,9 +196,9 @@ export function OverviewReview({
             )}
           </p>
           {/* The most prominent words in the popup. */}
-          {title && (
+          {(stoppedChat || title) && (
             <h3 className="text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium break-words text-fg-primary">
-              {title}
+              {stoppedChat || title}
             </h3>
           )}
         </div>{" "}
@@ -204,7 +206,7 @@ export function OverviewReview({
           {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
           {recovery ? (
             <>
-              {recovery.summary && (
+              {recovery.summary && recovery.summary !== stoppedChat && (
                 <div className="selectable grid gap-ds-1 text-ui wrap-anywhere">
                   <span className="text-xs font-medium text-fg-secondary">{recovery.label}</span>
                   <p>{recovery.summary}</p>
@@ -218,7 +220,10 @@ export function OverviewReview({
               {specific && specific !== recovery.reason && specific !== recovery.summary && (
                 <p className="selectable text-ui wrap-anywhere">{specific}</p>
               )}
-              <p className="text-ui text-fg-secondary">{recovery.next}</p>
+              <p className="text-ui text-fg-secondary">
+                {stoppedChat && title !== stoppedChat && `${title} `}
+                {recovery.next}
+              </p>
             </>
           ) : explanation.status === "pending" ? (
             // Two quiet lines where the explanation will be, as tall as one of two lines, so

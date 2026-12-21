@@ -108,7 +108,7 @@ export function taskRecovery(
       ? "Open the chat to review queued messages before continuing."
       : failed
         ? "Send a revised request below or open the chat to investigate."
-        : "Tell the agent where to pick up in the message below.";
+        : "Tell the agent where to pick up.";
   return {
     label: update ? "Last update" : "Your request",
     summary: update || (prompt !== reason ? prompt : ""),
