@@ -652,6 +652,63 @@ test("filter sessions, step through requests and review an unread result once", 
   }
 });
 
+test("the Tasks filter keeps the project legible alongside its machine", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const project = "Concors Desktop";
+  await signedIn(page);
+  await managedHost(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const options of [{}, { url: "ws://127.0.0.1:7430/ws" }]) {
+    await seedProject(page, project, process.cwd(), options);
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+  }
+  await button("Tasks").click();
+  const selected = button(`Projects shown: ${project} Second machine`);
+  const option = page.getByRole("menuitemradio", { name: `${project} Second machine` });
+  await button("Projects shown: All projects").click();
+  await option.click();
+  await expect(selected).toBeVisible();
+  const projectText = selected.getByText(project, { exact: true });
+  const clipped = (label: Locator) => label.evaluate((node) => node.scrollWidth > node.clientWidth);
+  await page.setViewportSize({ width: 640, height: 740 });
+  await expect
+    .poll(() => clipped(page.getByRole("heading", { name: "Tasks", level: 2 })))
+    .toBe(false);
+  await expect.poll(() => clipped(projectText)).toBe(false);
+  await page.screenshot({ path: info.outputPath("filter-narrow.png"), animations: "disabled" });
+  await selected.hover();
+  const tooltip = page.getByRole("tooltip", { name: `${project}, Second machine` });
+  await expect(tooltip).toBeVisible();
+  await page.screenshot({ path: info.outputPath("filter-tooltip.png"), animations: "disabled" });
+  await selected.click();
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(selected).toBeFocused();
+  await page.setViewportSize({ width: 1100, height: 740 });
+  await expect
+    .poll(() => clipped(selected.getByText("Second machine", { exact: true })))
+    .toBe(false);
+  await page.screenshot({ path: info.outputPath("filter-dark.png"), animations: "disabled" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.screenshot({ path: info.outputPath("filter-light.png"), animations: "disabled" });
+  await selected.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: info.outputPath("filter-open-light.png"), animations: "disabled" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({ path: info.outputPath("filter-open-dark.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(selected).toBeFocused();
+});
+
 test("confirming a request advances the review in place and closes it after the last answer", async ({
   page,
 }) => {
