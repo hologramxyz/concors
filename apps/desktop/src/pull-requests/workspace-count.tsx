@@ -9,7 +9,7 @@ import { byOpenCount, pullRequestsLabel, repositoryLabel } from "./labels";
 import { workspaceOpenCount } from "./store";
 
 /**
- * A workspace's open pull request count, just before its sidebar row's actions menu. Hovering
+ * A workspace's open pull request count, in its sidebar row. Hovering
  * shows each repository's share, each opening that repository's pull requests; clicking the count
  * (or tapping, where there is no hover) opens the whole workspace's. Nothing is shown when the
  * workspace has none. Everything stays in Concors.
@@ -38,7 +38,10 @@ export function WorkspacePullRequestCount({
       }}
       className="mobile-tap-target flex h-6 shrink-0 items-center justify-center gap-1 rounded px-1.5 text-xs text-muted-foreground tabular-nums hover:text-sidebar-foreground data-[state=open]:text-sidebar-foreground"
     >
-      <GitPullRequest className="size-ds-icon-xs text-status-info-mark" aria-hidden="true" />
+      <GitPullRequest
+        className={cn("size-ds-icon-xs", mobile && "text-status-info-mark")}
+        aria-hidden="true"
+      />
       {count}
     </button>
   );

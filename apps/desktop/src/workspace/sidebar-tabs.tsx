@@ -107,10 +107,14 @@ function RowDot({
 }) {
   const background = status?.background ?? 0;
   const owner = bot && "Started by " + bot.name;
-  const hasIcon = !!status || !!bot;
+  // Idle provider marks are available on hover/focus. A result or question
+  // takes that slot on desktop; keep bot attribution and working badges visible.
+  const phone = useContext(CompactLayoutContext);
+  const quiet = !phone && !session && !bot;
+  const hasIcon = !!bot || (!!status && (!quiet || !state || state === "working"));
   return (
     <span
-      role={hasIcon ? "img" : undefined}
+      role={status || bot ? "img" : undefined}
       data-project-bot={bot ? "" : undefined}
       title={owner}
       aria-label={owner ?? (status ? `Agent status: ${status.status}` : undefined)}
@@ -118,13 +122,17 @@ function RowDot({
       data-provider={status?.provider}
       data-row-state={state}
       data-background-agents={background || undefined}
-      // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
-      className="relative flex size-[20px] shrink-0 items-center justify-center"
+      className={cn(
+        "relative flex size-[20px] shrink-0 items-center justify-center",
+        quiet &&
+          !state &&
+          "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:hover)]:opacity-0",
+      )}
     >
       {bot ? (
         <BotAvatar name={bot.name} appearance={bot.appearance} />
       ) : (
-        status && <ProviderIcon provider={status.provider} />
+        status && hasIcon && <ProviderIcon provider={status.provider} />
       )}
       {state === "working" ? (
         <RowBadge on={hasIcon} data-row-working="">
@@ -293,7 +301,7 @@ export function SidebarTabRow({
       {/* The time gives its place to the "…" button while that shows: hovered, focused, with its menu
           open or on a touch screen. An agent at work says so on its logo, where a time would only say
           "now". */}
-      {state !== "working" && (
+      {state !== "working" && (!selected || phone) && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
           {shortAge(row.time, now)}
         </span>
@@ -306,7 +314,7 @@ export function SidebarTabRow({
       data-tab-row=""
       data-selected={selected || undefined}
       className={cn(
-        "group/row flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius) pr-ds-1",
+        "group/row relative flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius) pr-ds-1",
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
@@ -433,7 +441,9 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
-                // Shows when the time hides (the same states), so the two never share the row's end.
+                // Share the trailing space with the timestamp. Leave the entire width
+                // to the selected chat until its menu is revealed.
+                "absolute right-ds-1 group-hover/row:static focus-visible:static aria-expanded:static [@media(hover:none)]:static",
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
@@ -512,13 +522,14 @@ export function SidebarTabRow({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
+        phone && <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
     </div>
   );
   return (
     <li
       ref={item}
+      className={phone ? undefined : "ml-ds-4"}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}

@@ -70,7 +70,7 @@ export function WorkspaceSidebarItem({
   toggles?: boolean;
   /** Offers New tab in the workspace's phone menu. */
   onNewTab?: ((projectId: string) => void) | undefined;
-  /** Offers a chevron over the icon on hover and keyboard focus, which only folds the workspace. */
+  /** Folds the workspace independently of the selected chat. */
   onToggleExpanded?: () => void;
   onOpenPullRequests?: (projectId: string, repository?: string) => void;
   execute: (operation: WorkspaceOperation) => Promise<void>;
@@ -119,26 +119,25 @@ export function WorkspaceSidebarItem({
       {attentionLabel && <p className="opacity-75">{attentionLabel}</p>}
     </>
   );
-  // Touch has no hover to reveal it, and the rail's icon is the whole control.
+  // Phones fold on the project name. Desktop has a separate, always visible toggle.
   const foldable = onToggleExpanded && !mobile && !compact && renaming === null;
   const image = (
     <span className="relative flex shrink-0">
-      <span
-        className={cn(
-          "flex",
-          foldable &&
-            "group-hover:opacity-0 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-0",
-        )}
-      >
-        <ProjectImage
-          key={icon?.source ?? "fallback"}
-          source={icon?.source ?? null}
-          isGit={icon?.isGit ?? false}
-          name={project.name}
-        />
-      </span>
+      <ProjectImage
+        key={icon?.source ?? "fallback"}
+        source={icon?.source ?? null}
+        isGit={icon?.isGit ?? false}
+        name={project.name}
+      />
       <AttentionBadge attention={attention} label={attentionLabel} />
     </span>
+  );
+  const count = !compact && onOpenPullRequests && (
+    <WorkspacePullRequestCount
+      project={project}
+      listing={pullRequests}
+      onOpen={onOpenPullRequests}
+    />
   );
   const button = (
     <button
@@ -167,7 +166,7 @@ export function WorkspaceSidebarItem({
         <span
           className={cn(
             "truncate py-1 [text-box:trim-both_cap_alphabetic]",
-            current === false && "text-sidebar-foreground/80",
+            mobile ? current === false && "text-sidebar-foreground/80" : "font-semibold",
           )}
         >
           {mobile ? (
@@ -225,29 +224,6 @@ export function WorkspaceSidebarItem({
         mobile && "mobile-project",
       )}
     >
-      {foldable && (
-        // Laid over the icon rather than beside it, so the row's layout is the same either way.
-        <SidebarTooltip content={expanded ? "Collapse" : "Expand"}>
-          <button
-            type="button"
-            aria-label={`${expanded ? "Collapse" : "Expand"} ${project.name}`}
-            aria-expanded={!!expanded}
-            data-workspace-toggle={project.id}
-            onClick={onToggleExpanded}
-            className="absolute inset-y-0 left-0 z-10 flex w-[30px] items-center rounded-(--ds-sidebar-row-radius) pl-ds-2 text-muted-foreground opacity-0 group-hover:opacity-100 group-has-[:focus-visible:not([data-pointer-focus])]:opacity-100 hover:text-sidebar-foreground"
-          >
-            {/* In pixels, as `ProjectImage` is: the folder glyph it replaces is 16 of its 20. */}
-            <span className="flex size-[20px] items-center justify-center">
-              <ChevronRight
-                className={cn(
-                  "size-ds-icon-md transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
-                  expanded && "rotate-90",
-                )}
-              />
-            </span>
-          </button>
-        </SidebarTooltip>
-      )}
       {renaming !== null ? (
         <div className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 px-ds-2">
           {image}
@@ -279,14 +255,7 @@ export function WorkspaceSidebarItem({
       ) : (
         <SidebarTooltip content={details}>{button}</SidebarTooltip>
       )}
-      {/* Before the menu, so every row's "…" sits at the same edge. */}
-      {!compact && onOpenPullRequests && (
-        <WorkspacePullRequestCount
-          project={project}
-          listing={pullRequests}
-          onOpen={onOpenPullRequests}
-        />
-      )}
+      {mobile && count}
       {!compact && (
         <ProjectActions
           project={project}
@@ -303,6 +272,26 @@ export function WorkspaceSidebarItem({
             renameInput.current?.focus();
           }}
         />
+      )}
+      {!mobile && count}
+      {foldable && (
+        <SidebarTooltip content={expanded ? "Collapse" : "Expand"}>
+          <button
+            type="button"
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${project.name}`}
+            aria-expanded={!!expanded}
+            data-workspace-toggle={project.id}
+            onClick={onToggleExpanded}
+            className="grid size-ds-6 shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-focus"
+          >
+            <ChevronRight
+              className={cn(
+                "size-ds-icon-sm transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+                expanded && "rotate-90",
+              )}
+            />
+          </button>
+        </SidebarTooltip>
       )}
     </li>
   );
@@ -326,7 +315,6 @@ export function AttentionBadge({
       role="img"
       aria-label={label}
       data-workspace-attention={attention.kind}
-      // Above the chevron that replaces the icon on hover, which still takes the click.
       // Cut out of whatever the row is filled with (`workspace-badge-surface`), in whole pixels so
       // it stays round.
       className="workspace-badge-surface pointer-events-none absolute -right-1 -bottom-1 z-20 flex size-[10px] items-center justify-center rounded-full"

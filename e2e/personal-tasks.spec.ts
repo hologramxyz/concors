@@ -394,7 +394,9 @@ test("answer a personal task and follow up in the same session without a team", 
     await dialog.getByRole("link").click();
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await expect(button("Switch machine")).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
+    await button("Open project menu").click();
+    await expect(page.getByRole("menuitem", { name: "Second machine", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await button("Tasks").click();
     await expect(page.getByRole("region", { name: "Done", exact: true })).toContainText(
       "Personal studio",

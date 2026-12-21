@@ -505,6 +505,7 @@ function WorkspaceTabs({
       as="li"
       keep
       data-drop-workspace={project.id}
+      data-project-chats=""
       open={open && some && workspace?.open !== false}
       appear={arrives}
       onClosed={() => {
@@ -513,7 +514,7 @@ function WorkspaceTabs({
         setArrives(true);
       }}
     >
-      <ul aria-label={`${project.name} tabs`} className="space-y-0.5">
+      <ul data-project-chat-list="" aria-label={`${project.name} tabs`} className="space-y-0.5">
         <RevealItems>{children}</RevealItems>
       </ul>
     </Collapse>

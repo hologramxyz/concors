@@ -262,8 +262,11 @@ test("chats keep their drafts and live status while the sidebar is collapsed", a
     ).toHaveCount(2);
     await expectOnlyIconControlTooltips(page, rail);
     const expandedCodex = rail.locator('button[data-agent-id]:has([data-provider="codex"])');
-    await expect(expandedCodex.locator('[data-provider="codex"]')).toBeVisible();
+    const provider = expandedCodex.locator('[data-provider="codex"]');
+    await page.mouse.move(700, 400);
+    await expect(provider).toHaveCSS("opacity", "0");
     await hoverControl(page, expandedCodex);
+    await expect(provider).toHaveCSS("opacity", "1");
     await expect(page.getByRole("tooltip")).toContainText("Codex");
     await page.keyboard.press("Escape");
     await codex.fill("hold");

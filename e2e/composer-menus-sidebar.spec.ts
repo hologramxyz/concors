@@ -394,19 +394,17 @@ test("each workspace folds on its own, from a chevron or its name, across restar
     await expect(list("Fold first")).toBeVisible();
     await expect(list("Fold second")).toBeVisible();
 
-    // The chevron replaces the icon in the same place, moving nothing.
+    // The disclosure stays on the trailing edge and never covers the project icon.
     await page.mouse.move(700, 300);
     const icon = row("Fold first").locator("[data-project-icon]");
-    await expect(toggle("Fold first")).toHaveCSS("opacity", "0");
     const before = await name("Fold first").boundingBox();
-    const iconBox = await icon.boundingBox();
-    await row("Fold first").hover();
+    const glyph = await toggle("Fold first").boundingBox();
     await expect(toggle("Fold first")).toHaveCSS("opacity", "1");
-    await expect(icon.locator("xpath=..")).toHaveCSS("opacity", "0");
+    await row("Fold first").hover();
+    await expect(icon).toBeVisible();
     expect(await name("Fold first").boundingBox()).toEqual(before);
-    const glyph = await toggle("Fold first").locator("svg").boundingBox();
-    expect(glyph && iconBox && Math.abs(glyph.x + 8 - (iconBox.x + 10))).toBeLessThanOrEqual(1);
-    expect(glyph && iconBox && Math.abs(glyph.y + 8 - (iconBox.y + 10))).toBeLessThanOrEqual(1);
+    expect(await toggle("Fold first").boundingBox()).toEqual(glyph);
+    expect(glyph && before && glyph.x >= before.x + before.width).toBe(true);
     await expect(toggle("Fold first")).toHaveAttribute("aria-label", "Collapse Fold first");
     await shots(page, "workspace-chevron-expanded");
 
@@ -446,9 +444,9 @@ test("each workspace folds on its own, from a chevron or its name, across restar
     await name("Fold first").click();
     await expect(toggle("Fold first")).toHaveAttribute("aria-expanded", "true");
 
-    // The keyboard reaches it, and focus reveals it.
-    await name("Fold first").focus();
-    await page.keyboard.press("Shift+Tab");
+    // The keyboard reaches the disclosure after the project menu.
+    await row("Fold first").getByRole("button", { name: "Actions for Fold first" }).focus();
+    await page.keyboard.press("Tab");
     await expect(toggle("Fold first")).toBeFocused();
     await expect(toggle("Fold first")).toHaveCSS("opacity", "1");
     await page.keyboard.press("Enter");
@@ -461,7 +459,7 @@ test("each workspace folds on its own, from a chevron or its name, across restar
   }
 });
 
-test("the attention dot stays over the chevron, only while collapsed", async ({ page }) => {
+test("the attention dot stays on the project icon, only while collapsed", async ({ page }) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(join(tmpdir(), "concors-fold-dot-"));
   const other = await mkdtemp(join(tmpdir(), "concors-fold-dot-other-"));
@@ -490,17 +488,11 @@ test("the attention dot stays over the chevron, only while collapsed", async ({ 
     await toggle.click();
     await expect(dot).toBeVisible();
     await expect(toggle).toHaveCSS("opacity", "1");
-    // The dot is painted above the chevron, yet the chevron still takes the click.
-    const box = await dot.boundingBox();
-    expect(
-      box &&
-        (await page.evaluate(
-          ({ x, y }) =>
-            document.elementFromPoint(x, y)?.closest("[data-workspace-toggle]") !== null,
-          { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-        )),
-    ).toBe(true);
-    await shots(page, "workspace-dot-over-chevron");
+    const icon = row.locator("[data-project-icon]");
+    const mark = await icon.boundingBox();
+    const badge = await dot.boundingBox();
+    expect(mark && badge && badge.x < mark.x + mark.width && badge.x >= mark.x).toBe(true);
+    await shots(page, "workspace-dot-on-icon");
     await toggle.click();
     await expect(dot).toHaveCount(0);
   } finally {

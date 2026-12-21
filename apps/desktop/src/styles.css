@@ -1731,6 +1731,24 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   width: 0;
   height: 0;
 }
+/* Group the open project's chats without adding space between folded folders.
+   A guide appears only while pointing at the project heading. */
+#app-sidebar [data-project-chat-list] {
+  padding-bottom: var(--ds-space-3);
+}
+@media (hover: hover) {
+  #app-sidebar [data-workspace-row]:hover + [data-project-chats] [data-project-chat-list] {
+    position: relative;
+  }
+  #app-sidebar [data-workspace-row]:hover + [data-project-chats] [data-project-chat-list]::before {
+    content: "";
+    position: absolute;
+    inset: var(--ds-space-1) auto var(--ds-space-4) var(--ds-space-3);
+    width: 1px;
+    background: var(--ds-border-default);
+    pointer-events: none;
+  }
+}
 /* A workspace icon's attention badge, cut out of whatever fills its row: the opaque surface behind
    the row, with the row's own translucent fill laid over it as the selected tab's badge does. A row
    sets both as it sets its fill. */

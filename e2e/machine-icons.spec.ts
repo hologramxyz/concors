@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signedIn } from "./signed-in.ts";
+import { seedProject } from "./support/projects.ts";
 import { managedHost } from "./support/managed-host.ts";
 
 const LONG_NAME = "my-production-server-with-a-very-long-name-for-the-team";
@@ -75,6 +76,8 @@ async function manage(page: Page) {
 
 test("machine icons persist, update project groups, and reset", async ({ page }) => {
   const state = await fixture(page);
+  await seedProject(page, "Local icons", process.cwd());
+  await seedProject(page, "Cloud icons", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
   const localRow = page.getByRole("region", { name: "This computer", exact: true });
   const server = page.getByRole("region", { name: LONG_NAME, exact: true });
   await expect(localRow.locator('[data-machine-icon="local"]')).toBeVisible();
