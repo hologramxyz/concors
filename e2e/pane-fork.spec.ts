@@ -77,6 +77,8 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     await rowActions.click();
     await expect(page.getByRole("menuitem", { name: "Fork chat", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
+    const titleX = () => tabRow.locator(".truncate").evaluate((el) => el.getBoundingClientRect().x);
+    const singleX = await titleX();
     // Split, the tab holds two chats: the row cannot tell which, so each pane's menu does it.
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
@@ -84,6 +86,8 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     const expand = page.getByRole("button", {
       name: /^Expand sessions in Something worth forking/,
     });
+    await expect(expand).toBeAttached();
+    await expect.poll(titleX).toBe(singleX);
     await expand.click();
     const children = page.locator("[data-sidebar-session]");
     await expect(children).toHaveCount(2);

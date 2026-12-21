@@ -1743,7 +1743,7 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   #app-sidebar [data-workspace-row]:hover + [data-project-chats] [data-project-chat-list]::before {
     content: "";
     position: absolute;
-    inset: var(--ds-space-1) auto var(--ds-space-4) var(--ds-space-3);
+    inset: var(--ds-space-1) auto var(--ds-space-4) var(--ds-space-1);
     width: 1px;
     background: var(--ds-border-default);
     pointer-events: none;

@@ -55,7 +55,7 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
       const [chatBox, projectBox] = await Promise.all([tab.boundingBox(), project.boundingBox()]);
       return chatBox && projectBox && chatBox.x - projectBox.x;
     };
-    await expect.poll(indent).toBe(16);
+    await expect.poll(indent).toBe(8);
     const guide = () => chats.evaluate((el) => getComputedStyle(el, "::before").content);
     await expect.poll(guide).toBe("none");
     await project.hover();

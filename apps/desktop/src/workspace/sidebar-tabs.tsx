@@ -267,7 +267,11 @@ export function SidebarTabRow({
       data-sidebar-tab-id={row.kind === "tab" ? row.tabId : undefined}
       data-background-terminal={row.kind === "terminal" ? row.terminal.id : undefined}
       onClick={onOpen}
-      className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) pl-ds-2 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className={cn(
+        "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        // The split disclosure already supplies half the gap before the title.
+        split && !phone ? "pl-ds-1" : "pl-ds-2",
+      )}
     >
       {split ? (
         <span className="sr-only">
@@ -529,7 +533,7 @@ export function SidebarTabRow({
   return (
     <li
       ref={item}
-      className={phone ? undefined : "ml-ds-4"}
+      className={phone ? undefined : "ml-ds-2"}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
