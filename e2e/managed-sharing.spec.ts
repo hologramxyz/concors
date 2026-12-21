@@ -271,7 +271,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     });
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
     for (const viewer of peer.pages()) await viewer.unrouteAll({ behavior: "ignoreErrors" });
     await peer.close();
     child.kill("SIGTERM");

@@ -117,7 +117,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(180000);
+  // Provisioning two real clients, reloading and checking both settings flows can take several minutes.
+  test.setTimeout(360000);
   page.setDefaultTimeout(15000);
   const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
     path = join(dir, "sessions.json");
@@ -736,7 +737,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("log")).not.toContainText("Summarize the launch");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
     for (const viewer of peer.pages()) await viewer.unrouteAll({ behavior: "ignoreErrors" });
     await peer.close();
     child.kill("SIGTERM");
