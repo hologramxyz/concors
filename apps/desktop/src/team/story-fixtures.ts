@@ -190,6 +190,7 @@ export const actions: TeamAction[] = [
     machine: uuid(80),
     project: uuid(90),
     status: "done",
+    completionStatus: "done",
     operation: { kind: "review_pr", repository: "concors/app", number: 412, provider: "claude" },
   },
   {
