@@ -5,6 +5,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import {
   SupervisorBriefNextStepsSchema,
   SupervisorNextStepsProposalSchema,
+  subscriptionEngine,
+  type ProviderConfig,
   type AgentInfo,
   type TaskProposal,
 } from "@concors/protocol";
@@ -51,9 +53,13 @@ export class NextStepTools {
     this.origin = `http://127.0.0.1:${address.port}`;
   }
 
-  context(agent: AgentInfo): AgentToolContext {
-    if (!this.origin || !["claude", "codex", "opencode"].includes(agent.engine ?? agent.provider))
-      return {};
+  context(agent: AgentInfo, config?: ProviderConfig): AgentToolContext {
+    if (!this.origin || config?.params?.supportsMcpServers === false) return {};
+    const engine = config?.engine ?? agent.engine ?? agent.provider;
+    const antigravity = config
+      ? subscriptionEngine(config) === "antigravity"
+      : agent.provider === "antigravity";
+    if (!antigravity && !["claude", "codex", "opencode"].includes(engine)) return {};
     let authorization = this.sessions.get(agent.id);
     if (!authorization) {
       authorization = "Bearer " + randomBytes(32).toString("hex");

@@ -1841,6 +1841,55 @@ it("learns every Antigravity model's efforts, not only the one agy starts on", a
   await provider.request("model/list", {});
   expect(switched).toEqual(["gemini-4-neon", "gemini-4-hydrogen"]);
 });
+for (const http of [true, false]) {
+  it(`passes Antigravity the task tool and instruction only with HTTP MCP (http=${http})`, async () => {
+    const process = child();
+    const prompts: unknown[] = [];
+    let servers: unknown;
+    new AgentSideConnection(
+      () => ({
+        initialize: async () => ({
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: { mcpCapabilities: { http } },
+          authMethods: [],
+        }),
+        authenticate: async () => ({}),
+        newSession: async (params) => {
+          servers = params.mcpServers;
+          return { sessionId: "s" };
+        },
+        cancel: async () => undefined,
+        prompt: async (p) => {
+          prompts.push(p.prompt);
+          return { stopReason: "end_turn" as const };
+        },
+      }),
+      ndJsonStream(
+        Writable.toWeb(process.stdout as PassThrough),
+        Readable.toWeb(process.stdin as PassThrough) as ReadableStream<Uint8Array>,
+      ),
+    );
+    const provider = new AcpProvider(
+      tmpdir(),
+      async () => ({ decision: "decline" }),
+      {
+        id: "antigravity",
+        label: "Antigravity",
+        engine: "acp",
+        command: ["agy", "acp"],
+        enabled: true,
+        params: { mcpServers: [proposalServer] },
+      },
+      () => process,
+    );
+    observe(provider);
+    await provider.initialize();
+    await provider.request("thread/start", {});
+    expect(servers).toEqual(http ? [{ ...proposalServer, headers: [] }] : []);
+    await provider.request("turn/start", { ...turn, proposalInstruction });
+    await expect.poll(() => prompts).toEqual([http ? [proposalBlock, ...turn.input] : turn.input]);
+  });
+}
 it("lists the MCP servers an Antigravity chat started with, and those it needs reloading for", async () => {
   const gemini = await mkdtemp(join(tmpdir(), "concors-agy-mcp-"));
   cleanup.push(() => rm(gemini, { recursive: true, force: true }));

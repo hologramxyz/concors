@@ -276,7 +276,7 @@ export function registerProtocolEndpoint(
       const config = providers.configs().find((provider) => provider.id === info.provider);
       return {
         ...scheduleTools.context(info),
-        ...(config?.params?.supportsMcpServers === false ? {} : nextSteps.context(info)),
+        ...nextSteps.context(info, config),
       };
     },
   );

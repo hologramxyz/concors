@@ -15,7 +15,11 @@ afterEach(async () => {
   await bridge.close();
 });
 
-async function session(id: string, provider: "claude" | "codex" | "opencode", tools = bridge) {
+async function session(
+  id: string,
+  provider: "claude" | "codex" | "opencode" | "antigravity",
+  tools = bridge,
+) {
   const agent = { id, provider } as AgentInfo;
   const context = tools.context(agent).nextSteps;
   if (!context || context.mcp.type !== "http") throw new Error("Expected HTTP MCP");
@@ -43,7 +47,7 @@ async function session(id: string, provider: "claude" | "codex" | "opencode", to
   };
 }
 
-for (const provider of ["claude", "codex", "opencode"] as const) {
+for (const provider of ["claude", "codex", "opencode", "antigravity"] as const) {
   it(`only publishes ${provider}'s last valid proposal on successful completion`, async () => {
     await bridge.start();
     const s = await session("original", provider);
