@@ -156,22 +156,25 @@
     "name": "Bookmark",
     "sizes": [
       "12",
+      "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 3
+    "uses": 6
   },
   {
     "name": "BookmarkCheck",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 3
   },
   {
     "name": "BookMarked",
@@ -188,13 +191,14 @@
     "sizes": [
       "12",
       "14",
+      "20",
       "inherits",
       "prop"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 8
+    "uses": 9
   },
   {
     "name": "Box",
@@ -271,9 +275,10 @@
       "text-fg-primary",
       "text-fg-secondary",
       "text-on-action",
+      "text-status-success",
       "text-status-success-mark"
     ],
-    "uses": 47
+    "uses": 49
   },
   {
     "name": "CheckCircle2",
@@ -296,7 +301,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 27
+    "uses": 29
   },
   {
     "name": "ChevronLeft",
@@ -320,7 +325,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 27
+    "uses": 30
   },
   {
     "name": "ChevronsDownUp",
@@ -361,7 +366,7 @@
     "colors": [
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "CircleAlert",
@@ -519,7 +524,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Columns2",
@@ -644,25 +649,29 @@
   {
     "name": "Eye",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
     "colors": [
       "inherits",
+      "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 5
+    "uses": 10
   },
   {
     "name": "EyeOff",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 5
   },
   {
     "name": "File",
@@ -707,7 +716,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 8
   },
   {
     "name": "Folder",
@@ -794,7 +803,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 7
   },
   {
     "name": "GitFork",
@@ -806,7 +815,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 7
+    "uses": 11
   },
   {
     "name": "GitMerge",
@@ -832,7 +841,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 10
+    "uses": 12
   },
   {
     "name": "GitPullRequestClosed",
@@ -870,6 +879,7 @@
   {
     "name": "Hash",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
@@ -877,7 +887,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 9
   },
   {
     "name": "History",
@@ -996,7 +1006,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 5
   },
   {
     "name": "List",
@@ -1084,7 +1094,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 13
   },
   {
     "name": "LogIn",
@@ -1172,7 +1182,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 15
+    "uses": 18
   },
   {
     "name": "MessageSquarePlus",
@@ -1187,14 +1197,12 @@
   {
     "name": "MessagesSquare",
     "sizes": [
-      "14",
-      "20"
+      "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Mic",
@@ -1235,7 +1243,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Option",
@@ -1255,7 +1263,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "PanelLeftClose",
@@ -1333,7 +1341,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 23
+    "uses": 25
   },
   {
     "name": "Pin",
@@ -1391,7 +1399,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 38
+    "uses": 40
   },
   {
     "name": "Puzzle",
@@ -1488,7 +1496,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 16
+    "uses": 17
   },
   {
     "name": "SendHorizontal",
@@ -1638,7 +1646,7 @@
       "inherits",
       "text-fg-primary"
     ],
-    "uses": 2
+    "uses": 3
   },
   {
     "name": "Square",
@@ -1677,12 +1685,14 @@
   {
     "name": "SquareTerminal",
     "sizes": [
+      "12",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 5
   },
   {
     "name": "Star",
@@ -1714,7 +1724,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Terminal",
@@ -1803,6 +1813,7 @@
   {
     "name": "Users",
     "sizes": [
+      "12",
       "14",
       "inherits"
     ],
@@ -1810,7 +1821,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 12
+    "uses": 13
   },
   {
     "name": "UsersRound",
@@ -1876,7 +1887,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 37
+    "uses": 41
   },
   {
     "name": "Zap",

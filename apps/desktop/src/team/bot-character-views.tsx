@@ -14,8 +14,10 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
+import { Check, Code, GitPullRequest, Palette, Pencil, Search, Sparkles } from "lucide-react";
 import {
   SupervisorCharacter,
+  DEFAULT_APPEARANCE,
   defaultRegistry,
   sameAppearance,
   supervisorBody,
@@ -36,9 +38,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { fieldStack } from "@/components/ui/form-field";
-import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
-import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { InlineErrorForm } from "@/components/ui/inline-errors";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CHARACTER_MIN,
@@ -636,26 +637,191 @@ export function TeamBotCustomizeDialog({
   );
 }
 
-/** Roles offered under the name, each a name of its own that the bot's role is read from. */
-const PRESETS = ["Engineer", "Designer", "Reviewer", "Writer"] as const;
+const TEMPLATES = [
+  ["Custom", Sparkles, "Start with a blank bot. Tell it what to do in your first chat."],
+  ["Engineer", Code, "Turn a ticket into working code and tests."],
+  ["Designer", Palette, "Review a flow and suggest changes to layout, interactions, and copy."],
+  ["Reviewer", GitPullRequest, "Spot bugs, missing tests, and regressions in pull requests."],
+  ["Writer", Pencil, "Turn notes into drafts, release notes, or announcements in your voice."],
+  [
+    "Researcher",
+    Search,
+    "Compare options, verify claims, and summarize the evidence with links to sources.",
+  ],
+] as const;
 
-/** The longest bot name (api-client's botName: a letter and up to 30 more). */
-const BOT_NAME_MAX = 31;
+// Give each shape its own starting look. An explicit face, colour or material survives shape changes.
+const LOOKS = (
+  [
+    ["supervisor", "blue", "face-pleading"],
+    ["twin-capsule", "pink", "face-cheeky"],
+    ["clover", "lime", "face-01"],
+    ["dome", "violet", "face-02"],
+    ["bear", "yellow", "face-04"],
+    ["pebble", "green", "face-goofy"],
+    ["ghost", "red", "face-03"],
+    ["tufts", "olive", "face-pleading"],
+    ["flame", "orange", "face-05"],
+    ["quatrefoil", "terracotta", "face-starry"],
+    ["bomb", "sky", "face-03"],
+    ["spark", "stone", "face-01"],
+  ] as const
+).map(([body, palette, face]) => ({
+  ...DEFAULT_APPEARANCE,
+  body,
+  palette,
+  face,
+}));
 
-/**
- * Make a bot from its character: a name, or one of the roles under it, is all it needs. Its role
- * and responsibilities are read from the name (see `botProfile`), so the rest is optional and the
- * caller's `setup` (how it runs, its model, who else can use it) sits beside the character.
- *
- * Until a choice is made the character follows the name, which is the look a bot saved without an
- * appearance has; `onAppearance` hears the look once it is chosen, or `null` while it follows.
- * `customizable` is off for a bot that cannot keep a look (one running on the person's own agent).
- */
+function glyph(look: CharacterAppearance, size = 32) {
+  return (
+    <BodyGlyph
+      size={size}
+      shape={defaultRegistry.bodies.get(look.body) ?? supervisorBody}
+      face={defaultRegistry.faces.get(look.face)}
+      color={paletteColor(look.palette)}
+    />
+  );
+}
+
+function AvatarBuilder({
+  chosen,
+  disabled,
+  stacked,
+  choose,
+}: {
+  chosen: CharacterAppearance | null;
+  disabled: boolean;
+  stacked: boolean;
+  choose: (appearance: CharacterAppearance) => void;
+}) {
+  const [tab, setTab] = useState("Shape");
+  const [overrides, setOverrides] = useState<Partial<CharacterAppearance>>({});
+  const look = chosen ?? LOOKS[0] ?? DEFAULT_APPEARANCE;
+  const patch = (changes: Partial<CharacterAppearance>) => {
+    setOverrides({ ...overrides, ...changes });
+    choose({ ...look, ...changes });
+  };
+  const tile = (label: string, selected: boolean, children: ReactNode, select: () => void) => (
+    <button
+      key={label}
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      aria-pressed={selected}
+      onClick={select}
+      className={cn(
+        "flex min-w-0 cursor-pointer items-center justify-center rounded-ds-sm border border-transparent bg-fill-hover outline-none hover:bg-fill-control focus-visible:ring-1 focus-visible:ring-focus disabled:cursor-default aria-pressed:border-fg-primary aria-pressed:bg-fill-active [&_svg]:max-w-full",
+        tab === "Material" ? "flex-col gap-ds-1 py-ds-2 text-xs" : "h-(--ds-size-touch)",
+      )}
+    >
+      {children}
+    </button>
+  );
+  return (
+    <section
+      data-bot-board=""
+      className="flex min-w-0 flex-col justify-between self-start rounded-ds-lg bg-fill-control p-ds-4 max-sm:p-ds-3 md:min-h-[448px]"
+    >
+      <h3 className="flex items-center justify-between text-base font-medium">
+        Choose an avatar{" "}
+        {chosen && <Check aria-label="Avatar selected" className="size-ds-icon-md" />}
+      </h3>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label="Use this avatar"
+        title="Use this avatar"
+        onClick={() => choose(look)}
+        className="mx-auto mt-ds-1 mb-ds-3 grid cursor-pointer place-items-center rounded-ds-lg outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:cursor-default"
+      >
+        <TeamBotCharacterMark
+          name="bot"
+          appearance={{ ...look }}
+          size={stacked ? 100 : 146}
+          animate
+        />
+      </button>
+      <SegmentedControl
+        aria-label="Customize avatar"
+        className="min-h-(--ds-size-control-lg) bg-surface-raised"
+        value={tab}
+        onValueChange={setTab}
+        disabled={disabled}
+        options={["Shape", "Face", "Material"].map((value) => ({ value, label: value }))}
+      />
+      <div
+        role="group"
+        aria-label={tab + " choices"}
+        className={cn(
+          "my-ds-3 grid min-h-[calc(2*var(--ds-size-touch)+var(--ds-space-2))] gap-ds-2 max-sm:gap-ds-1",
+          tab === "Material" ? "grid-cols-3" : "grid-cols-6",
+        )}
+      >
+        {tab === "Shape"
+          ? LOOKS.map((base) => {
+              const next = { ...base, ...overrides };
+              return tile(
+                defaultRegistry.bodies.get(base.body)?.label ?? base.body,
+                chosen?.body === base.body,
+                glyph(next),
+                () => choose(next),
+              );
+            })
+          : tab === "Face"
+            ? FACES.map((face) =>
+                tile(face.label, chosen?.face === face.id, glyph({ ...look, face: face.id }), () =>
+                  patch({ face: face.id }),
+                ),
+              )
+            : MATERIALS.map((material) =>
+                tile(
+                  material.label,
+                  chosen?.material === material.id,
+                  <>
+                    <TeamBotCharacterMark
+                      name="bot"
+                      appearance={{ ...look, material: material.id }}
+                      size={50}
+                    />
+                    <span>{material.label}</span>
+                  </>,
+                  () => patch({ material: material.id }),
+                ),
+              )}
+      </div>
+      <div
+        role="group"
+        aria-label="Color"
+        className="grid grid-cols-12 max-[380px]:grid-cols-6 pointer-coarse:grid-cols-6"
+      >
+        {PALETTES.map((palette) => (
+          <button
+            key={palette.id}
+            type="button"
+            disabled={disabled}
+            aria-label={palette.label}
+            title={palette.label}
+            aria-pressed={chosen?.palette === palette.id}
+            onClick={() => patch({ palette: palette.id })}
+            className="group grid h-(--ds-size-control) cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-1 focus-visible:ring-focus disabled:cursor-default pointer-coarse:h-(--ds-size-touch)"
+          >
+            <span
+              className="size-ds-5 rounded-full outline-offset-2 group-hover:outline-1 group-aria-pressed:outline-1 max-sm:size-ds-4"
+              style={{ backgroundColor: paletteColor(palette.id) }}
+            />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function NewBotStudio({
   title,
   description,
   taken,
-  customizable,
   external = false,
   setup,
   error,
@@ -669,7 +835,6 @@ export function NewBotStudio({
   description: ReactNode;
   /** Names already in use, so a role picked twice gets a name of its own. */
   taken: readonly string[];
-  customizable: boolean;
   external?: boolean;
   setup: ReactNode;
   error: string;
@@ -679,92 +844,24 @@ export function NewBotStudio({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onClose: () => void;
 }) {
-  const { stacked, compact } = useStacked();
-  const [name, setName] = useState("");
+  const { stacked } = useStacked();
+  const summaryId = useId();
+  const [template, setTemplate] = useState("");
   const [chosen, setChosen] = useState<CharacterAppearance | null>(null);
-  const handle = name.trim().toLowerCase();
-  const followed = useMemo(() => resolveBotAppearance(handle || "bot", null), [handle]);
-  const appearance = (customizable && chosen) || followed;
-  const board = useCharacterBoard(appearance);
-  const choose = (patch: Partial<CharacterAppearance>) => {
-    const next = { ...appearance, ...patch };
-    setChosen(next);
-    onAppearance(next as unknown as Record<string, unknown>);
-  };
-
-  const nameField = (
-    <div className="flex w-full min-w-0 flex-col gap-ds-1">
-      <Input
-        required
-        name="name"
-        aria-label="Bot name"
-        value={name}
-        onChange={(event) => setName(event.currentTarget.value)}
-        maxLength={BOT_NAME_MAX}
-        pattern="[a-zA-Z][a-zA-Z0-9_\-]*"
-        title="Start with a letter. Use letters, numbers, underscores or hyphens."
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="Name your bot"
-        className={cn("text-center", !stacked && "h-11 text-base")}
-        disabled={busy}
-      />
-      <InlineError name="name" className="text-center" />
-    </div>
-  );
-  const presets = (
-    <div role="group" aria-label="Roles" className="flex flex-wrap justify-center gap-ds-2">
-      {PRESETS.map((preset) => {
-        const base = preset.toLowerCase();
-        const picked = handle === base || handle.startsWith(`${base}-`);
-        return (
-          <Button
-            key={preset}
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-pressed={picked}
-            disabled={busy}
-            className="aria-pressed:bg-fill-active"
-            onClick={() => setName(freeBotName(base, taken))}
-          >
-            {preset}
-          </Button>
-        );
-      })}
-    </div>
-  );
-  const errorMessage = error && (
-    <p role="alert" className="text-ui text-status-danger">
-      {error}
-    </p>
-  );
-  const submitButton = (
-    <Button
-      type="submit"
-      size={stacked ? "lg" : "xl"}
-      disabled={busy || !canCreate}
-      className={cn(!stacked && "w-full", compact && "w-full")}
-    >
-      {external ? (busy ? "Connecting…" : "Connect bot") : busy ? "Creating…" : "Create bot"}
-    </Button>
-  );
-  const groups = customizable && (
-    <AppearanceChoices
-      appearance={appearance}
-      board={board}
-      stacked={stacked}
-      disabled={busy}
-      onChoose={choose}
-    />
-  );
-  const header = (
-    <DialogHeader>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogDescription>{description}</DialogDescription>
-    </DialogHeader>
-  );
+  const handle = freeBotName(template === "Custom" ? "bot" : template.toLowerCase(), taken);
+  const ready = !!chosen && !!template && canCreate && !busy;
+  const hint =
+    !chosen && !template
+      ? "Choose an avatar and a template."
+      : !chosen
+        ? "Choose an avatar to continue."
+        : !template
+          ? "Choose a template or Custom."
+          : !canCreate
+            ? "Finish the access settings."
+            : external
+              ? "Connect @" + handle
+              : "You can rename your bot and change models in chat.";
 
   return (
     <Dialog
@@ -775,60 +872,126 @@ export function NewBotStudio({
     >
       <DialogContent
         data-new-bot=""
-        className={cn("overflow-hidden", !stacked && "max-w-[820px] p-2")}
+        className={cn("gap-0 overflow-hidden p-0", stacked ? "max-w-md" : "max-w-[796px]")}
         showCloseButton={!busy}
       >
-        {/*
-         * One tree for both layouts, rearranged by class alone: switching layout (a window
-         * narrowed past the breakpoint) must not remount the setup, which would close an open
-         * model picker and drop what was typed in it.
-         */}
         <InlineErrorForm
-          className={cn(
-            stacked
-              ? "flex min-h-0 flex-1 flex-col"
-              : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px]",
-          )}
-          onSubmit={onSubmit}
+          className="flex min-h-0 flex-col"
+          onSubmit={(event) => {
+            if (!ready) {
+              event.preventDefault();
+              return;
+            }
+            onSubmit(event);
+          }}
         >
+          <input type="hidden" name="name" value={handle} />
+          <input type="hidden" name="template" value={template} />
+          <DialogHeader className="shrink-0 px-ds-6 pt-ds-5 pb-ds-4">
+            <DialogTitle className="text-xl">{title}</DialogTitle>
+            <DialogDescription className="sr-only">{description}</DialogDescription>
+          </DialogHeader>
           <div
-            data-bot-board=""
             className={cn(
-              "flex min-w-0 flex-col items-center rounded-lg bg-muted/50",
-              stacked ? "shrink-0 gap-ds-2 p-ds-3" : "min-h-[520px] gap-4 p-6",
+              "grid min-h-0 overflow-y-auto",
+              stacked ? "grid-cols-1 gap-ds-4 px-ds-4" : "grid-cols-2 gap-ds-6 px-ds-6",
             )}
           >
-            <BoardCharacter
-              appearance={appearance}
-              board={board}
-              name={handle || "bot"}
-              size={stacked ? 72 : 200}
-              fallbackSize={stacked ? 72 : 120}
-              className={cn(!stacked && "flex min-h-0 w-full flex-1 items-center justify-center")}
+            <AvatarBuilder
+              chosen={chosen}
+              disabled={busy}
+              stacked={stacked}
+              choose={(look) => {
+                setChosen(look);
+                onAppearance({ ...look });
+              }}
             />
-            <div className="flex w-full max-w-[340px] flex-col items-center gap-3">
-              {nameField}
-              {presets}
-              {errorMessage}
-              {!stacked && submitButton}
-            </div>
+            <section
+              className={cn(
+                "min-w-0 pt-ds-1",
+                !stacked && "max-h-[min(524px,calc(100dvh-180px))] overflow-y-auto",
+              )}
+            >
+              <h3 className="mb-ds-3 text-base font-medium">Choose a template</h3>
+              <div role="group" aria-label="Templates" className="grid gap-1.5 p-px">
+                {TEMPLATES.map(([name, Icon, summary]) => {
+                  const selected = template === name;
+                  return (
+                    <div
+                      key={name}
+                      className={cn(
+                        "relative min-h-(--ds-size-touch) rounded-ds-md border px-ds-3 py-2.5 has-focus-visible:ring-1 has-focus-visible:ring-focus",
+                        selected
+                          ? "border-border-field bg-fill-control"
+                          : "border-border-default hover:bg-fill-hover",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        aria-expanded={selected}
+                        aria-describedby={selected ? summaryId : undefined}
+                        disabled={busy}
+                        onClick={() => setTemplate(name)}
+                        className="flex w-full cursor-pointer items-center gap-ds-3 text-ui font-medium outline-none after:absolute after:inset-0 disabled:cursor-default"
+                      >
+                        <Icon className="size-ds-icon-md shrink-0 text-fg-secondary" />
+                        {name}
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "ml-auto grid size-ds-4 shrink-0 place-items-center rounded-full",
+                            selected ? "bg-action text-on-action" : "border border-border-field",
+                          )}
+                        >
+                          {selected && <Check className="size-ds-icon-xs" />}
+                        </span>
+                      </button>
+                      {selected && (
+                        <p
+                          id={summaryId}
+                          className="mx-(--ds-size-control) mt-ds-1 text-xs text-fg-secondary"
+                        >
+                          {summary}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {setup}
+            </section>
           </div>
           <div
             className={cn(
-              stacked
-                ? "contents"
-                : "flex max-h-[min(720px,calc(100dvh-4rem))] min-h-0 min-w-0 flex-col gap-4 py-4 pr-4 pl-6",
+              "flex shrink-0 items-center justify-between gap-ds-3",
+              stacked ? "px-ds-4 py-ds-3" : "px-ds-6 py-ds-5",
             )}
           >
-            <div className={cn(stacked && "-order-1 mb-4")}>{header}</div>
-            <DialogBody className={cn("flex-1", stacked ? "-mx-1 mt-4 px-1" : "-m-1 p-1")}>
-              <div className={cn("flex flex-col gap-5", stacked && "pb-5")}>
-                <div className={fieldStack}>{setup}</div>
-                {groups}
-              </div>
-            </DialogBody>
+            {error ? (
+              <p role="alert" className="text-xs wrap-anywhere text-status-danger">
+                {error}
+              </p>
+            ) : (
+              <span aria-live="polite" className="text-xs text-fg-secondary">
+                {hint}
+              </span>
+            )}
+            <Button
+              type="submit"
+              className="sm:min-w-[128px]"
+              size={stacked ? "lg" : "xl"}
+              disabled={!ready}
+            >
+              {external
+                ? busy
+                  ? "Connecting…"
+                  : "Connect bot"
+                : busy
+                  ? "Creating…"
+                  : "Create bot"}
+            </Button>
           </div>
-          {stacked && <DialogFooter className="mt-0!">{submitButton}</DialogFooter>}
         </InlineErrorForm>
       </DialogContent>
     </Dialog>

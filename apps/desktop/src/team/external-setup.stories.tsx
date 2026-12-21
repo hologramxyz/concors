@@ -1,34 +1,34 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { fieldHelp, fieldStack } from "@/components/ui/form-field";
 import { BotRuntimeChoice } from "./bot-runtime";
-import type { ExternalProvider } from "./external-provider";
+import { type Runner } from "./bot-runners";
 import { ExternalSetup } from "./external-setup";
-import { TeamContext } from "./state";
-import { storyTeam } from "./story-fixtures";
-import { useBotRuntime } from "./use-bot-runtime";
 
 const meta: Meta = { title: "Team/Personal bot setup" };
 export default meta;
 
 function ProviderPicker() {
-  const runtime = useBotRuntime(undefined, true);
-  const [external, setExternal] = useState<ExternalProvider | null>("devin");
+  const [runner, setRunner] = useState<Runner>("devin");
   return (
-    <section aria-label="New personal bot" className={`${fieldStack} w-full max-w-md p-ds-4`}>
-      <h2 className="text-ui font-semibold">New personal bot</h2>
+    <section aria-label="New bot" className={`${fieldStack} w-full max-w-md p-ds-4`}>
+      <h2 className="text-ui font-semibold">New bot</h2>
       <p className={fieldHelp}>Preview only. Connection fields are disabled.</p>
-      <BotRuntimeChoice runtime={runtime} external={external} onExternal={setExternal} />
-      {external ? (
+      <BotRuntimeChoice
+        runner={runner}
+        options={["cloud", "local", "devin", "grok-bot"]}
+        onChange={setRunner}
+      />
+      {runner === "devin" || runner === "grok-bot" ? (
         <fieldset disabled aria-label="Connection settings" className="min-w-0">
-          <ExternalSetup provider={external} />
+          <ExternalSetup provider={runner} />
         </fieldset>
       ) : (
         <p className={fieldHelp}>
-          {runtime.own
+          {runner === "local"
             ? "Choose an agent installed on your computer."
-            : "Choose a managed model and pay with bot credits."}
+            : "Uses Concors credits."}
         </p>
       )}
     </section>
@@ -36,15 +36,20 @@ function ProviderPicker() {
 }
 
 export const Providers: StoryObj = {
-  render: () => (
-    <TeamContext.Provider value={storyTeam()}>
-      <ProviderPicker />
-    </TeamContext.Provider>
-  ),
-  play: async ({ canvasElement }) => {
+  render: () => <ProviderPicker />,
+  play: async ({ canvasElement, userEvent }) => {
     const page = within(canvasElement);
-    await expect(page.getByRole("radio", { name: "Devin" })).toBeChecked();
+    const select = page.getByRole("combobox", { name: "Runs on" });
+    await expect(select).toHaveTextContent("Devin");
     await expect(page.getByLabelText("Devin API key")).toBeDisabled();
-    await expect(page.getByRole("radio", { name: "Grok Bot" })).toBeEnabled();
+    await userEvent.click(select);
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("option", { name: "Grok Bot" }),
+    );
+    await expect(page.getByLabelText("Webhook key")).toBeDisabled();
+    // Wait for the portalled menu to finish closing and restore accessibility to the form.
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.querySelector('[role="listbox"]')).toBeNull(),
+    );
   },
 };

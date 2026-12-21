@@ -589,13 +589,17 @@ it("resolves personal bots from the same machine and workspace only", () => {
     personalBot: {
       id: "bot",
       name: "ada",
+      appearance: { seed: "editor" },
       role: "",
       instructions: "Review code",
       workspaceId: team.activeTeam!.id,
     },
   });
   const chat = agent("open", { personalBotStartId: "bot" });
-  expect(projectChatBots([profile, chat], team).get(chat.id)).toEqual({ name: "ada" });
+  expect(projectChatBots([profile, chat], team).get(chat.id)).toEqual({
+    name: "ada",
+    appearance: { seed: "editor" },
+  });
   expect(projectChatBots([chat], team).size).toBe(0);
   expect(projectChatBots([profile, chat], { ...team, activeTeam: undefined }).size).toBe(0);
 });

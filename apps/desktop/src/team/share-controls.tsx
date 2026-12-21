@@ -1,0 +1,291 @@
+import { EmptyState } from "@/components/ui/empty-state";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, Eye, EyeOff, GitFork, Lock, MessageSquare, Plus, X } from "lucide-react";
+import type { ChatShare } from "@concors/api-client";
+import { useShareAction } from "./use-share-action";
+import { Button } from "@/components/ui/button";
+import { Field, fieldStack } from "@/components/ui/form-field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectOption } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useFleet } from "@/machines/fleet-context";
+import { useSharing } from "./sharing";
+import type { ShareChoice, Sharing } from "./share-types";
+
+function stateLabel(status: string) {
+  return status === "needs_input"
+    ? "Needs input"
+    : status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+const disclosure =
+  "Members can read the entire history and future messages, and make private forks.";
+export const pickerClass =
+  "w-[336px] max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) overflow-y-auto";
+
+function ShareForm({
+  sharing,
+  chat,
+  close,
+}: {
+  sharing: Sharing;
+  chat: ShareChoice;
+  close: () => void;
+}) {
+  const channels = sharing.channels.filter((c) => !chat.roomId || c.id === chat.roomId);
+  const [roomId, setRoomId] = useState(channels[0]?.id ?? "");
+  const [note, setNote] = useState("");
+  const { busy, error, run } = useShareAction();
+  const channel = channels.find((c) => c.id === roomId);
+  return (
+    <div className={fieldStack}>
+      <h3 className="font-medium">Share the whole chat</h3>
+      <Field label="Channel" help={disclosure}>
+        <Select value={roomId} onValueChange={setRoomId} disabled={busy}>
+          {channels.map((c) => (
+            <SelectOption key={c.id} value={c.id}>
+              #{c.name}
+            </SelectOption>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Message" optional>
+        <Textarea
+          value={note}
+          disabled={busy}
+          maxLength={2000}
+          onChange={(e) => setNote(e.currentTarget.value)}
+          placeholder="What should people look at?"
+        />
+      </Field>
+      {error}
+      <div className="flex justify-end gap-ds-2">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || !channel}
+          onClick={() =>
+            void run(async () => {
+              await sharing.share(chat, roomId, note.trim());
+              close();
+            })
+          }
+        >
+          Share
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function ChatVisibility({ sessionId }: { sessionId: string }) {
+  const sharing = useSharing();
+  const machineId = useFleet()?.focused;
+  const [open, setOpen] = useState(false);
+  const { busy, error, run } = useShareAction();
+  if (!sharing || !machineId) return null;
+  const chat = sharing.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
+  const shared = sharing.shares.filter(
+    (s) =>
+      s.hostId === sharing.user &&
+      !s.revoked &&
+      s.machineId === machineId &&
+      s.sessionId === sessionId,
+  );
+  const source = sharing.source?.(machineId, sessionId);
+  const channel = (s: ChatShare) => sharing.channels.find((c) => c.id === s.roomId)?.name;
+  const first = shared[0];
+  const visible = first ? "Shared in #" + (channel(first) ?? "channel") : "Only you";
+  return (
+    <>
+      {source && !source.revoked && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="max-w-[26%] min-w-0"
+          onClick={() => sharing.select(source.id)}
+        >
+          <GitFork />
+          <span className="truncate">Forked from {source.title}</span>
+        </Button>
+      )}
+      {(first || (chat && sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id))) && (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
+              {first ? <Eye /> : <Lock />}
+              <span className="truncate">{visible}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" aria-label="Chat visibility" className={pickerClass}>
+            {first ? (
+              <div className={fieldStack}>
+                <h3 className="font-medium">Shared live</h3>
+                {shared.map((s) => (
+                  <div key={s.id} className="flex items-center justify-between gap-ds-2">
+                    <span className="truncate">#{channel(s) ?? "channel"}</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await sharing.stop(s);
+                          setOpen(false);
+                        })
+                      }
+                    >
+                      Stop sharing
+                    </Button>
+                  </div>
+                ))}
+                <p className="text-xs text-fg-secondary">
+                  Stopping access leaves the channel message and any private forks in place.
+                </p>
+                {error}
+              </div>
+            ) : (
+              chat && <ShareForm sharing={sharing} chat={chat} close={() => setOpen(false)} />
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+export interface ChatAttachment {
+  chats: ShareChoice[];
+  selected: ShareChoice | undefined;
+  choose: (chat: ShareChoice | undefined) => void;
+}
+
+export function AttachChat({
+  attachment,
+  disabled,
+  focus,
+}: {
+  attachment: ChatAttachment;
+  disabled: boolean;
+  focus: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Share a chat"
+          title="Share a chat"
+          disabled={disabled}
+        >
+          <Plus />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        className={pickerClass}
+        aria-label="Share a chat"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          focus();
+        }}
+      >
+        <h3 className="mb-ds-2 font-medium">Share a chat</h3>
+        {!attachment.chats.length && (
+          <EmptyState compact inset="flush" title="No other chats available to share" />
+        )}
+        {attachment.chats.map((chat) => (
+          <button
+            key={JSON.stringify([chat.machineId, chat.sessionId])}
+            type="button"
+            className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-2 rounded-ds-sm p-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            onClick={() => {
+              attachment.choose(chat);
+              setOpen(false);
+            }}
+          >
+            <MessageSquare className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{chat.title}</span>
+              <span className="block truncate text-xs text-fg-secondary">{chat.projectName}</span>
+            </span>
+            <span className="text-xs text-fg-secondary">{stateLabel(chat.status)}</span>
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function AttachedChat({
+  chat,
+  remove,
+  disabled,
+}: {
+  chat: ShareChoice;
+  remove: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="mb-ds-2 min-w-0 max-sm:px-ds-3 max-sm:pt-ds-2">
+      <div className="inline-flex max-w-full items-center gap-ds-2 rounded-ds-md bg-fill-control pl-ds-2">
+        <Eye className="size-ds-icon-sm shrink-0" />
+        <span className="truncate">{chat.title}</span>
+        <span className="shrink-0 text-xs text-fg-secondary">Whole chat, live</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Remove chat"
+          disabled={disabled}
+          onClick={remove}
+        >
+          <X />
+        </Button>
+      </div>
+      <p className="mt-ds-1 text-xs text-fg-secondary">{disclosure}</p>
+    </div>
+  );
+}
+
+const chip =
+  "inline-flex min-h-(--ds-size-control) max-w-full items-center gap-ds-2 rounded-ds-pill bg-fill-control px-ds-3 text-ui";
+export function ShareCard({
+  share,
+  host,
+  onOpen,
+}: {
+  share: ChatShare;
+  host: ReactNode;
+  onOpen: () => void;
+}) {
+  if (share.revoked)
+    return (
+      <div className={chip + " text-fg-secondary"} data-chat-card="stopped">
+        <EyeOff className="size-ds-icon-sm shrink-0" />
+        <span className="truncate">{share.title || "This chat"} is no longer shared</span>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      data-chat-card={share.status}
+      onClick={onOpen}
+      className={
+        chip + " outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus"
+      }
+    >
+      <MessageSquare className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+      <span className="truncate font-medium">{share.title}</span>
+      <span className="shrink-0 text-xs text-fg-secondary">{stateLabel(share.status)}</span>
+      {host && <span className="truncate text-xs text-fg-secondary">{host}</span>}
+      <ChevronRight className="size-ds-icon-xs shrink-0 text-fg-secondary" />
+    </button>
+  );
+}

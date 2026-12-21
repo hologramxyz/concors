@@ -28,6 +28,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
+import { ChatVisibility } from "@/team/share-controls";
 import { BotStartedChatOwner } from "@/team/bot-started-chat";
 import { terminalPane } from "@/startup/desktop-chunks";
 import {
@@ -787,6 +788,9 @@ function Pane({
                 <span className="block w-fit max-w-full truncate text-ui">{title}</span>
               </SidebarTooltip>
             </div>
+          )}
+          {node.profile === "chat" && agent && (
+            <ChatVisibility key={agent.id} sessionId={agent.id} />
           )}
           {node.profile === "chat" && agent?.botStart && <BotStartedChatOwner agent={agent} />}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

@@ -74,6 +74,10 @@ import {
 import {
   AGENT_USAGE_CAPABILITY,
   AgentRequestSchema,
+  WATCH_EXPORT_CAPABILITY,
+  WatchRequestSchema,
+  type WatchOperation,
+  type WatchResult,
   type AgentInfo,
   type AgentEvent,
   type AgentOperation,
@@ -669,6 +673,14 @@ export class DaemonConnection {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
+  readonly #watchRequests = new Map<
+    string,
+    {
+      resolve: (result: WatchResult["outcome"]) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
   readonly #providerRequests = new Map<
     string,
     {
@@ -1025,6 +1037,32 @@ export class DaemonConnection {
       } catch (error) {
         clearTimeout(timer);
         this.#fileRequests.delete(requestId);
+        reject(error);
+      }
+    });
+  }
+
+  /** An export is never retried after losing the socket. Check sharing again first. */
+  async requestWatch(operation: WatchOperation): Promise<WatchResult["outcome"]> {
+    if (
+      this.#state.status !== "ready" ||
+      !this.#workspace ||
+      !this.#state.daemon.capabilities?.includes(WATCH_EXPORT_CAPABILITY)
+    )
+      throw new Error("Connect an updated machine to share this chat.");
+    const requestId = crypto.randomUUID();
+    const request = WatchRequestSchema.parse({ type: "watch.request", requestId, operation });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#watchRequests.delete(requestId);
+        reject(new Error("Chat sharing timed out."));
+      }, 5000);
+      this.#watchRequests.set(requestId, { resolve, reject, timer });
+      try {
+        this.#socket?.send(JSON.stringify(request));
+      } catch (error) {
+        clearTimeout(timer);
+        this.#watchRequests.delete(requestId);
         reject(error);
       }
     });
@@ -1612,6 +1650,15 @@ export class DaemonConnection {
             }
             break;
           }
+          case "watch.result": {
+            const pending = this.#watchRequests.get(message.requestId);
+            if (pending) {
+              clearTimeout(pending.timer);
+              this.#watchRequests.delete(message.requestId);
+              pending.resolve(message.outcome);
+            }
+            break;
+          }
           case "provider.result": {
             const pending = this.#providerRequests.get(message.requestId);
             if (pending) {
@@ -1853,6 +1900,11 @@ export class DaemonConnection {
         );
       }
       this.#fileRequests.clear();
+      for (const pending of this.#watchRequests.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error("Connection lost while sharing this chat."));
+      }
+      this.#watchRequests.clear();
       for (const pending of this.#providerRequests.values()) {
         clearTimeout(pending.timer);
         pending.reject(new Error("Connection lost. Reload provider settings before retrying."));

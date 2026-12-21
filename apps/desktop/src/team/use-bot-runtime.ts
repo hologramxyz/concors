@@ -13,7 +13,7 @@ export interface BotMachine {
 
 /** A live provider list can change while the dialog is open. Never switch billing modes
  * or silently substitute a different agent after the person chooses one. */
-export function useBotRuntime(personal: BotMachine | undefined, managed: boolean) {
+export function useBotRuntime(personal: BotMachine | undefined) {
   const fleet = useFleet();
   const workspaceId = useTeam().activeTeam?.id;
   const [machine, pick] = useState(fleet?.focused);
@@ -27,11 +27,7 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
   const bots = fleet ? workspaceBots(source?.agents ?? [], workspaceId) : local.bots;
   const workspace = fleet ? source?.connection.workspace : personal?.workspace;
   const editable = fleet ? source?.canEdit : personal?.canEdit;
-  const [own, setOwn] = useState(
-    !!personal && (!managed || (available && editable && !!workspace)),
-  );
   const [provider, setProvider] = useState("");
-  const [model, setModel] = useState("");
   const [providers, setCatalog] = useState<{
     connection: typeof connection;
     list: ProviderStatus[];
@@ -79,7 +75,7 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
       (!catalog
         ? "Loading agents…"
         : !installed.length
-          ? "Install an agent in Settings → Providers, or use Concors Managed."
+          ? "Install an agent in Settings → Providers, or use Concors Cloud."
           : "");
   const create = async (profile: PersonalBotProfile) => {
     if (!connected || !selected || !connection || !epoch || connection.workspace?.epoch !== epoch)
@@ -91,7 +87,6 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
         epoch,
         profile,
         provider: selected.id,
-        ...(model ? { model } : {}),
       },
       crypto.randomUUID(),
     );
@@ -111,18 +106,9 @@ export function useBotRuntime(personal: BotMachine | undefined, managed: boolean
       setCatalog(undefined);
       setFailure("");
       setProvider("");
-      setModel("");
     },
-    own,
-    setOwn,
-    managed,
     provider,
-    model,
-    setModel,
-    selectProvider: (next: string) => {
-      setProvider(next);
-      setModel("");
-    },
+    selectProvider: setProvider,
     selected,
     installed,
     catalog,

@@ -7,6 +7,7 @@ import {
   isPersonalBotChat,
   SupervisorBriefNextStepsSchema,
   type TaskProposal,
+  type WatchTarget,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -117,6 +118,7 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS closed_projects (id TEXT PRIMARY KEY, directory TEXT NOT NULL, project TEXT NOT NULL, closed_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS project_setups (id TEXT PRIMARY KEY, request TEXT NOT NULL, setup TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_watch_grants (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, target TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_task_proposals (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, proposal TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_items (position INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, item_id TEXT NOT NULL, item TEXT NOT NULL, UNIQUE(session_id, item_id));
         CREATE INDEX IF NOT EXISTS agent_conversation_index ON agent_items (session_id, position);
@@ -947,6 +949,7 @@ export class WorkspaceStore {
           "agent_items",
           "agent_item_images",
           "agent_task_proposals",
+          "agent_watch_grants",
           "agent_native_turns",
           "agent_queue",
           "agent_requests",
@@ -1167,6 +1170,18 @@ export class WorkspaceStore {
       throw error;
     }
   }
+  #checkBotName(name: string, workspaceId: string | undefined, exceptSession?: string) {
+    if (
+      this.agents().some(
+        (agent) =>
+          agent.id !== exceptSession &&
+          agent.personalBot?.name === name &&
+          agent.personalBot.workspaceId === workspaceId,
+      )
+    )
+      throw new Error("You already have a bot with this name on this machine.");
+  }
+
   reserveAgentAction(
     request: AgentRequest,
     info: AgentInfo,
@@ -1174,6 +1189,8 @@ export class WorkspaceStore {
   ): void {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      if (request.operation.kind === "edit-personal-bot" && info.personalBot)
+        this.#checkBotName(info.personalBot.name, info.personalBot.workspaceId, info.id);
       if (
         !isPersonalBotChat(info) &&
         this.agent(info.id).providerGroupId &&
@@ -1411,14 +1428,7 @@ export class WorkspaceStore {
       let restoring = false;
       if (op.kind === "create-personal-bot") {
         if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
-        if (
-          this.agents().some(
-            (agent) =>
-              agent.personalBot?.name === op.profile.name &&
-              agent.personalBot.workspaceId === op.workspaceId,
-          )
-        )
-          throw new Error("You already have a bot with this name on this machine.");
+        this.#checkBotName(op.profile.name, op.workspaceId);
         // Each CLI needs a working directory. Give it private storage without creating
         // a project, selecting the current folder or changing another client's layout.
         mkdirSync(info.directory, { recursive: true, mode: 0o700 });
@@ -1711,6 +1721,40 @@ export class WorkspaceStore {
         "SELECT 1 FROM agent_items WHERE session_id = ? AND item_id LIKE 'steer:%' AND json_extract(item, '$.kind') = 'user' AND json_extract(item, '$.text') = ? LIMIT 1",
       )
       .get(sessionId, text);
+  }
+  // WatchTargetSchema parses keys in canonical order before requests reach the store.
+  addWatchGrant(id: string, target: WatchTarget): void {
+    this.#db
+      .prepare("INSERT INTO agent_watch_grants (id, session_id, target) VALUES (?, ?, ?)")
+      .run(id, target.sessionId, JSON.stringify(target));
+  }
+  hasWatchGrant(id: string, target: WatchTarget): boolean {
+    return !!this.#db
+      .prepare("SELECT 1 FROM agent_watch_grants WHERE id = ? AND target = ?")
+      .get(id, JSON.stringify(target));
+  }
+  removeWatchGrant(id: string): void {
+    this.#db.prepare("DELETE FROM agent_watch_grants WHERE id = ?").run(id);
+  }
+  *watchMessages(sessionId: string) {
+    // Never read tool/approval payloads, agent settings, attachments, thought rows or subagents.
+    const rows = this.#db
+      .prepare(
+        `SELECT json_extract(item, '$.kind') AS role, json_extract(item, '$.text') AS text
+       FROM agent_items WHERE session_id = ?
+         AND json_extract(item, '$.kind') IN ('user','assistant')
+         AND json_type(item, '$.presentation') IS NULL
+         AND json_type(item, '$.trigger') IS NULL
+         AND json_extract(item, '$.status') != 'running'
+         AND json_extract(item, '$.text') != ''
+       ORDER BY position`,
+      )
+      .iterate(sessionId);
+    for (const row of rows) {
+      const role = row["role"];
+      if (role === "user" || role === "assistant")
+        yield { role: role as "user" | "assistant", text: String(row["text"]) };
+    }
   }
   /** A chat's latest messages, oldest first: what the user and agent said, no tool calls. */
   agentMessages(sessionId: string, limit = 400): Pick<AgentItem, "kind" | "text">[] {

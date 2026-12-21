@@ -24,13 +24,13 @@ export function projectChatBots(
   const local = new Map(
     workspaceBots(chats, state.activeTeam?.id).map(({ personalBot }) => [
       personalBot.id,
-      personalBot.name,
+      { name: personalBot.name, appearance: personalBot.appearance ?? null },
     ]),
   );
   for (const chat of chats) {
     if (chat.personalBotStartId) {
-      const name = local.get(chat.personalBotStartId);
-      if (name) bySession.set(chat.id, { name });
+      const bot = local.get(chat.personalBotStartId);
+      if (bot) bySession.set(chat.id, bot);
     } else if (chat.botStart) {
       const roster = botStartFor(chat, state.user, state.solo?.id)
         ? state.soloData.data

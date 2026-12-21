@@ -47,12 +47,11 @@ function useBinding(props: PageProps) {
 }
 
 // The dock shares the active machine binding even outside the Teams route.
-export function WorkspaceBotDock({ teamPage, ...props }: PageProps & { teamPage: boolean }) {
-  const { place } = useTeam();
+export function WorkspaceBotDock(props: PageProps) {
   const binding = useBinding(props);
   return (
     <TeamBindingContext value={binding}>
-      <BotDock {...props} tasks={teamPage && place.section === "personal"} />
+      <BotDock {...props} />
     </TeamBindingContext>
   );
 }
@@ -68,9 +67,7 @@ export function TeamPage(props: PageProps) {
         ) : place.section === "bot" && place.solo ? (
           <>
             <PersonalTasks {...props} />
-            <PersonalSpace>
-              <PersonalCreation key={props.machine} {...props} />
-            </PersonalSpace>
+            <PersonalCreation key={props.machine} {...props} />
           </>
         ) : place.section === "agent-bot" ? (
           <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />

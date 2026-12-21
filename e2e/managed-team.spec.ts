@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
-import { newBot, openFullBot } from "./support/bot-dock";
+import { botChoice, botSettings, chooseTemplate, newBot, openFullBot } from "./support/bot-dock";
 import { seedProject } from "./support/projects";
 interface Person {
   id: string;
@@ -172,17 +172,13 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await newBot(page);
-    await expect(page.getByRole("heading", { name: "New personal bot" })).toBeVisible();
-    await page.getByText("Concors Managed", { exact: true }).click();
-    await page.getByLabel("Bot name").fill("editor");
-    await page.getByText("Role and responsibilities (optional)").click();
-    await page.getByLabel("Responsibilities", { exact: true }).fill("Draft release notes");
+    await chooseTemplate(page, "Writer");
     await button(page, "Create bot").click();
-    await expect(page.getByRole("heading", { name: "editor", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "writer", exact: true })).toBeVisible();
     await button(page, "New channel").click();
     await expect(page.getByText("Visibility", { exact: true })).toHaveCount(0);
     await page.getByLabel("Channel name").fill("drafts");
-    await page.getByLabel("@editor", { exact: true }).check();
+    await page.getByLabel("@writer", { exact: true }).check();
     await button(page, "Create channel").click();
     await expect(button(page, "drafts")).toHaveAttribute("aria-current", "page");
     await button(page, "Tasks").click();
@@ -193,9 +189,9 @@ test("two teammates have separate session boards and can chat in the dock withou
     // able to update that same private board, before a team has ever been selected.
     await mkdir(join(dir, "private"));
     await seedProject(page, "Private project", join(dir, "private"));
-    await openFullBot(page, "editor");
+    await openFullBot(page, "writer");
     await page
-      .getByPlaceholder("Message @editor")
+      .getByPlaceholder("Message @writer")
       .fill("Start a QA session and create the release checklist");
     await button(page, "Send message").click();
     await expect(page.locator('[data-team-action="start_session"]')).toContainText("Done", {
@@ -256,41 +252,41 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(other.getByRole("navigation", { name: "Primary" })).toContainText("Channels");
     await expect(page.locator("[data-team-invite]")).toHaveCount(0, { timeout: 20000 });
     await button(page, "Back to app").click();
-    await checkBots(other, [], ["editor"]);
+    await checkBots(other, [], ["writer"]);
     await expect(button(other, "drafts")).toHaveCount(0);
     await expect(button(other, "Workspace: Hologram")).toBeVisible();
-    await checkBots(page, [], ["editor"]);
+    await checkBots(page, [], ["writer"]);
     await newBot(page);
-    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
-    await page.getByText("Concors Managed", { exact: true }).click();
-    await page.getByLabel("Bot name").fill("private-reviewer");
+    await chooseTemplate(page, "Researcher");
     await button(page, "Create bot").click();
-    await expect(page.getByPlaceholder("Message @private-reviewer")).toBeVisible();
-    await checkBots(page, ["private-reviewer"], ["editor"]);
-    await checkBots(other, [], ["private-reviewer"]);
+    await expect(page.getByPlaceholder("Message @researcher")).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole("log").getByText("Hi, I’m researcher.", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("[data-team-message]")).toHaveCount(3);
+    await expect(page.locator("[data-bot-greeting]")).toHaveCount(0);
+    await checkBots(page, ["researcher"], ["writer"]);
+    await checkBots(other, [], ["researcher"]);
     await button(page, "Workspace: Hologram").click();
     await expect(page.getByRole("menu")).toContainText(
       "Your projects, chats and tasks stay private.",
     );
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
-    await checkBots(page, ["editor"], ["private-reviewer"]);
+    await checkBots(page, ["writer"], ["researcher"]);
     await expect(button(page, "drafts")).toBeVisible();
     await button(page, "Workspace: Personal").click();
     await page.getByRole("menuitem", { name: "Hologram", exact: true }).click();
-    await checkBots(page, ["private-reviewer"], ["editor"]);
+    await checkBots(page, ["researcher"], ["writer"]);
     await newBot(page);
-    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
-    await page.getByLabel("Bot name").fill("qa-lead");
-    await page.getByText("Role and responsibilities (optional)").click();
-    await page.getByRole("textbox", { name: "Role", exact: true }).fill("QA lead");
-    await page.getByLabel("Responsibilities", { exact: true }).fill("Coordinate QA");
-    await page.getByText("Share with teammates (optional)").click();
+    await botSettings(page);
+    await botChoice(page, "Access", "Share with teammates");
     await page.getByLabel(caller.name, { exact: true }).check();
+    await chooseTemplate(page, "Reviewer");
     await button(page, "Create bot").click();
-    await expect(page.getByRole("heading", { name: "qa-lead", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "reviewer", exact: true })).toBeVisible();
     await button(page, "Bot settings").click();
     const general = page.getByRole("tabpanel", { name: "General" });
-    await expect(general).toContainText("QA lead");
+    await expect(general).toContainText("Code reviewer");
     // Exercise the real server contract without waiting for or paying for a turn.
     await page.getByRole("tab", { name: "Automations" }).click();
     await button(page, "New automation").click();
@@ -324,7 +320,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     // Renaming changes the handle teammates use below and keeps the saved character.
     await button(page, "Edit bot").click();
     const profile = page.getByRole("dialog", { name: "Edit bot" });
-    await expect(profile.getByRole("textbox", { name: "Role" })).toHaveValue("QA lead");
+    await expect(profile.getByRole("textbox", { name: "Role" })).toHaveValue("Code reviewer");
     await profile.getByLabel("Bot name").fill("chief");
     await profile.getByLabel("Responsibilities").fill("Coordinate QA and report release blockers.");
     await button(page, "Save changes").click();
@@ -337,11 +333,17 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("heading", { name: "chief", exact: true })).toBeVisible();
     // A paid bot and a human may have the same handle.
     await newBot(page);
-    await page.getByRole("menuitem", { name: "Team bot", exact: true }).click();
-    await page.getByLabel("Bot name").fill("maya");
-    await page.getByText("Role and responsibilities (optional)").click();
-    await page.getByLabel("Responsibilities", { exact: true }).fill("Help with design");
+    await botSettings(page);
+    await botChoice(page, "Access", "Share with teammates");
+    // With nobody selected, teammates can use the bot in a channel but cannot DM it.
+    await chooseTemplate(page, "Designer");
     await button(page, "Create bot").click();
+    await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible();
+    await button(page, "Rename bot").click();
+    const rename = page.getByRole("dialog", { name: "Rename bot" });
+    await rename.getByLabel("Bot name").fill("maya");
+    await button(page, "Save name").click();
+    await expect(rename).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
     await page.getByLabel("Channel name").fill("shipping");
@@ -356,7 +358,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(primary).not.toContainText("Direct messages");
     await expect(button(page, "New direct message")).toHaveCount(0);
     await expect(primary.getByRole("button", { name: "chief", exact: true })).toHaveCount(0);
-    await checkBots(other, ["chief"], ["private-reviewer"]);
+    await checkBots(other, ["chief"], ["researcher", "maya"]);
     await button(other, "shipping").click();
     await expect(other.getByLabel("Bot project")).toHaveCount(0);
     await other
@@ -679,8 +681,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("log")).not.toContainText("Ready to ship!");
     await openFullBot(other, "chief");
     await expect(other.getByLabel("Bot project")).toHaveCount(0);
-    await button(other, "What’s in review?").click();
-    await expect(other.getByPlaceholder("Message @chief")).toHaveValue("What’s in review?");
+    await expect(other.getByPlaceholder("Message @chief")).toHaveValue("");
     await other.getByPlaceholder("Message @chief").fill("What is ready for review?");
     await button(other, "Send message").click();
     await expect(other.getByRole("log")).toContainText("Moved the checklist to review");
@@ -709,7 +710,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await button(other, "Tasks").click();
     await button(other, "Open bot chats").click();
     const dock = other.getByRole("complementary", { name: "Bot chats" });
-    await dock.getByRole("button", { name: /chief/ }).click();
+    await dock.getByRole("button", { name: "chief", exact: true }).click();
     await dock.getByPlaceholder("Message @chief").fill("Summarize the launch");
     await dock.getByPlaceholder("Message @chief").press("Enter");
     await expect(dock.getByRole("log")).toContainText("Summarize the launch");

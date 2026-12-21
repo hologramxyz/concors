@@ -3,7 +3,9 @@ import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 
-test("opens bot conversations from the Tasks board", async ({ page }, testInfo) => {
+test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
+  page,
+}, testInfo) => {
   test.setTimeout(60_000);
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
@@ -100,14 +102,43 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
   await expect(globalLauncher).toBeVisible();
+  const shortcuts = page.getByRole("button", { name: /^Open chat with / });
+  await expect(shortcuts).toHaveCount(3);
+  await expect(shortcuts.first()).toHaveAccessibleName("Open chat with pm");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.screenshot({ path: testInfo.outputPath("project-bots.png"), animations: "disabled" });
+  await page.emulateMedia({ colorScheme: "light" });
   await expect(
     page.getByRole("navigation", { name: "Primary" }).getByText("Bots", { exact: true }),
   ).toHaveCount(0);
+  const anchor = await globalLauncher.boundingBox();
+  if (!anchor) throw new Error("Missing bot launcher");
+  const checkAnchor = async () => {
+    await expect.poll(() => globalLauncher.boundingBox()).toEqual(anchor);
+  };
   await globalLauncher.click();
+  await checkAnchor();
   await page.getByRole("searchbox", { name: "Search bots" }).fill("scribe");
   await expect(page.getByRole("button", { name: "scribe", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close bot chats" }).click();
+  await checkAnchor();
+  await page.setViewportSize({ width: 760, height: 640 });
+  const send = page.getByRole("button", { name: "Send message", exact: true });
+  await expect(send).toBeVisible();
+  const button = await send.boundingBox();
+  const launcherBox = await globalLauncher.boundingBox();
+  if (!button || !launcherBox) throw new Error("Missing chat controls");
+  expect(button.x + button.width).toBeLessThan(launcherBox.x);
+  const notice = page.getByRole("button", { name: "Dismiss account connection" });
+  await expect(notice).toBeVisible();
+  await notice.click({ trial: true });
+  await page.screenshot({ path: testInfo.outputPath("chat-launcher.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 1360, height: 850 });
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await checkAnchor();
+  await expect(shortcuts).toHaveCount(3);
+  await expect(shortcuts.first()).toBeVisible();
   await globalLauncher.click();
   await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
@@ -120,6 +151,7 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
   await expect(dismiss).toHaveCount(1);
   await expect(heads).toHaveCount(3);
+  await checkAnchor();
   await expect(heads.first()).toHaveAccessibleName("Open chat with pm");
   await expect(pm).toHaveAccessibleDescription("Unread");
   await expect(scribe).not.toHaveAccessibleDescription("Unread");
@@ -127,8 +159,10 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
   await pm.click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
-  await expect(dock).toHaveCSS("height", "720px");
-  await expect(dock).toHaveCSS("width", "512px");
+  const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(pmWindow).toHaveCSS("height", "720px");
+  await checkAnchor();
+  await expect(pmWindow).toHaveCSS("width", "512px");
   const reply = dock.locator("[data-bot-bubble]").first();
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
   await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(420);
@@ -145,9 +179,43 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.screenshot({ path: testInfo.outputPath("reply-dark.png"), animations: "disabled" });
 
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await scribe.click();
+  const scribeWindow = dock.getByRole("region", { name: "scribe", exact: true });
+  const secondDraft = scribeWindow.getByPlaceholder("Message @scribe");
+  await secondDraft.fill("Draft a release note.");
+  await expect(scribeWindow).toHaveCSS("width", "512px");
+  await expect(pmWindow).toHaveCSS("width", "512px");
+  const left = await pmWindow.boundingBox();
+  const right = await scribeWindow.boundingBox();
+  if (!left || !right) throw new Error("Both chat windows should be visible");
+  expect(left.x + left.width).toBeLessThan(right.x);
+  await expect(draft).toHaveValue("Can you highlight the open items?");
+  await page.screenshot({ path: testInfo.outputPath("two-bots-dark.png"), animations: "disabled" });
+  await all.click();
+  await expect(pmWindow).toBeHidden();
+  await expect(scribeWindow).toBeVisible();
+  await expect(dock.getByRole("button", { name: "pm", exact: true })).toContainText(
+    "Can you highlight the open items?",
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("bots-directory.png"),
+    animations: "disabled",
+  });
+  await dock.getByRole("button", { name: "bot-9", exact: true }).click();
+  const third = dock.getByRole("region", { name: "bot-9", exact: true });
+  await expect(third).toBeVisible();
+  await expect(pmWindow).toBeHidden();
+  await expect(pm).toBeVisible();
+  await expect(secondDraft).toHaveValue("Draft a release note.");
+  await pm.click();
+  await expect(scribeWindow).toBeHidden();
+  await expect(draft).toHaveValue("Can you highlight the open items?");
+
   await page.setViewportSize({ width: 720, height: 600 });
   await expect(draft).toBeVisible();
-  const panel = await page.locator("[data-content-panel]").boundingBox();
+  await expect(third).toBeHidden();
+  const panel = await page.locator('[data-content-panel=""]').boundingBox();
   expect((await dock.boundingBox())?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
   expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const bounds = await dock.boundingBox();
@@ -156,6 +224,11 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
 
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
+  await expect(pm).toBeHidden();
+  await scribe.click();
+  await expect(secondDraft).toHaveValue("Draft a release note.");
+  await secondDraft.press("Escape");
+  await expect(scribe).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
   await all.click();
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
@@ -212,6 +285,10 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   ).not.toHaveAccessibleDescription("Unread");
   await expect(all).toHaveAccessibleDescription("Unread");
   await dock.getByRole("button", { name: "Open chat with bot-3" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
+  // The older minimized conversation keeps its shortcut until explicitly closed.
+  await currentHead.click();
+  await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).not.toHaveAccessibleDescription("Unread");
 });

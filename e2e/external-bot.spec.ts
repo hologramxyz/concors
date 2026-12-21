@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { newBot } from "./support/bot-dock";
+import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const provider of ["devin", "grok-bot"] as const) {
@@ -13,7 +13,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
         bot = randomUUID(),
         actor = "e2e-user";
       const devin = provider === "devin";
-      const name = devin ? "reviewer" : "reports";
+      const name = devin ? "reviewer" : "writer";
       let created = false,
         disconnected = false;
       const messages: object[] = [];
@@ -39,8 +39,9 @@ for (const provider of ["devin", "grok-bot"] as const) {
             },
           });
         if (path.endsWith("/commands")) {
-          const op = req.postDataJSON() as { kind: string; connection?: object };
+          const op = req.postDataJSON() as { kind: string; name?: string; connection?: object };
           if (op.kind === "connect_bot") {
+            expect(op.name).toBe(name);
             expect(op.connection).toEqual(
               devin
                 ? { provider, organization: "org-sample", key: "test-fixture", maxAcu: 5 }
@@ -115,14 +116,14 @@ for (const provider of ["devin", "grok-bot"] as const) {
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const dock = page.getByRole("complementary", { name: "Bot chats" });
       await newBot(page);
-      await page.getByLabel("Bot name").fill(name);
-      await page.getByText(devin ? "Devin" : "Grok Bot", { exact: true }).click();
+      await botSettings(page);
+      await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
       if (devin) await page.getByLabel("Organization ID").fill("org-sample");
       else await page.getByLabel("Routine webhook").fill("https://api.grok.com/routines/test");
       await page
         .getByLabel(devin ? "Devin API key" : "Webhook key")
         .fill(devin ? "test-fixture" : "Bearer test-fixture");
-      await expect(page.getByText("Role and responsibilities (optional)")).toHaveCount(0);
+      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
       await page.screenshot({
         path: testInfo.outputPath(provider + "-setup.png"),
         animations: "disabled",

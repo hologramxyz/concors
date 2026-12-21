@@ -2,6 +2,10 @@ import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
+  botJobs: z.boolean().optional(),
+  botJobContinuation: z.boolean().optional(),
+  chatDiscovery: z.boolean().optional(),
+  chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
@@ -310,6 +314,7 @@ const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("connect_bot"),
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     name: botName,
     connection: z.discriminatedUnion("provider", [
       z.object({
@@ -385,6 +390,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
   z.object({
     kind: z.literal("room"),
+    introduce: z.boolean().optional(),
     type: z.enum(["dm", "channel"]),
     name: label,
     topic: z.string().max(250).optional(),

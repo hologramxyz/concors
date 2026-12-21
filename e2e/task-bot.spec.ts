@@ -124,7 +124,7 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await page.evaluate(() => window.testDictation.result("work"));
   await button("Minimize bot chats").click();
   await expect(input).toBeHidden();
-  await button("Open bot chats").click();
+  await button("Open chat with editor").click();
   await expect(input).toHaveValue("Continue this work");
   await mic.click();
   await expect(recorder).toBeVisible();
@@ -213,7 +213,7 @@ test("minimizing the bot dock leaves an incoming reply unread until reopened", a
       ),
   );
   expect(await seen()).toBeUndefined();
-  await button("Open bot chats").click();
+  await button("Open chat with editor").click();
   await expect(dock.getByRole("log")).toContainText("Your update");
   await expect.poll(seen).toBe(stamp);
 });

@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Clock,
   Ellipsis,
+  Eye,
   GitFork,
   Pencil,
   Pin,
@@ -11,6 +12,9 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { useSharing } from "@/team/sharing";
+import { TeamBindingContext } from "@/team/state";
+import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "@/team/avatars";
 import type { ProjectChatBot } from "./project-chat-bots";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -229,6 +233,19 @@ export function SidebarTabRow({
   const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
+  const sharing = useSharing();
+  const binding = useContext(TeamBindingContext);
+  const fleet = useFleet();
+  const shared =
+    sharing &&
+    chat &&
+    sharing.shares.some(
+      (s) =>
+        s.hostId === sharing.user &&
+        s.machineId === (binding?.machine ?? fleet?.focused) &&
+        !s.revoked &&
+        s.sessionId === chat.id,
+    );
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -295,6 +312,9 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
+      {shared && (
+        <Eye className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Shared chat" />
+      )}
       {pinned && <Pin className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Pinned" />}
       {scheduled && (
         <Clock
@@ -318,11 +338,11 @@ export function SidebarTabRow({
       data-tab-row=""
       data-selected={selected || undefined}
       className={cn(
-        "group/row relative flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius) pr-ds-1",
+        "group/row relative flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
-        phone && "mobile-sidebar-tab",
+        phone ? "mobile-sidebar-tab pr-ds-1" : "pr-ds-2",
       )}
     >
       {split && renaming === null && (
@@ -450,7 +470,7 @@ export function SidebarTabRow({
               className={cn(
                 // Share the trailing space with the timestamp. Leave the entire width
                 // to the selected chat until its menu is revealed.
-                "absolute right-ds-1 group-hover/row:static focus-visible:static aria-expanded:static [@media(hover:none)]:static",
+                "absolute right-ds-2 group-hover/row:static focus-visible:static aria-expanded:static [@media(hover:none)]:static",
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",

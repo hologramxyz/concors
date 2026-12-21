@@ -1,13 +1,10 @@
 import { Field, fieldLabel, fieldStack } from "@/components/ui/form-field";
 import { EmptyState } from "@/components/ui/empty-state";
-import { MachineScope } from "@/machines/fleet";
-import { useFleet } from "@/machines/fleet-context";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-react";
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
-import { apiCache } from "@/data/api-resource";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,16 +16,13 @@ import {
 } from "@/components/ui/dialog";
 import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
-import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, InlineErrorForm } from "@/components/ui/inline-errors";
 import { TeamProfile } from "./team-profile";
 import { Section as SettingsSection, SettingsCard } from "@/views/settings-primitives";
-import { BotAvatar, CustomizeBotDialog, NewBotDialog, PersonAvatar } from "./avatars";
-import { AgentBotSetup, BotRuntimeChoice } from "./bot-runtime";
-import { useBotRuntime, type BotMachine } from "./use-bot-runtime";
-import { ExternalSetup } from "./external-setup";
-import { externalConfig, type ExternalProvider } from "./external-provider";
+import { BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
+import { CreateBotDialog } from "./create-bot-dialog";
+import type { BotMachine } from "./use-bot-runtime";
 import { botProfile } from "./bot-profile";
 import { ModelPicker } from "./model-picker";
 import { ModelLogo } from "./model-logo";
@@ -117,11 +111,9 @@ const BOT_NAME_COUNT_FROM = 24;
 export function BotProfileFields({
   bot,
   personal = false,
-  fixedName = false,
 }: {
   bot?: Pick<Bot, "name" | "role" | "instructions">;
   personal?: boolean;
-  fixedName?: boolean;
 }) {
   const [nameLength, setNameLength] = useState(bot?.name.length ?? 0);
   const counting = nameLength >= BOT_NAME_COUNT_FROM;
@@ -140,7 +132,6 @@ export function BotProfileFields({
               required
               name="name"
               className={counting ? "pr-12 pl-7" : "pl-7"}
-              readOnly={fixedName}
               defaultValue={bot?.name}
               maxLength={BOT_NAME_MAX}
               onInput={(event) => setNameLength(event.currentTarget.value.length)}
@@ -273,86 +264,32 @@ export function EditBotDialog({ bot, onClose }: { bot: Bot; onClose: () => void 
 }
 
 /** Start a channel, make a bot, or add people and bots to a channel. */
-export function ConversationDialog({
-  mode,
-  roomId,
-  personalBot,
-  onClose,
-}: {
+interface ConversationProps {
   mode: "channel" | "bot" | "add";
   personalBot?: BotMachine;
   roomId?: string;
   onClose: () => void;
-}) {
-  const { user, team, data, home, go, activeTeam } = useTeam();
-  const solo = !!personalBot || (!!team && team.id === home.data?.personalSpaceId);
-  const fleet = useFleet();
-  const runtime = useBotRuntime(
-    personalBot,
-    !!user &&
-      home.data?.personalSpaceId !== undefined &&
-      (!activeTeam || !!home.data?.privateBotWorkspaces),
-  );
+}
+
+export function ConversationDialog(props: ConversationProps) {
+  if (props.mode === "bot") return <CreateBotDialog {...props} />;
+  return <RoomDialog {...props} mode={props.mode} />;
+}
+
+function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "channel" | "add" }) {
+  const { user, team, data, home, go } = useTeam();
+  const solo = !!team && team.id === home.data?.personalSpaceId;
   const view = data.data;
-  const [external, setExternal] = useState<ExternalProvider | null>(null);
-  const canConnect = !!personalBot && !activeTeam && !!home.data?.externalBots;
-  const models = home.data?.models ?? [];
-  const [selectedModel, setSelectedModel] = useState(models[0] ?? "");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [appearance, setAppearance] = useState<Record<string, unknown> | null>(null);
-  const effectiveModel = models.includes(selectedModel) ? selectedModel : (models[0] ?? "");
   const room = view?.rooms.find((r) => r.id === roomId);
   const peers = view?.members.filter((m) => m.id !== user) ?? [];
   const { busy, error, onSubmit } = useSubmit(async (f) => {
-    if (personalBot) {
-      const profile = botProfile(f);
-      if (
-        runtime.bots.some((a) => a.personalBot.name === profile.name) ||
-        view?.bots.some((b) => b.name === profile.name)
-      )
-        throw new Error("You already have a personal bot with that name.");
-      if (external && !canConnect)
-        throw new Error("Return to Personal and reconnect your account.");
-      if (!external && runtime.own) {
-        const id = await runtime.create(profile);
-        onClose();
-        if (fleet && runtime.source)
-          fleet.visit(runtime.source.host, { kind: "teams", then: () => go("agent-bot", id) });
-        else go("agent-bot", id);
-        return;
-      }
-      if (!external && (!runtime.managed || !effectiveModel))
-        throw new Error("Choose an available managed model.");
-    }
-    // Private bots backed by a service use the owner’s personal space.
-    let space = team?.id;
-    if (personalBot && !space) {
-      const { id } = await api.ensurePersonalSpace();
-      const current = home.resource.getSnapshot().data;
-      if (!current) throw new Error("Reconnect your account and try again.");
-      home.resource.set({ ...current, personalSpaceId: id });
-      space = id;
-    }
+    const space = team?.id;
     if (!space) throw new Error("Reconnect your account and try again.");
     let op: TeamCommand;
     const people = values(f, "people"),
       bots = values(f, "bots");
-    if (mode === "bot" && external)
-      op = {
-        kind: "connect_bot",
-        name: botProfile(f).name,
-        connection: externalConfig(external, f),
-      };
-    else if (mode === "bot")
-      op = {
-        kind: "bot",
-        ...(personalBot && activeTeam ? { workspaceId: activeTeam.id } : {}),
-        model: effectiveModel,
-        ...botProfile(f),
-        ...(appearance ? { appearance } : {}),
-        people,
-      };
-    else if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
+    if (mode === "add" && roomId) op = { kind: "add", roomId, people, bots };
     else {
       const topic = value(f, "topic");
       const description = value(f, "description");
@@ -367,144 +304,29 @@ export function ConversationDialog({
         bots,
       };
     }
-    let result = await api.teamCommand(space, op);
-    // A new bot opens straight into a direct message with it.
-    if (mode === "bot")
-      result = await api.teamCommand(space, {
-        kind: "room",
-        type: "dm",
-        name: botProfile(f).name,
-        people: [],
-        bots: [result.id],
-      });
-    if (team) await data.refresh();
-    else {
-      apiCache().invalidate("personal-space:" + space);
-    }
+    const result = await api.teamCommand(space, op);
+    await data.refresh();
     onClose();
     go("room", result.id);
   });
-  if (!personalBot && (!team || !view)) return null;
+  if (!team || !view) return null;
   const usable = view?.bots.filter((b) => b.canDm && !b.externalProvider) ?? [];
   const title = {
     channel: solo ? "Channel with my bots" : "New channel",
-    bot: solo ? "New personal bot" : "New bot",
     add: "Add to #" + (room?.name ?? "channel"),
   }[mode];
   const description = {
     channel: solo
       ? "Mention a managed bot with @ to get a reply. Bots using your own agent stay in private chats."
       : "People and bots together. Anyone here can ask the channel’s bots for help.",
-    bot: solo
-      ? activeTeam
-        ? "Only you can use this bot in " + activeTeam.name + "."
-        : "Only you can use this bot in Personal."
-      : "Concors Managed runs team bots. Each person uses their own bot credits.",
     add: solo
       ? "Choose which of your managed bots to add."
       : "Everyone in the channel can mention the bots you add.",
   }[mode];
   const submit = {
     channel: "Create channel",
-    bot: "Create bot",
     add: solo ? "Add bots" : "Add participants",
   }[mode];
-  if (mode === "bot")
-    return (
-      <NewBotDialog
-        title={title}
-        description={description}
-        taken={[
-          ...(view?.bots.map((b) => b.name) ?? []),
-          ...runtime.bots.map((a) => a.personalBot.name),
-        ]}
-        customizable={!external && !runtime.own}
-        external={!!external}
-        busy={busy}
-        error={error}
-        canCreate={
-          external
-            ? canConnect
-            : runtime.own
-              ? runtime.ready
-              : !!models.length && (!personalBot || runtime.managed)
-        }
-        onAppearance={setAppearance}
-        onSubmit={onSubmit}
-        onClose={onClose}
-        setup={
-          <>
-            {personalBot && (
-              <BotRuntimeChoice
-                runtime={runtime}
-                external={external}
-                onExternal={canConnect ? setExternal : undefined}
-              />
-            )}
-            {external ? (
-              <ExternalSetup provider={external} />
-            ) : runtime.own ? (
-              <MachineScope source={runtime.source}>
-                {runtime.machines && (runtime.machines.length > 1 || !runtime.source) && (
-                  <Field label="Machine">
-                    <Select
-                      aria-label="Machine"
-                      value={runtime.machine ?? ""}
-                      onValueChange={runtime.pick}
-                      disabled={busy}
-                    >
-                      {!runtime.source && (
-                        <SelectOption value={runtime.machine ?? ""} disabled>
-                          Disconnected
-                        </SelectOption>
-                      )}
-                      {runtime.machines.map(({ host, canEdit, indexed }) => (
-                        <SelectOption
-                          key={host.machineId}
-                          value={host.machineId}
-                          disabled={!canEdit && !indexed}
-                        >
-                          {host.label}
-                        </SelectOption>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-                <AgentBotSetup runtime={runtime} />
-              </MachineScope>
-            ) : (
-              <Field group label="Model">
-                {models.length > 0 ? (
-                  <ModelPicker label="Model" model={effectiveModel} onSelect={setSelectedModel} />
-                ) : (
-                  <EmptyState
-                    compact
-                    role="status"
-                    title="No models on this server yet"
-                    inset="flush"
-                  />
-                )}
-              </Field>
-            )}
-            {!external && <BotRoleDetails personal={!!personalBot} />}
-            {!solo && !!peers.length && (
-              <Details className="group/share">
-                <summary className={optional}>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-ds-icon-xs shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move group-data-expanded/share:rotate-90 motion-reduce:transition-none"
-                  />
-                  Share with teammates (optional)
-                </summary>
-                <div className="mt-ds-3">
-                  <Picker title="Who else can message it" people={peers} />
-                </div>
-              </Details>
-            )}
-          </>
-        }
-      />
-    );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">

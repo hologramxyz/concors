@@ -1,3 +1,5 @@
+import { ThreadJobs } from "./thread-jobs";
+import { BotGreeting } from "./bot-greeting";
 import {
   type ReactNode,
   Fragment,
@@ -50,13 +52,14 @@ import { useApiResource } from "@/data/api-resource";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { AvatarStack, BotAvatar, CustomizeBotDialog, PersonAvatar } from "./avatars";
 import { ExternalSettings, ExternalStatus } from "./external-chat";
-import { canSubmit, introduction } from "./external-provider";
+import { canSubmit } from "./external-provider";
 import { BotSettings } from "./bot-settings";
 import { MessageCards } from "./cards";
 import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TYPING_LINE, TypingIndicator } from "./typing-indicator";
 import { addressedBots } from "./credits";
+import { ManagedBotRename } from "./rename-bot";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -87,6 +90,13 @@ import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
 import { botStartFor, connectedBotChatSource } from "./bot-start";
+import { useSharing } from "./sharing";
+import { channelChoices } from "./share-choices";
+import { ShareCard } from "./share-controls";
+import type { ShareChoice } from "./share-types";
+import { SharedChatPanel } from "./shared-chat-panel";
+import { ChannelDiscovery } from "./channel-discovery";
+import { ShareDestination } from "./share-destination";
 import { BotStartedChatPanel } from "./bot-started-chat";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
@@ -179,6 +189,7 @@ export interface MachineChat {
   working: boolean;
   revision: number;
   disabled: boolean;
+  rename: ReactNode;
   settings: ReactNode;
   model: ReactNode;
   feedback: ReactNode;
@@ -214,6 +225,25 @@ export function TeamConversation({
   const onMachine = !!local;
   const compact = useContext(CompactLayoutContext);
   const room = view.rooms.find((r) => r.id === id);
+  const pilot = useSharing();
+  const sharing =
+    !local &&
+    !docked &&
+    room?.kind === "channel" &&
+    pilot?.teamId === teamId &&
+    pilot.user === user &&
+    pilot.channels.some((c) => c.id === id)
+      ? pilot
+      : null;
+  const [tab, setTab] = useState("Messages");
+  const [selected, setSelected] = useState<ShareChoice>();
+  const [publishing, setPublishing] = useState(false);
+  const roomShares = sharing?.shares.filter((s) => s.roomId === id) ?? [];
+  const activeShare = roomShares.find((s) => s.id === sharing?.selectedId && !s.revoked);
+  const shareCards = new Map(roomShares.map((s) => [s.messageId, s]));
+  const attachment = sharing
+    ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
+    : undefined;
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
   // Your messages to a bot sit in its colour (the colour of its avatar).
   const botColor = useBotColor(bot?.name, bot?.appearance);
@@ -280,6 +310,8 @@ export function TeamConversation({
 
   useEffect(() => {
     setActiveThreadId(null);
+    setTab("Messages");
+    setSelected(undefined);
     setBotChatTarget(null);
     setEditing(null);
     setArchive(null);
@@ -481,6 +513,8 @@ export function TeamConversation({
   }, [allMessages, normalizedQuery]);
 
   const openThread = (threadId: string | null) => {
+    if (activeShare) sharing?.select(null);
+    setTab("Messages");
     setBotChatTarget(null);
     setActiveThreadId(threadId);
   };
@@ -504,6 +538,36 @@ export function TeamConversation({
     const busy = threadId ? threadPending : pending;
     // Dictation can supply its final words and submit before the next render.
     const submitted = threadId ? readReply() : readDraft();
+    if (publishing && !threadId) return;
+    if (!threadId && selected) {
+      const chat = attachment?.chats.find(
+        (c) =>
+          c.machineId === selected.machineId &&
+          c.sessionId === selected.sessionId &&
+          c.projectId === selected.projectId,
+      );
+      if (!sharing || !chat) {
+        setError("This chat is no longer available to share.");
+        setSelected(undefined);
+        return;
+      }
+      const note = submitted?.text ?? "";
+      if (busy || note.length > 2000) return;
+      setError("");
+      setPublishing(true);
+      try {
+        await sharing.share(chat, id, note.trim());
+        if (submitted) clearDraft(submitted);
+        setSelected((current) => (current === selected ? undefined : current));
+        thread.resource.invalidate();
+        void thread.refresh();
+      } catch (e) {
+        setError(describeAuthError(e));
+      } finally {
+        setPublishing(false);
+      }
+      return;
+    }
     if (externalBlocked || local?.disabled || !submitted?.text.trim() || busy) return;
     const { text } = submitted;
     if (text.length > 4000) {
@@ -683,6 +747,7 @@ export function TeamConversation({
     previous: TeamMessage | undefined,
     options: { allowReply: boolean; next?: TeamMessage | undefined },
   ) => {
+    const share = shareCards.get(m.id);
     const author = authorOf(view, m);
     const grouped = sameGroup(previous, m);
     const saved = history.savedIds.has(m.id);
@@ -956,6 +1021,11 @@ export function TeamConversation({
             )
           )}
           <MessageCards cards={cardsOf(m)} {...cardProps} />
+          {sharing && share && !m.deletedAt && (
+            <div className="mt-ds-1">
+              <ShareCard share={share} host={null} onOpen={() => sharing.select(share.id)} />
+            </div>
+          )}
           {m.followUpNeedsCredits && (
             <p className="mt-ds-1 text-xs text-fg-secondary">
               Only you can see this. The bot couldn’t follow up because you have insufficient
@@ -988,6 +1058,11 @@ export function TeamConversation({
         )
       }
       title={name}
+      selector={
+        local
+          ? local.rename
+          : bot && <ManagedBotRename bot={bot} teamId={teamId} user={user} refresh={data.refresh} />
+      }
       // On a phone a bot's conversation names it under its avatar (the Agent header), not in this
       // row, and its avatar shares the row's band; the conversation scrolls under both.
       overlay={!!bot}
@@ -1017,6 +1092,12 @@ export function TeamConversation({
         aria-pressed={searchOpen}
         title="Search messages"
         onClick={() => {
+          if (tab !== "Messages") {
+            setTab("Messages");
+            setSearchOpen(true);
+            requestAnimationFrame(() => searchInput.current?.focus());
+            return;
+          }
           setSearchOpen((v) => {
             if (v) setSearchQuery("");
             return !v;
@@ -1119,8 +1200,27 @@ export function TeamConversation({
 
   return (
     <section data-team-conversation="" className="relative isolate flex h-full min-h-0">
-      <div className={cn("flex min-w-0 flex-1 flex-col", activeParent && "max-sm:invisible")}>
-        {!docked && header}
+      <ChannelDiscovery
+        className={cn(
+          "flex min-w-0 flex-1 flex-col",
+          (activeParent || activeShare) && "max-sm:invisible",
+        )}
+        sharing={sharing}
+        roomId={id}
+        view={view}
+        messages={allMessages}
+        tab={tab}
+        change={setTab}
+        header={!docked && header}
+        jump={jumpToMessage}
+        earlier={
+          before && (
+            <Button disabled={loadingHistory} variant="ghost" onClick={() => void loadEarlier()}>
+              Load earlier messages
+            </Button>
+          )
+        }
+      >
         {searchOpen && (
           <div
             className={cn("px-ds-gutter py-ds-2", bot && compact && "mt-ds-header")}
@@ -1261,6 +1361,7 @@ export function TeamConversation({
               ref={log}
               role="log"
               aria-label="Conversation"
+              data-content-panel={docked ? "body" : undefined}
               data-agent-log={bot ? "" : undefined}
               // One column for every conversation (a bot, a person or a channel): the reading width,
               // centred inside the page gutters.
@@ -1307,42 +1408,17 @@ export function TeamConversation({
                     <div className="h-3 w-1/2 rounded-full bg-muted" />
                   </div>
                 )}
-                {bot && thread.data && !topMessages.length && !sending && (
-                  // The avatar and name are in the Agent header above.
-                  <div className="flex flex-col items-center gap-2 pb-6 text-center">
-                    {bot.role && (
-                      <div className="max-w-md text-ui font-medium wrap-anywhere">{bot.role}</div>
-                    )}
-                    <p className="max-w-md text-ui wrap-anywhere whitespace-pre-wrap text-fg-secondary">
-                      {external ? introduction(external) : bot.instructions}
-                    </p>
-                    {!external && !draft && (
-                      <div
-                        aria-label="Suggested messages"
-                        role="group"
-                        className="mt-3 flex max-w-md flex-wrap justify-center gap-2"
-                      >
-                        {[
-                          "What’s in review?",
-                          local || place.solo
-                            ? "Summarize my latest notes"
-                            : "Summarize the latest team notes",
-                          "Help me plan my next task",
-                        ].map((prompt) => (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="md"
-                            key={prompt}
-                            onClick={() => setDraft(prompt)}
-                          >
-                            {prompt}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                {bot &&
+                  thread.data &&
+                  !before &&
+                  !local?.earlier &&
+                  allMessages[0]?.botId !== bot.id && (
+                    <BotGreeting
+                      key={bot.id}
+                      bot={bot}
+                      empty={!allMessages.length && !sending && !thread.error}
+                    />
+                  )}
                 {!topMessages.length && !bot && (
                   <EmptyState
                     icon={room.kind === "channel" ? <Hash /> : <MessageSquare />}
@@ -1420,7 +1496,12 @@ export function TeamConversation({
           />
         </div>
         <div className="w-full px-ds-gutter pb-ds-group">
-          <div className="mx-auto w-full max-w-ds-reading">
+          <div
+            className={cn(
+              "mx-auto max-w-ds-reading",
+              !docked && !activeParent && !botChat && !activeShare && "dock-aware-composer",
+            )}
+          >
             {!!(error || thread.error) && (
               <p role="alert" className="mb-ds-2 text-xs text-status-danger">
                 {error || describeAuthError(thread.error)}
@@ -1438,6 +1519,8 @@ export function TeamConversation({
             {external && <ExternalStatus provider={external} status={remote.data?.external} />}
             <TeamComposer
               local={local}
+              attachment={attachment}
+              docked={docked}
               teamId={teamId}
               threadId={null}
               input={composer}
@@ -1454,7 +1537,7 @@ export function TeamConversation({
               onEditLast={() => editLast(topMessages)}
               draft={draft}
               onDraft={setDraft}
-              pending={!!pending || externalBlocked}
+              pending={!!pending || externalBlocked || publishing}
               onSend={(alternate) => void sendMessage(null, alternate)}
               placeholder={
                 bot
@@ -1466,10 +1549,16 @@ export function TeamConversation({
             />
           </div>
         </div>
-      </div>
+      </ChannelDiscovery>
 
-      <SidePanelPresence key={id}>
-        {botChat && botChatOwner && botChatSource ? (
+      <SidePanelPresence key={activeShare?.id ?? id}>
+        {sharing && activeShare ? (
+          <SharedChatPanel
+            sharing={sharing}
+            share={activeShare}
+            host={view.members.find((m) => m.id === activeShare.hostId)?.name ?? "Former member"}
+          />
+        ) : botChat && botChatOwner && botChatSource ? (
           <TerminalConnectionContext.Provider value={botChatSource.connection} key={botChat.id}>
             <BotStartedChatPanel
               agent={botChat}
@@ -1490,6 +1579,22 @@ export function TeamConversation({
                 >
                   Thread
                 </SidePanelTitle>
+                {sharing?.start && !activeParent.deletedAt && (
+                  <ShareDestination
+                    key={activeParent.id}
+                    sharing={sharing}
+                    source={{
+                      kind: "thread",
+                      roomId: id,
+                      threadId: activeParent.id,
+                      channel: name,
+                      context: [activeParent, ...activeReplies]
+                        .filter((m) => !m.deletedAt && m.text)
+                        .map((m) => (authorOf(view, m)?.name ?? "Former member") + ": " + m.text)
+                        .join("\n"),
+                    }}
+                  />
+                )}
                 <SidePanelClose label="Close thread" onClick={() => setActiveThreadId(null)} />
               </>
             }
@@ -1507,6 +1612,17 @@ export function TeamConversation({
                   }}
                 >
                   {renderMessage(activeParent, undefined, { allowReply: false })}
+                  {home.data?.botJobs &&
+                    !local &&
+                    room.kind === "channel" &&
+                    !activeParent.deletedAt && (
+                      <ThreadJobs
+                        key={activeParent.id}
+                        teamId={teamId}
+                        roomId={id}
+                        threadId={activeParent.id}
+                      />
+                    )}
                   <div className="my-3 flex items-center gap-3">
                     <span className="text-xs font-medium text-fg-secondary">
                       {activeReplies.length} {activeReplies.length === 1 ? "reply" : "replies"}
@@ -1529,7 +1645,12 @@ export function TeamConversation({
                 onClick={() => threadEnd.current?.scrollIntoView({ block: "nearest" })}
               />
             </div>
-            <div className="px-ds-4 pb-ds-group">
+            <div
+              className={cn(
+                "px-ds-4 pb-ds-group",
+                !docked && "pr-[var(--bot-dock-gutter,var(--ds-space-4))]",
+              )}
+            >
               {!bot && (
                 <TypingIndicator
                   typing={thread.data?.typing}

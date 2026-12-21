@@ -43,21 +43,19 @@ test("bot owners can compare providers, filter models and change a model without
   await expect(button("Bot model")).toContainText("Kimi K3.1 Pro");
   await expect(button("Bot model").locator("img")).toHaveAttribute("src", moonshot);
   await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
-  await newBot(page);
-  await page.getByLabel("Bot name").fill("planner");
-  await button("Model").click();
+  await button("Bot model").click();
   await page.setViewportSize({ width: 360, height: 720 });
   const providers = picker.getByRole("group", { name: "Providers" });
   await expect(providers).toBeVisible();
   expect(await providers.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(providers.getByRole("button", { name: /Google/ })).toBeInViewport({ ratio: 1 });
-  await expect(picker.getByRole("button", { name: /DeepSeek V4\.1 Flash 1017/ })).toHaveAttribute(
+  await expect(picker.getByRole("button", { name: /Kimi K3\.1 Pro/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await picker.getByText("GLM 5.4").click();
-  await expect(button("Model")).toContainText("GLM 5.4");
-  await expect(page.getByLabel("Bot name")).toHaveValue("planner");
+  await expect(button("Bot model")).toContainText("GLM 5.4");
+  await expect(page.getByPlaceholder("Message @chief")).toHaveValue("Keep this draft");
 });
 
 test("retired bots wait for an explicit replacement and show only available models", async ({
@@ -74,7 +72,7 @@ test("retired bots wait for an explicit replacement and show only available mode
   await expect(button("Bot model")).toContainText("GPT-6.3 Astra");
 });
 
-test("a new bot needs only a name: its role comes from the name and its look from the board", async ({
+test("a new bot gets its name and instructions from a template and its look from the avatar", async ({
   page,
 }) => {
   await openBot(page);
@@ -85,19 +83,20 @@ test("a new bot needs only a name: its role comes from the name and its look fro
     sent.push(body);
     return route.fulfill({ status: 400, json: { message: "Stopped here" } });
   });
-  await newBot(page);
-  const dialog = page.getByRole("dialog", { name: "New bot" });
-  await expect(dialog.getByRole("textbox", { name: "Responsibilities" })).toBeHidden();
-  // A role under the name names the bot, and a second bot of that role gets a name of its own.
-  await dialog.getByRole("button", { name: "Designer", exact: true }).click();
-  await expect(dialog.getByLabel("Bot name")).toHaveValue("designer");
-  await expect(dialog.getByRole("button", { name: "Designer" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await dialog.getByLabel("Bot name").fill("Reviewer");
-  await dialog.getByRole("radio", { name: "Glass" }).check({ force: true });
-  await dialog.getByRole("button", { name: "Create bot" }).click();
+  const dialog = await newBot(page);
+  const create = dialog.getByRole("button", { name: "Create bot" });
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
+  await expect(create).toBeDisabled();
+  const designer = dialog.getByRole("button", { name: "Designer", exact: true });
+  await designer.click();
+  await expect(designer).toHaveAttribute("aria-pressed", "true");
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("button", { name: "Use this avatar" }).click();
+  await expect(create).toBeEnabled();
+  await dialog.getByRole("button", { name: "Reviewer", exact: true }).click();
+  await expect(designer).toHaveAttribute("aria-pressed", "false");
+  await create.click();
   await expect(dialog.getByRole("alert")).toHaveText("Stopped here");
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({

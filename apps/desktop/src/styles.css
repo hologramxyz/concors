@@ -1052,6 +1052,15 @@ html[data-pane-resizing="row"] * {
     clip-path: inset(-3px);
   }
 }
+/* Keep the composer centered at reading width. If the launcher would cover Send,
+   give it the same right gutter as Tasks, less the padding already on the footer. */
+.dock-aware-composer {
+  margin-right: max(
+    (100% - var(--ds-layout-reading)) / 2,
+    var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter),
+    0px
+  );
+}
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {

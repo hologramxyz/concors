@@ -127,7 +127,6 @@ export function FirstAgentStep({
   const [tab, setTab] = useState<StartOptionId>("machine");
   const runtime = useBotRuntime(
     ready ? { workspace: ready.workspace ?? null, canEdit: true } : undefined,
-    false,
   );
   const [bot, setBot] = useState<{ name: string; instructions: string }>({
     name: BOT_TEMPLATES[0].name,

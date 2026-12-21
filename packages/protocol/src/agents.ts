@@ -256,6 +256,7 @@ export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
 export const WORKSPACE_BOTS_CAPABILITY = "workspace-private-bots-v1";
 export const PERSONAL_BOTS_CAPABILITY = "personal-agent-bots-v2";
 export const PersonalBotProfileSchema = z.object({
+  appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   name: z
     .string()
     .trim()
@@ -266,6 +267,7 @@ export const PersonalBotProfileSchema = z.object({
 });
 export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
 const BotStartSchema = z.object({
+  jobId: Id.optional(),
   roomId: Id.optional(),
   actionId: Id,
   botId: Id,
@@ -411,6 +413,7 @@ const QueuedCompletionSchema = z.object({
   result: z.string().max(7000).optional(),
 });
 export type QueuedCompletion = z.infer<typeof QueuedCompletionSchema>;
+export const BOT_JOB_CAPABILITY = "bot-jobs-v1";
 export const QUEUED_COMPLETION_CAPABILITY = "queued-completion-v1";
 export const AgentMessageIndexSchema = z.object({
   messages: z

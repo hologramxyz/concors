@@ -388,7 +388,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         <div
           className={cn(
             // Keep task controls clear of the floating bot dock.
-            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--task-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
             list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >

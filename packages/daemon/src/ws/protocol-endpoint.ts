@@ -26,6 +26,7 @@ import { providerFactory } from "../agents/providers/index.ts";
 import type { AccountBackendFactory } from "../agents/accounts/manager.ts";
 import { ProjectFiles } from "../files/service.ts";
 import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
+import { watchRequest } from "../agents/watch.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
 import { ProjectManager } from "../projects/manager.ts";
 import { WorkspacePullRequests, type GitHubSource } from "../projects/pull-requests.ts";
@@ -520,6 +521,7 @@ export function registerProtocolEndpoint(
         message.type === "terminal.request" ||
         message.type === "terminal.input" ||
         message.type === "project.request" ||
+        message.type === "watch.request" ||
         message.type === "agent.request" ||
         message.type === "file.request" ||
         message.type === "provider.request" ||
@@ -540,6 +542,8 @@ export function registerProtocolEndpoint(
           return;
         }
         if (message.type === "upload.chunk") uploads.chunk(viewer.id, message);
+        else if (message.type === "watch.request")
+          send(socket, watchRequest(options.workspace, message));
         else if (message.type === "upload.request")
           void uploads
             .request(viewer.id, message, (event) => send(socket, event))

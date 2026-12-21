@@ -1555,11 +1555,20 @@ export class AgentManager {
           info.pending.length
         )
           throw new Error("Finish the bot’s current work before changing its profile.");
-        if (op.profile && op.profile.name !== info.personalBot.name)
-          throw new Error("Keep the original bot name.");
+        // Older bots derive their character from their first name. Freeze that seed on rename.
+        const renamed = op.profile && op.profile.name !== info.personalBot.name;
         const next = {
           ...info,
-          personalBot: op.profile ? { ...info.personalBot, ...op.profile } : undefined,
+          personalBot: op.profile
+            ? {
+                ...info.personalBot,
+                ...op.profile,
+                appearance:
+                  op.profile.appearance ??
+                  info.personalBot.appearance ??
+                  (renamed ? { seed: info.personalBot.name } : undefined),
+              }
+            : undefined,
           privateBotHistory: op.profile ? undefined : (true as const),
           revision: info.revision + 1,
         };

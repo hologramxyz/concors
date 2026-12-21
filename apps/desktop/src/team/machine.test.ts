@@ -1,3 +1,4 @@
+import { resumeReports } from "./reports";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -55,10 +56,11 @@ it("checks the machine binding before claiming anything", async () => {
   expect(api.teamAction).not.toHaveBeenCalled();
 });
 it.each([
-  [undefined, undefined],
-  ["bot-id", undefined],
-  ["bot-id", "room"],
-])("records a claimed start with bot %s and origin %s", async (botId, roomId) => {
+  [undefined, undefined, undefined],
+  ["bot-id", undefined, undefined],
+  ["bot-id", "room", undefined],
+  ["bot-id", "room", "job"],
+])("records a claimed start with bot %s and origin %s", async (botId, roomId, jobId) => {
   const operation = {
     kind: "start_session",
     name: "QA",
@@ -75,17 +77,34 @@ it.each([
     teamId: "team",
     userId: "user",
     ...(botId ? { botId } : {}),
+    ...(jobId ? { jobId, bindSession: true } : {}),
     ...(roomId ? { roomId } : {}),
   });
   requestAgent.mockResolvedValue({
     outcome: { status: "ok", conversation: { agent: { id: "s" } } },
   });
-  await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Started QA in App");
+  vi.stubGlobal("window", new EventTarget());
+  const stop = resumeReports("user", vi.fn());
+  try {
+    await expect(runPersonalAction(action, "mine", connection)).resolves.toBe("Started QA in App");
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+  }
+  expect(api.teamAction).toHaveBeenLastCalledWith(
+    "a",
+    "mine",
+    "p",
+    "done",
+    undefined,
+    ...(jobId ? ["s"] : []),
+  );
   const start = requestAgent.mock.calls[0]?.[0];
   expect(start).toMatchObject({ kind: "start", provider: "codex" });
   if (botId)
     expect(start.botStart).toEqual({
       actionId: "a",
+      ...(jobId ? { jobId } : {}),
       teamId: "team",
       userId: "user",
       botId,

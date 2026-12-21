@@ -1,3 +1,5 @@
+import { TeamContext } from "@/team/state";
+import { takeOverJob } from "@/team/job-control";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useEffect, useContext, useState, useRef, type RefObject } from "react";
@@ -30,6 +32,7 @@ export function TaskPrompt({
   nextStepActions?: HTMLElement | null;
 }) {
   const connection = useContext(TerminalConnectionContext);
+  const team = useContext(TeamContext);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +64,7 @@ export function TaskPrompt({
     const key = JSON.stringify(operation);
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     try {
+      if (agent.botStart?.jobId && team?.home.data?.botJobs) await takeOverJob(agent, team.user);
       const { outcome } = await connection.requestAgent(operation, attempt.current.id);
       if (outcome.status === "error") {
         attempt.current = null;

@@ -1,3 +1,5 @@
+import { TeamContext } from "@/team/state";
+import { takeOverJob } from "@/team/job-control";
 import {
   AgentDraftScopeContext,
   useAgentDraft,
@@ -351,6 +353,7 @@ export function AgentComposer({
       setConfiguring(false);
     }
   };
+  const team = useContext(TeamContext);
   const send = async (input: Draft, queued: boolean, steering: boolean) => {
     if (!connection) throw new Error("Machine is disconnected");
     const next: ComposerAttempt = attempt ?? {
@@ -381,6 +384,14 @@ export function AgentComposer({
     );
     // Store the request ID and release the field together, before the first network wait.
     beginSend(next);
+    if (agent.botStart?.jobId && team?.home.data?.botJobs) {
+      try {
+        await takeOverJob(agent, team.user);
+      } catch {
+        finishSend("rejected");
+        throw new Error("Couldn’t pause the bot. Check the request in its thread and try again.");
+      }
+    }
     let result;
     try {
       result = await connection.requestAgent(next.operation, next.id);

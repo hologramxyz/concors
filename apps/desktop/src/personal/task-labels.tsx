@@ -47,7 +47,11 @@ export function TaskOwner({ agent }: { agent: AgentInfo }) {
     <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={label}>
       <span className="flex shrink-0">
         {agent.personalBot ? (
-          <BotAvatar name={agent.personalBot.name} size={16} />
+          <BotAvatar
+            name={agent.personalBot.name}
+            appearance={agent.personalBot.appearance}
+            size={16}
+          />
         ) : (
           <ProviderIcon provider={agent.provider} />
         )}

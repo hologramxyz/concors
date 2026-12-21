@@ -14,7 +14,7 @@ export default meta;
 const openBot = fn();
 const createPrivate = fn();
 
-function Example({ compact = false, empty = false, tasks = false }) {
+function Example({ compact = false, empty = false }) {
   const state = storyTeam();
   const view = state.data.data;
   const sample = view?.bots[0];
@@ -50,7 +50,7 @@ function Example({ compact = false, empty = false, tasks = false }) {
     >
       <CompactLayoutContext.Provider value={compact}>
         <div className="relative flex h-dvh justify-end bg-canvas p-ds-2">
-          <BotDock machine="local" workspace={null} canEdit tasks={tasks} onStartChat={fn()} />
+          <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
         </div>
       </CompactLayoutContext.Provider>
     </TeamContext.Provider>
@@ -61,9 +61,14 @@ export const Directory: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
-    await expect(launcher).toHaveAccessibleDescription("Unread");
-    await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
+    await expect(launcher).not.toHaveAccessibleDescription("Unread");
+    const shortcuts = canvas.getAllByRole("button", { name: /^Open chat with/ });
+    await expect(shortcuts).toHaveLength(3);
+    await expect(shortcuts[0]).toHaveAccessibleName("Open chat with Editor");
+    await expect(shortcuts[0]).toHaveAccessibleDescription("Unread");
     await userEvent.click(launcher);
+    await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
+    await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
     const search = canvas.getByRole("searchbox", { name: "Search bots" });
     await userEvent.type(search, "edit");
@@ -76,12 +81,11 @@ export const Directory: StoryObj = {
 };
 
 export const FirstBot: StoryObj = {
-  render: () => <Example tasks empty />,
+  render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Open bot chats" }));
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Personal bot" }));
     await expect(createPrivate).toHaveBeenCalledWith("bot");
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Open bot chats" })).toBeVisible(),
@@ -93,7 +97,7 @@ export const Compact: StoryObj = {
   render: () => <Example compact />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Open bot chats" }));
-    const directory = within(await screen.findByRole("dialog", { name: "Bot chats" }));
+    const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -119,7 +123,7 @@ export const LocalOnly: StoryObj = {
       >
         <TerminalConnectionContext.Provider value={connection}>
           <div className="relative h-dvh bg-canvas">
-            <BotDock machine="local" workspace={null} canEdit tasks onStartChat={fn()} />
+            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
           </div>
         </TerminalConnectionContext.Provider>
       </TeamContext.Provider>
@@ -145,7 +149,7 @@ export const SameName: StoryObj = {
         }}
       >
         <div className="relative h-dvh bg-canvas">
-          <BotDock machine="local" workspace={null} canEdit tasks onStartChat={fn()} />
+          <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
         </div>
       </TeamContext.Provider>
     );

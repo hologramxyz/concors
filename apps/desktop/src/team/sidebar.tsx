@@ -1,7 +1,18 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
 import type { AgentInfo } from "@concors/protocol";
 import { useState, useSyncExternalStore } from "react";
-import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
+import {
+  Eye,
+  Bookmark,
+  Pencil,
+  Star,
+  Box,
+  Hash,
+  Lock,
+  Plus,
+  SquareKanban,
+  Users,
+} from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -20,6 +31,8 @@ import { useAgents } from "@/agents/context";
 import { AgentStatusIcon } from "@/agents/activity";
 import { chatAgentStatus, chatDot } from "@/agents/agent-status";
 import { chatName } from "@/agents/chat-actions";
+import { useSharing } from "./sharing";
+import { isLive } from "./share-choices";
 import { botStartFor } from "./bot-start";
 
 function Row({
@@ -147,6 +160,7 @@ function ChannelRows({
   const fleet = useFleet();
   const agents = useAgents();
   const view = data.data;
+  const sharing = useSharing();
   if (!user || !team || !view) return null;
   const on = (room: string) => active && place.section === "room" && place.room === room;
   const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
@@ -181,6 +195,35 @@ function ChannelRows({
             unread={!on(room.id) && isUnread(room, seen, user)}
             onClick={() => go("room", room.id)}
           />
+          {sharing?.discovery &&
+            sharing.teamId === team.id &&
+            sharing.user === user &&
+            sharing.shares
+              .filter(
+                (s) =>
+                  s.roomId === room.id &&
+                  !s.revoked &&
+                  s.hostId !== user &&
+                  (s.saved || isLive(s.status)),
+              )
+              .map((s) => (
+                <div key={s.id} className="pl-ds-4">
+                  <SidebarItem
+                    type="button"
+                    data-channel-chat=""
+                    selected={on(room.id) && sharing.selectedId === s.id}
+                    icon={
+                      s.saved ? (
+                        <Bookmark className="size-ds-icon-sm" />
+                      ) : (
+                        <Eye className="size-ds-icon-sm" />
+                      )
+                    }
+                    label={s.title}
+                    onClick={() => sharing.select(s.id)}
+                  />
+                </div>
+              ))}
           <RevealList className="pl-ds-4">
             {(started.get(room.id) ?? []).map(({ agent, source }) => (
               <SidebarItem

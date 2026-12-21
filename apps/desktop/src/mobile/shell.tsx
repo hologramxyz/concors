@@ -974,7 +974,6 @@ function MobileWorkspaceContent({
                                 </h1>
                               )}
                               <WorkspaceBotDock
-                                teamPage={page?.kind === "teams"}
                                 machine={host.machineId ?? ""}
                                 workspace={workspace}
                                 canEdit={canEdit}

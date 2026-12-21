@@ -1,16 +1,17 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Lock, Pencil, Plus, Star, Users } from "lucide-react";
+import { Pencil, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
-import { useTeam } from "./state";
+import { useTeam, useTeamDraft } from "./state";
+import type { DaemonConnection } from "@concors/daemon-client";
+import { useCachedMessage } from "@/agents/conversation";
+import { useApiResource } from "@/data/api-resource";
+import { api } from "@/auth/api";
+import { shortAge } from "@/lib/format-date";
+import { stripMarkdown } from "@/personal/brief";
+import { useMinuteClock } from "@/workspace/sidebar-rows";
 
 export interface BotEntry {
   key: string;
@@ -22,6 +23,7 @@ export interface BotEntry {
   starred: boolean;
   draft: { team: string; room: string } | undefined;
   lastActive: number;
+  local?: { connection: DaemonConnection | null; session: string };
   indexed: boolean;
   enter: () => Promise<string | undefined>;
   expand: (room?: string) => void;
@@ -41,44 +43,21 @@ export function NewBot({
 }) {
   const { go, goSolo } = useTeam();
   if (!personal && !team) return null;
-  function create(privateBot: boolean) {
-    close();
-    if (privateBot) goSolo("bot");
-    else go("bot");
-  }
-  const choose = personal && team;
-  const trigger = (
+  return (
     <Button
       variant="ghost"
-      size="md"
+      size="icon-lg"
+      aria-label="New bot"
+      title="New bot"
       disabled={busy}
-      onClick={choose ? undefined : () => create(personal)}
+      onClick={() => {
+        close();
+        if (personal) goSolo("bot");
+        else go("bot");
+      }}
     >
       <Plus />
-      New bot
     </Button>
-  );
-  if (!choose) return trigger;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-max">
-        <DropdownMenuItem
-          className="whitespace-nowrap"
-          aria-label="Personal bot"
-          onSelect={() => create(true)}
-        >
-          <Lock /> Personal
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          className="whitespace-nowrap"
-          aria-label="Team bot"
-          onSelect={() => create(false)}
-        >
-          <Users /> Team
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
@@ -106,6 +85,41 @@ function DraftMark({ team, room }: { team: string; room: string }) {
   ) : null;
 }
 
+function preview(text: string) {
+  return stripMarkdown(text.slice(0, 200).trim().split("\n")[0] ?? "");
+}
+
+function LocalLine({ local }: { local: NonNullable<BotEntry["local"]> }) {
+  const message = useCachedMessage(local.connection, local.session);
+  return message && preview(message.text);
+}
+
+function RoomLine({ team, room, lastActive }: { team: string; room: string; lastActive: number }) {
+  // Subscribe to the existing conversation cache only. Never request every DM for this list.
+  const { data } = useApiResource(
+    "team-room:" + team + ":" + room,
+    () => api.teamRoom(team, room),
+    { enabled: false },
+  );
+  const last = data?.messages.at(-1);
+  return last && Date.parse(last.createdAt) >= lastActive ? preview(last.text) : null;
+}
+
+function Preview({ entry, draft }: { entry: BotEntry; draft: NonNullable<BotEntry["draft"]> }) {
+  const [message] = useTeamDraft(draft.team, draft.room, null);
+  return (
+    <span aria-hidden="true" className="block truncate text-xs text-fg-secondary empty:hidden">
+      {message ? (
+        "Draft — " + message.text.slice(0, 200)
+      ) : entry.local ? (
+        !entry.unread && <LocalLine local={entry.local} />
+      ) : (
+        <RoomLine {...draft} lastActive={entry.lastActive} />
+      )}
+    </span>
+  );
+}
+
 export function BotDirectory({
   entries,
   busy,
@@ -119,12 +133,13 @@ export function BotDirectory({
   openChat: (entry: BotEntry) => void;
   scopeOf: (entry: BotEntry) => string;
 }) {
+  const now = useMinuteClock();
   const [query, search] = useState("");
   const term = query.trim().toLowerCase();
   const matching = entries.filter((entry) => entry.name.toLowerCase().includes(term));
   return (
     <>
-      {(entries.length > 3 || query) && (
+      {(entries.length > 1 || query) && (
         <div className="px-ds-3 pb-ds-2">
           <Input
             type="search"
@@ -155,13 +170,21 @@ export function BotDirectory({
             className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           >
             {entry.avatar}
-            <span className="flex-1 truncate font-medium">{entry.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{entry.name}</span>
+              {entry.draft && <Preview entry={entry} draft={entry.draft} />}
+            </span>
             {scopeOf(entry) && (
               <span className="max-w-[45%] truncate text-xs text-fg-secondary">
                 {scopeOf(entry)}
               </span>
             )}
             {entry.draft && <DraftMark {...entry.draft} />}
+            {entry.lastActive > 0 && (
+              <span aria-hidden="true" className="text-xs text-fg-secondary tabular-nums">
+                {shortAge(new Date(entry.lastActive).toISOString(), now)}
+              </span>
+            )}
             {entry.starred && <Star className="size-ds-icon-xs fill-current" />}
             {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} />}
           </button>
