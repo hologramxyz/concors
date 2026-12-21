@@ -271,7 +271,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               rows={rows.filter((row) => row.machine === machine)}
               machine={machine}
               workspace={
-                list && filter === ALL_WORKSPACES
+                (list && filter === ALL_WORKSPACES) ||
+                active?.machine === machine ||
+                inspected?.machine === machine
                   ? source
                     ? source.connection.workspace
                     : props.workspace
@@ -527,7 +529,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           keys={queue.map(reviewKey)}
           review={current}
           setReview={setReview}
-          machine={active.origin?.label}
+          projectImage={previews.get(active.machine)?.projectImage(active.agent.projectId) ?? null}
           briefs={previews.get(active.machine)?.briefs}
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
@@ -542,7 +544,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           keys={[inspected.key]}
           review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}
-          machine={inspected.origin?.label}
+          projectImage={
+            previews.get(inspected.machine)?.projectImage(inspected.agent.projectId) ?? null
+          }
           briefs={previews.get(inspected.machine)?.briefs}
           now={now}
           canEdit={inspected.source?.canEdit ?? props.canEdit}

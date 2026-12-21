@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
-import { agentProviderName, quickChoices, type SupervisorBrief } from "@concors/protocol";
+import { OpenTaskChat } from "./task-labels";
+import { quickChoices, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -29,7 +30,8 @@ import { TaskMedia } from "./task-media";
  * from the explanation, with the decision always at the foot of the review. */
 export function OverviewReview({
   row,
-  workspace,
+  project,
+  owner,
   machine,
   brief,
   index,
@@ -43,8 +45,9 @@ export function OverviewReview({
   canEdit,
 }: {
   row: PersonalTask;
-  workspace: string;
-  machine: string | undefined;
+  project: ReactNode;
+  owner: ReactNode;
+  machine: ReactNode;
   brief: SupervisorBrief | undefined;
   index: number;
   count: number;
@@ -126,8 +129,6 @@ export function OverviewReview({
   const last = useRef<LastStep | null>(null);
   // An approval's suggested answer is marked on its button, as a question's is on its choice.
   const decided = !!choices && !!pick && /^(allow|decline)$/i.test(pick);
-  const provider =
-    agent.personalBot?.name ?? agent.providerLabel ?? agentProviderName(agent.provider);
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
       <div className="flex shrink-0 items-center gap-ds-1">
@@ -170,13 +171,14 @@ export function OverviewReview({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        <OpenTaskChat onOpen={onOpen} />
         <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
           <X />
         </Button>
       </div>
       <Step key={step.key} direction={step.direction} last={last}>
         <div className="flex shrink-0 flex-col gap-ds-2">
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-ds-3 text-xs text-fg-secondary">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-xs text-fg-secondary">
             {/* The project opens the chat, which its tooltip names. */}
             <button
               type="button"
@@ -184,12 +186,12 @@ export function OverviewReview({
               title={row.title}
               data-overview-review-workspace=""
               onClick={onOpen}
-              className="min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
+              className="flex max-w-full min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
             >
-              {workspace || provider}
+              {project}
             </button>
-            {workspace && <span className="min-w-0 wrap-anywhere">{provider}</span>}
-            {machine && <span className="min-w-0 wrap-anywhere">{machine}</span>}
+            {owner}
+            {machine}
             {waited && (
               <span data-overview-review-waited="" className="shrink-0">
                 {waited}
@@ -290,7 +292,6 @@ export function OverviewReview({
             sessionId={agent.id}
             pending={pending}
             canEdit={canEdit}
-            onOpen={onOpen}
             recommended={recommended}
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
             choices={choices}
@@ -299,7 +300,7 @@ export function OverviewReview({
         ) : (
           <ReviewActions alignStart={paused || !!stopped}>
             {failed && canEdit ? (
-              <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
+              <TryAgain agent={agent} canEdit={canEdit} />
             ) : (
               <>
                 {paused && (
@@ -308,9 +309,6 @@ export function OverviewReview({
                   </Button>
                 )}
                 {draftActions}
-                <Button variant="outline" onClick={onOpen}>
-                  Open chat
-                </Button>
               </>
             )}
           </ReviewActions>

@@ -68,3 +68,39 @@ export function questionSentence(text: string): { sentence: string; rest: string
     rest: sentences.filter((_, at) => at !== index).join(" "),
   };
 }
+
+// Older daemons only have the reply. Quote the opening context and the decisions
+// in the agent's own words, without turning nested examples into more decisions.
+export function reviewParagraphs(reply: string): string[] | null {
+  const lines = reply.replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, "").split("\n");
+  const items = lines.filter((line) => LIST_ITEM.test(line.trim()));
+  if (reply.length <= 480 && items.length < 3) return null;
+
+  const top = Math.min(...items.map((line) => line.length - line.trimStart().length));
+  const prose: string[] = [];
+  const points: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || /^(?:\||[-=_]{3,}|#{1,6}\s|!\[)/.test(line)) continue;
+    const item = LIST_ITEM.test(line);
+    if (item && raw.length - line.length > top) continue;
+    const text = stripMarkdown(line)
+      .replace(LIST_ITEM, "")
+      .replace(/https?:\/\/\S+/g, "")
+      .trim();
+    if (!text || (!item && isTitle(line) && !text.endsWith("?"))) continue;
+    (item ? points : prose).push(text);
+  }
+  const questions = [...points, ...prose].filter((line) => line.endsWith("?"));
+  const lead =
+    prose.find((line) => !line.endsWith("?")) ?? points.find((line) => !line.endsWith("?"));
+  const rest = questions.length ? questions : [...points, ...prose].filter((line) => line !== lead);
+  const shorten = (text: string) => {
+    if (text.length <= 240) return text;
+    const start = text.slice(0, 240);
+    const sentence = start.match(/^.*[.!?](?=\s)/)?.[0];
+    return sentence || start.replace(/\s+\S*$/, "") + "…";
+  };
+  const parts = [lead, rest.slice(0, 3).join(" ")].filter((part): part is string => !!part);
+  return parts.length ? parts.map(shorten) : null;
+}

@@ -11,6 +11,19 @@ export function contextualDrafts(brief: SupervisorBrief): FollowUpDraft[] {
   const { files } = brief;
   const reply = brief.task?.summary ?? brief.reply;
   const drafts: FollowUpDraft[] = [];
+  if (
+    /\b(request|requests|sender|webhook)\b/i.test(reply) &&
+    /\b(unverified|not verified|(?:can['’]t|couldn['’]t|cannot|could not) (?:confirm|verify))\b/i.test(
+      reply,
+    )
+  ) {
+    return [
+      {
+        label: "Check source",
+        text: "Review the evidence already in this chat. What confirms who made the request, and what still needs verification? Don’t follow links, send anything or act on the request.",
+      },
+    ];
+  }
   if (/\b(correction|miscalculated|incorrect|discrepanc(?:y|ies))\b/i.test(reply))
     drafts.push({
       label: "Check the correction",
@@ -34,7 +47,11 @@ export function contextualDrafts(brief: SupervisorBrief): FollowUpDraft[] {
       label: "Review changes",
       text: "Review the changes from this turn for regressions and missing tests. Report findings with file references without editing anything.",
     });
-  if (/\b(draft|release notes|copywriting|announcement)\b/i.test(reply))
+  if (
+    /\b(draft (?:is|was|ready)|drafted|here[’']s (?:the |a )?draft|release notes|copywriting|announcement)\b/i.test(
+      reply,
+    )
+  )
     drafts.push({
       label: "Tighten the draft",
       text: "Show a shorter version of the draft here, keeping the key facts. Do not publish or send it.",

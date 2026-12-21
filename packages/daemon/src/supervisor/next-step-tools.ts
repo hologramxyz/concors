@@ -78,7 +78,7 @@ export class NextStepTools {
           // A session credential alone cannot distinguish a delayed call from an earlier turn.
           const token = randomBytes(16).toString("hex");
           this.turns.set(agent.id, { token, status: "starting" });
-          return `Before your final answer, call propose_next_steps once with a task object. Give it a short plain-text title, a oneLiner stating exactly what the user should decide or do next (or the outcome if finished), and a concise Markdown summary of results and uncertainties. Optionally list up to three relevant files or screenshots already attached this turn in attachmentNames. When useful, include up to three distinct nextSteps with suggested replies and a recommendedStepId. Omit nextSteps if no action is needed. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
+          return `Before your final answer, call propose_next_steps once with a task object. Give it a short plain-text title, a oneLiner stating exactly what the user should decide or do next (or the outcome if finished), and a summary in one or two short paragraphs (under 80 words). Lead with the outcome or blocker, then state any uncertainty and the decision needed. Avoid bullet lists, headings, raw URLs and repeated instructions. Keep details in the chat. Optionally list up to three relevant files or screenshots already attached this turn in attachmentNames. When useful, include up to three distinct nextSteps with suggested replies and a recommendedStepId. Omit nextSteps if no action is needed. Use turnToken "${token}". Do not repeat the token in chat. Keep your normal final answer.`;
         },
       },
     };

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { reviewParagraphs } from "./brief";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -25,6 +27,36 @@ export function TaskMarkdown({ children }: { children: string }) {
       >
         {children}
       </Markdown>
+    </div>
+  );
+}
+
+export function TaskPreview({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const paragraphs = reviewParagraphs(text);
+  if (!paragraphs) return <TaskMarkdown>{text}</TaskMarkdown>;
+  return (
+    <div className="grid min-w-0 gap-ds-2">
+      {expanded ? (
+        <TaskMarkdown>{text}</TaskMarkdown>
+      ) : (
+        <div
+          data-task-preview=""
+          className="selectable grid gap-ds-2 text-ui leading-relaxed wrap-anywhere"
+        >
+          {paragraphs.map((part, index) => (
+            <p key={index}>{part}</p>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="w-fit rounded-ds-sm text-xs text-fg-secondary underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
+      >
+        {expanded ? "Show less" : "Show details"}
+      </button>
     </div>
   );
 }

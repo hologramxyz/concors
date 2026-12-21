@@ -524,3 +524,11 @@ it("only drafts interrupted follow-ups from the current session without bypassin
   ).toEqual([]);
   expect(interruptedDrafts({ ...stopped, status: "failed" })).toEqual([]);
 });
+
+it("offers a source check rather than editing an unwritten draft", () => {
+  const reply = "A script request came in but I can’t confirm who sent it. Should I draft it?";
+  expect(followUpDrafts({ ...response, reply })[0]?.label).toBe("Check source");
+  expect(
+    followUpDrafts({ ...response, reply: "Should I draft two scripts?" }).map((d) => d.label),
+  ).not.toContain("Tighten the draft");
+});

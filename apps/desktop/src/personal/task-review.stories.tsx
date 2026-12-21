@@ -6,6 +6,7 @@ import type { AgentInfo, SupervisorBrief } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { storyTeam } from "@/team/story-fixtures";
 import { TeamContext } from "@/team/state";
+import type { TaskOrigin } from "./task-labels";
 import { TaskCard } from "./task-card";
 import { TaskDialog } from "./task-dialog";
 import { reviewKey } from "./task-review";
@@ -46,7 +47,7 @@ const agent: AgentInfo = {
 };
 
 interface Sample {
-  task: PersonalTask;
+  task: PersonalTask & { origin?: TaskOrigin };
   brief?: SupervisorBrief;
 }
 const samples: Sample[] = [
@@ -188,7 +189,7 @@ function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
             record(
               op.text ??
                 (op.kind === "seen"
-                  ? "Marked reviewed"
+                  ? "Dismissed"
                   : op.decision === "accept"
                     ? "Allowed once"
                     : "Declined"),
@@ -253,7 +254,7 @@ function TaskReview({ list, initial }: { list: boolean; initial?: Sample }) {
             review={{ key, following: [] }}
             setReview={() => setActive(undefined)}
             briefs={active.brief && new Map([[active.task.agent.id, active.brief]])}
-            machine={undefined}
+            projectImage={null}
             now={now}
             canEdit
           />
@@ -318,6 +319,9 @@ export const Report: StoryObj = {
   render: () => <TaskReview list initial={report} />,
   play: async ({ canvas, userEvent }) => {
     const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.queryByRole("listitem")).toBeNull();
+    await expect(dialog.getByText(/Delivery remains unverified/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Show details" }));
     await expect(dialog.getByText("Campaign review for Sunday").tagName).toBe("STRONG");
     await expect(dialog.getAllByRole("listitem")).toHaveLength(3);
     await expect(dialog.getByText("Correction needed.").tagName).toBe("STRONG");
@@ -376,5 +380,60 @@ export const InterruptedWithoutBrief: StoryObj = {
     const message = draft.value;
     await userEvent.click(dialog.getByRole("button", { name: "Send to session" }));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(message));
+  },
+};
+
+export const LongReview: StoryObj = {
+  render: () => (
+    <TaskReview
+      list
+      initial={{
+        task: {
+          agent: { ...agent, provider: "claude" },
+          title: "Webhook event",
+          project: "Cook",
+          origin: { label: "agent-box", local: false, project: "Cook" },
+          stage: "Ready for review",
+        },
+        brief: {
+          sessionId: agent.id,
+          turnId: agent.turnId,
+          prompt: "Review incoming requests.",
+          reply: [
+            "Two requests came through the same automated channel. I couldn’t verify who sent them, so I haven’t written or sent anything.",
+            "",
+            "**Decisions**",
+            "- **1. Should I draft the two new scripts?**",
+            "  - The request calls for short videos aimed at first-time builders.",
+            "  - The examples use different introductions.",
+            "    - The first begins with a question.",
+            "    - The second starts with an invitation.",
+            "  - The destination has not been verified.",
+            "  - A draft can be reviewed here before deciding whether to share it.",
+            "- **2. Should I also draft the three scripts requested earlier?**",
+            "  - These were requested before the new examples arrived.",
+            "  - The same sender name appears on both messages.",
+            "  - No identity check was supplied.",
+            "  - The earlier request does not specify a deadline.",
+          ].join("\n"),
+        },
+      }}
+    />
+  ),
+  play: async ({ userEvent }) => {
+    const element = await screen.findByRole("dialog");
+    const dialog = within(element);
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Open chat" })).toBeVisible());
+    await expect(dialog.queryByText("Ready for review")).toBeNull();
+    await expect(dialog.getByText("agent-box")).toBeVisible();
+    await expect(dialog.getByText("Claude Code")).toBeVisible();
+    await expect(dialog.getByText(/Should I also draft/)).toBeVisible();
+    await expect(dialog.queryByRole("listitem")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Show details" }));
+    await expect(dialog.getAllByRole("listitem").length).toBeGreaterThan(10);
+    await expect(element.offsetHeight).toBeLessThanOrEqual(Math.min(640, window.innerHeight * 0.8));
+    await expect(dialog.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Show less" }));
+    await expect(dialog.queryByRole("listitem")).toBeNull();
   },
 };

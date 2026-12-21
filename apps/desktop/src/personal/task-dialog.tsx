@@ -1,6 +1,8 @@
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
-import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
-import { TaskMarkdown } from "./task-markdown";
+import type { SupervisorBrief } from "@concors/protocol";
+import { OpenTaskChat, TaskMachine, TaskOwner, TaskProject, type TaskOrigin } from "./task-labels";
+import type { WorkspaceImage } from "@/workspace/use-project-icons";
+import { TaskPreview } from "./task-markdown";
 import { followUpDrafts, interruptedDrafts } from "./task-follow-ups";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
@@ -29,19 +31,18 @@ export function TaskDialog({
   review,
   setReview,
   briefs,
-  machine,
+  projectImage,
   now,
   canEdit,
 }: {
-  active: PersonalTask & { source: Source | undefined };
+  active: PersonalTask & { source: Source | undefined; origin?: TaskOrigin | undefined };
   keys: string[];
   open: () => void;
   onDelivered: (result: "sent" | "queued") => void;
   review: ReviewState;
   setReview: (review: ReviewState | null) => void;
   briefs: ReadonlyMap<string, SupervisorBrief> | undefined;
-  /** The machine the item is on, when there is more than one. */
-  machine: string | undefined;
+  projectImage: WorkspaceImage | null;
   now: number;
   canEdit: boolean;
 }) {
@@ -92,19 +93,27 @@ export function TaskDialog({
   // Centred, it stays centred while the item it opened on fills in (what the Supervisor says
   // arrives after it opens); once the person steps or acts in it, it holds still.
   const centred = !!spot;
+  const waiting = active.stage === "Needs you";
   useEffect(() => {
     const body = node.current?.querySelector<HTMLElement>("[data-needs-you-popup]");
     if (!centred || !body) return;
-    const observer = new ResizeObserver(() => {
-      if (!stepped.current) place();
+    const observer = new ResizeObserver((entries) => {
+      // An expanded review can grow in both directions. Keep queue navigation and typing steady.
+      if (
+        !stepped.current ||
+        (!waiting && entries.some((entry) => entry.target.parentElement === body))
+      )
+        place();
     });
     for (const child of body.children) observer.observe(child);
     const reply = node.current?.querySelector("[data-needs-you-reply]");
     if (reply) observer.observe(reply);
     return () => observer.disconnect();
-  }, [centred, place]);
-  const { agent } = active;
-  const waiting = active.stage === "Needs you";
+  }, [centred, waiting, place]);
+  const { agent, origin } = active;
+  const project = <TaskProject name={active.project} origin={origin} image={projectImage} />;
+  const owner = <TaskOwner agent={agent} />;
+  const machine = origin && <TaskMachine origin={origin} />;
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
   const finished = active.stage === "Ready for review" || active.stage === "Done";
@@ -165,7 +174,8 @@ export function TaskDialog({
             {waiting ? (
               <OverviewReview
                 row={active}
-                workspace={active.project}
+                project={project}
+                owner={owner}
                 machine={machine}
                 brief={brief}
                 canEdit={canEdit}
@@ -191,19 +201,22 @@ export function TaskDialog({
               />
             ) : (
               <div className="grid gap-ds-3">
-                <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
-                  <span className="min-w-0 truncate">{active.project}</span>
-                  <span className="min-w-0 truncate">
-                    {agent.providerLabel ?? agentProviderName(agent.provider)}
-                  </span>
-                  {machine && <span className="min-w-0 truncate">{machine}</span>}
-                  <span className="shrink-0">{active.stage}</span>
-                  <span className="shrink-0 tabular-nums">{age}</span>
+                <div className="sticky top-0 z-10 -mx-ds-6 flex min-h-(--ds-size-control) items-center gap-ds-1 bg-(--ds-glass-solid) px-ds-6 text-xs text-fg-secondary">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-2 gap-y-ds-1 sm:gap-x-ds-3">
+                    {project}
+                    {owner}
+                    {machine}
+                    {active.stage !== "Ready for review" && <span>{active.stage}</span>}
+                    <time className="tabular-nums" dateTime={agent.updatedAt}>
+                      {age}
+                    </time>
+                  </div>
+                  <OpenTaskChat onOpen={openChat} />
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     aria-label="Close task"
-                    className="-mr-ds-2 ml-auto text-fg-secondary"
+                    className="-mr-ds-1"
                     onClick={close}
                   >
                     <X />
@@ -220,7 +233,7 @@ export function TaskDialog({
                   <p className="text-xs wrap-anywhere text-fg-secondary">{title}</p>
                 )}
                 {summary && summary !== headline ? (
-                  <TaskMarkdown>{summary}</TaskMarkdown>
+                  <TaskPreview key={review.key} text={summary} />
                 ) : !summary ? (
                   <EmptyState compact inset="flush" title="No session summary yet" />
                 ) : null}
@@ -241,13 +254,10 @@ export function TaskDialog({
                 {/* Keep local draft actions visible on long results. Confirm stays below the choices it sends. */}
                 <ReviewActions alignStart={drafts.length > 0} sticky={!steps}>
                   {drafts.length > 0 && <span ref={setNextStepActions} className="contents" />}
-                  <Button variant="outline" onClick={openChat}>
-                    Open chat
-                  </Button>
                   {active.stage === "Ready for review" &&
                     agent.attention?.kind === "done" &&
                     !agent.attention.seen && (
-                      <MarkReviewed
+                      <DismissReview
                         key={agent.attention.id}
                         sessionId={agent.id}
                         attentionId={agent.attention.id}
@@ -280,7 +290,7 @@ export function TaskDialog({
   );
 }
 
-function MarkReviewed({
+function DismissReview({
   sessionId,
   attentionId,
   canEdit,
@@ -298,7 +308,7 @@ function MarkReviewed({
   const state = connection?.state;
   const supported =
     state?.status === "ready" && state.daemon.capabilities?.includes("agent-attention");
-  const markReviewed = async () => {
+  const dismissReview = async () => {
     if (!connection || !supported || !canEdit || sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -310,7 +320,7 @@ function MarkReviewed({
       );
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not mark this task reviewed.");
+      setError(cause instanceof Error ? cause.message : "Could not dismiss this review.");
     } finally {
       sending.current = false;
       setBusy(false);
@@ -322,9 +332,10 @@ function MarkReviewed({
       <Button
         variant={secondary ? "outline" : "default"}
         disabled={!supported || !canEdit || busy}
-        onClick={() => void markReviewed()}
+        title="Move to Done"
+        onClick={() => void dismissReview()}
       >
-        Mark reviewed
+        Dismiss
       </Button>
       {error && (
         <p role="alert" className="basis-full text-xs wrap-anywhere text-status-danger">

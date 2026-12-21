@@ -242,12 +242,12 @@ test("task details show the current request and its attached media", async ({ pa
           ),
         ).toBeVisible();
         await expect(dialog.getByRole("link")).toHaveCount(0);
-        await expect(dialog.getByRole("button", { name: "Mark reviewed" })).toHaveAttribute(
+        await expect(dialog.getByRole("button", { name: "Dismiss", exact: true })).toHaveAttribute(
           "data-variant",
           "outline",
         );
       }
-      await expect(dialog.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
       await dialog.screenshot({
         path: info.outputPath(`popup-${theme}.png`),
         animations: "disabled",
@@ -400,6 +400,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toContainText("Last update");
     await expect(dialog).toContainText("Hello from");
     await expect(dialog).toContainText("Tell the agent where to resume");
+    await expect(dialog.locator("[data-machine-icon]")).toBeVisible();
     const composer = dialog.getByLabel("Message this session");
     await expect(dialog.getByRole("button", { name: "Check progress" })).toBeVisible();
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -634,6 +635,12 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(review).not.toContainText("Desktop");
 
     await review.getByRole("button").filter({ hasText: "Website" }).click();
+    await expect(dialog.getByText("Ready for review", { exact: true })).toHaveCount(0);
+    await expect(dialog.locator("[data-task-project]")).toHaveText("Website");
+    await expect(dialog.locator("[data-task-owner] svg")).toBeVisible();
+    await expect(
+      dialog.locator("[data-overview-review-actions]").getByRole("button", { name: "Open chat" }),
+    ).toHaveCount(0);
     await captureTaskPopup(page, info, "ready-for-review");
     await dialog.getByRole("button", { name: "Close task" }).click();
     await done.getByRole("button").filter({ hasText: "Desktop" }).click();
@@ -655,7 +662,7 @@ test("filter sessions, step through requests and review an unread result once", 
 
     await review.getByRole("button").filter({ hasText: "Website" }).click();
     const beforeReview = operations.length;
-    await dialog.getByRole("button", { name: "Mark reviewed" }).click();
+    await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(dialog.getByText("Done", { exact: true })).toBeVisible();
     expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
     const beforeFollowUp = operations.length;

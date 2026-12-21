@@ -79,7 +79,14 @@ const TaskBrief = z.object({
     .min(1)
     .max(160)
     .regex(/^[^\r\n]+$/),
-  summary: z.string().trim().min(1).max(3000).describe("Concise Markdown summary for task review."),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(3000)
+    .describe(
+      "One or two short paragraphs on the outcome, uncertainty and any decision needed. Avoid lists, headings and raw URLs.",
+    ),
   attachmentNames: z
     .array(
       z

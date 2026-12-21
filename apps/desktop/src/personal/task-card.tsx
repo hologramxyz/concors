@@ -1,17 +1,13 @@
-import { MachineIcon } from "@/machines/machine-icon";
 import { Archive, Clock3 } from "lucide-react";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { formatDuration } from "@/agents/duration";
-import { ProviderIcon } from "@/agents/provider-icon";
 import { useElapsed } from "@/agents/use-elapsed";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
-import { BotAvatar } from "@/team/avatars";
 import { taskCardClass } from "@/team/task-card-class";
-import { ProjectImage } from "@/workspace/project-image";
-import { projectImageProps, type WorkspaceImage } from "@/workspace/use-project-icons";
+import { TaskOwner, TaskProject, TaskMachine, type TaskOrigin } from "./task-labels";
+import type { WorkspaceImage } from "@/workspace/use-project-icons";
 import { currentBrief, taskCardSummary, taskTitle, taskProgress, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
@@ -42,9 +38,7 @@ export function TaskCard({
   review,
 }: {
   task: PersonalTask;
-  origin?:
-    | { label: string; local: boolean; icon?: string | null | undefined; project: string }
-    | undefined;
+  origin?: TaskOrigin | undefined;
   brief: SupervisorBrief | undefined;
   list: boolean;
   showMachine: boolean;
@@ -91,21 +85,7 @@ export function TaskCard({
     "aria-haspopup": review ? ("dialog" as const) : undefined,
   };
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
-  const projectPill = (
-    <Badge
-      data-task-project=""
-      variant="outline"
-      className="max-w-full min-w-0 shrink"
-      title={origin ? `${heading} / ${origin.label}` : heading}
-    >
-      <ProjectImage
-        key={projectImage?.source ?? "fallback"}
-        {...projectImageProps(projectImage, heading)}
-        size={16}
-      />
-      <span className="truncate">{heading}</span>
-    </Badge>
-  );
+  const projectPill = <TaskProject name={heading} origin={origin} image={projectImage} />;
   const metadata = (
     <span
       data-task-metadata=""
@@ -117,16 +97,7 @@ export function TaskCard({
     >
       {projectPill}
       <span className="min-w-0 truncate">{provider}</span>
-      {origin && (
-        <span className="flex min-w-0 items-center gap-ds-1">
-          <MachineIcon
-            local={origin.local}
-            icon={origin.icon}
-            className="size-ds-icon-xs shrink-0"
-          />
-          <span className="truncate">{origin.label}</span>
-        </span>
-      )}
+      {origin && <TaskMachine origin={origin} />}
     </span>
   );
   const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
@@ -182,21 +153,7 @@ export function TaskCard({
             "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
-          <span
-            data-task-owner=""
-            className="col-start-1 row-start-1 flex min-w-0 items-center gap-ds-2"
-          >
-            <span className="flex shrink-0">
-              {agent.personalBot ? (
-                <BotAvatar name={agent.personalBot.name} size={16} />
-              ) : (
-                <ProviderIcon provider={agent.provider} />
-              )}
-            </span>
-            <span className="truncate" title={agent.personalBot?.name ?? provider}>
-              {agent.personalBot?.name ?? provider}
-            </span>
-          </span>
+          <TaskOwner agent={agent} />
           <span
             data-task-title=""
             className="col-start-2 row-start-1 truncate font-semibold"
