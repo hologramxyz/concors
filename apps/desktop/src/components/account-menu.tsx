@@ -139,9 +139,11 @@ export function AccountMenu({
                   className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {m.name}
-                    {m.id === auth.user.id && <span className="text-fg-secondary"> (you)</span>}
+                  <span className="flex min-w-0 flex-1">
+                    <span className="truncate">{m.name}</span>
+                    {m.id === auth.user.id && (
+                      <span className="shrink-0 whitespace-pre text-fg-secondary"> (you)</span>
+                    )}
                   </span>
                   <span className="text-xs text-fg-secondary">
                     {m.id === owner ? "Owner" : "Member"}
