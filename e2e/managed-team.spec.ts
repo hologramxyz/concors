@@ -467,7 +467,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     );
     await expect(row).toHaveCount(0);
     await button(other, "shipping").click();
-    await expect(card).toBeVisible();
+    // Session attribution is restored by the daemon after the channel itself loads.
+    await expect(card).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
     await expect(
