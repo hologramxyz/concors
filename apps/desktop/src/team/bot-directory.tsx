@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Pencil, Plus, Star } from "lucide-react";
+import { Lock, Pencil, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,7 @@ export interface BotEntry {
   draft: { team: string; room: string } | undefined;
   lastActive: number;
   local?: { connection: DaemonConnection | null; session: string };
+  privateBot?: boolean;
   indexed: boolean;
   enter: () => Promise<string | undefined>;
   expand: (room?: string) => void;
@@ -149,6 +150,9 @@ export function BotDirectory({
             type="button"
             key={entry.key}
             disabled={busy}
+            aria-label={
+              entry.privateBot ? [entry.name, scopeOf(entry)].filter(Boolean).join(" ") : undefined
+            }
             aria-description={entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined}
             onClick={() => openChat(entry)}
             className="flex min-h-(--ds-size-touch) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
@@ -161,6 +165,15 @@ export function BotDirectory({
             {scopeOf(entry) && (
               <span className="max-w-[45%] truncate text-xs text-fg-secondary">
                 {scopeOf(entry)}
+              </span>
+            )}
+            {entry.privateBot && (
+              <span
+                title="Only you can use this bot. It can’t join team channels."
+                aria-label="Private bot"
+                role="img"
+              >
+                <Lock className="size-ds-icon-xs text-fg-secondary" />
               </span>
             )}
             {entry.draft && <DraftMark {...entry.draft} />}

@@ -318,10 +318,10 @@ function RoomDialog({ mode, roomId, onClose }: ConversationProps & { mode: "chan
   const description = {
     channel: solo
       ? "Mention a managed bot with @ to get a reply. Bots using your own agent stay in private chats."
-      : "People and bots together. Anyone here can ask the channel’s bots for help.",
+      : "Anyone in the channel can mention a team bot. Private bots can’t join team channels.",
     add: solo
       ? "Choose which of your managed bots to add."
-      : "Everyone in the channel can mention the bots you add.",
+      : "Only team bots can join. Private bots stay in your bot chats.",
   }[mode];
   const submit = {
     channel: "Create channel",

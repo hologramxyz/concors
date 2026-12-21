@@ -352,6 +352,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(rename).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
+    await expect(page.getByRole("dialog")).toContainText("Private bots can’t join team channels.");
+    await expect(page.getByLabel("@researcher", { exact: true })).toHaveCount(0);
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
