@@ -589,6 +589,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
+    await expect(session.locator("[data-task-owner]")).toContainText("chief");
+    await expect(session.locator("[data-task-owner]")).toContainText("#shipping");
     await expect(sessions).not.toContainText("Private project");
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);

@@ -1,3 +1,6 @@
+import { useContext } from "react";
+import { TeamContext } from "@/team/state";
+import { botStartFor } from "@/team/bot-start";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
 import { ArrowUpRight } from "lucide-react";
 import { ProviderIcon } from "@/agents/provider-icon";
@@ -42,21 +45,30 @@ export function TaskProject({
 }
 
 export function TaskOwner({ agent }: { agent: AgentInfo }) {
-  const label = agent.personalBot?.name ?? agent.providerLabel ?? agentProviderName(agent.provider);
+  const team = useContext(TeamContext);
+  // Only name origins still visible to this account in the selected workspace.
+  const start = botStartFor(agent, team?.user, team?.activeTeam?.id);
+  const view = team?.data.data;
+  const bot = start && view?.bots.find((b) => b.id === start.botId);
+  const channel = start && view?.rooms.find((r) => r.kind === "channel" && r.id === start.roomId);
+  const provider = agent.providerLabel ?? agentProviderName(agent.provider);
+  const owner = agent.personalBot ?? bot;
+  const label = owner?.name ?? provider;
+  const origin = channel ? "#" + channel.name : null;
+  const details = [label, origin, owner && provider].filter(Boolean).join(" · ");
   return (
-    <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={label}>
+    <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={details}>
       <span className="flex shrink-0">
-        {agent.personalBot ? (
-          <BotAvatar
-            name={agent.personalBot.name}
-            appearance={agent.personalBot.appearance}
-            size={16}
-          />
+        {owner ? (
+          <BotAvatar name={owner.name} appearance={owner.appearance} size={16} />
         ) : (
           <ProviderIcon provider={agent.provider} />
         )}
       </span>
-      <span className="truncate">{label}</span>
+      <span className="min-w-0">
+        <span className="block truncate">{label}</span>
+        {origin && <span className="block truncate text-xs text-fg-secondary">{origin}</span>}
+      </span>
     </span>
   );
 }

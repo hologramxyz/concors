@@ -96,7 +96,7 @@ export function TaskCard({
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
     >
       {projectPill}
-      <span className="min-w-0 truncate">{provider}</span>
+      <TaskOwner agent={agent} />
       {origin && <TaskMachine origin={origin} />}
     </span>
   );
