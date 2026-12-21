@@ -34,6 +34,7 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     });
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Primary" });
+    await expect(nav).toHaveCSS("width", "256px");
     for (const name of ["Sidebar images", "Local sidebar"]) {
       await mkdir(join(directory, name));
       await openFolder(page, join(directory, name));
@@ -48,13 +49,16 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     await page.mouse.move(0, 0);
     await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await row.getByRole("button", { name: "Actions for Sidebar images" }).hover();
+    const actions = page.locator('[aria-label="Actions for Sidebar images"]');
+    const [rowBox, triggerBox] = await Promise.all([row.boundingBox(), actions.boundingBox()]);
+    if (!rowBox || !triggerBox) throw new Error("Expected the project row and its actions");
+    expect(rowBox.x + rowBox.width - (triggerBox.x + triggerBox.width)).toBeGreaterThanOrEqual(4);
     const hovered = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(hovered).not.toBe("rgba(0, 0, 0, 0)");
     await row.getByRole("button", { name: "Sidebar images", exact: true }).hover();
     await expect(row).toHaveCSS("background-color", hovered);
     // An open menu keeps the row's fill and its "…", with the pointer elsewhere. The menu hides
     // the sidebar from the accessibility tree, so the row is found by its button's label.
-    const actions = page.locator('[aria-label="Actions for Sidebar images"]');
     const openRow = actions.locator("xpath=ancestor::li[1]");
     await actions.click();
     await expect(page.getByRole("menu")).toBeVisible();
@@ -73,6 +77,8 @@ test("GitHub clones show their folder's icon rather than a remote image, and pro
     await expect(row.locator("svg.lucide-folder")).toBeVisible();
     await expect(row.locator("img")).toHaveCount(0);
     expect(remoteImages).toEqual([]);
+    await page.setViewportSize({ width: 560, height: 850 });
+    await expect(nav).toHaveCSS("width", "216px");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

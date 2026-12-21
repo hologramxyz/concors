@@ -60,6 +60,20 @@ const git = (...args: string[]) =>
   });
 const onDisk = (path: string) => existsSync(join(root, path));
 
+test("a docked Files drawer leaves room for the workspace at 1024px", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 850 });
+  const { tree } = await panel(page);
+  const handle = tree.getByRole("separator", { name: "Resize files sidebar" });
+  await expect(tree).toHaveAttribute("data-docked", "true");
+  await handle.press("End");
+  await expect(handle).toHaveAttribute("aria-valuemax", "424");
+  await expect(tree).toHaveCSS("width", "424px");
+
+  await page.setViewportSize({ width: 1023, height: 850 });
+  await expect(tree).toHaveAttribute("data-docked", "false");
+  await expect(handle).toHaveAttribute("aria-valuemax", "975");
+});
+
 test("finding a file searches folders nobody opened and says when only hidden files match", async ({
   page,
 }) => {

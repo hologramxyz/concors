@@ -62,10 +62,10 @@ test("a folder of repositories shows a child favicon, its pull request count and
     const menu = await actions.boundingBox();
     const rowBox = await row.locator("xpath=..").boundingBox();
     if (!box || !menu || !rowBox) throw new Error("Missing row bounds");
-    // The count sits just before the row's actions, which end the row in every row alike.
+    // The count sits just before the row's actions, with the usual 4px inset at the end.
     expect(menu.x - (box.x + box.width)).toBeGreaterThanOrEqual(0);
     expect(menu.x - (box.x + box.width)).toBeLessThan(4);
-    expect(rowBox.x + rowBox.width - (menu.x + menu.width)).toBeLessThan(4);
+    expect(rowBox.x + rowBox.width - (menu.x + menu.width)).toBe(4);
     // The actions keep their place while hidden, so the count never moves when they appear.
     await row.hover();
     await expect(actions).toHaveCSS("opacity", "1");

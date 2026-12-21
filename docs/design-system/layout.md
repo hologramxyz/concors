@@ -6,7 +6,7 @@ The page frame every screen shares. The tokens live in `apps/desktop/src/design-
 
 | Token                               | Value                                   | Tailwind                                  |
 | ----------------------------------- | --------------------------------------- | ----------------------------------------- |
-| Sidebar                             | 216                                     | `w-(--sidebar-width)`                     |
+| Sidebar                             | 256, and 216 under 720 wide             | `w-(--sidebar-width)`                     |
 | Gutter                              | 24, and 16 under 720 wide               | `px-ds-gutter`, `py-ds-gutter`            |
 | Page header row, in the window band | 44, title 16 from the panel's left edge | `TeamHeader`, `ds-page-title`             |
 | Narrow (Settings pages)             | 640                                     | `max-w-ds-narrow`, `max-w-ds-narrow-page` |
@@ -53,7 +53,7 @@ from the page's edge to the content.
 
 | Screen                                                           | Width before                  | Gutter before | Width after                          | Gutter after |
 | ---------------------------------------------------------------- | ----------------------------- | ------------- | ------------------------------------ | ------------ |
-| App and Settings sidebars                                        | 216                           |               | 216                                  |              |
+| App and Settings sidebars                                        | 216                           |               | 256                                  |              |
 | Page header row (Tasks, Artifacts, Pull requests, conversations) | 39 tall                       | 13            | 48 tall                              | 24           |
 | Tasks board                                                      | full, columns 12 apart        | 12            | full, columns 16 apart, at least 160 | 24           |
 | Tasks list                                                       | full                          | 12            | full                                 | 24           |
@@ -71,10 +71,9 @@ Under 720 wide every gutter is 16 (it was 9.75 to 19.5 depending on the screen).
 applied with the pass: Settings sections 32 apart (were 26), Settings rows and Schedules and
 Webhooks cards padded 16 (were 13 and 16.25), Artifacts sections 32 apart (were 24).
 
-The sidebars stay 216: at 232 a 560-wide window left the agent chat its 320 minimum, where the
-composer's Fast mode switch no longer took a click. Board columns keep their minimum, snapped to the
-4px grid (156 to 160), and share the full width: five fit from a 1136-wide window (at 1280 each is
-189).
+The sidebars narrow to 216 under 720 wide: at 232 a 560-wide window left the agent chat its 320
+minimum, where the composer's Fast mode switch no longer took a click. Board columns have a 160px
+minimum and share the width inside the gutters.
 
 ## Left as they were
 
