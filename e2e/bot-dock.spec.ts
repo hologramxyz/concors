@@ -71,7 +71,12 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
                   id: "update",
                   botId: room.name,
                   userId: null,
-                  text: "The launch checklist is ready for review.",
+                  text: [
+                    "The launch checklist is ready for review.",
+                    "**Two items still need a decision**",
+                    "The onboarding email is scheduled for Monday morning. Should we wait until the new sign-in flow is available to everyone before we send it?",
+                    "The help center still shows the previous setup screen. I can update the screenshots and check the links in the same pass.",
+                  ].join("\n\n"),
                   createdAt: lastAt,
                 },
               ]
@@ -123,6 +128,10 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await pm.click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   await expect(dock).toHaveCSS("height", "720px");
+  await expect(dock).toHaveCSS("width", "512px");
+  const reply = dock.locator("[data-bot-bubble]").first();
+  // The desktop conversation's 70% cap would squeeze long replies inside the dock.
+  await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(420);
   await page.screenshot({ path: testInfo.outputPath("chat.png"), animations: "disabled" });
 
   const draft = dock.getByPlaceholder("Message @pm");
@@ -132,15 +141,21 @@ test("opens bot conversations from the Tasks board", async ({ page }, testInfo) 
   await pm.click();
   await expect(draft).toHaveValue("Can you highlight the open items?");
 
-  await page.setViewportSize({ width: 1360, height: 600 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.screenshot({ path: testInfo.outputPath("reply-dark.png"), animations: "disabled" });
+
+  await page.setViewportSize({ width: 720, height: 600 });
+  await expect(draft).toBeVisible();
+  const panel = await page.locator("[data-content-panel]").boundingBox();
+  expect((await dock.boundingBox())?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
+  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const bounds = await dock.boundingBox();
   expect(bounds?.height).toBeLessThanOrEqual(540);
   expect(bounds?.y).toBeGreaterThanOrEqual(0);
 
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
   await all.click();
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();

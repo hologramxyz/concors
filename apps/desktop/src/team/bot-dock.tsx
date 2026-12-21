@@ -319,8 +319,10 @@ function Dock(props: Props) {
         className={
           open
             ? cn(
-                "flex max-h-[min(720px,90dvh)] min-h-0 w-[360px] max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2",
-                current && "h-[min(720px,90dvh)]",
+                "flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2",
+                current
+                  ? "h-[min(720px,90dvh)] w-[calc(var(--ds-layout-reading)*2/3)]"
+                  : "w-[360px]",
               )
             : "hidden"
         }
@@ -360,7 +362,12 @@ function Dock(props: Props) {
           </Button>
         </div>
         {current ? (
-          <div key={current.key} className="min-h-0 flex-1">
+          <div
+            key={current.key}
+            // The dock stays narrow even on a wide desktop. Use the compact gutters and let
+            // long bubbles fill the space beside the avatar, just as they do on a phone.
+            className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full"
+          >
             {/* Keep the draft and scroll position, but stop marking replies seen while minimized. */}
             <Activity mode={open ? "visible" : "hidden"}>{current.chat()}</Activity>
           </div>
