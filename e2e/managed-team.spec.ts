@@ -737,6 +737,7 @@ test("two teammates have separate session boards and can chat in the dock withou
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
     await page.unrouteAll({ behavior: "ignoreErrors" });
+    for (const viewer of peer.pages()) await viewer.unrouteAll({ behavior: "ignoreErrors" });
     await peer.close();
     child.kill("SIGTERM");
     await closed;
