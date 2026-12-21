@@ -72,11 +72,19 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
 
 /** The foot of the popup, 24 under the options: the primary answer last, at the right, with any other
  * beside it. It stays in view while a long request scrolls. */
-export function ReviewActions({ children }: { children: ReactNode }) {
+export function ReviewActions({
+  children,
+  alignStart = false,
+  sticky = true,
+}: {
+  children: ReactNode;
+  alignStart?: boolean;
+  sticky?: boolean;
+}) {
   return (
     <div
       data-overview-review-actions=""
-      className="sticky bottom-0 -mx-ds-6 flex shrink-0 flex-wrap items-center justify-end gap-ds-2 bg-(--ds-glass-solid) px-ds-6 pt-ds-2 pb-ds-6 pointer-coarse:[&_button]:min-h-(--ds-size-touch)"
+      className={`${sticky ? "sticky bottom-0" : ""} -mx-ds-6 flex shrink-0 flex-wrap items-center gap-ds-2 bg-(--ds-glass-solid) px-ds-6 pt-ds-2 pb-ds-6 pointer-coarse:[&_button]:min-h-(--ds-size-touch) ${alignStart ? "justify-start" : "justify-end"}`}
     >
       {children}
     </div>

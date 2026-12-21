@@ -298,6 +298,13 @@ export const List: StoryObj = {
     ).toBeVisible();
     await expect(canvas.getByText("Website")).toBeVisible();
     await expect(canvas.getByText("Decide whether to run “pnpm test”")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /Staging checks/ }));
+    const paused = within(await screen.findByRole("dialog"));
+    await userEvent.click(paused.getByRole("button", { name: "Review queue" }));
+    await waitFor(() => expect(paused.getByText("Recheck staging after the deploy")).toBeVisible());
+    await userEvent.click(paused.getByRole("button", { name: "Hide queue" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: /Run the test suite/ }));
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Allow once" })).toBeEnabled();
@@ -334,7 +341,14 @@ export const InterruptedWithoutBrief: StoryObj = {
       list
       initial={{
         task: {
-          agent: { ...agent, status: "interrupted", attention: null, turnId: null },
+          agent: {
+            ...agent,
+            provider: "antigravity",
+            engine: "acp",
+            status: "interrupted",
+            attention: null,
+            turnId: null,
+          },
           title: agent.name,
           project: "Concors",
           stage: "Needs you",
@@ -344,11 +358,23 @@ export const InterruptedWithoutBrief: StoryObj = {
   ),
   play: async ({ canvas, userEvent }) => {
     const dialog = within(await screen.findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByRole("heading", { name: agent.name })).toBeVisible());
+    await waitFor(() =>
+      expect(dialog.getByRole("heading", { name: "Tell the agent where to resume" })).toBeVisible(),
+    );
     await expect(dialog.getByText(/Work stopped\./)).toBeVisible();
     await expect(dialog.queryByText("Last update")).toBeNull();
-    await userEvent.click(dialog.getByRole("button", { name: "Write follow-up" }));
-    await expect(dialog.getByLabelText("Message this session")).toHaveFocus();
+    await expect(dialog.getByText(agent.name)).toBeVisible();
+    const draft = dialog.getByLabelText<HTMLTextAreaElement>("Message this session");
+    await userEvent.click(dialog.getByRole("button", { name: "Check progress" }));
+    await expect(draft).toHaveFocus();
+    await expect(draft.value).toContain("What was completed");
+    await userEvent.click(dialog.getByRole("button", { name: "Plan restart" }));
+    await expect(draft.value).toContain("where this task stopped");
+    await userEvent.type(draft, " Include risks.");
+    await expect(dialog.getByRole("button", { name: "Check progress" })).toBeDisabled();
     await expect(canvas.getByRole("status", { hidden: true })).toBeEmptyDOMElement();
+    const message = draft.value;
+    await userEvent.click(dialog.getByRole("button", { name: "Send to session" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(message));
   },
 };

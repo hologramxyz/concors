@@ -18,6 +18,7 @@ import { pickOf, useExplanation, withoutFiller, pickLine } from "./explanation";
 import { useStepMotion, type LastStep } from "./use-step-motion";
 import { NeedsYouPill } from "./needs-you-pill";
 import { quickCommand } from "./quick-responses";
+import { taskAction } from "./task-action";
 import { reviewTitle } from "./review-title";
 import { taskRecovery, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
@@ -36,7 +37,7 @@ export function OverviewReview({
   onMove,
   onClose,
   onOpen,
-  onWriteFollowUp,
+  draftActions,
   waited,
   step,
   canEdit,
@@ -50,7 +51,7 @@ export function OverviewReview({
   onMove: (direction: number) => void;
   onClose: () => void;
   onOpen: () => void;
-  onWriteFollowUp: () => void;
+  draftActions: ReactNode;
   waited: string;
   step: ReviewState;
   canEdit: boolean;
@@ -71,8 +72,8 @@ export function OverviewReview({
   const paused = !pending && !failed && !!agent.queuePaused && !!agent.queue?.length;
   const error = failed ? agent.error?.trim() : "";
   const recovery = taskRecovery(agent, brief, canEdit);
-  // Interrupted turns can have no saved update. Keep the chat identifiable as briefs load.
-  const stoppedChat = recovery && !failed ? row.title.trim() : "";
+  const stopped = recovery && !failed;
+  const headline = paused || stopped ? taskAction(agent, canEdit) : title;
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = pickOf(explanation);
   const recommended =
@@ -155,7 +156,7 @@ export function OverviewReview({
           <ChevronDown />
         </Button>
         {/* Only the raw request: the project above the title already opens the chat. */}
-        {hasDetails && !alwaysShow && (
+        {hasDetails && !alwaysShow && !paused && (
           <DropdownMenu key={itemKey}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="More actions">
@@ -196,17 +197,23 @@ export function OverviewReview({
             )}
           </p>
           {/* The most prominent words in the popup. */}
-          {(stoppedChat || title) && (
+          {headline && (
             <h3 className="text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium break-words text-fg-primary">
-              {stoppedChat || title}
+              {headline}
             </h3>
           )}
         </div>{" "}
         <div data-overview-review-body="" className="flex shrink-0 flex-col gap-ds-2 empty:hidden">
+          {(paused || stopped) && (
+            <div className="selectable grid gap-ds-1 rounded-ds-md border border-border-default bg-fill-control p-ds-3 text-ui wrap-anywhere">
+              <span className="text-fg-secondary">{row.title}</span>
+              <p>{title}</p>
+            </div>
+          )}
           {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
           {recovery ? (
             <>
-              {recovery.summary && recovery.summary !== stoppedChat && (
+              {recovery.summary && (!stopped || recovery.summary !== row.title) && (
                 <div className="selectable grid gap-ds-1 text-ui wrap-anywhere">
                   <span className="text-xs font-medium text-fg-secondary">{recovery.label}</span>
                   <p>{recovery.summary}</p>
@@ -220,10 +227,9 @@ export function OverviewReview({
               {specific && specific !== recovery.reason && specific !== recovery.summary && (
                 <p className="selectable text-ui wrap-anywhere">{specific}</p>
               )}
-              <p className="text-ui text-fg-secondary">
-                {stoppedChat && title !== stoppedChat && `${title} `}
-                {recovery.next}
-              </p>
+              {(!stopped || !!agent.queue?.length) && (
+                <p className="text-ui text-fg-secondary">{recovery.next}</p>
+              )}
             </>
           ) : explanation.status === "pending" ? (
             // Two quiet lines where the explanation will be, as tall as one of two lines, so
@@ -291,17 +297,20 @@ export function OverviewReview({
             pick={decided ? pick : undefined}
           />
         ) : (
-          <ReviewActions>
+          <ReviewActions alignStart={paused || !!stopped}>
             {failed && canEdit ? (
               <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
             ) : (
               <>
-                <Button variant="outline" onClick={onOpen}>
-                  {paused ? "Review queue" : "Open chat"}
-                </Button>
-                {recovery && !failed && canEdit && (
-                  <Button onClick={onWriteFollowUp}>Write follow-up</Button>
+                {paused && (
+                  <Button aria-expanded={shown} onClick={() => setShownFor(shown ? null : itemKey)}>
+                    {shown ? "Hide queue" : "Review queue"}
+                  </Button>
                 )}
+                {draftActions}
+                <Button variant="outline" onClick={onOpen}>
+                  Open chat
+                </Button>
               </>
             )}
           </ReviewActions>

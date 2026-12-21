@@ -1,7 +1,7 @@
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { TaskMarkdown } from "./task-markdown";
-import { followUpDrafts } from "./task-follow-ups";
+import { followUpDrafts, interruptedDrafts } from "./task-follow-ups";
 import { TaskPrompt } from "./task-prompt";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,6 +16,7 @@ import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { TaskMedia } from "./task-media";
+import { ReviewActions } from "./task-responses";
 import { TaskNextSteps } from "./task-next-steps";
 
 /** The desktop Needs you queue from Overview. Only the request changes as you step
@@ -66,12 +67,12 @@ export function TaskDialog({
   const place = useCallback(() => {
     const element = node.current;
     if (!element) return;
-    // Its whole height, its body unscrolled: the body's content, the composer and the gap between.
+    // Count the inset composer and its bottom margin when centering the whole dialog.
     const body = element.querySelector<HTMLElement>("[data-needs-you-popup]");
     const reply = element.querySelector<HTMLElement>("[data-needs-you-reply]");
     const height =
       (body?.scrollHeight ?? 0) +
-      (reply ? reply.offsetHeight + (parseFloat(getComputedStyle(element).rowGap) || 0) : 0);
+      (reply ? reply.offsetHeight + (parseFloat(getComputedStyle(reply).marginBottom) || 0) : 0);
     setSpot(needsYouSpot(height, element.offsetWidth));
   }, []);
   const anchor = useCallback(
@@ -98,6 +99,8 @@ export function TaskDialog({
       if (!stepped.current) place();
     });
     for (const child of body.children) observer.observe(child);
+    const reply = node.current?.querySelector("[data-needs-you-reply]");
+    if (reply) observer.observe(reply);
     return () => observer.disconnect();
   }, [centred, place]);
   const { agent } = active;
@@ -108,14 +111,15 @@ export function TaskDialog({
   const title = taskTitle(active, brief);
   const task = finished ? brief?.task : undefined;
   const steps = finished ? brief?.nextSteps : undefined;
-  const drafts = finished && canEdit ? followUpDrafts(brief) : [];
-  const [choice, setChoice] = useState<{ turn: string | null; id: string | null }>();
+  const drafts = !canEdit ? [] : finished ? followUpDrafts(brief) : interruptedDrafts(agent, brief);
+  const [choice, setChoice] = useState<{ key: string; id: string | null }>();
   const [nextStepActions, setNextStepActions] = useState<HTMLSpanElement | null>(null);
-  const pick = (id: string | null) => setChoice({ turn: agent.turnId, id });
+  const pick = (id: string | null) => setChoice({ key: review.key, id });
   const chosen = steps?.find(
-    ({ id }) => id === (choice?.turn === agent.turnId ? choice.id : brief?.recommendedStepId),
+    ({ id }) => id === (choice?.key === review.key ? choice.id : brief?.recommendedStepId),
   );
   const summary = task?.summary || brief?.reply || taskSummary(agent, brief);
+  const headline = task?.oneLiner || title;
   const openChat = () => {
     opener.current = null;
     close();
@@ -149,14 +153,14 @@ export function TaskDialog({
               } as CSSProperties)
             : { opacity: 0 }
         }
-        className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-ds-2 overflow-visible rounded-none bg-transparent p-0 shadow-none ring-0"
+        className="top-(--needs-you-top) max-h-(--needs-you-most) max-w-[480px] translate-y-0 gap-0 overflow-hidden p-0"
       >
         <DialogTitle className="sr-only">{waiting ? "Review Needs you item" : title}</DialogTitle>
         {/* Keep the measured dialog mounted when a step switches the responding daemon. */}
         <MachineScope source={active.source}>
           <div
             data-needs-you-popup=""
-            className="chat-scroll relative min-h-0 overflow-y-auto overscroll-contain rounded-ds-xl ds-floating px-ds-6 pt-ds-6 text-fg-primary"
+            className="chat-scroll relative min-h-0 overflow-y-auto overscroll-contain px-ds-6 pt-ds-6"
           >
             {waiting ? (
               <OverviewReview
@@ -181,10 +185,12 @@ export function TaskDialog({
                 step={review}
                 onClose={close}
                 onOpen={openChat}
-                onWriteFollowUp={writeFollowUp}
+                draftActions={
+                  drafts.length ? <span ref={setNextStepActions} className="contents" /> : null
+                }
               />
             ) : (
-              <div className="grid gap-ds-3 pb-ds-6">
+              <div className="grid gap-ds-3">
                 <div className="flex min-h-(--ds-size-control) items-center gap-ds-3 text-xs text-fg-secondary">
                   <span className="min-w-0 truncate">{active.project}</span>
                   <span className="min-w-0 truncate">
@@ -208,13 +214,16 @@ export function TaskDialog({
                   onClick={openChat}
                   className="rounded-ds-sm text-left ds-page-title wrap-anywhere text-fg-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-focus"
                 >
-                  {title}
+                  {headline}
                 </button>
-                {summary ? (
-                  <TaskMarkdown>{summary}</TaskMarkdown>
-                ) : (
-                  <EmptyState compact inset="flush" title="No session summary yet" />
+                {headline !== title && (
+                  <p className="text-xs wrap-anywhere text-fg-secondary">{title}</p>
                 )}
+                {summary && summary !== headline ? (
+                  <TaskMarkdown>{summary}</TaskMarkdown>
+                ) : !summary ? (
+                  <EmptyState compact inset="flush" title="No session summary yet" />
+                ) : null}
                 <TaskMedia key={agent.id} agent={agent} names={task?.attachmentNames} />
                 {steps && (
                   <TaskNextSteps
@@ -229,7 +238,9 @@ export function TaskDialog({
                     canEdit={canEdit}
                   />
                 )}
-                <div className="flex flex-wrap justify-end gap-ds-2 pointer-coarse:[&_button]:min-h-(--ds-size-touch)">
+                {/* Keep local draft actions visible on long results. Confirm stays below the choices it sends. */}
+                <ReviewActions alignStart={drafts.length > 0} sticky={!steps}>
+                  {drafts.length > 0 && <span ref={setNextStepActions} className="contents" />}
                   <Button variant="outline" onClick={openChat}>
                     Open chat
                   </Button>
@@ -241,14 +252,14 @@ export function TaskDialog({
                         sessionId={agent.id}
                         attentionId={agent.attention.id}
                         canEdit={canEdit}
-                        secondary={!!steps}
+                        secondary={!!steps || drafts.length > 0}
                       />
                     )}
-                  {!steps && (active.stage === "Working" || active.stage === "Done") && canEdit && (
+                  {active.stage === "Working" && canEdit && (
                     <Button onClick={writeFollowUp}>Write follow-up</Button>
                   )}
                   {steps && <span ref={setNextStepActions} className="contents" />}
-                </div>
+                </ReviewActions>
               </div>
             )}
           </div>
@@ -261,7 +272,7 @@ export function TaskDialog({
             onDelivered={onDelivered}
             drafts={drafts}
             nextStepReply={chosen?.reply}
-            nextStepActions={steps ? nextStepActions : null}
+            nextStepActions={steps || drafts.length ? nextStepActions : null}
           />
         </MachineScope>
       </DialogContent>

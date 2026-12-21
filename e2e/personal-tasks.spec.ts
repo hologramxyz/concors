@@ -14,6 +14,12 @@ async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
     const root = page.locator("html");
     if (theme === "dark") await expect(root).toHaveClass(/\bdark\b/);
     else await expect(root).not.toHaveClass(/\bdark\b/);
+    if (["interrupted", "next-steps", "ready-for-review"].includes(state)) {
+      await page.getByRole("dialog").screenshot({
+        path: info.outputPath(`${state}-dialog-${theme}.png`),
+        animations: "disabled",
+      });
+    }
     await page.screenshot({
       path: info.outputPath(`${state}-${theme}.png`),
       animations: "disabled",
@@ -22,7 +28,7 @@ async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
-for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
+for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
   test(`${provider} proposes next steps in its own turn and waits for confirmation`, async ({
     page,
   }, info) => {
@@ -90,9 +96,7 @@ for (const provider of ["Claude Code", "Codex", "OpenCode"]) {
       ]);
       await expect(card).not.toContainText("Check the blue button’s contrast.");
       await card.getByRole("button").first().click();
-      await expect(
-        dialog.getByRole("button", { name: /^(Mark reviewed|Write follow-up)$/ }),
-      ).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Suggest next steps" })).toBeVisible();
       await expect(dialog.getByRole("radio")).toHaveCount(0);
       await expect(dialog.getByText(`Hello from ${provider}`, { exact: true })).toBeVisible();
       const items = [...completedItems.values()];
@@ -254,6 +258,11 @@ test("task details show the current request and its attached media", async ({ pa
       await card.getByRole("button").first().click();
       const dialog = page.getByRole("dialog");
       const confirm = dialog.getByRole("button", { name: "Confirm", exact: true });
+      const customReply = dialog.getByLabel("Message this session");
+      await customReply.fill("My own follow-up");
+      await expect(confirm).toBeDisabled();
+      await customReply.clear();
+      await expect(confirm).toBeEnabled();
       await dialog.getByRole("button", { name: "Something else" }).click();
       await expect(dialog.getByRole("textbox", { name: "Message this session" })).toBeFocused();
       await expect(confirm).toBeDisabled();
@@ -390,7 +399,19 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toContainText("Work stopped.");
     await expect(dialog).toContainText("Last update");
     await expect(dialog).toContainText("Hello from");
-    await expect(dialog).toContainText("where to pick up");
+    await expect(dialog).toContainText("Tell the agent where to resume");
+    const composer = dialog.getByLabel("Message this session");
+    await expect(dialog.getByRole("button", { name: "Check progress" })).toBeVisible();
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const bounds = await dialog.boundingBox();
+    const input = await dialog.locator("[data-needs-you-reply]").boundingBox();
+    if (!input || !bounds) throw new Error("Task dialog or composer missing");
+    expect(input.x).toBeGreaterThan(bounds.x);
+    expect(input.y + input.height).toBeLessThan(bounds.y + bounds.height);
+    await captureTaskPopup(page, info, "interrupted");
+    await dialog.getByRole("button", { name: "Plan restart" }).click();
+    await expect(composer).toHaveValue(/before continuing/);
+    await expect(composer).toBeFocused();
     await dialog.getByRole("link").click();
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await expect(button("Switch machine")).toHaveCount(0);
@@ -638,9 +659,9 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(dialog.getByText("Done", { exact: true })).toBeVisible();
     expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
     const beforeFollowUp = operations.length;
-    await dialog.getByRole("button", { name: "Write follow-up" }).click();
+    await dialog.getByRole("button", { name: "Request update" }).click();
     await expect(dialog.getByLabel("Message this session")).toBeFocused();
-    await expect(dialog.getByLabel("Message this session")).toHaveValue("");
+    await expect(dialog.getByLabel("Message this session")).toHaveValue(/latest progress/);
     await captureTaskPopup(page, info, "done");
     expect(operations.slice(beforeFollowUp).filter((kind) => kind !== "read")).toEqual([]);
     await dialog.getByRole("button", { name: "Close task" }).click();

@@ -4,6 +4,7 @@ import { useEffect, useContext, useState, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp } from "lucide-react";
 import type { AgentInfo } from "@concors/protocol";
+import { fieldBoxEdge } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 
@@ -83,37 +84,36 @@ export function TaskPrompt({
         e.preventDefault();
         void send(text);
       }}
-      // The popup's own surface, radius and left edge, so it reads as the foot of it.
-      className="relative grid shrink-0 gap-ds-1 rounded-ds-xl ds-glass-rim ds-floating py-ds-2 pr-ds-2 pl-ds-6 text-fg-primary outline-transparent [--ds-floating-edge:var(--ds-glass-shade)] has-data-keyboard-focus:outline-1 has-data-keyboard-focus:-outline-offset-1 has-data-keyboard-focus:outline-focus"
+      className="mx-ds-6 mb-ds-5 grid shrink-0 gap-ds-1"
     >
-      {drafts.length > 0 && (
-        <div
-          role="group"
-          aria-label="Draft a follow-up"
-          className="flex flex-wrap gap-ds-2 pt-ds-1"
-        >
-          {drafts.map(({ label, text: suggestion }) => (
-            <Button
-              key={label}
-              type="button"
-              size="sm"
-              variant="outline"
-              title={suggestion}
-              aria-pressed={draft === suggestion}
-              disabled={
-                !canEdit || busy || (!!draft && !drafts.some((option) => option.text === draft))
-              }
-              onClick={() => {
-                setDraft(draft === suggestion ? "" : suggestion);
-                promptRef.current?.focus();
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="flex items-end gap-ds-2 pointer-coarse:items-center">
+      {nextStepActions &&
+        drafts.length > 0 &&
+        createPortal(
+          <span role="group" aria-label="Draft a follow-up" className="contents">
+            {drafts.map(({ label, text: suggestion }, index) => (
+              <Button
+                key={label}
+                type="button"
+                variant={index === 0 ? "default" : "outline"}
+                title={suggestion}
+                aria-pressed={draft === suggestion}
+                disabled={
+                  !canEdit || busy || (!!draft && !drafts.some((option) => option.text === draft))
+                }
+                onClick={() => {
+                  setDraft(draft === suggestion ? "" : suggestion);
+                  promptRef.current?.focus();
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </span>,
+          nextStepActions,
+        )}
+      <div
+        className={`flex min-w-0 items-end gap-ds-2 rounded-ds-md py-ds-1 pr-ds-1 pl-ds-3 pointer-coarse:items-center ${fieldBoxEdge}`}
+      >
         <textarea
           ref={promptRef}
           aria-label="Message this session"
@@ -128,7 +128,7 @@ export function TaskPrompt({
                 ? "Queue a follow-up…"
                 : op.kind === "steer"
                   ? "Steer this session…"
-                  : "Message this session…"
+                  : "Send a follow-up…"
           }
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -149,10 +149,12 @@ export function TaskPrompt({
         </Button>
       </div>
       {nextStepActions &&
+        !drafts.length &&
         createPortal(
           <Button
             type="button"
             disabled={
+              !!text ||
               !nextStepReply ||
               !canEdit ||
               busy ||

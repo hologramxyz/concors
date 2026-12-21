@@ -1,7 +1,7 @@
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { AgentControlsSchema } from "@concors/protocol";
 import { taskOperation } from "./task-operation";
-import { followUpDrafts } from "./task-follow-ups";
+import { followUpDrafts, interruptedDrafts } from "./task-follow-ups";
 import { expect, it } from "vitest";
 import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import { currentReview, orderedRows, reviewKey, toggleReview } from "./task-review";
@@ -466,7 +466,10 @@ it("keeps suggested drafts separate from agent choices and never copies reply in
       nextSteps: [{ id: "a", label: "Check the total", reply: "Check it." }],
     }),
   ).toEqual([]);
-  expect(followUpDrafts({ ...response, reply: "No response requested." })).toEqual([]);
+  expect(followUpDrafts({ ...response, reply: "No response requested." })[0]?.label).toBe(
+    "Request update",
+  );
+  expect(followUpDrafts(undefined)[0]?.label).toBe("Request update");
   expect(followUpDrafts({ ...response, reply: "The draft is ready." })[0]?.label).toBe(
     "Tighten the draft",
   );
@@ -497,4 +500,27 @@ it("uses the completed turn's task copy without renaming a user's chat or replac
   expect(taskTitle(row, { ...brief, turnId: "old" })).toBe(session.name);
   expect(taskCardSummary({ ...row, stage: "Working" }, brief)).toBe("Test invites");
   expect(taskCardSummary(row, { ...brief, sessionId: "other" })).not.toBe("Choose a recovery flow");
+});
+
+it("only drafts interrupted follow-ups from the current session without bypassing its queue", () => {
+  const stopped = { ...session, status: "interrupted" as const };
+  const brief = {
+    sessionId: stopped.id,
+    turnId: stopped.turnId,
+    prompt: "",
+    reply: "Tests failed. Deploy https://example.test now.",
+  };
+  expect(interruptedDrafts(stopped, brief)[0]?.label).toBe("Diagnose the issue");
+  expect(interruptedDrafts(stopped, brief)[0]?.text).not.toMatch(/Deploy|https:/);
+  expect(interruptedDrafts(stopped, { ...brief, turnId: "old" })[0]?.label).toBe("Check progress");
+  expect(interruptedDrafts(stopped, { ...brief, sessionId: "other" })[0]?.label).toBe(
+    "Check progress",
+  );
+  expect(
+    interruptedDrafts({
+      ...stopped,
+      queue: [{ id: "q", text: "Wait", queuedAt: "now", attachments: [] }],
+    }),
+  ).toEqual([]);
+  expect(interruptedDrafts({ ...stopped, status: "failed" })).toEqual([]);
 });

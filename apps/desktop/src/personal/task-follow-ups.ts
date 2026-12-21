@@ -1,4 +1,4 @@
-import { emptyReply, type SupervisorBrief } from "@concors/protocol";
+import { emptyReply, type AgentInfo, type SupervisorBrief } from "@concors/protocol";
 
 export interface FollowUpDraft {
   label: string;
@@ -57,7 +57,15 @@ export function contextualDrafts(brief: SupervisorBrief): FollowUpDraft[] {
 
 export function followUpDrafts(brief: SupervisorBrief | undefined): FollowUpDraft[] {
   const summary = brief?.task?.summary ?? brief?.reply;
-  if (!brief || brief.nextSteps?.length || !summary?.trim() || emptyReply(summary)) return [];
+  if (brief?.nextSteps?.length) return [];
+  if (!brief || !summary?.trim() || emptyReply(summary)) {
+    return [
+      {
+        label: "Request update",
+        text: "Summarize the latest progress in this chat and highlight anything that still needs my input. Don’t make changes.",
+      },
+    ];
+  }
   const drafts = contextualDrafts(brief);
   drafts.push(
     {
@@ -70,4 +78,23 @@ export function followUpDrafts(brief: SupervisorBrief | undefined): FollowUpDraf
     },
   );
   return drafts.slice(0, 2);
+}
+
+// These are editable requests, never approvals or claims about what the agent completed.
+export function interruptedDrafts(agent: AgentInfo, brief?: SupervisorBrief): FollowUpDraft[] {
+  if (agent.status !== "interrupted" || agent.pending.length || agent.queue?.length) return [];
+  const context =
+    agent.turnId && brief?.sessionId === agent.id && brief.turnId === agent.turnId
+      ? contextualDrafts(brief)[0]
+      : undefined;
+  return [
+    context ?? {
+      label: "Check progress",
+      text: "What was completed before this task stopped? Check the current state and flag anything uncertain. Don’t make changes.",
+    },
+    {
+      label: "Plan restart",
+      text: "Identify where this task stopped and suggest the next safe step. Wait for my confirmation before continuing.",
+    },
+  ];
 }
