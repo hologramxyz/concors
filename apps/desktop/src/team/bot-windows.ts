@@ -21,10 +21,10 @@ export function dockLayout(panel: number) {
 export interface BotWindows {
   open: string[];
   minimized: string[];
-  closed: string[];
+  recent: string[];
 }
 
-export const emptyWindows: BotWindows = { open: [], minimized: [], closed: [] };
+export const emptyWindows: BotWindows = { open: [], minimized: [], recent: [] };
 
 // Oldest window first, most recently minimized shortcut first. Keep mounted chat
 // histories bounded even when someone works through a long directory.
@@ -49,9 +49,13 @@ export function changeWindow(
   const without = (keys: string[]) => keys.filter((item) => item !== key);
   const open = without(state.open);
   const minimized = without(state.minimized);
-  const closed = without(state.closed);
+  // Closing releases the chat view. Its shortcut stays within reach even
+  // when the bot has no unread messages and would fall out of the top three.
+  const recent =
+    action === "open" || action === "close"
+      ? [key, ...without(state.recent)].slice(0, quickChatLimit)
+      : state.recent;
   if (action === "open") open.push(key);
   if (action === "minimize") minimized.unshift(key);
-  if (action === "close") closed.push(key);
-  return fitWindows({ open, minimized: minimized.slice(0, quickChatLimit), closed }, capacity);
+  return fitWindows({ open, minimized: minimized.slice(0, quickChatLimit), recent }, capacity);
 }

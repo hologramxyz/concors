@@ -166,6 +166,11 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await pm.click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(pm).toHaveAttribute("aria-expanded", "true");
+  await pm.click();
+  await expect(pmWindow).toBeHidden();
+  await expect(pm).toHaveAttribute("aria-expanded", "false");
+  await pm.click();
   await expect(pmWindow).toHaveCSS("height", "720px");
   await checkAnchor();
   await expect(pmWindow).toHaveCSS("width", "512px");
@@ -230,7 +235,8 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
 
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
-  await expect(pm).toBeHidden();
+  await expect(pm).toBeVisible();
+  await expect(pm).toHaveAttribute("aria-expanded", "false");
   await scribe.click();
   await expect(secondDraft).toHaveValue("Draft a release note.");
   await secondDraft.press("Escape");
@@ -292,9 +298,11 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await expect(all).toHaveAccessibleDescription("Unread");
   await dock.getByRole("button", { name: "Open chat with bot-3" }).click();
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  // The older minimized conversation keeps its shortcut until explicitly closed.
+  await expect(dock.getByRole("button", { name: "Open chat with bot-3" })).toBeVisible();
+  // Closing a chat leaves both its shortcut and the older minimized draft in reach.
   await currentHead.click();
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  await expect(all).not.toHaveAccessibleDescription("Unread");
+  await expect(currentHead).toBeVisible();
+  await expect(all).toHaveAccessibleDescription("Unread");
 });
