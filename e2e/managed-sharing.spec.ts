@@ -187,7 +187,8 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       .getByRole("complementary", { name: "Shared chat" })
       .getByRole("button", { name: "Save for later" })
       .click();
-    await expect(other.locator("[data-channel-chat]")).toHaveCount(1);
+    await expect(button(other, "Remove from saved chats")).toBeVisible();
+    await expect(other.locator("[data-channel-chat]")).toHaveCount(0);
     await composer.fill("Double-check the migration");
     await button(page, "Send message").click();
     await expect(log).toContainText("Double-check the migration", { timeout: 15000 });

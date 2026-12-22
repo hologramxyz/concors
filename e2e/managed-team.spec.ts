@@ -421,8 +421,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     const row = group.locator("[data-bot-started-chat-row]");
     const card = action.locator("[data-bot-started-chat-card]");
     const panel = other.locator("[data-bot-started-chat-panel]");
-    await expect(row).toHaveText("Team QA");
-    await expect(row.getByRole("img", { name: "Started by chief" })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(primary.getByText("Team QA", { exact: true })).toHaveCount(1);
     await expect(card).toContainText("Team QA");
     await card.click();
     await expect(panel.getByRole("heading", { name: "Team QA" })).toBeVisible();
@@ -445,7 +445,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await panel.getByRole("button", { name: "Close bot-started chat" }).click();
     await expect(panel).toHaveCount(0);
     await other.bringToFront();
-    await row.click();
+    await projectChat.getByText("Team QA", { exact: true }).click();
     const ownerMark = other
       .locator("[data-pane-id]")
       .getByRole("img", { name: "Started by chief" });
@@ -462,7 +462,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     }
     await expect(row).toHaveCount(0);
     await other.reload();
-    // The reviewed chat leaves the channel's live list but remains in its project and on the card.
+    // Reloading preserves the project entry and its link on the channel message.
     await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
       "Started by chief",
     );

@@ -31,6 +31,7 @@ function discoveryGroups(shares: ChatShare[]) {
     .filter((s) => !s.revoked)
     .sort(
       (a, b) =>
+        Number(b.saved) - Number(a.saved) ||
         Number(isLive(b.status)) - Number(isLive(a.status)) ||
         b.createdAt.localeCompare(a.createdAt),
     )) {

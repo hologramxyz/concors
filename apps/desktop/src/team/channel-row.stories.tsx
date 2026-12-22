@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import { FleetContext, type Source } from "@/machines/fleet-context";
 
 import { TeamConversations } from "./sidebar";
@@ -106,11 +106,7 @@ export const IndexedBotStartedChat: Story = {
       `[data-channel-sidebar-group="${ids.design}"]`,
     );
     if (!group) throw new Error("Channel missing");
-    await userEvent.click(within(group).getByRole("button", { name: /QA session/ }));
-    await expect(visit).toHaveBeenCalledWith(expect.objectContaining({ machineId: "background" }), {
-      kind: "agent",
-      id: "qa-session",
-    });
+    await expect(within(group).queryByText("QA session")).toBeNull();
   },
 };
 
@@ -143,12 +139,11 @@ export const ChannelOnlyBotStartedChat: Story = {
     );
     if (!group) throw new Error("Channel missing");
     await expect(within(group).queryByRole("button", { name: "scout" })).toBeNull();
-    await expect(within(group).getByRole("img", { name: "Started by scout" })).toBeVisible();
-    await expect(within(group).getByRole("button", { name: /QA session/ })).toBeEnabled();
+    await expect(within(group).queryByText("QA session")).toBeNull();
   },
 };
 
-export const PersonalChannelShortcuts: Story = {
+export const NoDuplicateChatRows: Story = {
   render: () => {
     const team = storyTeam();
     if (!team.activeTeam) throw new Error("Team missing");
@@ -206,9 +201,8 @@ export const PersonalChannelShortcuts: Story = {
       `[data-channel-sidebar-group="${ids.leads}"]`,
     );
     if (!design || !leads) throw new Error("Channels missing");
-    await expect(within(design).getByRole("button", { name: /QA session/ })).toBeVisible();
-    await expect(within(design).getByRole("button", { name: /Release notes/ })).toBeVisible();
-    await expect(within(leads).getByRole("button", { name: /Approve the deploy/ })).toBeVisible();
-    await expect(canvasElement.querySelectorAll("[data-bot-started-chat-row]")).toHaveLength(3);
+    await expect(within(design).getAllByRole("button")).toHaveLength(1);
+    await expect(within(leads).getAllByRole("button")).toHaveLength(1);
+    await expect(canvasElement.querySelectorAll("[data-bot-started-chat-row]")).toHaveLength(0);
   },
 };
