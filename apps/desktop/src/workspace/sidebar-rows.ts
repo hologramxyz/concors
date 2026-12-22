@@ -196,7 +196,7 @@ function firstSeen(tabId: string) {
 
 /** The agent a row speaks for, chat or CLI, while there is one. */
 export function rowAgentStatus(row: SidebarRow): AgentStatus | undefined {
-  if (row.kind === "closed") return undefined;
+  if (row.kind === "closed") return chatAgentStatus(row.chat.agent);
   if (row.kind === "tab" && row.chat) return chatAgentStatus(row.chat);
   return row.terminal && isLiveTerminalAgent(row.terminal)
     ? terminalAgentStatus(row.terminal)
