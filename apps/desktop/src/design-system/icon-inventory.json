@@ -195,7 +195,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "Box",
@@ -297,7 +297,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 28
+    "uses": 29
   },
   {
     "name": "ChevronLeft",
@@ -321,7 +321,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 27
+    "uses": 28
   },
   {
     "name": "ChevronsDownUp",
@@ -654,7 +654,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "EyeOff",
@@ -868,7 +868,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 10
   },
   {
     "name": "Hash",
@@ -1324,7 +1324,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 25
+    "uses": 26
   },
   {
     "name": "Pin",
@@ -1718,7 +1718,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "TextSearch",
@@ -1853,7 +1853,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "X",
