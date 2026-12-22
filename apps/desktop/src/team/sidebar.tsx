@@ -120,6 +120,7 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
 // discoverable inside their channel even after they stop running.
 function ChannelRows({ active }: { active: boolean }) {
   const { user, team, data, go, place, seen, starred } = useTeam();
+  const view = data.data;
   if (!user || !team || !view) return null;
   const on = (room: string) => active && place.section === "room" && place.room === room;
   const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
