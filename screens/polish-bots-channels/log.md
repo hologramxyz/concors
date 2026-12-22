@@ -203,3 +203,18 @@
   - A press inside an MCP app card's iframe does not reach the page, so it does not close the list.
   - The no-way-back case is covered by unit tests only; the fixture has no second route into the
     full chat to check it in the browser.
+
+### Follow-up step 4: screenshots retaken at 2x (done, native kept)
+
+- All 26 browser screenshots retaken at `deviceScaleFactor: 2` with the same tests, states, window
+  sizes and names, light and dark, on the code after follow-up steps 1 and 2 (the `1-*` ones again
+  after the narrow-pane fix). Each is exactly twice its old width: 2720 × 1700 (was 1360 × 850),
+  `2-floating-chat-small-*` 1920 × 1200 (was 960 × 600), `2-floating-chat-large-*` 3200 × 2000
+  (was 1600 × 1000). Fixture data and a fake HOME only; looked through for real names, emails and
+  folders and found none.
+- `1-bots-panel-*` now show the list anchored above the launcher, covering the composer while
+  open. `3-b-full-*` still show "Open as floating chat", since that chat was opened from the dock.
+- `6-native-*` kept, not retaken: they were already captured at the Mac's 2x (2784 × 1826), they
+  show Settings → Appearance, which neither follow-up step changes, and retaking them means
+  rebuilding the native app with a temporary uncommitted change so it cannot fall back to the
+  7420 daemon. Not worth that risk for identical pictures.
