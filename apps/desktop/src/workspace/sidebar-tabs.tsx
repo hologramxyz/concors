@@ -146,7 +146,8 @@ function RowDot({
         <span
           data-provider-icon=""
           className={cn(
-            "flex",
+            // A hidden provider must leave the center free for an unanswered question.
+            "absolute inset-0 flex items-center justify-center",
             quiet &&
               "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:hover)]:opacity-0",
           )}
