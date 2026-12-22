@@ -112,7 +112,12 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   const sends = await setup(page);
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const dock = await openBotChat(page, "editor");
+  // One bot: the launcher is its face and turns straight into its chat, with no list first.
+  await button("Open bot chats").click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await expect(dock.getByRole("region", { name: "editor", exact: true })).toBeVisible();
+  await expect(dock.getByRole("searchbox", { name: "Search bots" })).toHaveCount(0);
+  await expect(button("Open bot chats")).toBeHidden();
   await expect(dock).not.toContainText("channel-only");
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this");

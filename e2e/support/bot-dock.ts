@@ -17,9 +17,7 @@ function newBotDialog(page: Page) {
 export async function openBotList(page: Page) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await dockButton(page, "Open bot chats").click();
-  const list = dock
-    .getByRole("searchbox", { name: "Search bots" })
-    .or(dockButton(page, "New bot"));
+  const list = dock.getByRole("searchbox", { name: "Search bots" }).or(dockButton(page, "New bot"));
   const all = dockButton(page, "All bots");
   await list.or(all).first().waitFor();
   if (!(await list.first().isVisible())) await all.click();

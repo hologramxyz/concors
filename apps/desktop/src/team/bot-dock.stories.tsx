@@ -4,6 +4,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import { PERSONAL_BOTS_CAPABILITY } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
+import { primitive } from "@/design-system/tokens";
 import { BotDock } from "./bot-dock";
 import { TeamContext } from "./state";
 import { ids, storyTeam } from "./story-fixtures";
@@ -169,6 +170,101 @@ export const OneBot: StoryObj = {
     await expect(box.width).toBeCloseTo(box.height, 0);
     await expectFits(launcher, 44);
     await expectDot(launcher);
+  },
+};
+
+// The launcher and what it opens are one surface: the panel or the chat takes the launcher's
+// corner and the launcher hides. It grows on `base` and the move curve, or with reduced motion
+// only fades, at `fast`.
+async function expectSurface(surface: Element, corner: DOMRect, reduced = false) {
+  const box = surface.getBoundingClientRect();
+  await expect(box.right).toBeCloseTo(corner.right, 0);
+  await expect(box.bottom).toBeCloseTo(corner.bottom, 0);
+  const effects = surface
+    .getAnimations()
+    .map((animation) => animation.effect as KeyframeEffect)
+    .map((effect) => ({
+      keys: Object.keys(effect.getKeyframes()[0] ?? {}),
+      ...effect.getTiming(),
+    }));
+  const clip = effects.find((effect) => effect.keys.includes("clipPath"));
+  if (reduced) {
+    await expect(clip).toBeUndefined();
+    await expect(effects.find((effect) => effect.keys.includes("opacity"))?.duration).toBe(
+      parseFloat(primitive.motion.duration.fast),
+    );
+  } else {
+    await expect(clip?.duration).toBe(parseFloat(primitive.motion.duration.base));
+    await expect(clip?.easing).toBe(primitive.motion.easing.move);
+  }
+}
+
+const reduceMotion = () => {
+  const real = window.matchMedia;
+  window.matchMedia = (query: string) =>
+    query.includes("prefers-reduced-motion")
+      ? ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          dispatchEvent: () => false,
+        } as MediaQueryList)
+      : real.call(window, query);
+  return () => {
+    window.matchMedia = real;
+  };
+};
+
+export const Morph: StoryObj = {
+  render: () => <Example />,
+  play: async ({ canvas, userEvent }) => {
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    const corner = launcher.getBoundingClientRect();
+    await userEvent.click(launcher);
+    // The launcher becomes the panel, and focus goes into it.
+    const search = await canvas.findByRole("searchbox", { name: "Search bots" });
+    await expect(canvas.queryByRole("button", { name: "Open bot chats" })).toBeNull();
+    const panel = search.closest('[style*="width"]');
+    if (!panel) throw new Error("No panel");
+    await expectSurface(panel, corner);
+    await waitFor(() => expect(search).toHaveFocus());
+    // Esc shrinks it back into the launcher, which takes focus back.
+    await userEvent.keyboard("{Escape}");
+    const back = await canvas.findByRole("button", { name: "Open bot chats" });
+    await waitFor(() => expect(back).toHaveFocus());
+    // So does its close button, and the shrinking copy is gone once it reaches the launcher.
+    await userEvent.click(back);
+    await userEvent.click(await canvas.findByRole("button", { name: "Close bot chats" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Open bot chats" })).toHaveFocus(),
+    );
+    await waitFor(() =>
+      expect(document.querySelector('[data-bot-dock] > [aria-hidden="true"]')).toBeNull(),
+    );
+  },
+};
+
+export const MorphReducedMotion: StoryObj = {
+  render: () => <Example />,
+  beforeEach: reduceMotion,
+  play: async ({ canvas, userEvent }) => {
+    // Reduced motion: no growing, only a fade at `fast`, both ways.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    const corner = launcher.getBoundingClientRect();
+    await userEvent.click(launcher);
+    const search = await canvas.findByRole("searchbox", { name: "Search bots" });
+    const panel = search.closest('[style*="width"]');
+    if (!panel) throw new Error("No panel");
+    await expectSurface(panel, corner, true);
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Open bot chats" })).toHaveFocus(),
+    );
   },
 };
 
