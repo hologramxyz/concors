@@ -65,7 +65,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(90000);
+  test.setTimeout(180000);
   page.setDefaultTimeout(15000);
   const dir = await mkdtemp(join(tmpdir(), "sharing-browser-")),
     path = join(dir, "sessions.json");
@@ -246,6 +246,48 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       .click();
     await expect(draft).toHaveValue(/Double-check the migration/);
     await expect(other.getByRole("button", { name: /Forked from/ })).toHaveCount(0);
+
+    await test.step("assign the original session privately and finish it from Tasks", async () => {
+      await button(page, "Assign to bot").click();
+      const form = page.getByRole("dialog", { name: "Assign to bot" });
+      await expect(form).toContainText("Website");
+      await expect(form.getByRole("combobox", { name: "Coding agent" })).toHaveCount(0);
+      await form.getByRole("textbox", { name: "Goal" }).fill("Review private dependencies");
+      await form.getByRole("textbox", { name: "Done when" }).fill("All packages checked");
+      await page.screenshot({ path: testInfo.outputPath("assign.png"), animations: "disabled" });
+      await form.getByRole("button", { name: "Assign", exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await expect(page.getByRole("log").first()).toContainText("Review private dependencies", {
+        timeout: 30000,
+      });
+      await button(page, "Tasks").click();
+      const card = page
+        .getByRole("region", { name: "Needs you", exact: true })
+        .locator("[data-session-card]");
+      await card.getByRole("button").filter({ hasText: "Website" }).click({ timeout: 25000 });
+      const review = page.getByRole("dialog", { name: "Review Needs you item" });
+      await expect(review).toContainText("reviewer");
+      await review.getByRole("button", { name: "Allow once" }).click();
+      const readJobs = async (person: Person) =>
+        (await (await page.request.get(api + "host-jobs", { headers: headers(person) })).json())
+          .jobs;
+      await expect
+        .poll(async () => (await readJobs(owner))[0]?.status, { timeout: 30000 })
+        .toBe("done");
+      expect(await readJobs(viewer)).toHaveLength(0);
+      expect((await readJobs(owner))[0].sessions).toHaveLength(1);
+      expect(
+        (await (await page.request.get(api + team + "/jobs", { headers: headers(viewer) })).json())
+          .jobs,
+      ).toHaveLength(0);
+      await page
+        .getByRole("button", { name: /^Agent status:/ })
+        .first()
+        .click();
+      await expect(button(page, "reviewer · Done")).toBeVisible({ timeout: 12000 });
+      await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
+      await expect(page.getByRole("log").first()).toContainText("Review private dependencies");
+    });
 
     await test.step("run a bounded coding request from the channel thread", async () => {
       await button(page, "release").click();
