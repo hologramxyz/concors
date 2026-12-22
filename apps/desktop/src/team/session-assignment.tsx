@@ -66,7 +66,12 @@ export function SessionAssignment({
     !!audience &&
     !!index.data &&
     (!agent.botStart || agent.botStart.userId === state.user);
-  if (!latest && !available) return null;
+  // The daemon may surface an approval before the host index sees the launch.
+  // A job can steer the chat for at most 30 minutes. Older chats stay assignable
+  // even after the job has dropped out of the host’s recent history.
+  const pendingLaunch =
+    agent.botStart?.jobId && index.requestedAt - Date.parse(agent.startedAt) < 30 * 60_000;
+  if (!latest && (!available || pendingLaunch)) return null;
   const current = bots.find((b) => b.id === latest?.botId);
   const status =
     latest?.status === "working" && (agent.status === "needs_input" || agent.pending?.length)

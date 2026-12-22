@@ -6,6 +6,7 @@ import { TeamBindingContext, TeamContext } from "./state";
 import { terminalJob } from "./job-control";
 
 export const HostJobsContext = createContext<{
+  requestedAt: number;
   data: BotJob[] | undefined | null;
   refresh: () => Promise<void>;
 } | null>(null);
