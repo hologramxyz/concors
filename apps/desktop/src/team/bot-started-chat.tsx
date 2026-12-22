@@ -29,9 +29,11 @@ export function BotStartedChatOwner({ agent }: { agent: AgentInfo }) {
   const { latest } = useAssignment(agent);
   if (latest) return null;
   const solo = botStartFor(agent, state?.user, state?.solo?.id);
-  const team = botStartFor(agent, state?.user, state?.team?.id);
+  const team = botStartFor(agent, state?.user, state?.activeTeam?.id);
   const bot = solo
     ? state?.soloData.data?.bots.find((bot) => bot.id === solo.botId)
-    : state?.data.data?.bots.find((bot) => bot.id === team?.botId);
+    : team
+      ? state?.data.data?.bots.find((bot) => bot.id === team.botId)
+      : undefined;
   return bot ? <OwnerAvatar bot={bot} /> : null;
 }
