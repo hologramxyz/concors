@@ -2,6 +2,22 @@
 
 ## Final report
 
+### Badge dot and narrow phones (2026-12-22)
+
+- Step 1: done (`5e244fe9`). The launcher's dot is IconBadge's 6px, on the rounded end of the
+  circle or pill. On a phone header row narrower than 360 (iPhone mini and SE: 351) the pill shows
+  one face, needs-you first, and "+N"; 390pt phones and desktop keep two. Touch stays 44.
+- Step 2: done. Reviewer fix in `e70dd42c`: the ring painted in the glass colour was itself
+  see-through, so over the launcher it doubled the glass into a faint halo (worse on hover and
+  press). The dot touches nothing but the launcher's glass, so it now has no painted ring and the
+  glass shows up to it in every state. Format and typecheck clean, lint 0 errors (2 old
+  warnings), unit 7, stories 22, bot-dock spec passed.
+- Step 3: done (`1-`, `2-`, `3-`, `4-b`, `4-c`, `5-b`, `7-*` retaken; `7-phone-narrow` added). The
+  phone stills load mobile.css so the phone glass shows. `4-a` and `5-a` came out identical.
+- Step 4: launcher part re-recorded (After, light and dark; Before reused) and the joined video
+  rebuilt: `8-video-launcher.mp4` 36.2s 0.72 MB, `concors-polish-bots-channels.mp4` 175.2s
+  4.05 MB, local only.
+
 ### Pill launcher (2026-12-22)
 
 - Step 1, a pill for several bots: done (`95ba3417`). One bot keeps the circle; two or more make
@@ -460,3 +476,13 @@
 - Not committed (AGENTS.md: no recordings in the repository); in `videos/`, excluded locally.
 - Stills: `7-cluster-*` and `7-phone-cluster` retaken (`0ecaed10`). The other shots that show the
   dock (`1-`, `2-`, `3-`, `4-b`, `4-c`, `5-b`) still show the two-face cluster.
+
+## Badge dot and narrow phones
+
+- The brief asked for a ring in the launcher's glass colour. Both glasses are see-through
+  (desktop 0.48/0.64, phone 38%), so a ring in that colour painted over the launcher shows the
+  glass twice. With no faces or count within 15px of the dot, the ring had nothing to cut it out
+  of; dropping it is what gives "no halo". For dekid to confirm.
+- The dot is `size-[6px]`, the same arbitrary value IconBadge uses; there is no 6px size token.
+- The narrow rule is a row width (360), not a measurement of the switcher, so it cannot flip back
+  and forth as the pill changes size. It matches mobile.css's own `max-width: 360px` step.
