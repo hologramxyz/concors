@@ -271,9 +271,10 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       const card = page
         .getByRole("region", { name: "Needs you", exact: true })
         .locator("[data-session-card]");
+      await expect(card).toContainText("Assigned to reviewer", { timeout: 25000 });
       await card.getByRole("button").filter({ hasText: "Website" }).click({ timeout: 25000 });
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
-      await expect(review).toContainText("reviewer");
+      await expect(review).toContainText("reviewer · Needs you");
       await review.getByRole("button", { name: "Allow once" }).click();
       const readJobs = async (person: Person) =>
         (await (await page.request.get(api + "host-jobs", { headers: headers(person) })).json())

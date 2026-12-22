@@ -68,9 +68,13 @@ export function SessionAssignment({
     (!agent.botStart || agent.botStart.userId === state.user);
   if (!latest && !available) return null;
   const current = bots.find((b) => b.id === latest?.botId);
+  const status =
+    latest?.status === "working" && (agent.status === "needs_input" || agent.pending?.length)
+      ? "needs_input"
+      : latest?.status;
   const shared = audience?.length
     ? "New messages also appear in " + audience.map((s) => s.label).join(", ") + "."
-    : "This does not share the chat with a channel.";
+    : "The chat stays private.";
   const refresh = async () => {
     if (activeTeam) void data.refresh();
     if (solo) void soloData.refresh();
@@ -85,7 +89,7 @@ export function SessionAssignment({
         onClick={() => setOpen(latest ? "progress" : "request")}
       >
         <span className="truncate">
-          {latest ? (current?.name ?? "Bot") + " · " + jobLabels[latest.status] : "Assign to bot"}
+          {status ? (current?.name ?? "Bot") + " · " + jobLabels[status] : "Assign to bot"}
         </span>
       </Button>
       {open === "request" && !active && available && (
@@ -119,7 +123,7 @@ export function SessionAssignment({
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <JobProgress job={latest} bot={current} refresh={refresh} />
+              <JobProgress inSession job={latest} bot={current} refresh={refresh} />
               {!active && available && (
                 <Button onClick={() => setOpen("request")}>Assign again</Button>
               )}

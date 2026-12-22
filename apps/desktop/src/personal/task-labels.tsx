@@ -1,3 +1,4 @@
+import { useAssignment } from "@/team/host-jobs";
 import { useContext } from "react";
 import { TeamContext } from "@/team/state";
 import { botStartFor } from "@/team/bot-start";
@@ -44,7 +45,14 @@ export function TaskProject({
   );
 }
 
-export function TaskOwner({ agent }: { agent: AgentInfo }) {
+export function TaskOwner({
+  agent,
+  showAssignment = false,
+}: {
+  agent: AgentInfo;
+  showAssignment?: boolean;
+}) {
+  const { active } = useAssignment(agent);
   const team = useContext(TeamContext);
   // Only name origins still visible to this account in the selected workspace.
   const start = botStartFor(agent, team?.user, team?.activeTeam?.id);
@@ -54,7 +62,18 @@ export function TaskOwner({ agent }: { agent: AgentInfo }) {
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
   const owner = agent.personalBot ?? bot;
   const label = owner?.name ?? provider;
-  const origin = channel ? "#" + channel.name : null;
+  const assigned =
+    active &&
+    showAssignment &&
+    [...(team?.activeTeam ? (view?.bots ?? []) : []), ...(team?.soloData.data?.bots ?? [])].find(
+      (b) => b.id === active.botId,
+    );
+  const origin =
+    assigned && assigned.id !== bot?.id
+      ? "Assigned to " + assigned.name
+      : channel
+        ? "#" + channel.name
+        : null;
   const details = [label, origin, owner && provider].filter(Boolean).join(" · ");
   return (
     <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={details}>

@@ -138,8 +138,10 @@ export function NewRequest({
           <DialogDescription>
             {target ? (
               <>
-                Continue this chat in <strong>{project?.name}</strong> on {machine?.host.label}.
-                Your goal and progress go to the bot DM. {target.audience}
+                <strong>{project?.name}</strong> · {machine?.host.label} ·{" "}
+                {agent === "codex" ? "Codex" : "Claude Code"}
+                <br />
+                The bot continues this session and reports back in your DM. {target.audience}
               </>
             ) : (
               "The channel can see your request and progress. The coding chat stays private until you share it."
@@ -266,7 +268,9 @@ export function JobProgress({
   job,
   bot,
   refresh,
+  inSession = false,
 }: {
+  inSession?: boolean;
   job: BotJob;
   bot: Bot | undefined;
   refresh: () => void;
@@ -324,7 +328,8 @@ export function JobProgress({
       ) : (
         job.progress && <p>{job.progress}</p>
       )}
-      {machine &&
+      {!inSession &&
+        machine &&
         chats?.map((a) => (
           <Button
             key={a.id}
