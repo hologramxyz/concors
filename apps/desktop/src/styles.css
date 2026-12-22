@@ -930,7 +930,7 @@ html[data-pane-resizing="row"] * {
  * send button inside the box. Labelled pickers give up width first, truncating their labels; once
  * even those would crowd the row they show only their icons. Their names stay in the tooltip and the
  * accessible name. The model is the exception: it is the one label people read at a glance, so it
- * keeps truncating and gives way to its icon only in the narrowest panes. Then the gaps go, and then
+ * keeps truncating as the gaps go and gives way to its icon only in the narrowest panes. Then
  * controls drop off the end of the row, so the order in the markup is their priority: an extra row
  * wraps below the clipped box, which needs no count of how many controls a provider has. Dictation
  * and the context meter go last, and the send button never does. The form is the container because a
@@ -1014,6 +1014,19 @@ html[data-pane-resizing="row"] * {
   }
 }
 @container agent-composer (max-width: 400px) {
+  .agent-composer-toolbar,
+  .agent-composer-toolbar .mobile-composer-primary {
+    gap: 0;
+  }
+  .agent-composer-toolbar .agent-control-switch {
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}
+
+/* A half-width chat beside the launcher still has room for the model name
+   after the gaps go. Allow wrapping only once the name has given way. */
+@container agent-composer (max-width: 350px) {
   .agent-composer-toolbar .agent-control-primary {
     width: 28px;
     min-width: 28px;
@@ -1022,16 +1035,6 @@ html[data-pane-resizing="row"] * {
   }
   .agent-composer-toolbar .agent-control-primary > span:not(.agent-control-mark) {
     display: none;
-  }
-}
-@container agent-composer (max-width: 400px) {
-  .agent-composer-toolbar,
-  .agent-composer-toolbar .mobile-composer-primary {
-    gap: 0;
-  }
-  .agent-composer-toolbar .agent-control-switch {
-    gap: 2px;
-    padding-inline: 2px;
   }
   .agent-composer-controls {
     flex-wrap: wrap;
