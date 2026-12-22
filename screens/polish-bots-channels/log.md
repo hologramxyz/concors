@@ -2,6 +2,20 @@
 
 ## Final report
 
+### Follow-up (2026-12-22)
+
+- Step 1, Bots panel anchors to the launcher: done (`96c77542`, plus review fix `991dca4e`).
+  The clearance lift is gone; the list sits right-aligned just above the launcher and closes on
+  an outside press, Esc, its close button or picking a bot, with focus back on the launcher.
+- Step 2, way back only when there's somewhere to go: done (`77cc85f1`).
+- Step 3, check pass: done. Format, typecheck clean; lint 0 errors (2 old warnings); unit 9/9;
+  6 browser tests and 10 story tests pass; reviewer found no rule violations and one minor
+  layout bug, fixed.
+- Step 4, screenshots at 2x: done (`7b4a1ab1`) for all 26 browser shots; `6-native-*` kept (already
+  2x, screens unchanged; see step 4 notes).
+
+### First run
+
 - Branch `polish/bots-and-channels`, base `8bdfa81fe`. Pushed to origin. No pull request.
 - Step 1, Bots panel clear of the composer: done (`0da2840a`).
 - Step 2, floating chat size and position: done (`dadeb3c3`).
