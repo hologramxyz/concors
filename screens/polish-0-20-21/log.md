@@ -1,5 +1,33 @@
 # Polish round after 0.20.21
 
+## Final report (round 9)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commits: `97fe5589` (clips for every 0.20.21 page), `842c0ee2` (media only when every page has it), `9f8d6198` (fixes from review). Then this log and the stills.
+
+| Clip                 | Light          | Dark           | Still (light, dark) |
+| -------------------- | -------------- | -------------- | ------------------- |
+| `bot-from-character` | 3.6 s, 40.7 KB | 3.6 s, 38.1 KB | 38 KB, 36 KB        |
+| `faster-file-open`   | 3.5 s, 38.0 KB | 3.5 s, 36.5 KB | 67 KB, 66 KB        |
+| `plugins-settings`   | 3.7 s, 50.8 KB | 3.7 s, 48.0 KB | 49 KB, 47 KB        |
+
+Each clip starts where it ends: it loops without a jump, and its first frame, which reduced motion shows, is the change itself.
+
+- **Make a bot from its character** was filmed from `dbb2a435` (0.20.21) in a temporary worktree, now removed. On that board the role is not filled in on screen: the role field shows a fixed example ("Release manager") until the bot is made. What the name changes is visible: the character's look, and for "designer" the Designer role under the name. So the clip types "designer" and keeps the role section folded.
+- **Faster Plugins settings**: Settings, then Plugins, which appears with every plugin listed in one step, in an 800 by 500 window so it reads at the frame's size.
+- **Faster first file open**: Files and the editor at a 1.6 zoom in a 1024-wide window, so the panel stays docked and the code reads. The editor's status line falls below the frame.
+- The script now draws with the GPU (Metal on a Mac): with software drawing, the 3D character made screenshots crawl to two a second.
+
+**Media rule.** A card names a `clip` or a `still`. The walkthrough shows pictures only when every page has one; otherwise no page has a frame.
+
+**Checks.** Format and type-check pass; lint has the two old warnings in `release-highlights.ts`. Unit tests for the changed files pass (356), and the What's new stories pass (all media, mixed, none, reduced motion and Escape, in light and dark). Reviewer: no must-fix. I fixed three of its points: the README's `WHATS_NEW_APP` example broke with a relative path; a story could not tell a new page's clip from the old one; and a comment now covers a still saved as both JPG and PNG.
+
+**Stills.** `02-whats-new-first`, `-middle` and `-last`, in light and dark, now show each page with its clip. `05-whats-new-reduced-motion-first`, `-middle` and `-last` are in light. Round 8's `05-whats-new-clip-*` stills are removed. The older `02-whats-new-keyboard-focus` and `02-whats-new-narrow-window` stills predate the pictures.
+
+**For dekid**
+
+1. The bot clip shows the 0.20.21 board, which people updating today can no longer open. It matches the card's text.
+2. The card says the role comes from the name. On that board the role is worked out when the bot is created; the clip shows what the name changes on screen.
+
 ## Final report (round 8)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). `origin/main` had nothing new, so there was no merge. Code commits: `99697e09` (clip slot), `bd3a17a6` (recording script and clip), `fe466e4b` (HTML tab), `3ee3a2ab` (icon inventory), `64d475d8` (fixes from the video and review). Then this log and the stills.
