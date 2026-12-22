@@ -78,14 +78,10 @@ export function Walkthrough({
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 border-t pt-3">
-          <div>
-            {index < last && (
-              <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
-                Skip
-              </Button>
-            )}
-          </div>
+        {/* The close button is the only way out before the end, so the footer is pages and moves:
+            dots on the left, Back and Next on the right. Next keeps its place, and Back appears
+            beside it from the second page. */}
+        <div className="flex items-center justify-between gap-ds-2 border-t pt-3">
           <div className="flex" role="group" aria-label="Walkthrough steps">
             {cards.length > 1 &&
               cards.map((highlight, i) => (
@@ -110,7 +106,7 @@ export function Walkthrough({
           </div>
           <div className="flex justify-end gap-2">
             {index > 0 && (
-              <Button data-walkthrough-back="" variant="outline" onClick={() => move(index - 1)}>
+              <Button data-walkthrough-back="" variant="ghost" onClick={() => move(index - 1)}>
                 Back
               </Button>
             )}

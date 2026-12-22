@@ -28,8 +28,9 @@ export default meta;
 type Story = StoryObj<typeof Walkthrough>;
 
 /**
- * Shown once after an update. The dialog keeps its height from page to page, the last page has no
- * Skip, and no button has focus until the keyboard moves it there.
+ * Shown once after an update. The dialog keeps its height from page to page, the close button is
+ * the only way to skip, Next keeps its place when Back appears, and no button has focus until the
+ * keyboard moves it there.
  */
 export const Pages: Story = {
   play: async ({ args, userEvent }) => {
@@ -38,22 +39,36 @@ export const Pages: Story = {
     await waitFor(() => expect(dialog).toHaveFocus());
     // Its own size, which the opening zoom does not change.
     const height = dialog.offsetHeight;
-    await expect(button("Skip")).toBeInTheDocument();
+    await expect(within(dialog).queryByRole("button", { name: "Skip" })).toBeNull();
     await expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
+    // Measured from the dialog's edge, since the opening zoom moves both.
+    const inset = () =>
+      dialog.getBoundingClientRect().right - button("Next").getBoundingClientRect().right;
+    const next = inset();
 
     await userEvent.click(button("Next"));
     await expect(
       within(dialog).getByRole("heading", { name: "Make a bot from its character" }),
     ).toBeInTheDocument();
     await expect(dialog.offsetHeight).toBe(height);
-    await expect(button("Skip")).toBeInTheDocument();
+    await expect(button("Back")).toBeInTheDocument();
+    await expect(inset()).toBeCloseTo(next, 0);
 
     await userEvent.keyboard("{ArrowRight}");
     await expect(dialog.offsetHeight).toBe(height);
-    await expect(within(dialog).queryByRole("button", { name: "Skip" })).toBeNull();
-    await expect(button("Back")).toBeInTheDocument();
     await expect(button("Close What’s new")).toBeInTheDocument();
     await userEvent.click(button("Done"));
+    await expect(args.onClose).toHaveBeenCalledOnce();
+  },
+};
+
+/** Escape closes it from any page, like the close button. */
+export const Escape: Story = {
+  play: async ({ args, userEvent }) => {
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveFocus());
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard("{Escape}");
     await expect(args.onClose).toHaveBeenCalledOnce();
   },
 };
