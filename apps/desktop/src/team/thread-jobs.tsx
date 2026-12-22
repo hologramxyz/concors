@@ -29,7 +29,7 @@ interface Scope {
   threadId: string;
 }
 type Bot = TeamView["bots"][number];
-const labels: Record<BotJob["status"], string> = {
+export const jobLabels: Record<BotJob["status"], string> = {
   working: "Working",
   needs_input: "Needs you",
   waiting: "Waiting",
@@ -39,28 +39,39 @@ const labels: Record<BotJob["status"], string> = {
   stopped: "Stopped",
 };
 
-function NewRequest({
+interface SessionTarget {
+  sessionId: string;
+  machineId: string;
+  projectId: string;
+  provider: "codex" | "claude";
+  title: string;
+  teams: Map<string, string>;
+  audience: string;
+}
+
+export function NewRequest({
   scope,
   bots,
   close,
   refresh,
 }: {
-  scope: Scope;
+  scope: Scope | SessionTarget;
   bots: Bot[];
   close: () => void;
   refresh: () => void;
 }) {
   const { home } = useTeam();
+  const target = "sessionId" in scope ? scope : null;
   const fleet = useFleet();
-  const providers = useProviders(fleet);
+  const providers = useProviders(target ? null : fleet);
   const { run, busy, error } = useShareAction();
   const [botId, pick] = useState(bots[0]?.id);
   const [machineId, selectMachine] = useState<string>();
   const [projectId, selectProject] = useState<string>();
   const [provider, selectProvider] = useState<string>();
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(target?.title.slice(0, 1200) ?? "");
   const [doneWhen, setDone] = useState("");
-  const [limit, changeLimit] = useState(1);
+  const [limit, changeLimit] = useState(target && home.data?.botJobContinuation ? 3 : 1);
   const retry = useRef({ key: "", id: "" });
   const machines =
     fleet?.sources.filter(
@@ -72,23 +83,33 @@ function NewRequest({
         s.connection.state.daemon.capabilities.includes(BOT_JOB_CAPABILITY) &&
         s.connection.workspace?.projects.length,
     ) ?? [];
-  const machine =
-    machines.find((s) => s.host.machineId === (machineId ?? fleet?.focused)) ??
-    (!machineId ? machines[0] : undefined);
+  const machine = target
+    ? machines.find(
+        (s) =>
+          s.host.machineId === target.machineId &&
+          s.agents.some(
+            (a) =>
+              a.id === target.sessionId &&
+              a.projectId === target.projectId &&
+              a.provider === target.provider,
+          ),
+      )
+    : (machines.find((s) => s.host.machineId === (machineId ?? fleet?.focused)) ??
+      (!machineId ? machines[0] : undefined));
   const c = machine?.connection.transport;
   const agents = c
     ? (providers.get(c)?.agents.filter((id) => id === "codex" || id === "claude") ?? [])
     : [];
-  const agent = agents.find((id) => id === (provider ?? agents[0]));
+  const agent = target?.provider ?? agents.find((id) => id === (provider ?? agents[0]));
   const projects = machine?.connection.workspace?.projects ?? [];
-  const project = projects.find((p) => p.id === (projectId ?? projects[0]?.id));
+  const project = projects.find(
+    (p) => p.id === (target?.projectId ?? projectId ?? projects[0]?.id),
+  );
   const bot = bots.find((b) => b.id === botId);
   const maxSteps = home.data?.botJobContinuation ? limit : 1;
   const submit = async () => {
     if (!bot || !machine || !project || !agent || !goal.trim() || !doneWhen.trim()) return;
     const body = {
-      roomId: scope.roomId,
-      threadId: scope.threadId,
       botId: bot.id,
       machineId: machine.host.machineId,
       projectId: project.id,
@@ -98,10 +119,20 @@ function NewRequest({
       maxSteps,
       autoContinue: maxSteps > 1,
     };
-    const key = JSON.stringify(body);
+    const key = JSON.stringify([body, target?.sessionId]);
     if (key !== retry.current.key) retry.current = { key, id: crypto.randomUUID() };
-    await api.startBotJob(scope.teamId, { ...body, id: retry.current.id });
-    refresh();
+    const request = { ...body, id: retry.current.id };
+    if ("sessionId" in scope) {
+      const team = scope.teams.get(bot.id);
+      if (!team) return;
+      await api.assignSession(team, { ...request, sessionId: scope.sessionId });
+    } else
+      await api.startBotJob(scope.teamId, {
+        ...request,
+        roomId: scope.roomId,
+        threadId: scope.threadId,
+      });
+    await refresh();
     close();
   };
   return (
@@ -113,10 +144,16 @@ function NewRequest({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Ask a bot</DialogTitle>
+          <DialogTitle>{target ? "Assign to bot" : "Ask a bot"}</DialogTitle>
           <DialogDescription>
-            The channel can see your request and progress. The coding chat stays private until you
-            share it.
+            {target ? (
+              <>
+                Continue this chat in <strong>{project?.name}</strong> on {machine?.host.label}.
+                Your goal and progress go to the bot DM. {target.audience}
+              </>
+            ) : (
+              "The channel can see your request and progress. The coding chat stays private until you share it."
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className={fieldStack}>
@@ -147,45 +184,53 @@ function NewRequest({
             />
           </Field>
           <div className={fieldColumns}>
-            <Field label="Machine">
-              <Select
-                value={machine?.host.machineId ?? ""}
-                onValueChange={(id) => {
-                  selectMachine(id);
-                  selectProject(undefined);
-                  selectProvider(undefined);
-                }}
-                disabled={!machines.length}
-              >
-                {machines.map((m) => (
-                  <SelectOption key={m.host.machineId} value={m.host.machineId}>
-                    {m.host.label}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Project">
-              <Select
-                value={project?.id ?? ""}
-                onValueChange={selectProject}
-                disabled={!projects.length}
-              >
-                {projects.map((p) => (
-                  <SelectOption key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Coding agent">
-              <Select value={agent ?? ""} onValueChange={selectProvider} disabled={!agents.length}>
-                {agents.map((id) => (
-                  <SelectOption key={id} value={id}>
-                    {id === "codex" ? "Codex" : "Claude Code"}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
+            {!target && (
+              <>
+                <Field label="Machine">
+                  <Select
+                    value={machine?.host.machineId ?? ""}
+                    onValueChange={(id) => {
+                      selectMachine(id);
+                      selectProject(undefined);
+                      selectProvider(undefined);
+                    }}
+                    disabled={!machines.length}
+                  >
+                    {machines.map((m) => (
+                      <SelectOption key={m.host.machineId} value={m.host.machineId}>
+                        {m.host.label}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Project">
+                  <Select
+                    value={project?.id ?? ""}
+                    onValueChange={selectProject}
+                    disabled={!projects.length}
+                  >
+                    {projects.map((p) => (
+                      <SelectOption key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Coding agent">
+                  <Select
+                    value={agent ?? ""}
+                    onValueChange={selectProvider}
+                    disabled={!agents.length}
+                  >
+                    {agents.map((id) => (
+                      <SelectOption key={id} value={id}>
+                        {id === "codex" ? "Codex" : "Claude Code"}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                </Field>
+              </>
+            )}
             {home.data?.botJobContinuation && (
               <Field label="Automatic follow-ups">
                 <Select value={String(maxSteps)} onValueChange={(v) => changeLimit(Number(v))}>
@@ -219,7 +264,7 @@ function NewRequest({
             disabled={busy || !agent || !project || !bot || !goal.trim() || !doneWhen.trim()}
             onClick={() => void run(submit)}
           >
-            Start request
+            {target ? "Assign" : "Start request"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -227,7 +272,7 @@ function NewRequest({
   );
 }
 
-function JobProgress({
+export function JobProgress({
   job,
   bot,
   refresh,
@@ -252,12 +297,7 @@ function JobProgress({
     ? fleet?.sources.find((s) => s.host.machineId === job.machineId && !s.indexed)
     : null;
   const chats = machine?.agents.filter(
-    (a) =>
-      a.projectId === job.projectId &&
-      job.sessions?.includes(a.id) &&
-      a.botStart?.userId === user &&
-      a.botStart?.teamId === job.teamId &&
-      job.actions.includes(a.botStart.actionId),
+    (a) => a.projectId === job.projectId && job.sessions?.includes(a.id) && job.hostId === user,
   );
   const resume = job.status !== "working";
   const needsInput = !resume && chats?.some((a) => a.status === "needs_input" || a.pending?.length);
@@ -272,7 +312,7 @@ function JobProgress({
           {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
         </span>
         <strong className="shrink-0 text-fg-primary">
-          {needsInput ? labels.needs_input : labels[job.status]}
+          {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
         </strong>
       </div>
       <div className="font-medium">{job.goal}</div>
