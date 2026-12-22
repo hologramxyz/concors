@@ -83,3 +83,28 @@
 - Checked in the e2e fixture with a team named Holo: Personal → "Maya"; Holo → "Maya Holo".
 - Screenshots: `5-a-footer-personal`, `5-b-footer-holo`, each `-light`/`-dark`. (The switcher
   shows a focus ring in 5-a only because the script closed its menu with Escape.)
+
+### Step 6: System theme follows macOS again (done)
+
+- Cause, slightly wider than described: the effect called `nativeWindow.setTheme(resolved)` for
+  every preference, System included. Once Dark had forced the window, prefers-color-scheme reported
+  dark, so System resolved to dark and forced dark again.
+- Fix: `nativeTheme(preference)` (pure, exported) gives `null` for System and the chosen value for
+  Light or Dark. The native call now runs when the preference changes, and once it has, the media
+  query is read again. `nativeWindow.setTheme` accepts `null` (Tauri's "follow the system").
+  `@/tauri/window` is not aliased by the mobile bundle, so native-platform.ts needs nothing.
+- Unit test: `theme/use-theme.test.ts` (preference → native value, including Dark → System).
+- How I checked it natively (this Mac in Light):
+  - A first attempt with `tauri dev` was stopped after about a minute. A Tauri dev frontend with no
+    bundled runtime always connects to the default local daemon (7420, Concors Tong's), and an
+    unbundled binary shares WebKit storage by executable name, so it showed Tong's chats. I only
+    looked, then closed it. Nothing was clicked, and Tong and its daemon kept running.
+  - The real check: a debug binary copied under a new name (fresh WebKit storage, no account),
+    `CONCORS_DATA_DIR` in a scratch folder, my own e2e fixture daemon on 7429 with scratch data,
+    and a temporary, **uncommitted** one-line change to `resolve-endpoint.ts` so the dev build used
+    that daemon. I confirmed nothing new connected to 7420. Result, driven via accessibility,
+    without restarting: System → light; Dark → dark (window frame too); back to System → light.
+    Then I stopped all of it and reverted the temporary change.
+  - A control run with the old use-theme.ts was inconclusive (the hot reload blanked the page).
+- Screenshots: `6-appearance-system-after-dark-{light,dark}.png` (browser build) and native
+  `6-native-system-start.png`, `6-native-dark.png`, `6-native-system-after-dark.png`.
