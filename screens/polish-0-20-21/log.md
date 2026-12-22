@@ -1,5 +1,9 @@
 # Polish round after 0.20.21
 
+## Final report (round 7)
+
+Branch `polish/after-0-20-21`: `3906c2ae` (only You and non-default roles are tagged) and `a60d23b4` (the Badge story), then this log and the stills. No pull request opened.
+
 ## Final report (round 6)
 
 Branch `polish/after-0-20-21`: `1c56ec24` (Badge `size="sm"`) and `51bba416` (menus use it), then this log and the stills. No pull request opened.
@@ -415,3 +419,29 @@ No story covers these rows. No test or spec matched the changed text. The phone'
 
 - The account menu scene in `you-badge.mp4` was re-recorded, with the same zoom and Before, and `concors-polish-main.mp4` rebuilt. Both are in `~/Desktop/concors-polish-video/`, not committed.
 - `03-*` stills retaken at 2x, light and dark. Only `03-account-menu-*` changed; the rest render as before.
+
+## Round 7
+
+### Step 1: tag only the exceptions (`3906c2ae`, `a60d23b4`)
+
+"Member" is no longer a tag anywhere. Plain members show nothing; You, Owner and other roles (Admin, for example) stay as they were. This replaces what rounds 5 and 6 above say about Member.
+
+- `components/account-menu.tsx`: other people's rows showed Owner or Member. Now they show Owner for the owner and nothing for a member. Your own row still shows only You.
+- `mobile/organization-picker.tsx` (phone): the role badge showed for every organization. Now it shows only when the role is set and isn't "member", so Owner and Admin still show.
+- `components/ui/badge.stories.tsx`: the small-size story's menu row tagged a Member. It now tags an Admin (`a60d23b4`, from review).
+
+No other list showed Member. Team settings and bot access only ever tagged Owner, and the bot picker and organization dropdown tag no roles. The "Member" in `team/conversation.tsx` is a fallback name for someone unknown, not a tag. No test or spec matched a Member tag, and the phone spec's organizations are Owner and Admin.
+
+### Step 2: checks
+
+- Format, lint and type-check pass, with no lint warnings. The unit tests related to the changed files pass, and so do the Badge stories (6).
+- Desktop specs pass: sidebar-footer, team-access and settings-navigation (7). The phone's account-sync spec passes (4).
+- Fresh reviewer: no must-fix.
+  - It checked that the phone picker's check column stays aligned when some rows have no badge.
+  - It noted that the account menu can't tag a non-owner Admin, since the team data has no roles besides owner. Team settings has the same limit.
+
+### Step 3: video and stills
+
+- The account menu scene in `you-badge.mp4` was re-recorded, and `concors-polish-main.mp4` rebuilt; both are in `~/Desktop/concors-polish-video/`.
+- The caption reads "You on your row, and plain members have no tag". In the fixture you own the team, so no row shows Owner.
+- `03-account-menu` retaken at 2x, light and dark.
