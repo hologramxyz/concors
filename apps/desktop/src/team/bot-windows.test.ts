@@ -65,6 +65,8 @@ it("puts whoever needs you in front of the launcher, then unread, then minimized
   ]);
   const waiting = [...entries, bot("waiting", true)];
   expect(clusterFaces(waiting, ["minimized"])[0]?.key).toBe("waiting");
+  // A chat open on screen needs no mark, so it does not take the front.
+  expect(clusterFaces(waiting, ["minimized"], ["waiting"])[0]?.key).toBe("unread");
   expect(clusterFaces([bot("only")], [])).toHaveLength(1);
   expect(clusterFaces([], [])).toEqual([]);
 });

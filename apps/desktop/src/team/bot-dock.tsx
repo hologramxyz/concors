@@ -280,11 +280,15 @@ function Dock(props: Props) {
   // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
   const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
   const showRail = open || !visible.length || layout.withRail;
-  const faces = clusterFaces(entries, windows.minimized);
-  // Whoever needs the person is the front face, so the dot on the cluster is about that bot.
-  const overflow = entries.find(
-    (entry) => (entry.needsYou || entry.unread) && !visible.includes(entry),
+  const faces = clusterFaces(
+    entries,
+    windows.minimized,
+    visible.map((entry) => entry.key),
   );
+  // The dot is about the front face: attention on a chat already on screen does not count.
+  const front = faces[0];
+  const overflow =
+    front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
@@ -342,13 +346,12 @@ function Dock(props: Props) {
       onPointerDown={() => {
         inside.current = true;
       }}
-      className={cn(
-        "group",
+      className={
         compact
-          ? // 40 to look at, 44 to press.
-            "mobile-glass pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none before:absolute before:-inset-[calc((var(--ds-size-touch)-var(--ds-size-control-xl))/2)] before:content-[''] hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-          : launcherClass,
-      )}
+          ? // 40 to look at, 44 to press. No `group`: the faces part only on desktop.
+            "mobile-glass mobile-hit-area pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          : cn("group", launcherClass)
+      }
       aria-label="Open bot chats"
       aria-description={overflow?.needsYou ? "Needs you" : overflow ? "Unread" : undefined}
       title="Bots"
@@ -543,18 +546,20 @@ function BotCluster({ faces }: { faces: ChatEntry[] }) {
   const places = faces.length === 2 ? facePlaces[2] : facePlaces[3];
   return (
     <span className="relative size-ds-8">
-      {faces.map((entry, index) => (
-        <span
-          key={entry.key}
-          className={cn(
-            "absolute flex rounded-full bg-surface ring-2 ring-surface motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-move",
-            ["z-2", "z-1", "z-0"][index],
-            places[index],
-          )}
-        >
-          {entry.face(20)}
-        </span>
-      ))}
+      {/* Drawn back to front, so the first face paints over the others and the dot over all. */}
+      {faces
+        .map((entry, index) => (
+          <span
+            key={entry.key}
+            className={cn(
+              "absolute flex rounded-full bg-surface ring-2 ring-surface motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base-out) motion-safe:ease-ds-move motion-safe:group-hover:duration-(--ds-motion-duration-base) motion-safe:group-focus-visible:duration-(--ds-motion-duration-base)",
+              places[index],
+            )}
+          >
+            {entry.face(20)}
+          </span>
+        ))
+        .reverse()}
     </span>
   );
 }

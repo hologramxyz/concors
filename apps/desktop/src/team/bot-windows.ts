@@ -29,14 +29,18 @@ export function dismissesDirectory(event: DirectoryEvent) {
 }
 
 // The launcher is the bots' own faces, front first: whoever needs the person, then unread, then
-// chats put away most recently, then the directory's own order (starred, then recent).
+// chats put away most recently, then the directory's own order (starred, then recent). A chat
+// already on screen needs no mark, so its attention does not put it in front: the front face is
+// always the one the launcher's dot is about.
 export function clusterFaces<T extends { key: string; needsYou: boolean; unread: boolean }>(
   entries: T[],
   minimized: string[],
+  onScreen: string[] = [],
 ): T[] {
   const rank = (entry: T) => {
-    if (entry.needsYou) return 0;
-    if (entry.unread) return 1;
+    const shown = onScreen.includes(entry.key);
+    if (entry.needsYou && !shown) return 0;
+    if (entry.unread && !shown) return 1;
     return minimized.includes(entry.key) ? 2 : 3;
   };
   return entries
@@ -54,7 +58,7 @@ export interface BotWindows {
 
 export const emptyWindows: BotWindows = { open: [], minimized: [], closed: [] };
 
-// Oldest window first, most recently minimized shortcut first. Keep mounted chat
+// Oldest window first, most recently minimized first. Keep mounted chat
 // histories bounded even when someone works through a long directory.
 export function fitWindows(state: BotWindows, capacity: number): BotWindows {
   if (state.open.length <= capacity) return state;

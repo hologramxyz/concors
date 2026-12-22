@@ -266,3 +266,26 @@
   and `managed-sharing.spec.ts` used the removed shortcuts and now use the launcher and list.
 - `managed-sharing.spec.ts` skips here: it needs the control-plane checkout and a disposable
   PostgreSQL URL. Its change is two locator swaps, checked by type-check only.
+
+### Bot cluster step 2: check pass (done)
+
+- `pnpm format:check` clean; `pnpm lint` 0 errors, the same 2 old warnings in
+  `apps/desktop/scripts/release-highlights.ts`; `pnpm typecheck` clean.
+- Unit (`bot-windows.test.ts`): 6 passed. Story tests (`team/bot-dock.stories.tsx`, light and dark):
+  10 passed. Browser specs (fake HOME, fixture daemons): `bot-dock`, `task-bot` (3),
+  `personal-agent-bot` (5): 9 passed; `managed-sharing` skipped (needs the control plane).
+- Fresh reviewer on the cluster commit: no blockers. Fixed:
+  - The front face and the dot could be about different bots when an attention bot's chat was
+    already on screen. `clusterFaces` now ignores attention on chats on screen, and the dot is
+    taken from the front face (unit test added).
+  - A face could paint over the dot, and the stacking used raw `z-*` classes. Faces are now drawn
+    back to front with no z-index, so the front face paints over the others and the dot over all.
+  - The phone hit area was an arbitrary `before:` class; it now uses the existing
+    `mobile-hit-area` utility.
+  - Parting used `base` both ways; it now leaves on `base-out`, per motion.md.
+  - The phone launcher had `group`, so a hardware keyboard's focus parted the faces; desktop only now.
+  - The spec's avatar check is now specific to pm's face.
+- Logged, not changed: the faces are `aria-hidden` inside the named launcher, so a screen reader
+  hears "Unread" or "Needs you" but not which bot (as the brief asks; the list names them).
+  `windows.closed` is still tracked but unread by the dock. With three faces the two back discs
+  reach about 2px past the 44px glass at rest (visible in the close-ups only on inspection).

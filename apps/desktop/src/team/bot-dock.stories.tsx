@@ -65,11 +65,10 @@ export const Directory: StoryObj = {
     await expect(launcher).toHaveAccessibleDescription("Unread");
     await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
     const faces = launcher.querySelectorAll("[data-bot-character]");
-    await expect([...faces].map((face) => face.getAttribute("data-bot-character"))).toEqual([
-      "Editor",
-      "Scout",
-      "Writer",
-    ]);
+    // Drawn back to front, so the front face comes last in the document.
+    await expect(
+      [...faces].map((face) => face.getAttribute("data-bot-character")).reverse(),
+    ).toEqual(["Editor", "Scout", "Writer"]);
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();

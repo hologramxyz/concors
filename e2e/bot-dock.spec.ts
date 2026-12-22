@@ -104,8 +104,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(globalLauncher).toBeVisible();
   // One launcher made of the bots' faces, the unread one in front; no separate shortcuts.
   const faces = globalLauncher.locator("[data-bot-character]");
+  // Drawn back to front, so the front face comes last in the document.
   const faceNames = () =>
-    faces.evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
+    faces.evaluateAll((list) =>
+      list.map((face) => face.getAttribute("data-bot-character")).reverse(),
+    );
   const front = async () => (await faceNames())[0];
   await expect(faces).toHaveCount(3);
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
@@ -182,7 +185,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await checkAnchor();
   await expect.poll(front).toBe("pm");
   await expect(all).toHaveAccessibleDescription("Unread");
-  await expect(all.locator("[data-bot-avatar] svg").first()).toBeVisible();
+  await expect(all.locator('[data-bot-character="pm"] svg')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
   await pick("pm");
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
