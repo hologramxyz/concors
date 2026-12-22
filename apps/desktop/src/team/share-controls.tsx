@@ -12,11 +12,7 @@ import { useFleet } from "@/machines/fleet-context";
 import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
-export function stateLabel(status: string) {
-  return status === "needs_input"
-    ? "Needs input"
-    : status.charAt(0).toUpperCase() + status.slice(1);
-}
+import { stateLabel } from "./share-choices";
 
 const disclosure =
   "Members can read the entire history and future messages, see tool activity and make private forks. Tool summaries omit inputs and outputs.";
