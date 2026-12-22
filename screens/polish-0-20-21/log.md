@@ -1,5 +1,29 @@
 # Polish round after 0.20.21
 
+## Final report (round 10)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `54c02ff0` (cleaner framing and motion for the bot clip). Then this log and the refreshed stills.
+
+| Clip                 | Light          | Dark           |
+| -------------------- | -------------- | -------------- |
+| `bot-from-character` | 3.4 s, 18.3 KB | 3.4 s, 17.3 KB |
+| `faster-file-open`   | 3.4 s, 37.0 KB | 3.5 s, 36.8 KB |
+| `plugins-settings`   | 3.7 s, 34.9 KB | 3.7 s, 34.6 KB |
+
+**Bot clip**, again from `dbb2a435` in a temporary worktree, now removed.
+
+- **Framing.** Only the board's centre column, from just above the character to just under the role chips. The bottom stops above Create bot, so the padding is set by that gap (12 CSS px) and matches at the top. The column is portrait and the frame 16:10, so it sits on a field of its own colour, sampled from inside it. Nothing from the sidebar or the options panel shows.
+- **Motion.** The 0.20.21 board redraws the character on every keystroke and takes about a second and a half to rebuild after the name is cleared. The clip cuts that rebuild and fades the whole column once, from "designer" to the empty name. It holds the character while "designer" is typed (about 0.17 s a letter) and fades once to the result as the name completes and Designer highlights. The result holds about 1.5 s across the loop, and the first frame is the result. The pictures are timed by the frames themselves (when the character and the name stop changing), not by when keys were sent: the page paints late while it rebuilds.
+
+**Other clips.** The reviewer found cut-off controls in the Plugins clip. Its step away went to MCP servers, whose cards run past the bottom edge. It now goes to About, with no cut-off controls. The file clip's loop had a small pop where a row's hover button appeared; the zoom is now applied from the first paint, so its first and last frames match.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10, light and dark) pass. A fresh reviewer on the clip framing found one must-fix: the character changed twice per loop. That is fixed as above, along with its points about cut-off controls, the loop's pop and the typing pace.
+
+**For dekid**
+
+1. The bot clip is an edit of the real board: it leaves out a second and a half of rebuilding and holds the character while the name is typed. Both changes it shows are real, but the app showed the in-between looks too.
+2. In the Plugins clip, the settings list's top label ("Project") is faded. That is the list's own edge fade, since the window is small and the list has scrolled to show Plugins.
+
 ## Final report (round 9)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commits: `97fe5589` (clips for every 0.20.21 page), `842c0ee2` (media only when every page has it), `9f8d6198` (fixes from review). Then this log and the stills.
