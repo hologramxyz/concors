@@ -26,17 +26,22 @@ import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-floa
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
+  clusterFaces,
   directoryWidth,
   dismissesDirectory,
   dockLayout,
   emptyWindows,
   fitWindows,
-  quickChatLimit,
 } from "./bot-windows";
 import { isUnread, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
-type ChatEntry = BotEntry & { rename: ReactNode; away?: boolean };
+// `face`: the bot's avatar at a given size, for the launcher's cluster.
+type ChatEntry = BotEntry & {
+  rename: ReactNode;
+  away?: boolean;
+  face: (size: number) => ReactNode;
+};
 
 // `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
 type Props = PersonalWorkspace & { machine: string; returnHere?: (() => void) | undefined };
@@ -110,6 +115,14 @@ function Dock(props: Props) {
               working={agent.status === "working"}
             />
           ),
+          face: (size: number) => (
+            <BotAvatar
+              name={bot.name}
+              appearance={bot.appearance}
+              size={size}
+              working={agent.status === "working"}
+            />
+          ),
           enter: () => Promise.resolve(undefined),
           expand: () =>
             source && fleet
@@ -154,6 +167,9 @@ function Dock(props: Props) {
             <ManagedBotRename bot={bot} teamId={team.id} user={user} refresh={resource.refresh} />
           ),
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
+          face: (size: number) => (
+            <BotAvatar name={bot.name} size={size} appearance={bot.appearance} />
+          ),
           enter: async () => {
             if (room) return room.id;
             const id = await ensureBotRoom(team.id, view, user, bot.id);
@@ -264,16 +280,10 @@ function Dock(props: Props) {
   // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
   const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
   const showRail = open || !visible.length || layout.withRail;
-  const shortcuts = entries.filter(
-    (entry) =>
-      !windows.open.includes(entry.key) &&
-      !windows.minimized.includes(entry.key) &&
-      (!windows.closed.includes(entry.key) || entry.unread || entry.needsYou),
-  );
-  const quickChats = compact || open ? [] : [...minimized, ...shortcuts].slice(0, quickChatLimit);
+  const faces = clusterFaces(entries, windows.minimized);
+  // Whoever needs the person is the front face, so the dot on the cluster is about that bot.
   const overflow = entries.find(
-    (entry) =>
-      (entry.needsYou || entry.unread) && !visible.includes(entry) && !quickChats.includes(entry),
+    (entry) => (entry.needsYou || entry.unread) && !visible.includes(entry),
   );
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
@@ -332,11 +342,13 @@ function Dock(props: Props) {
       onPointerDown={() => {
         inside.current = true;
       }}
-      className={
+      className={cn(
+        "group",
         compact
-          ? "mobile-glass pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-          : launcherClass
-      }
+          ? // 40 to look at, 44 to press.
+            "mobile-glass pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none before:absolute before:-inset-[calc((var(--ds-size-touch)-var(--ds-size-control-xl))/2)] before:content-[''] hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          : launcherClass,
+      )}
       aria-label="Open bot chats"
       aria-description={overflow?.needsYou ? "Needs you" : overflow ? "Unread" : undefined}
       title="Bots"
@@ -344,7 +356,7 @@ function Dock(props: Props) {
       aria-expanded={open}
       onClick={open ? close : openList}
     >
-      <Bot className="size-ds-icon-lg" />
+      {faces.length ? <BotCluster faces={faces} /> : <Bot className="size-ds-icon-lg" />}
       {overflow && <BotDot needsYou={overflow.needsYou} floating />}
     </button>
   );
@@ -504,30 +516,45 @@ function Dock(props: Props) {
               {directory}
             </div>
           )}
-          {quickChats.map((entry) => {
-            const scope = scopeOf(entry);
-            const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;
-            return (
-              <button
-                key={entry.key}
-                type="button"
-                className={launcherClass}
-                aria-label={label}
-                aria-description={
-                  entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined
-                }
-                title={label}
-                disabled={busy}
-                onClick={() => void openChat(entry)}
-              >
-                {entry.avatar}
-                {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} floating />}
-              </button>
-            );
-          })}
           {launcher}
         </div>
       )}
     </aside>
+  );
+}
+
+// Up to three faces overlapping in a triangle that fits the launcher, the first in front and below,
+// so each face shows its eyes. On hover or keyboard focus they part a little (desktop only: a phone
+// has no hover, and a tap opens the same list); reduced motion keeps them still.
+const facePlaces = {
+  2: [
+    "bottom-0 left-0 motion-safe:group-hover:-translate-x-ds-1 motion-safe:group-focus-visible:-translate-x-ds-1",
+    "top-0 right-0 motion-safe:group-hover:translate-x-ds-1 motion-safe:group-focus-visible:translate-x-ds-1",
+  ],
+  3: [
+    "bottom-0 left-1/2 -translate-x-1/2 motion-safe:group-hover:translate-y-ds-1 motion-safe:group-focus-visible:translate-y-ds-1",
+    "top-0 left-0 -translate-x-ds-1 motion-safe:group-hover:-translate-x-ds-2 motion-safe:group-focus-visible:-translate-x-ds-2",
+    "top-0 right-0 translate-x-ds-1 motion-safe:group-hover:translate-x-ds-2 motion-safe:group-focus-visible:translate-x-ds-2",
+  ],
+};
+
+function BotCluster({ faces }: { faces: ChatEntry[] }) {
+  if (faces.length === 1) return faces[0]?.face(24);
+  const places = faces.length === 2 ? facePlaces[2] : facePlaces[3];
+  return (
+    <span className="relative size-ds-8">
+      {faces.map((entry, index) => (
+        <span
+          key={entry.key}
+          className={cn(
+            "absolute flex rounded-full bg-surface ring-2 ring-surface motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-move",
+            ["z-2", "z-1", "z-0"][index],
+            places[index],
+          )}
+        >
+          {entry.face(20)}
+        </span>
+      ))}
+    </span>
   );
 }

@@ -60,14 +60,17 @@ function Example({ compact = false, empty = false }) {
 export const Directory: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
+    // One launcher made of the bots' faces, the unread one in front; no separate shortcuts.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
-    await expect(launcher).not.toHaveAccessibleDescription("Unread");
-    const shortcuts = canvas.getAllByRole("button", { name: /^Open chat with/ });
-    await expect(shortcuts).toHaveLength(3);
-    await expect(shortcuts[0]).toHaveAccessibleName("Open chat with Editor");
-    await expect(shortcuts[0]).toHaveAccessibleDescription("Unread");
-    await userEvent.click(launcher);
+    await expect(launcher).toHaveAccessibleDescription("Unread");
     await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
+    const faces = launcher.querySelectorAll("[data-bot-character]");
+    await expect([...faces].map((face) => face.getAttribute("data-bot-character"))).toEqual([
+      "Editor",
+      "Scout",
+      "Writer",
+    ]);
+    await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
     const search = canvas.getByRole("searchbox", { name: "Search bots" });
@@ -83,7 +86,11 @@ export const Directory: StoryObj = {
 export const FirstBot: StoryObj = {
   render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Open bot chats" }));
+    // No faces to show yet, so the launcher keeps the generic bot icon.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelector("[data-bot-avatar]")).toBeNull();
+    await expect(launcher.querySelector("svg")).not.toBeNull();
+    await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await expect(createPrivate).toHaveBeenCalledWith("bot");
@@ -96,7 +103,9 @@ export const FirstBot: StoryObj = {
 export const Compact: StoryObj = {
   render: () => <Example compact />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Open bot chats" }));
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(3);
+    await userEvent.click(launcher);
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
@@ -155,12 +164,6 @@ export const SameName: StoryObj = {
     );
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByRole("button", { name: "Open chat with scout (Personal)" }),
-    ).toBeVisible();
-    await expect(
-      canvas.getByRole("button", { name: "Open chat with scout (Northwind)" }),
-    ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Open bot chats" }));
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "scout Personal" })).toBeVisible(),

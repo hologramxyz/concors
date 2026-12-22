@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   changeWindow,
+  clusterFaces,
   dismissesDirectory,
   dockLayout,
   emptyWindows,
@@ -50,4 +51,20 @@ it("closes the bot directory on Escape unless something inside used it", () => {
   expect(dismissesDirectory({ type: "keydown", key: "Escape", handled: false })).toBe(true);
   expect(dismissesDirectory({ type: "keydown", key: "Escape", handled: true })).toBe(false);
   expect(dismissesDirectory({ type: "keydown", key: "Enter", handled: false })).toBe(false);
+});
+
+it("puts whoever needs you in front of the launcher, then unread, then minimized chats", () => {
+  const bot = (key: string, needsYou = false, unread = false) => ({ key, needsYou, unread });
+  // The directory's order: starred and recent first.
+  const entries = [bot("starred"), bot("recent"), bot("minimized"), bot("unread", false, true)];
+  expect(clusterFaces(entries, []).map((e) => e.key)).toEqual(["unread", "starred", "recent"]);
+  expect(clusterFaces(entries, ["minimized"]).map((e) => e.key)).toEqual([
+    "unread",
+    "minimized",
+    "starred",
+  ]);
+  const waiting = [...entries, bot("waiting", true)];
+  expect(clusterFaces(waiting, ["minimized"])[0]?.key).toBe("waiting");
+  expect(clusterFaces([bot("only")], [])).toHaveLength(1);
+  expect(clusterFaces([], [])).toEqual([]);
 });

@@ -3,7 +3,7 @@ import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 
-test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
+test("shows the bot launcher across project chats, Artifacts and Tasks", async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -102,9 +102,15 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
   await expect(globalLauncher).toBeVisible();
-  const shortcuts = page.getByRole("button", { name: /^Open chat with / });
-  await expect(shortcuts).toHaveCount(3);
-  await expect(shortcuts.first()).toHaveAccessibleName("Open chat with pm");
+  // One launcher made of the bots' faces, the unread one in front; no separate shortcuts.
+  const faces = globalLauncher.locator("[data-bot-character]");
+  const faceNames = () =>
+    faces.evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
+  const front = async () => (await faceNames())[0];
+  await expect(faces).toHaveCount(3);
+  await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
+  await expect(globalLauncher).toHaveAccessibleDescription("Unread");
+  await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.screenshot({ path: testInfo.outputPath("project-bots.png"), animations: "disabled" });
@@ -157,27 +163,28 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await page.setViewportSize({ width: 1360, height: 850 });
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await checkAnchor();
-  await expect(shortcuts).toHaveCount(3);
-  await expect(shortcuts.first()).toBeVisible();
+  await expect(faces).toHaveCount(3);
   await globalLauncher.click();
   await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const all = dock.getByRole("button", { name: "Open bot chats", exact: true });
-  const pm = dock.getByRole("button", { name: "Open chat with pm", exact: true });
-  const scribe = dock.getByRole("button", { name: "Open chat with scribe", exact: true });
-  const heads = dock.getByRole("button", { name: /^Open chat with / });
+  // Every chat, minimized ones included, opens from the Bots list.
+  const pick = async (name: string) => {
+    if (!(await dock.getByRole("searchbox", { name: "Search bots" }).isVisible()))
+      await all.click();
+    await dock.getByRole("button", { name, exact: true }).click();
+  };
   const done = page.getByRole("region", { name: "Done", exact: true });
   const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
   await expect(dismiss).toHaveCount(1);
-  await expect(heads).toHaveCount(3);
+  await expect(faces).toHaveCount(3);
   await checkAnchor();
-  await expect(heads.first()).toHaveAccessibleName("Open chat with pm");
-  await expect(pm).toHaveAccessibleDescription("Unread");
-  await expect(scribe).not.toHaveAccessibleDescription("Unread");
-  await expect(pm.locator("[data-bot-avatar] svg")).toBeVisible();
+  await expect.poll(front).toBe("pm");
+  await expect(all).toHaveAccessibleDescription("Unread");
+  await expect(all.locator("[data-bot-avatar] svg").first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
-  await pm.click();
+  await pick("pm");
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
   // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
@@ -192,8 +199,9 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   const draft = dock.getByPlaceholder("Message @pm");
   await draft.fill("Can you highlight the open items?");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect(pm).not.toHaveAccessibleDescription("Unread");
-  await pm.click();
+  await expect(all).not.toHaveAccessibleDescription("Unread");
+  await expect.poll(front).toBe("pm");
+  await pick("pm");
   await expect(draft).toHaveValue("Can you highlight the open items?");
 
   await page.emulateMedia({ colorScheme: "dark" });
@@ -201,7 +209,7 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await page.screenshot({ path: testInfo.outputPath("reply-dark.png"), animations: "disabled" });
 
   await page.setViewportSize({ width: 1600, height: 900 });
-  await scribe.click();
+  await pick("scribe");
   const scribeWindow = dock.getByRole("region", { name: "scribe", exact: true });
   const secondDraft = scribeWindow.getByPlaceholder("Message @scribe");
   await secondDraft.fill("Draft a release note.");
@@ -227,9 +235,9 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   const third = dock.getByRole("region", { name: "bot-9", exact: true });
   await expect(third).toBeVisible();
   await expect(pmWindow).toBeHidden();
-  await expect(pm).toBeVisible();
+  await expect.poll(front).toBe("pm");
   await expect(secondDraft).toHaveValue("Draft a release note.");
-  await pm.click();
+  await pick("pm");
   await expect(scribeWindow).toBeHidden();
   await expect(draft).toHaveValue("Can you highlight the open items?");
 
@@ -245,18 +253,17 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
 
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
-  await expect(pm).toBeHidden();
-  await scribe.click();
+  await pick("scribe");
   await expect(secondDraft).toHaveValue("Draft a release note.");
   await secondDraft.press("Escape");
-  await expect(scribe).toBeVisible();
+  await expect.poll(front).toBe("scribe");
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
   await all.click();
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   await expect(dock.getByPlaceholder("Message @bot-9")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("chat-dark.png"), animations: "disabled" });
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect(dock.getByRole("button", { name: "Open chat with bot-9" })).toBeVisible();
+  await expect.poll(front).toBe("bot-9");
 
   expect(
     await dock.evaluate((element) => {
@@ -272,10 +279,8 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
 
   for (const room of rooms.slice(2, 6)) room.lastAt = lastAt;
   await page.reload();
-  await expect(heads).toHaveCount(3);
-  await expect(heads.nth(0)).toHaveAccessibleDescription("Unread");
-  await expect(heads.nth(1)).toHaveAccessibleDescription("Unread");
-  await expect(heads.nth(2)).toHaveAccessibleDescription("Unread");
+  // Unread bots go in front of a minimized chat.
+  await expect.poll(faceNames).toEqual(["bot-0", "bot-1", "bot-2"]);
   await expect(all).toHaveAccessibleDescription("Unread");
   await all.click();
   await expect(
@@ -288,12 +293,8 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   const overflowDraft = dock.getByPlaceholder("Message @bot-9");
   await overflowDraft.fill("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  const currentHead = dock.getByRole("button", { name: "Open chat with bot-9" });
-  await expect(currentHead).toBeVisible();
-  await expect(heads).toHaveCount(3);
-  await expect(heads.nth(1)).toHaveAccessibleDescription("Unread");
-  await expect(heads.nth(2)).toHaveAccessibleDescription("Unread");
-  await currentHead.click();
+  await expect.poll(faceNames).toEqual(["bot-0", "bot-1", "bot-2"]);
+  await pick("bot-9");
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("Unread");
@@ -301,15 +302,12 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await dock.getByRole("button", { name: "bot-3", exact: true }).click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect(
-    dock.getByRole("button", { name: "Open chat with bot-3" }),
-  ).not.toHaveAccessibleDescription("Unread");
   await expect(all).toHaveAccessibleDescription("Unread");
-  await dock.getByRole("button", { name: "Open chat with bot-3" }).click();
+  await pick("bot-3");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  // The older minimized conversation keeps its shortcut until explicitly closed.
-  await currentHead.click();
+  // The older minimized conversation keeps its draft and reopens from the list.
+  await pick("bot-9");
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  await expect(all).not.toHaveAccessibleDescription("Unread");
+  await expect(all).toHaveAccessibleDescription("Unread");
 });

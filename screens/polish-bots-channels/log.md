@@ -232,3 +232,37 @@
   show Settings → Appearance, which neither follow-up step changes, and retaking them means
   rebuilding the native app with a temporary uncommitted change so it cannot fall back to the
   7420 daemon. Not worth that risk for identical pictures.
+
+## Bot cluster
+
+### Setup (bot cluster)
+
+- Branch `polish/bots-and-channels` at `70fb2f59`, tree clean, `git fetch origin` done. Node 24.22.1.
+
+### Bot cluster step 1: the bots' faces are the launcher (done)
+
+- The robot launcher and the column of avatar shortcuts are replaced by one launcher made of up to
+  three bot faces. Order (`clusterFaces`, bot-windows.ts, unit-tested): needs you, then unread, then
+  minimized chats (most recent first), then the directory's own order (starred, then recent).
+- One bot: its face at the existing 24. Two or three: faces at the existing 20 in a triangle inside
+  a `size-ds-8` box, the first in front and below so each face shows its eyes, separated by
+  `bg-surface ring-2 ring-surface` discs (the BotDot's ring). A first try as an overlapping row hid
+  the back faces' eyes, so it was dropped.
+- The BotDot stays on the launcher (top right). Its bot is the first attention entry not already
+  open, which is also the front face. `aria-description` stays "Needs you" / "Unread". It now counts
+  every bot not on screen, since there are no longer shortcuts that carried their own dots.
+- No bots yet: the generic Bot icon stays.
+- Hover or keyboard focus parts the faces by one spacing step (`translate-*-ds-*`, base duration,
+  move curve), only under `motion-safe`, and only on hover-capable pointers (Tailwind's hover
+  variant); a tap opens the same list.
+- Phone: the same cluster in the existing 40px launcher, with an invisible hit area grown to
+  `--ds-size-touch` (44) from the two size tokens. It still opens the full-screen bot dialog.
+- Minimized chats reopen from the Bots list (which lists every bot). The `closed` window list is
+  still tracked by `changeWindow` but no longer read by the dock.
+- Tests: `clusterFaces` unit test (order, needs-you in front, one face, none). Stories: the launcher
+  shows Editor, Scout, Writer with Editor (unread) first and no "Open chat with" buttons; no bots
+  keeps the icon; the phone launcher shows three faces. `bot-dock.spec.ts` checks the face order,
+  the front face after minimizing, and reopening minimized chats from the list. `task-bot.spec.ts`
+  and `managed-sharing.spec.ts` used the removed shortcuts and now use the launcher and list.
+- `managed-sharing.spec.ts` skips here: it needs the control-plane checkout and a disposable
+  PostgreSQL URL. Its change is two locator swaps, checked by type-check only.

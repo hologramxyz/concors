@@ -28,6 +28,24 @@ export function dismissesDirectory(event: DirectoryEvent) {
   return event.type === "pointerdown" ? !event.inside : event.key === "Escape" && !event.handled;
 }
 
+// The launcher is the bots' own faces, front first: whoever needs the person, then unread, then
+// chats put away most recently, then the directory's own order (starred, then recent).
+export function clusterFaces<T extends { key: string; needsYou: boolean; unread: boolean }>(
+  entries: T[],
+  minimized: string[],
+): T[] {
+  const rank = (entry: T) => {
+    if (entry.needsYou) return 0;
+    if (entry.unread) return 1;
+    return minimized.includes(entry.key) ? 2 : 3;
+  };
+  return entries
+    .map((entry, index) => ({ entry, index, rank: rank(entry), put: minimized.indexOf(entry.key) }))
+    .sort((a, b) => a.rank - b.rank || (a.rank === 2 ? a.put - b.put : 0) || a.index - b.index)
+    .slice(0, quickChatLimit)
+    .map(({ entry }) => entry);
+}
+
 export interface BotWindows {
   open: string[];
   minimized: string[];
