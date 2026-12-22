@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { ApiError, type ChatSnapshot } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
-import { WATCH_EXPORT_CAPABILITY, type WatchTarget } from "@concors/protocol";
+import {
+  WATCH_ACTIVITY_CAPABILITY,
+  WATCH_EXPORT_CAPABILITY,
+  type WatchTarget,
+} from "@concors/protocol";
 import { api } from "@/auth/api";
 import { useTeam } from "./state";
 
@@ -17,12 +21,24 @@ export function canWatch(
   );
 }
 
+export function supportsActivity(connection: DaemonConnection) {
+  return (
+    connection.state.status === "ready" &&
+    !!connection.state.daemon.capabilities?.includes(WATCH_ACTIVITY_CAPABILITY)
+  );
+}
+
 /** Called only from the host's explicit confirmation, never as a result of finding a remote card. */
-export async function grantWatch(connection: DaemonConnection, target: Target): Promise<string> {
+export async function grantWatch(
+  connection: DaemonConnection,
+  target: Target,
+  activity = false,
+): Promise<string> {
   if (!canWatch(connection) || !connection.workspace)
     throw new Error("Connect an updated machine to share this chat.");
   const result = await connection.requestWatch({
     kind: "grant",
+    ...(activity && supportsActivity(connection) && { activity: true as const }),
     target: {
       teamId: target.teamId,
       roomId: target.roomId,

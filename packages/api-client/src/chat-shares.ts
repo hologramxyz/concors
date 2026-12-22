@@ -3,7 +3,42 @@ import { z } from "zod";
 // Side channel for clients that negotiate sharing. Legacy room cards stay unchanged.
 const id = z.string().min(1);
 const chatTurn = z.object({ role: z.enum(["user", "assistant"]), text: z.string() });
+const activity = z.strictObject({
+  after: z.number().int().min(0).max(10000),
+  kind: z.enum(["shell", "read", "edit", "files", "search", "mcp", "sub_agent", "tool"]),
+  status: z.enum(["running", "completed", "interrupted", "failed"]),
+  program: z
+    .enum([
+      "git",
+      "pnpm",
+      "npm",
+      "yarn",
+      "cargo",
+      "go",
+      "python",
+      "python3",
+      "node",
+      "rg",
+      "ls",
+      "cat",
+      "sed",
+      "find",
+      "curl",
+      "make",
+      "docker",
+      "bun",
+      "npx",
+      "pytest",
+      "tsc",
+      "eslint",
+      "vitest",
+    ])
+    .optional(),
+  exitCode: z.number().int().nullable().optional(),
+  fileCount: z.number().int().min(0).max(100).optional(),
+});
 export const chatSnapshot = z.object({
+  activity: activity.array().max(10000).optional(),
   status: id,
   revision: z.number().int().nonnegative(),
   turns: chatTurn.array(),

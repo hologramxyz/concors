@@ -1,5 +1,5 @@
 import { DiffLines } from "@/agents/pending-input";
-import { MessageAttachments } from "./attachment-preview";
+import { ChatMessage } from "./chat-message";
 import { memo, useContext, useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { FileLinkContext } from "@/files/context";
 import { formatDuration } from "./duration";
@@ -111,11 +111,32 @@ function TimelineItemRow({
         />
       );
     return (
-      <article
-        className={
-          item.kind === "user"
-            ? "mobile-user-bubble ml-auto max-w-[90%] rounded-2xl bg-raised-fill px-4 py-3"
-            : "py-1"
+      <ChatMessage
+        kind={item.kind}
+        text={item.text}
+        item={item}
+        copy={item.kind === "assistant" && !running && final}
+        actions={
+          item.kind === "assistant" &&
+          !running &&
+          (onFork || worked) && (
+            <>
+              {onFork && (
+                <SidebarTooltip place="above" content="Fork from here">
+                  <button
+                    type="button"
+                    aria-label="Fork from here"
+                    disabled={forkDisabled}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => onFork(item.turnId)}
+                  >
+                    <GitFork className="size-ds-icon-xs" />
+                  </button>
+                </SidebarTooltip>
+              )}
+              {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
+            </>
+          )
         }
       >
         {promptSourceLabel(item) && (
@@ -125,34 +146,7 @@ function TimelineItemRow({
             ))}
           </p>
         )}
-        {item.kind === "user" && <MessageAttachments item={item} className="mb-2" />}
-        <div className="chat-markdown break-words">
-          {item.kind === "user" ? (
-            <p className="whitespace-pre-wrap">{item.text}</p>
-          ) : (
-            <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
-          )}
-        </div>
-        {item.kind === "assistant" && !running && (final || onFork || worked) && (
-          <div className="mt-2 flex items-center gap-2">
-            {final && <CopyButton text={item.text} />}
-            {onFork && (
-              <SidebarTooltip place="above" content="Fork from here">
-                <button
-                  type="button"
-                  aria-label="Fork from here"
-                  disabled={forkDisabled}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => onFork(item.turnId)}
-                >
-                  <GitFork className="size-ds-icon-xs" />
-                </button>
-              </SidebarTooltip>
-            )}
-            {worked && <span className="text-xs text-muted-foreground">Worked for {worked}</span>}
-          </div>
-        )}
-      </article>
+      </ChatMessage>
     );
   }
   if (data?.type === "plan" || item.kind === "plan") return <PlanProgress item={item} />;

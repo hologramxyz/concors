@@ -101,7 +101,7 @@ export function ChannelDiscovery({
       <TabsList aria-label="Channel" className="shrink-0 overflow-x-auto px-ds-gutter">
         {["Messages", "Chats", "Artifacts", "Pins"].map((tab) => (
           <TabsTrigger key={tab} value={tab}>
-            {tab}
+            {tab === "Chats" ? "Shared chats" : tab}
           </TabsTrigger>
         ))}
       </TabsList>

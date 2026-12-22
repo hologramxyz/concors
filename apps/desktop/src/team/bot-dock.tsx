@@ -187,7 +187,8 @@ function Dock(props: Props) {
         };
       });
   });
-  const entries = [...personal, ...managed].sort(
+  const roster = [...personal, ...managed];
+  const entries = [...roster].sort(
     (a, b) =>
       Number(b.needsYou) - Number(a.needsYou) ||
       Number(b.unread) - Number(a.unread) ||
@@ -217,16 +218,21 @@ function Dock(props: Props) {
   // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
   const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
   const showRail = open ? layout.directoryRail : !visible.length || layout.withRail;
-  const shortcuts = entries.filter(
-    (entry) =>
-      !windows.open.includes(entry.key) &&
-      !windows.minimized.includes(entry.key) &&
-      (!windows.closed.includes(entry.key) || entry.unread || entry.needsYou),
-  );
-  const quickChats = compact || open ? [] : [...minimized, ...shortcuts].slice(0, quickChatLimit);
+  // A small team keeps the same positions even as opening a conversation
+  // clears its unread badge. Larger rosters keep recently used bots handy.
+  const quickChats = open
+    ? []
+    : roster.length <= quickChatLimit
+      ? roster
+      : [
+          ...lookup(windows.recent),
+          ...entries.filter((e) => !windows.recent.includes(e.key)),
+        ].slice(0, quickChatLimit);
   const overflow = entries.find(
     (entry) =>
-      (entry.needsYou || entry.unread) && !visible.includes(entry) && !quickChats.includes(entry),
+      (entry.needsYou || entry.unread) &&
+      !visible.includes(entry) &&
+      (!showRail || !quickChats.includes(entry)),
   );
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
@@ -437,27 +443,32 @@ function Dock(props: Props) {
       {showRail && (
         <div className="flex min-h-0 shrink-0 flex-col items-end gap-ds-3 pb-ds-4">
           {quickChats.map((entry) => {
+            const expanded = visible.includes(entry);
             const scope = scopeOf(entry);
             const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;
             return (
               <button
                 key={entry.key}
                 type="button"
-                className={launcherClass}
+                className={cn(
+                  launcherClass,
+                  expanded && "ring-2 ring-fg-primary ring-offset-2 ring-offset-surface",
+                )}
+                aria-expanded={expanded}
                 aria-label={label}
                 aria-description={
                   entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined
                 }
-                title={label}
+                title={expanded ? "Minimize " + entry.name : label}
                 disabled={busy}
-                onClick={() => void openChat(entry)}
+                onClick={() => (expanded ? hideChat(entry, "minimize") : void openChat(entry))}
               >
                 {entry.avatar}
                 {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} floating />}
               </button>
             );
           })}
-          {!open && !visible.length && create && (
+          {!open && create && (
             <button
               type="button"
               aria-label="New bot"

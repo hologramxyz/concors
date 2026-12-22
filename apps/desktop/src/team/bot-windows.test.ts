@@ -15,12 +15,12 @@ it("keeps separate conversations with the same name and restores without duplica
     b = "team/pm";
   const pair = changeWindow(changeWindow(emptyWindows, a, "open", 2), b, "open", 2);
   expect(pair.open).toEqual([a, b]);
-  expect(fitWindows(pair, 1)).toEqual({ open: [b], minimized: [a], closed: [] });
+  expect(fitWindows(pair, 1)).toEqual({ open: [b], minimized: [a], recent: [b, a] });
   const third = changeWindow(pair, "designer", "open", 2);
   expect(third.open).toEqual([b, "designer"]);
   expect(third.minimized).toEqual([a]);
   const restored = changeWindow(third, a, "open", 2);
-  expect(restored).toEqual({ open: ["designer", a], minimized: [b], closed: [] });
+  expect(restored).toEqual({ open: ["designer", a], minimized: [b], recent: [a, "designer", b] });
   expect(changeWindow(restored, a, "open", 2)).toEqual(restored);
 });
 
@@ -30,6 +30,6 @@ it("bounds retained windows and distinguishes closing a conversation from minimi
   expect(state.minimized).toEqual(["d", "c", "b"]);
   state = changeWindow(state, "e", "minimize", 2);
   state = changeWindow(state, "f", "close", 2);
-  expect(state).toEqual({ open: [], minimized: ["e", "d", "c"], closed: ["f"] });
-  expect(changeWindow(state, "f", "open", 2).closed).toEqual([]);
+  expect(state).toEqual({ open: [], minimized: ["e", "d", "c"], recent: ["f", "e", "d"] });
+  expect(changeWindow(state, "f", "open", 2).recent).toEqual(["f", "e", "d"]);
 });

@@ -15,7 +15,6 @@ import {
 import { useAudience } from "@/team/sharing";
 import { TeamBindingContext } from "@/team/state";
 import { useFleet } from "@/machines/fleet-context";
-import { BotAvatar } from "@/team/avatars";
 import type { ProjectChatBot } from "./project-chat-bots";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { useContext, useRef, useState, type ReactNode } from "react";
@@ -103,23 +102,6 @@ function RowBadge({
   );
 }
 
-function StartedBy({ bot }: { bot: ProjectChatBot | undefined }) {
-  if (!bot) return null;
-  const label = "Started by " + bot.name;
-  return (
-    <span
-      data-project-bot=""
-      role="img"
-      aria-label={label}
-      title={label}
-      className="flex shrink-0 overflow-hidden rounded-full"
-    >
-      <BotAvatar name={bot.name} appearance={bot.appearance} />
-    </span>
-  );
-}
-
-/** Provider and activity always occupy the leading slot. The initiator is separate. */
 function RowDot({
   state,
   status,
@@ -319,7 +301,6 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
-      <StartedBy bot={bot} />
       {shared && (
         <Eye className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Shared chat" />
       )}
@@ -333,7 +314,7 @@ export function SidebarTabRow({
       {/* The time gives its place to the "…" button while that shows: hovered, focused, with its menu
           open or on a touch screen. An agent at work says so on its logo, where a time would only say
           "now". */}
-      {!bot && state !== "working" && (!selected || phone) && (
+      {state !== "working" && (!selected || phone) && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
           {shortAge(row.time, now)}
         </span>
@@ -588,7 +569,14 @@ export function SidebarTabRow({
                   data-tab-row=""
                   data-sidebar-session={status.id}
                   data-provider={status.provider}
-                  title={[name, status.providerName, status.status].join("\n")}
+                  title={[
+                    name,
+                    status.providerName,
+                    status.status,
+                    chatBots.has(status.id) && "Started by " + chatBots.get(status.id)?.name,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
                   className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
                   onClick={() => onSession(status.id)}
                 >
@@ -598,7 +586,6 @@ export function SidebarTabRow({
                     state={status.running || status.background > 0 ? "working" : status.dot}
                   />
                   <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <StartedBy bot={chatBots.get(status.id)} />
                 </button>
               </li>
             ))}

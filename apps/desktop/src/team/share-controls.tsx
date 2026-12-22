@@ -12,14 +12,10 @@ import { useFleet } from "@/machines/fleet-context";
 import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
-function stateLabel(status: string) {
-  return status === "needs_input"
-    ? "Needs input"
-    : status.charAt(0).toUpperCase() + status.slice(1);
-}
+import { stateLabel } from "./share-choices";
 
 const disclosure =
-  "Members can read the entire history and future messages, and make private forks.";
+  "Members can read the entire history and future messages, see tool activity and make private forks. Tool summaries omit inputs and outputs.";
 export const pickerClass =
   "w-[336px] max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) overflow-y-auto";
 

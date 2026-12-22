@@ -6,6 +6,7 @@ export const teamHome = z.object({
   sessionJobs: z.boolean().optional(),
   botJobContinuation: z.boolean().optional(),
   chatDiscovery: z.boolean().optional(),
+  chatActivity: z.boolean().optional(),
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.

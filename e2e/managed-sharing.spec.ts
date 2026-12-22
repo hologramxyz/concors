@@ -183,7 +183,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       expect(share).not.toHaveProperty(field);
     await button(other, "release").click();
     await expect(button(other, "Open chat with reviewer")).toBeVisible();
-    await other.getByRole("tab", { name: "Chats" }).click();
+    await other.getByRole("tab", { name: "Shared chats" }).click();
     await expect(other.locator("button[data-chat-card]:visible")).toHaveCount(1);
     await other.screenshot({ path: testInfo.outputPath("chats.png"), animations: "disabled" });
     await other.getByRole("tab", { name: "Messages" }).click();

@@ -22,6 +22,7 @@ import { jobLabels, terminalJob } from "./job-control";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
+import { BotAvatar } from "./avatars";
 
 interface Scope {
   teamId: string;
@@ -51,7 +52,7 @@ export function NewRequest({
   close: () => void;
   refresh: () => void;
 }) {
-  const { home } = useTeam();
+  const { home, activeTeam } = useTeam();
   const target = "sessionId" in scope ? scope : null;
   const fleet = useFleet();
   const providers = useProviders(target ? null : fleet);
@@ -98,6 +99,17 @@ export function NewRequest({
   );
   const bot = bots.find((b) => b.id === botId);
   const maxSteps = home.data?.botJobContinuation ? limit : 1;
+  const followUps = home.data?.botJobContinuation && (
+    <Field label="Automatic follow-ups">
+      <Select size="lg" value={String(maxSteps)} onValueChange={(v) => changeLimit(Number(v))}>
+        {[1, 2, 3, 4].map((n) => (
+          <SelectOption key={n} value={String(n)}>
+            {n === 1 ? "Off" : "Up to " + (n - 1)}
+          </SelectOption>
+        ))}
+      </Select>
+    </Field>
+  );
   const submit = async () => {
     if (!bot || !machine || !project || !agent || !goal.trim() || !doneWhen.trim()) return;
     const body = {
@@ -141,9 +153,10 @@ export function NewRequest({
           <DialogDescription>
             {target ? (
               <>
-                <strong>{project?.name}</strong> · {machine?.host.label} · {target.providerName}
-                <br />
-                The bot continues this session and reports back in your DM. {target.audience}
+                <span className="block truncate">
+                  {project?.name} · {target.providerName} · {machine?.host.label}
+                </span>
+                <span className="mt-ds-1 block text-xs">{target.audience}</span>
               </>
             ) : (
               "The channel can see your request and progress. The coding chat stays private until you share it."
@@ -151,18 +164,34 @@ export function NewRequest({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className={fieldStack}>
-          <Field label="Bot">
-            <Select value={bot?.id ?? ""} onValueChange={pick}>
-              {bots.map((b) => (
-                <SelectOption key={b.id} value={b.id}>
-                  {b.name}
-                </SelectOption>
-              ))}
-            </Select>
-          </Field>
+          <div className={target && followUps ? fieldColumns : undefined}>
+            <Field label={target ? "Assign to" : "Bot"}>
+              <Select size="lg" value={bot?.id ?? ""} onValueChange={pick}>
+                {bots.map((b) => {
+                  const suffix =
+                    target && bots.some((other) => b.id !== other.id && b.name === other.name)
+                      ? target.teams.get(b.id) === activeTeam?.id
+                        ? activeTeam?.name
+                        : "Personal"
+                      : null;
+                  return (
+                    <SelectOption key={b.id} value={b.id} textValue={b.name}>
+                      <span className="flex min-w-0 items-center gap-ds-2">
+                        <BotAvatar name={b.name} appearance={b.appearance} size={20} />
+                        <span className="truncate">{b.name}</span>
+                        {suffix && <span className="text-xs text-fg-secondary">{suffix}</span>}
+                      </span>
+                    </SelectOption>
+                  );
+                })}
+              </Select>
+            </Field>
+            {target && followUps}
+          </div>
           <Field label="Goal">
             <Textarea
               autoFocus
+              className="max-h-32 min-h-12 resize-none"
               value={goal}
               maxLength={1200}
               placeholder="Fix the failing checkout test"
@@ -171,72 +200,61 @@ export function NewRequest({
           </Field>
           <Field label="Done when">
             <Textarea
+              className="max-h-32 min-h-12 resize-none"
               value={doneWhen}
               maxLength={600}
               placeholder="The checkout tests pass on both browsers."
               onChange={(e) => setDone(e.currentTarget.value)}
             />
           </Field>
-          <div className={fieldColumns}>
-            {!target && (
-              <>
-                <Field label="Machine">
-                  <Select
-                    value={machine?.host.machineId ?? ""}
-                    onValueChange={(id) => {
-                      selectMachine(id);
-                      selectProject(undefined);
-                      selectProvider(undefined);
-                    }}
-                    disabled={!machines.length}
-                  >
-                    {machines.map((m) => (
-                      <SelectOption key={m.host.machineId} value={m.host.machineId}>
-                        {m.host.label}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Project">
-                  <Select
-                    value={project?.id ?? ""}
-                    onValueChange={selectProject}
-                    disabled={!projects.length}
-                  >
-                    {projects.map((p) => (
-                      <SelectOption key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="Coding agent">
-                  <Select
-                    value={agent ?? ""}
-                    onValueChange={selectProvider}
-                    disabled={!agents.length}
-                  >
-                    {agents.map((id) => (
-                      <SelectOption key={id} value={id}>
-                        {id === "codex" ? "Codex" : "Claude Code"}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                </Field>
-              </>
-            )}
-            {home.data?.botJobContinuation && (
-              <Field label="Automatic follow-ups">
-                <Select value={String(maxSteps)} onValueChange={(v) => changeLimit(Number(v))}>
-                  {[1, 2, 3, 4].map((n) => (
-                    <SelectOption key={n} value={String(n)}>
-                      {n === 1 ? "Off" : "Up to " + (n - 1)}
+          {!target && (
+            <div className={fieldColumns}>
+              <Field label="Machine">
+                <Select
+                  value={machine?.host.machineId ?? ""}
+                  onValueChange={(id) => {
+                    selectMachine(id);
+                    selectProject(undefined);
+                    selectProvider(undefined);
+                  }}
+                  disabled={!machines.length}
+                >
+                  {machines.map((m) => (
+                    <SelectOption key={m.host.machineId} value={m.host.machineId}>
+                      {m.host.label}
                     </SelectOption>
                   ))}
                 </Select>
               </Field>
-            )}
-          </div>
+              <Field label="Project">
+                <Select
+                  value={project?.id ?? ""}
+                  onValueChange={selectProject}
+                  disabled={!projects.length}
+                >
+                  {projects.map((p) => (
+                    <SelectOption key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Coding agent">
+                <Select
+                  value={agent ?? ""}
+                  onValueChange={selectProvider}
+                  disabled={!agents.length}
+                >
+                  {agents.map((id) => (
+                    <SelectOption key={id} value={id}>
+                      {id === "codex" ? "Codex" : "Claude Code"}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </Field>
+              {followUps}
+            </div>
+          )}
           {!machine ? (
             <p role="status">Connect an updated machine with a project.</p>
           ) : (
@@ -244,12 +262,26 @@ export function NewRequest({
           )}
           {error}
         </DialogBody>
-        <p className="shrink-0 text-xs text-fg-secondary">
-          Up to $0.25 per bot step ({money(250000 * maxSteps)} total) from your account, plus coding
-          agent usage.{" "}
-          {maxSteps > 1 &&
-            "Your bot receives private results to plan follow-ups. Follow-ups stop after 30 minutes."}
-        </p>
+        {target ? (
+          <div className="grid gap-ds-1 text-xs text-fg-secondary">
+            <p className="font-medium text-fg-primary">
+              Up to {money(250000 * maxSteps)} in bot credits · {maxSteps}{" "}
+              {maxSteps === 1 ? "step" : "steps"} · 30 min limit
+            </p>
+            <p>
+              The bot continues this chat and reports back by DM.{" "}
+              {maxSteps > 1 && "It uses private results to plan follow-ups. "}Coding agent usage is
+              separate.
+            </p>
+          </div>
+        ) : (
+          <p className="shrink-0 text-xs text-fg-secondary">
+            Up to $0.25 per bot step ({money(250000 * maxSteps)} total) from your account, plus
+            coding agent usage.{" "}
+            {maxSteps > 1 &&
+              "Your bot receives private results to plan follow-ups. Follow-ups stop after 30 minutes."}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={close}>
             Cancel
@@ -304,8 +336,11 @@ export function JobProgress({
       className="my-ds-3 grid gap-ds-2 rounded-ds-lg border border-border p-ds-3 text-ui wrap-anywhere"
     >
       <div className="flex items-center justify-between gap-ds-2 text-xs text-fg-secondary">
-        <span className="truncate">
-          {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
+        <span className="flex min-w-0 items-center gap-ds-1">
+          {bot && <BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
+          <span className="truncate">
+            {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
+          </span>
         </span>
         <strong className="shrink-0 text-fg-primary">
           {needsInput ? jobLabels.needs_input : jobLabels[job.status]}

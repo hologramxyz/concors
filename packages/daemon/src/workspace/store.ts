@@ -8,6 +8,7 @@ import {
   SupervisorBriefNextStepsSchema,
   type TaskProposal,
   type WatchTarget,
+  WatchStepSchema,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -1723,37 +1724,68 @@ export class WorkspaceStore {
       .get(sessionId, text);
   }
   // WatchTargetSchema parses keys in canonical order before requests reach the store.
-  addWatchGrant(id: string, target: WatchTarget): void {
+  addWatchGrant(id: string, target: WatchTarget, activity: boolean): void {
     this.#db
       .prepare("INSERT INTO agent_watch_grants (id, session_id, target) VALUES (?, ?, ?)")
-      .run(id, target.sessionId, JSON.stringify(target));
+      .run(id, target.sessionId, JSON.stringify(activity ? { ...target, activity: true } : target));
   }
-  hasWatchGrant(id: string, target: WatchTarget): boolean {
-    return !!this.#db
-      .prepare("SELECT 1 FROM agent_watch_grants WHERE id = ? AND target = ?")
-      .get(id, JSON.stringify(target));
+  // Existing grants cover messages only, including after a daemon upgrade.
+  watchScope(id: string, target: WatchTarget) {
+    const grant = this.#db.prepare("SELECT target FROM agent_watch_grants WHERE id = ?").get(id);
+    if (grant?.["target"] === JSON.stringify(target)) return "messages";
+    if (grant?.["target"] === JSON.stringify({ ...target, activity: true })) return "activity";
+    return null;
   }
   removeWatchGrant(id: string): void {
     this.#db.prepare("DELETE FROM agent_watch_grants WHERE id = ?").run(id);
   }
-  *watchMessages(sessionId: string) {
-    // Never read tool/approval payloads, agent settings, attachments, thought rows or subagents.
+  *watchMessages(sessionId: string, activity: boolean) {
+    // Project only the fields needed for a tool summary. In particular, never
+    // fetch its text, inputs, outputs, paths, diffs or attachment bodies.
     const rows = this.#db
       .prepare(
-        `SELECT json_extract(item, '$.kind') AS role, json_extract(item, '$.text') AS text
-       FROM agent_items WHERE session_id = ?
-         AND json_extract(item, '$.kind') IN ('user','assistant')
-         AND json_type(item, '$.presentation') IS NULL
+        `SELECT json_extract(item, '$.kind') AS role,
+            CASE WHEN json_extract(item, '$.kind') != 'tool' THEN json_extract(item, '$.text') END AS text,
+            json_extract(item, '$.status') AS status,
+            json_extract(item, '$.presentation.type') AS tool,
+            json_extract(item, '$.presentation.fileOperation') AS operation,
+            json_array_length(item, '$.presentation.files') AS files,
+            json_extract(item, '$.presentation.exitCode') AS code,
+            substr(json_extract(item, '$.presentation.command'), 1, 64) AS prefix
+         FROM agent_items WHERE session_id = ?
          AND json_type(item, '$.trigger') IS NULL
-         AND json_extract(item, '$.status') != 'running'
-         AND json_extract(item, '$.text') != ''
-       ORDER BY position`,
+         AND ((json_extract(item, '$.kind') IN ('user','assistant')
+           AND json_type(item, '$.presentation') IS NULL
+           AND json_extract(item, '$.status') != 'running'
+           AND json_extract(item, '$.text') != '')
+           OR (? AND json_extract(item, '$.kind') = 'tool'
+             AND json_extract(item, '$.presentation.type') IS NOT 'thinking'))
+         ORDER BY position`,
       )
-      .iterate(sessionId);
+      .iterate(sessionId, Number(activity));
     for (const row of rows) {
       const role = row["role"];
-      if (role === "user" || role === "assistant")
+      if (role === "user" || role === "assistant") {
         yield { role: role as "user" | "assistant", text: String(row["text"]) };
+      } else if (role === "tool") {
+        const type = row["tool"];
+        const kind = type === "files" ? (row["operation"] ?? "files") : type;
+        const step = WatchStepSchema.shape.kind.safeParse(kind);
+        const program = WatchStepSchema.shape.program.safeParse(
+          String(row["prefix"]).trim().split(/\s+/)[0],
+        );
+        yield {
+          role: "tool" as const,
+          step: {
+            kind: step.success ? step.data : ("tool" as const),
+            status: WatchStepSchema.shape.status.parse(row["status"]),
+            ...(type === "shell" && program.success && program.data && { program: program.data }),
+            ...(type === "shell" && typeof row["code"] === "number" && { exitCode: row["code"] }),
+            ...(type === "files" &&
+              typeof row["files"] === "number" && { fileCount: row["files"] }),
+          },
+        };
+      }
     }
   }
   /** A chat's latest messages, oldest first: what the user and agent said, no tool calls. */

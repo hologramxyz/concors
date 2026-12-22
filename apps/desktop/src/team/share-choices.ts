@@ -1,5 +1,11 @@
 import type { Sharing } from "./share-types";
 
+export function stateLabel(status: string) {
+  return status === "needs_input"
+    ? "Needs input"
+    : status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 export function isLive(status: string) {
   return status === "working" || status === "starting" || status === "needs_input";
 }

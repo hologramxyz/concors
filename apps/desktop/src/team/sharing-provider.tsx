@@ -148,7 +148,11 @@ function useTeamShares(
     busy.current.add(key);
     try {
       const target = { roomId, machineId, sessionId, projectId };
-      const id = await grantWatch(c, { ...target, teamId, hostId: user });
+      const id = await grantWatch(
+        c,
+        { ...target, teamId, hostId: user },
+        !!state.home.data?.chatActivity,
+      );
       const body: StartChatShare = {
         id,
         ...target,

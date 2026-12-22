@@ -2,15 +2,19 @@
 
 ## Find work
 
-Tasks opens in List unless you previously chose Board. A task opens the coding session behind it. Reply there or open the same chat under Projects. The provider icon and state belong to that session. A bot avatar at the other end of the row tells you who started it.
+Tasks opens in List unless you previously chose Board. A task opens the coding session behind it. Reply there or open the same chat under Projects. The provider icon and state belong to that session. Hover over the project chat to see which bot started it. The task row shows its current assignee.
 
-Use **Bot chats** in the desktop dock to open a bot conversation or **New bot** to create one. Bots you run yourself and managed bots share the dock. Only managed bots with direct messaging access can take assignments.
+Use **Bot chats** in the desktop dock to open a bot conversation or **New bot** to create one. Closing a bot chat keeps its shortcut available. The dock shows up to three shortcuts. Bots you run yourself and managed bots share the dock. Only managed bots with direct messaging access can take assignments.
 
 ## Share a chat
 
-Choose **Only you** on a project chat and select a channel. Confirm the audience before sharing. Members can read previous and future conversation text, save a shortcut in the channel’s **Chats** tab and fork a draft on their machine. Their fork uses their own provider. They cannot type into your session or approve operations on your machine.
+Choose **Only you** on a project chat and select a channel. Confirm the audience before sharing. Channel members can read previous and future messages while your machine is connected. They cannot type into your session or approve operations on your machine.
 
-The channel has one sidebar row. Open shared sessions from their original messages or from **Chats**. Your own session stays under Projects. Switching to Personal or a different team keeps existing grants active. Choose the audience label to stop sharing. This ends live access and leaves existing forks intact.
+The original session stays under Projects. Open the read-only view from the channel message or **Shared chats**. Replies to a channel message stay in its thread. You can save a shortcut, copy an answer or use **Fork from here** below an answer to take the conversation through that point. The fork icon in the header takes the full visible conversation. Both create a private, unsent draft using your own provider.
+
+The panel shows the host and live session status. New shares with updated clients, machines and server also show tool calls in order. Expand a group to see the type, outcome and, when available, program, file count or exit code. Tool arguments, output, file paths and attachments are omitted from these summaries. Review the messages themselves for sensitive information before sharing. Older grants stay message-only. Stop sharing and share again to include tool activity.
+
+Switching to Personal or another team keeps existing grants active. Choose the audience label to stop sharing. This ends live access and leaves existing forks intact.
 
 ## Assign work
 
