@@ -276,6 +276,14 @@ const components: Components = {
   blockquote: MarkdownQuote,
 };
 
+// Shared messages come from another computer. They must not offer local file,
+// attachment, preview or link actions on the viewer's machine.
+const sharedComponents: Components = {
+  ...components,
+  a: ({ children }) => <>{children}</>,
+  img: ({ alt }) => <>{alt}</>,
+};
+
 const PLAIN = [remarkGfm];
 // Only where files can open: elsewhere a mention would turn into a link to nowhere.
 const WITH_FILE_MENTIONS = [remarkGfm, remarkFileMentions];
@@ -285,16 +293,19 @@ const REPLY_WITH_FILE_MENTIONS = [remarkGfm, remarkHideBrowserComplete, remarkFi
 export function AgentMarkdown({
   children,
   sourcePath,
+  shared = false,
   item,
 }: {
   children: string;
   sourcePath?: string;
+  shared?: boolean;
   /** The agent message being shown, whose Markdown can refer to kept attachments. */
   item?: AgentItem;
 }) {
   const openFile = useContext(FileLinkContext);
-  const plugins =
-    item?.kind === "assistant"
+  const plugins = shared
+    ? REPLY
+    : item?.kind === "assistant"
       ? openFile
         ? REPLY_WITH_FILE_MENTIONS
         : REPLY
@@ -317,7 +328,7 @@ export function AgentMarkdown({
               ? url
               : defaultUrlTransform(url)
           }
-          components={components}
+          components={shared ? sharedComponents : components}
         >
           {children}
         </Markdown>
