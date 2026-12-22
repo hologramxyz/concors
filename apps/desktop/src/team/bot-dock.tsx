@@ -359,7 +359,11 @@ function Dock(props: Props) {
       aria-expanded={open}
       onClick={open ? close : openList}
     >
-      {faces.length ? <BotCluster faces={faces} /> : <Bot className="size-ds-icon-lg" />}
+      {faces.length ? (
+        <BotCluster faces={faces} compact={compact} />
+      ) : (
+        <Bot className="size-ds-icon-lg" />
+      )}
       {overflow && <BotDot needsYou={overflow.needsYou} floating />}
     </button>
   );
@@ -539,11 +543,13 @@ const facePlaces = {
     "top-0 left-0 -translate-x-ds-1 motion-safe:group-hover:-translate-x-ds-2 motion-safe:group-focus-visible:-translate-x-ds-2",
     "top-0 right-0 translate-x-ds-1 motion-safe:group-hover:translate-x-ds-2 motion-safe:group-focus-visible:translate-x-ds-2",
   ],
+  // The phone's launcher is 40, too narrow for the back faces to sit apart; it has no hover either.
+  compact: ["bottom-0 left-1/2 -translate-x-1/2", "top-0 left-0", "top-0 right-0"],
 };
 
-function BotCluster({ faces }: { faces: ChatEntry[] }) {
+function BotCluster({ faces, compact }: { faces: ChatEntry[]; compact: boolean }) {
   if (faces.length === 1) return faces[0]?.face(24);
-  const places = faces.length === 2 ? facePlaces[2] : facePlaces[3];
+  const places = faces.length === 2 ? facePlaces[2] : compact ? facePlaces.compact : facePlaces[3];
   return (
     <span className="relative size-ds-8">
       {/* Drawn back to front, so the first face paints over the others and the dot over all. */}
