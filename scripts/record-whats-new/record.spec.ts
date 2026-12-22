@@ -48,7 +48,7 @@ for (const clip of named) {
         const log: string[] = [];
         try {
           for (const [i, next] of shots.entries()) {
-            const { around, act, edit, lead, hold } = await next();
+            const { around, act, edit, lead, hold, scale } = await next();
             // Let the setup's own motion settle, so the shot starts still.
             await page.waitForTimeout(800);
             // A box the edit shapes (padded, or with a band closed) is filmed as it is; any other
@@ -60,7 +60,7 @@ for (const clip of named) {
               hold: hold ?? scenario.hold,
             });
             const file = join(dir, `shot-${i}.mp4`);
-            parts.push(render(frames, file, { marks, edit, box, scale: scenario.scale }));
+            parts.push(render(frames, file, { marks, edit, box, scale: scale ?? scenario.scale }));
             const start = frames[0]?.at ?? 0;
             const moments = Object.entries(marks).map(
               ([name, at]) => `${name} ${((at - start) / 1000).toFixed(2)}s`,

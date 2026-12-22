@@ -20,8 +20,9 @@ plain.
    result, step back, do it again), so it loops without a jump and its first frame shows the
    change. Film a part small enough to read in the 512-pixel frame: a small window, or `zoom` for
    a view that scrolls. A part that is not 16:10, a column say, can be filmed to its own edges and
-   centred on a field of its colour (`edit.pad`), and an empty stretch between two parts it
-   shows can be closed (`edit.close`). A view that redraws on every keystroke can be held while
+   centred on a field of its colour (`edit.pad`), or on a field of a given height, which draws it
+   at another shot's scale. An empty stretch between two parts it shows can be closed
+   (`edit.close`). A view that redraws on every keystroke can be held while
    the input changes and fade once to the result (`edit.freeze`). A change that ends somewhere
    else (a form, then what it made) can be filmed as shots, each framed on its own part, which
    cross over and open on the last one's result. `scale` films a small part at more than 2x so

@@ -109,9 +109,11 @@ export interface Edit {
   close?: { y: number; height: number };
   /**
    * The box filmed is not 16:10 (a column, say): centre it on a 16:10 field of the colour at its
-   * left edge, so nothing beside it shows.
+   * left edge, so nothing beside it shows. With a height (CSS pixels, after any `close`), the field
+   * is that tall, so the part is centred with room above and below it too: drawn at the scale
+   * that height gives, as another shot is.
    */
-  pad?: boolean;
+  pad?: boolean | { height: number };
   /**
    * Holds part of the picture as it was at mark `from` until mark `to`, then fades to what is
    * really there over `fade` milliseconds. The picture held is the most typical of the half
@@ -245,8 +247,9 @@ export function render(
       if (edit.pad) {
         // A little inside the edge: the outermost pixels can carry the box's own edge.
         const fill = colourAt(join(dir, "f0.png"), 8 * scale, Math.round(h / 2));
-        const pw = Math.max(w, even(height * ratio));
-        const ph = Math.max(height, even(pw / ratio));
+        const tall = typeof edit.pad === "object" ? Math.max(height, px(edit.pad.height)) : height;
+        const pw = Math.max(w, even(tall * ratio));
+        const ph = Math.max(tall, even(pw / ratio));
         chain += `,pad=${pw}:${ph}:(ow-iw)/2:(oh-ih)/2:color=${fill}`;
       }
       return `${chain},scale=${WIDTH}:${HEIGHT}:flags=lanczos,format=yuv444p[v]`;
