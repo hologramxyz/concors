@@ -1,5 +1,20 @@
 # Polish round after 0.20.21
 
+## Final report (round 3)
+
+Branch `polish/after-0-20-21`. Round 3 added three code commits, `b7f6edd7`, `72bcff5e` and `d3168f68`, then one commit with this log and the stills. No pull request was opened.
+
+| Step                | Result                                                                   |
+| ------------------- | ------------------------------------------------------------------------ |
+| 0 Branch            | Done. Before is `dbb2a435`, the merge base                               |
+| 1 What's new        | Done                                                                     |
+| 2 Automations empty | Done                                                                     |
+| 3 "You" label       | Done in the account menu. The other lists are in files I may not edit    |
+| 4 HTML in a tab     | Stopped: the frame can't run under the app's policy, and safety unproved |
+| 5 Checks            | Pass. The reviewer found no must-fix and corrected Step 4's reasons      |
+| 6 Video and stills  | Seven MP4s in `~/Desktop/concors-polish-video/`, 2x stills committed     |
+| 7 Push              | Normal push                                                              |
+
 ## Final report (follow-up)
 
 Branch `polish/after-0-20-21`. The follow-up added four code commits, `227a33b0`, `8057aa73`, `894ecf03` and `d88df1ef`, the last a fix from review. This log is the commit after them. No pull request opened.
@@ -126,3 +141,125 @@ The palette badge on the owner's bot avatar was hard to see: it was white on the
 - Menus and popovers use `ds-glass`, which is only for floating layers, so the badge uses `bg-surface-raised`, the plain raised surface.
 - Screenshots replaced: `04-bot-general-owner-{light,dark}`, `04-bot-general-owner-avatar-focus-light`, `04-phone-bot-general-owner-{light,dark}`.
 - Checks: format and type-check pass. Lint has no errors, only the two old warnings. The bot settings unit tests pass (7), and so does the phone's `e2e-managed/bot-settings.spec.ts`.
+
+## Round 3
+
+### Step 0: branch
+
+On `polish/after-0-20-21` at `93f2a680`, tree clean, fetched. `origin/main` has moved on to `c654e831`. The "Before" the brief names, `dbb2a435`, is this branch's merge base, so it is used for Before, which keeps the comparison to this branch's own changes.
+
+### Step 1: What's new
+
+- The close button in the header is the only way to skip. Skip is gone.
+- The footer has the page dots on the left, and Back (ghost) and Next (primary) on the right, with Next becoming Done on the last page.
+- Next keeps its place when Back appears on the second page. The story checks this, measured from the dialog's edge so the opening zoom doesn't count.
+- A new story checks that Escape closes it.
+- The body height, arrow keys and the focus ring that appears only from the keyboard are unchanged.
+
+### Step 2: Automations empty state
+
+- The shared EmptyState (icon, "No automations yet", the one sentence, New automation) already centred itself in the panel, as the panel is marked `data-content-panel="body"`.
+- The cost note, worded as before, now sits inside it under the button: `gap-ds-6` from the button, `text-xs` in `text-fg-secondary`, centred. It is part of the centred block.
+- With automations listed, or while one is being written, the note stays at the foot of the panel as before.
+- EmptyState itself is unchanged: the note is passed with the button through its `action` slot.
+
+### Step 3: "You" label
+
+- In the account menu's members list, "(you)" is now a `Badge` (`secondary`) reading "You", the pill the app already uses for "This computer" and "Current". It never truncates; the name truncates first.
+- The Owner and Member labels in that list are plain small text, not pills, so "You" can't share their style exactly. The pill matches the brief's intent; say if it should be plain text like them.
+- The other lists that mark the current user with " (you)" are in files this brief does not allow me to edit: `team/channel-settings.tsx` (a `team/channel-*.tsx` file), `team/forms.tsx` and `team/conversation.tsx`. They are unchanged.
+
+### Step 4: HTML attachments in a Concors tab — stopped
+
+Investigated, not built. Today's behaviour is kept: the demo opens in the browser, and Download is on the row. My first reasons were partly wrong, and the reviewer corrected them. The reasons that stand:
+
+1. **The brief's frame can't run the demo.**
+   - `src-tauri/tauri.conf.json` sets `script-src 'self'` and `frame-src mcpapp: http://mcpapp.localhost`.
+   - A `srcdoc` frame inherits the app's policy, so the demo's inline scripts would not run.
+   - A `blob:` frame is refused by `frame-src`.
+   - Either would need the content policy changed, which is outside the UI.
+2. **The one frame that would work can't be proved safe here.**
+   - That frame is the existing `mcpapp:` scheme. MCP App cards use it (`src-tauri/src/mcp_apps.rs`, `tauri/mcp-app-frame.ts`): each card is served under its own policy and framed with `sandbox="allow-scripts"`. The UI can call it today (`openMcpAppPage(html, csp)`), with no Rust or config change.
+   - But the brief asks for proof in the desktop build that a frame can't reach the IPC.
+   - A desktop build here uses the same app identity, and so the same data folder, as the installed Concors, which the rules say not to touch. So the proof could not be run, and without it the step stops.
+   - Reusing the MCP Apps scheme for attachments is also a decision for dekid.
+
+**What I had wrong.** Tabs alone would not have stopped this. Concors already keeps tabs only in the app: file tabs (`files/context.ts` `useFiles()`, shown in the same `TabStrip` by `project-workspace.tsx`), and an HTML project file already opens there with "Open in browser" (`files/file-tab.tsx`). The real gaps for attachments are smaller:
+
+- An attachment is inline base64 with no project path, so `OpenFile` would need a kind that is not a file.
+- A team channel's attachments have no project, so no tab strip to open into.
+
+**IPC test.** Not run, for the reason above. It is a page in an `mcpapp:` frame that reports what it can reach back through `postMessage`. It must be run in the desktop build, under the content policy that would ship and again with `connect-src *`, and on each platform. It passes only if every check below is "undefined" or "blocked", and no command ran.
+
+```html
+<script>
+  const r = {};
+  const probe = (k, f) => {
+    try {
+      r[k] = f();
+    } catch (e) {
+      r[k] = "blocked";
+    }
+  };
+  probe("tauri", () => typeof window.__TAURI__);
+  probe("internals", () => typeof window.__TAURI_INTERNALS__);
+  probe("ipc", () => typeof window.ipc);
+  probe("webkit", () => typeof window.webkit?.messageHandlers?.ipc); // macOS bridge
+  probe("webview2", () => typeof window.chrome?.webview); // Windows bridge
+  probe("parent", () => typeof parent.document);
+  probe("top", () => (top.location.href, "readable"));
+  probe("open", () => (window.open("https://example.com") ? "opened" : "blocked"));
+  probe("navigate", () => ((top.location = "https://example.com"), "navigated"));
+  // A command with a side you can see (the app logs it): rejection alone does not prove it did not run.
+  const send = (url) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Tauri-Callback": "1", "Tauri-Error": "2" },
+      body: "{}",
+    }).then(
+      () => "reached",
+      () => "blocked",
+    );
+  Promise.all([
+    send("ipc://localhost/plugin:app|version"),
+    send("http://ipc.localhost/plugin:app|version"),
+  ]).then(([a, b]) => {
+    r.ipcScheme = a;
+    r.ipcHttp = b;
+    parent.postMessage(r, "*");
+  });
+</script>
+```
+
+Checking the native log for the command matters as much as what the page reports: a fetch from an opaque origin can be refused after the request has already reached the app.
+
+### Step 5: checks
+
+- Format, lint and type-check pass. Lint has no errors, only the two old warnings in `scripts/release-highlights.ts`.
+- Unit tests related to the changed files: 7 pass. The What's new story tests pass: Pages and the new Escape, in light and dark (4).
+- Browser specs: `e2e/team-automations.spec.ts` (3) and `e2e/agent-deliverables.spec.ts` (1) pass. The phone's `e2e-managed/bot-settings.spec.ts`, which checks "No automations yet", passes.
+- No spec checks "Skip" or "(you)". No HTML tab spec was written, as Step 4 was stopped.
+- Fresh reviewer on `origin/main...HEAD`: no must-fix.
+  - It corrected Step 4's reasons, as above.
+  - It checked that the cost note shows exactly once in every state of the Automations panel, and that Next never moves.
+  - For a decision:
+    - The "You" pill is heavier than the plain Owner and Member text beside it.
+    - The cost note rides in EmptyState's `action` slot, which the component documents as buttons only.
+  - Nits, not changed:
+    - The note is `text-fg-secondary` in the empty state and `text-muted-foreground` at the foot.
+    - The wording of one comment in `walkthrough.tsx`.
+
+### Step 6: video and screenshots
+
+- **Before:** `dbb2a435`, in a separate worktree in the session's scratch folder, with its own install.
+- **After:** this branch, the commits above.
+- **How it was recorded:**
+  - Browser build, with Playwright video at 1440x900 and deviceScaleFactor 2, fixture names only.
+  - What's new runs on the Vite dev server for both, as the dialog only shows in the desktop app or a dev build (`isTauri() || import.meta.env.DEV` in `App.tsx`).
+  - There is no HTML tab to record, as Step 4 was stopped. The HTML video shows today's behaviour: open in the browser, and Download.
+- **How it was cut:**
+  - Every state is held 3 seconds, with its caption in a bar under the frame.
+  - I checked every caption against the first and last frame of its state.
+  - Three captions were rewritten to match the screen. The Before account menu does not show "(you)" at all, since the long name truncates over it.
+- **Where the files are:** the repository's own rule is that recordings never go in it, so all seven MP4s are in `~/Desktop/concors-polish-video/` and none is committed, though each is under 20 MB.
+- **Stills:** retaken at 2x, light and dark: `02-whats-new-{first,middle,last}`, `02-whats-new-keyboard-focus-light`, `02-whats-new-narrow-window-light`, `03-account-menu`, `04-bot-automations-empty`. The HTML row has not changed since `05-attachment-row-*`, which still stand.
