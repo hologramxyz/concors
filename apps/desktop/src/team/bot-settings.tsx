@@ -79,7 +79,8 @@ export function BotSettings({
             <div className="space-y-6">
               <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
                 {owner ? (
-                  // The character opens from the avatar itself, as in the empty chat's header.
+                  // The character opens from the avatar itself, as in the empty chat's header. The badge sits
+                  // on the avatar's edge, so it is drawn at full contrast: it is the only way in.
                   <button
                     type="button"
                     aria-label="Customize character"
@@ -89,9 +90,9 @@ export function BotSettings({
                     {avatar}
                     <span
                       aria-hidden="true"
-                      className="absolute right-0 bottom-0 flex size-(--ds-size-control-sm) items-center justify-center rounded-full border bg-surface-raised text-fg-secondary shadow-(--ds-shadow-floating)"
+                      className="absolute right-ds-1 bottom-ds-1 flex size-ds-5 items-center justify-center rounded-full border border-border-default bg-surface-raised text-fg-primary shadow-(--ds-shadow-floating)"
                     >
-                      <Palette className="size-ds-icon-xs" />
+                      <Palette className="size-ds-icon-sm" />
                     </span>
                   </button>
                 ) : (

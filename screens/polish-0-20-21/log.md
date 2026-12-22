@@ -117,3 +117,12 @@ The code for all three was written together from 15:20, then captured together. 
 - Unit tests related to the changed files: 7 pass (`vitest related`, `--bail=0`).
 - Browser specs: agent-deliverables, attachment-errors, attachment-download, team-automations, team-bot-profile and machine-usage pass. The phone's `e2e-managed/bot-settings.spec.ts` passes. managed-team skipped, as above.
 - Reviewer: rules followed, no protected file touched, no "·", no real names, emails or folders. One must-fix, fixed (above). Nits left: the avatar has no hover scale as the chat header's has; `useSave`'s lazy option carries layout and error handling as well.
+
+## Customize badge
+
+The palette badge on the owner's bot avatar was hard to see: it was white on the white card with the subtle border, and the icon used the secondary text colour. Now it uses the raised surface, the default 1px border, the primary text colour and the small icon size, at 20px (`size-ds-5`), on the avatar's bottom-right edge. The whole avatar is still the button (80x85 on the phone), with the existing focus ring and nothing shown only on hover.
+
+- Built in place from tokens. It could become a shared component (an action badge on an avatar) if a second place needs one.
+- Menus and popovers use `ds-glass`, which is only for floating layers, so the badge uses `bg-surface-raised`, the plain raised surface.
+- Screenshots replaced: `04-bot-general-owner-{light,dark}`, `04-bot-general-owner-avatar-focus-light`, `04-phone-bot-general-owner-{light,dark}`.
+- Checks: format and type-check pass. Lint has no errors, only the two old warnings. The bot settings unit tests pass (7), and so does the phone's `e2e-managed/bot-settings.spec.ts`.
