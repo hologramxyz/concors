@@ -252,14 +252,21 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       const form = page.getByRole("dialog", { name: "Assign to bot" });
       await expect(form).toContainText("Website");
       await expect(form.getByRole("combobox", { name: "Coding agent" })).toHaveCount(0);
-      await form.getByRole("textbox", { name: "Goal" }).fill("Review private dependencies");
-      await form.getByRole("textbox", { name: "Done when" }).fill("All packages checked");
+      await form
+        .getByRole("textbox", { name: "Goal" })
+        .fill("Verify release notes against private manifest");
+      await form
+        .getByRole("textbox", { name: "Done when" })
+        .fill("Version matches private manifest");
       await page.screenshot({ path: testInfo.outputPath("assign.png"), animations: "disabled" });
       await form.getByRole("button", { name: "Assign", exact: true }).click();
       await expect(form).toHaveCount(0);
-      await expect(page.getByRole("log").first()).toContainText("Review private dependencies", {
-        timeout: 30000,
-      });
+      await expect(page.getByRole("log").first()).toContainText(
+        "Verify release notes against private manifest",
+        {
+          timeout: 30000,
+        },
+      );
       await button(page, "Tasks").click();
       const card = page
         .getByRole("region", { name: "Needs you", exact: true })
@@ -286,7 +293,9 @@ test("a teammate watches a live coding chat, forks privately and loses access on
         .click();
       await expect(button(page, "reviewer · Done")).toBeVisible({ timeout: 12000 });
       await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
-      await expect(page.getByRole("log").first()).toContainText("Review private dependencies");
+      await expect(page.getByRole("log").first()).toContainText(
+        "Verify release notes against private manifest",
+      );
     });
 
     await test.step("run a bounded coding request from the channel thread", async () => {
