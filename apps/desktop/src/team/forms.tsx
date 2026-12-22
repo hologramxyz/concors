@@ -582,15 +582,11 @@ export function TeamSettings() {
                   className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
-                  <span className="flex min-w-0 grow items-center gap-ds-1 text-ui">
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui">
                     <span className="truncate">{m.name}</span>
-                    {m.id === user && <Badge variant="ghost">You</Badge>}
+                    {m.id === user && <Badge variant="secondary">You</Badge>}
                   </span>
-                  {m.id === team.owner && (
-                    <span className="min-w-ds-8 shrink-[100] truncate text-xs text-fg-secondary">
-                      Owner
-                    </span>
-                  )}
+                  {m.id === team.owner && <Badge variant="secondary">Owner</Badge>}
                 </div>
               ))}
               {view.invites.map((i) => (

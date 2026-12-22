@@ -14,7 +14,7 @@ const badgeVariants = cva(
         destructive: "bg-status-danger-bg text-status-danger [a]:hover:bg-status-danger/20",
         outline:
           "text-fg-primary shadow-[inset_0_0_0_1px_var(--ds-border-control)] [a]:hover:bg-fill-hover",
-        ghost: "text-fg-secondary [a]:hover:bg-fill-hover",
+        ghost: "text-fg-secondary hover:bg-fill-hover",
         link: "text-fg-primary underline underline-offset-4",
       },
     },

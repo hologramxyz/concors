@@ -1168,7 +1168,7 @@ export function TeamConversation({
                   <DropdownMenuItem key={p.id}>
                     <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
                     <span className="min-w-0 truncate">{p.name}</span>
-                    {p.id === user && <Badge variant="ghost">You</Badge>}
+                    {p.id === user && <Badge variant="secondary">You</Badge>}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

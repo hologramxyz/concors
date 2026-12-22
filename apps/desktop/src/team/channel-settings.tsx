@@ -330,9 +330,9 @@ export function ChannelSettingsDialog({
                   className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
                 >
                   <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-1 text-ui font-medium">
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui font-medium">
                     <span className="truncate">{p.name}</span>
-                    {p.id === user && <Badge variant="ghost">You</Badge>}
+                    {p.id === user && <Badge variant="secondary">You</Badge>}
                   </span>
                 </div>
               ))}

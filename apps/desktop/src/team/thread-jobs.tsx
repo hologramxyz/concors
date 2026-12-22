@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BotJob, TeamView, UpdateBotJob } from "@concors/api-client";
 import { BOT_JOB_CAPABILITY, QUEUED_COMPLETION_CAPABILITY } from "@concors/protocol";
 import { api } from "@/auth/api";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -179,7 +180,7 @@ export function NewRequest({
                       <span className="flex min-w-0 items-center gap-ds-2">
                         <BotAvatar name={b.name} appearance={b.appearance} size={20} />
                         <span className="truncate">{b.name}</span>
-                        {suffix && <span className="text-xs text-fg-secondary">{suffix}</span>}
+                        {suffix && <Badge variant="secondary">{suffix}</Badge>}
                       </span>
                     </SelectOption>
                   );

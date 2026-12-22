@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { activeOrganization, type SignedInAuth } from "@/auth/auth-state";
+import { Badge } from "@/components/ui/badge";
 import { MobileSelect } from "./select";
 
 /** Account and Settings use the same organization drawer, never a separate team model. */
@@ -44,7 +45,11 @@ export function MobileOrganizationPicker({
               value: item.id,
               label: item.name,
               ...(item.isPersonal && { tag: "Personal" }),
-              trailing: item.role.charAt(0).toUpperCase() + item.role.slice(1),
+              trailing: (
+                <Badge variant="secondary">
+                  {item.role.charAt(0).toUpperCase() + item.role.slice(1)}
+                </Badge>
+              ),
             })),
           },
         ]}
