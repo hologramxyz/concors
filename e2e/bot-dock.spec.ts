@@ -160,12 +160,13 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await pm.click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
-  await expect(pmWindow).toHaveCSS("height", "720px");
+  // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
+  await expect(pmWindow).toHaveCSS("height", "510px");
   await checkAnchor();
-  await expect(pmWindow).toHaveCSS("width", "512px");
+  await expect(pmWindow).toHaveCSS("width", "384px");
   const reply = dock.locator("[data-bot-bubble]").first();
   // The desktop conversation's 70% cap would squeeze long replies inside the dock.
-  await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(420);
+  await expect.poll(async () => (await reply.boundingBox())?.width ?? 0).toBeGreaterThan(300);
   await page.screenshot({ path: testInfo.outputPath("chat.png"), animations: "disabled" });
 
   const draft = dock.getByPlaceholder("Message @pm");
@@ -184,8 +185,8 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   const scribeWindow = dock.getByRole("region", { name: "scribe", exact: true });
   const secondDraft = scribeWindow.getByPlaceholder("Message @scribe");
   await secondDraft.fill("Draft a release note.");
-  await expect(scribeWindow).toHaveCSS("width", "512px");
-  await expect(pmWindow).toHaveCSS("width", "512px");
+  await expect(scribeWindow).toHaveCSS("width", "384px");
+  await expect(pmWindow).toHaveCSS("width", "384px");
   const left = await pmWindow.boundingBox();
   const right = await scribeWindow.boundingBox();
   if (!left || !right) throw new Error("Both chat windows should be visible");

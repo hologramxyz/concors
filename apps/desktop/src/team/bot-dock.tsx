@@ -368,7 +368,12 @@ function Dock(props: Props) {
                 hideChat(current, "minimize");
               }
             }}
-            className={cn(paneClass, "h-[min(720px,90dvh)] w-[calc(var(--ds-layout-reading)*2/3)]")}
+            // Floats like the bot list, its corners and gap matching the launcher's, at a size that
+            // keeps the page header and the first rows behind it readable.
+            className={cn(
+              paneClass,
+              "mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] rounded-b-ds-lg border-b",
+            )}
           >
             <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
               {!showRail && (

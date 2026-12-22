@@ -8,12 +8,12 @@ import {
 } from "./bot-windows";
 
 it("reserves the launcher, gaps and margins before showing another full chat", () => {
-  expect(dockLayout(599).withRail).toBe(false);
-  expect(dockLayout(600).withRail).toBe(true);
-  expect(dockLayout(971).withDirectory).toBe(false);
-  expect(dockLayout(972).withDirectory).toBe(true);
-  expect(dockLayout(1123).capacity).toBe(1);
-  expect(dockLayout(1124).capacity).toBe(2);
+  expect(dockLayout(471).withRail).toBe(false);
+  expect(dockLayout(472).withRail).toBe(true);
+  expect(dockLayout(843).withDirectory).toBe(false);
+  expect(dockLayout(844).withDirectory).toBe(true);
+  expect(dockLayout(867).capacity).toBe(1);
+  expect(dockLayout(868).capacity).toBe(2);
 });
 
 it("keeps separate conversations with the same name and restores without duplicates", () => {

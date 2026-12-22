@@ -2,7 +2,8 @@ import { layout, primitive } from "@/design-system/tokens";
 
 export const quickChatLimit = 3;
 export const directoryWidth = 360;
-const width = (parseFloat(layout.reading) * 2) / 3;
+// Half the reading width, so a floating chat leaves most of the page behind it readable.
+const width = parseFloat(layout.reading) / 2;
 const gap = parseFloat(primitive.space[3]);
 const rail = parseFloat(primitive.size.touch) + gap;
 const margins = 2 * parseFloat(primitive.space[4]);
