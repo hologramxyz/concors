@@ -305,10 +305,44 @@ struct Runtime {
     script: Option<PathBuf>,
 }
 
+/// Removes the Windows verbatim prefix (`\\?\`) that Tauri's `resource_dir()` returns on Windows.
+///
+/// Node.js's `fs.realpathSync` fails with `EISDIR: lstat 'C:'` when its entry script is passed as
+/// a verbatim drive path (`\\?\C:\...`), crashing the bundled daemon before it can start.
+fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    let Some(raw) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    let Some(rest) = raw.strip_prefix(r"\\?\") else {
+        return path.to_path_buf();
+    };
+    if rest
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(r"UNC\"))
+        && rest.len() > 4
+    {
+        return PathBuf::from(format!(r"\\{}", &rest[4..]));
+    }
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
 /// The runtime inside a resource directory. Unix bundles start through `bin/concors-daemon`, a
 /// shell script; Windows cannot run one, and a `.cmd` wrapper would sit between the app and Node,
 /// so stopping the gateway would stop only the wrapper. There the app runs the bundled Node itself.
 fn runtime_in(resources: &Path, windows: bool) -> Option<Runtime> {
+    let resources = if windows {
+        strip_windows_verbatim_prefix(resources)
+    } else {
+        resources.to_path_buf()
+    };
     let daemon = resources.join("daemon");
     let runtime = if windows {
         Runtime {
@@ -384,7 +418,8 @@ pub fn stop_local_daemon(daemon: State<'_, LocalDaemon>) -> Result<LocalDaemonSt
 #[cfg(test)]
 mod tests {
     use super::{
-        appimage_environment, ready_port, runtime_in, separate_data_dir, Profile, Runtime,
+        appimage_environment, ready_port, runtime_in, separate_data_dir,
+        strip_windows_verbatim_prefix, Profile, Runtime,
     };
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
@@ -538,6 +573,64 @@ mod tests {
                 script: None,
             })
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn windows_verbatim_prefixes_are_stripped_for_drive_and_unc_paths() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\C:\Users\fei\AppData\Local\Concors")),
+            PathBuf::from(r"C:\Users\fei\AppData\Local\Concors")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\d:\Apps\Concors")),
+            PathBuf::from(r"d:\Apps\Concors")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\server\share\Concors")),
+            PathBuf::from(r"\\server\share\Concors")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\unc\server\share\Concors")),
+            PathBuf::from(r"\\server\share\Concors")
+        );
+        // Non-verbatim, Unix, and volume-GUID paths stay untouched.
+        for unchanged in [
+            r"C:\Users\fei\AppData\Local\Concors",
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\Concors",
+            "/opt/concors/resources",
+        ] {
+            assert_eq!(
+                strip_windows_verbatim_prefix(Path::new(unchanged)),
+                PathBuf::from(unchanged)
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_canonicalized_windows_resource_dir_drops_its_verbatim_prefix() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!(
+            "concors-verbatim-runtime-test-{}",
+            std::process::id()
+        ));
+        let daemon = root.join("daemon");
+        fs::create_dir_all(daemon.join("bin")).unwrap();
+        fs::create_dir_all(daemon.join("lib")).unwrap();
+        fs::write(daemon.join("bin").join("node.exe"), "").unwrap();
+        fs::write(daemon.join("lib").join("cli.js"), "").unwrap();
+
+        let canonical = fs::canonicalize(&root).unwrap();
+        assert!(canonical.to_string_lossy().starts_with(r"\\?\"));
+
+        let runtime = runtime_in(&canonical, true).unwrap();
+        assert!(!runtime.program.to_string_lossy().starts_with(r"\\?\"));
+        let script = runtime.script.as_ref().unwrap();
+        assert!(!script.to_string_lossy().starts_with(r"\\?\"));
+        assert!(runtime.program.is_file());
+        assert!(script.is_file());
+
         fs::remove_dir_all(root).unwrap();
     }
 
