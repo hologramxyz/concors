@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { changeWindow, dockLayout, emptyWindows, fitWindows } from "./bot-windows";
+import {
+  changeWindow,
+  directoryClearance,
+  dockLayout,
+  emptyWindows,
+  fitWindows,
+} from "./bot-windows";
 
 it("reserves the launcher, gaps and margins before showing another full chat", () => {
   expect(dockLayout(599).withRail).toBe(false);
@@ -32,4 +38,25 @@ it("bounds retained windows and distinguishes closing a conversation from minimi
   state = changeWindow(state, "f", "close", 2);
   expect(state).toEqual({ open: [], minimized: ["e", "d", "c"], closed: ["f"] });
   expect(changeWindow(state, "f", "open", 2).closed).toEqual([]);
+});
+
+it("lifts the bot directory above the composers it would cover", () => {
+  const panel = { top: 0, bottom: 800 };
+  const directory = { left: 600, right: 960 };
+  const composer = { top: 650, bottom: 780, left: 200, right: 940 };
+  expect(directoryClearance(panel, directory, [])).toEqual({ bottom: 16 });
+  // An approval above the composer counts: the directory clears the higher of the two.
+  const approval = { ...composer, top: 480, bottom: 640 };
+  expect(directoryClearance(panel, directory, [composer, approval])).toEqual({
+    bottom: 336,
+    height: 416,
+  });
+  // A composer to the side, or one hidden (no height), leaves the directory where it was.
+  const aside = { ...composer, right: 600 };
+  const hidden = { ...composer, top: 0, bottom: 0 };
+  expect(directoryClearance(panel, directory, [aside, hidden])).toEqual({ bottom: 16 });
+  // Too little room above: covering the composer beats a list too short to use.
+  expect(directoryClearance(panel, directory, [{ ...composer, top: 200 }])).toEqual({
+    bottom: 16,
+  });
 });

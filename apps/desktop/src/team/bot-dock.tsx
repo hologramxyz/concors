@@ -25,6 +25,7 @@ import { botRoom, ensureBotRoom } from "./bot-room";
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
+  directoryClearance,
   directoryWidth,
   dockLayout,
   emptyWindows,
@@ -60,6 +61,8 @@ function Dock(props: Props) {
   const [windows, setWindows] = useState(emptyWindows);
   const dock = useRef<HTMLElement>(null);
   const [panelWidth, setPanelWidth] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState<ReturnType<typeof directoryClearance>>();
   const layout = dockLayout(panelWidth);
   const [busy, start] = useState(false);
   const [error, fail] = useState("");
@@ -204,6 +207,28 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  // The composers to keep clear of are the page's, not those of chats open in the dock.
+  useLayoutEffect(() => {
+    const panel = dock.current?.parentElement;
+    const directory = list.current;
+    if (!open || !panel || !directory) return;
+    const composers = [...panel.querySelectorAll(".dock-aware-composer")].filter(
+      (element) => !dock.current?.contains(element),
+    );
+    const measure = () =>
+      setLift(
+        directoryClearance(
+          panel.getBoundingClientRect(),
+          directory.getBoundingClientRect(),
+          composers.map((element) => element.getBoundingClientRect()),
+        ),
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    for (const element of composers) observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
 
   if (!available) return null;
   const lookup = (keys: string[]) =>
@@ -403,8 +428,15 @@ function Dock(props: Props) {
       ))}
       {open && (
         <div
+          ref={list}
           className={cn(paneClass, "mb-ds-4 rounded-b-ds-lg border-b")}
-          style={{ width: directoryWidth }}
+          style={{
+            width: directoryWidth,
+            ...(lift?.height !== undefined && {
+              marginBottom: lift.bottom,
+              maxHeight: `min(720px, 90dvh, ${lift.height}px)`,
+            }),
+          }}
         >
           <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
             <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
