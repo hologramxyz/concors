@@ -67,7 +67,7 @@ export const Directory: StoryObj = {
     await expect(shortcuts[0]).toHaveAccessibleName("Open chat with Editor");
     await expect(shortcuts[0]).toHaveAccessibleDescription("Unread");
     await userEvent.click(launcher);
-    await expect(canvas.getAllByRole("button", { name: /^Open chat with/ })).toHaveLength(3);
+    await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
     const search = canvas.getByRole("searchbox", { name: "Search bots" });

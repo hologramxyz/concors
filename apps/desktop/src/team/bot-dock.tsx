@@ -220,8 +220,9 @@ function Dock(props: Props) {
   const showRail = open ? layout.directoryRail : !visible.length || layout.withRail;
   // A small team keeps the same positions even as opening a conversation
   // clears its unread badge. Larger rosters keep recently used bots handy.
-  const quickChats =
-    roster.length <= quickChatLimit
+  const quickChats = open
+    ? []
+    : roster.length <= quickChatLimit
       ? roster
       : [
           ...lookup(windows.recent),
