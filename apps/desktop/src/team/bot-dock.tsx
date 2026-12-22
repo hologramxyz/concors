@@ -410,12 +410,12 @@ function Dock(props: Props) {
         <Bot className="size-ds-icon-lg" />
       )}
       {overflow && (
-        // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill:
-        // about 6px in from the corner of the 44 on desktop, and of the 40 on the phone, whose
-        // glass adds a 1px border.
+        // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
+        // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
+        // phone's 1px border, these are the steps that put the centre nearest that point.
         <BotDot
           needsYou={overflow.needsYou}
-          ring={compact ? "top-0.5 right-0.5 ring-surface/38" : "top-1 right-1 ring-glass"}
+          place={compact ? "top-0.5 right-0.5" : "top-1 right-1"}
         />
       )}
     </button>
@@ -584,8 +584,8 @@ function Dock(props: Props) {
 }
 
 // One face fills the circle. Several sit side by side in the pill, needs-you first, with a count
-// of the others after them (one face and the count on a narrow phone); nothing overlaps. On hover or keyboard focus the faces grow a little,
-// inside the pill's padding (desktop only: a phone has no hover, and a tap opens the same list);
+// of the others after them (one face and the count on a narrow phone); nothing overlaps. On hover
+// or keyboard focus the faces grow a little, inside the pill's padding (desktop only: a phone has no hover, and a tap opens the same list);
 // reduced motion keeps them still.
 function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
   const size = faces.length === 1 && !more ? 28 : 24;

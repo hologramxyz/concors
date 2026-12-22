@@ -61,20 +61,21 @@ export function NewBot({
   );
 }
 
-export function BotDot({ needsYou, ring }: { needsYou: boolean; ring?: string }) {
+export function BotDot({ needsYou, place }: { needsYou: boolean; place?: string }) {
   return (
     <span
       aria-hidden="true"
       title={needsYou ? "Needs you" : "Unread"}
       className={cn(
         // The design system's marks: attention for needs you, ink for something new. On a
-        // launcher it is the Icon badge's 6px dot; in a row, beside the name, the larger one.
-        ring ? "size-[6px]" : "size-ds-2",
+        // launcher it is IconBadge's 6px dot; in a row, beside the name, the larger one.
+        place ? "size-[6px]" : "size-ds-2",
         "shrink-0 rounded-full",
         needsYou ? "bg-attention-mark" : "bg-primary",
-        // On a launcher, a 2px ring of the launcher's own glass, so the dot is cut out of it with
-        // no halo of another colour; where it sits is the launcher's to say.
-        ring && cn("absolute ring-2", ring),
+        // No ring on a launcher: the dot touches nothing but the launcher's own glass, which shows
+        // up to it in every state (hover, pressed, dark), where a painted ring of see-through glass
+        // would double it into a halo. Where it sits is the launcher's to say.
+        place && cn("absolute", place),
       )}
     />
   );

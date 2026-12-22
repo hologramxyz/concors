@@ -96,9 +96,10 @@ async function expectFits(launcher: HTMLElement, height: number) {
   await expect(faces.top - (faces.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
 }
 
-// The dot is the Icon badge's 6px, centred on the launcher's rounded end where it crosses 45
-// degrees, and on desktop its ring is the launcher's own glass, so it has no halo.
-async function expectDot(launcher: HTMLElement, glass: boolean) {
+// The dot is IconBadge's 6px, centred on the launcher's rounded end where it crosses 45 degrees,
+// with no ring: the launcher's own glass shows up to it, so it has no halo in any state.
+// `border` is the phone glass's 1px border, drawn by mobile.css, which stories do not load.
+async function expectDot(launcher: HTMLElement, border = 0) {
   const dot = launcher.querySelector<HTMLElement>('[title="Unread"], [title="Needs you"]');
   if (!dot) throw new Error("No dot");
   const box = dot.getBoundingClientRect();
@@ -107,15 +108,12 @@ async function expectDot(launcher: HTMLElement, glass: boolean) {
   const outer = launcher.getBoundingClientRect();
   const radius = outer.height / 2;
   const off = Math.hypot(
-    box.left + box.width / 2 - (outer.right - radius),
-    box.top + box.height / 2 - (outer.top + radius),
+    box.left + box.width / 2 - border - (outer.right - radius),
+    box.top + box.height / 2 + border - (outer.top + radius),
   );
-  // Within 2px: the phone's glass has a 1px border from mobile.css, which stories do not load.
-  await expect(Math.abs(off - radius)).toBeLessThan(2);
-  if (glass)
-    await expect(getComputedStyle(dot).boxShadow).toContain(
-      getComputedStyle(launcher).backgroundColor,
-    );
+  // Within a third of a spacing step (3.25px here): the nearest the steps come.
+  await expect(Math.abs(off - radius)).toBeLessThan(1.25);
+  await expect(getComputedStyle(dot).boxShadow).toBe("none");
 }
 
 export const Directory: StoryObj = {
@@ -134,7 +132,7 @@ export const Directory: StoryObj = {
       "+2",
     );
     await expectFits(launcher, 44);
-    await expectDot(launcher, true);
+    await expectDot(launcher);
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
@@ -157,7 +155,7 @@ export const OneBot: StoryObj = {
     const box = launcher.getBoundingClientRect();
     await expect(box.width).toBeCloseTo(box.height, 0);
     await expectFits(launcher, 44);
-    await expectDot(launcher, true);
+    await expectDot(launcher);
   },
 };
 
@@ -213,7 +211,7 @@ export const Compact: StoryObj = {
       "+2",
     );
     await expectFits(launcher, 40);
-    await expectDot(launcher, false);
+    await expectDot(launcher, 1);
     await userEvent.click(launcher);
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
@@ -235,7 +233,7 @@ export const CompactNarrow: StoryObj = {
       "+3",
     );
     await expectFits(launcher, 40);
-    await expectDot(launcher, false);
+    await expectDot(launcher, 1);
     await expect(launcher.getBoundingClientRect().width).toBeGreaterThan(40);
   },
 };
