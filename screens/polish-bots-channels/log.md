@@ -2,6 +2,18 @@
 
 ## Final report
 
+### Bot cluster (2026-12-22)
+
+- Step 1, the bots' faces are the launcher: done (`2043d4f0`). Up to three faces in a triangle,
+  needs you, then unread, then minimized, in front; the robot stays only when there are no bots;
+  the shortcut column is gone and minimized chats reopen from the list.
+- Step 2, check pass: done. Reviewer fixes in `9c3481f2` (the dot follows the front face, faces
+  drawn back to front instead of z-index, the existing `mobile-hit-area`, `base-out` on leaving,
+  no parting on the phone). Format and typecheck clean, lint 0 errors (2 old warnings), unit 6,
+  stories 10, specs 9 passed (managed-sharing skipped: needs the control plane).
+- Step 3, screenshots: done (`43d92d43`), plus `d86234f5` to keep the phone's faces inside its
+  launcher. New `7-cluster-*` and `7-phone-cluster`; every shot showing the dock retaken.
+
 ### Follow-up (2026-12-22)
 
 - Step 1, Bots panel anchors to the launcher: done (`96c77542`, plus review fix `991dca4e`).
