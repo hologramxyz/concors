@@ -60,21 +60,26 @@ function Example({ compact = false, empty = false, bots: only = names }) {
 }
 
 // The launcher keeps the touch height (40 on the phone) whatever it holds. Faces and the count
-// sit inside it, side by side, with nothing overlapping.
+// sit inside it, side by side, with nothing overlapping, and the faces stay inside once grown by
+// the hover's 5%.
 async function expectFits(launcher: HTMLElement, height: number) {
   const outer = launcher.getBoundingClientRect();
-  await expect(outer.height).toBe(height);
-  const marks = [...launcher.querySelectorAll("[data-bot-avatar], [data-bot-count]")].map((mark) =>
-    mark.getBoundingClientRect(),
-  );
-  for (const [index, box] of marks.entries()) {
+  await expect(outer.height).toBeCloseTo(height, 0);
+  const marks = [...launcher.querySelectorAll("[data-bot-avatar], [data-bot-count]")];
+  const boxes = marks.map((mark) => mark.getBoundingClientRect());
+  const faces = marks[0]?.parentElement?.parentElement?.getBoundingClientRect();
+  for (const [index, box] of boxes.entries()) {
     await expect(box.left).toBeGreaterThanOrEqual(outer.left);
     await expect(box.right).toBeLessThanOrEqual(outer.right);
     await expect(box.top).toBeGreaterThanOrEqual(outer.top);
     await expect(box.bottom).toBeLessThanOrEqual(outer.bottom);
-    const next = marks[index + 1];
+    const next = boxes[index + 1];
     if (next) await expect(box.right).toBeLessThanOrEqual(next.left);
   }
+  if (!faces) throw new Error("No faces to measure");
+  const grow = (faces.width * 0.05) / 2;
+  await expect(faces.left - grow).toBeGreaterThanOrEqual(outer.left);
+  await expect(faces.top - (faces.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
 }
 
 export const Directory: StoryObj = {
@@ -113,7 +118,7 @@ export const OneBot: StoryObj = {
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(1);
     const box = launcher.getBoundingClientRect();
-    await expect(box.width).toBe(box.height);
+    await expect(box.width).toBeCloseTo(box.height, 0);
     await expectFits(launcher, 44);
   },
 };
@@ -174,6 +179,17 @@ export const Compact: StoryObj = {
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+export const CompactOneBot: StoryObj = {
+  render: () => <Example compact bots={["Scout"]} />,
+  play: async ({ canvas }) => {
+    // On the phone one bot keeps the 40 circle.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    const box = launcher.getBoundingClientRect();
+    await expect(box.width).toBeCloseTo(box.height, 0);
+    await expectFits(launcher, 40);
   },
 };
 

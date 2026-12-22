@@ -409,3 +409,16 @@
   its pane, which the gutter in `App.tsx` uses instead of the touch size.
 - Stories: one bot stays round; the launcher keeps its height; faces and count stay inside and
   never overlap (desktop, phone, "+12"). The bot-dock spec checks the pill.
+
+### Step 2: checks (done)
+
+- Format and typecheck clean; lint 0 errors (the same 2 warnings); unit 6/6; Team/Bot dock
+  stories 18/18; browser specs bot-dock, task-bot and personal-agent-bot 9/9.
+- Fresh reviewer: nothing blocking. Fixed: the dot sat in the corner of the box, off the rounded
+  end; it now sits on the edge (`top-0.5 right-0.5`, as used elsewhere). The width is written to
+  the pane only when it changes. The stories again check the faces once grown by the hover,
+  compare sizes allowing for fractional pixels, and add a one-bot phone circle.
+- Noted, not changed: the dot is 8px with the surface ring it already had (the Icon badge proper
+  is 6px on a 16px mark); the hidden dock on Settings still matches the gutter rule, so Settings
+  keeps the circle's gutter, as before; on a narrow phone the pill (about 96 wide) leaves the
+  project switcher less room than the 40 circle did.

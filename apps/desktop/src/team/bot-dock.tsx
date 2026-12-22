@@ -230,17 +230,24 @@ function Dock(props: Props) {
     return () => observer.disconnect();
   }, [compact, available]);
   // The page keeps a gutter clear of the launcher (`--bot-dock-gutter`), so tell it how wide the
-  // launcher is: the pill grows with the faces and the count.
+  // launcher is: the pill grows with the faces and the count. Written only when it changes, and
+  // removed when the dock goes away or is hidden (Settings), where the gutter falls back to the
+  // circle's width.
+  const gutterPanel = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     const width = launcherRef.current?.offsetWidth;
     if (!panel || compact || !width) return;
-    panel.style.setProperty("--bot-launcher-width", width + "px");
-    // The panel outlives the dock: on Settings it has no launcher to keep clear of.
-    return () => {
-      panel.style.removeProperty("--bot-launcher-width");
-    };
+    gutterPanel.current = panel;
+    if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
+      panel.style.setProperty("--bot-launcher-width", width + "px");
   });
+  useLayoutEffect(
+    () => () => {
+      gutterPanel.current?.style.removeProperty("--bot-launcher-width");
+    },
+    [],
+  );
   // A full bot chat asked to float again: open it here once its entry has loaded.
   const request = useFloatRequest();
   const floatable = compact
