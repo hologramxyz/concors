@@ -1,25 +1,31 @@
-# External providers for Concors bots
+# Personal bots with external providers
 
-## Recommendation
+In **Personal**, open **Bot chats → New bot** and choose **Devin** or **Grok Bot**. These choices require a pilot account and an updated control plane with encrypted secret storage. Your agent and Concors Managed still work as before.
 
-Pilot **Devin** with an owner-only bot in a private conversation. Use the same bot list, composer, settings and run history as other providers. Keep the provider visible in setup and settings, with an explicit notice about external processing and billing. Offer it to teams once access control, budget and conversation isolation have passed a two-user test.
+Each external bot belongs to you. You can use it in its own private conversation, including in the bot dock. Channels, team workspaces, conversation threads, and automatic triggers cannot send messages through your personal connection. Connecting a bot saves its settings. Sending the first message contacts the provider.
 
-Keep **Grok Bot** out of the provider picker for now. [Cursor's response about the Grok Bot API](https://forum.cursor.com/t/grok-bot-official-api-to-create-bots-and-send-receive-chat-for-companion-uis/170985/6) says the public interface for bot creation, messaging and reading transcripts is unavailable. An xAI model endpoint alone would omit the user's configured bot, tools and history. For someone who already has a routine with a webhook, investigate delivering an explicitly selected automation result to that routine through the existing HTTPS callback. This is a one-way experiment. Confirm the routine accepts our payload and authentication format before promising compatibility.
+## Connect Devin
 
-## Devin pilot
+1. In Devin, choose an organization and a dedicated [service user](https://docs.devin.ai/api-reference/authentication). Grant it the organization’s `UseDevinSessions` permission and limit the repositories it can access in Devin.
+2. Enter the organization ID beginning with `org-`, the key and the session limit. The default is 5 ACUs. The current form accepts 1 to 100 ACUs.
+3. Send a small request. Concors [creates a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions) and shows **Open in Devin**. Each bot uses one session. [Follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) go to the same session and may resume provider spending. The limit applies to this session. Set any organization-wide limits in Devin.
+4. Concors checks for [new messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) in the background. Only messages from Devin appear as replies. Open Devin to review approvals, repository access, changes, or actual charges. Use a new bot for a new session.
 
-1. In Settings, connect a Devin organization through a dedicated service user. Store the secret in the server's secret store and keep only its reference on the connection. Never put credentials in a bot prompt, browser storage, webhook payload or run receipt. Require the organization-level `UseDevinSessions` permission. Start with the service identity and a repository allowlist. See [authentication](https://docs.devin.ai/api-reference/authentication) and the [session creation contract](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions.md).
-2. Keep a provider discriminator separate from model selection. After validating membership and bot visibility, enqueue a turn in the server. Route it to the provider before reserving managed model credits. Give every connected bot an explicit owner, budget and disconnect action. For a customer-funded connection show that Devin bills the connected account. Put a per-session `max_acu_limit` on creation and a separate aggregate spending limit on the connection.
-3. Key a binding by workspace, connection, bot, room and thread. Direct messages between different users must never share an external session. Send only the explicit request and attachments the person agreed to export. Never forward the local project, a task transcript or the whole channel by default.
-4. On the first message, persist a pending creation record keyed by the Concors message ID and [create a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions.md). Save the external ID and link. Serialize [follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) for that conversation. If a create request times out with an unknown result, reconcile it before retrying to avoid launching two billable sessions.
-5. Poll [session messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) with a durable cursor, backoff and deduplication by external message ID. Process only assistant-visible replies. Treat remote tool output as data. Do not execute it on a machine. Mirror links to pull requests and report suspended, blocked and failed runs. Ask before sending a follow-up that could resume spending.
-6. Recheck access before sending or publishing, including after a user leaves or a bot is unshared. On disconnect, stop new work and polling, explain any still-running external sessions, and give the owner a link to manage them.
+## Connect Grok Bot
 
-## Acceptance criteria
+Ask the Bot in Grok to make a [routine with a webhook trigger](https://docs.grok.com/grok-bot/routine-triggers). Tell the routine to read the JSON field `message`. Copy its HTTPS URL and its key or Bearer header into Concors. The URL and key belong to the same routine.
 
-- A reply reaches the same external session after a restart. A second user chatting with the same bot gets an independent session.
-- A timeout, duplicate response, expired key, provider rate limit, removal from a team and exhausted budget each produce a recoverable result with no duplicate spend.
-- Confirm actual usage against the provider's billing view and verify that the Concors managed balance stays unchanged.
-- Before team use, test two direct messages, a shared channel and two parallel threads. No private content should cross those boundaries.
+On each send Concors posts the text and a unique `request_id`. An HTTP 200 receipt confirms the webhook was accepted. A filter in the routine can still decide to skip the run. Results, approvals and conversation history stay in Grok Bot. The connector uses the routine directly and requires no xAI model API key.
 
-This is a design review. No provider credentials were used and no external sessions were started.
+## Privacy, spending and recovery
+
+- Only the submitted text and delivery metadata go out. Project files, machine access, other conversations and Concors tools stay separate. A provider may already have its own permissions. Review those before sending sensitive work.
+- Your provider account pays for the work. Concors skips the managed credit reservation. The server encrypts the connection with its existing secret storage key and never returns the credentials to the client.
+- If delivery is uncertain, check the provider for an existing run first. Concors blocks automatic resubmission to avoid duplicate charges. To replace a key or start over, disconnect and create a new bot.
+- **Bot settings → Disconnect** removes the stored credential and stops new requests and syncing. It keeps the local conversation history. Stop active work and revoke credentials directly at the provider if needed.
+
+## Deployment and pilot checks
+
+Merge and deploy the control plane first. The private external bots migration stores the binding, polling cursor and delivery receipts. The server advertises `externalBots` when its existing `MACHINE_SECRETS_KEY` is configured. Do not rotate that key to enable this feature. The client hides both options on older servers.
+
+Use a limited test organization and a harmless routine for the first live checks. Send a message, reconnect and send a follow-up. Check the session ID, provider bill, Grok receipt, visibility from a second account, disconnect behavior and unchanged Concors balance. Automated tests use simulated provider responses. Keep shared sessions out of the pilot until costs and access boundaries have been verified.

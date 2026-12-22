@@ -34,7 +34,7 @@ import {
   modelCatalog,
   type InputHandler,
 } from "./contract.ts";
-import { acpMcp } from "./mcp.ts";
+import { acpMcp, withProposalInstruction } from "./mcp.ts";
 import type { NativeTurn } from "./history.ts";
 import type { launch } from "./launch.ts";
 
@@ -448,12 +448,11 @@ export class AcpProvider extends EventProvider {
     this.controls.steer = this.controls.steerAttachments = this.antigravity;
   }
   private mcpServers() {
-    // The built-in scheduling endpoint uses HTTP. Older ACP agents get the shell tool
-    // instructions instead; an unsupported injected transport must not prevent startup.
+    // Only pass built-in HTTP endpoints if the agent negotiated the transport.
     return acpMcp(
       (this.config.params?.mcpServers ?? []).filter(
         (server) =>
-          server.name !== "concors-schedules" ||
+          !["concors-schedules", "concors-next-steps"].includes(server.name) ||
           (this.config.params?.supportsMcpServers !== false &&
             this.capabilities.mcpCapabilities?.http === true),
       ),
@@ -1134,7 +1133,13 @@ export class AcpProvider extends EventProvider {
   }
   private async promptBlocks(p: Record<string, unknown>): Promise<ContentBlock[]> {
     const prompt: ContentBlock[] = [];
-    for (const input of array(p["input"]).map(object)) {
+    const instruction =
+      this.antigravity &&
+      p["proposalInstruction"] &&
+      this.mcpServers().some((server) => server.name === "concors-next-steps")
+        ? p["proposalInstruction"]
+        : undefined;
+    for (const input of withProposalInstruction(p["input"], instruction).map(object)) {
       if (input["type"] === "text") prompt.push({ type: "text", text: string(input["text"]) });
       if (input["type"] === "localImage") {
         if (!this.capabilities.promptCapabilities?.image) {

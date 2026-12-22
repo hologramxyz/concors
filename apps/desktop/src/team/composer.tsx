@@ -1,3 +1,4 @@
+import { AttachedChat, AttachChat, type ChatAttachment } from "./share-controls";
 import type { MachineChat } from "./conversation";
 import { Square } from "lucide-react";
 import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
@@ -85,11 +86,13 @@ function prefixLine(
  */
 export function TeamComposer({
   local,
+  attachment,
   teamId,
   threadId,
   input,
   mode = "slack",
   compact = false,
+  docked = false,
   room,
   view,
   user,
@@ -102,12 +105,14 @@ export function TeamComposer({
   onEditLast,
   placeholder,
 }: {
+  attachment?: ChatAttachment | undefined;
   teamId: string;
   threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
   local?: Pick<MachineChat, "disabled" | "model" | "stop"> | undefined;
   mode?: "slack" | "agent";
   compact?: boolean;
+  docked?: boolean;
   room: TeamView["rooms"][number];
   view: TeamView;
   user: string | null;
@@ -122,7 +127,7 @@ export function TeamComposer({
 }) {
   const { home, openUsage } = useTeam();
   const balanceId = useId();
-  const count = local ? 0 : addressedBots(draft, room, view);
+  const count = local || attachment?.selected ? 0 : addressedBots(draft, room, view);
   const balance = home.data?.micros;
   const hold = count * (home.data?.turnReserve ?? 0);
   const short = balance !== undefined && balance < hold;
@@ -216,7 +221,11 @@ export function TeamComposer({
     insertAt(next, start + snippet.length);
   };
 
-  const canSend = !local?.disabled && !short && !!draft.trim() && draft.length <= 4000 && !pending;
+  const canSend =
+    !local?.disabled &&
+    !short &&
+    !pending &&
+    (attachment?.selected ? draft.length <= 2000 : !!draft.trim() && draft.length <= 4000);
   const microphone = (
     <ControlTooltip
       text={unavailable ?? "Dictate a message"}
@@ -275,15 +284,24 @@ export function TeamComposer({
     );
   const notice =
     dictation.error ??
-    (draft.length > 4000
-      ? "Shorten your message to 4,000 characters before sending."
-      : help && unavailable);
+    (attachment?.selected && draft.length > 2000
+      ? "Shorten your note to 2,000 characters."
+      : draft.length > 4000
+        ? "Shorten your message to 4,000 characters before sending."
+        : help && unavailable);
 
   // Tool buttons as the design system's composer draws them: 28px, round, secondary text.
   const fmtBtn =
     "inline-flex size-[28px] items-center justify-center rounded-ds-pill text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus";
 
-  return (
+  const picker =
+    local?.model ??
+    (model !== undefined && onModel && (
+      <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
+    ));
+  // A docked bot gets one line for the message and actions, with the model above it.
+  const inline = docked && mode === "agent";
+  const form = (
     <form
       data-team-composer=""
       onSubmit={(e) => {
@@ -295,13 +313,18 @@ export function TeamComposer({
       // Inside, 16 to what is seen on every side, 8 between the text and the tools' icons.
       className={cn(
         "relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
-        !mobile && "flex flex-col ds-composer-pad",
+        inline
+          ? "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-ds-2 py-ds-2 pr-ds-2 pl-ds-4"
+          : !mobile && "flex flex-col ds-composer-pad",
       )}
     >
       {notice && (
         <p
           role="alert"
-          className={cn("text-xs text-fg-secondary", mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2")}
+          className={cn(
+            "text-xs text-fg-secondary",
+            inline ? "col-span-full" : mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2",
+          )}
         >
           {notice}
         </p>
@@ -404,6 +427,13 @@ export function TeamComposer({
         </div>
       )}
 
+      {attachment?.selected && (
+        <AttachedChat
+          chat={attachment.selected}
+          disabled={pending}
+          remove={() => attachment.choose(undefined)}
+        />
+      )}
       <textarea
         data-agent-composer=""
         ref={input}
@@ -411,7 +441,7 @@ export function TeamComposer({
         rows={1}
         maxLength={4000}
         value={draft}
-        placeholder={placeholder}
+        placeholder={attachment?.selected ? "Add an optional note…" : placeholder}
         onBlur={() => typing?.stop()}
         onChange={(e) => {
           typing?.edit(e.target.value);
@@ -449,11 +479,13 @@ export function TeamComposer({
         }}
         className={cn(
           "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
-          !mobile
-            ? "ds-composer-text"
-            : compact
-              ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
-              : "min-h-[48px] px-4 pt-3 pb-1.5",
+          inline
+            ? "py-ds-1"
+            : !mobile
+              ? "ds-composer-text"
+              : compact
+                ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
+                : "min-h-[48px] px-4 pt-3 pb-1.5",
         )}
       />
 
@@ -461,15 +493,12 @@ export function TeamComposer({
         <div
           className={cn(
             "flex items-center gap-ds-1",
-            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools",
+            !inline && (mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools"),
           )}
         >
-          {local?.model}
-          {model && onModel && (
-            <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
-          )}
-          <span className="flex-1" />
-          {usage}
+          {!inline && picker}
+          {!inline && <span className="flex-1" />}
+          {!inline && usage}
           {microphone}
           {local?.stop && (
             <Button
@@ -498,6 +527,13 @@ export function TeamComposer({
             mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools -ml-[7px]!",
           )}
         >
+          {attachment && (
+            <AttachChat
+              attachment={attachment}
+              disabled={pending}
+              focus={() => input.current?.focus()}
+            />
+          )}
           <button
             type="button"
             aria-label="Toggle formatting"
@@ -552,5 +588,17 @@ export function TeamComposer({
         </div>
       )}
     </form>
+  );
+  if (!inline) return form;
+  return (
+    <>
+      {(picker || usage) && (
+        <div className="mb-ds-2 flex min-w-0 items-center gap-ds-2">
+          {picker}
+          {usage}
+        </div>
+      )}
+      {form}
+    </>
   );
 }

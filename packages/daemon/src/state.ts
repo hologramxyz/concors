@@ -1,5 +1,8 @@
 import type { DaemonInfo, DaemonStatus } from "@concors/protocol";
 import {
+  BOT_JOB_CAPABILITY,
+  WATCH_EXPORT_CAPABILITY,
+  WATCH_ACTIVITY_CAPABILITY,
   PERSONAL_BOTS_CAPABILITY,
   WORKSPACE_BOTS_CAPABILITY,
   ATTACHMENT_UPLOADS_CAPABILITY,
@@ -121,6 +124,9 @@ export class DaemonState {
         "project-file-create",
         "folder-workspaces",
         "agent-chat",
+        BOT_JOB_CAPABILITY,
+        WATCH_EXPORT_CAPABILITY,
+        WATCH_ACTIVITY_CAPABILITY,
         PERSONAL_BOTS_CAPABILITY,
         WORKSPACE_BOTS_CAPABILITY,
         "agent-resume-sessions",

@@ -38,6 +38,19 @@ function conversationHistory(connection: DaemonConnection | null, sessionId: str
   return history;
 }
 
+// Directory previews must never open a session, mark it read, or move the retained window.
+const noHistory = () => () => undefined;
+const noSnapshot = () => null;
+export function useCachedMessage(connection: DaemonConnection | null, sessionId: string) {
+  const history = connection && retained.get(connection)?.get(sessionId);
+  const snapshot = useSyncExternalStore(
+    history?.subscribe ?? noHistory,
+    history?.getSnapshot ?? noSnapshot,
+  );
+  if (!snapshot?.ready || snapshot.hasNewer || snapshot.error) return;
+  return snapshot.items.findLast((item) => item.kind === "assistant" || item.kind === "user");
+}
+
 export function useConversation(sessionId: string) {
   const connection = useContext(TerminalConnectionContext);
   const history = useMemo(

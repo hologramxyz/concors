@@ -1,3 +1,10 @@
+import {
+  botSettings,
+  chooseTemplate,
+  createLocalBot,
+  newBot,
+  openFullBot,
+} from "../support/bot-dock";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -880,7 +887,12 @@ test("design system latest capture: fields", async ({ page }) => {
   }
 });
 
-/** A personal space of their own, so New bot offers a personal one. */
+async function enterNorthwind(page: Page) {
+  await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
+  await page.getByRole("menuitem", { name: team.name, exact: true }).click();
+}
+
+/** Enable private cloud bots alongside local bots in Northwind. */
 async function personalSpace(page: Page) {
   await page.route("**/api/v1/team/personal", (route) =>
     route.fulfill({
@@ -901,6 +913,7 @@ async function personalSpace(page: Page) {
       ? route.fulfill({
           json: {
             personalSpaceId: "personal",
+            privateBotWorkspaces: true,
             teams: [team],
             invitations: [],
             models: ["openai/gpt-5"],
@@ -915,7 +928,7 @@ async function personalSpace(page: Page) {
   );
 }
 
-test("design system latest capture: New personal bot", async ({ page }) => {
+test("design system latest capture: New bot", async ({ page }) => {
   test.skip(process.env["DS_ONLY"] !== undefined && process.env["DS_ONLY"] !== "fields");
   test.setTimeout(3 * 60_000);
   mkdirSync(shots, { recursive: true });
@@ -924,13 +937,7 @@ test("design system latest capture: New personal bot", async ({ page }) => {
   await page.goto("/?view=teams");
   for (const theme of themes) {
     await inTheme(page, theme);
-    await page.getByRole("button", { name: "New bot", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "New personal bot" })).toBeVisible();
-    await dialog.getByText("Concors Managed", { exact: true }).click();
-    const name = dialog.getByRole("textbox", { name: "Bot name", exact: true });
-    const duties = dialog.getByRole("textbox", { name: "Responsibilities", exact: true });
+    const dialog = await newBot(page);
     const shot = async (state: string) => {
       await page.mouse.move(1430, 890);
       await page.waitForTimeout(400);
@@ -938,28 +945,10 @@ test("design system latest capture: New personal bot", async ({ page }) => {
     };
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await shot("rest");
-    await name.click();
-    await name.pressSequentially("scribe");
-    await expect(name).toHaveValue("scribe");
-    await shot("typing");
-    // Submitted empty: the browser's words inline, on the first failing field only, and focus.
-    await name.fill("");
-    await dialog.getByRole("button", { name: "Create bot", exact: true }).click();
-    const wording = await name.evaluate((input: HTMLInputElement) => input.validationMessage);
-    expect(wording).not.toBe("");
-    await expect(dialog.getByText(wording, { exact: true })).toBeVisible();
-    await expect(name).toHaveAttribute("aria-invalid", "true");
-    await expect(name).toBeFocused();
-    await expect(duties).not.toHaveAttribute("aria-invalid", "true");
-    // The field beside it stays in line.
-    const role = await dialog.getByRole("textbox", { name: "Role", exact: true }).boundingBox();
-    expect((await name.boundingBox())?.y).toBe(role?.y);
-    await shot("error");
-    // A name in the wrong format keeps its hint; typing clears the message.
-    await name.fill("1st");
-    await expect(dialog.getByText(wording, { exact: true })).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Create bot", exact: true }).click();
-    await expect(dialog.getByText(/Start with a letter/)).toBeVisible();
+    await chooseTemplate(page, "Writer");
+    await shot("selected");
+    await botSettings(page);
+    await shot("settings");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
   }
@@ -1368,7 +1357,7 @@ test("design system latest capture: the activity row", async ({ page }) => {
 
 /** A personal bot's work as quiet folds, and a reply's toolbar under the pointer. */
 async function personalBotWork(page: Page, theme: string) {
-  const prompt = page.getByPlaceholder("Message @chief");
+  const prompt = page.getByPlaceholder("Message @engineer");
   const folds = page.getByRole("button", { name: "Used 4 tools" });
   const before = await folds.count();
   await prompt.fill("primitive-tool-run");
@@ -1391,29 +1380,24 @@ test("design system latest capture: page headers in the window band", async ({ p
     await prepare(page);
     await personalSpace(page);
     await page.goto("/");
+    await enterNorthwind(page);
     await seedProject(page, "app", root);
     const sidebar = page.getByRole("navigation", { name: "Primary" });
     const band = page.locator("[data-window-band]");
     const row = band.locator("[data-page-header]");
     const panel = page.locator(".workspace-surface");
     // A bot on this machine, with a conversation long enough to scroll under its avatar.
-    await page.getByRole("button", { name: "New bot", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
-    await page.getByLabel("Bot name").fill("chief");
-    await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
-    await page.getByRole("combobox", { name: "Agent", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
-    await page.getByRole("button", { name: "Create bot", exact: true }).click();
-    await expect(row).toContainText("Your agent");
+    await createLocalBot(page, "Engineer");
+    await expect(row).toContainText("engineer");
     await characters(page);
     await page.waitForTimeout(600);
     for (const theme of themes) {
       await inTheme(page, theme);
-      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
+      await openFullBot(page, "engineer");
       await characters(page);
       await take(page, `49-header-in-band-personal-bot-new-${theme}`);
     }
-    const prompt = page.getByPlaceholder("Message @chief");
+    const prompt = page.getByPlaceholder("Message @engineer");
     for (const [turn, text] of [
       "What is left before the release?",
       "Draft the announcement.",
@@ -1438,15 +1422,15 @@ test("design system latest capture: page headers in the window band", async ({ p
     };
     for (const theme of themes) {
       await inTheme(page, theme);
-      await sidebar.getByRole("button", { name: "chief", exact: true }).click();
-      expect(await level("chief")).toBe(0);
+      await openFullBot(page, "engineer");
+      expect(await level("engineer")).toBe(0);
       const floating = page.locator("[data-floating-agent-header] [data-bot-avatar]");
       const top = (await floating.boundingBox())?.y ?? 0;
       expect(Math.round(top - ((await panel.boundingBox())?.y ?? 0))).toBe(12);
       await characters(page);
       await take(page, `49-header-in-band-personal-bot-${theme}`);
       await personalBotWork(page, theme);
-      await sidebar.getByRole("button", { name: "scout", exact: true }).click();
+      await openFullBot(page, "scout");
       expect(await level("scout")).toBe(0);
       await characters(page);
       await take(page, `49-header-in-band-team-bot-${theme}`);
@@ -1554,17 +1538,11 @@ test("design system latest capture: the top edge of bot conversations", async ({
   await prepare(page);
   await personalSpace(page);
   await page.goto("/");
+  await enterNorthwind(page);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const sidebar = page.getByRole("navigation", { name: "Primary" });
   const panel = page.locator(".workspace-surface");
-  await button("New bot").click();
-  await page.getByRole("menuitem", { name: "Personal bot", exact: true }).click();
-  await page.getByLabel("Bot name").fill("edge");
-  await page.getByLabel("Responsibilities", { exact: true }).fill("Keep the plan current.");
-  await page.getByRole("combobox", { name: "Agent", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Codex", exact: true }).click();
-  await button("Create bot").click();
-  const prompt = page.getByPlaceholder("Message @edge");
+  await createLocalBot(page, "Researcher");
+  const prompt = page.getByPlaceholder("Message @researcher");
   for (const turn of [1, 2, 3, 4]) {
     await prompt.fill(
       Array.from({ length: 12 }, (_, line) => `Line ${line + 1} of the plan to check`).join("\n"),
@@ -1575,10 +1553,10 @@ test("design system latest capture: the top edge of bot conversations", async ({
   }
   for (const theme of themes) {
     for (const [bot, name] of [
-      ["edge", "personal-bot"],
+      ["researcher", "personal-bot"],
       ["scout", "team-bot"],
     ] as const) {
-      await sidebar.getByRole("button", { name: bot, exact: true }).click();
+      await openFullBot(page, bot);
       await characters(page);
       // The blur is part of it, so motion stays on.
       await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
@@ -1601,7 +1579,7 @@ test("design system latest capture: the top edge of bot conversations", async ({
         clip: { x: 216, y: 0, width: 1224, height: 360 },
       });
       const rail = page.getByRole("navigation", { name: "Your messages" });
-      if (bot === "edge") {
+      if (bot === "researcher") {
         // The dashes beside your messages, the second one hovered.
         await rail.getByRole("button").nth(1).hover();
         await page.waitForTimeout(500);
@@ -1621,7 +1599,7 @@ test("design system latest capture: the top edge of bot conversations", async ({
       });
     }
   }
-  await sidebar.getByRole("button", { name: "edge", exact: true }).click();
+  await openFullBot(page, "researcher");
   await button("Bot settings").click();
   await button("Remove bot").click();
   await button("Remove bot").click();

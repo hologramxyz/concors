@@ -57,7 +57,7 @@ test("the phone provisions a private space once for a first bot and its channel"
           members: [{ id: owner, name: "E2E User" }],
           rooms: [
             ...(hasRoom
-              ? [{ id: room, name: "editor", kind: "dm", people: [owner], bots: [bot] }]
+              ? [{ id: room, name: "reviewer", kind: "dm", people: [owner], bots: [bot] }]
               : []),
             ...(hasChannel
               ? [
@@ -73,7 +73,7 @@ test("the phone provisions a private space once for a first bot and its channel"
               : []),
           ],
           bots: hasBot
-            ? [{ id: bot, name: "editor", owner, model: "fixture", sharedWith: [], canDm: true }]
+            ? [{ id: bot, name: "reviewer", owner, model: "fixture", sharedWith: [], canDm: true }]
             : [],
           tasks: [],
           artifacts: [],
@@ -83,7 +83,12 @@ test("the phone provisions a private space once for a first bot and its channel"
     if (path.endsWith("/" + space + "/commands")) {
       const command = request.postDataJSON();
       if (command.kind === "bot") {
-        expect(command).toMatchObject({ name: "editor", people: [] });
+        expect(command).toMatchObject({
+          name: "reviewer",
+          role: "Code reviewer",
+          people: [],
+          appearance: expect.objectContaining({ material: expect.any(String) }),
+        });
         hasBot = true;
         return route.fulfill({ headers, json: { id: bot } });
       }
@@ -104,23 +109,27 @@ test("the phone provisions a private space once for a first bot and its channel"
   await page.goto("http://localhost:8088/?view=workspaces");
   const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
-  await button("Open sidebar").click();
+  await button("Open bot chats").click();
   await button("New bot").click();
-  await ui.getByText("Your agent", { exact: true }).click();
-  await expect(ui.getByRole("radio", { name: "Your agent" })).toBeChecked();
-  await ui.getByText("Concors Managed", { exact: true }).click();
-  await ui.getByLabel("Bot name").fill("editor");
-  await ui.getByText("Role and responsibilities (optional)").click();
-  await ui.getByLabel("Responsibilities", { exact: true }).fill("Review my drafts");
+  const dialog = ui.getByRole("dialog", { name: "New bot" });
+  await dialog.getByLabel("Bot settings", { exact: true }).click();
+  const runtime = dialog.getByRole("combobox", { name: "Runs on" });
+  await runtime.click();
+  await ui.getByRole("option", { name: "Your computer", exact: true }).click();
+  await expect(runtime).toContainText("Your computer");
+  await runtime.click();
+  await ui.getByRole("option", { name: "Concors Cloud", exact: true }).click();
+  await button("Use this avatar").click();
+  await button("Reviewer").click();
   await button("Create bot").click();
-  await expect(ui.getByPlaceholder("Message @editor")).toBeVisible();
+  await expect(ui.getByPlaceholder("Message @reviewer")).toBeVisible();
   await button("Open sidebar").click();
   await button("New channel").click();
   const option = ui.getByRole("menuitem", { name: "Channel with my bots" });
   await expect(option.or(ui.getByLabel("Channel name"))).toBeVisible();
   if (await option.isVisible()) await option.click();
   await ui.getByLabel("Channel name").fill("drafts");
-  await ui.getByLabel("@editor", { exact: true }).check();
+  await ui.getByLabel("@reviewer", { exact: true }).check();
   await button("Create channel").click();
   await expect(ui.getByPlaceholder("Message #drafts")).toBeVisible();
   expect(created).toBe(1);

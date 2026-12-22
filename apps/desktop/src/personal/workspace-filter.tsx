@@ -1,9 +1,10 @@
 import { ChevronDown, Folder } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -26,7 +27,14 @@ export function WorkspaceFilter({
 }) {
   const shown = workspaces.find((workspace) => workspace.id === filter);
   const name = shown?.name ?? "All projects";
-  const machine = shown?.machine;
+  const ambiguous = shown && workspaces.some((w) => w.name === name && w.id !== shown.id);
+  const groups = new Map<string | undefined, (typeof workspaces)[number][]>();
+  for (const workspace of workspaces) {
+    const group = groups.get(workspace.machine) ?? [];
+    group.push(workspace);
+    groups.set(workspace.machine, group);
+  }
+  const machine = ambiguous ? shown.machine : undefined;
   const label = machine ? `${name}, ${machine}` : name;
   const projectRef = useRef<HTMLSpanElement>(null);
   const machineRef = useRef<HTMLSpanElement>(null);
@@ -58,12 +66,8 @@ export function WorkspaceFilter({
         >
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="lg"
-                aria-label={`Projects shown: ${label}`}
-                className="min-w-0 shrink rounded-ds-sm"
-              >
+              <Button variant="outline" size="lg" className="min-w-0 shrink rounded-ds-sm">
+                <span className="sr-only">Projects shown: </span>
                 <Folder aria-hidden="true" />
                 <span className="grid min-w-0 auto-cols-fr grid-flow-col grid-cols-[minmax(0,max-content)] items-baseline gap-ds-2">
                   <span ref={projectRef} className="min-w-0 truncate">
@@ -85,20 +89,29 @@ export function WorkspaceFilter({
         </Tooltip>
         <DropdownMenuContent
           align="end"
-          className="w-max max-w-(--radix-dropdown-menu-content-available-width) min-w-(--radix-dropdown-menu-trigger-width)"
+          className="w-max max-w-(--radix-dropdown-menu-content-available-width) min-w-[max(12rem,var(--radix-dropdown-menu-trigger-width))]"
         >
           <DropdownMenuRadioGroup value={filter} onValueChange={onFilter}>
             <DropdownMenuRadioItem value={ALL_WORKSPACES}>All projects</DropdownMenuRadioItem>
-            {workspaces.length > 0 && <DropdownMenuSeparator />}
-            {workspaces.map((workspace) => (
-              <DropdownMenuRadioItem key={workspace.id} value={workspace.id}>
-                <span className="flex min-w-0 flex-col text-left wrap-anywhere">
-                  <span>{workspace.name}</span>
-                  {workspace.machine && (
-                    <span className="text-xs text-fg-secondary">{workspace.machine}</span>
-                  )}
-                </span>
-              </DropdownMenuRadioItem>
+            {[...groups].map(([machine, projects]) => (
+              <Fragment key={machine}>
+                <DropdownMenuSeparator />
+                {machine && (
+                  <DropdownMenuLabel className="truncate text-xs text-fg-secondary">
+                    {machine}
+                  </DropdownMenuLabel>
+                )}
+                {projects.map((project) => (
+                  <DropdownMenuRadioItem
+                    key={project.id}
+                    value={project.id}
+                    textValue={project.name}
+                  >
+                    <span className="min-w-0 wrap-anywhere">{project.name}</span>
+                    {machine && <span className="sr-only">{machine}</span>}
+                  </DropdownMenuRadioItem>
+                ))}
+              </Fragment>
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>

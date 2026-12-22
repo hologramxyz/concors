@@ -87,6 +87,23 @@ function save(store: DraftStore, id: string, storageKey: string | null, draft: D
       /* Storage may be unavailable in a native webview. */
     }
 }
+/** Fill a newly created chat once, without queueing a turn or replacing anything typed
+ * before its start receipt arrived. The composer treats the reference as editable text. */
+export function seedAgentDraft(connection: object, machineId: string, id: string, message: string) {
+  if (!message || message.length > 16000) return false;
+  const store = storeFor(connection);
+  if (store.values.has(id)) return false;
+  const key = draftStorageKey(machineId, id);
+  try {
+    if (readDraft(localStorage, key)) return false;
+  } catch {
+    // Same in-memory fallback as useAgentDraft.
+  }
+  save(store, id, key, { ...empty, message });
+  notify(store, id);
+  return true;
+}
+
 /**
  * Carries the unsent message and attachments to the agent that replaces this one, as switching
  * to another provider's model does: the pane then shows the new agent, whose draft would be empty,

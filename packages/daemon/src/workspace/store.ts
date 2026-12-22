@@ -5,6 +5,10 @@ import { z } from "zod";
 import {
   sessionProjects,
   isPersonalBotChat,
+  SupervisorBriefNextStepsSchema,
+  type TaskProposal,
+  type WatchTarget,
+  WatchStepSchema,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -115,6 +119,8 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS closed_projects (id TEXT PRIMARY KEY, directory TEXT NOT NULL, project TEXT NOT NULL, closed_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS project_setups (id TEXT PRIMARY KEY, request TEXT NOT NULL, setup TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_watch_grants (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, target TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_task_proposals (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, proposal TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_items (position INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, item_id TEXT NOT NULL, item TEXT NOT NULL, UNIQUE(session_id, item_id));
         CREATE INDEX IF NOT EXISTS agent_conversation_index ON agent_items (session_id, position);
         CREATE INDEX IF NOT EXISTS agent_message_index ON agent_items (session_id, position) WHERE json_extract(item, '$.kind') = 'user';
@@ -943,6 +949,8 @@ export class WorkspaceStore {
         for (const table of [
           "agent_items",
           "agent_item_images",
+          "agent_task_proposals",
+          "agent_watch_grants",
           "agent_native_turns",
           "agent_queue",
           "agent_requests",
@@ -953,6 +961,21 @@ export class WorkspaceStore {
   }
   #deleteAgentFiles(id: string): void {
     rmSync(join(this.attachmentsDirectory, id), { recursive: true, force: true });
+  }
+  // Keep only the latest completed proposal per chat. Never store MCP credentials.
+  saveTaskProposal(sessionId: string, turnId: string, proposal: TaskProposal): void {
+    this.#db
+      .prepare(
+        "INSERT OR REPLACE INTO agent_task_proposals (session_id, turn_id, proposal) VALUES (?, ?, ?)",
+      )
+      .run(sessionId, turnId, JSON.stringify(SupervisorBriefNextStepsSchema.parse(proposal)));
+  }
+  taskProposal(sessionId: string, turnId: string): TaskProposal | undefined {
+    const row = this.#db
+      .prepare("SELECT proposal FROM agent_task_proposals WHERE session_id = ? AND turn_id = ?")
+      .get(sessionId, turnId);
+    if (!row) return;
+    return SupervisorBriefNextStepsSchema.parse(JSON.parse(String(row["proposal"])));
   }
   mapNativeTurn(sessionId: string, nativeId: string, turnId: string): void {
     this.#db
@@ -1148,6 +1171,18 @@ export class WorkspaceStore {
       throw error;
     }
   }
+  #checkBotName(name: string, workspaceId: string | undefined, exceptSession?: string) {
+    if (
+      this.agents().some(
+        (agent) =>
+          agent.id !== exceptSession &&
+          agent.personalBot?.name === name &&
+          agent.personalBot.workspaceId === workspaceId,
+      )
+    )
+      throw new Error("You already have a bot with this name on this machine.");
+  }
+
   reserveAgentAction(
     request: AgentRequest,
     info: AgentInfo,
@@ -1155,6 +1190,8 @@ export class WorkspaceStore {
   ): void {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      if (request.operation.kind === "edit-personal-bot" && info.personalBot)
+        this.#checkBotName(info.personalBot.name, info.personalBot.workspaceId, info.id);
       if (
         !isPersonalBotChat(info) &&
         this.agent(info.id).providerGroupId &&
@@ -1392,14 +1429,7 @@ export class WorkspaceStore {
       let restoring = false;
       if (op.kind === "create-personal-bot") {
         if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
-        if (
-          this.agents().some(
-            (agent) =>
-              agent.personalBot?.name === op.profile.name &&
-              agent.personalBot.workspaceId === op.workspaceId,
-          )
-        )
-          throw new Error("You already have a bot with this name on this machine.");
+        this.#checkBotName(op.profile.name, op.workspaceId);
         // Each CLI needs a working directory. Give it private storage without creating
         // a project, selecting the current folder or changing another client's layout.
         mkdirSync(info.directory, { recursive: true, mode: 0o700 });
@@ -1692,6 +1722,71 @@ export class WorkspaceStore {
         "SELECT 1 FROM agent_items WHERE session_id = ? AND item_id LIKE 'steer:%' AND json_extract(item, '$.kind') = 'user' AND json_extract(item, '$.text') = ? LIMIT 1",
       )
       .get(sessionId, text);
+  }
+  // WatchTargetSchema parses keys in canonical order before requests reach the store.
+  addWatchGrant(id: string, target: WatchTarget, activity: boolean): void {
+    this.#db
+      .prepare("INSERT INTO agent_watch_grants (id, session_id, target) VALUES (?, ?, ?)")
+      .run(id, target.sessionId, JSON.stringify(activity ? { ...target, activity: true } : target));
+  }
+  // Existing grants cover messages only, including after a daemon upgrade.
+  watchScope(id: string, target: WatchTarget) {
+    const grant = this.#db.prepare("SELECT target FROM agent_watch_grants WHERE id = ?").get(id);
+    if (grant?.["target"] === JSON.stringify(target)) return "messages";
+    if (grant?.["target"] === JSON.stringify({ ...target, activity: true })) return "activity";
+    return null;
+  }
+  removeWatchGrant(id: string): void {
+    this.#db.prepare("DELETE FROM agent_watch_grants WHERE id = ?").run(id);
+  }
+  *watchMessages(sessionId: string, activity: boolean) {
+    // Project only the fields needed for a tool summary. In particular, never
+    // fetch its text, inputs, outputs, paths, diffs or attachment bodies.
+    const rows = this.#db
+      .prepare(
+        `SELECT json_extract(item, '$.kind') AS role,
+            CASE WHEN json_extract(item, '$.kind') != 'tool' THEN json_extract(item, '$.text') END AS text,
+            json_extract(item, '$.status') AS status,
+            json_extract(item, '$.presentation.type') AS tool,
+            json_extract(item, '$.presentation.fileOperation') AS operation,
+            json_array_length(item, '$.presentation.files') AS files,
+            json_extract(item, '$.presentation.exitCode') AS code,
+            substr(json_extract(item, '$.presentation.command'), 1, 64) AS prefix
+         FROM agent_items WHERE session_id = ?
+         AND json_type(item, '$.trigger') IS NULL
+         AND ((json_extract(item, '$.kind') IN ('user','assistant')
+           AND json_type(item, '$.presentation') IS NULL
+           AND json_extract(item, '$.status') != 'running'
+           AND json_extract(item, '$.text') != '')
+           OR (? AND json_extract(item, '$.kind') = 'tool'
+             AND json_extract(item, '$.presentation.type') IS NOT 'thinking'))
+         ORDER BY position`,
+      )
+      .iterate(sessionId, Number(activity));
+    for (const row of rows) {
+      const role = row["role"];
+      if (role === "user" || role === "assistant") {
+        yield { role: role as "user" | "assistant", text: String(row["text"]) };
+      } else if (role === "tool") {
+        const type = row["tool"];
+        const kind = type === "files" ? (row["operation"] ?? "files") : type;
+        const step = WatchStepSchema.shape.kind.safeParse(kind);
+        const program = WatchStepSchema.shape.program.safeParse(
+          String(row["prefix"]).trim().split(/\s+/)[0],
+        );
+        yield {
+          role: "tool" as const,
+          step: {
+            kind: step.success ? step.data : ("tool" as const),
+            status: WatchStepSchema.shape.status.parse(row["status"]),
+            ...(type === "shell" && program.success && program.data && { program: program.data }),
+            ...(type === "shell" && typeof row["code"] === "number" && { exitCode: row["code"] }),
+            ...(type === "files" &&
+              typeof row["files"] === "number" && { fileCount: row["files"] }),
+          },
+        };
+      }
+    }
   }
   /** A chat's latest messages, oldest first: what the user and agent said, no tool calls. */
   agentMessages(sessionId: string, limit = 400): Pick<AgentItem, "kind" | "text">[] {

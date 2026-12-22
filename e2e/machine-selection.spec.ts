@@ -3,6 +3,25 @@ import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 import { test, expect, signedIn } from "./signed-in.ts";
 
+test("an empty computer stays available in Add project and Resources", async ({ page }) => {
+  await signedIn(page);
+  await managedHost(page);
+  await page.goto("/");
+  await seedProject(page, "Remote only", process.cwd(), { url: "ws://127.0.0.1:7430/ws" });
+  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const local = projects.getByRole("button", { name: "This computer", exact: true });
+  await expect(local).toHaveCount(0);
+  await expect(projects.getByText("No projects yet")).toHaveCount(0);
+  await projects.getByRole("button", { name: "Open project menu" }).click();
+  await page.getByRole("menuitem", { name: "This computer", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Open folder" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Workspace: / }).click();
+  await page.getByRole("menuitem", { name: "Resources", exact: true }).click();
+  await expect(local).toBeVisible();
+});
+
 test("fold and reorder machine groups independently across reloads", async ({ page }, info) => {
   await signedIn(page);
   await managedHost(page);

@@ -190,6 +190,7 @@ export const actions: TeamAction[] = [
     machine: uuid(80),
     project: uuid(90),
     status: "done",
+    completionStatus: "done",
     operation: { kind: "review_pr", repository: "concors/app", number: 412, provider: "claude" },
   },
   {
@@ -221,14 +222,18 @@ export function storyTeam({
   return {
     user: ids.you,
     home: {
-      data: { teams: [team], invitations: [] },
+      data: { teams: [team], invitations: [], models: ["fixture"] },
       refresh: () => Promise.resolve(),
     },
     data: { data: view, refresh: () => Promise.resolve() },
     // No personal space: the stories show a team.
     personal: { available: false, channels: [] },
     solo: undefined,
-    soloData: { data: undefined, refresh: () => Promise.resolve() },
+    soloData: {
+      data: undefined,
+      resource: { getSnapshot: () => ({ data: undefined }) },
+      refresh: () => Promise.resolve(),
+    },
     goSolo: noop,
     team,
     activeTeam: team,

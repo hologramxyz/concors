@@ -178,10 +178,13 @@ export function FileTree({
   }, [open, asked]);
 
   // Rows, in the order they are shown. The page is the one place that order is written down.
-  const rows = () =>
-    Array.from(tree.current?.querySelectorAll<HTMLElement>("[role=treeitem][data-path]") ?? []).map(
-      toRow,
-    );
+  const rows = useCallback(
+    () =>
+      Array.from(
+        tree.current?.querySelectorAll<HTMLElement>("[role=treeitem][data-path]") ?? [],
+      ).map(toRow),
+    [],
+  );
   const rowFor = (path: string) =>
     rows().find((row) => isWithin(row.head, path) && isWithin(path, row.path));
   /** Scrolls only when the row is out of view, counting the folders pinned above it. */
@@ -202,8 +205,32 @@ export function FileTree({
     row.element.focus({ preventScroll: true });
     show(row);
   };
+  // A compact folder can already say "apps/web" while its children are in
+  // flight. Preserve a second Right until they arrive or the user moves on.
+  const pendingChild = useRef<{ parent: HTMLElement; extend: boolean } | null>(null);
   // Stable, because every folder calls it when its rows change.
   const settle = useCallback(() => {
+    const pending = pendingChild.current;
+    if (pending) {
+      const { parent, extend } = pending;
+      const group = parent.nextElementSibling;
+      if (document.activeElement !== parent || !group) pendingChild.current = null;
+      else if (group.getAttribute("aria-busy") !== "true") {
+        pendingChild.current = null;
+        const first = group.querySelector<HTMLElement>("[role=treeitem][data-path]");
+        if (first) {
+          const child = toRow(first);
+          if (extend)
+            store.selectTo(
+              child.path,
+              rows().map((row) => row.path),
+            );
+          else store.select(child.path);
+          first.focus({ preventScroll: true });
+          show(child);
+        }
+      }
+    }
     for (const wanted of ["focus", "reveal"] as const) {
       const path = store[wanted];
       if (path === null) continue;
@@ -218,7 +245,7 @@ export function FileTree({
       }
       show(toRow(element));
     }
-  }, [store, show]);
+  }, [store, show, rows]);
   useEffect(() => {
     if (tree.current) tree.current.scrollTop = store.scrollTop;
   }, [store]);
@@ -426,6 +453,7 @@ export function FileTree({
 
   const typed = useRef({ text: "", at: 0 });
   const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    pendingChild.current = null;
     const view = event.currentTarget;
     if (event.key === "Tab" && event.shiftKey && event.target !== view) {
       // The tree itself takes Tab so that rows need not; going back, it would take it again.
@@ -486,6 +514,8 @@ export function FileTree({
           if (row?.kind === "directory") {
             if (!store.isOpen(row.head)) toggleFolder(row);
             else if ((all[index + 1]?.depth ?? 0) > row.depth) go(all[index + 1]);
+            else if (row.element.nextElementSibling?.getAttribute("aria-busy") === "true")
+              pendingChild.current = { parent: row.element, extend: event.shiftKey };
           }
           return true;
         case "ArrowLeft":
@@ -924,6 +954,9 @@ export function FileTree({
           }}
           onClick={onClick}
           onKeyDown={onTreeKeyDown}
+          onBlur={() => {
+            pendingChild.current = null;
+          }}
           onPointerDownCapture={notePressed}
           onContextMenuCapture={notePressed}
           onDragStart={onDragStart}

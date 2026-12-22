@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Ellipsis, X } from "lucide-react";
-import { agentProviderName, quickChoices, type SupervisorBrief } from "@concors/protocol";
+import { OpenTaskChat } from "./task-labels";
+import { quickChoices, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
 import { approvalDetails } from "@/agents/approval-details";
 import { approvalParts, approvalSummary } from "@/agents/approval-summary";
@@ -13,20 +14,24 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { pickOf, plainParagraphs, useExplanation, withoutFiller, pickLine } from "./explanation";
+import { TaskMarkdown } from "./task-markdown";
+import { pickOf, useExplanation, withoutFiller, pickLine } from "./explanation";
 import { useStepMotion, type LastStep } from "./use-step-motion";
 import { NeedsYouPill } from "./needs-you-pill";
 import { quickCommand } from "./quick-responses";
+import { taskAction } from "./task-action";
 import { reviewTitle } from "./review-title";
 import { taskRecovery, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { ReviewActions, ReviewRequest, TryAgain } from "./task-responses";
+import { TaskMedia } from "./task-media";
 
 /** The body of Dekid's Needs you popup. Keep the request details separate
  * from the explanation, with the decision always at the foot of the review. */
 export function OverviewReview({
   row,
-  workspace,
+  project,
+  owner,
   machine,
   brief,
   index,
@@ -34,19 +39,22 @@ export function OverviewReview({
   onMove,
   onClose,
   onOpen,
+  draftActions,
   waited,
   step,
   canEdit,
 }: {
   row: PersonalTask;
-  workspace: string;
-  machine: string | undefined;
+  project: ReactNode;
+  owner: ReactNode;
+  machine: ReactNode;
   brief: SupervisorBrief | undefined;
   index: number;
   count: number;
   onMove: (direction: number) => void;
   onClose: () => void;
   onOpen: () => void;
+  draftActions: ReactNode;
   waited: string;
   step: ReviewState;
   canEdit: boolean;
@@ -67,6 +75,8 @@ export function OverviewReview({
   const paused = !pending && !failed && !!agent.queuePaused && !!agent.queue?.length;
   const error = failed ? agent.error?.trim() : "";
   const recovery = taskRecovery(agent, brief, canEdit);
+  const stopped = recovery && !failed;
+  const headline = paused || stopped ? taskAction(agent, canEdit) : title;
   const explanation = useExplanation(agent, failed ? "failed" : paused ? "paused" : "request");
   const pick = pickOf(explanation);
   const recommended =
@@ -119,8 +129,6 @@ export function OverviewReview({
   const last = useRef<LastStep | null>(null);
   // An approval's suggested answer is marked on its button, as a question's is on its choice.
   const decided = !!choices && !!pick && /^(allow|decline)$/i.test(pick);
-  const provider =
-    agent.personalBot?.name ?? agent.providerLabel ?? agentProviderName(agent.provider);
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-4">
       <div className="flex shrink-0 items-center gap-ds-1">
@@ -149,7 +157,7 @@ export function OverviewReview({
           <ChevronDown />
         </Button>
         {/* Only the raw request: the project above the title already opens the chat. */}
-        {hasDetails && !alwaysShow && (
+        {hasDetails && !alwaysShow && !paused && (
           <DropdownMenu key={itemKey}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="More actions">
@@ -163,13 +171,14 @@ export function OverviewReview({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        <OpenTaskChat onOpen={onOpen} />
         <Button variant="ghost" size="icon-sm" aria-label="Close review" onClick={onClose}>
           <X />
         </Button>
       </div>
       <Step key={step.key} direction={step.direction} last={last}>
         <div className="flex shrink-0 flex-col gap-ds-2">
-          <p className="flex min-w-0 flex-wrap items-baseline gap-x-ds-3 text-xs text-fg-secondary">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-xs text-fg-secondary">
             {/* The project opens the chat, which its tooltip names. */}
             <button
               type="button"
@@ -177,12 +186,12 @@ export function OverviewReview({
               title={row.title}
               data-overview-review-workspace=""
               onClick={onOpen}
-              className="min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
+              className="flex max-w-full min-w-0 rounded-ds-sm text-left wrap-anywhere underline-offset-2 outline-none hover:text-fg-primary hover:underline focus-visible:ring-1 focus-visible:ring-focus"
             >
-              {workspace || provider}
+              {project}
             </button>
-            {workspace && <span className="min-w-0 wrap-anywhere">{provider}</span>}
-            {machine && <span className="min-w-0 wrap-anywhere">{machine}</span>}
+            {owner}
+            {machine}
             {waited && (
               <span data-overview-review-waited="" className="shrink-0">
                 {waited}
@@ -190,17 +199,23 @@ export function OverviewReview({
             )}
           </p>
           {/* The most prominent words in the popup. */}
-          {title && (
+          {headline && (
             <h3 className="text-[length:var(--ds-font-size-20)] leading-(--ds-font-leading-20) font-medium break-words text-fg-primary">
-              {title}
+              {headline}
             </h3>
           )}
         </div>{" "}
         <div data-overview-review-body="" className="flex shrink-0 flex-col gap-ds-2 empty:hidden">
+          {(paused || stopped) && (
+            <div className="selectable grid gap-ds-1 rounded-ds-md border border-border-default bg-fill-control p-ds-3 text-ui wrap-anywhere">
+              <span className="text-fg-secondary">{row.title}</span>
+              <p>{title}</p>
+            </div>
+          )}
           {lead && <p className="selectable text-ui break-words text-fg-primary">{lead}</p>}
           {recovery ? (
             <>
-              {recovery.summary && (
+              {recovery.summary && (!stopped || recovery.summary !== row.title) && (
                 <div className="selectable grid gap-ds-1 text-ui wrap-anywhere">
                   <span className="text-xs font-medium text-fg-secondary">{recovery.label}</span>
                   <p>{recovery.summary}</p>
@@ -214,7 +229,9 @@ export function OverviewReview({
               {specific && specific !== recovery.reason && specific !== recovery.summary && (
                 <p className="selectable text-ui wrap-anywhere">{specific}</p>
               )}
-              <p className="text-ui text-fg-secondary">{recovery.next}</p>
+              {(!stopped || !!agent.queue?.length) && (
+                <p className="text-ui text-fg-secondary">{recovery.next}</p>
+              )}
             </>
           ) : explanation.status === "pending" ? (
             // Two quiet lines where the explanation will be, as tall as one of two lines, so
@@ -235,16 +252,9 @@ export function OverviewReview({
             >
               {explained}
             </p>
-          ) : (
-            <>
-              {explanation.status !== "skipped" && message && (
-                <div className="selectable min-w-0 space-y-ds-2 text-ui wrap-anywhere">
-                  {plainParagraphs(message).map((paragraph, i) => (
-                    <p key={i}>{paragraph}</p>
-                  ))}
-                </div>
-              )}
-            </>
+          ) : null}
+          {!recovery && message && explanation.status !== "pending" && (
+            <TaskMarkdown>{message}</TaskMarkdown>
           )}
         </div>
         {inline && !shown && (
@@ -269,9 +279,8 @@ export function OverviewReview({
             ))}
           </div>
         )}
-        {approval?.plan && (
-          <p className="text-ui break-words whitespace-pre-wrap">{approval.plan}</p>
-        )}
+        {approval?.plan && <TaskMarkdown>{approval.plan}</TaskMarkdown>}
+        <TaskMedia key={agent.id} agent={agent} />
         {pick && !marked && !decided && (
           <p data-supervisor-pick="" className="selectable text-ui wrap-anywhere text-fg-primary">
             <span className="text-fg-secondary">My pick:</span>{" "}
@@ -283,18 +292,24 @@ export function OverviewReview({
             sessionId={agent.id}
             pending={pending}
             canEdit={canEdit}
-            onOpen={onOpen}
             recommended={recommended}
             suggested={explanation.status === "pending" ? undefined : explanation.answer}
             choices={choices}
             pick={decided ? pick : undefined}
           />
         ) : (
-          <ReviewActions>
+          <ReviewActions alignStart={paused || !!stopped}>
             {failed && canEdit ? (
-              <TryAgain agent={agent} canEdit={canEdit} onOpen={onOpen} />
+              <TryAgain agent={agent} canEdit={canEdit} />
             ) : (
-              <Button onClick={onOpen}>{paused ? "Review queue" : "Open chat"}</Button>
+              <>
+                {paused && (
+                  <Button aria-expanded={shown} onClick={() => setShownFor(shown ? null : itemKey)}>
+                    {shown ? "Hide queue" : "Review queue"}
+                  </Button>
+                )}
+                {draftActions}
+              </>
             )}
           </ReviewActions>
         )}

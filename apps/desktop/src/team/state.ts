@@ -18,14 +18,7 @@ export const manualBoardsEnabled = false;
 
 /** Where Teams is. Members, bots and credits are in Settings, not here. */
 export type TeamSection =
-  | "personal"
-  | "agent-bot"
-  | "personal-channel"
-  | "tasks"
-  | "artifacts"
-  | "room"
-  | "channel"
-  | "bot";
+  "personal" | "agent-bot" | "personal-channel" | "tasks" | "artifacts" | "room" | "channel";
 interface Place {
   solo?: boolean;
   section: TeamSection;

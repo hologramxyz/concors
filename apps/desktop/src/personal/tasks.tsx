@@ -46,6 +46,7 @@ import {
 } from "./task-review";
 import { useBriefs } from "./use-briefs";
 import { Collapse } from "@/components/ui/collapse";
+import { useWorkspaceImages } from "@/workspace/use-project-icons";
 
 export interface PersonalWorkspace {
   workspace: WorkspaceSnapshot | null;
@@ -107,28 +108,34 @@ function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
   );
 }
 
-type BriefMap = ReturnType<typeof useBriefs>;
+interface TaskPreviews {
+  briefs: ReturnType<typeof useBriefs>;
+  projectImage: ReturnType<typeof useWorkspaceImages>;
+}
 
-// One batched subscription per daemon, even when cards from many machines interleave.
-function Briefs({
+// One set of subscriptions per daemon, even when cards from many machines interleave.
+function Previews({
   rows,
   machine,
+  workspace,
   record,
 }: {
   rows: PersonalTask[];
   machine: string;
-  record: React.Dispatch<React.SetStateAction<Map<string, BriefMap>>>;
+  workspace: WorkspaceSnapshot | null;
+  record: React.Dispatch<React.SetStateAction<Map<string, TaskPreviews>>>;
 }) {
   const briefs = useBriefs(rows);
+  const projectImage = useWorkspaceImages(workspace);
   useEffect(() => {
-    record((old) => new Map(old).set(machine, briefs));
+    record((old) => new Map(old).set(machine, { briefs, projectImage }));
     return () =>
       record((old) => {
         const next = new Map(old);
         next.delete(machine);
         return next;
       });
-  }, [machine, briefs, record]);
+  }, [machine, briefs, projectImage, record]);
   return null;
 }
 
@@ -195,16 +202,18 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   ].sort(
     (a, b) => a.name.localeCompare(b.name) || (a.machine ?? "").localeCompare(b.machine ?? ""),
   );
+  const projectMachines = new Map<string, Set<string | undefined>>();
+  for (const { name, machine } of workspaces) {
+    const machines = projectMachines.get(name) ?? new Set();
+    machines.add(machine);
+    projectMachines.set(name, machines);
+  }
   const [filter, setFilter] = usePref(
     "concors.tasks.project." + (user ?? "offline"),
     [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
     ALL_WORKSPACES,
   );
-  const [view, setView] = usePref(
-    "concors.tasks.view",
-    ["board", "list"] as const,
-    compact ? "list" : "board",
-  );
+  const [view, setView] = usePref("concors.tasks.view", ["board", "list"] as const, "list");
   const list = view === "list";
   const [seen, setSeen] = usePref(
     "concors.tasks.seen." + (user ?? "offline"),
@@ -234,7 +243,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   );
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
-  const [briefs, record] = useState(new Map<string, BriefMap>());
+  const [previews, record] = useState(new Map<string, TaskPreviews>());
   const waiting = rows.filter(
     (task) =>
       task.stage === "Needs you" &&
@@ -258,9 +267,18 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         const machine = source?.host.machineId ?? props.machine;
         return (
           <MachineScope source={source} key={machine}>
-            <Briefs
+            <Previews
               rows={rows.filter((row) => row.machine === machine)}
               machine={machine}
+              workspace={
+                (list && filter === ALL_WORKSPACES) ||
+                active?.machine === machine ||
+                inspected?.machine === machine
+                  ? source
+                    ? source.connection.workspace
+                    : props.workspace
+                  : null
+              }
               record={record}
             />
           </MachineScope>
@@ -369,8 +387,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         // Full width inside the page gutters, as the team board; columns sit the board gap apart.
         <div
           className={cn(
-            // Room at the foot for the bot dock, which floats over the board's corner.
-            "@container min-h-0 flex-1 overflow-auto px-ds-gutter py-ds-group sm:pb-12",
+            // Keep task controls clear of the floating bot dock.
+            "@container min-h-0 flex-1 overflow-auto py-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pl-ds-gutter sm:pb-12",
             list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
@@ -448,8 +466,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         <TaskCard
                           task={task}
                           origin={task.origin}
-                          brief={briefs.get(task.machine)?.get(task.agent.id)}
+                          brief={previews.get(task.machine)?.briefs?.get(task.agent.id)}
                           list={list}
+                          showMachine={(projectMachines.get(task.project)?.size ?? 0) > 1}
+                          projectImage={
+                            previews.get(task.machine)?.projectImage(task.agent.projectId) ?? null
+                          }
                           now={now}
                           canEdit={task.source?.canEdit ?? props.canEdit}
                           open={() => open(task)}
@@ -507,8 +529,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           keys={queue.map(reviewKey)}
           review={current}
           setReview={setReview}
-          machine={active.origin?.label}
-          briefs={briefs.get(active.machine)}
+          projectImage={previews.get(active.machine)?.projectImage(active.agent.projectId) ?? null}
+          briefs={previews.get(active.machine)?.briefs}
           now={now}
           canEdit={active.source?.canEdit ?? props.canEdit}
           open={() => open(active)}
@@ -522,8 +544,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           keys={[inspected.key]}
           review={{ key: inspected.key, following: [] }}
           setReview={() => setDetail(null)}
-          machine={inspected.origin?.label}
-          briefs={briefs.get(inspected.machine)}
+          projectImage={
+            previews.get(inspected.machine)?.projectImage(inspected.agent.projectId) ?? null
+          }
+          briefs={previews.get(inspected.machine)?.briefs}
           now={now}
           canEdit={inspected.source?.canEdit ?? props.canEdit}
           open={() => open(inspected)}
