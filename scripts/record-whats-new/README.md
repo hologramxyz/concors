@@ -27,7 +27,8 @@ in light and dark, at twice the frame's size.
 Each clip is four files: `<name>-light.mp4`, `<name>-dark.mp4` and a first-frame `.jpg` of each,
 which people who ask for reduced motion see instead. A card whose files are missing shows no clip.
 The clips are H.264 MP4, 1024 by 640, 30 frames a second, silent, and each under 300 KB; the
-script raises the compression until they fit, and stops if one still does not.
+script raises the compression until they fit, and stops if one still does not. On Linux, WebKitGTK
+plays H.264 only with `gst-libav` installed; without it the still shows in the clip's place.
 
 The script uses the same servers as the acceptance tests (fixture daemons on ports 7429 and 7430,
 and the built app), so it cannot run while they do. It is not part of CI or the release workflow.

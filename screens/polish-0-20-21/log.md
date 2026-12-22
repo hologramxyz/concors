@@ -1,5 +1,54 @@
 # Polish round after 0.20.21
 
+## Final report (round 8)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). `origin/main` had nothing new, so there was no merge. Code commits: `99697e09` (clip slot), `bd3a17a6` (recording script and clip), `fe466e4b` (HTML tab), `3ee3a2ab` (icon inventory), `64d475d8` (fixes from the video and review). Then this log and the stills.
+
+| Step                | Result                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 0 Merge main        | Nothing to merge                                                                                                          |
+| A1 Where clips live | In the app: `apps/desktop/src/assets/whats-new`. AGENTS.md keeps review recordings out; the app already ships setup clips |
+| A2 Clip slot        | Done. Optional `clip` on a card; 16:10 frame; light and dark; reduced motion shows a still                                |
+| A3 Script and clips | `scripts/record-whats-new`; one clip of three (below)                                                                     |
+| B1 HTML in a tab    | Done, desktop and browser build. Phone unchanged                                                                          |
+| B2 Safety proof     | Every check failed to get out (table below). Build and its data removed                                                   |
+| C Checks            | Pass, but one spec fails on macOS only (below). Reviewer: no must-fix                                                     |
+| D Video and stills  | Three MP4s in `~/Desktop/concors-polish-video/`, 2x stills committed                                                      |
+
+**Clips.** `faster-file-open`: light 47 KB and dark 38 KB as MP4 (1024 by 640, about 4 s), about 20 KB each as JPG.
+
+- _Make a bot from its character_: skipped. The board it describes, where a name is all a bot needs, was replaced after 0.20.21. New bot now asks for an avatar and a template (`create-bot-dialog.tsx`). A clip of today's app would contradict the card, and one from the 0.20.21 tag would show a screen nobody can reach.
+- _Faster Plugins settings_: skipped. One round trip instead of two can't be seen.
+
+**What changed for Part B.** No configuration changed: not the content policy, capabilities, Rust or the daemon. The tab reuses the `mcpapp:` scheme that MCP App cards already use. The page is served under the attached-page policy the app already applied in the browser (`default-src 'none'`, inline script and style only, `form-action 'none'`, `base-uri 'none'`). It is framed with `sandbox="allow-scripts allow-forms"`. The browser build frames a `data:` page that carries the same policy.
+
+**Safety test.** A build of this branch with its own identifier (`dev.concors.safetyprobe`) and name, and no daemon, so it started nothing on any port and made no `~/.concors-*` folder. Its page framed a probe through the same calls the tab uses. Results:
+
+| Probe in the frame                                            | Result                                                                                                                 |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `window.__TAURI__`, `__TAURI_INTERNALS__`, `window.ipc`       | undefined: no invoke function                                                                                          |
+| Tauri's IPC message, forged with no, empty and guessed keys   | refused ("invoke key expected"); the window did not zoom, though the same command from the app zoomed it (the control) |
+| `fetch` to `ipc://localhost`, `http://ipc.localhost`, the web | blocked                                                                                                                |
+| `parent.document`, `parent.localStorage`, `top.location.href` | SecurityError                                                                                                          |
+| Its own `localStorage`, `sessionStorage`, `indexedDB`         | SecurityError (opaque origin `null`)                                                                                   |
+| `document.cookie`                                             | empty, and a written cookie does not stay                                                                              |
+| `window.open`                                                 | null                                                                                                                   |
+| `top.location = …`, a form with `target=_top`                 | blocked; the app stayed on its page                                                                                    |
+| The app reading into the frame                                | SecurityError; the app's own storage intact                                                                            |
+
+Afterwards the bundle, its build folder and its two data folders (Caches and WebKit, named by its identifier) were deleted, and it was unregistered from Launch Services.
+
+**Checks.** Format and type-check pass. Lint shows two old warnings in `release-highlights.ts`. Unit tests pass in every package (desktop 1367). Stories pass (354 across both themes). Specs: `agent-deliverables` (now the tab spec) passes, as do `files`, `files-panel`, `file-preview`, `html-page`, `navigation`, `agent-keyboard`, `custom-shortcuts` and `project-controls` (61). The exception is `files.spec` "a clean file refresh adopts changed line endings". It fails on this Mac every time because Control+End does not go to the end of a file under the macOS editor keys, so "third" lands at the top. CI runs on Linux, and this branch does not touch the editor.
+
+**Found by the video.** In the development build, a page tab opened from the chat lost the selection to the chat. The tab's code loaded on the click, which re-ran the workspace's effects. It now loads with the file tab's code (`64d475d8`).
+
+**For dekid**
+
+1. In 0.20.21 only the middle page has a clip, so the first and last pages show an empty 16:10 band above the text. That is the fixed frame doing its job, but it looks unfinished. Options: keep it, show the frame only when every page has a clip, or record a clip for the bot card once its text matches New bot today.
+2. The 0.20.21 card "Make a bot from its character" describes a New bot flow that has since changed. Anyone updating from before 0.20.21 still sees it.
+3. Page tabs exist only in a project's chats. In team channels and anywhere else without a project tab strip, the click still opens the browser. Switching away from a page tab and back reloads the page, as file tabs do.
+4. In the browser build (not the desktop app), a page can still navigate its own frame to another site, as it could in the old browser tab. It cannot reach the app.
+
 ## Final report (round 7)
 
 Branch `polish/after-0-20-21`: `3906c2ae` (only You and non-default roles are tagged) and `a60d23b4` (the Badge story), then this log and the stills. No pull request opened.
