@@ -480,8 +480,9 @@ function Dock(props: Props) {
       {showRail && (
         <div
           className={cn(
-            "flex min-h-0 shrink-0 flex-col items-end pb-ds-4",
-            open ? "max-h-full gap-ds-4" : "gap-ds-3",
+            "flex min-h-0 flex-col items-end pb-ds-4",
+            // Open, the column may narrow with a narrow pane so the whole list stays in view.
+            open ? "max-h-full min-w-0 gap-ds-4" : "shrink-0 gap-ds-3",
           )}
         >
           {open && (

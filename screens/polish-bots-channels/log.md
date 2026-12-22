@@ -184,3 +184,22 @@
   link, reload, a bot on another machine) shows no "Open as floating chat" control.
 - `bot-float.test.ts` updated: hidden with no way back, shown once one is remembered, hidden again
   after it is used or forgotten.
+
+### Follow-up step 3: check pass (done)
+
+- `pnpm format:check` clean; `pnpm lint` 0 errors, the same 2 warnings in
+  `apps/desktop/scripts/release-highlights.ts` (not touched here); `pnpm typecheck` clean.
+- Unit tests for changed files (`bot-windows`, `bot-float`): 9 passed. Vitest 5 has no `--no-bail`
+  flag (it rejects it); it never bails by default, so the run is equivalent.
+- Browser specs (fake HOME, fixture daemons): `bot-dock`, `appearance`, `sidebar-footer` (2 sizes),
+  `settings-navigation`, plus `team-bot-chat` for the full chat header: 6 passed.
+- Story tests for `team/bot-dock.stories.tsx`: 2 files, 10 tests passed.
+- Fresh reviewer on `origin/tong0x/bots-and-channels...HEAD`: no rule violations. One low-severity
+  bug, fixed: in a pane under about 392px the open list's column could not shrink, pushing New bot
+  and Close past the pane's edge. The column may now narrow while open (checked with a throwaway
+  spec: 380px pane, list 348px, Close in view). Logged, not changed:
+  - Picking a bot returns focus to the launcher (as asked), not the chat it opened, since the chat
+    does not take focus itself. Moving focus into the chat would change behaviour.
+  - A press inside an MCP app card's iframe does not reach the page, so it does not close the list.
+  - The no-way-back case is covered by unit tests only; the fixture has no second route into the
+    full chat to check it in the browser.
