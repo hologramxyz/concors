@@ -19,7 +19,9 @@ plain.
    say what to film around, and play the change once. Start the clip where it ends (open the
    result, step back, do it again), so it loops without a jump and its first frame shows the
    change. Film a part small enough to read in the 512-pixel frame: a small window, or `zoom` for
-   a view that scrolls.
+   a view that scrolls. A part that is not 16:10, a column say, can be filmed to its own edges and
+   centred on a field of its colour (`edit.pad`). A view that redraws on every keystroke can be
+   held while the input changes and fade once to the result (`edit.freeze`).
 3. Record the release's clips (the newest release in `highlights.json`, or the one you name):
 
    ```sh

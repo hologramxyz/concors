@@ -29,20 +29,31 @@ for (const clip of named) {
         localStorage.setItem("concors.theme", "system");
         localStorage.setItem("concors.mobile-app-ios.dismissed", "true");
       });
-      const { around, act } = await scenario.setup(page);
-      if (scenario.zoom) {
-        const zoom = String(scenario.zoom);
-        await page.evaluate((zoom) => (document.documentElement.style.zoom = zoom), zoom);
-      }
+      // Zoomed from the first paint, so the setup clicks where the clip will show, and the pointer
+      // rests where it ends.
+      if (scenario.zoom)
+        await page.addInitScript((zoom) => {
+          // Before parsing there is no <html> to zoom yet.
+          document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.style.zoom = zoom;
+          });
+        }, String(scenario.zoom));
+      const { around, act, edit } = await scenario.setup(page);
       // Let the setup's own motion settle, so the clip starts still.
       await page.waitForTimeout(800);
-      const frames = await film(page, await region(page, around), act, {
+      // A padded box is filmed as it is; any other is widened to 16:10 first.
+      const box = edit?.pad && !Array.isArray(around) ? around : await region(page, around);
+      const { frames, marks } = await film(page, box, act, {
         lead: scenario.lead,
         hold: scenario.hold,
       });
-      const size = encode(frames, join(out, `${clip}-${theme}`));
+      const size = encode(frames, join(out, `${clip}-${theme}`), { marks, edit, box });
+      const start = frames[0]?.at ?? 0;
+      const moments = Object.entries(marks).map(
+        ([name, at]) => `${name} ${((at - start) / 1000).toFixed(2)}s`,
+      );
       process.stdout.write(
-        `${clip}-${theme}: ${frames.length} frames, ${size.video} + ${size.still} bytes\n`,
+        `${clip}-${theme}: ${frames.length} frames, ${size.video} + ${size.still} bytes ${moments.join(", ")}\n`,
       );
     });
   }
