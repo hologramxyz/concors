@@ -26,8 +26,8 @@ import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-floa
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
-  directoryClearance,
   directoryWidth,
+  dismissesDirectory,
   dockLayout,
   emptyWindows,
   fitWindows,
@@ -64,8 +64,9 @@ function Dock(props: Props) {
   const [windows, setWindows] = useState(emptyWindows);
   const dock = useRef<HTMLElement>(null);
   const [panelWidth, setPanelWidth] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
-  const [lift, setLift] = useState<ReturnType<typeof directoryClearance>>();
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  // Set while a press lands in the directory or on the launcher; React portals count as inside.
+  const inside = useRef(false);
   const layout = dockLayout(panelWidth);
   const [busy, start] = useState(false);
   const [error, fail] = useState("");
@@ -229,27 +230,30 @@ function Dock(props: Props) {
     setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
     setOpen(false);
   }, [request, requested]);
-  // The composers to keep clear of are the page's, not those of chats open in the dock.
-  useLayoutEffect(() => {
-    const panel = dock.current?.parentElement;
-    const directory = list.current;
-    if (!open || !panel || !directory) return;
-    const composers = [...panel.querySelectorAll(".dock-aware-composer")].filter(
-      (element) => !dock.current?.contains(element),
-    );
-    const measure = () =>
-      setLift(
-        directoryClearance(
-          panel.getBoundingClientRect(),
-          directory.getBoundingClientRect(),
-          composers.map((element) => element.getBoundingClientRect()),
-        ),
-      );
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(panel);
-    for (const element of composers) observer.observe(element);
-    return () => observer.disconnect();
+  // The directory covers the page like a popover, so a press anywhere else puts it away.
+  // On a phone the directory is a dialog, which handles this itself.
+  useEffect(() => {
+    if (!open || compact) return;
+    // The press that opened the directory landed on the launcher before this listened.
+    inside.current = false;
+    const down = () => {
+      if (dismissesDirectory({ type: "pointerdown", inside: inside.current })) {
+        opening.current = false;
+        setOpen(false);
+      }
+      inside.current = false;
+    };
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [open, compact]);
+  // Closing removes whatever had focus in the directory; hand it back to the launcher unless the
+  // press that closed it put focus somewhere else, such as the composer.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (wasOpen.current && !open && (!active || active === document.body))
+      launcherRef.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
   }, [open]);
 
   if (!available) return null;
@@ -259,7 +263,7 @@ function Dock(props: Props) {
   const minimized = lookup(windows.minimized);
   // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
   const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
-  const showRail = open ? layout.directoryRail : !visible.length || layout.withRail;
+  const showRail = open || !visible.length || layout.withRail;
   const shortcuts = entries.filter(
     (entry) =>
       !windows.open.includes(entry.key) &&
@@ -323,7 +327,11 @@ function Dock(props: Props) {
   );
   const launcher = (
     <button
+      ref={launcherRef}
       type="button"
+      onPointerDown={() => {
+        inside.current = true;
+      }}
       className={
         compact
           ? "mobile-glass pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
@@ -370,10 +378,19 @@ function Dock(props: Props) {
     <aside
       ref={dock}
       data-bot-dock=""
-      className="pointer-events-none absolute right-ds-4 bottom-0 z-20 flex max-h-[calc(100%-var(--ds-layout-header))] max-w-[calc(100%-2*var(--ds-space-4))] items-end gap-ds-3"
+      className={cn(
+        "pointer-events-none absolute right-ds-4 bottom-0 z-20 flex max-w-[calc(100%-2*var(--ds-space-4))] items-end gap-ds-3",
+        // Open, the dock spans the pane below its header so the directory can shrink to fit.
+        open
+          ? "h-[calc(100%-var(--ds-layout-header))]"
+          : "max-h-[calc(100%-var(--ds-layout-header))]",
+      )}
       aria-label="Bot chats"
       onKeyDown={(e) => {
-        if (open && e.key === "Escape" && !e.defaultPrevented) {
+        if (
+          open &&
+          dismissesDirectory({ type: "keydown", key: e.key, handled: e.defaultPrevented })
+        ) {
           e.stopPropagation();
           close();
         }
@@ -460,30 +477,32 @@ function Dock(props: Props) {
           </div>
         </Activity>
       ))}
-      {open && (
-        <div
-          ref={list}
-          className={cn(paneClass, "mb-ds-4 rounded-b-ds-lg border-b")}
-          style={{
-            width: directoryWidth,
-            ...(lift?.height !== undefined && {
-              marginBottom: lift.bottom,
-              maxHeight: `min(720px, 90dvh, ${lift.height}px)`,
-            }),
-          }}
-        >
-          <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
-            <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
-            {create}
-            <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={close}>
-              <X />
-            </Button>
-          </div>
-          {directory}
-        </div>
-      )}
       {showRail && (
-        <div className="flex min-h-0 shrink-0 flex-col items-end gap-ds-3 pb-ds-4">
+        <div
+          className={cn(
+            "flex min-h-0 shrink-0 flex-col items-end pb-ds-4",
+            open ? "max-h-full gap-ds-4" : "gap-ds-3",
+          )}
+        >
+          {open && (
+            // Anchored to the launcher like a popover: right-aligned, just above it.
+            <div
+              className={cn(paneClass, "rounded-b-ds-lg border-b")}
+              style={{ width: directoryWidth }}
+              onPointerDown={() => {
+                inside.current = true;
+              }}
+            >
+              <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
+                <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
+                {create}
+                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={close}>
+                  <X />
+                </Button>
+              </div>
+              {directory}
+            </div>
+          )}
           {quickChats.map((entry) => {
             const scope = scopeOf(entry);
             const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;

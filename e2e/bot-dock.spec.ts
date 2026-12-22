@@ -121,8 +121,28 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await checkAnchor();
   await page.getByRole("searchbox", { name: "Search bots" }).fill("scribe");
   await expect(page.getByRole("button", { name: "scribe", exact: true })).toBeVisible();
+  // A popover on the launcher: right-aligned with it, just above it.
+  const list = page.locator('[data-bot-dock] div[style*="width: 360px"]');
+  const listBox = await list.boundingBox();
+  if (!listBox) throw new Error("Missing bot list");
+  expect(Math.round(listBox.x + listBox.width)).toBe(Math.round(anchor.x + anchor.width));
+  expect(Math.round(anchor.y - (listBox.y + listBox.height))).toBe(16);
   await page.getByRole("button", { name: "Close bot chats" }).click();
   await checkAnchor();
+  await expect(globalLauncher).toBeFocused();
+  // It may cover the composer, so Escape and any press outside put it away.
+  await globalLauncher.click();
+  await page.getByRole("searchbox", { name: "Search bots" }).press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(globalLauncher).toBeFocused();
+  await globalLauncher.click();
+  await expect(list).toBeVisible();
+  await page.getByRole("log").click({ position: { x: 8, y: 8 } });
+  await expect(list).toHaveCount(0);
+  await globalLauncher.click();
+  await page.getByRole("textbox", { name: "Message Codex" }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeFocused();
   await page.setViewportSize({ width: 760, height: 640 });
   const send = page.getByRole("button", { name: "Send message", exact: true });
   await expect(send).toBeVisible();

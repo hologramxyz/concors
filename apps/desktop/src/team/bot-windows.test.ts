@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   changeWindow,
-  directoryClearance,
+  dismissesDirectory,
   dockLayout,
   emptyWindows,
   fitWindows,
@@ -10,8 +10,8 @@ import {
 it("reserves the launcher, gaps and margins before showing another full chat", () => {
   expect(dockLayout(471).withRail).toBe(false);
   expect(dockLayout(472).withRail).toBe(true);
-  expect(dockLayout(843).withDirectory).toBe(false);
-  expect(dockLayout(844).withDirectory).toBe(true);
+  expect(dockLayout(787).withDirectory).toBe(false);
+  expect(dockLayout(788).withDirectory).toBe(true);
   expect(dockLayout(867).capacity).toBe(1);
   expect(dockLayout(868).capacity).toBe(2);
 });
@@ -40,23 +40,14 @@ it("bounds retained windows and distinguishes closing a conversation from minimi
   expect(changeWindow(state, "f", "open", 2).closed).toEqual([]);
 });
 
-it("lifts the bot directory above the composers it would cover", () => {
-  const panel = { top: 0, bottom: 800 };
-  const directory = { left: 600, right: 960 };
-  const composer = { top: 650, bottom: 780, left: 200, right: 940 };
-  expect(directoryClearance(panel, directory, [])).toEqual({ bottom: 16 });
-  // An approval above the composer counts: the directory clears the higher of the two.
-  const approval = { ...composer, top: 480, bottom: 640 };
-  expect(directoryClearance(panel, directory, [composer, approval])).toEqual({
-    bottom: 336,
-    height: 416,
-  });
-  // A composer to the side, or one hidden (no height), leaves the directory where it was.
-  const aside = { ...composer, right: 600 };
-  const hidden = { ...composer, top: 0, bottom: 0 };
-  expect(directoryClearance(panel, directory, [aside, hidden])).toEqual({ bottom: 16 });
-  // Too little room above: covering the composer beats a list too short to use.
-  expect(directoryClearance(panel, directory, [{ ...composer, top: 200 }])).toEqual({
-    bottom: 16,
-  });
+it("closes the bot directory on a press outside it", () => {
+  expect(dismissesDirectory({ type: "pointerdown", inside: false })).toBe(true);
+  // Inside includes the launcher, which toggles the directory itself.
+  expect(dismissesDirectory({ type: "pointerdown", inside: true })).toBe(false);
+});
+
+it("closes the bot directory on Escape unless something inside used it", () => {
+  expect(dismissesDirectory({ type: "keydown", key: "Escape", handled: false })).toBe(true);
+  expect(dismissesDirectory({ type: "keydown", key: "Escape", handled: true })).toBe(false);
+  expect(dismissesDirectory({ type: "keydown", key: "Enter", handled: false })).toBe(false);
 });

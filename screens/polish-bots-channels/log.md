@@ -152,3 +152,26 @@
     tokens of their own.
 - Screenshots checked for personal data: only fixture names (Maya, Studio, Holo),
   e2e@example.com and the e2e temp folder under /var/folders. No /Users path, real username or email.
+
+## Follow-up
+
+### Setup (follow-up)
+
+- Branch `polish/bots-and-channels` at `8747e2d6`, tree clean, `git fetch origin` done. Node 24.22.1.
+
+### Follow-up step 1: Bots panel anchors to the launcher (done)
+
+- Removed `directoryClearance` and the measured lift. The panel now sits in the launcher's own
+  column: right-aligned with it, bottom edge one space-4 above it (checked in `bot-dock.spec.ts`).
+  While open, the dock spans the pane below its header so a tall list shrinks instead of leaving
+  the window.
+- Because it may cover the composer, it closes on a press anywhere outside it (pointerdown, so
+  clicking into the composer both closes it and focuses the composer), on Esc, from its close
+  button, and after picking a bot. Focus goes back to the launcher unless the closing press put it
+  somewhere else. On a phone the list stays the existing full-screen dialog.
+- `dockLayout`: the list no longer needs a column of its own beside the launcher, so a chat stays
+  visible next to it from 788px of pane width (was 844). `directoryRail` is gone; the launcher
+  always shows while the list is open.
+- Tests: `dismissesDirectory` unit tests for outside press and Esc; the spec checks position,
+  Esc, outside press, the composer case and focus.
+- Search and the shared empty state are unchanged.

@@ -7,45 +7,25 @@ const width = parseFloat(layout.reading) / 2;
 const gap = parseFloat(primitive.space[3]);
 const rail = parseFloat(primitive.size.touch) + gap;
 const margins = 2 * parseFloat(primitive.space[4]);
-const edge = parseFloat(primitive.space[4]);
-const header = parseFloat(layout.header);
-// The directory's header and three bots: any shorter and it is better to cover the composer.
-const fewest = 4 * parseFloat(primitive.size.touch);
 
 // The parent is the workspace pane, which can resize independently of the app window.
 export function dockLayout(panel: number) {
   const available = panel - margins - rail;
   return {
     capacity: available >= width * 2 + gap ? 2 : 1,
-    withDirectory: available >= width + gap + directoryWidth,
+    // The directory opens above the launcher, so it takes the launcher's column, not a new one.
+    withDirectory: panel - margins >= width + gap + directoryWidth,
     withRail: available >= width,
-    directoryRail: available >= directoryWidth,
   };
 }
 
-interface Box {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-}
+// The directory is a popover over the page, and may cover the composer while it is open, so it
+// gives way to any press outside it and to Escape (unless something inside already used the key).
+export type DirectoryEvent =
+  { type: "pointerdown"; inside: boolean } | { type: "keydown"; key: string; handled: boolean };
 
-// The directory opens beside the launcher, which is where a conversation's composer ends, so it
-// would hide Send, Stop and an approval's buttons. Lift its bottom edge above every composer it
-// overlaps (the launcher stays where it is), unless that leaves too little room for the list.
-// `bottom` is measured up from the panel's bottom edge; `height` is the most the list may take.
-export function directoryClearance(
-  panel: Pick<Box, "top" | "bottom">,
-  directory: Pick<Box, "left" | "right">,
-  composers: Box[],
-): { bottom: number; height?: number } {
-  const under = composers.filter(
-    (box) => box.bottom > box.top && box.left < directory.right && box.right > directory.left,
-  );
-  if (!under.length) return { bottom: edge };
-  const bottom = panel.bottom - Math.min(...under.map((box) => box.top)) + edge;
-  const height = panel.bottom - panel.top - header - bottom;
-  return height >= fewest ? { bottom, height } : { bottom: edge };
+export function dismissesDirectory(event: DirectoryEvent) {
+  return event.type === "pointerdown" ? !event.inside : event.key === "Escape" && !event.handled;
 }
 
 export interface BotWindows {
