@@ -3,6 +3,44 @@ import { SUPERVISOR_REFERENCES_MARKER } from "./supervisor.ts";
 
 /** Host export only. A viewer never receives a machine credential or opens a daemon connection. */
 export const WATCH_EXPORT_CAPABILITY = "chat-watch-export-v1";
+export const WATCH_ACTIVITY_CAPABILITY = "chat-watch-activity-v1";
+// Keep tool summaries separate so copying or forking a conversation can never
+// treat an operation as an instruction. "after" counts completed chat messages.
+export const WatchStepSchema = z.strictObject({
+  after: z.number().int().min(0).max(10000),
+  kind: z.enum(["shell", "read", "edit", "files", "search", "mcp", "sub_agent", "tool"]),
+  status: z.enum(["running", "completed", "interrupted", "failed"]),
+  program: z
+    .enum([
+      "git",
+      "pnpm",
+      "npm",
+      "yarn",
+      "cargo",
+      "go",
+      "python",
+      "python3",
+      "node",
+      "rg",
+      "ls",
+      "cat",
+      "sed",
+      "find",
+      "curl",
+      "make",
+      "docker",
+      "bun",
+      "npx",
+      "pytest",
+      "tsc",
+      "eslint",
+      "vitest",
+    ])
+    .optional(),
+  exitCode: z.number().int().nullable().optional(),
+  fileCount: z.number().int().min(0).max(100).optional(),
+});
+export type WatchStep = z.infer<typeof WatchStepSchema>;
 const id = z.string().min(1).max(256);
 const uuid = z.string().uuid();
 export const WatchTargetSchema = z.strictObject({
@@ -18,8 +56,17 @@ export const WatchTargetSchema = z.strictObject({
 export type WatchTarget = z.infer<typeof WatchTargetSchema>;
 
 const operation = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("grant"), target: WatchTargetSchema }),
-  z.strictObject({ kind: z.literal("snapshot"), grantId: uuid, target: WatchTargetSchema }),
+  z.strictObject({
+    kind: z.literal("grant"),
+    activity: z.literal(true).optional(),
+    target: WatchTargetSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("snapshot"),
+    activity: z.literal(true).optional(),
+    grantId: uuid,
+    target: WatchTargetSchema,
+  }),
   z.strictObject({ kind: z.literal("revoke"), grantId: uuid }),
 ]);
 export type WatchOperation = z.infer<typeof operation>;
@@ -40,6 +87,7 @@ export const WatchResultSchema = z.strictObject({
     z.strictObject({
       kind: z.literal("snapshot"),
       snapshot: z.strictObject({
+        activity: WatchStepSchema.array().max(10000).optional(),
         revision: z.number().int().nonnegative(),
         status: z.enum([
           "idle",
