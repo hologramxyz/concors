@@ -768,7 +768,13 @@ function MobileWorkspaceContent({
                       data-files-open={files.sidebar.open}
                       onPointerDownCapture={(event) => {
                         gesture.handlers.onPointerDown(event);
-                        filesGesture.handlers.onPointerDown(event);
+                        // Files opens from the chat. A swipe across the docked sidebar is not one.
+                        if (
+                          !docked ||
+                          files.sidebar.open ||
+                          !sidebar.current?.contains(event.target as Node)
+                        )
+                          filesGesture.handlers.onPointerDown(event);
                       }}
                       onPointerMoveCapture={(event) => {
                         gesture.handlers.onPointerMove(event);
@@ -1345,7 +1351,12 @@ function MobileWorkspaceContent({
                         else if (view === "resources") {
                           setSidebarOpen(false);
                           setResourcesOpen(true);
-                        } else setSidebarOpen(true);
+                        } else if (docked)
+                          // Projects is already on screen: go to it instead of opening it.
+                          sidebar.current
+                            ?.querySelector<HTMLElement>("button")
+                            ?.focus({ preventScroll: true });
+                        else setSidebarOpen(true);
                       }}
                       onManageMachines={() => openSettings("machines")}
                       onReconnect={() => runHost({ kind: "retry" })}

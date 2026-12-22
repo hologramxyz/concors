@@ -18,24 +18,36 @@ export function dockedSidebarWidth(width: number, height: number): number | null
   return parseInt(resolveLayout().sidebar, 10);
 }
 
+/** How long after a turn or a fold the window may still be changing size. */
+const SETTLE_MS = 250;
+
 /**
  * The window's docked sidebar width. The keyboard shortens the window without the screen having
- * changed, so the height is the tallest seen at this width: typing must not fold the panes away.
+ * changed, so typing must not fold the panes away: once the window has settled at a width, the
+ * height is the tallest seen there. A turn or a fold changes the width and passes through sizes it
+ * does not keep, so until it settles the window is taken as it is.
  */
 export function useDockedSidebarWidth() {
   const [width, setWidth] = useState(() =>
     dockedSidebarWidth(window.innerWidth, window.innerHeight),
   );
   useEffect(() => {
-    const tallest = { width: window.innerWidth, height: window.innerHeight };
+    const seen = { width: window.innerWidth, height: window.innerHeight };
+    let settling: number | undefined;
     const resize = () => {
-      if (tallest.width !== window.innerWidth) tallest.height = 0;
-      tallest.width = window.innerWidth;
-      tallest.height = Math.max(tallest.height, window.innerHeight);
-      setWidth(dockedSidebarWidth(tallest.width, tallest.height));
+      if (seen.width !== window.innerWidth || settling !== undefined) {
+        window.clearTimeout(settling);
+        settling = window.setTimeout(() => (settling = undefined), SETTLE_MS);
+        seen.width = window.innerWidth;
+        seen.height = window.innerHeight;
+      } else seen.height = Math.max(seen.height, window.innerHeight);
+      setWidth(dockedSidebarWidth(seen.width, seen.height));
     };
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("resize", resize);
+      window.clearTimeout(settling);
+    };
   }, []);
   return width;
 }
