@@ -102,6 +102,12 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
   await expect(globalLauncher).toBeVisible();
+  const create = page.getByRole("button", { name: "New bot", exact: true });
+  await create.click();
+  await expect(page.getByRole("dialog", { name: "New bot" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
+  await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const shortcuts = page.getByRole("button", { name: /^Open chat with / });
   await expect(shortcuts).toHaveCount(3);
   await expect(shortcuts.first()).toHaveAccessibleName("Open chat with pm");

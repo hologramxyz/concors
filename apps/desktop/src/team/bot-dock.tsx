@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ArrowUpRight, Bot, ChevronLeft, Minus, X } from "lucide-react";
+import { ArrowUpRight, Bot, ChevronLeft, Minus, Plus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -267,14 +267,12 @@ function Dock(props: Props) {
     }
   };
   // Keep the underlying page mounted so Cancel preserves its thread, scroll and draft.
+  const createBot = () => {
+    close();
+    setCreating(true);
+  };
   const create = (canCreatePersonal || canCreateTeam) && (
-    <NewBot
-      busy={busy}
-      onCreate={() => {
-        close();
-        setCreating(true);
-      }}
-    />
+    <NewBot busy={busy} onCreate={createBot} />
   );
   const creator = creating && (
     <ConversationDialog
@@ -459,6 +457,18 @@ function Dock(props: Props) {
               </button>
             );
           })}
+          {!open && !visible.length && create && (
+            <button
+              type="button"
+              aria-label="New bot"
+              title="New bot"
+              disabled={busy}
+              className={cn(launcherClass, "[@media(max-height:360px)]:hidden")}
+              onClick={createBot}
+            >
+              <Plus className="size-ds-icon-lg" />
+            </button>
+          )}
           {launcher}
         </div>
       )}
