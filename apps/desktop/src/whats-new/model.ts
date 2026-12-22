@@ -7,6 +7,11 @@ const highlightSchema = z.object({
   title: z.string().trim().min(1).max(100),
   body: z.string().trim().min(1).max(280),
   demo: z.string().optional(),
+  /** A recorded scenario in assets/whats-new; see clip.tsx. */
+  clip: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
 });
 
 export const highlightsSchema = z.record(versionSchema, z.array(highlightSchema));
