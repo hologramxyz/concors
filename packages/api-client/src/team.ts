@@ -3,6 +3,7 @@ const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
+  sessionJobs: z.boolean().optional(),
   botJobContinuation: z.boolean().optional(),
   chatDiscovery: z.boolean().optional(),
   chatShares: z.boolean().optional(),

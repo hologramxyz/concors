@@ -749,6 +749,20 @@ export class ApiClient {
       })
     ).data;
   }
+  async hostJobs() {
+    return (await this.#request("GET", "/api/v1/team/host-jobs", { schema: botJobs })).data.jobs;
+  }
+  async assignSession(
+    team: string,
+    body: Omit<StartBotJob, "roomId" | "threadId"> & { sessionId: string },
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/session-jobs", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async startBotJob(team: string, body: StartBotJob) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/jobs", {
