@@ -72,3 +72,14 @@
 - Screenshots: `4-a-settings-account`, `4-b-settings-appearance`, `4-c-after-settings`, each
   `-light`/`-dark`. The Appearance page shows the e2e temp themes folder (`/var/folders/...`), not a
   home folder.
+
+### Step 5: Switcher and footer agree (done)
+
+- account-menu.tsx: the footer's team name now reads `activeTeam` (what the workspace switcher
+  shows) instead of `team.team` (the first team, whatever is active). In Personal it shows only the
+  person's name. Display only: nothing changes which team is active. The menu's member list and
+  Invite/Team settings items still use `team.team`; they are not the footer and were left alone
+  (Simone owns workspace ownership).
+- Checked in the e2e fixture with a team named Holo: Personal → "Maya"; Holo → "Maya Holo".
+- Screenshots: `5-a-footer-personal`, `5-b-footer-holo`, each `-light`/`-dark`. (The switcher
+  shows a focus ring in 5-a only because the script closed its menu with Escape.)
