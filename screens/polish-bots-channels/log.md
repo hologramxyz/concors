@@ -289,3 +289,22 @@
   hears "Unread" or "Needs you" but not which bot (as the brief asks; the list names them).
   `windows.closed` is still tracked but unread by the dock. With three faces the two back discs
   reach about 2px past the 44px glass at rest (visible in the close-ups only on inspection).
+
+### Bot cluster step 3: screenshots (done)
+
+- New, light and dark, at `deviceScaleFactor: 2`, fixture data and a fake HOME:
+  - `7-cluster-{one,three,needs-you,no-bots,hover}`: close-ups of the dock corner (200 × 140, so
+    400 × 280 files). Needs-you uses a local Engineer bot asked to "approve command", so it waits
+    for approval and its face is in front with the attention dot.
+  - `7-cluster-open`: the full window (2720 × 1700) with the list open above the cluster.
+  - `7-phone-cluster`: from my own Storybook on port 6116 (fake HOME; the one on 6006 untouched),
+    the Team/Bot dock "Compact" story at 390 × 844, clipped to the top right (400 × 280 files).
+    The desktop Storybook does not load the phone's `mobile-glass` styles, so the launcher's glass
+    disc is missing behind the faces there.
+- Retaken because they show the dock: `1-bots-panel-bots`, `2-floating-chat-*`, `3-*`, `4-b`,
+  `4-c`, `5-b`. `1-bots-panel-empty`, `4-a` and `5-a` came out pixel-identical (no bots, so the
+  same icon, or no dock on screen). `6-*` show Settings, where the dock is hidden, so they were not
+  retaken. None shows the robot over bots any more.
+- Change made while checking the shots (own commit, `d86234f5`): on the phone's 40px launcher the
+  two back faces sat about 4px outside the glass, so on the phone they keep the box's corners
+  (no extra spread). The third face is then partly behind the second there.
