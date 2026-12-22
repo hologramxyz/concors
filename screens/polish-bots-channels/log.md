@@ -2,6 +2,21 @@
 
 ## Final report
 
+### One surface at a time (2026-12-22)
+
+- Step 1 (`aaddb8af`): the launcher grows into the Bots panel from its corner and hides; picking a
+  bot turns the panel into that chat in the same corner; close, Esc, a press outside or minimise
+  shrink it back. One bot opens its chat directly. Phone keeps its sheet; the launcher fades under
+  it. Specs that clicked the launcher then a bot now use `openBotList` / `openBotChat`.
+- Step 2 (`c1ae854d`): "+N" is a 24px circle in the count's fill and text, like one more face;
+  the description adds "+N more bots". Unread and needs-you are only the dot.
+- Step 3 (`e5360cb8`, reviewer fixes `616eeb6b`): stories Morph and MorphReducedMotion. Format and
+  typecheck clean, lint 0 errors (2 old warnings), unit 7, stories 26, specs bot-dock, task-bot,
+  personal-agent-bot, external-bot, team-bot-chat 12 passed.
+- Step 4 (`8f896a4d`): `7-*` stills retaken. `8-video-morph.mp4` 63.5s 1.98 MB (Before is
+  `2fde8c32`, the commit before the morph; After at real speed, slowed 10x, one bot, reduced
+  motion, dark). Joined video 239.7s 6.04 MB. Local only.
+
 ### Badge dot and narrow phones (2026-12-22)
 
 - Step 1: done (`5e244fe9`). The launcher's dot is IconBadge's 6px, on the rounded end of the
@@ -486,3 +501,23 @@
 - The dot is `size-[6px]`, the same arbitrary value IconBadge uses; there is no 6px size token.
 - The narrow rule is a row width (360), not a measurement of the switcher, so it cannot flip back
   and forth as the pill changes size. It matches mobile.css's own `max-width: 360px` step.
+
+## One surface at a time
+
+- Motion tokens: grow `base` (200ms) on `move`; shrink `base-out` (140ms) on `in`; content fades
+  over the last two thirds of a grow and the whole of a shrink; the launcher comes back on `fast`
+  with `out`; reduced motion is a fade, `fast` in and `fast-out` out. The phone launcher fades on
+  `slow` / `slow-out` (the sheet's), `fast` with reduced motion.
+- What shrinks is an inert copy of the surface, so the chat is put away at once: a reply that
+  arrives during the 140ms stays unread (task-bot's test caught the first version marking it
+  seen). The copy drops ids, placeholders and form names, and keeps scroll, typed text and canvases.
+- Reviewer fixes: focus no longer jumps into a chat that reappears after a press on the page; the
+  panel hides every chat, in wide windows too (one surface); with the launcher hidden, a chat's
+  All bots carries the other bots' dot and description; the box a surface grows from lasts one
+  render; `openBotChat` waits only for what is shown.
+- Left as is, for dekid: a click during the 140ms shrink cannot reverse it (the launcher is not
+  there yet); the launcher box it shrinks into is the last one measured, so it can be one face off
+  if attention changed meanwhile; a long chat's copy is a full clone. Click outside closes the
+  panel only, not a floating chat, which stays while the person works on the page.
+- The chat morph is not in Storybook (a docked conversation needs far more fixtures); the
+  bot-dock spec checks its corner, the hidden launcher and the way back.
