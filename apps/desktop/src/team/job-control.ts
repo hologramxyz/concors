@@ -37,3 +37,13 @@ export async function takeOverJob(
   if (job && !terminalJob(job) && job.status !== "paused")
     await api.updateBotJob(start.teamId, job.id, { kind: "pause" });
 }
+
+export const jobLabels: Record<BotJob["status"], string> = {
+  working: "Working",
+  needs_input: "Needs you",
+  waiting: "Waiting",
+  paused: "Paused",
+  done: "Done",
+  stuck: "Stuck",
+  stopped: "Stopped",
+};

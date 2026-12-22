@@ -18,7 +18,7 @@ import { Select, SelectOption } from "@/components/ui/select";
 import { useFleet } from "@/machines/fleet-context";
 import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
-import { terminalJob } from "./job-control";
+import { jobLabels, terminalJob } from "./job-control";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
@@ -29,16 +29,6 @@ interface Scope {
   threadId: string;
 }
 type Bot = TeamView["bots"][number];
-export const jobLabels: Record<BotJob["status"], string> = {
-  working: "Working",
-  needs_input: "Needs you",
-  waiting: "Waiting",
-  paused: "Paused",
-  done: "Done",
-  stuck: "Stuck",
-  stopped: "Stopped",
-};
-
 interface SessionTarget {
   sessionId: string;
   machineId: string;

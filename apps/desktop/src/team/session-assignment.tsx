@@ -19,7 +19,8 @@ import { useFleet } from "@/machines/fleet-context";
 import { TeamContext } from "./state";
 import { useAudience } from "./sharing";
 import { useAssignment } from "./host-jobs";
-import { jobLabels, JobProgress, NewRequest } from "./thread-jobs";
+import { jobLabels } from "./job-control";
+import { JobProgress, NewRequest } from "./thread-jobs";
 
 export function SessionAssignment({
   agent,
