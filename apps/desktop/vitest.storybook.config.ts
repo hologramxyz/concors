@@ -48,13 +48,13 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "storybook-light", setupFiles: ["./.storybook/screenshot.setup.ts"] },
+        test: { name: "storybook-light", setupFiles: ["./.storybook/browser.setup.ts"] },
       },
       {
         extends: true,
         test: {
           name: "storybook-dark",
-          setupFiles: ["./.storybook/dark-mode.setup.ts", "./.storybook/screenshot.setup.ts"],
+          setupFiles: ["./.storybook/dark-mode.setup.ts", "./.storybook/browser.setup.ts"],
         },
       },
     ],
