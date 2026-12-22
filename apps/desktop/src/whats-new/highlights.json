@@ -96,7 +96,8 @@
     },
     {
       "title": "Faster first file open",
-      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash."
+      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash.",
+      "clip": "faster-file-open"
     },
     {
       "title": "Faster Plugins settings",

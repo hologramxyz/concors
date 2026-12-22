@@ -1,0 +1,33 @@
+# Recording What's new clips
+
+A What's new card can name a clip: a few seconds of the real app showing the change, played at the
+top of its page. This folder records them with Playwright and the acceptance tests' fixture data,
+in light and dark, at twice the frame's size.
+
+## Each release
+
+1. In `apps/desktop/src/whats-new/highlights.json`, give the cards that have something to see a
+   `"clip"` name, such as `"clip": "faster-file-open"`. Leave it off a change nobody can see (a
+   faster request, a fix to stored data): a card without a clip is fine, a staged one is not.
+2. Add a scenario of that name to [scenarios.ts](scenarios.ts): set the app up with fixture data,
+   say what to film around, and play the change once.
+3. Record the release's clips (the newest release in `highlights.json`, or the one you name):
+
+   ```sh
+   pnpm exec playwright test -c scripts/record-whats-new/playwright.config.ts
+   WHATS_NEW_VERSION=0.20.21 pnpm exec playwright test -c scripts/record-whats-new/playwright.config.ts
+   ```
+
+   It needs `ffmpeg` on the path (`brew install ffmpeg`), or `FFMPEG=/path/to/ffmpeg`.
+
+4. Watch each clip in `apps/desktop/src/assets/whats-new`, in light and dark, then commit them
+   with the cards. Run `pnpm --filter @concors/desktop storybook` and open UI/What's new to see a
+   page with a clip.
+
+Each clip is four files: `<name>-light.mp4`, `<name>-dark.mp4` and a first-frame `.jpg` of each,
+which people who ask for reduced motion see instead. A card whose files are missing shows no clip.
+The clips are H.264 MP4, 1024 by 640, 30 frames a second, silent, and each under 300 KB; the
+script raises the compression until they fit, and stops if one still does not.
+
+The script uses the same servers as the acceptance tests (fixture daemons on ports 7429 and 7430,
+and the built app), so it cannot run while they do. It is not part of CI or the release workflow.
