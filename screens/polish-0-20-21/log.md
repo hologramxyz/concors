@@ -1,5 +1,9 @@
 # Polish round after 0.20.21
 
+## Final report (round 6)
+
+Branch `polish/after-0-20-21`: `1c56ec24` (Badge `size="sm"`) and `51bba416` (menus use it), then this log and the stills. No pull request opened.
+
 ## Final report (round 5)
 
 Branch `polish/after-0-20-21`, two code commits, `c1de5bf7` and `0b2e760b`, then this log and the stills. Badge: `secondary`. No pull request opened.
@@ -372,3 +376,42 @@ No story covers these rows. No test or spec matched the changed text. The phone'
 - `you-badge.mp4` re-recorded for After, with the same method, zoom and Before recording as round 4. Captions match the new screens. Every caption was checked against its frames.
 - `concors-polish-main.mp4` rebuilt. Both are in `~/Desktop/concors-polish-video/`, not committed.
 - All `03-*` stills retaken at 2x, light and dark: `03-account-menu`, `03-you-channel-members`, `03-you-team-members`, `03-channel-times`, `03-usage-times`. The badges read as pills in both themes.
+
+## Round 6
+
+### Step 1: a small badge (`1c56ec24`)
+
+- `Badge` has `size="sm"`: `h-ds-5` (20px, `--ds-space-5`) and `px-ds-2` (8px, `--ds-space-2`). Text stays `text-xs` (12/16, `--ds-font-size-12`, `--ds-font-leading-12`), the radius stays `rounded-ds-pill`, and variants and colours are unchanged.
+- The default size keeps its values (`h-[22px] px-2`), moved into a `size` variant, so no existing badge changed.
+- The Badge story `Sizes` checks 22, 20, and a real dropdown row with a small badge at 32, the same as a plain row, in light and dark.
+- The design-system table in `docs/design-system/components.md` says when to use it: inside a menu or picker row.
+
+### Step 2: menus use it (`51bba416`)
+
+- Small badges: the account menu (You, Owner, Member), the organization dropdown in account settings (Personal), and the "In this conversation" menu (You).
+- The default size stays where there's room: team settings, channel members, bot access, the organization name on the account page, and the phone organization picker. That picker's rows are at least 46px with 10px padding, so a 22px badge doesn't grow them. This is from the CSS: I didn't measure it, because the phone fixtures load the protocol package from source, which a copy outside the repo can't.
+- **The bot picker's team tag is plain text, not a badge.**
+  - It truncates at half the row (`max-w-1/2 truncate`).
+  - The chosen row is copied into the select's field. There, Storybook's axe check measured the badge's text at 4.33:1 in light and 4.24:1 in dark, under 4.5:1.
+  - Plain secondary text on the field measures 4.7 to 5.7:1.
+  - The design-system table records the rule: never a badge inside a field or a select's trigger.
+- **Measured** in the browser build with fixtures:
+  - account menu rows 32px, badges 20px;
+  - organization dropdown rows 32px, Personal badge 20px.
+
+  Both read as badges in light and dark. The "In this conversation" menu uses the same `DropdownMenuItem` that the story measures at 32px. Fixtures can't reach that menu, as before.
+
+### Step 3: checks
+
+- Format, lint and type-check pass, and lint shows no warnings this time. The unit tests related to the changed files pass, and so do the Badge stories (6, light and dark).
+- Desktop specs pass: sidebar-footer, settings-navigation, auth, shared-chats, managed-sharing and team-access. One managed-sharing test skipped itself, as it needs the control plane and a database.
+- The phone's account-sync spec passes (4).
+- Fresh reviewer: no must-fix. It confirmed the default size's classes are unchanged, the contrast figures, and that no other menu row carries a default-size badge. For a decision:
+  - In the bot picker, flex shrinking splits an overflow by content width, so a long team name can still take a little from the bot's name, up to half the row.
+  - The open bot list grows to fit a long team name instead of truncating it, as it already did for a long bot name.
+  - `max-w-1/2` is the first fraction max-width in the app.
+
+### Step 4: stills and video
+
+- The account menu scene in `you-badge.mp4` was re-recorded, with the same zoom and Before, and `concors-polish-main.mp4` rebuilt. Both are in `~/Desktop/concors-polish-video/`, not committed.
+- `03-*` stills retaken at 2x, light and dark. Only `03-account-menu-*` changed; the rest render as before.
