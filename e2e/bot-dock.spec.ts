@@ -252,8 +252,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(draft).toHaveValue("Can you highlight the open items?");
   await page.screenshot({ path: testInfo.outputPath("two-bots-dark.png"), animations: "disabled" });
   await openAll();
+  // One surface at a time: the panel puts both chats away while it is open.
   await expect(pmWindow).toBeHidden();
-  await expect(scribeWindow).toBeVisible();
+  await expect(scribeWindow).toBeHidden();
   await expect(dock.getByRole("button", { name: "pm", exact: true })).toContainText(
     "Can you highlight the open items?",
   );
@@ -319,6 +320,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     dock.getByRole("button", { name: "pm", exact: true }),
   ).not.toHaveAccessibleDescription("Unread");
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
+  // With the launcher hidden behind the chat, its All bots carries the other bots' dot.
+  const allBots = dock.getByRole("button", { name: "All bots" });
+  await expect(allBots).toHaveAccessibleDescription("bot-0 has unread messages");
+  await expect(allBots.locator('[title="Unread"]')).toBeVisible();
   const overflowDraft = dock.getByPlaceholder("Message @bot-9");
   await overflowDraft.fill("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();

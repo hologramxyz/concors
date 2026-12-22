@@ -30,7 +30,8 @@ export async function openBotChat(page: Page, name: string) {
   await dockButton(page, "Open bot chats").click();
   const row = dockButton(page, name);
   const chat = dock.getByRole("region", { name, exact: true });
-  await row.or(chat).first().waitFor();
+  // A minimized chat's region is there but hidden: wait for whichever is shown.
+  await row.or(chat).filter({ visible: true }).first().waitFor();
   if (await row.isVisible()) await row.click();
   return dock;
 }

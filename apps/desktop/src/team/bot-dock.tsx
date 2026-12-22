@@ -301,14 +301,21 @@ function Dock(props: Props) {
   };
   const shown = useRef<string[]>([]);
   const panelShown = useRef(false);
+  // One surface turning into another in the same corner: the new one grows out of the old one's
+  // box while the old one's content fades over it.
+  const handOver = (from: Element) => {
+    morphFrom.current = boxOf(from);
+    if (dock.current && from instanceof HTMLElement)
+      void shrink(from, dock.current, boxOf(from), () => undefined);
+  };
   // Put away by the person (close, Esc, a press outside): the panel shrinks into the launcher, or,
-  // with chats waiting behind it, they come back out of it.
+  // with chats waiting behind it, turns back into them.
   const dismiss = () => {
     opening.current = false;
     const panel = panelRef.current;
     if (!panel || compact) return setOpen(false);
     if (windows.open.length) {
-      morphFrom.current = boxOf(panel);
+      handOver(panel);
       return setOpen(false);
     }
     shrinkInto(panel, () => setOpen(false));
@@ -343,8 +350,13 @@ function Dock(props: Props) {
       if (element && !shown.current.includes(key)) appeared.push(element);
     }
     shown.current = now;
+    // Focus follows only what the person opened from the dock: not a chat coming back behind
+    // a press on the page, and not one appearing while the panel is open.
+    const focused = document.activeElement;
+    const ours = !focused || focused === document.body || !!dock.current?.contains(focused);
     for (const element of appeared) {
       grow(element, morphFrom.current);
+      if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
         const field = element.querySelector<HTMLElement>(
@@ -353,7 +365,8 @@ function Dock(props: Props) {
         (field ?? element).focus({ preventScroll: true });
       });
     }
-    if (appeared.length) morphFrom.current = null;
+    // A box is for the render right after it was set, never a later one.
+    morphFrom.current = null;
     const launcher = launcherRef.current;
     if (launcher && returned.current) {
       returned.current = false;
@@ -377,8 +390,9 @@ function Dock(props: Props) {
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
   const active = lookup(windows.open);
   const minimized = lookup(windows.minimized);
-  // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
-  const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
+  // One surface at a time: the panel puts the chats away for as long as it is open, leaving their
+  // drafts and scroll positions intact.
+  const visible = open ? [] : active;
   // One surface at a time: the launcher hides while the panel or a floating chat is open.
   const showRail = open || !visible.length;
   const showLauncher = !open && !visible.length && !shrinking;
@@ -397,15 +411,22 @@ function Dock(props: Props) {
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
+  const attention =
+    overflow &&
+    (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
+      (overflow.needsYou ? " needs you" : " has unread messages");
   // `from` is what the panel grows out of: the launcher, or the chat that asked for all bots.
   const openList = (from?: Element | null) => {
     fail("");
-    morphFrom.current = from && !compact ? boxOf(from) : null;
     // With one bot the launcher is its face, so it opens that bot's chat.
     const [only] = entries;
     if (!compact && entries.length === 1 && only && !only.indexed && from === launcherRef.current) {
       void openChat(only);
       return;
+    }
+    if (from && !compact) {
+      if (from === launcherRef.current) morphFrom.current = boxOf(from);
+      else handOver(from);
     }
     setOpen(true);
   };
@@ -437,10 +458,9 @@ function Dock(props: Props) {
       // The panel turns into the chat in its place: the chat grows out of the panel's box as the
       // panel's content fades.
       const panel = panelRef.current;
-      if (panel && dock.current) {
-        morphFrom.current = boxOf(panel);
-        void shrink(panel, dock.current, boxOf(panel), () => undefined);
-      }
+      const launcher = launcherRef.current;
+      if (panel) handOver(panel);
+      else if (launcher) morphFrom.current = boxOf(launcher);
       setWindows((prev) => changeWindow(prev, entry.key, "open", dockLayout(width).capacity));
       setOpen(false);
     } catch (err) {
@@ -489,18 +509,15 @@ function Dock(props: Props) {
       )}
       aria-label="Open bot chats"
       aria-description={
-        [
-          overflow &&
-            (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
-              (overflow.needsYou ? " needs you" : " has unread messages"),
-          more > 0 && `+${more} more ${more === 1 ? "bot" : "bots"}`,
-        ]
+        [attention, more > 0 && `+${more} more ${more === 1 ? "bot" : "bots"}`]
           .filter(Boolean)
           .join(", ") || undefined
       }
       title="Bots"
       disabled={busy}
-      aria-expanded={open}
+      // On desktop the launcher is gone while what it opens is there; the phone's stays under its
+      // sheet.
+      aria-expanded={compact ? open : undefined}
       onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
       {faces.length ? (
@@ -592,13 +609,18 @@ function Dock(props: Props) {
           >
             <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
               {!showRail && (
+                // With the launcher hidden, the way back to every bot carries its dot: another
+                // bot needing the person still shows while they are in this chat.
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label="All bots"
+                  aria-description={attention || undefined}
+                  className="relative"
                   onClick={() => openList(chatRefs.current.get(current.key))}
                 >
                   <ChevronLeft />
+                  {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
                 </Button>
               )}
               <button

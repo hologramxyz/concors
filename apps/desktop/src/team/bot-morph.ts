@@ -123,9 +123,12 @@ export function shrink(
   const ghost = element.cloneNode(true) as HTMLElement;
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");
-  for (const node of [ghost, ...ghost.querySelectorAll("[id], [placeholder]")]) {
+  // Nothing in it may stand for the real thing: no ids, labels-by-placeholder or form names (a
+  // copied checked radio would uncheck the real one).
+  for (const node of [ghost, ...ghost.querySelectorAll("[id], [placeholder], [name]")]) {
     node.removeAttribute("id");
     node.removeAttribute("placeholder");
+    node.removeAttribute("name");
   }
   Object.assign(ghost.style, {
     // From the layer's bottom-right corner, where the dock is anchored: its top moves as it
