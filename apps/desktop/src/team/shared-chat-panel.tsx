@@ -173,7 +173,7 @@ export function SharedChatPanel({
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
         }}
-        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto px-ds-gutter pt-ds-group pb-20"
+        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto pt-ds-group pr-[var(--bot-dock-gutter,var(--ds-layout-gutter))] pb-ds-group pl-ds-gutter"
       >
         {!hasContent && !running && (
           <EmptyState
@@ -192,7 +192,7 @@ export function SharedChatPanel({
           />
         )}
         {current && <SharedTimeline sharing={sharing} share={share} snapshot={current} />}
-        {running && (
+        {running && !current?.activity?.some((step) => step.status === "running") && (
           <div aria-hidden className="flex items-center gap-ds-2 text-xs text-fg-secondary">
             <AgentLoadingIcon />
             Working…

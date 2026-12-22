@@ -1,6 +1,5 @@
 import { ChevronRight, Eye, Globe, Pencil, Terminal, Wrench } from "lucide-react";
 import type { ChatShare, ChatSnapshot } from "@concors/api-client";
-import { AgentLoadingIcon } from "@/agents/activity";
 import { ChatMessage } from "@/agents/chat-message";
 import { ShareDestination } from "./share-destination";
 import type { Sharing } from "./share-types";
@@ -29,19 +28,17 @@ function ToolCalls({ steps }: { steps: Step[] }) {
       <summary className="flex cursor-pointer list-none items-center gap-ds-2 py-ds-1 hover:text-fg-primary [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-ds-icon-xs group-open/calls:rotate-90" />
         {steps.length} {steps.length === 1 ? "tool call" : "tool calls"}
-        {running > 0 && <span>· {running} running</span>}
-        {failed > 0 && <span className="text-destructive">· {failed} failed</span>}
+        {running > 0 && <span className="group-open/calls:hidden">· {running} running</span>}
+        {failed > 0 && (
+          <span className="text-destructive group-open/calls:hidden">· {failed} failed</span>
+        )}
       </summary>
       <ul className="ml-ds-4 grid gap-ds-1 py-ds-1">
         {steps.map((step, i) => {
           const [Icon, label] = tools[step.kind];
           return (
             <li key={i} className="flex items-center gap-ds-2">
-              {step.status === "running" ? (
-                <AgentLoadingIcon className="size-ds-icon-xs" />
-              ) : (
-                <Icon aria-hidden className="size-ds-icon-xs" />
-              )}
+              <Icon aria-hidden className="size-ds-icon-xs" />
               <span>
                 {label}
                 {step.fileCount

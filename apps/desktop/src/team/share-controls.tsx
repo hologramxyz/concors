@@ -19,7 +19,7 @@ export function stateLabel(status: string) {
 }
 
 const disclosure =
-  "Members can read the entire history and future messages, see tool activity and make private forks. Tool inputs and outputs stay private.";
+  "Members can read the entire history and future messages, see tool activity and make private forks. Tool summaries omit inputs and outputs.";
 export const pickerClass =
   "w-[336px] max-w-[calc(100vw-24px)] max-h-(--radix-popover-content-available-height) overflow-y-auto";
 
