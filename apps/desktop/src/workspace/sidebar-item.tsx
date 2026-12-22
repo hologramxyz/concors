@@ -221,6 +221,7 @@ export function WorkspaceSidebarItem({
         selected
           ? "ds-row-selected has-[:focus-visible:not([data-pointer-focus])]:ring-1 has-[:focus-visible:not([data-pointer-focus])]:ring-focus"
           : "hover:bg-sidebar-row-hover has-[:focus-visible:not([data-pointer-focus])]:bg-sidebar-row-hover has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-row-hover has-[[data-state=open]]:bg-sidebar-row-hover",
+        !compact && "pr-ds-1",
         mobile && "mobile-project",
       )}
     >
