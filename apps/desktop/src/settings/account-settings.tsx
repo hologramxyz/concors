@@ -77,7 +77,11 @@ export function AccountSettings({ auth, onSetActiveOrganization }: AccountSettin
                       onSelect={() => onSetActiveOrganization(candidate.id)}
                     >
                       <span className="min-w-0 truncate">{candidate.name}</span>
-                      {candidate.isPersonal && <Badge variant="secondary">Personal</Badge>}
+                      {candidate.isPersonal && (
+                        <Badge variant="secondary" size="sm">
+                          Personal
+                        </Badge>
+                      )}
                       {candidate.id === organization?.id && (
                         <Check className="ml-auto" aria-hidden="true" />
                       )}

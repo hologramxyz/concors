@@ -144,10 +144,16 @@ export function AccountMenu({
                       Team settings, so the narrow menu keeps more of your name. */}
                   <span className="flex min-w-0 flex-1 items-center gap-ds-2">
                     <span className="truncate">{m.name}</span>
-                    {m.id === auth.user.id && <Badge variant="secondary">You</Badge>}
+                    {m.id === auth.user.id && (
+                      <Badge variant="secondary" size="sm">
+                        You
+                      </Badge>
+                    )}
                   </span>
                   {m.id !== auth.user.id && (
-                    <Badge variant="secondary">{m.id === owner ? "Owner" : "Member"}</Badge>
+                    <Badge variant="secondary" size="sm">
+                      {m.id === owner ? "Owner" : "Member"}
+                    </Badge>
                   )}
                 </div>
               ))}
