@@ -108,3 +108,27 @@
   - A control run with the old use-theme.ts was inconclusive (the hot reload blanked the page).
 - Screenshots: `6-appearance-system-after-dark-{light,dark}.png` (browser build) and native
   `6-native-system-start.png`, `6-native-dark.png`, `6-native-system-after-dark.png`.
+
+### Step 7: Check pass
+
+- `pnpm format:check`: clean. `pnpm lint`: 0 errors and 2 warnings, both in
+  `apps/desktop/scripts/release-highlights.ts` (not touched here). `pnpm typecheck`: clean.
+- Unit tests for changed files (bot-windows, bot-float, use-theme, design-system incl. icons and
+  tokens): 289 passed, later 4/4 for bot-float after the fix below. (Vitest has no `--no-bail`; it
+  never bails by default.)
+- Browser specs (fake HOME, built app, 9 files): bot-dock, appearance, sidebar-footer,
+  settings-navigation, team-bot-chat, personal-agent-bot, managed-team, task-bot, external-bot:
+  16 passed, 0 failed. Not the full suite.
+- Story tests: bot-dock, channel-row, bot-conversation stories: 6 files, 32 tests passed.
+- Fresh reviewer agent on `origin/tong0x/bots-and-channels...HEAD`: no rule violations, no
+  correctness bugs. It found one minor bug, now fixed: a way back from step 3 could be reused
+  after leaving the full chat some other way. The full chat now holds its way back while on
+  screen and drops it once left (StrictMode-safe, unit-tested). Not changed, for dekid:
+  - with no way back known, the chat floats over its own full page (what the brief asked for:
+    "stays on the current page"; hiding the button then is an option);
+  - one frame of the old theme can show when switching Dark → System before the native release
+    resolves (cosmetic);
+  - the new sizes `min(720px,60dvh)` and reading/2 follow the dock's existing pattern but aren't
+    tokens of their own.
+- Screenshots checked for personal data: only fixture names (Maya, Studio, Holo),
+  e2e@example.com and the e2e temp folder under /var/folders. No /Users path, real username or email.

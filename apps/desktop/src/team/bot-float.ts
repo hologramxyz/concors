@@ -34,6 +34,26 @@ export function rememberWayBack(room: string, go: () => void) {
   back = { room, go };
 }
 
+/** The full chat was left some other way: its way back no longer applies. */
+export function forgetWayBack(room: string) {
+  if (back?.room === room) back = null;
+}
+
+const open = new Map<string, number>();
+/**
+ * Held while a full chat is on screen. Leaving it drops its way back, checked a moment later so
+ * an immediate remount (StrictMode's, or a re-key) keeps it.
+ */
+export function holdWayBack(room: string) {
+  open.set(room, (open.get(room) ?? 0) + 1);
+  return () => {
+    open.set(room, (open.get(room) ?? 1) - 1);
+    setTimeout(() => {
+      if (!open.get(room)) forgetWayBack(room);
+    });
+  };
+}
+
 /** Back to the page this chat was expanded from, if known, with the chat floating over it. */
 export function float(room: string) {
   const way = back?.room === room ? back.go : undefined;

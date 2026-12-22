@@ -88,7 +88,7 @@ import {
 import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
-import { float, useCanFloat } from "./bot-float";
+import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
 import { botStartFor, connectedBotChatSource } from "./bot-start";
@@ -1717,6 +1717,8 @@ export function TeamConversation({
 
 // The inverse of the floating chat's "Open full chat": its arrow turned round.
 function FloatBack({ room }: { room: string }) {
+  // Leaving this page by any other route drops the way back, so it is never reused later.
+  useEffect(() => holdWayBack(room), [room]);
   if (!useCanFloat(room)) return null;
   return (
     <Button
