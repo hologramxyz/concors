@@ -4,6 +4,7 @@ import {
   isPersonalBotChat,
   type WatchRequest,
   type WatchResult,
+  type WatchStep,
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 
@@ -17,8 +18,8 @@ function perform(store: WorkspaceStore, op: WatchRequest["operation"]): WatchRes
     return { kind: "revoked" };
   }
   const target = op.target;
-  if (op.kind === "snapshot" && !store.hasWatchGrant(op.grantId, target))
-    throw new WatchError("This chat is no longer shared.");
+  const scope = op.kind === "snapshot" ? store.watchScope(op.grantId, target) : null;
+  if (op.kind === "snapshot" && !scope) throw new WatchError("This chat is no longer shared.");
   const workspace = store.snapshot();
   const agent = store.agent(target.sessionId);
   if (
@@ -34,26 +35,41 @@ function perform(store: WorkspaceStore, op: WatchRequest["operation"]): WatchRes
   )
     throw new WatchError("This chat is unavailable for sharing.");
 
-  const turns = [];
-  // Stream the query and reject oversized histories before creating a card. Never publish
-  // partial history or silently fall back to unrestricted agent history.
+  const includeActivity = !!op.activity && (op.kind === "grant" || scope === "activity");
+  const activity: WatchStep[] = [];
+  const turns: { role: "user" | "assistant"; text: string }[] = [];
+  // Bound the entire snapshot, including tool steps, before granting access.
   let bytes = 0;
-  for (const row of store.watchMessages(agent.id)) {
-    const text = watchText(row.text);
-    if (!text) continue;
-    const turn = { role: row.role, text };
-    bytes += Buffer.byteLength(JSON.stringify(turn)) + 1;
-    if (bytes > 1024 * 1024 - 2048 || turns.length >= 10_000)
+  for (const row of store.watchMessages(agent.id, includeActivity)) {
+    if (row.role === "tool") {
+      const step = { ...row.step, after: turns.length };
+      activity.push(step);
+      bytes += Buffer.byteLength(JSON.stringify(step)) + 1;
+    } else {
+      const text = watchText(row.text);
+      if (!text) continue;
+      const turn = { role: row.role, text };
+      turns.push(turn);
+      bytes += Buffer.byteLength(JSON.stringify(turn)) + 1;
+    }
+    if (bytes > 1024 * 1024 - 2048 || turns.length > 10_000 || activity.length > 10_000)
       throw new WatchError("This chat is too long to share.");
-    turns.push(turn);
   }
   if (op.kind === "grant") {
     const grantId = randomUUID();
-    store.addWatchGrant(grantId, target);
+    store.addWatchGrant(grantId, target, includeActivity);
     return { kind: "granted", grantId };
   }
   // Agent revisions can stay unchanged while the last answer streams.
-  return { kind: "snapshot", snapshot: { status: agent.status, revision: Date.now(), turns } };
+  return {
+    kind: "snapshot",
+    snapshot: {
+      status: agent.status,
+      revision: Date.now(),
+      turns,
+      ...(includeActivity && { activity }),
+    },
+  };
 }
 
 export function watchRequest(store: WorkspaceStore, request: WatchRequest): WatchResult {
