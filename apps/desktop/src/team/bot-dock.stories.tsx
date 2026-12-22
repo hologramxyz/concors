@@ -59,24 +59,21 @@ function Example({ compact = false, empty = false, bots: only = names }) {
   );
 }
 
-// Every face and the count stay inside the launcher's circle; the faces also once grown by the
-// hover's 5%, which scales them about the circle's centre.
-async function expectInside(launcher: HTMLElement) {
-  const circle = launcher.getBoundingClientRect();
-  const radius = circle.width / 2;
-  const centre = { x: circle.left + radius, y: circle.top + radius };
-  const marks = launcher.querySelectorAll("[data-bot-avatar], [data-bot-count] > span");
-  for (const mark of marks) {
-    const box = mark.getBoundingClientRect();
-    // A face is round and a count is a pill: measure from the centre of each end's circle.
-    const end = box.height / 2;
-    const reach = Math.max(
-      ...[box.left + end, box.right - end].map((x) =>
-        Math.hypot(x - centre.x, box.top + end - centre.y),
-      ),
-    );
-    const grown = mark.matches("[data-bot-avatar]") ? 1.05 : 1;
-    await expect((reach + end) * grown).toBeLessThanOrEqual(radius + 0.5);
+// The launcher keeps the touch height (40 on the phone) whatever it holds. Faces and the count
+// sit inside it, side by side, with nothing overlapping.
+async function expectFits(launcher: HTMLElement, height: number) {
+  const outer = launcher.getBoundingClientRect();
+  await expect(outer.height).toBe(height);
+  const marks = [...launcher.querySelectorAll("[data-bot-avatar], [data-bot-count]")].map((mark) =>
+    mark.getBoundingClientRect(),
+  );
+  for (const [index, box] of marks.entries()) {
+    await expect(box.left).toBeGreaterThanOrEqual(outer.left);
+    await expect(box.right).toBeLessThanOrEqual(outer.right);
+    await expect(box.top).toBeGreaterThanOrEqual(outer.top);
+    await expect(box.bottom).toBeLessThanOrEqual(outer.bottom);
+    const next = marks[index + 1];
+    if (next) await expect(box.right).toBeLessThanOrEqual(next.left);
   }
 }
 
@@ -88,14 +85,14 @@ export const Directory: StoryObj = {
     await expect(launcher).toHaveAccessibleDescription("Editor has unread messages");
     await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
     const faces = launcher.querySelectorAll("[data-bot-character]");
-    // Drawn back to front, so the front face comes last in the document.
-    await expect(
-      [...faces].map((face) => face.getAttribute("data-bot-character")).reverse(),
-    ).toEqual(["Editor", "Scout"]);
+    await expect([...faces].map((face) => face.getAttribute("data-bot-character"))).toEqual([
+      "Editor",
+      "Scout",
+    ]);
     await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
       "+2",
     );
-    await expectInside(launcher);
+    await expectFits(launcher, 44);
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
@@ -109,14 +106,26 @@ export const Directory: StoryObj = {
   },
 };
 
+export const OneBot: StoryObj = {
+  render: () => <Example bots={["Scout"]} />,
+  play: async ({ canvas }) => {
+    // One bot keeps the round launcher, its face filling it.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(1);
+    const box = launcher.getBoundingClientRect();
+    await expect(box.width).toBe(box.height);
+    await expectFits(launcher, 44);
+  },
+};
+
 export const TwoBots: StoryObj = {
   render: () => <Example bots={["Scout", "Writer"]} />,
   play: async ({ canvas }) => {
-    // Two bots are both faces, with no count.
+    // Two bots make a pill of both faces, with no count.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
     await expect(launcher.querySelector("[data-bot-count]")).toBeNull();
-    await expectInside(launcher);
+    await expectFits(launcher, 44);
   },
 };
 
@@ -125,12 +134,12 @@ export const ManyBots: StoryObj = {
     <Example bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))} />
   ),
   play: async ({ canvas }) => {
-    // A two-digit count still fits inside the circle.
+    // A two-digit count widens the pill.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
       "+12",
     );
-    await expectInside(launcher);
+    await expectFits(launcher, 44);
   },
 };
 
@@ -159,7 +168,7 @@ export const Compact: StoryObj = {
     await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
       "+2",
     );
-    await expectInside(launcher);
+    await expectFits(launcher, 40);
     await userEvent.click(launcher);
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));

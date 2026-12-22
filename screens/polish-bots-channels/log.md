@@ -391,3 +391,21 @@
 - Screenshots retaken for the new cluster (every shot showing the dock, plus
   `7-phone-cluster` from my own Storybook on 6116, since stopped); the `6-*` shots came out
   different only in a strip away from the dock, so they were kept as they were.
+
+## Pill launcher
+
+### Step 1: a pill for several bots; unread dot follows the design system (done)
+
+- One bot: the round launcher with its face (28). Two or more: a pill of the same height
+  (`--ds-size-touch`, 40 on the phone with its 44 hit area), `rounded-ds-pill` and the same
+  glass, holding up to two faces (24) side by side, needs-you first, then "+N" in the neutral
+  count style. Nothing overlaps; the faces still grow 5% on desktop hover and focus.
+- The dot stays at the launcher's top-right, now on the pill's edge.
+- Unread is ink (`bg-primary`), the design system's "something new" (components.md, Icon badge),
+  with the ring of the surface it already had; needs-you stays `bg-attention-mark`. The sidebar's
+  green for unseen finished results is untouched.
+- The page's gutter for the launcher was a fixed circle's width, so the wider pill covered Send
+  in a 760-wide window (the bot-dock spec caught it). The dock now sets `--bot-launcher-width` on
+  its pane, which the gutter in `App.tsx` uses instead of the touch size.
+- Stories: one bot stays round; the launcher keeps its height; faces and count stay inside and
+  never overlap (desktop, phone, "+12"). The bot-dock spec checks the pill.

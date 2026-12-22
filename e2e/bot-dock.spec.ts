@@ -102,13 +102,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
   await expect(globalLauncher).toBeVisible();
-  // One launcher made of two faces, the unread one in front, and a count of the other bots.
+  // One launcher, a pill of two faces, the unread one first, and a count of the other bots.
   const faces = globalLauncher.locator("[data-bot-character]");
-  // Drawn back to front, so the front face comes last in the document.
   const faceNames = () =>
-    faces.evaluateAll((list) =>
-      list.map((face) => face.getAttribute("data-bot-character")).reverse(),
-    );
+    faces.evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
   const front = async () => (await faceNames())[0];
   await expect(faces).toHaveCount(2);
   await expect.poll(faceNames).toEqual(["pm", "scribe"]);
@@ -116,6 +113,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(count).toMatch(/^\+\d+$/);
   await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
+  // Several bots make a pill as tall as the circle, wider for the faces and the count.
+  const pill = await globalLauncher.boundingBox();
+  expect(pill?.height).toBe(44);
+  expect(pill?.width).toBeGreaterThan(88);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.screenshot({ path: testInfo.outputPath("project-bots.png"), animations: "disabled" });

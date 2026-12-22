@@ -48,7 +48,7 @@ type ChatEntry = BotEntry & {
 type Props = PersonalWorkspace & { machine: string; returnHere?: (() => void) | undefined };
 
 const launcherClass =
-  "ds-glass pointer-events-auto relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
+  "ds-glass pointer-events-auto relative flex h-(--ds-size-touch) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
 
 export function BotDock(props: Props) {
   const { activeTeam, user, place } = useTeam();
@@ -229,6 +229,18 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  // The page keeps a gutter clear of the launcher (`--bot-dock-gutter`), so tell it how wide the
+  // launcher is: the pill grows with the faces and the count.
+  useLayoutEffect(() => {
+    const panel = dock.current?.parentElement;
+    const width = launcherRef.current?.offsetWidth;
+    if (!panel || compact || !width) return;
+    panel.style.setProperty("--bot-launcher-width", width + "px");
+    // The panel outlives the dock: on Settings it has no launcher to keep clear of.
+    return () => {
+      panel.style.removeProperty("--bot-launcher-width");
+    };
+  });
   // A full bot chat asked to float again: open it here once its entry has loaded.
   const request = useFloatRequest();
   const floatable = compact
@@ -291,6 +303,7 @@ function Dock(props: Props) {
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
   const more = entries.length - faces.length;
+  const pill = faces.length > 1;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
@@ -348,12 +361,18 @@ function Dock(props: Props) {
       onPointerDown={() => {
         inside.current = true;
       }}
-      className={
+      // A circle for one bot or none; with several, a pill of the same height that grows sideways.
+      className={cn(
         compact
           ? // 40 to look at, 44 to press. No `group`: the faces grow only on desktop.
-            "mobile-glass mobile-hit-area pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
-          : cn("group", launcherClass)
-      }
+            "mobile-glass mobile-hit-area pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          : cn("group", launcherClass),
+        pill
+          ? "w-auto gap-ds-1 px-ds-2"
+          : compact
+            ? "w-(--ds-size-control-xl)"
+            : "w-(--ds-size-touch)",
+      )}
       aria-label="Open bot chats"
       aria-description={
         overflow &&
@@ -366,7 +385,7 @@ function Dock(props: Props) {
       onClick={open ? close : openList}
     >
       {faces.length ? (
-        <BotCluster faces={faces} more={more} compact={compact} />
+        <BotCluster faces={faces} more={more} />
       ) : (
         <Bot className="size-ds-icon-lg" />
       )}
@@ -536,61 +555,35 @@ function Dock(props: Props) {
   );
 }
 
-// Two faces at most, the front one up and to the right, beside the dot that is about it; with more
-// bots, the faces share the top and a count of the others sits below, high enough that two digits
-// still fit. Each is centred and moved in whole space steps, which keeps every edge inside the 44
-// (desktop) or 40 (phone) circle. On
-// hover or keyboard focus the faces grow a little, still inside it (desktop only: a phone has no
-// hover, and a tap opens the same list); reduced motion keeps them still.
-const centred = "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
-const facePlaces = {
-  pair: ["ml-ds-2 -mt-ds-1", "-ml-ds-2 mt-ds-1"],
-  withCount: ["ml-ds-2 -mt-ds-1", "-ml-ds-2 -mt-ds-1"],
-};
-
-function BotCluster({
-  faces,
-  more,
-  compact,
-}: {
-  faces: ChatEntry[];
-  more: number;
-  compact: boolean;
-}) {
-  const places = faces.length === 1 ? [""] : more ? facePlaces.withCount : facePlaces.pair;
-  // The phone's circle is 40, so its faces stay a size smaller when they share it with a count.
-  const size = faces.length === 1 ? 28 : more ? (compact ? 20 : 22) : compact ? 22 : 24;
+// One face fills the circle. Several sit side by side in the pill, needs-you first, with a count
+// of the others after them; nothing overlaps. On hover or keyboard focus the faces grow a little,
+// inside the pill's padding (desktop only: a phone has no hover, and a tap opens the same list);
+// reduced motion keeps them still.
+function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
+  const size = faces.length === 1 ? 28 : 24;
   return (
     <>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
+        className="pointer-events-none flex items-center gap-ds-1 motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
       >
-        {/* Drawn back to front, so the first face paints over the other. */}
-        {faces
-          .map((entry, index) => (
-            <span
-              key={entry.key}
-              className={cn(centred, "flex rounded-full bg-surface", places[index])}
-            >
-              {entry.face(size)}
-            </span>
-          ))
-          .reverse()}
+        {faces.map((entry) => (
+          <span key={entry.key} className="flex">
+            {entry.face(size)}
+          </span>
+        ))}
       </span>
       {more > 0 && (
-        // On the surface, so the count's faint fill reads as it does everywhere else. Drawn, not
-        // text: it is decoration on a button named "Open bot chats", and the list has the bots.
+        // Drawn, not text: it is decoration on a button named "Open bot chats", and the list has
+        // the bots.
         <span
           aria-hidden="true"
           data-bot-count={`+${more}`}
-          className={cn(centred, "mt-ds-2 rounded-ds-pill bg-surface")}
-        >
-          <span
-            className={cn(countVariants({ tone: "neutral" }), "before:content-[attr(data-count)]")}
-            data-count={`+${more}`}
-          />
-        </span>
+          className={cn(
+            countVariants({ tone: "neutral" }),
+            "before:content-[attr(data-bot-count)]",
+          )}
+        />
       )}
     </>
   );
