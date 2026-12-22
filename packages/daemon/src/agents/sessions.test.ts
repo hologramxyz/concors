@@ -228,6 +228,49 @@ it("excludes machine details from a watch grant and fails closed on oversized hi
       kind: "snapshot",
       snapshot: { turns: [{ role: "assistant", text: "Visible" }] },
     });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "shell",
+        command: "pnpm test --token=private",
+        output: "private output",
+        exitCode: 0,
+      },
+    });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "files",
+        fileOperation: "edit",
+        files: [{ path: "/private/file.ts", diff: "private diff" }],
+      },
+    });
+    item({ kind: "tool", presentation: { type: "thinking" } });
+    item({
+      kind: "tool",
+      status: "running",
+      presentation: { type: "mcp", input: "private input", mcpResult: { secret: true } },
+    });
+    item({ kind: "tool", presentation: { type: "shell", command: "SECRET=private command" } });
+    const legacy = await a.requestWatch({ ...read, activity: true });
+    if (legacy.kind !== "snapshot") throw new Error("Missing legacy messages");
+    expect(legacy.snapshot.activity).toBeUndefined();
+    const grantActivity = await a.requestWatch({ kind: "grant", target, activity: true });
+    if (grantActivity.kind !== "granted") throw new Error("Missing grant");
+    const recent = { ...read, grantId: grantActivity.grantId };
+    const visible = await a.requestWatch({ ...recent, activity: true });
+    if (visible.kind !== "snapshot") throw new Error("Missing shared activity");
+    expect(visible.snapshot.activity).toEqual([
+      { after: 0, kind: "tool", status: "completed" },
+      { after: 1, kind: "shell", status: "completed", program: "pnpm", exitCode: 0 },
+      { after: 1, kind: "edit", status: "completed", fileCount: 1 },
+      { after: 1, kind: "mcp", status: "running" },
+      { after: 1, kind: "shell", status: "completed" },
+    ]);
+    expect(JSON.stringify(visible.snapshot)).not.toMatch(/private|Hidden|SECRET/);
+    const textOnly = await a.requestWatch(recent);
+    if (textOnly.kind !== "snapshot") throw new Error("Missing messages");
+    expect(textOnly.snapshot).toEqual({ ...legacy.snapshot, revision: textOnly.snapshot.revision });
     for (let i = 0; i < 68; i++) item({ text: "a".repeat(16000) });
     expect(await a.requestWatch(read)).toMatchObject({
       kind: "error",
