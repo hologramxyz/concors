@@ -11,7 +11,6 @@ import {
 import { ArrowUpRight, Bot, ChevronLeft, Minus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
-import { countVariants } from "@/components/ui/count-mark";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
@@ -490,9 +489,14 @@ function Dock(props: Props) {
       )}
       aria-label="Open bot chats"
       aria-description={
-        overflow &&
-        (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
-          (overflow.needsYou ? " needs you" : " has unread messages")
+        [
+          overflow &&
+            (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
+              (overflow.needsYou ? " needs you" : " has unread messages"),
+          more > 0 && `+${more} more ${more === 1 ? "bot" : "bots"}`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined
       }
       title="Bots"
       disabled={busy}
@@ -709,15 +713,13 @@ function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
         ))}
       </span>
       {more > 0 && (
-        // Drawn, not text: it is decoration on a button named "Open bot chats", and the list has
-        // the bots.
+        // One more face in the row, in a count's fill and text: the bots that do not fit, never
+        // what is unread (that is only ever the dot). Drawn, not text: the button is named "Open
+        // bot chats", and its description says how many more there are.
         <span
           aria-hidden="true"
           data-bot-count={`+${more}`}
-          className={cn(
-            countVariants({ tone: "neutral" }),
-            "before:content-[attr(data-bot-count)]",
-          )}
+          className="inline-flex size-(--ds-size-control-sm) shrink-0 items-center justify-center rounded-full bg-fill-active text-xs font-medium text-fg-secondary tabular-nums before:content-[attr(data-bot-count)]"
         />
       )}
     </>

@@ -73,7 +73,7 @@ function Example({
   );
 }
 
-// The launcher keeps the touch height (40 on the phone) whatever it holds. Faces and the count
+// The launcher keeps the touch height (40 on the phone) whatever it holds. Faces and "+N"
 // sit inside it, side by side, with nothing overlapping, and the faces stay inside once grown by
 // the hover's 5%.
 async function expectFits(launcher: HTMLElement, height: number) {
@@ -91,6 +91,19 @@ async function expectFits(launcher: HTMLElement, height: number) {
     if (next) await expect(box.right).toBeLessThanOrEqual(next.left);
   }
   if (!faces) throw new Error("No faces to measure");
+  // "+N" is one more face: a circle the size of the faces beside it.
+  const count = launcher.querySelector<HTMLElement>("[data-bot-count]");
+  const face = launcher.querySelector("[data-bot-avatar]")?.getBoundingClientRect();
+  if (count && face) {
+    const box = count.getBoundingClientRect();
+    await expect(box.width).toBeCloseTo(face.width, 0);
+    await expect(box.height).toBeCloseTo(face.height, 0);
+    await expect(parseFloat(getComputedStyle(count).borderRadius)).toBeGreaterThanOrEqual(
+      box.width / 2,
+    );
+  }
+  // Unread and needs-you are only ever the dot: the launcher writes no number of its own.
+  await expect(launcher.textContent?.trim()).toBe("");
   const grow = (faces.width * 0.05) / 2;
   await expect(faces.left - grow).toBeGreaterThanOrEqual(outer.left);
   await expect(faces.top - (faces.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
@@ -121,7 +134,7 @@ export const Directory: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     // One launcher made of two faces, the unread one in front, and a count of the other bots.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
-    await expect(launcher).toHaveAccessibleDescription("Editor has unread messages");
+    await expect(launcher).toHaveAccessibleDescription("Editor has unread messages, +2 more bots");
     await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
     const faces = launcher.querySelectorAll("[data-bot-character]");
     await expect([...faces].map((face) => face.getAttribute("data-bot-character"))).toEqual([
