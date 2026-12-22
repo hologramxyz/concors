@@ -5,7 +5,7 @@ export type ExternalProvider = Config["provider"];
 // Keep keys in the form until submission. They never join the saved profile or a chat draft.
 export function externalConfig(provider: ExternalProvider, form: FormData): Config {
   const read = (field: string) => String(form.get(field) ?? "").trim();
-  const key = read("providerKey").replace(/^Bearer\s+/i, "");
+  const key = read("providerKey").replace(/^(?:Authorization:\s*)?Bearer\s+/i, "");
   if (!/^[!-~]{8,2048}$/.test(key)) throw new Error("Paste the provider key without spaces.");
   if (provider === "devin" && !form.has("webhook")) {
     const organization = read("organization"),

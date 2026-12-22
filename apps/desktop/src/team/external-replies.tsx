@@ -5,7 +5,7 @@ import { CopyField } from "./copy-field";
 import type { ExternalProvider } from "./external-provider";
 
 const instructions =
-  "For each Concors webhook, use the top-level message as the task. Keep the original top-level request_id unchanged. When done, call concors_reply once with that request_id and your final answer in text (up to 8000 characters). Do not include credentials or private logs.";
+  "Use the webhook’s message as the task. Call concors_reply once with the original top-level request_id and your final answer in text (up to 8000 characters). Omit credentials and private logs.";
 
 export function ExternalReplies({
   teamId,
@@ -24,24 +24,26 @@ export function ExternalReplies({
   const [key, setKey] = useState<Awaited<ReturnType<typeof api.issueBotReplyKey>>>();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const active = state !== "off" || !!key;
   const devin = provider === "devin";
   async function issue() {
     setBusy(true);
-    setError(false);
+    setError("");
     try {
       setKey(await api.issueBotReplyKey(teamId, botId));
       setConfirm(false);
-      void refresh().catch(() => {});
+      await refresh().catch(() =>
+        setError("Key created. Copy it now, then reopen the chat to refresh the status."),
+      );
     } catch {
-      setError(true);
+      setError("Couldn’t confirm the new key. Reopen settings and try again.");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section className="grid min-w-0 gap-ds-3 border-y border-border py-ds-4">
+    <section className="grid min-w-0 gap-ds-3 border-y border-border-default py-ds-4">
       <h4 className="font-medium">Replies via MCP</h4>
       <p className="text-fg-secondary">
         {state === "verified" ? "A reply has arrived in this chat. " : null}
@@ -57,18 +59,14 @@ export function ExternalReplies({
             settings. Keep it out of prompts.
           </p>
           <CopyField label="MCP URL" value={key.url} />
-          <CopyField
-            key={key.token}
-            label="Authorization header"
-            value={"Bearer " + key.token}
-            secret
-          />
+          <CopyField label="Authorization header" value={"Bearer " + key.token} secret />
         </>
       )}
       {active && (
         <>
           <CopyField
             label={devin ? "Automation instructions" : "Routine instructions"}
+            multiline
             value={instructions}
           />
           <p className="text-fg-secondary">
@@ -104,7 +102,7 @@ export function ExternalReplies({
       )}
       {error && (
         <p role="alert" className="text-status-danger">
-          Couldn’t confirm the new key. Reopen settings and try again.
+          {error}
         </p>
       )}
     </section>
