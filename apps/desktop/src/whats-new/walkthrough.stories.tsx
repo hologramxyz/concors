@@ -17,7 +17,11 @@ const fixture = {
   dark: { video: darkVideo, poster: darkPoster },
 };
 const media: MediaLibrary = {
-  clips: new Map([["fixture", fixture]]),
+  clips: new Map([
+    ["fixture", fixture],
+    // A second clip, so moving to the next page shows it is a new video, not the same one.
+    ["other", { light: fixture.dark, dark: fixture.light }],
+  ]),
   stills: new Map([
     ["fixture", { light: { poster: lightPoster }, dark: { poster: darkPoster } }],
     ["picture", { light: { poster: stillLight }, dark: { poster: darkPoster } }],
@@ -109,7 +113,7 @@ const frames = (dialog: HTMLElement) =>
 const allMedia = (args: { cards: readonly Highlight[] }) =>
   args.cards.map((card, i) => ({
     ...card,
-    ...(i < 2 ? { clip: "fixture" } : { still: "picture" }),
+    ...[{ clip: "fixture" }, { clip: "other" }, { still: "picture" }][i],
   }));
 
 /**
@@ -136,7 +140,14 @@ export const AllMedia: Story = {
     const button = (name: string) => within(dialog).getByRole("button", { name });
 
     await userEvent.click(button("Next"));
+    // Only the page showing plays: one video, now the second page's.
+    await waitFor(() =>
+      expect(found(dialog.querySelector("video")).getAttribute("src")).toBe(
+        media.clips.get("other")?.[theme()].video,
+      ),
+    );
     await expect(dialog.querySelectorAll("video")).toHaveLength(1);
+    await expect(dialog.offsetHeight).toBe(height);
     await userEvent.click(button("Next"));
     // The still: nothing is left playing, and the picture is the one for this theme.
     await expect(frame().dataset["whatsNewClip"]).toBe("still");

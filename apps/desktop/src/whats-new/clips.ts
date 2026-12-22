@@ -40,6 +40,7 @@ export function collectMedia(paths: Record<string, string>): MediaLibrary {
     if (!match) continue;
     const [, name = "", theme, ext] = match;
     const entry = parts.get(name) ?? {};
+    // A still is a .jpg or a .png, not both: with both, the one listed last is used.
     entry[`${theme}.${ext === "png" ? "jpg" : ext}`] = url;
     parts.set(name, entry);
   }

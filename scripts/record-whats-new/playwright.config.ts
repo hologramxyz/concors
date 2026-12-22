@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 import base from "../../playwright.config.ts";
@@ -7,7 +7,8 @@ import base from "../../playwright.config.ts";
 // a screen that has changed since its release is filmed from that release's checkout instead:
 // WHATS_NEW_APP names it, and its servers run from there.
 const root = join(import.meta.dirname, "../..");
-const app = process.env["WHATS_NEW_APP"] ?? root;
+// Read from where the command runs: Playwright would take a relative server folder from here.
+const app = process.env["WHATS_NEW_APP"] ? resolve(process.env["WHATS_NEW_APP"]) : root;
 export default defineConfig({
   ...base,
   testDir: ".",

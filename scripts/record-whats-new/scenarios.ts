@@ -18,8 +18,9 @@ export interface Scenario {
   viewport?: { width: number; height: number };
   /**
    * Draws the whole app this much larger, as the browser's zoom does, so a part of it is legible
-   * in the 512-pixel frame while the layout stays the one this window size gets. Only for a view
-   * that scrolls: a full-height one overflows the window, which keeps its height in `vh`.
+   * in the 512-pixel frame while the layout stays the one this window size gets. A full-height view
+   * then runs past the window's foot, which keeps its height in `vh`: the clip shows its top, so
+   * use it where the change is at the top, and a smaller window where it is not.
    */
   zoom?: number;
   /** How long the clip holds before and after the change, in milliseconds. */
