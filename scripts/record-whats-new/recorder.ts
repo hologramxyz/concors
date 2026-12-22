@@ -24,8 +24,9 @@ export interface Box {
 }
 
 /** The region around `locators`, padded and widened or heightened to 16:10 within the page. */
-export async function region(page: Page, locators: Locator[], pad = 0): Promise<Box> {
-  const boxes: Box[] = [];
+export async function region(page: Page, around: Locator[] | Box, pad = 0): Promise<Box> {
+  const locators = Array.isArray(around) ? around : [];
+  const boxes: Box[] = Array.isArray(around) ? [] : [around];
   for (const locator of locators) {
     const box = await locator.boundingBox();
     if (!box) throw new Error(`Not visible: ${locator.toString()}`);

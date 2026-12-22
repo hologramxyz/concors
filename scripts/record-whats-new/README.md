@@ -10,7 +10,10 @@ in light and dark, at twice the frame's size.
    `"clip"` name, such as `"clip": "faster-file-open"`. Leave it off a change nobody can see (a
    faster request, a fix to stored data): a card without a clip is fine, a staged one is not.
 2. Add a scenario of that name to [scenarios.ts](scenarios.ts): set the app up with fixture data,
-   say what to film around, and play the change once.
+   say what to film around, and play the change once. Start the clip where it ends (open the
+   result, step back, do it again), so it loops without a jump and its first frame shows the
+   change. Film a part small enough to read in the 512-pixel frame: a small window, or `zoom` for
+   a view that scrolls.
 3. Record the release's clips (the newest release in `highlights.json`, or the one you name):
 
    ```sh
@@ -19,6 +22,17 @@ in light and dark, at twice the frame's size.
    ```
 
    It needs `ffmpeg` on the path (`brew install ffmpeg`), or `FFMPEG=/path/to/ffmpeg`.
+   `WHATS_NEW_CLIPS=a,b` records only those. A screen that has changed since its release is
+   filmed from that release, so the clip matches the card: check it out beside this one, install
+   it, and point `WHATS_NEW_APP` at it. The scenarios and fixtures still come from here.
+
+   ```sh
+   git worktree add --detach ../concors-0.20.21 desktop-v0.20.21
+   (cd ../concors-0.20.21 && pnpm install --frozen-lockfile)
+   WHATS_NEW_APP=../concors-0.20.21 WHATS_NEW_CLIPS=bot-from-character \
+     pnpm exec playwright test -c scripts/record-whats-new/playwright.config.ts
+   git worktree remove --force ../concors-0.20.21
+   ```
 
 4. Watch each clip in `apps/desktop/src/assets/whats-new`, in light and dark, then commit them
    with the cards. Run `pnpm --filter @concors/desktop storybook` and open UI/What's new to see a

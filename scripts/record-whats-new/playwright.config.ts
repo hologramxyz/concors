@@ -3,8 +3,11 @@ import { defineConfig } from "@playwright/test";
 
 import base from "../../playwright.config.ts";
 
-// The acceptance tests' servers (fixture daemons and the built app), with a 2x window.
+// The acceptance tests' servers (fixture daemons and the built app), with a 2x window. A clip of
+// a screen that has changed since its release is filmed from that release's checkout instead:
+// WHATS_NEW_APP names it, and its servers run from there.
 const root = join(import.meta.dirname, "../..");
+const app = process.env["WHATS_NEW_APP"] ?? root;
 export default defineConfig({
   ...base,
   testDir: ".",
@@ -18,6 +21,13 @@ export default defineConfig({
     deviceScaleFactor: 2,
     trace: "off",
     video: "off",
+    // The GPU, not software drawing: a 3D bot character otherwise slows every screenshot to a
+    // crawl and the clip stutters. Metal on a Mac; other systems pick their own.
+    launchOptions: {
+      args: ["--enable-gpu", "--ignore-gpu-blocklist"].concat(
+        process.platform === "darwin" ? ["--use-angle=metal"] : [],
+      ),
+    },
   },
-  webServer: [base.webServer ?? []].flat().map((server) => ({ ...server, cwd: root })),
+  webServer: [base.webServer ?? []].flat().map((server) => ({ ...server, cwd: app })),
 });
