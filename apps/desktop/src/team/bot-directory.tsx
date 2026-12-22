@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
+import { AGENT_DOT_COLOR } from "@/agents/agent-status";
 import { useTeam, useTeamDraft } from "./state";
 import type { DaemonConnection } from "@concors/daemon-client";
 import { useCachedMessage } from "@/agents/conversation";
@@ -68,7 +69,7 @@ export function BotDot({ needsYou, floating }: { needsYou: boolean; floating?: b
       title={needsYou ? "Needs you" : "Unread"}
       className={cn(
         "size-ds-2 shrink-0 rounded-full",
-        needsYou ? "bg-attention-mark" : "bg-fg-primary",
+        needsYou ? AGENT_DOT_COLOR.attention : AGENT_DOT_COLOR.done,
         floating && "absolute top-0 right-0 ring-2 ring-surface",
       )}
     />

@@ -320,3 +320,28 @@
 - Change made while checking the shots (own commit, `d86234f5`): on the phone's 40px launcher the
   two back faces sat about 4px outside the glass, so on the phone they keep the box's corners
   (no extra spread). The third face is then partly behind the second there.
+
+## Cluster follow-up
+
+### Step 0: setup (done)
+
+- Branch at `d4c6a155`, clean tree, fetched, node 24.22.1.
+- The brief arrived cut off partway through step 3's list of changes ("Bots panel anchored with
+  outside-click and"). Read as: the panel anchored, closing on an outside press and Esc, plus the
+  branch's other visible changes; push and report as in the earlier runs.
+
+### Step 1: two faces and a count, contained hover, clearer dots (done)
+
+- At most two faces (`clusterLimit`), same order. With three or more bots, a "+N" in the
+  existing neutral count style (`countVariants`) sits below them, inside the circle; the same on
+  the phone.
+- Faces 24 (one bot: 28) on desktop, 22 on the phone; 22 and 20 beside a count. Each is centred
+  and moved in whole space steps (`ds-1`, `ds-2`), the front one up and right beside the dot.
+- Hover and keyboard focus grow the faces 5% about the centre (motion-safe, desktop only); a
+  story measures every face (grown) and the count against the circle on desktop and phone.
+- The unread dot is the app's unread-result green (`AGENT_DOT_COLOR.done`, as in the sidebar and
+  tabs), not ink; needs-you stays the attention colour. The design doc's Icon badge row still says
+  "ink something new"; not changed here.
+- The count is drawn with CSS `content`, not text: axe flags visible text that is not in the
+  button's name ("Open bot chats").
+- The launcher's description names the bot: "pm needs you", "pm has unread messages".

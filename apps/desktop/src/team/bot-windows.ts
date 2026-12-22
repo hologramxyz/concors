@@ -1,6 +1,8 @@
 import { layout, primitive } from "@/design-system/tokens";
 
 export const quickChatLimit = 3;
+// Faces in the launcher; any other bots are a count beside them.
+export const clusterLimit = 2;
 export const directoryWidth = 360;
 // Half the reading width, so a floating chat leaves most of the page behind it readable.
 const width = parseFloat(layout.reading) / 2;
@@ -46,7 +48,7 @@ export function clusterFaces<T extends { key: string; needsYou: boolean; unread:
   return entries
     .map((entry, index) => ({ entry, index, rank: rank(entry), put: minimized.indexOf(entry.key) }))
     .sort((a, b) => a.rank - b.rank || (a.rank === 2 ? a.put - b.put : 0) || a.index - b.index)
-    .slice(0, quickChatLimit)
+    .slice(0, clusterLimit)
     .map(({ entry }) => entry);
 }
 

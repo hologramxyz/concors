@@ -14,14 +14,16 @@ export default meta;
 const openBot = fn();
 const createPrivate = fn();
 
-function Example({ compact = false, empty = false }) {
+const names = ["Scout", "Writer", "Editor", "Reviewer", "Indexer"];
+
+function Example({ compact = false, empty = false, bots: only = names }) {
   const state = storyTeam();
   const view = state.data.data;
   const sample = view?.bots[0];
   if (!view || !sample || !state.home.data) throw new Error("Missing bot fixture");
   const bots = empty
     ? []
-    : ["Scout", "Writer", "Editor", "Reviewer", "Indexer"].map((name) => ({
+    : only.map((name) => ({
         ...sample,
         id: name,
         name,
@@ -57,18 +59,43 @@ function Example({ compact = false, empty = false }) {
   );
 }
 
+// Every face and the count stay inside the launcher's circle; the faces also once grown by the
+// hover's 5%, which scales them about the circle's centre.
+async function expectInside(launcher: HTMLElement) {
+  const circle = launcher.getBoundingClientRect();
+  const radius = circle.width / 2;
+  const centre = { x: circle.left + radius, y: circle.top + radius };
+  const marks = launcher.querySelectorAll("[data-bot-avatar], [data-bot-count] > span");
+  for (const mark of marks) {
+    const box = mark.getBoundingClientRect();
+    // A face is round and a count is a pill: measure from the centre of each end's circle.
+    const end = box.height / 2;
+    const reach = Math.max(
+      ...[box.left + end, box.right - end].map((x) =>
+        Math.hypot(x - centre.x, box.top + end - centre.y),
+      ),
+    );
+    const grown = mark.matches("[data-bot-avatar]") ? 1.05 : 1;
+    await expect((reach + end) * grown).toBeLessThanOrEqual(radius + 0.5);
+  }
+}
+
 export const Directory: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
-    // One launcher made of the bots' faces, the unread one in front; no separate shortcuts.
+    // One launcher made of two faces, the unread one in front, and a count of the other bots.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
-    await expect(launcher).toHaveAccessibleDescription("Unread");
+    await expect(launcher).toHaveAccessibleDescription("Editor has unread messages");
     await expect(canvas.queryByRole("button", { name: /^Open chat with/ })).toBeNull();
     const faces = launcher.querySelectorAll("[data-bot-character]");
     // Drawn back to front, so the front face comes last in the document.
     await expect(
       [...faces].map((face) => face.getAttribute("data-bot-character")).reverse(),
-    ).toEqual(["Editor", "Scout", "Writer"]);
+    ).toEqual(["Editor", "Scout"]);
+    await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
+      "+2",
+    );
+    await expectInside(launcher);
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
@@ -79,6 +106,17 @@ export const Directory: StoryObj = {
     );
     await expect(canvas.queryByText("Writer")).toBeNull();
     await userEvent.clear(search);
+  },
+};
+
+export const TwoBots: StoryObj = {
+  render: () => <Example bots={["Scout", "Writer"]} />,
+  play: async ({ canvas }) => {
+    // Two bots are both faces, with no count.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
+    await expect(launcher.querySelector("[data-bot-count]")).toBeNull();
+    await expectInside(launcher);
   },
 };
 
@@ -103,7 +141,11 @@ export const Compact: StoryObj = {
   render: () => <Example compact />,
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
-    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(3);
+    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
+    await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
+      "+2",
+    );
+    await expectInside(launcher);
     await userEvent.click(launcher);
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));

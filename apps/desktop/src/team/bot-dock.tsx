@@ -10,6 +10,7 @@ import {
 import { ArrowUpRight, Bot, ChevronLeft, Minus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { countVariants } from "@/components/ui/count-mark";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
@@ -289,6 +290,7 @@ function Dock(props: Props) {
   const front = faces[0];
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
+  const more = entries.length - faces.length;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
@@ -348,19 +350,22 @@ function Dock(props: Props) {
       }}
       className={
         compact
-          ? // 40 to look at, 44 to press. No `group`: the faces part only on desktop.
+          ? // 40 to look at, 44 to press. No `group`: the faces grow only on desktop.
             "mobile-glass mobile-hit-area pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
           : cn("group", launcherClass)
       }
       aria-label="Open bot chats"
-      aria-description={overflow?.needsYou ? "Needs you" : overflow ? "Unread" : undefined}
+      aria-description={
+        overflow &&
+        (overflow.needsYou ? `${overflow.name} needs you` : `${overflow.name} has unread messages`)
+      }
       title="Bots"
       disabled={busy}
       aria-expanded={open}
       onClick={open ? close : openList}
     >
       {faces.length ? (
-        <BotCluster faces={faces} compact={compact} />
+        <BotCluster faces={faces} more={more} compact={compact} />
       ) : (
         <Bot className="size-ds-icon-lg" />
       )}
@@ -530,42 +535,62 @@ function Dock(props: Props) {
   );
 }
 
-// Up to three faces overlapping in a triangle that fits the launcher, the first in front and below,
-// so each face shows its eyes. On hover or keyboard focus they part a little (desktop only: a phone
-// has no hover, and a tap opens the same list); reduced motion keeps them still.
+// Two faces at most, the front one up and to the right, beside the dot that is about it; with more
+// bots, the faces share the top and a count of the others sits below. Each is centred and moved
+// in whole space steps, which keeps every edge inside the 44 (desktop) or 40 (phone) circle. On
+// hover or keyboard focus the faces grow a little, still inside it (desktop only: a phone has no
+// hover, and a tap opens the same list); reduced motion keeps them still.
+const centred = "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
 const facePlaces = {
-  2: [
-    "bottom-0 left-0 motion-safe:group-hover:-translate-x-ds-1 motion-safe:group-focus-visible:-translate-x-ds-1",
-    "top-0 right-0 motion-safe:group-hover:translate-x-ds-1 motion-safe:group-focus-visible:translate-x-ds-1",
-  ],
-  3: [
-    "bottom-0 left-1/2 -translate-x-1/2 motion-safe:group-hover:translate-y-ds-1 motion-safe:group-focus-visible:translate-y-ds-1",
-    "top-0 left-0 -translate-x-ds-1 motion-safe:group-hover:-translate-x-ds-2 motion-safe:group-focus-visible:-translate-x-ds-2",
-    "top-0 right-0 translate-x-ds-1 motion-safe:group-hover:translate-x-ds-2 motion-safe:group-focus-visible:translate-x-ds-2",
-  ],
-  // The phone's launcher is 40, too narrow for the back faces to sit apart; it has no hover either.
-  compact: ["bottom-0 left-1/2 -translate-x-1/2", "top-0 left-0", "top-0 right-0"],
+  pair: ["ml-ds-2 -mt-ds-1", "-ml-ds-2 mt-ds-1"],
+  withCount: ["ml-ds-2 -mt-ds-1", "-ml-ds-2 -mt-ds-1"],
 };
 
-function BotCluster({ faces, compact }: { faces: ChatEntry[]; compact: boolean }) {
-  if (faces.length === 1) return faces[0]?.face(24);
-  const places = faces.length === 2 ? facePlaces[2] : compact ? facePlaces.compact : facePlaces[3];
+function BotCluster({
+  faces,
+  more,
+  compact,
+}: {
+  faces: ChatEntry[];
+  more: number;
+  compact: boolean;
+}) {
+  if (faces.length === 1 && !more) return faces[0]?.face(28);
+  const places = more ? facePlaces.withCount : facePlaces.pair;
+  // The phone's circle is 40, so its faces stay a size smaller when they share it with a count.
+  const size = more ? (compact ? 20 : 22) : compact ? 22 : 24;
   return (
-    <span className="relative size-ds-8">
-      {/* Drawn back to front, so the first face paints over the others and the dot over all. */}
-      {faces
-        .map((entry, index) => (
+    <>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-full motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base-out) motion-safe:ease-ds-move motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-base) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-base)"
+      >
+        {/* Drawn back to front, so the first face paints over the other. */}
+        {faces
+          .map((entry, index) => (
+            <span
+              key={entry.key}
+              className={cn(centred, "flex rounded-full bg-surface", places[index])}
+            >
+              {entry.face(size)}
+            </span>
+          ))
+          .reverse()}
+      </span>
+      {more > 0 && (
+        // On the surface, so the count's faint fill reads as it does everywhere else. Drawn, not
+        // text: it is decoration on a button named "Open bot chats", and the list has the bots.
+        <span
+          aria-hidden="true"
+          data-bot-count={`+${more}`}
+          className={cn(centred, "rounded-ds-pill bg-surface", compact ? "mt-ds-2" : "mt-ds-3")}
+        >
           <span
-            key={entry.key}
-            className={cn(
-              "absolute flex rounded-full bg-surface ring-2 ring-surface motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base-out) motion-safe:ease-ds-move motion-safe:group-hover:duration-(--ds-motion-duration-base) motion-safe:group-focus-visible:duration-(--ds-motion-duration-base)",
-              places[index],
-            )}
-          >
-            {entry.face(20)}
-          </span>
-        ))
-        .reverse()}
-    </span>
+            className={cn(countVariants({ tone: "neutral" }), "before:content-[attr(data-count)]")}
+            data-count={`+${more}`}
+          />
+        </span>
+      )}
+    </>
   );
 }
