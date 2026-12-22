@@ -868,7 +868,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Hash",
@@ -1064,7 +1064,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 31
+    "uses": 32
   },
   {
     "name": "LocateFixed",
@@ -1241,6 +1241,7 @@
   {
     "name": "Palette",
     "sizes": [
+      "14",
       "inherits"
     ],
     "colors": [
@@ -1868,7 +1869,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 39
+    "uses": 40
   },
   {
     "name": "Zap",
