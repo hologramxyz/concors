@@ -3,6 +3,9 @@ import type { AgentItem } from "@concors/protocol";
 import { AgentMarkdown, CopyButton } from "./markdown";
 import { MessageAttachments } from "./attachment-preview";
 
+// Live snapshots refresh the fork controls, even for earlier unchanged replies.
+const ReplyMarkdown = memo(AgentMarkdown);
+
 /** One layout for a local turn and its read-only channel view. Only the local
  * form has a real item that can resolve attachments on this machine. */
 export const ChatMessage = memo(function ChatMessage({
@@ -34,7 +37,7 @@ export const ChatMessage = memo(function ChatMessage({
         {kind === "user" ? (
           <p className="whitespace-pre-wrap">{text}</p>
         ) : (
-          <AgentMarkdown {...(item ? { item } : { shared: true })}>{text}</AgentMarkdown>
+          <ReplyMarkdown {...(item ? { item } : { shared: true })}>{text}</ReplyMarkdown>
         )}
       </div>
       {(copy || actions) && (
