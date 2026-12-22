@@ -12,7 +12,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useSharing } from "@/team/sharing";
+import { useAudience } from "@/team/sharing";
 import { TeamBindingContext } from "@/team/state";
 import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "@/team/avatars";
@@ -248,19 +248,9 @@ export function SidebarTabRow({
   const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
-  const sharing = useSharing();
   const binding = useContext(TeamBindingContext);
   const fleet = useFleet();
-  const shared =
-    sharing &&
-    chat &&
-    sharing.shares.some(
-      (s) =>
-        s.hostId === sharing.user &&
-        s.machineId === (binding?.machine ?? fleet?.focused) &&
-        !s.revoked &&
-        s.sessionId === chat.id,
-    );
+  const shared = !!useAudience(binding?.machine ?? fleet?.focused, chat?.id)?.length;
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);

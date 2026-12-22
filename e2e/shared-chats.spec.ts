@@ -46,6 +46,14 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
           ledger: [],
         },
       });
+    if (path.endsWith("/host-shares"))
+      return route.fulfill({
+        json: {
+          shares: shares
+            .filter((s) => !s.revoked)
+            .map((s) => ({ ...s, channelName: room.name, teamName: team.name })),
+        },
+      });
     if (path.endsWith("/pilot"))
       return route.fulfill({
         json: {

@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useFleet } from "@/machines/fleet-context";
-import { useSharing } from "./sharing";
+import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
 function stateLabel(status: string) {
@@ -85,22 +85,26 @@ export function ChatVisibility({ sessionId }: { sessionId: string }) {
   const machineId = useFleet()?.focused;
   const [open, setOpen] = useState(false);
   const { busy, error, run } = useShareAction();
-  if (!sharing || !machineId) return null;
-  const chat = sharing.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
-  const shared = sharing.shares.filter(
-    (s) =>
-      s.hostId === sharing.user &&
-      !s.revoked &&
-      s.machineId === machineId &&
-      s.sessionId === sessionId,
-  );
-  const source = sharing.source?.(machineId, sessionId);
-  const channel = (s: ChatShare) => sharing.channels.find((c) => c.id === s.roomId)?.name;
+  const shared = useAudience(machineId, sessionId);
+  if (!machineId) return null;
+  if (!shared)
+    return (
+      <span className="text-xs text-fg-secondary">
+        {shared === null ? "Sharing unavailable" : "Checking sharing…"}
+      </span>
+    );
+  const chat = sharing?.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
+  const source = sharing?.source?.(machineId, sessionId);
   const first = shared[0];
-  const visible = first ? "Shared in #" + (channel(first) ?? "channel") : "Only you";
+  const visible =
+    shared.length > 1
+      ? "Shared in " + shared.length + " channels"
+      : first
+        ? "Shared in " + first.label
+        : "Only you";
   return (
     <>
-      {source && !source.revoked && (
+      {sharing && source && !source.revoked && (
         <Button
           size="sm"
           variant="ghost"
@@ -111,7 +115,10 @@ export function ChatVisibility({ sessionId }: { sessionId: string }) {
           <span className="truncate">Forked from {source.title}</span>
         </Button>
       )}
-      {(first || (chat && sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id))) && (
+      {(first ||
+        (chat &&
+          sharing &&
+          sharing.channels.some((c) => !chat.roomId || chat.roomId === c.id))) && (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button size="sm" variant="ghost" className="max-w-[40%] min-w-0" title={visible}>
@@ -123,16 +130,19 @@ export function ChatVisibility({ sessionId }: { sessionId: string }) {
             {first ? (
               <div className={fieldStack}>
                 <h3 className="font-medium">Shared live</h3>
+                <p className="text-xs text-fg-secondary">
+                  New messages are visible to these channels even if you switch workspaces.
+                </p>
                 {shared.map((s) => (
                   <div key={s.id} className="flex items-center justify-between gap-ds-2">
-                    <span className="truncate">#{channel(s) ?? "channel"}</span>
+                    <span className="truncate">{s.label}</span>
                     <Button
                       variant="secondary"
                       size="sm"
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {
-                          await sharing.stop(s);
+                          await s.stop();
                           setOpen(false);
                         })
                       }
@@ -147,6 +157,7 @@ export function ChatVisibility({ sessionId }: { sessionId: string }) {
                 {error}
               </div>
             ) : (
+              sharing &&
               chat && <ShareForm sharing={sharing} chat={chat} close={() => setOpen(false)} />
             )}
           </PopoverContent>

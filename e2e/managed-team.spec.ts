@@ -276,7 +276,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await checkBots(other, [], ["researcher"]);
     await button(page, "Workspace: Hologram").click();
     await expect(page.getByRole("menu")).toContainText(
-      "Your projects, chats and tasks stay private.",
+      "Switching workspaces changes bots and channels.",
     );
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await checkBots(page, ["writer"], ["researcher"]);
