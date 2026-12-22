@@ -120,7 +120,10 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
               return (
                 <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
                   <PersonAvatar id={id} name={name} image={member?.image} size={22} />
-                  <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                    <span className="truncate">{name}</span>
+                    {id === user && <Badge variant="secondary">You</Badge>}
+                  </span>
                   {id === bot.owner && <Badge variant="secondary">Owner</Badge>}
                 </li>
               );
