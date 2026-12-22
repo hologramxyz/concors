@@ -1,5 +1,9 @@
 # Polish round after 0.20.21
 
+## Final report (round 5)
+
+Branch `polish/after-0-20-21`, two code commits, `c1de5bf7` and `0b2e760b`, then this log and the stills. Badge: `secondary`. No pull request opened.
+
 ## Final report (round 4)
 
 Branch `polish/after-0-20-21`. `origin/main` was merged in (`e5e6c969`, no conflicts). Then came four code commits: `328c5ce3`, `c6f1bf69`, `96d81331` and `68c7c066`, the last a fix the video caught. One commit holds this log and the stills. No pull request was opened.
@@ -329,3 +333,42 @@ Merged `origin/main` (`c654e831`) with a merge commit, `e5e6c969`. No conflicts.
 - **Stills at 2x, light and dark:**
   - new: `03-you-channel-members-*`, `03-you-team-members-*`;
   - retaken: `03-account-menu-*`, `04-bot-automations-empty-*`, `02-whats-new-{first,middle,last}-*`.
+
+## Round 5
+
+### Step 1: one neutral filled badge for people tags
+
+Every neutral tag beside a person, bot or account name is now `<Badge variant="secondary">`: a soft neutral fill (`bg-fill-active`), secondary text, pill radius, 12px text. Of the badge's variants (`default`, `secondary`, `destructive`, `outline`, `ghost`, `link`), it is the only neutral one with a soft fill: `default` is solid ink. Status badges (Running, Current, Connected, Unverified, Payment failed, API key and the like) are unchanged.
+
+Changed (`c1de5bf7`, `0b2e760b`):
+
+- `components/account-menu.tsx`: your own row shows name + You and no role. Other rows show Owner or Member as a badge. Names truncate; badges don't.
+- `team/channel-settings.tsx`: channel members, You.
+- `team/forms.tsx`: Team settings members, You and Owner.
+- `team/conversation.tsx`: the "In this conversation" menu, You.
+- `team/bot-access.tsx`: the bot's access list, Owner. Your own row now shows your name with You, where it used to show the word "You" in place of the name.
+- `team/thread-jobs.tsx`: the bot picker's team or Personal label, shown when two bots share a name.
+- `settings/account-settings.tsx`: Personal beside the organization, in the dropdown and on the page. Was plain text in one and an outline badge in the other. The dropdown's organization name now truncates (`min-w-0`), since the badge beside it can't shrink.
+- `mobile/select.tsx`: an option's `tag`, now a badge. Only the phone's organization picker uses it, for Personal.
+- `mobile/organization-picker.tsx` (phone): your role in each organization, as a badge.
+- `components/ui/badge.tsx`: the ghost variant's hover restored, as nothing uses ghost any more.
+
+Left as they are: "Owned by…" in bot settings (a sentence), "Pending" beside an invitee's email (a status), and status badges.
+
+No story covers these rows. No test or spec matched the changed text. The phone's account-sync spec matches the organization option's full name, which the badges keep.
+
+### Step 2: checks
+
+- Format, lint (no errors, the two old warnings) and type-check pass. The unit tests related to the changed files pass.
+- Desktop specs pass: sidebar-footer, team-access, team-bot-settings, team-bot-profile, shared-chats, managed-sharing, settings-navigation and auth. One managed-sharing test skipped itself, as it needs the control plane and a database.
+- Phone specs pass: account-sync and bot-settings, 5 tests.
+- Fresh reviewer: no must-fix. Two of its points are fixed in `0b2e760b`: bot access's own row, and the organization name's truncation. For a decision:
+  - The bot picker's team badge never truncates, so with a long team name the bot's name gives way first.
+  - Badges are 22px, so menu and select rows that carry one are 34px tall where others are 32px.
+  - If you own the team, your Team settings row carries both You and Owner.
+
+### Step 3: video and stills
+
+- `you-badge.mp4` re-recorded for After, with the same method, zoom and Before recording as round 4. Captions match the new screens. Every caption was checked against its frames.
+- `concors-polish-main.mp4` rebuilt. Both are in `~/Desktop/concors-polish-video/`, not committed.
+- All `03-*` stills retaken at 2x, light and dark: `03-account-menu`, `03-you-channel-members`, `03-you-team-members`, `03-channel-times`, `03-usage-times`. The badges read as pills in both themes.
