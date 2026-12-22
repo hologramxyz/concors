@@ -144,6 +144,7 @@ function RowDot({
     >
       {status && (
         <span
+          data-provider-icon=""
           className={cn(
             "flex",
             quiet &&
