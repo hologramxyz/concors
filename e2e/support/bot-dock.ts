@@ -10,8 +10,35 @@ function newBotDialog(page: Page) {
   return page.getByRole("dialog", { name: "New bot", exact: true });
 }
 
-export async function newBot(page: Page) {
+/**
+ * The Bots list. With one bot the launcher is its face and opens its chat, so the list is that
+ * chat's All bots.
+ */
+export async function openBotList(page: Page) {
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
   await dockButton(page, "Open bot chats").click();
+  const list = dock
+    .getByRole("searchbox", { name: "Search bots" })
+    .or(dockButton(page, "New bot"));
+  const all = dockButton(page, "All bots");
+  await list.or(all).first().waitFor();
+  if (!(await list.first().isVisible())) await all.click();
+  return dock;
+}
+
+/** A bot's floating chat: straight from the launcher with one bot, from the list with more. */
+export async function openBotChat(page: Page, name: string) {
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await dockButton(page, "Open bot chats").click();
+  const row = dockButton(page, name);
+  const chat = dock.getByRole("region", { name, exact: true });
+  await row.or(chat).first().waitFor();
+  if (await row.isVisible()) await row.click();
+  return dock;
+}
+
+export async function newBot(page: Page) {
+  await openBotList(page);
   await dockButton(page, "New bot").click();
   const dialog = newBotDialog(page);
   await dialog.waitFor();
@@ -49,7 +76,6 @@ export async function createLocalBot(page: Page, template: Template) {
 }
 
 export async function openFullBot(page: Page, name: string) {
-  await dockButton(page, "Open bot chats").click();
-  await dockButton(page, name).click();
+  await openBotChat(page, name);
   await dockButton(page, "Open full chat").click();
 }

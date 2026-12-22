@@ -2,6 +2,7 @@ import {
   Activity,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { useAgentBots, workspaceBots } from "./agent-bots";
 import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
+import { arrive, boxOf, grow, shrink, type Box } from "./bot-morph";
 import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
@@ -246,10 +248,13 @@ function Dock(props: Props) {
   // removed when the dock goes away or is hidden (Settings), where the gutter falls back to the
   // circle's width.
   const gutterPanel = useRef<HTMLElement | null>(null);
+  // Where a closing surface shrinks to: the launcher as it last was, hidden while the surface is open.
+  const launcherBox = useRef<Box>({ width: 44, height: 44, radius: 22 });
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
     const width = launcherRef.current?.offsetWidth;
     if (!panel || compact || !width) return;
+    launcherBox.current = boxOf(launcherRef.current as HTMLButtonElement);
     gutterPanel.current = panel;
     if (panel.style.getPropertyValue("--bot-launcher-width") !== width + "px")
       panel.style.setProperty("--bot-launcher-width", width + "px");
@@ -278,6 +283,38 @@ function Dock(props: Props) {
     setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
     setOpen(false);
   }, [request, requested]);
+  // The surfaces that morph: the panel, and each floating chat by key. `morphFrom` is the box the
+  // next one to appear grows out of; `returned` is set when a surface has shrunk into the launcher.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const chatRefs = useRef(new Map<string, HTMLDivElement>());
+  const morphFrom = useRef<Box | null>(null);
+  const returned = useRef(false);
+  // While a surface shrinks into it, the launcher waits to come back.
+  const [shrinking, setShrinking] = useState(0);
+  const shrinkInto = (element: HTMLElement, done: () => void) => {
+    const layer = dock.current;
+    if (!layer) return done();
+    setShrinking((n) => n + 1);
+    void shrink(element, layer, launcherBox.current, done).then(() => {
+      returned.current = true;
+      setShrinking((n) => n - 1);
+    });
+  };
+  const shown = useRef<string[]>([]);
+  const panelShown = useRef(false);
+  // Put away by the person (close, Esc, a press outside): the panel shrinks into the launcher, or,
+  // with chats waiting behind it, they come back out of it.
+  const dismiss = () => {
+    opening.current = false;
+    const panel = panelRef.current;
+    if (!panel || compact) return setOpen(false);
+    if (windows.open.length) {
+      morphFrom.current = boxOf(panel);
+      return setOpen(false);
+    }
+    shrinkInto(panel, () => setOpen(false));
+  };
+  const dismissOutside = useEffectEvent(dismiss);
   // The directory covers the page like a popover, so a press anywhere else puts it away.
   // On a phone the directory is a dialog, which handles this itself.
   useEffect(() => {
@@ -285,15 +322,47 @@ function Dock(props: Props) {
     // The press that opened the directory landed on the launcher before this listened.
     inside.current = false;
     const down = () => {
-      if (dismissesDirectory({ type: "pointerdown", inside: inside.current })) {
-        opening.current = false;
-        setOpen(false);
-      }
+      if (dismissesDirectory({ type: "pointerdown", inside: inside.current })) dismissOutside();
       inside.current = false;
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
   }, [open, compact]);
+  // After each render: what has just appeared grows out of `morphFrom` and takes focus; the
+  // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
+  // page, since chats put away stay mounted (hidden) to keep their drafts.
+  useLayoutEffect(() => {
+    const appeared: HTMLElement[] = [];
+    const panel = panelRef.current;
+    if (panel && !panelShown.current) appeared.push(panel);
+    panelShown.current = !!panel;
+    const now = [...chatRefs.current]
+      .filter(([, element]) => element.isConnected && element.checkVisibility())
+      .map(([key]) => key);
+    for (const key of now) {
+      const element = chatRefs.current.get(key);
+      if (element && !shown.current.includes(key)) appeared.push(element);
+    }
+    shown.current = now;
+    for (const element of appeared) {
+      grow(element, morphFrom.current);
+      requestAnimationFrame(() => {
+        if (element.contains(document.activeElement)) return;
+        const field = element.querySelector<HTMLElement>(
+          'input[type="search"], textarea, [contenteditable="true"]',
+        );
+        (field ?? element).focus({ preventScroll: true });
+      });
+    }
+    if (appeared.length) morphFrom.current = null;
+    const launcher = launcherRef.current;
+    if (launcher && returned.current) {
+      returned.current = false;
+      arrive(launcher);
+      const focused = document.activeElement;
+      if (!focused || focused === document.body) launcher.focus({ preventScroll: true });
+    }
+  });
   // Closing removes whatever had focus in the directory; hand it back to the launcher unless the
   // press that closed it put focus somewhere else, such as the composer.
   const wasOpen = useRef(false);
@@ -311,7 +380,9 @@ function Dock(props: Props) {
   const minimized = lookup(windows.minimized);
   // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
   const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
-  const showRail = open || !visible.length || layout.withRail;
+  // One surface at a time: the launcher hides while the panel or a floating chat is open.
+  const showRail = open || !visible.length;
+  const showLauncher = !open && !visible.length && !shrinking;
   const faces = clusterFaces(
     entries,
     windows.minimized,
@@ -327,16 +398,29 @@ function Dock(props: Props) {
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
-  const openList = () => {
+  // `from` is what the panel grows out of: the launcher, or the chat that asked for all bots.
+  const openList = (from?: Element | null) => {
     fail("");
+    morphFrom.current = from && !compact ? boxOf(from) : null;
+    // With one bot the launcher is its face, so it opens that bot's chat.
+    const [only] = entries;
+    if (!compact && entries.length === 1 && only && !only.indexed && from === launcherRef.current) {
+      void openChat(only);
+      return;
+    }
     setOpen(true);
   };
   const close = () => {
     opening.current = false;
     setOpen(false);
   };
+  // The last chat on screen shrinks into the launcher before it goes.
   const hideChat = (entry: BotEntry, action: "close" | "minimize") => {
-    setWindows((prev) => changeWindow(prev, entry.key, action, layout.capacity));
+    const change = () =>
+      setWindows((prev) => changeWindow(prev, entry.key, action, layout.capacity));
+    const element = chatRefs.current.get(entry.key);
+    if (open || !element || visible.length !== 1 || visible[0] !== entry) return change();
+    shrinkInto(element, change);
   };
   const openChat = async (entry: BotEntry) => {
     opening.current = true;
@@ -351,6 +435,13 @@ function Dock(props: Props) {
         return;
       }
       const width = dock.current?.parentElement?.clientWidth ?? panelWidth;
+      // The panel turns into the chat in its place: the chat grows out of the panel's box as the
+      // panel's content fades.
+      const panel = panelRef.current;
+      if (panel && dock.current) {
+        morphFrom.current = boxOf(panel);
+        void shrink(panel, dock.current, boxOf(panel), () => undefined);
+      }
       setWindows((prev) => changeWindow(prev, entry.key, "open", dockLayout(width).capacity));
       setOpen(false);
     } catch (err) {
@@ -385,7 +476,11 @@ function Dock(props: Props) {
       className={cn(
         compact
           ? // 40 to look at, 44 to press. No `group`: the faces grow only on desktop.
-            "mobile-glass mobile-hit-area pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            // The sheet is the surface there: the launcher fades out under it and back after.
+            cn(
+              "mobile-glass mobile-hit-area pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus motion-reduce:duration-(--ds-motion-duration-fast)",
+              open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
+            )
           : cn("group", launcherClass),
         pill
           ? "w-auto gap-ds-1 px-ds-2"
@@ -402,7 +497,7 @@ function Dock(props: Props) {
       title="Bots"
       disabled={busy}
       aria-expanded={open}
-      onClick={open ? close : openList}
+      onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
       {faces.length ? (
         <BotCluster faces={faces} more={more} />
@@ -445,7 +540,7 @@ function Dock(props: Props) {
       </aside>
     );
   const paneClass =
-    "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2";
+    "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
   return (
     <aside
       ref={dock}
@@ -464,14 +559,19 @@ function Dock(props: Props) {
           dismissesDirectory({ type: "keydown", key: e.key, handled: e.defaultPrevented })
         ) {
           e.stopPropagation();
-          close();
+          dismiss();
         }
       }}
     >
       {[...active, ...minimized].map((current) => (
         <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
           <div
+            ref={(element) => {
+              if (element) chatRefs.current.set(current.key, element);
+              else chatRefs.current.delete(current.key);
+            }}
             role="region"
+            tabIndex={-1}
             aria-label={scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name}
             onKeyDown={(e) => {
               if (!open && e.key === "Escape" && !e.defaultPrevented) {
@@ -488,7 +588,12 @@ function Dock(props: Props) {
           >
             <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
               {!showRail && (
-                <Button variant="ghost" size="icon" aria-label="All bots" onClick={openList}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="All bots"
+                  onClick={() => openList(chatRefs.current.get(current.key))}
+                >
                   <ChevronLeft />
                 </Button>
               )}
@@ -560,7 +665,9 @@ function Dock(props: Props) {
           {open && (
             // Anchored to the launcher like a popover: right-aligned, just above it.
             <div
-              className={cn(paneClass, "rounded-b-ds-lg border-b")}
+              ref={panelRef}
+              tabIndex={-1}
+              className={cn(paneClass, "rounded-b-ds-lg border-b outline-none")}
               style={{ width: directoryWidth }}
               onPointerDown={() => {
                 inside.current = true;
@@ -569,14 +676,14 @@ function Dock(props: Props) {
               <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
                 <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
                 {create}
-                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={close}>
+                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={dismiss}>
                   <X />
                 </Button>
               </div>
               {directory}
             </div>
           )}
-          {launcher}
+          {showLauncher && launcher}
         </div>
       )}
     </aside>
@@ -585,8 +692,8 @@ function Dock(props: Props) {
 
 // One face fills the circle. Several sit side by side in the pill, needs-you first, with a count
 // of the others after them (one face and the count on a narrow phone); nothing overlaps. On hover
-// or keyboard focus the faces grow a little, inside the pill's padding (desktop only: a phone has no hover, and a tap opens the same list);
-// reduced motion keeps them still.
+// or keyboard focus the faces grow a little, inside the pill's padding (desktop only: a phone has
+// no hover, and a tap opens the same list); reduced motion keeps them still.
 function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
   const size = faces.length === 1 && !more ? 28 : 24;
   return (

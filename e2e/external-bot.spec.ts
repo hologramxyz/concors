@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
+import { botChoice, botSettings, chooseTemplate, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const provider of ["devin", "grok-bot"] as const) {
@@ -155,8 +155,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       });
       // The dock and full chat open the same external session without resending the request.
       await button("Tasks").click();
-      await button("Open bot chats").click();
-      await dock.getByRole("button", { name, exact: true }).click();
+      await openBotChat(page, name);
       await expect(
         dock.getByText(devin ? /checklist is ready/ : /Grok Bot accepted/),
       ).toBeVisible();

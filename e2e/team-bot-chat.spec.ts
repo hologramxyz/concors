@@ -1,3 +1,4 @@
+import { openBotList } from "./support/bot-dock";
 import { mockDictation } from "./support/dictation";
 import { expect, signedIn, test } from "./signed-in";
 
@@ -104,7 +105,7 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Engineering", exact: true }).click();
-  await page.getByRole("button", { name: "Open bot chats" }).click();
+  await openBotList(page);
   const entry = page.getByRole("button", { name: bot, exact: true });
   const avatar = entry.locator("[data-bot-avatar]");
   await expect(avatar).toHaveCSS("width", "24px");

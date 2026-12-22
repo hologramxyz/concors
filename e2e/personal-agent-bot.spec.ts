@@ -7,15 +7,15 @@ import {
   createLocalBot,
   newBot,
   openFullBot,
+  openBotChat,
+  openBotList,
 } from "./support/bot-dock";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 import { expect, signedIn, test } from "./signed-in";
 
 async function botDirectory(page: Page) {
-  const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await dock.getByRole("button", { name: "Open bot chats", exact: true }).click();
-  return dock;
+  return openBotList(page);
 }
 
 async function expectBotAbsent(page: Page, name: string) {
@@ -164,9 +164,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
   await expect(done).toContainText("Website");
-  await button("Open bot chats").click();
-  const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await dock.getByRole("button", { name: "writer", exact: true }).click();
+  const dock = await openBotChat(page, "writer");
   await expect(dock.getByRole("log")).toContainText("Draft the announcement.");
   await dock.getByPlaceholder("Message @writer").fill("Shorten this draft");
   await dock.getByPlaceholder("Message @writer").press("Enter");

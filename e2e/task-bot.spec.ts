@@ -1,3 +1,4 @@
+import { openBotChat } from "./support/bot-dock";
 import { mockDictation } from "./support/dictation";
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
@@ -111,10 +112,8 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   const sends = await setup(page);
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Open bot chats").click();
-  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const dock = await openBotChat(page, "editor");
   await expect(dock).not.toContainText("channel-only");
-  await dock.getByRole("button", { name: /editor/ }).click();
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this");
   const mic = dock.getByRole("button", { name: "Start dictation" });
@@ -124,8 +123,7 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await page.evaluate(() => window.testDictation.result("work"));
   await button("Minimize bot chats").click();
   await expect(input).toBeHidden();
-  await button("Open bot chats").click();
-  await button("editor").click();
+  await openBotChat(page, "editor");
   await expect(input).toHaveValue("Continue this work");
   await mic.click();
   await expect(recorder).toBeVisible();
@@ -197,11 +195,10 @@ test("minimizing the bot dock leaves an incoming reply unread until reopened", a
     page.evaluate(
       () => JSON.parse(localStorage.getItem("concors:team-seen:e2e-user") ?? "{}").room,
     );
-  await button("Open bot chats").click();
   const requested = page.waitForRequest(
     (r) => r.method() === "GET" && r.url().endsWith("/mine/rooms/room"),
   );
-  await dock.getByRole("button", { name: /editor/ }).click();
+  await openBotChat(page, "editor");
   await requested;
   await button("Minimize bot chats").click();
   const loaded = page.waitForResponse(
@@ -216,8 +213,7 @@ test("minimizing the bot dock leaves an incoming reply unread until reopened", a
       ),
   );
   expect(await seen()).toBeUndefined();
-  await button("Open bot chats").click();
-  await button("editor").click();
+  await openBotChat(page, "editor");
   await expect(dock.getByRole("log")).toContainText("Your update");
   await expect.poll(seen).toBe(stamp);
 });

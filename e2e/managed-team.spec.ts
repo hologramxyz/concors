@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
-import { botChoice, botSettings, chooseTemplate, newBot, openFullBot } from "./support/bot-dock";
+import {
+  botChoice,
+  botSettings,
+  chooseTemplate,
+  newBot,
+  openBotChat,
+  openBotList,
+  openFullBot,
+} from "./support/bot-dock";
 import { seedProject } from "./support/projects";
 interface Person {
   id: string;
@@ -156,8 +164,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await connect(page, fixture, owner, true);
     const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
     const checkBots = async (client: Page, present: string[], absent: string[]) => {
-      await button(client, "Open bot chats").click();
-      const directory = client.getByRole("complementary", { name: "Bot chats" });
+      const directory = await openBotList(client);
       const close = directory.getByRole("button", { name: "Close bot chats" });
       await expect(close).toBeVisible();
       for (const name of present)
@@ -708,9 +715,7 @@ test("two teammates have separate session boards and can chat in the dock withou
 
     await button(other, "Back to app").click();
     await button(other, "Tasks").click();
-    await button(other, "Open bot chats").click();
-    const dock = other.getByRole("complementary", { name: "Bot chats" });
-    await dock.getByRole("button", { name: "chief", exact: true }).click();
+    const dock = await openBotChat(other, "chief");
     await dock.getByPlaceholder("Message @chief").fill("Summarize the launch");
     await dock.getByPlaceholder("Message @chief").press("Enter");
     await expect(dock.getByRole("log")).toContainText("Summarize the launch");
