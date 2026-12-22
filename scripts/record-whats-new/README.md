@@ -6,9 +6,15 @@ in light and dark, at twice the frame's size.
 
 ## Each release
 
-1. In `apps/desktop/src/whats-new/highlights.json`, give the cards that have something to see a
-   `"clip"` name, such as `"clip": "faster-file-open"`. Leave it off a change nobody can see (a
-   faster request, a fix to stored data): a card without a clip is fine, a staged one is not.
+**Every card in a release needs a clip or a still, or no page shows a picture.** A walkthrough
+shows pictures only when each of its pages has one, so a single card without one leaves them all
+plain.
+
+1. In `apps/desktop/src/whats-new/highlights.json`, give each card a `"clip"` name, such as
+   `"clip": "faster-file-open"`. A change a recording cannot show (a saved request, a fix to
+   stored data) gets a `"still"` instead: a picture of where it shows, saved as
+   `<name>-light.png` and `<name>-dark.png` (or `.jpg`) in `apps/desktop/src/assets/whats-new`,
+   at 2x, 16:10. Never a staged clip.
 2. Add a scenario of that name to [scenarios.ts](scenarios.ts): set the app up with fixture data,
    say what to film around, and play the change once. Start the clip where it ends (open the
    result, step back, do it again), so it loops without a jump and its first frame shows the

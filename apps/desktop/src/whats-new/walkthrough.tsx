@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ClipFrame } from "./clip";
-import { findClip, type Clip } from "./clips";
+import { walkthroughMedia, type MediaLibrary } from "./clips";
 import type { Highlight } from "./model";
 import { HighlightPreview } from "./previews";
 
@@ -16,14 +16,14 @@ export function Walkthrough({
   cards,
   onClose,
   returnFocus,
-  clips,
+  media: library,
 }: {
   version: string;
   cards: readonly Highlight[];
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
-  /** The clips to look scenarios up in; the bundled ones unless a story or test says otherwise. */
-  clips?: Map<string, Clip>;
+  /** The clips and stills to look cards up in; the bundled ones unless a story says otherwise. */
+  media?: MediaLibrary;
 }) {
   const [step, setStep] = useState(0);
   const primary = useRef<HTMLButtonElement>(null);
@@ -31,8 +31,8 @@ export function Walkthrough({
   const index = Math.min(step, last);
   const card = cards[index];
   if (!card) return null;
-  // One clip anywhere gives every page the frame, so the text never moves between pages.
-  const framed = cards.some((other) => findClip(other.clip, clips));
+  // Pictures on every page or none, so the dialog keeps its height and no page shows an empty band.
+  const media = walkthroughMedia(cards, library)?.[index];
   const move = (next: number) => {
     const to = Math.min(last, Math.max(0, next));
     if (to === 0 && index > 0 && document.activeElement?.hasAttribute("data-walkthrough-back"))
@@ -68,7 +68,7 @@ export function Walkthrough({
           <Sparkles className="size-ds-icon-lg shrink-0 text-fg-primary" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
-        {framed && <ClipFrame key={`clip-${index}`} clip={findClip(card.clip, clips)} />}
+        {media && <ClipFrame key={`clip-${index}`} media={media} />}
         <HighlightPreview key={index} demo={card.demo} />
         {/* Every card takes the same grid cell, so the tallest sets the height on every page. */}
         <div className="grid">

@@ -7,8 +7,12 @@ const highlightSchema = z.object({
   title: z.string().trim().min(1).max(100),
   body: z.string().trim().min(1).max(280),
   demo: z.string().optional(),
-  /** A recorded scenario in assets/whats-new; see clip.tsx. */
+  /** A recorded scenario in assets/whats-new, or a still there; see clips.ts. */
   clip: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
+  still: z
     .string()
     .regex(/^[a-z0-9-]+$/)
     .optional(),

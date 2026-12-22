@@ -5,24 +5,26 @@ import lightPoster from "@/assets/setup/bots.jpg";
 import lightVideo from "@/assets/setup/bots.mp4";
 import darkPoster from "@/assets/setup/channels.jpg";
 import darkVideo from "@/assets/setup/channels.mp4";
-import type { Clip } from "./clips";
+import stillLight from "@/assets/setup/machine.jpg";
+import type { MediaLibrary } from "./clips";
 import type { Highlight } from "./model";
 import { Walkthrough } from "./walkthrough";
 
-// Any two recordings will do, as long as light and dark differ, so the story can tell them apart.
-const clips = new Map<string, Clip>([
-  [
-    "fixture",
-    {
-      light: { video: lightVideo, poster: lightPoster },
-      dark: { video: darkVideo, poster: darkPoster },
-    },
-  ],
-]);
-const expected = () =>
-  document.documentElement.classList.contains("dark")
-    ? { video: darkVideo, poster: darkPoster }
-    : { video: lightVideo, poster: lightPoster };
+// Any recordings and pictures will do, as long as light and dark differ, so the story can tell
+// them apart.
+const fixture = {
+  light: { video: lightVideo, poster: lightPoster },
+  dark: { video: darkVideo, poster: darkPoster },
+};
+const media: MediaLibrary = {
+  clips: new Map([["fixture", fixture]]),
+  stills: new Map([
+    ["fixture", { light: { poster: lightPoster }, dark: { poster: darkPoster } }],
+    ["picture", { light: { poster: stillLight }, dark: { poster: darkPoster } }],
+  ]),
+};
+const theme = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
+const expected = () => fixture[theme()];
 
 const meta: Meta<typeof Walkthrough> = {
   title: "UI/What’s new",
@@ -58,7 +60,7 @@ export const Pages: Story = {
     const dialog = await screen.findByRole("dialog");
     const button = (name: string) => within(dialog).getByRole("button", { name });
     await waitFor(() => expect(dialog).toHaveFocus());
-    // No card names a clip, so there is no frame and the modal is as it was before clips.
+    // No card names a picture, so there is no frame and the modal is as it was before pictures.
     await expect(dialog.querySelector("[data-whats-new-clip]")).toBeNull();
     // Its own size, which the opening zoom does not change.
     const height = dialog.offsetHeight;
@@ -96,25 +98,32 @@ export const Escape: Story = {
   },
 };
 
-// The last is named, but there are no files for it: the frame stays and stays empty.
-const withClips = (args: { cards: readonly Highlight[] }) =>
-  args.cards.map((card, i) => ({ ...card, clip: i < 2 ? "fixture" : "not-recorded" }));
 const found = <T,>(element: T | null): T => {
   if (!element) throw new Error("Not rendered");
   return element;
 };
+const frames = (dialog: HTMLElement) =>
+  dialog.querySelectorAll<HTMLElement>("[data-whats-new-clip]");
+
+/** Two clips and a still: every page has a picture, so every page shows one. */
+const allMedia = (args: { cards: readonly Highlight[] }) =>
+  args.cards.map((card, i) => ({
+    ...card,
+    ...(i < 2 ? { clip: "fixture" } : { still: "picture" }),
+  }));
 
 /**
- * A card can name a clip. It plays muted and looping, without controls, at the top of its page, in
- * the app's theme. Every page keeps the 16:10 frame, so one without a clip moves nothing.
+ * A card can name a clip or a still. A clip plays muted and looping, without controls, at the top
+ * of its page, in the app's theme; a still stands in the same 16:10 frame. Only the page showing
+ * plays, and the dialog keeps its height.
  */
-export const WithClip: Story = {
-  args: { clips },
-  render: (args) => <Walkthrough {...args} cards={withClips(args)} />,
+export const AllMedia: Story = {
+  args: { media },
+  render: (args) => <Walkthrough {...args} cards={allMedia(args)} />,
   play: async ({ userEvent }) => {
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(dialog).toHaveFocus());
-    const frame = () => found(dialog.querySelector<HTMLElement>("[data-whats-new-clip]"));
+    const frame = () => found(frames(dialog)[0] ?? null);
     const video = found(dialog.querySelector("video"));
     await expect(frame().dataset["whatsNewClip"]).toBe("video");
     await expect(video.getAttribute("src")).toBe(expected().video);
@@ -129,17 +138,43 @@ export const WithClip: Story = {
     await userEvent.click(button("Next"));
     await expect(dialog.querySelectorAll("video")).toHaveLength(1);
     await userEvent.click(button("Next"));
-    // Only the page showing plays: the last page has no clip, so nothing is left playing.
-    await expect(frame().dataset["whatsNewClip"]).toBe("empty");
+    // The still: nothing is left playing, and the picture is the one for this theme.
+    await expect(frame().dataset["whatsNewClip"]).toBe("still");
     await expect(dialog.querySelector("video")).toBeNull();
+    await expect(found(frame().querySelector("img")).getAttribute("src")).toBe(
+      media.stills.get("picture")?.[theme()].poster,
+    );
     await expect(dialog.offsetHeight).toBe(height);
   },
 };
 
-/** With reduced motion, the clip's first frame stands still in its place. */
+/**
+ * One page without a picture, here a clip that was never recorded: no page shows one, rather than
+ * an empty band on that page or a dialog that changes height.
+ */
+export const MixedMedia: Story = {
+  args: { media },
+  render: (args) => (
+    <Walkthrough
+      {...args}
+      cards={args.cards.map((card, i) => ({ ...card, clip: i === 1 ? "not-recorded" : "fixture" }))}
+    />
+  ),
+  play: async ({ userEvent }) => {
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveFocus());
+    const button = (name: string) => within(dialog).getByRole("button", { name });
+    for (const step of [0, 1, 2]) {
+      await expect(frames(dialog)).toHaveLength(0);
+      if (step < 2) await userEvent.click(button("Next"));
+    }
+  },
+};
+
+/** With reduced motion, a clip's first frame stands still in its place. */
 export const ReducedMotion: Story = {
-  args: { clips },
-  render: (args) => <Walkthrough {...args} cards={withClips(args)} />,
+  args: { media },
+  render: (args) => <Walkthrough {...args} cards={allMedia(args)} />,
   beforeEach: () => {
     const original = window.matchMedia;
     window.matchMedia = (query: string) => {
