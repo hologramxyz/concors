@@ -415,13 +415,13 @@ test("two teammates have separate session boards and can chat in the dock withou
       roomId: await group.getAttribute("data-channel-sidebar-group"),
     });
     const projectChat = primary.locator("[data-tab-row]").filter({ hasText: "Team QA" });
-    await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
-      "Started by chief",
-    );
+    await expect(projectChat).toBeVisible();
+    await expect(projectChat.locator("[data-bot-avatar]")).toHaveCount(0);
     await projectChat.hover();
     const provider = projectChat.locator('[data-provider="codex"]');
     await expect(provider.locator("svg").first()).toBeVisible();
-    await expect(provider.locator("[data-project-bot]")).toHaveCount(0);
+    await projectChat.getByText("Team QA", { exact: true }).hover();
+    await expect(other.getByRole("tooltip")).toContainText("Started by chief");
     const row = group.locator("[data-bot-started-chat-row]");
     const card = action.locator("[data-bot-started-chat-card]");
     await expect(row).toHaveCount(0);
@@ -441,9 +441,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(row).toHaveCount(0);
     await other.reload();
     // Reloading preserves the project entry and its link on the channel message.
-    await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
-      "Started by chief",
-    );
+    await expect(projectChat).toBeVisible();
+    await expect(projectChat.locator("[data-bot-avatar]")).toHaveCount(0);
     await expect(row).toHaveCount(0);
     await button(other, "shipping").click();
     // Session attribution is restored by the daemon after the channel itself loads.
