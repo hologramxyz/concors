@@ -5,7 +5,7 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("saved agent links download and open an isolated interactive demo after source removal", async ({
+test("saved agent links download, and open an isolated interactive demo in a tab, after source removal", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
@@ -58,17 +58,45 @@ test("saved agent links download and open an isolated interactive demo after sou
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(popups).toBe(0);
 
-    // One click opens the demo itself, with no dialog in between.
-    const [popup] = await Promise.all([
-      page.waitForEvent("popup"),
-      log.getByRole("button", { name: "Try the demo" }).click(),
-    ]);
+    // One click opens the demo in a tab of the project, with no dialog and no browser window.
+    await log.getByRole("button", { name: "Try the demo" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    const frame = popup.frameLocator('iframe[title="Interactive demo"]');
+    expect(popups).toBe(0);
+    const tab = page.getByRole("region", { name: "Page demo.html" });
+    await expect(page.getByRole("button", { name: "demo.html", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(tab.getByRole("button", { name: "Open in browser" })).toBeVisible();
+    await expect(tab.getByRole("button", { name: "Download demo.html" })).toBeVisible();
+    // Its scripts run, in a frame that cannot reach the app.
+    const frame = tab.frameLocator('iframe[title="demo.html"]');
     await expect(frame.getByRole("heading", { name: "Pricing prototype" })).toBeVisible();
     await frame.getByRole("button", { name: "Try the demo" }).click();
     await expect(frame.getByText("Demo worked in isolation")).toBeVisible();
-    await popup.screenshot({ path: test.info().outputPath("interactive-demo.png") });
+    await expect(tab.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts allow-forms");
+    await page.screenshot({ path: test.info().outputPath("demo-tab.png") });
+
+    // Open in browser shows the same page there, still isolated.
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup"),
+      tab.getByRole("button", { name: "Open in browser" }).click(),
+    ]);
+    const browserFrame = popup.frameLocator('iframe[title="Interactive demo"]');
+    await expect(browserFrame.getByRole("heading", { name: "Pricing prototype" })).toBeVisible();
+    await browserFrame.getByRole("button", { name: "Try the demo" }).click();
+    await expect(browserFrame.getByText("Demo worked in isolation")).toBeVisible();
+    await popup.close();
+
+    // The tab's Download saves the page, and closing the tab returns to the chat.
+    const [tabDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      tab.getByRole("button", { name: "Download demo.html" }).click(),
+    ]);
+    expect(await readFile(await tabDownload.path(), "utf8")).toBe(demo);
+    await page.getByRole("button", { name: "Close demo.html page" }).click();
+    await expect(tab).toHaveCount(0);
+    await expect(log.getByRole("button", { name: "Try the demo" })).toBeVisible();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -1,4 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { useSave } from "./use-save";
+import type { FileToSave } from "@/tauri";
 import {
   Dialog,
   DialogContent,
@@ -9,82 +11,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Check, Download, File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
+import { File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
 import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { canSaveFiles, saveAttachment, type FileToSave } from "@/tauri";
-import { openDemo } from "@/tauri/open-page";
+import { openDemo, pageTabs } from "@/tauri/open-page";
+import { PageTabContext } from "@/files/context";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
-import { downloadName } from "./download-name";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { staticDemo } from "./static-demo";
 const PdfView = lazy(() => import("@/files/pdf-view"));
-
-/**
- * Saving a file from a preview, with its progress for the button and any error for the dialog.
- * With `lazy`, the button shows before the file is loaded, beside it in the message, and loads it
- * when pressed.
- */
-function useSave(
-  file: FileToSave | null,
-  lazy?: {
-    name: string;
-    load: () => Promise<FileToSave>;
-    className: string;
-    onError: () => void;
-  },
-) {
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (state !== "saved") return;
-    const timer = setTimeout(() => setState("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [state]);
-  const save = async () => {
-    const load = file ? async () => file : lazy?.load;
-    if (!load || state === "saving") return;
-    setState("saving");
-    setError(null);
-    try {
-      const target = await load();
-      await saveAttachment({ ...target, name: downloadName(target.name, target.mime) });
-      setState("saved");
-    } catch (cause) {
-      setState("idle");
-      setError(cause instanceof Error ? cause.message : String(cause));
-      lazy?.onError();
-    }
-  };
-  const name = file?.name ?? lazy?.name;
-  const button = name ? (
-    <SidebarTooltip
-      place={lazy ? "above" : "title-bar"}
-      content={state === "saved" ? (canSaveFiles ? "Saved to Downloads" : "Saved") : "Download"}
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Download ${name}`}
-        className={lazy?.className}
-        disabled={state === "saving"}
-        onClick={() => void save()}
-      >
-        {state === "saving" ? (
-          <LoaderCircle className="size-ds-icon-sm animate-spin" />
-        ) : state === "saved" ? (
-          <Check className="size-ds-icon-sm" />
-        ) : (
-          <Download className="size-ds-icon-sm" />
-        )}
-      </Button>
-    </SidebarTooltip>
-  ) : null;
-  return { button, error };
-}
 
 /** A message's attachments: images as square thumbnails side by side, other files after them. */
 export function MessageAttachments({
@@ -331,7 +269,8 @@ export function ImageThumbnail({
 
 /**
  * An attachment that is not an image: clicking opens it in a dialog. An `interactive` one is a demo
- * that opens in its own view, so its click opens that straight away and the dialog is only for what
+ * that opens in its own view (a tab of the project on desktop, the browser outside a project, the
+ * phone's own view there), so its click opens that straight away and the dialog is only for what
  * went wrong.
  */
 export function AttachmentPreview({
@@ -348,6 +287,8 @@ export function AttachmentPreview({
   interactive?: boolean;
 }) {
   const connection = useContext(TerminalConnectionContext);
+  // In a project's chat, a page opens in a tab there; anywhere else, in the browser.
+  const openTab = useContext(PageTabContext);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<AgentAttachment | null>(null);
   const [text, setText] = useState<string | null>(null);
@@ -388,6 +329,19 @@ export function AttachmentPreview({
     setOpening(true);
     setError(null);
     try {
+      if (pageTabs && openTab) {
+        const page = value ?? (await load());
+        // Read once, so a damaged page says so here instead of in a blank tab.
+        atob(page.data);
+        setValue(page);
+        openTab({
+          id: `page:${item.sessionId}:${item.id}:${index}`,
+          name: attachment.name,
+          mime: page.mime,
+          data: page.data,
+        });
+        return;
+      }
       // Called from the click itself, before anything is awaited: a browser only opens a tab then.
       await openDemo(attachment.name, demo());
     } catch (cause) {

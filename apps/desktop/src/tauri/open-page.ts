@@ -3,6 +3,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 /** Whether this host can open a page in the person's browser; the phone bundle cannot yet. */
 export const canOpenPages = true;
 
+/** Whether an attached page opens in a tab of its project; the phone opens it in its own view. */
+export const pageTabs = true;
+
 /**
  * Opens an HTML page in the person's default browser. The desktop app writes it to its cache and
  * has the system open it (`src-tauri/src/pages.rs`); a browser opens it in a new tab. Call it from

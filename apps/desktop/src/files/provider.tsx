@@ -19,9 +19,13 @@ import {
   FileLinkContext,
   ProjectRootsContext,
   FileLinkTargetContext,
+  PageTabContext,
   fileScope,
+  knownWorkspace,
   useFiles,
   type OpenFile,
+  type OpenPage,
+  type PageToOpen,
 } from "./context";
 import { useFilePrompts } from "./prompts";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -30,6 +34,7 @@ import { isWithin, movedPath } from "./paths";
 import { TreeStore } from "./tree-store";
 
 const MAX_RECENT = 8;
+const MAX_PAGES = 16;
 const fileId = (scope: string, directory: string, path: string) =>
   JSON.stringify([scope, directory, path]);
 export function FilesProvider({
@@ -70,6 +75,7 @@ export function FilesProvider({
   }, [connection, directories]);
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<Record<string, string | null>>({});
+  const [pages, setPages] = useState<OpenPage[]>([]);
   const [recent, setRecent] = useState<Record<string, readonly string[]>>({});
   const trees = useRef(new Map<string, TreeStore>());
   const tree = useCallback((scope: string, directory: string) => {
@@ -174,6 +180,23 @@ export function FilesProvider({
       [file.scope]: current[file.scope] === file.id ? null : (current[file.scope] ?? null),
     }));
   };
+  const openPage = (scope: string, page: PageToOpen) => {
+    if (!pages.some((open) => open.id === page.id) && pages.length >= MAX_PAGES) {
+      prompts.notify(`Close a page tab before opening more pages (${MAX_PAGES} maximum).`);
+      return;
+    }
+    setPages((current) =>
+      current.some((open) => open.id === page.id) ? current : [...current, { ...page, scope }],
+    );
+    select(scope, page.id);
+  };
+  const closePage = (page: OpenPage) => {
+    setPages((current) => current.filter((open) => open.id !== page.id));
+    setActive((current) => ({
+      ...current,
+      [page.scope]: current[page.scope] === page.id ? null : (current[page.scope] ?? null),
+    }));
+  };
   const openBelow = (scope: string, directory: string, paths: readonly string[]) =>
     currentFiles.current.filter(
       (file) =>
@@ -241,6 +264,9 @@ export function FilesProvider({
     <FilesContext
       value={{
         files,
+        pages,
+        openPage,
+        closePage,
         active,
         open,
         select,
@@ -265,6 +291,13 @@ export function ProjectFileLinks({
   project: WorkspaceProject;
   children: ReactNode;
 }) {
+  const files = useFiles();
+  const workspace = knownWorkspace(useContext(TerminalConnectionContext));
+  // A page an agent attached in this project's chats opens among its tabs.
+  const openPage = workspace
+    ? (page: PageToOpen) =>
+        files.openPage(fileScope(workspace.machineId, workspace.epoch, project.id), page)
+    : null;
   return (
     <FileLinks
       roots={[project.directory]}
@@ -273,7 +306,7 @@ export function ProjectFileLinks({
         return location && { project, location };
       }}
     >
-      {children}
+      <PageTabContext value={openPage}>{children}</PageTabContext>
     </FileLinks>
   );
 }

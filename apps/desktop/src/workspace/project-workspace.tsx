@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
 import { FilesToggle } from "@/files/sidebar";
-import { fileTab, fileTabLabel } from "@/startup/desktop-chunks";
+import { fileTab, fileTabLabel, pageTab, pageTabLabel } from "@/startup/desktop-chunks";
 import { useFiles, fileScope } from "@/files/context";
 import { ProjectFileLinks } from "@/files/provider";
 import { useCommand } from "@/shortcuts/context";
@@ -118,6 +118,11 @@ export function ProjectWorkspace({
   );
   const projectFiles = files.files.filter((file) => file.scope === scope);
   const activeFile = projectFiles.find((file) => file.id === files.active[scope]);
+  // Pages an agent attached open beside the files, and are chosen and closed the same way.
+  const projectPages = files.pages.filter((page) => page.scope === scope);
+  const activePage = projectPages.find((page) => page.id === files.active[scope]);
+  /** A file or page tab is in front of the project's own tabs. */
+  const covered = !!activeFile || !!activePage;
   useEffect(() => {
     files.select(scope, null);
     // Session navigation should reveal the session; background snapshots should not close files.
@@ -159,14 +164,17 @@ export function ProjectWorkspace({
     const timer = setTimeout(() => setTabDrag(null), 1000);
     return () => clearTimeout(timer);
   }, [tabDrag?.dropped]);
-  const tabCount = (project?.tabs.length ?? 0) + projectFiles.length;
+  const tabCount = (project?.tabs.length ?? 0) + projectFiles.length + projectPages.length;
   const cycleTab = (delta: number) => {
     if (!project || tabCount < 2) return;
     const targets = [
       ...project.tabs.map((tab) => ({ id: tab.id, file: false })),
       ...projectFiles.map((file) => ({ id: file.id, file: true })),
+      ...projectPages.map((page) => ({ id: page.id, file: true })),
     ];
-    const index = targets.findIndex((target) => target.id === (activeFile?.id ?? selected?.id));
+    const index = targets.findIndex(
+      (target) => target.id === (activeFile?.id ?? activePage?.id ?? selected?.id),
+    );
     const next = targets[(index + delta + targets.length) % targets.length];
     if (!next) return;
     files.select(scope, next.file ? next.id : null);
@@ -218,17 +226,17 @@ export function ProjectWorkspace({
     // In case the animation never runs, as in a window that is not being drawn.
     setTimeout(() => sendClose(tabId), TAB_CLOSE_MS * 3);
   };
-  useCommand(
-    "close-tab",
-    !!project && (!!activeFile || (!!selected && canEdit)) && !launching,
-    () => {
-      if (activeFile) {
-        files.close(activeFile);
-        return;
-      }
-      if (selected) closeTab(selected.id);
-    },
-  );
+  useCommand("close-tab", !!project && (covered || (!!selected && canEdit)) && !launching, () => {
+    if (activePage) {
+      files.closePage(activePage);
+      return;
+    }
+    if (activeFile) {
+      files.close(activeFile);
+      return;
+    }
+    if (selected) closeTab(selected.id);
+  });
   const shortcutTab = () => {
     const focused = document.activeElement
       ?.closest("[data-shortcut-tab-id]")
@@ -248,13 +256,13 @@ export function ProjectWorkspace({
         index,
       });
   };
-  useCommand("rename-tab", !!project && connected && !activeFile, () => {
+  useCommand("rename-tab", !!project && connected && !covered, () => {
     const tab = shortcutTab();
     if (tab)
       setRename({ tabId: tab.id, value: tabTitle(tab, agentsRef.current, connection?.terminals) });
   });
-  useCommand("move-tab-left", !!project && canEdit && !activeFile, () => moveTab(-1));
-  useCommand("move-tab-right", !!project && canEdit && !activeFile, () => moveTab(1));
+  useCommand("move-tab-left", !!project && canEdit && !covered, () => moveTab(-1));
+  useCommand("move-tab-right", !!project && canEdit && !covered, () => moveTab(1));
   const [resuming, setResuming] = useState(false);
   const canResume = !!project && canEdit && !launching && project.tabs.length < 32;
   useCommand("resume-chat", canResume, () => setResuming(true));
@@ -384,14 +392,16 @@ export function ProjectWorkspace({
                 <TabStrip
                   listRef={tabList}
                   scopeId={project.id}
-                  activeId={activeFile?.id ?? selected?.id}
-                  order={[...project.tabs, ...projectFiles].map((item) => item.id).join()}
+                  activeId={activeFile?.id ?? activePage?.id ?? selected?.id}
+                  order={[...project.tabs, ...projectFiles, ...projectPages]
+                    .map((item) => item.id)
+                    .join()}
                   dragSlot={
                     // Only the active tab: following another dragged tab would drag the strip away
                     // from the active one. The active tab comes back into view on the drop.
                     tabDrag &&
                     !tabDrag.dropped &&
-                    !activeFile &&
+                    !covered &&
                     tabDrag.projectId === project.id &&
                     tabDrag.tabId === selected?.id
                       ? tabLandingSlot(tabDrag)
@@ -404,7 +414,7 @@ export function ProjectWorkspace({
                       <ContextMenu.Trigger asChild>
                         <div
                           data-tab-id={tab.id}
-                          data-active-tab={!activeFile && selected?.id === tab.id ? "" : undefined}
+                          data-active-tab={!covered && selected?.id === tab.id ? "" : undefined}
                           onAnimationEnd={(event) => {
                             if (event.animationName !== "tab-width") return;
                             if (closingTabs.has(tab.id)) sendClose(tab.id);
@@ -458,7 +468,7 @@ export function ProjectWorkspace({
                           }
                           className={cn(
                             "project-tab group flex h-(--ds-size-tab) shrink-0 items-center rounded-ds-sm",
-                            !activeFile && selected?.id === tab.id && tabDrag?.tabId !== tab.id
+                            !covered && selected?.id === tab.id && tabDrag?.tabId !== tab.id
                               ? "ds-tab-selected"
                               : "hover:bg-sidebar-row-hover",
                             closingTabs.has(tab.id) && "tab-closing",
@@ -495,13 +505,13 @@ export function ProjectWorkspace({
                             <TabTooltip tab={tab}>
                               <TabButton
                                 tab={tab}
-                                selected={!activeFile && selected?.id === tab.id}
+                                selected={!covered && selected?.id === tab.id}
                                 data-shortcut-tab-id={tab.id}
                                 onDoubleClick={() => startRename(tab)}
                                 disabled={!connected}
                                 onClick={() => {
                                   files.select(scope, null);
-                                  if (!activeFile && selected?.id === tab.id) return;
+                                  if (!covered && selected?.id === tab.id) return;
                                   onCommand({
                                     kind: "selection.set",
                                     projectId: project.id,
@@ -556,6 +566,9 @@ export function ProjectWorkspace({
                   {projectFiles.map((file) => (
                     <fileTabLabel.Component key={file.id} file={file} />
                   ))}
+                  {projectPages.map((page) => (
+                    <pageTabLabel.Component key={page.id} page={page} />
+                  ))}
                 </TabStrip>
                 <NewTabMenu
                   keyboard
@@ -587,12 +600,13 @@ export function ProjectWorkspace({
                 <fileTab.Component key={activeFile.id} file={activeFile} />
               </ProjectFileLinks>
             )}
+            {activePage && <pageTab.Component key={activePage.id} page={activePage} />}
             {/* Recent projects' visited tabs stay mounted, so switching back to one is instant. */}
             {workspace.projects
               .filter((owner) => retained.has(owner.id))
               .flatMap((owner) =>
                 owner.tabs.map((tab) => {
-                  const active = !activeFile && owner.id === project.id && tab.id === selected?.id;
+                  const active = !covered && owner.id === project.id && tab.id === selected?.id;
                   return (
                     <VisitedTab key={tab.id} active={active}>
                       <ProjectFileLinks project={owner}>
@@ -612,7 +626,7 @@ export function ProjectWorkspace({
                   );
                 }),
               )}
-            {!activeFile && !selected && (
+            {!covered && !selected && (
               <div className="flex h-full flex-col">
                 <EmptyState
                   icon={<MessageSquarePlus />}
