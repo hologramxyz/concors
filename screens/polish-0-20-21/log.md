@@ -1,5 +1,34 @@
 # Polish round after 0.20.21
 
+## Final report (round 12)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `2762d07d` (bot clip at natural scale). Then this log and the refreshed stills.
+
+| Clip                 | Light          | Dark           |
+| -------------------- | -------------- | -------------- |
+| `bot-from-character` | 3.5 s, 55.2 KB | 3.5 s, 56.4 KB |
+| `faster-file-open`   | unchanged      | unchanged      |
+| `plugins-settings`   | unchanged      | unchanged      |
+
+**Bot clip**, from `dbb2a435` in a temporary worktree, now removed. Shot 2 (face, "@designer", "Product designer") is unchanged, and so are the stills.
+
+1. **The board, not zoomed, about 2 s.** The whole character at the same on-screen size as in shot 2 (about 256 px wide in both), then the name field and the role chips, centred in the frame with an even space of about 110 px above, between and below. The sides are the board's own colour. "designer" is typed at one letter every 110 ms, and the character changes once to the new bot's look as Designer highlights.
+2. **The result, about 2 s**, as before.
+
+Crossfades between the shots and at the loop. The first frame and the still are the result.
+
+**Create bot is left out.** It sits about 20 px above the board's foot, so with it in the frame the space below can't match the space above. The frame stops just below the chips, and the shot ends before the press, which would otherwise dim the form with no visible cause.
+
+**Recorder.** `edit.pad` can take a height, so a part is centred on a field of its colour at another shot's scale. A shot can set its own device scale: the board is filmed at 2x, which keeps the capture fast enough for steady typing, and the settings card at 4x.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check and What's new stories (10) pass. The fresh review found no must-fix. Both of its should-fixes are fixed: uneven letter timing (each letter now stays 2 to 4 frames, before 1 to 5) and the form dimming before the cut.
+
+**For dekid**
+
+1. Create bot is not in shot 1 (see above).
+2. Shot 1 still leaves out the board's empty band between the character and the name: at natural scale the full gap (about 216 px) doesn't fit in a 16:10 frame with the chips.
+3. The role chips are small at natural scale (about 14 px text in the 1024-wide clip, half that in the card), so shot 2's "Product designer" carries the role.
+
 ## Final report (round 11)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `ab039ae5` (bot clip shows the name and the role it gives). Then this log and the refreshed stills.
