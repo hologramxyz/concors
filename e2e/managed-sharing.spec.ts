@@ -313,6 +313,14 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await dialog.getByRole("combobox", { name: "Automatic follow-ups" }).click();
       await page.getByRole("option", { name: "Up to 1" }).click();
       await page.screenshot({ path: testInfo.outputPath("ask.png"), animations: "disabled" });
+      // The daemon can show a pending approval before the next host jobs poll.
+      // Keep the old index visible until the task dialog has opened.
+      const stale = "**/api/v1/team/host-jobs";
+      await page.route(stale, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { jobs: [] } })
+          : route.fallback(),
+      );
       await dialog.getByRole("button", { name: "Start request" }).click();
       await expect(page.locator("[data-bot-job]")).toContainText("Step 1 of 2");
       // The fixture's "approve" trigger produces a pending echo test command.
@@ -331,6 +339,9 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       await decision.getByRole("button").filter({ hasText: "Website" }).click();
       const review = page.getByRole("dialog", { name: "Review Needs you item" });
       await expect(review).toContainText("echo test");
+      await expect(review.getByRole("button", { name: "Assign to bot" })).toHaveCount(0);
+      await page.unroute(stale);
+      await expect(review).toContainText("reviewer · Needs you", { timeout: 15000 });
       await page.screenshot({ path: testInfo.outputPath("decision.png") });
       await review.getByRole("button", { name: "Allow once" }).click();
       await expect(decision).toHaveCount(0);
