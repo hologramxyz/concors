@@ -9,6 +9,7 @@ export const teamHome = z.object({
   chatActivity: z.boolean().optional(),
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
+  externalReplies: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -262,6 +263,8 @@ export const roomView = z.object({
     .object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
+      replyState: z.enum(["off", "configured", "verified"]).nullish(),
+      pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
     .optional(),
@@ -319,7 +322,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("connect_bot"),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     name: botName,
-    connection: z.discriminatedUnion("provider", [
+    connection: z.union([
       z.object({
         provider: z.literal("devin"),
         organization: z
@@ -330,7 +333,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
         key: z.string().min(8).max(2048),
       }),
       z.object({
-        provider: z.literal("grok-bot"),
+        provider: z.enum(["devin", "grok-bot"]),
         webhook: z.url(),
         key: z.string().min(8).max(2048),
       }),
