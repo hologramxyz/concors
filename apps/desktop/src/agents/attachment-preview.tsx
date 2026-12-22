@@ -23,8 +23,20 @@ import { CompactLayoutContext } from "@/components/compact-layout";
 import { staticDemo } from "./static-demo";
 const PdfView = lazy(() => import("@/files/pdf-view"));
 
-/** Saving a file from a preview, with its progress for the button and any error for the dialog. */
-function useSave(file: FileToSave | null) {
+/**
+ * Saving a file from a preview, with its progress for the button and any error for the dialog.
+ * With `lazy`, the button shows before the file is loaded, beside it in the message, and loads it
+ * when pressed.
+ */
+function useSave(
+  file: FileToSave | null,
+  lazy?: {
+    name: string;
+    load: () => Promise<FileToSave>;
+    className: string;
+    onError: () => void;
+  },
+) {
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -33,26 +45,31 @@ function useSave(file: FileToSave | null) {
     return () => clearTimeout(timer);
   }, [state]);
   const save = async () => {
-    if (!file || state === "saving") return;
+    const load = file ? async () => file : lazy?.load;
+    if (!load || state === "saving") return;
     setState("saving");
     setError(null);
     try {
-      await saveAttachment({ ...file, name: downloadName(file.name, file.mime) });
+      const target = await load();
+      await saveAttachment({ ...target, name: downloadName(target.name, target.mime) });
       setState("saved");
     } catch (cause) {
       setState("idle");
       setError(cause instanceof Error ? cause.message : String(cause));
+      lazy?.onError();
     }
   };
-  const button = file ? (
+  const name = file?.name ?? lazy?.name;
+  const button = name ? (
     <SidebarTooltip
-      place="title-bar"
+      place={lazy ? "above" : "title-bar"}
       content={state === "saved" ? (canSaveFiles ? "Saved to Downloads" : "Saved") : "Download"}
     >
       <Button
         variant="ghost"
         size="icon"
-        aria-label={`Download ${file.name}`}
+        aria-label={`Download ${name}`}
+        className={lazy?.className}
         disabled={state === "saving"}
         onClick={() => void save()}
       >
@@ -338,11 +355,27 @@ export function AttachmentPreview({
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
-  const save = useSave(value);
   const load = async () => {
     if (!connection) throw new Error("Reconnect to preview this attachment.");
     return loadAttachment(connection, item.sessionId, item.id, index);
   };
+  // A demo opens on click, so its download sits beside it in the message rather than in a dialog.
+  const save = useSave(
+    value,
+    interactive
+      ? {
+          name: attachment.name,
+          load: async () => {
+            const loaded = await load();
+            setValue(loaded);
+            return loaded;
+          },
+          className: "mobile-copy-button ml-ds-1 inline-flex align-middle",
+          // What went wrong shows in the dialog, as a demo's other errors do.
+          onError: () => setOpen(true),
+        }
+      : undefined,
+  );
   const demo = async () => {
     const attachment = value ?? (await load());
     const page = staticDemo(attachment.data);
@@ -427,20 +460,23 @@ export function AttachmentPreview({
           )}
         </button>
       </DialogTrigger>
+      {interactive && save.button}
       <DialogContent
         size="wide"
         closeLabel="Close attachment"
         className="max-w-5xl overflow-hidden"
-        headerActions={save.button}
+        headerActions={interactive ? undefined : save.button}
       >
-        <DialogHeader className={save.button ? "pr-20" : undefined}>
+        <DialogHeader className={save.button && !interactive ? "pr-20" : undefined}>
           <DialogTitle className="truncate">{attachment.name}</DialogTitle>
           <DialogDescription className="sr-only">
             Attachment sent with this message.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {error ? (
+          {interactive ? (
+            <p role="alert">{error ?? save.error}</p>
+          ) : error ? (
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
@@ -488,7 +524,7 @@ export function AttachmentPreview({
           ) : (
             <p className="text-sm">Download this attachment to open it.</p>
           )}
-          {save.error && (
+          {save.error && !interactive && (
             <p role="alert" className="mt-3 text-sm text-destructive">
               {save.error}
             </p>

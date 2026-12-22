@@ -46,6 +46,18 @@ test("saved agent links download and open an isolated interactive demo after sou
     expect(await readFile(await download.path())).toEqual(archive);
     await dialog.getByRole("button", { name: "Close attachment" }).click();
 
+    // The demo's own download sits beside it, and downloads without opening the demo.
+    let popups = 0;
+    page.on("popup", () => popups++);
+    const [demoDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      log.getByRole("button", { name: "Download demo.html" }).click(),
+    ]);
+    expect(demoDownload.suggestedFilename()).toBe("demo.html");
+    expect(await readFile(await demoDownload.path(), "utf8")).toBe(demo);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(popups).toBe(0);
+
     // One click opens the demo itself, with no dialog in between.
     const [popup] = await Promise.all([
       page.waitForEvent("popup"),
