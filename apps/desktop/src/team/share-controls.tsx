@@ -80,9 +80,18 @@ function ShareForm({
   );
 }
 
-export function ChatVisibility({ sessionId }: { sessionId: string }) {
+export function ChatVisibility({
+  sessionId,
+  machine,
+  sharedOnly = false,
+}: {
+  sessionId: string;
+  machine?: string | undefined;
+  sharedOnly?: boolean;
+}) {
   const sharing = useSharing();
-  const machineId = useFleet()?.focused;
+  const focused = useFleet()?.focused;
+  const machineId = machine ?? focused;
   const [open, setOpen] = useState(false);
   const { busy, error, run } = useShareAction();
   const shared = useAudience(machineId, sessionId);
@@ -93,8 +102,9 @@ export function ChatVisibility({ sessionId }: { sessionId: string }) {
         {shared === null ? "Sharing unavailable" : "Checking sharing…"}
       </span>
     );
+  if (sharedOnly && !shared.length) return null;
   const chat = sharing?.chats.find((c) => c.machineId === machineId && c.sessionId === sessionId);
-  const source = sharing?.source?.(machineId, sessionId);
+  const source = !sharedOnly && sharing?.source?.(machineId, sessionId);
   const first = shared[0];
   const visible =
     shared.length > 1

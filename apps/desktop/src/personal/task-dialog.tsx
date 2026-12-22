@@ -1,3 +1,4 @@
+import { ChatVisibility } from "@/team/share-controls";
 import { SessionAssignment } from "@/team/session-assignment";
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
@@ -113,24 +114,30 @@ export function TaskDialog({
   }, [centred, waiting, place]);
   const { agent, origin } = active;
   const project = <TaskProject name={active.project} origin={origin} image={projectImage} />;
+  const brief = currentBrief(agent, briefs?.get(agent.id));
+  const title = taskTitle(active, brief);
   const owner = (
     <>
       <TaskOwner agent={agent} />
+      <ChatVisibility
+        key={"audience-" + review.key}
+        sharedOnly
+        machine={active.source?.host.machineId}
+        sessionId={agent.id}
+      />
       {canEdit && (
         <SessionAssignment
           key={review.key}
           agent={agent}
           machineId={active.source?.host.machineId}
-          title={taskTitle(active, currentBrief(agent, briefs?.get(agent.id)))}
+          title={title}
         />
       )}
     </>
   );
   const machine = origin && <TaskMachine origin={origin} />;
   const age = shortAge(agent.updatedAt, now);
-  const brief = currentBrief(agent, briefs?.get(agent.id));
   const finished = active.stage === "Ready for review" || active.stage === "Done";
-  const title = taskTitle(active, brief);
   const task = finished ? brief?.task : undefined;
   const steps = finished ? brief?.nextSteps : undefined;
   const drafts = !canEdit ? [] : finished ? followUpDrafts(brief) : interruptedDrafts(agent, brief);
