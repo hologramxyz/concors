@@ -22,6 +22,7 @@ import { useAgentBots, workspaceBots } from "./agent-bots";
 import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
+import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
@@ -34,9 +35,11 @@ import {
 } from "./bot-windows";
 import { isUnread, TeamContext, useTeam } from "./state";
 
-type ChatEntry = BotEntry & { rename: ReactNode };
+// `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
+type ChatEntry = BotEntry & { rename: ReactNode; away?: boolean };
 
-type Props = PersonalWorkspace & { machine: string };
+// `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
+type Props = PersonalWorkspace & { machine: string; returnHere?: (() => void) | undefined };
 
 const launcherClass =
   "ds-glass pointer-events-auto relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
@@ -50,7 +53,7 @@ export function BotDock(props: Props) {
 function Dock(props: Props) {
   const compact = useContext(CompactLayoutContext);
   const state = useTeam();
-  const { activeTeam, solo, soloData, data, user, seen, go, goSolo } = state;
+  const { activeTeam, solo, soloData, data, user, seen, go, goSolo, place } = state;
   const fleet = useFleet();
   const local = useAgentBots();
   const canCreatePersonal =
@@ -87,6 +90,7 @@ function Dock(props: Props) {
       return [
         {
           key,
+          away: !!source && source.host.machineId !== props.machine,
           name: bot.name,
           scope: source?.host.label ?? "",
           indexed: !!source?.indexed,
@@ -207,6 +211,24 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  // A full bot chat asked to float again: open it here once its entry has loaded.
+  const request = useFloatRequest();
+  const floatable = compact
+    ? []
+    : entries.flatMap((e) => (e.draft && !e.indexed ? e.draft.room : []));
+  useEffect(() => setFloatable(floatable));
+  useEffect(() => () => setFloatable([]), []);
+  const requested =
+    request && !compact
+      ? entries.find((e) => !e.indexed && e.draft?.room === request)?.key
+      : undefined;
+  useEffect(() => {
+    if (!request || !requested) return;
+    took(request);
+    const width = dock.current?.parentElement?.clientWidth ?? 0;
+    setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
+    setOpen(false);
+  }, [request, requested]);
   // The composers to keep clear of are the page's, not those of chats open in the dock.
   useLayoutEffect(() => {
     const panel = dock.current?.parentElement;
@@ -403,6 +425,13 @@ function Dock(props: Props) {
                 aria-label="Open full chat"
                 onClick={() => {
                   close();
+                  const room = current.draft?.room;
+                  if (room && !current.away)
+                    rememberWayBack(
+                      room,
+                      props.returnHere ??
+                        (() => (place.solo ? goSolo : go)(place.section, place.room, place.item)),
+                    );
                   current.expand();
                 }}
               >

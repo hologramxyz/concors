@@ -17,6 +17,7 @@ import { EditMessage, MessageActions, type MessageAction } from "./message-actio
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
+  ArrowUpRight,
   Star,
   Bookmark,
   Pin,
@@ -87,6 +88,7 @@ import {
 import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
+import { float, useCanFloat } from "./bot-float";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
 import { botStartFor, connectedBotChatSource } from "./bot-start";
@@ -1195,6 +1197,7 @@ export function TeamConversation({
           )}
         </>
       )}
+      {bot && !compact && <FloatBack room={id} />}
     </TeamHeader>
   );
 
@@ -1709,5 +1712,22 @@ export function TeamConversation({
         />
       )}
     </section>
+  );
+}
+
+// The inverse of the floating chat's "Open full chat": its arrow turned round.
+function FloatBack({ room }: { room: string }) {
+  if (!useCanFloat(room)) return null;
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      aria-label="Open as floating chat"
+      title="Open as floating chat"
+      className="pointer-coarse:size-(--ds-size-touch)"
+      onClick={() => float(room)}
+    >
+      <ArrowUpRight className="rotate-180" />
+    </Button>
   );
 }

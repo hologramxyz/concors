@@ -47,7 +47,7 @@ function useBinding(props: PageProps) {
 }
 
 // The dock shares the active machine binding even outside the Teams route.
-export function WorkspaceBotDock(props: PageProps) {
+export function WorkspaceBotDock(props: PageProps & { returnHere?: (() => void) | undefined }) {
   const binding = useBinding(props);
   return (
     <TeamBindingContext value={binding}>

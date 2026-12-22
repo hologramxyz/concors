@@ -1161,7 +1161,14 @@ function AppContent() {
                                 </main>
                                 {(signedIn || guest) && (
                                   <Suspense fallback={null}>
-                                    <workspaceBotDock.Component key={view} {...teamProps} />
+                                    <workspaceBotDock.Component
+                                      key={view}
+                                      {...teamProps}
+                                      // A full bot chat opens on Teams; its way back to this page.
+                                      returnHere={
+                                        view === "teams" ? undefined : () => setView(view)
+                                      }
+                                    />
                                   </Suspense>
                                 )}
                               </div>

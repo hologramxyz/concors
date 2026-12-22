@@ -39,3 +39,23 @@
 - `e2e/bot-dock.spec.ts` size assertions updated (510 × 384 at 1360 × 850; bubble wider than 300);
   the spec passes.
 - Screenshots: `2-floating-chat-{small,large}-{light,dark}.png` (960 × 600 minimum, 1600 × 1000).
+
+### Step 3: Way back from full chat to floating (done)
+
+- The full-page bot chat header (`TeamConversation`, used for both team bot DMs and personal
+  machine bots) gets "Open as floating chat": the same `ArrowUpRight` as "Open full chat", turned
+  round with `rotate-180` (an existing pattern), `icon-sm` with `pointer-coarse:size-(--ds-size-touch)`
+  for 44pt on touch. Not shown on a phone, which has no floating chats, nor for a bot the dock
+  cannot float (one indexed on another machine).
+- This needed state outside the dock's own: the dock remounts on every route change. Smallest
+  working version is `team/bot-float.ts`, a tiny external store (no conversation data) holding the
+  rooms the dock can float, a pending "float this room" request, and the way back recorded when
+  "Open full chat" is pressed. Unit-tested in `bot-float.test.ts`.
+- Way back: on Teams pages (Tasks, Artifacts, a channel) the dock restores the team place it was
+  on; on other App views (a project chat, Pull requests) App passes `returnHere`, which sets that
+  view again. Not recorded for a bot on another machine (the full chat opens over there). If
+  unknown (or already used once), the chat floats over the current page.
+- Checked in the e2e fixture: Tasks → floating → full → back to Tasks with pm floating; project
+  chat → floating → full → back to the project chat with its pending approval.
+- Icon inventory regenerated (ArrowUpRight uses 7 → 8).
+- Screenshots: `3-a-floating`, `3-b-full`, `3-c-back-to-floating`, each `-light`/`-dark`.
