@@ -50,7 +50,6 @@ export function MessageCards({
   connection,
   onSettled,
   teamId,
-  onOpenBotChat,
 }: {
   cards: TeamCard[];
   view: TeamView;
@@ -60,7 +59,6 @@ export function MessageCards({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   teamId?: string;
-  onOpenBotChat?: (machine: string, id: string) => void;
 }) {
   const { go, user } = useTeam();
   const agents = useAgents();
@@ -147,8 +145,11 @@ export function MessageCards({
       {mine.length > 0 && (
         <WorkLines>
           {mine.map((action) => {
+            const source = fleet?.sources.find(
+              (s) => s.host.machineId === action.machine && !s.indexed,
+            );
             const agent =
-              onOpenBotChat && action.operation.kind === "start_session"
+              source && action.operation.kind === "start_session"
                 ? connectedBotChatSource(
                     action.machine,
                     { machine, agents, connection },
@@ -170,12 +171,12 @@ export function MessageCards({
                 chatCard={
                   agent &&
                   author &&
-                  onOpenBotChat && (
+                  source && (
                     <button
                       type="button"
                       className={cn(chip, "mb-ds-1")}
                       data-bot-started-chat-card=""
-                      onClick={() => onOpenBotChat(action.machine, agent.id)}
+                      onClick={() => fleet?.visit(source.host, { kind: "agent", id: agent.id })}
                     >
                       <BotAvatar name={author.name} appearance={author.appearance} />
                       <span className="truncate font-medium">{chatName(agent)}</span>

@@ -424,46 +424,20 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(provider.locator("[data-project-bot]")).toHaveCount(0);
     const row = group.locator("[data-bot-started-chat-row]");
     const card = action.locator("[data-bot-started-chat-card]");
-    const panel = other.locator("[data-bot-started-chat-panel]");
     await expect(row).toHaveCount(0);
     await expect(primary.getByText("Team QA", { exact: true })).toHaveCount(1);
     await expect(card).toContainText("Team QA");
     await card.click();
-    await expect(panel.getByRole("heading", { name: "Team QA" })).toBeVisible();
-    await expect(panel.getByRole("img", { name: "Started by chief" })).toBeVisible();
-    await expect(panel.getByLabel("Chat history")).toContainText(
+    // The owner's channel link opens the actual editable project session.
+    await expect(other.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
+    await expect(other.getByRole("log").first()).toContainText(
       "Record an onboarding check on the team board.",
     );
-    await expect(panel.getByRole("textbox")).toHaveCount(0);
-    const demo = process.env["CONCORS_BOT_START_DEMO"];
-    if (demo) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        await other.emulateMedia({ colorScheme });
-        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
-        await other.screenshot({
-          path: join(demo, `bot-started-chat-panel-${colorScheme}.png`),
-          animations: "disabled",
-        });
-      }
-    }
-    await panel.getByRole("button", { name: "Close bot-started chat" }).click();
-    await expect(panel).toHaveCount(0);
-    await other.bringToFront();
-    await projectChat.getByText("Team QA", { exact: true }).click();
+    await expect(projectChat.locator('button[aria-current="true"]')).toBeVisible();
     const ownerMark = other
       .locator("[data-pane-id]")
       .getByRole("img", { name: "Started by chief" });
     await expect(ownerMark).toBeVisible();
-    if (demo) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        await other.emulateMedia({ colorScheme });
-        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
-        await other.screenshot({
-          path: join(demo, `bot-started-chat-header-${colorScheme}.png`),
-          animations: "disabled",
-        });
-      }
-    }
     await expect(row).toHaveCount(0);
     await other.reload();
     // Reloading preserves the project entry and its link on the channel message.

@@ -32,8 +32,6 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { AgentMarkdown } from "@/agents/markdown";
-import { useAgents } from "@/agents/context";
-import { useFleet } from "@/machines/fleet-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -89,7 +87,6 @@ import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles"
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
-import { botStartFor, connectedBotChatSource } from "./bot-start";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
 import { ShareCard } from "./share-controls";
@@ -97,7 +94,6 @@ import type { ShareChoice } from "./share-types";
 import { SharedChatPanel } from "./shared-chat-panel";
 import { ChannelDiscovery } from "./channel-discovery";
 import { ShareDestination } from "./share-destination";
-import { BotStartedChatPanel } from "./bot-started-chat";
 
 /** Two messages in a row from the same author, the same day, within five minutes: one group. */
 function sameGroup(previous: TeamMessage | undefined, m: TeamMessage | undefined) {
@@ -254,19 +250,6 @@ export function TeamConversation({
   const external = bot?.externalProvider;
   const externalBlocked = !!external && !canSubmit(remote.data?.external);
   const conn = useContext(TerminalConnectionContext);
-  const agents = useAgents();
-  const fleet = useFleet();
-  const [botChatTarget, setBotChatTarget] = useState<{ machine: string; id: string } | null>(null);
-  const botChatSource = botChatTarget
-    ? connectedBotChatSource(
-        botChatTarget.machine,
-        { machine, agents, connection: conn },
-        fleet?.sources,
-      )
-    : undefined;
-  const botChat = botChatSource?.agents.find((agent) => agent.id === botChatTarget?.id);
-  const startedBy = botStartFor(botChat, user, teamId);
-  const botChatOwner = view.bots.find((bot) => bot.id === startedBy?.botId);
   const target = useContext(TeamBindingContext);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null),
     [pending, setPending] = useState<Sending | null>(null),
@@ -312,7 +295,6 @@ export function TeamConversation({
     setActiveThreadId(null);
     setTab("Messages");
     setSelected(undefined);
-    setBotChatTarget(null);
     setEditing(null);
     setArchive(null);
     setSearchOpen(false);
@@ -515,7 +497,6 @@ export function TeamConversation({
   const openThread = (threadId: string | null) => {
     if (activeShare) sharing?.select(null);
     setTab("Messages");
-    setBotChatTarget(null);
     setActiveThreadId(threadId);
   };
   const jumpToMessage = (m: TeamMessage) => {
@@ -678,7 +659,6 @@ export function TeamConversation({
     workspace,
     connection: conn,
     teamId,
-    onOpenBotChat: (machine: string, id: string) => setBotChatTarget({ machine, id }),
     onSettled: () => Promise.all([thread.refresh(), data.refresh()]),
   };
 
@@ -1321,7 +1301,7 @@ export function TeamConversation({
         <div
           className={cn(
             "relative flex min-h-0 flex-1 flex-col",
-            !docked && !activeParent && !botChat && !activeShare && "dock-aware-log",
+            !docked && !activeParent && !activeShare && "dock-aware-log",
           )}
         >
           {bot && !docked && (
@@ -1504,7 +1484,7 @@ export function TeamConversation({
           <div
             className={cn(
               "mx-auto max-w-ds-reading",
-              !docked && !activeParent && !botChat && !activeShare && "dock-aware-composer",
+              !docked && !activeParent && !activeShare && "dock-aware-composer",
             )}
           >
             {!!(error || thread.error) && (
@@ -1563,14 +1543,6 @@ export function TeamConversation({
             share={activeShare}
             host={view.members.find((m) => m.id === activeShare.hostId)?.name ?? "Former member"}
           />
-        ) : botChat && botChatOwner && botChatSource ? (
-          <TerminalConnectionContext.Provider value={botChatSource.connection} key={botChat.id}>
-            <BotStartedChatPanel
-              agent={botChat}
-              bot={botChatOwner}
-              onClose={() => setBotChatTarget(null)}
-            />
-          </TerminalConnectionContext.Provider>
         ) : activeParent ? (
           <SidePanel
             label="Thread"
