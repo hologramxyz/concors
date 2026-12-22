@@ -2,6 +2,17 @@
 
 ## Final report
 
+### Cluster follow-up (2026-12-22)
+
+- Step 1, two faces and a count: done (`e540d34a`). At most two faces, a "+N" count for the rest,
+  everything inside the circle on desktop and phone, a 5% hover grow on desktop only, the unread
+  dot in the app's unread green, and descriptions that name the bot ("pm has unread messages").
+- Step 2, check pass: done. Reviewer fixes in `06ce754c` (two-digit counts fit, one face grows
+  too, `fast` hover timing, scope for same-named bots). Format and typecheck clean, lint 0 errors
+  (2 old warnings), unit 6, stories 14, specs 9 passed.
+- Step 3, before/after videos: done. `videos/8-video-launcher.mp4` and
+  `videos/8-video-bots-panel.mp4`, local only (not committed); screenshots retaken (`38def41a`).
+
 ### Bot cluster (2026-12-22)
 
 - Step 1, the bots' faces are the launcher: done (`2043d4f0`). Up to three faces in a triangle,
@@ -358,3 +369,25 @@
 - For dekid: green now means "unread" on the dock and the Bots list, where the sidebar uses it for
   an unseen finished result, and `components.md` (Icon badge) still says ink. One of the two needs
   a decision.
+
+### Step 3: before/after videos (done)
+
+- Before: `8bdfa81fe` in a detached worktree under the session scratchpad (outside the repo
+  folder), removed afterwards. After: this branch at `06ce754c`. Each side ran its own fixture
+  daemons (7429, 7430) and built web app (1420) in turn, with a fake home; nothing touched 7420
+  or 6006.
+- Playwright video at 1440x900, device scale 2, fixture data only (Maya, Studio, pm, scribe,
+  research, designer, engineer). One recording per state, then each state cut to 3 seconds with
+  the caption overlaid (this ffmpeg has no `drawtext`, so captions are drawn with PIL).
+- `videos/8-video-launcher.mp4` (24s): 1 bot, 2 bots, 4 bots, needs you; Before then After. It
+  has a 2.5x inset of the launcher's corner, since the launcher is 44px in a 1440 frame.
+- `videos/8-video-bots-panel.mp4` (24s): open, click outside, open again, Esc; Before then
+  After. Before, the list opens beside the launcher and stays open on an outside click; Esc
+  already closed it on both sides.
+- Every caption checked against frames at the start, middle and end of its 3 seconds.
+- The videos are not committed: AGENTS.md keeps recordings out of the repository. They sit in
+  `screens/polish-bots-channels/videos/`, excluded locally through `.git/info/exclude`.
+- Only these two changes were recorded, since the brief's list was cut off.
+- Screenshots retaken for the new cluster (every shot showing the dock, plus
+  `7-phone-cluster` from my own Storybook on 6116, since stopped); the `6-*` shots came out
+  different only in a strip away from the dock, so they were kept as they were.
