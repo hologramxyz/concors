@@ -34,6 +34,9 @@ export default defineConfig({
     ],
   },
   test: {
+    // Chromium draws each story at double resolution. More parallel pages can
+    // starve animation frames while the test runner keeps advancing its clock.
+    maxWorkers: 2,
     browser: {
       enabled: true,
       headless: true,
