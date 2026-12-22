@@ -2,6 +2,16 @@
 
 ## Final report
 
+### Pill launcher (2026-12-22)
+
+- Step 1, a pill for several bots: done (`95ba3417`). One bot keeps the circle; two or more make
+  a pill of the same height with up to two faces side by side and "+N"; unread is ink with its
+  ring, needs-you the attention colour. The page's launcher gutter now follows the pill's width.
+- Step 2, checks: done. Reviewer fixes in `1f930f95`. Format and typecheck clean, lint 0 errors
+  (2 old warnings), unit 6, stories 18, specs 9 passed.
+- Step 3, videos: done except theme (skipped). Six videos and a joined cut in `videos/`, local
+  only; `7-cluster-*` stills retaken (`0ecaed10`).
+
 ### Cluster follow-up (2026-12-22)
 
 - Step 1, two faces and a count: done (`e540d34a`). At most two faces, a "+N" count for the rest,
@@ -422,3 +432,31 @@
   is 6px on a 16px mark); the hidden dock on Settings still matches the gutter rule, so Settings
   keeps the circle's gutter, as before; on a narrow phone the pill (about 96 wide) leaves the
   project switcher less room than the 40 circle did.
+
+### Step 3: videos (done)
+
+- Before: `8bdfa81fe` in a detached worktree under the session scratchpad, removed afterwards.
+  After: this branch at `1f930f95`, recorded in light and again in dark. Each run used its own
+  fixture daemons (7429, 7430) and web build (1420), with a fake home; never 7420 or 6006.
+- Playwright video at 1440x900, device scale 2, fixture data only. Each state cut to 3 seconds;
+  the caption sits in a 72px band under the recording (frame 1440x972), so it never covers what it
+  describes (on top it hid the first task row). The launcher and footer videos add a magnified
+  inset of the corner, and of the switcher and footer.
+- Every video is Before, then After, then a short After in dark. Captions checked at the start,
+  middle and end of every state, and again at the middle of every segment of the joined video.
+- `8-video-launcher.mp4` 36.3s 0.73 MB: 1 bot, 2 bots, 4 bots, needs you.
+- `8-video-bots-panel.mp4` 36.3s 0.87 MB: open, click outside, open again, Esc.
+- `8-video-floating-chat.mp4` 18.1s 0.54 MB: Tasks, then pm's floating chat. Before it is almost
+  the full height and covers the right of the task rows.
+- `8-video-way-back.mp4` 24.2s 0.64 MB: floating, full chat, back to floating on Tasks (Before
+  stops at the full chat, which has no way back).
+- `8-video-settings.mp4` 27.2s 0.73 MB: Tasks with a floating chat, Settings, back. Before, the
+  launcher column floats over Settings and the floating chat is gone on return.
+- `8-video-footer.mp4` 27.2s 0.52 MB: Personal, Holo, Personal again. Before, the footer says
+  Holo throughout.
+- `concors-polish-bots-channels.mp4` 175.2s 4.06 MB: all six, each after a 1-second title card.
+- Theme: skipped. Recording it means running the desktop build with my own daemon and capturing
+  a native window, which the browser fixture cannot show; not attempted unattended.
+- Not committed (AGENTS.md: no recordings in the repository); in `videos/`, excluded locally.
+- Stills: `7-cluster-*` and `7-phone-cluster` retaken (`0ecaed10`). The other shots that show the
+  dock (`1-`, `2-`, `3-`, `4-b`, `4-c`, `5-b`) still show the two-face cluster.
