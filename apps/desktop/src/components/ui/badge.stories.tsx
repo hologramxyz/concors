@@ -61,7 +61,7 @@ export const Sizes: Story = {
           <DropdownMenuItem>
             <span className="min-w-0 flex-1 truncate">Sam Okafor</span>
             <Badge variant="secondary" size="sm">
-              Member
+              Admin
             </Badge>
           </DropdownMenuItem>
           <DropdownMenuItem>Ana Lima</DropdownMenuItem>
