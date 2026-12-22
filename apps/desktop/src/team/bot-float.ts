@@ -32,11 +32,14 @@ export function setFloatable(rooms: string[]) {
 /** Called as a floating chat opens full page, with the way back to the page it floated over. */
 export function rememberWayBack(room: string, go: () => void) {
   back = { room, go };
+  emit();
 }
 
 /** The full chat was left some other way: its way back no longer applies. */
 export function forgetWayBack(room: string) {
-  if (back?.room === room) back = null;
+  if (back?.room !== room) return;
+  back = null;
+  emit();
 }
 
 const open = new Map<string, number>();
@@ -54,7 +57,7 @@ export function holdWayBack(room: string) {
   };
 }
 
-/** Back to the page this chat was expanded from, if known, with the chat floating over it. */
+/** Back to the page this chat was expanded from, with the chat floating over it. */
 export function float(room: string) {
   const way = back?.room === room ? back.go : undefined;
   back = null;
@@ -71,7 +74,8 @@ export function took(room: string) {
 }
 
 export const pendingFloat = () => pending;
+// Only with a page to go back to: floating over its own full page would look like nothing happened.
 export const canFloat = (room: string) =>
-  (JSON.parse(floatable || "[]") as string[]).includes(room);
+  back?.room === room && (JSON.parse(floatable || "[]") as string[]).includes(room);
 export const useFloatRequest = () => useSyncExternalStore(subscribe, pendingFloat);
 export const useCanFloat = (room: string) => useSyncExternalStore(subscribe, () => canFloat(room));

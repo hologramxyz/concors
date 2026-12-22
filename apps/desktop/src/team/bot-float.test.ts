@@ -12,11 +12,15 @@ import {
 
 it("returns a full chat to the page it was expanded from, floating", () => {
   setFloatable(["pm", "scribe"]);
-  expect(canFloat("pm")).toBe(true);
-  expect(canFloat("designer")).toBe(false);
+  // No way back known yet: nowhere to return to, so no way to float.
+  expect(canFloat("pm")).toBe(false);
   const back = vi.fn();
   rememberWayBack("pm", back);
+  expect(canFloat("pm")).toBe(true);
+  expect(canFloat("scribe")).toBe(false);
+  expect(canFloat("designer")).toBe(false);
   float("pm");
+  expect(canFloat("pm")).toBe(false);
   expect(back).toHaveBeenCalledOnce();
   expect(pendingFloat()).toBe("pm");
   took("scribe");
@@ -41,10 +45,13 @@ it("stays on the current page when the chat was opened full page some other way"
 });
 
 it("forgets the way back once the full chat is left some other way", () => {
+  setFloatable(["pm"]);
   const back = vi.fn();
   rememberWayBack("pm", back);
   forgetWayBack("scribe");
+  expect(canFloat("pm")).toBe(true);
   forgetWayBack("pm");
+  expect(canFloat("pm")).toBe(false);
   float("pm");
   expect(back).not.toHaveBeenCalled();
   took("pm");

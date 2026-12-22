@@ -175,3 +175,12 @@
 - Tests: `dismissesDirectory` unit tests for outside press and Esc; the spec checks position,
   Esc, outside press, the composer case and focus.
 - Search and the shared empty state are unchanged.
+
+### Follow-up step 2: way back only when there's somewhere to go (done)
+
+- `canFloat` (behind `useCanFloat`, which the header control uses) now also requires a remembered
+  way back for that chat, and the store notifies when the way back is set, used or forgotten, so
+  the control appears and disappears with it. A full bot chat reached any other way (sidebar,
+  link, reload, a bot on another machine) shows no "Open as floating chat" control.
+- `bot-float.test.ts` updated: hidden with no way back, shown once one is remembered, hidden again
+  after it is used or forgotten.
