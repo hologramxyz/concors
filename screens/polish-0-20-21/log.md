@@ -1,5 +1,34 @@
 # Polish round after 0.20.21
 
+## Final report (round 11)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `ab039ae5` (bot clip shows the name and the role it gives). Then this log and the refreshed stills.
+
+| Clip                 | Light          | Dark           |
+| -------------------- | -------------- | -------------- |
+| `bot-from-character` | 3.5 s, 93.9 KB | 3.5 s, 82.3 KB |
+| `faster-file-open`   | unchanged      | unchanged      |
+| `plugins-settings`   | unchanged      | unchanged      |
+
+**Where 0.20.21 shows the role.** After Create bot, the app opens a direct message with the new bot. The role is shown in **Bot settings, on the General tab**: a card with the bot's face, its name ("@designer") and its role. For "designer" that role is **"Product designer"**: the Designer chip only picks the preset name, and the role is read from the name. Shot 2 is that card.
+
+**Bot clip**, from `dbb2a435` in a temporary worktree, now removed, in two shots:
+
+1. **The board, about 2 s.** The name field, the role chips and Create bot, with the lower half of the character above them. "designer" is typed at one letter every 110 ms. The character holds the empty name's look while the name is typed, then fades once to the look the whole name gives as Designer highlights. Create bot is pressed and "Creating…" shows for about half a second.
+2. **The result, about 2 s.** The face, "@designer" and "Product designer" from the General tab, filmed at 4x so the small card fills the frame sharply. The padding stops above Edit bot and Customize character. The face is held still, so its blink doesn't flicker past.
+
+The shots cross over in a quarter of a second, and so does the loop. The file opens inside the result's hold, so its first frame and its still are the result.
+
+**Recorder.** It can now film a clip as several shots, each framed on its own part, then join them with crossfades. A scenario can film at a higher device scale. It can also leave an empty band out of a shot (`close`) and start a shot at a mark (`trim`). A held part keeps the most typical picture from the half second before the hold, never a blink. A "settled" hold can wait for the look at a named mark instead of the clip's end. Clips are encoded at higher quality first, since they were far under the 300 KB budget.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10, light and dark) pass. The first fresh review found one must-fix: the board held the pink empty-name look until the cut, so a pink blob seemed to turn into an unrelated blue bot. The board now changes to the new bot's look before the press. Its other points are also fixed: uneven typing, a blink in the result and compression banding. The second review found no must-fix. Its two should-fixes, a one-frame "Creating…" and a briefly shown Designer chip, now hold longer.
+
+**For dekid**
+
+1. The board leaves about 120 px of empty space between the character and the name field at every window size: in the side-by-side layout the character is centred in a board at least 520 px tall. Shot 1 leaves that band out, so the character sits just above the name, as in the app's narrow layout. It also leaves out about 2 s while the board builds the new look, and holds the character while the name is typed.
+2. In 0.20.21 the selected Designer chip is only a slightly darker grey, so the role choice is easier to read in shot 2 ("Product designer") than in shot 1.
+3. Shot 1 runs about 2 s rather than 1.5, so the new look and "Creating…" can be seen.
+
 ## Final report (round 10)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `54c02ff0` (cleaner framing and motion for the bot clip). Then this log and the refreshed stills.
