@@ -163,7 +163,9 @@ export function BotSettings({
           <Tabs.Content value="access" className={panel}>
             <BotAccess bot={bot} view={view} />
           </Tabs.Content>
-          {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both. */}
+          {/* Preserve the draft and one-time webhook token across tabs. Closing settings clears both.
+              Not a content panel: its cost note sits at the foot, and the empty state centres in
+              the space above it, which a panel would place it against instead. */}
           {owner && (
             <Tabs.Content value="automations" className={panel} forceMount>
               <BotAutomations team={teamId} room={room} active={tab === "automations"} />
