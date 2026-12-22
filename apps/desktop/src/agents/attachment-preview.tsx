@@ -365,14 +365,14 @@ export function AttachmentPreview({
     interactive
       ? {
           name: attachment.name,
-          load: async () => {
-            const loaded = await load();
-            setValue(loaded);
-            return loaded;
-          },
+          // Not kept: only an opened demo is, once it could be read.
+          load,
           className: "mobile-copy-button ml-ds-1 inline-flex align-middle",
           // What went wrong shows in the dialog, as a demo's other errors do.
-          onError: () => setOpen(true),
+          onError: () => {
+            setError(null);
+            setOpen(true);
+          },
         }
       : undefined,
   );
