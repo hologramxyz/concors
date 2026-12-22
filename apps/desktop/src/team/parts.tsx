@@ -78,6 +78,7 @@ export function TeamHeader({
   selector,
   phone = "shown",
   overlay = false,
+  shrinkActions = false,
   children,
 }: {
   icon?: ReactNode;
@@ -90,6 +91,7 @@ export function TeamHeader({
   selector?: ReactNode;
   /** A conversation on the phone gives its header's room to the messages. */
   phone?: "shown" | "hidden";
+  shrinkActions?: boolean;
   children?: ReactNode;
 }) {
   // The phone's own header already names the page; here only the page's controls remain.
@@ -103,7 +105,10 @@ export function TeamHeader({
       {!compact && icon}
       <h2
         data-page-title=""
-        className={compact ? "sr-only" : "min-w-0 truncate ds-page-title text-fg-primary"}
+        className={cn(
+          compact ? "sr-only" : "min-w-0 truncate ds-page-title text-fg-primary",
+          shrinkActions && "shrink-0",
+        )}
       >
         {title}
       </h2>
@@ -111,7 +116,10 @@ export function TeamHeader({
       <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">
         {!compact && detail}
       </span>
-      <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
+      <div
+        className={cn("flex items-center gap-1", shrinkActions ? "min-w-0" : "shrink-0")}
+        data-tauri-drag-region="false"
+      >
         {children}
       </div>
     </>
