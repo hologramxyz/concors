@@ -336,7 +336,7 @@ export function BotAutomations({ team, room, active }: Chat) {
       setBusy(false);
     }
   };
-  const empty = list.data?.items.length === 0 && !edit;
+  const empty = list.data?.items.length === 0;
   const cost = "Runs use your credits and need $0.25 available. They can’t access your machine.";
   const create = list.data && (
     <Button
@@ -353,7 +353,10 @@ export function BotAutomations({ team, room, active }: Chat) {
     </Button>
   );
   return (
-    <div className="grid grid-cols-1 gap-4">
+    // A column the height of the tab: the list or the empty state fills it, and the cost note
+    // sits at its foot. The empty state centres itself in what is left (EmptyState fills a flex
+    // column when no content panel places it).
+    <div className="flex min-h-full flex-col gap-4">
       {secret && (
         <>
           <h3 className="font-medium">Connect your webhook</h3>
@@ -393,7 +396,7 @@ export function BotAutomations({ team, room, active }: Chat) {
               {create}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-3">
+          <div className={empty ? "flex flex-1 flex-col" : "grid grid-cols-1 gap-3"}>
             {!list.data && !list.error && (
               <p role="status" className="text-ui">
                 Loading automations…
@@ -405,16 +408,7 @@ export function BotAutomations({ team, room, active }: Chat) {
                 icon={<CalendarClock />}
                 title="No automations yet"
                 description="Run a prompt on a schedule or from a webhook."
-                action={
-                  // The cost note belongs to the empty state, so it is centred with it: under the
-                  // button and set apart from the sentence, as a caption.
-                  <div className="flex flex-col items-center gap-ds-6">
-                    {create}
-                    <p className="max-w-full text-xs leading-relaxed text-balance text-fg-secondary">
-                      {cost}
-                    </p>
-                  </div>
-                }
+                action={create}
               />
             )}
             {list.data?.items.map((item) => {
@@ -626,7 +620,12 @@ export function BotAutomations({ team, room, active }: Chat) {
           {error || describeAuthError(list.error)}
         </p>
       )}
-      {!secret && !empty && <p className="text-xs leading-relaxed text-muted-foreground">{cost}</p>}
+      {/* The cost note is pinned to the foot of the tab, under the list or the empty state. */}
+      {!secret && (
+        <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">
+          {cost}
+        </p>
+      )}
     </div>
   );
 }
