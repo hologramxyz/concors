@@ -1,5 +1,25 @@
 # Polish: bots and channels
 
+## Final report
+
+- Branch `polish/bots-and-channels`, base `8bdfa81fe`. Pushed to origin. No pull request.
+- Step 1, Bots panel clear of the composer: done (`0da2840a`).
+- Step 2, floating chat size and position: done (`dadeb3c3`).
+- Step 3, full chat back to floating: done (`c8431bca`, plus review fix `aacf5f71`). Needed a
+  tiny store outside the dock (`team/bot-float.ts`); see the step 3 notes.
+- Step 4, no bot launcher in Settings: done (`11be3c7c`).
+- Step 5, footer matches the switcher: done (`5992c7ab`). Display only.
+- Step 6, System theme follows macOS: done (`22bb2cba`). Checked in an isolated dev build; see
+  the step 6 notes, including a brief, read-only connection to Concors Tong's daemon on the
+  first attempt.
+- Checks: format, typecheck, unit, 9 browser specs (16 tests) and 32 story tests pass. Lint has
+  2 warnings in a file not touched here.
+- Screenshots: `1-bots-panel-{empty,bots}`, `2-floating-chat-{small,large}`,
+  `3-{a-floating,b-full,c-back-to-floating}`,
+  `4-{a-settings-account,b-settings-appearance,c-after-settings}`,
+  `5-{a-footer-personal,b-footer-holo}`, `6-appearance-system-after-dark` (each light and dark),
+  and `6-native-{system-start,dark,system-after-dark}`.
+
 ## Setup
 
 - Base: `8bdfa81fe` (origin/tong0x/bots-and-channels, "Add the global bot dock, shared coding chats and team bot requests").
