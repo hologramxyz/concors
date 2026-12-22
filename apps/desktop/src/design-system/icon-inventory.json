@@ -156,25 +156,22 @@
     "name": "Bookmark",
     "sizes": [
       "12",
-      "14",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 6
+    "uses": 4
   },
   {
     "name": "BookmarkCheck",
     "sizes": [
-      "12",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 3
+    "uses": 1
   },
   {
     "name": "BookMarked",
@@ -275,10 +272,9 @@
       "text-fg-primary",
       "text-fg-secondary",
       "text-on-action",
-      "text-status-success",
       "text-status-success-mark"
     ],
-    "uses": 49
+    "uses": 48
   },
   {
     "name": "CheckCircle2",
@@ -301,7 +297,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 28
   },
   {
     "name": "ChevronLeft",
@@ -325,7 +321,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 30
+    "uses": 27
   },
   {
     "name": "ChevronsDownUp",
@@ -366,7 +362,7 @@
     "colors": [
       "text-fg-secondary"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "CircleAlert",
@@ -658,20 +654,18 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 10
+    "uses": 9
   },
   {
     "name": "EyeOff",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 5
+    "uses": 3
   },
   {
     "name": "File",
@@ -716,7 +710,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 5
   },
   {
     "name": "Folder",
@@ -803,7 +797,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 6
   },
   {
     "name": "GitFork",
@@ -815,7 +809,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 11
+    "uses": 9
   },
   {
     "name": "GitMerge",
@@ -841,7 +835,7 @@
       "text-fg-secondary",
       "text-status-info-mark"
     ],
-    "uses": 12
+    "uses": 11
   },
   {
     "name": "GitPullRequestClosed",
@@ -879,7 +873,6 @@
   {
     "name": "Hash",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
@@ -887,7 +880,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 9
+    "uses": 7
   },
   {
     "name": "History",
@@ -1006,7 +999,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 5
+    "uses": 2
   },
   {
     "name": "List",
@@ -1094,7 +1087,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 14
+    "uses": 12
   },
   {
     "name": "LogIn",
@@ -1182,7 +1175,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 18
+    "uses": 17
   },
   {
     "name": "MessageSquarePlus",
@@ -1193,16 +1186,6 @@
       "inherits"
     ],
     "uses": 5
-  },
-  {
-    "name": "MessagesSquare",
-    "sizes": [
-      "inherits"
-    ],
-    "colors": [
-      "inherits"
-    ],
-    "uses": 1
   },
   {
     "name": "Mic",
@@ -1243,7 +1226,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Option",
@@ -1394,6 +1377,7 @@
       "12",
       "14",
       "16",
+      "20",
       "inherits"
     ],
     "colors": [
@@ -1685,14 +1669,12 @@
   {
     "name": "SquareTerminal",
     "sizes": [
-      "12",
       "inherits"
     ],
     "colors": [
-      "inherits",
-      "text-fg-secondary"
+      "inherits"
     ],
-    "uses": 5
+    "uses": 3
   },
   {
     "name": "Star",
@@ -1724,7 +1706,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Terminal",
@@ -1813,7 +1795,6 @@
   {
     "name": "Users",
     "sizes": [
-      "12",
       "14",
       "inherits"
     ],
@@ -1821,7 +1802,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 13
+    "uses": 12
   },
   {
     "name": "UsersRound",
@@ -1887,7 +1868,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 41
+    "uses": 39
   },
   {
     "name": "Zap",
