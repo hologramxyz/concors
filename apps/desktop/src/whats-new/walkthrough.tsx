@@ -68,9 +68,7 @@ export function Walkthrough({
           <Sparkles className="size-ds-icon-lg shrink-0 text-fg-primary" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
-        {framed && (
-          <ClipFrame key={`clip-${index}`} clip={findClip(card.clip, clips)} label={card.title} />
-        )}
+        {framed && <ClipFrame key={`clip-${index}`} clip={findClip(card.clip, clips)} />}
         <HighlightPreview key={index} demo={card.demo} />
         {/* Every card takes the same grid cell, so the tallest sets the height on every page. */}
         <div className="grid">

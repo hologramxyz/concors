@@ -191,6 +191,10 @@ export function preloadDesktopChunks() {
   fileTree.preload();
   fileTab.preload();
   fileTabLabel.preload();
+  // A page tab appears from a click in a chat: loading it then would suspend the workspace and
+  // bring the chat back in front of the new tab.
+  pageTab.preload();
+  pageTabLabel.preload();
 }
 
 export function tabHasTerminal(tab: WorkspaceTab | undefined) {

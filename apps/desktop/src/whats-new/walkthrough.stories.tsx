@@ -160,7 +160,9 @@ export const ReducedMotion: Story = {
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(dialog).toHaveFocus());
     await expect(dialog.querySelector("video")).toBeNull();
-    const still = within(dialog).getByRole("img", { name: "Faster search" });
+    const still = found(
+      dialog.querySelector<HTMLImageElement>('[data-whats-new-clip="still"] img'),
+    );
     await expect(still.getAttribute("src")).toBe(expected().poster);
   },
 };

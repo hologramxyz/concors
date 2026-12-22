@@ -21,9 +21,10 @@ const isReduced = () => window.matchMedia(motionQuery).matches;
  * The clip's frame: 16:10 at the content's full width, so every page of a walkthrough that has
  * any clip keeps the same height, and a page without one keeps the space empty rather than
  * moving the text and buttons up. The theme follows the app's, read from the class it sets on
- * <html>, and reduced motion shows the first frame instead of playing.
+ * <html>, and reduced motion shows the first frame instead of playing. It only shows what the page's
+ * heading and text already say, so screen readers skip it.
  */
-export function ClipFrame({ clip, label }: { clip: Clip | undefined; label: string }) {
+export function ClipFrame({ clip }: { clip: Clip | undefined }) {
   const dark = useSyncExternalStore(subscribeDark, isDark, () => false);
   const reduced = useSyncExternalStore(subscribeMotion, isReduced, () => false);
   const source = clip?.[dark ? "dark" : "light"];
@@ -34,14 +35,14 @@ export function ClipFrame({ clip, label }: { clip: Clip | undefined; label: stri
     >
       {source &&
         (reduced ? (
-          <img src={source.poster} alt={label} className="size-full object-cover" />
+          <img src={source.poster} alt="" className="size-full object-cover" />
         ) : (
           // Keyed by source, so changing theme or page starts the right clip from its start.
           <video
             key={source.video}
             src={source.video}
             poster={source.poster}
-            aria-label={label}
+            aria-hidden="true"
             autoPlay
             muted
             loop

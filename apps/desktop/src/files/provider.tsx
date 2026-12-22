@@ -180,18 +180,24 @@ export function FilesProvider({
       [file.scope]: current[file.scope] === file.id ? null : (current[file.scope] ?? null),
     }));
   };
+  // Counted per project, whose tabs are the ones a person can see and close.
+  const samePage = (a: Pick<OpenPage, "scope" | "id">, b: Pick<OpenPage, "scope" | "id">) =>
+    a.scope === b.scope && a.id === b.id;
   const openPage = (scope: string, page: PageToOpen) => {
-    if (!pages.some((open) => open.id === page.id) && pages.length >= MAX_PAGES) {
+    const inScope = pages.filter((open) => open.scope === scope);
+    if (!inScope.some((open) => open.id === page.id) && inScope.length >= MAX_PAGES) {
       prompts.notify(`Close a page tab before opening more pages (${MAX_PAGES} maximum).`);
       return;
     }
     setPages((current) =>
-      current.some((open) => open.id === page.id) ? current : [...current, { ...page, scope }],
+      current.some((open) => samePage(open, { scope, id: page.id }))
+        ? current
+        : [...current, { ...page, scope }],
     );
     select(scope, page.id);
   };
   const closePage = (page: OpenPage) => {
-    setPages((current) => current.filter((open) => open.id !== page.id));
+    setPages((current) => current.filter((open) => !samePage(open, page)));
     setActive((current) => ({
       ...current,
       [page.scope]: current[page.scope] === page.id ? null : (current[page.scope] ?? null),
