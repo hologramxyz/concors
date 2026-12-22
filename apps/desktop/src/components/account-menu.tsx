@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
+import { Badge } from "@/components/ui/badge";
 import { PersonAvatar } from "@/team/avatars";
 import { TeamContext } from "@/team/state";
 import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
@@ -139,11 +140,10 @@ export function AccountMenu({
                   className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  <span className="flex min-w-0 flex-1">
+                  {/* The name gives way first: the label after it never truncates. */}
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
                     <span className="truncate">{m.name}</span>
-                    {m.id === auth.user.id && (
-                      <span className="shrink-0 whitespace-pre text-fg-secondary"> (you)</span>
-                    )}
+                    {m.id === auth.user.id && <Badge variant="secondary">You</Badge>}
                   </span>
                   <span className="text-xs text-fg-secondary">
                     {m.id === owner ? "Owner" : "Member"}
