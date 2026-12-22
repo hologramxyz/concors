@@ -30,7 +30,6 @@ import { Select, SelectOption } from "@/components/ui/select";
 interface Chat {
   team: string;
   room: string;
-  name: string;
   active: boolean;
 }
 type Trigger = TeamAutomation["trigger"];
@@ -303,7 +302,7 @@ function AutomationForm({
   );
 }
 
-export function BotAutomations({ team, room, name, active }: Chat) {
+export function BotAutomations({ team, room, active }: Chat) {
   const list = useApiResource(
     "team-automations:" + team + ":" + room,
     () => api.teamAutomations(team, room),
@@ -618,8 +617,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
       )}
       {!secret && (
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Automations run in your private chat with @{name} even when Concors is closed. Each run
-          uses your credits and needs $0.25 available. Automations can’t access your machine.
+          Runs use your credits and need $0.25 available. They can’t access your machine.
         </p>
       )}
     </div>

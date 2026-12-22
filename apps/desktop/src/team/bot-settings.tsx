@@ -43,6 +43,9 @@ export function BotSettings({
   const owner = user === bot.owner;
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState("general");
+  const avatar = (
+    <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
+  );
   return (
     <Dialog
       onOpenChange={(open) => {
@@ -75,24 +78,36 @@ export function BotSettings({
           <Tabs.Content value="general" className={panel}>
             <div className="space-y-6">
               <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-surface-raised p-ds-5 text-center">
-                <BotAvatar
-                  name={bot.name}
-                  appearance={bot.appearance}
-                  size={72}
-                  animate
-                  working={working}
-                />
+                {owner ? (
+                  // The character opens from the avatar itself, as in the empty chat's header.
+                  <button
+                    type="button"
+                    aria-label="Customize character"
+                    onClick={onCustomize}
+                    className="relative -m-ds-1 rounded-ds-lg p-ds-1 outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                  >
+                    {avatar}
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-0 bottom-0 flex size-(--ds-size-control-sm) items-center justify-center rounded-full border bg-surface-raised text-fg-secondary shadow-(--ds-shadow-floating)"
+                    >
+                      <Palette className="size-ds-icon-xs" />
+                    </span>
+                  </button>
+                ) : (
+                  avatar
+                )}
                 <h3 className="max-w-full truncate text-lg font-medium">@{bot.name}</h3>
                 {bot.role && <p className="wrap-anywhere text-muted-foreground">{bot.role}</p>}
                 {owner ? (
-                  <div className="mt-1 flex flex-wrap justify-center gap-2">
-                    <Button size="md" variant="outline" onClick={() => setEditing(true)}>
-                      <Pencil /> Edit bot
-                    </Button>
-                    <Button size="md" variant="outline" onClick={onCustomize}>
-                      <Palette /> Customize character
-                    </Button>
-                  </div>
+                  <Button
+                    size="md"
+                    variant="outline"
+                    className="mt-1"
+                    onClick={() => setEditing(true)}
+                  >
+                    <Pencil /> Edit bot
+                  </Button>
                 ) : (
                   <p className="text-muted-foreground">
                     Owned by{" "}
@@ -102,9 +117,6 @@ export function BotSettings({
               </div>
               <section className="space-y-2">
                 <h3 className="font-medium">Model</h3>
-                <p className="text-xs text-muted-foreground">
-                  Concors Managed uses the sender’s bot credits.
-                </p>
                 {owner && home.data?.models.length ? (
                   <ModelPicker label="Change bot model" model={bot.model} onSelect={onModel} />
                 ) : (
@@ -115,11 +127,6 @@ export function BotSettings({
                         shortModelName(bot.model)}
                     </span>
                   </div>
-                )}
-                {owner && (
-                  <p className="text-xs text-muted-foreground">
-                    Used for all chats and automations.
-                  </p>
                 )}
               </section>
               <section className="space-y-2">
@@ -133,9 +140,8 @@ export function BotSettings({
                 )}
               </section>
               <p className="pt-ds-2 text-xs leading-relaxed text-fg-secondary">
-                Replies use your credits. The bot can work across projects on your connected machine
-                using your accounts.{" "}
-                {place.solo ? "Your bot’s notes are private." : "Notes are shared with the team."}
+                Replies use your credits.{" "}
+                {place.solo ? "Notes are private." : "Notes are shared with the team."}
               </p>
             </div>
           </Tabs.Content>
@@ -150,12 +156,7 @@ export function BotSettings({
               className={panel}
               forceMount
             >
-              <BotAutomations
-                team={teamId}
-                room={room}
-                name={bot.name}
-                active={tab === "automations"}
-              />
+              <BotAutomations team={teamId} room={room} active={tab === "automations"} />
             </Tabs.Content>
           )}
         </Tabs.Root>
