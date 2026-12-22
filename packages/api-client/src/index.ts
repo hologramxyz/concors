@@ -136,6 +136,7 @@ export type {
   ChatTurn,
   ChatSnapshot,
   ChatShare,
+  HostShare,
   ShareArtifact,
   StartChatShare,
 } from "./chat-shares.ts";

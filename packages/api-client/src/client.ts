@@ -1,5 +1,11 @@
 import { botJobs, type StartBotJob, type UpdateBotJob } from "./bot-jobs.ts";
-import { chatSnapshot, shareIndex, type ChatSnapshot, type StartChatShare } from "./chat-shares.ts";
+import {
+  hostShares,
+  chatSnapshot,
+  shareIndex,
+  type ChatSnapshot,
+  type StartChatShare,
+} from "./chat-shares.ts";
 import {
   teamHome,
   teamAutomations,
@@ -759,6 +765,10 @@ export class ApiClient {
         { body, schema: teamReceipt },
       )
     ).data;
+  }
+  async hostShares() {
+    return (await this.#request("GET", "/api/v1/team/host-shares", { schema: hostShares })).data
+      .shares;
   }
   private sharesPath(team: string, id?: string) {
     return (

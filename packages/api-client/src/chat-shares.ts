@@ -60,3 +60,15 @@ export interface StartChatShare {
   threadId?: string;
   actionId?: string;
 }
+
+export const hostShares = z.object({
+  shares: z.array(
+    chatShare.pick({ id: true, teamId: true, roomId: true }).extend({
+      machineId: id,
+      sessionId: id,
+      teamName: id,
+      channelName: id,
+    }),
+  ),
+});
+export type HostShare = z.infer<typeof hostShares>["shares"][number];
