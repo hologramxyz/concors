@@ -1,0 +1,28 @@
+import { createContext, useContext } from "react";
+import type { BotJob } from "@concors/api-client";
+import type { AgentInfo } from "@concors/protocol";
+import { useFleet } from "@/machines/fleet-context";
+import { TeamBindingContext, TeamContext } from "./state";
+import { terminalJob } from "./job-control";
+
+export const HostJobsContext = createContext<{
+  data: BotJob[] | undefined | null;
+  refresh: () => Promise<void>;
+} | null>(null);
+
+export function useAssignment(agent: AgentInfo, explicitMachine?: string) {
+  const index = useContext(HostJobsContext);
+  const user = useContext(TeamContext)?.user;
+  const binding = useContext(TeamBindingContext);
+  const fleet = useFleet();
+  const machine = explicitMachine ?? binding?.machine ?? fleet?.focused;
+  const matches = index?.data?.filter(
+    (j) =>
+      j.hostId === user &&
+      j.machineId === machine &&
+      j.projectId === agent.projectId &&
+      j.sessions?.includes(agent.id),
+  );
+  const active = matches?.find((j) => !terminalJob(j));
+  return { index, machine, active, latest: active ?? matches?.[0] };
+}

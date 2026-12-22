@@ -8,11 +8,13 @@ import { useFleet, type Fleet } from "@/machines/fleet-context";
 import { useTeam } from "./state";
 import { projectsFor, shareChoice } from "./share-inventory";
 import { createShareSession, forkDraft } from "./share-session";
+import { HostJobsContext } from "./host-jobs";
 import { useHostIndex } from "./use-host-index";
 import { HostSharesContext, SharingContext } from "./sharing";
 import type { Destination, ShareChoice, ShareMachine, Sharing } from "./share-types";
 import { canWatch, grantWatch, revokeWatch, WatchPublisher } from "./watch-publisher";
 
+const fetchJobs = () => api.hostJobs();
 const fetchShares = () => api.hostShares();
 type Index = Awaited<ReturnType<typeof api.chatShares>>;
 interface Props {
@@ -23,6 +25,7 @@ export function SharingProvider({ children }: Props) {
   const fleet = useFleet();
   const teamId = home.data?.chatShares && user && activeTeam && fleet ? activeTeam.id : "";
   const enabled = !!(home.data?.chatShares && user && fleet);
+  const jobs = useHostIndex(home.data?.sessionJobs && user && fleet ? user : "", fetchJobs);
   const host = useHostIndex(enabled ? user : "", fetchShares);
   const value = useTeamShares(teamId, user ?? "", fleet, host.refresh);
   return (
@@ -51,7 +54,7 @@ export function SharingProvider({ children }: Props) {
             : null
         }
       >
-        {children}
+        <HostJobsContext value={home.data?.sessionJobs ? jobs : null}>{children}</HostJobsContext>
       </HostSharesContext>
     </SharingContext>
   );
