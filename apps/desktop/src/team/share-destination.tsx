@@ -77,7 +77,7 @@ function DestinationPicker({
           {source.kind === "thread"
             ? "The first message opens as a draft for you to review before sending. Everyone in #" +
               source.channel +
-              " can watch the whole chat, including future messages. It runs on your account."
+              " can watch the whole chat, including future messages and tool activity. It runs on your account."
             : "Your new chat opens with the visible messages as a removable reference. Nothing runs until you send a message."}
         </p>
       </div>

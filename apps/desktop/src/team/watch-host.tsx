@@ -7,7 +7,7 @@ import { useFleet } from "@/machines/fleet-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { useTeam } from "./state";
 
-import { canWatch, forbidden } from "./watch-state";
+import { canWatch, forbidden, supportsActivity } from "./watch-state";
 
 /** The owner contributes only the named session on its original machine. The relay expires
  * in 15 seconds without a heartbeat and checks the audience on every read and write. */
@@ -20,7 +20,7 @@ export function WatchPublisher({
   machineId: string;
   shares: readonly ChatShare[];
 }) {
-  const { user } = useTeam();
+  const { user, home } = useTeam();
   const local = useContext(TerminalConnectionContext);
   const fleet = useFleet();
   if (!user) return null;
@@ -44,6 +44,7 @@ export function WatchPublisher({
     return (
       <PublishSession
         key={share.id}
+        activity={!!home.data?.chatActivity && supportsActivity(connection)}
         connection={connection}
         grantId={share.id}
         hostId={user}
@@ -60,6 +61,7 @@ export function WatchPublisher({
 
 function PublishSession({
   connection,
+  activity,
   grantId,
   teamId,
   hostId,
@@ -70,6 +72,7 @@ function PublishSession({
   sessionId,
 }: WatchTarget & {
   connection: DaemonConnection;
+  activity: boolean;
   grantId: string;
 }) {
   useEffect(() => {
@@ -78,7 +81,12 @@ function PublishSession({
     const target = { teamId, hostId, roomId, machineId, workspaceMachineId, projectId, sessionId };
     async function publish() {
       try {
-        const result = await connection.requestWatch({ kind: "snapshot", grantId, target });
+        const result = await connection.requestWatch({
+          kind: "snapshot",
+          grantId,
+          target,
+          ...(activity && { activity: true as const }),
+        });
         if (
           closed ||
           result.kind !== "snapshot" ||
@@ -104,6 +112,7 @@ function PublishSession({
     };
   }, [
     connection,
+    activity,
     grantId,
     teamId,
     hostId,
