@@ -345,3 +345,16 @@
 - The count is drawn with CSS `content`, not text: axe flags visible text that is not in the
   button's name ("Open bot chats").
 - The launcher's description names the bot: "pm needs you", "pm has unread messages".
+
+### Step 2: check pass (done)
+
+- Format and typecheck clean; lint 0 errors (the same 2 warnings in
+  `scripts/release-highlights.ts`); unit 6/6; Team/Bot dock stories 14/14; browser specs
+  bot-dock, task-bot and personal-agent-bot 9/9.
+- Fresh reviewer: no correctness bugs. Fixed: a two-digit count crossed the desktop circle (the
+  count now sits one step higher, and a 14-bot story checks "+12"); one bot did not grow on hover;
+  hover now uses `fast` and `ease-ds-out` as other hover scales do; same-named bots get their
+  scope in the description. Kept: the count covers the faces' chins (their eyes stay clear).
+- For dekid: green now means "unread" on the dock and the Bots list, where the sidebar uses it for
+  an unseen finished result, and `components.md` (Icon badge) still says ink. One of the two needs
+  a decision.

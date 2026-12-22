@@ -120,6 +120,20 @@ export const TwoBots: StoryObj = {
   },
 };
 
+export const ManyBots: StoryObj = {
+  render: () => (
+    <Example bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))} />
+  ),
+  play: async ({ canvas }) => {
+    // A two-digit count still fits inside the circle.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
+      "+12",
+    );
+    await expectInside(launcher);
+  },
+};
+
 export const FirstBot: StoryObj = {
   render: () => <Example empty />,
   play: async ({ canvas, userEvent }) => {

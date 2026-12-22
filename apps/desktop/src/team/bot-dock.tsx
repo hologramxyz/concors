@@ -357,7 +357,8 @@ function Dock(props: Props) {
       aria-label="Open bot chats"
       aria-description={
         overflow &&
-        (overflow.needsYou ? `${overflow.name} needs you` : `${overflow.name} has unread messages`)
+        (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
+          (overflow.needsYou ? " needs you" : " has unread messages")
       }
       title="Bots"
       disabled={busy}
@@ -536,8 +537,9 @@ function Dock(props: Props) {
 }
 
 // Two faces at most, the front one up and to the right, beside the dot that is about it; with more
-// bots, the faces share the top and a count of the others sits below. Each is centred and moved
-// in whole space steps, which keeps every edge inside the 44 (desktop) or 40 (phone) circle. On
+// bots, the faces share the top and a count of the others sits below, high enough that two digits
+// still fit. Each is centred and moved in whole space steps, which keeps every edge inside the 44
+// (desktop) or 40 (phone) circle. On
 // hover or keyboard focus the faces grow a little, still inside it (desktop only: a phone has no
 // hover, and a tap opens the same list); reduced motion keeps them still.
 const centred = "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
@@ -555,15 +557,14 @@ function BotCluster({
   more: number;
   compact: boolean;
 }) {
-  if (faces.length === 1 && !more) return faces[0]?.face(28);
-  const places = more ? facePlaces.withCount : facePlaces.pair;
+  const places = faces.length === 1 ? [""] : more ? facePlaces.withCount : facePlaces.pair;
   // The phone's circle is 40, so its faces stay a size smaller when they share it with a count.
-  const size = more ? (compact ? 20 : 22) : compact ? 22 : 24;
+  const size = faces.length === 1 ? 28 : more ? (compact ? 20 : 22) : compact ? 22 : 24;
   return (
     <>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-base-out) motion-safe:ease-ds-move motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-base) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-base)"
+        className="pointer-events-none absolute inset-0 rounded-full motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
       >
         {/* Drawn back to front, so the first face paints over the other. */}
         {faces
@@ -583,7 +584,7 @@ function BotCluster({
         <span
           aria-hidden="true"
           data-bot-count={`+${more}`}
-          className={cn(centred, "rounded-ds-pill bg-surface", compact ? "mt-ds-2" : "mt-ds-3")}
+          className={cn(centred, "mt-ds-2 rounded-ds-pill bg-surface")}
         >
           <span
             className={cn(countVariants({ tone: "neutral" }), "before:content-[attr(data-count)]")}
