@@ -39,6 +39,7 @@ import { DEFAULT_TERMINAL_PROFILES, nextWorkspaceTabName } from "@concors/protoc
 import type { DaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
 import {
+  Activity,
   startTransition,
   Suspense,
   useCallback,
@@ -177,6 +178,10 @@ function AppContent() {
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
   const [view, setActiveView] = useState(initialView);
+  // The page the bot dock belongs to. Settings hides the dock rather than replacing it, so its
+  // launcher and any floating chats come back as they were.
+  const [dockView, setDockView] = useState(view);
+  if (view !== "settings" && view !== dockView) setDockView(view);
   useEffect(() => {
     const route = initialView();
     preloadRoute(route);
@@ -1160,16 +1165,18 @@ function AppContent() {
                                   )}
                                 </main>
                                 {(signedIn || guest) && (
-                                  <Suspense fallback={null}>
-                                    <workspaceBotDock.Component
-                                      key={view}
-                                      {...teamProps}
-                                      // A full bot chat opens on Teams; its way back to this page.
-                                      returnHere={
-                                        view === "teams" ? undefined : () => setView(view)
-                                      }
-                                    />
-                                  </Suspense>
+                                  <Activity mode={view === "settings" ? "hidden" : "visible"}>
+                                    <Suspense fallback={null}>
+                                      <workspaceBotDock.Component
+                                        key={dockView}
+                                        {...teamProps}
+                                        // A full bot chat opens on Teams; its way back to this page.
+                                        returnHere={
+                                          dockView === "teams" ? undefined : () => setView(dockView)
+                                        }
+                                      />
+                                    </Suspense>
+                                  </Activity>
                                 )}
                               </div>
                               {view === "resources" && (

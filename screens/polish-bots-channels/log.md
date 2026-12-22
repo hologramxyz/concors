@@ -59,3 +59,16 @@
   chat → floating → full → back to the project chat with its pending approval.
 - Icon inventory regenerated (ArrowUpRight uses 7 → 8).
 - Screenshots: `3-a-floating`, `3-b-full`, `3-c-back-to-floating`, each `-light`/`-dark`.
+
+### Step 4: No bot launcher in Settings (done)
+
+- App.tsx: the dock was keyed by `view`, so opening Settings remounted it and lost its windows.
+  It is now keyed by `dockView` (the last view that is not Settings) and wrapped in
+  `<Activity mode={view === "settings" ? "hidden" : "visible"}>`, so in Settings the launcher and
+  floating chats are hidden but keep their state. Back to app restores them exactly (checked:
+  pm floating with an unsent draft on Tasks → Settings Account → Appearance → Back to app →
+  same window, same draft). `returnHere` from step 3 follows `dockView` too.
+- bot-dock.tsx needed no change.
+- Screenshots: `4-a-settings-account`, `4-b-settings-appearance`, `4-c-after-settings`, each
+  `-light`/`-dark`. The Appearance page shows the e2e temp themes folder (`/var/folders/...`), not a
+  home folder.
