@@ -2,6 +2,7 @@ import { useContext } from "react";
 import type { AgentInfo } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
 import { BotAvatar } from "./avatars";
+import { useAssignment } from "./host-jobs";
 import { botStartFor } from "./bot-start";
 import { TeamContext } from "./state";
 
@@ -15,15 +16,18 @@ function OwnerAvatar({ bot }: { bot: Bot }) {
       aria-label={label}
       title={label}
       data-bot-start-owner=""
-      className="flex shrink-0 overflow-hidden rounded-ds-pill"
+      className="flex max-w-[30%] min-w-0 items-center gap-ds-1 text-xs text-fg-secondary"
     >
-      <BotAvatar name={bot.name} appearance={bot.appearance} />
+      <BotAvatar name={bot.name} appearance={bot.appearance} size={16} />
+      <span className="truncate">{label}</span>
     </span>
   );
 }
 
-export function BotStartedChatOwner({ agent }: { agent: AgentInfo | undefined }) {
+export function BotStartedChatOwner({ agent }: { agent: AgentInfo }) {
   const state = useContext(TeamContext);
+  const { latest } = useAssignment(agent);
+  if (latest) return null;
   const solo = botStartFor(agent, state?.user, state?.solo?.id);
   const team = botStartFor(agent, state?.user, state?.team?.id);
   const bot = solo

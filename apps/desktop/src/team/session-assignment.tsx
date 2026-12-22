@@ -1,4 +1,6 @@
 import { useContext, useState } from "react";
+import { Bot, ChevronDown } from "lucide-react";
+import { BotAvatar } from "./avatars";
 import {
   BOT_JOB_CAPABILITY,
   QUEUED_COMPLETION_CAPABILITY,
@@ -77,6 +79,7 @@ export function SessionAssignment({
     latest?.status === "working" && (agent.status === "needs_input" || agent.pending?.length)
       ? "needs_input"
       : latest?.status;
+  const label = status ? (current?.name ?? "Bot") + " · " + jobLabels[status] : "Assign to bot";
   const shared = audience?.length
     ? "New messages also appear in " + audience.map((s) => s.label).join(", ") + "."
     : "The chat stays private.";
@@ -88,14 +91,30 @@ export function SessionAssignment({
   return (
     <>
       <Button
-        variant="ghost"
+        variant="outline"
         size="sm"
-        className="max-w-[42%] min-w-0"
+        aria-label={label}
+        title={active ? "Assigned to " + label : label}
+        aria-haspopup="dialog"
+        className="max-w-[50%] min-w-0 gap-ds-1"
         onClick={() => setOpen(latest ? "progress" : "request")}
       >
+        {current ? (
+          <BotAvatar name={current.name} appearance={current.appearance} size={16} />
+        ) : (
+          <Bot />
+        )}
         <span className="truncate">
-          {status ? (current?.name ?? "Bot") + " · " + jobLabels[status] : "Assign to bot"}
+          {status ? (
+            <>
+              {current?.name ?? "Bot"}
+              <span className="font-normal text-fg-secondary"> · {jobLabels[status]}</span>
+            </>
+          ) : (
+            "Assign to bot"
+          )}
         </span>
+        {status && <ChevronDown className="size-ds-icon-xs text-fg-secondary" />}
       </Button>
       {open === "request" && !active && available && (
         <NewRequest

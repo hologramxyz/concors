@@ -52,7 +52,7 @@ export function TaskOwner({
   agent: AgentInfo;
   showAssignment?: boolean;
 }) {
-  const { active } = useAssignment(agent);
+  const { active, latest } = useAssignment(agent);
   const team = useContext(TeamContext);
   // Only name origins still visible to this account in the selected workspace.
   const start = botStartFor(agent, team?.user, team?.activeTeam?.id);
@@ -60,21 +60,28 @@ export function TaskOwner({
   const bot = start && view?.bots.find((b) => b.id === start.botId);
   const channel = start && view?.rooms.find((r) => r.kind === "channel" && r.id === start.roomId);
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
-  const owner = agent.personalBot ?? bot;
-  const label = owner?.name ?? provider;
+  // A task row shows the current assignee first. The open dialog has a
+  // separate assignment control, so keep the provider visible there.
   const assigned =
-    active &&
-    showAssignment &&
-    [...(team?.activeTeam ? (view?.bots ?? []) : []), ...(team?.soloData.data?.bots ?? [])].find(
-      (b) => b.id === active.botId,
-    );
-  const origin =
-    assigned && assigned.id !== bot?.id
-      ? "Assigned to " + assigned.name
-      : channel
-        ? "#" + channel.name
-        : null;
-  const details = [label, origin, owner && provider].filter(Boolean).join(" · ");
+    showAssignment && active
+      ? (active.teamId === team?.activeTeam?.id
+          ? view
+          : active.teamId === team?.solo?.id
+            ? team.soloData.data
+            : undefined
+        )?.bots.find((b) => b.id === active.botId)
+      : undefined;
+  const owner = assigned ?? agent.personalBot ?? (showAssignment || !latest ? bot : undefined);
+  const label = owner?.name ?? provider;
+  const origin = channel ? "#" + channel.name : assigned ? provider : null;
+  const details = [
+    assigned ? "Assigned to " + label : label,
+    channel && origin,
+    owner && provider,
+    bot && bot.id !== owner?.id && "Started by " + bot.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <span data-task-owner="" className="flex min-w-0 items-center gap-ds-2" title={details}>
       <span className="flex shrink-0">
@@ -85,7 +92,10 @@ export function TaskOwner({
         )}
       </span>
       <span className="min-w-0">
-        <span className="block truncate">{label}</span>
+        <span className="block truncate">
+          {assigned && <span className="sr-only">Assigned to </span>}
+          {label}
+        </span>
         {origin && <span className="block truncate text-xs text-fg-secondary">{origin}</span>}
       </span>
     </span>
