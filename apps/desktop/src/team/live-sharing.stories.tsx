@@ -206,7 +206,7 @@ export const WatchAndFork: StoryObj = {
     await expect(log.getByRole("button", { name: "Copy message" })).toBeVisible();
     await expect(log.queryByRole("link")).toBeNull();
     await expect(log.queryByRole("img")).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Fork", exact: true })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Fork" })).toBeVisible();
     await userEvent.click(log.getByRole("button", { name: "Fork from here" }));
     const picker = within(await screen.findByRole("dialog", { name: "Fork chat" }));
     await expect(picker.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Claude");
