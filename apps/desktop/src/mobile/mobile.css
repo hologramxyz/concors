@@ -597,6 +597,13 @@ body {
     border-radius var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move));
   box-shadow: -4px 0 18px #00000010;
 }
+/* Docked beside the chat, each pane keeps only the screen edge it touches. */
+.mobile-shell[data-sidebar-docked="true"] .mobile-sidebar {
+  --mobile-safe-right: 0px;
+}
+.mobile-shell[data-sidebar-docked="true"] .mobile-workspace {
+  --mobile-safe-left: 0px;
+}
 /* Only the rounded rim reveals the backdrop. Inset the opaque content with a
    clip, not padding: navigation must never resize/reflow chat or a terminal. */
 .mobile-workspace::before {
