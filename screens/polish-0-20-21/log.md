@@ -1,5 +1,18 @@
 # Polish round after 0.20.21
 
+## Final report (round 4)
+
+Branch `polish/after-0-20-21`. `origin/main` was merged in (`e5e6c969`, no conflicts). Then came four code commits: `328c5ce3`, `c6f1bf69`, `96d81331` and `68c7c066`, the last a fix the video caught. One commit holds this log and the stills. No pull request was opened.
+
+| Step               | Result                                                               |
+| ------------------ | -------------------------------------------------------------------- |
+| 0 Merge main       | Merge commit, no conflicts                                           |
+| 1 You badge        | Ghost badge in four places. The role gives way before the name       |
+| 2 Cost note        | Pinned to the tab's foot, empty state centred above it               |
+| 3 Checks           | Pass. Reviewer: no must-fix                                          |
+| 4 Video and stills | Seven MP4s in `~/Desktop/concors-polish-video/`, 2x stills committed |
+| 5 Push             | Normal push                                                          |
+
 ## Final report (round 3)
 
 Branch `polish/after-0-20-21`. Round 3 added three code commits, `b7f6edd7`, `72bcff5e` and `d3168f68`, then one commit with this log and the stills. No pull request was opened.
@@ -263,3 +276,56 @@ Checking the native log for the command matters as much as what the page reports
   - Three captions were rewritten to match the screen. The Before account menu does not show "(you)" at all, since the long name truncates over it.
 - **Where the files are:** the repository's own rule is that recordings never go in it, so all seven MP4s are in `~/Desktop/concors-polish-video/` and none is committed, though each is under 20 MB.
 - **Stills:** retaken at 2x, light and dark: `02-whats-new-{first,middle,last}`, `02-whats-new-keyboard-focus-light`, `02-whats-new-narrow-window-light`, `03-account-menu`, `04-bot-automations-empty`. The HTML row has not changed since `05-attachment-row-*`, which still stand.
+
+## Round 4
+
+### Step 0: merge
+
+Merged `origin/main` (`c654e831`) with a merge commit, `e5e6c969`. No conflicts. Main had changed `team/conversation.tsx` and `team/forms.tsx`, but not where this branch did. I re-ran `pnpm install` offline afterwards.
+
+### Step 1: one quiet "You" badge
+
+- "You" is now the `ghost` Badge (secondary text, no fill) everywhere "(you)" was:
+  - the account menu;
+  - channel members (`channel-settings.tsx`);
+  - team settings members (`forms.tsx`);
+  - the "In this conversation" menu (`conversation.tsx`).
+- The ghost variant's hover is now scoped to links (`[a]:hover`), as the other variants' are, so a label doesn't light up. No other badge used ghost.
+- The name truncates first, and the badge never does. Where a role sits beside the name (the account menu, team members), the role gives way first, down to its first letters: `shrink-[100]` with `min-w-ds-8`. The app already uses weights like `shrink-[2]`.
+- My first try let the role vanish entirely in the narrow account menu. The video caught it, and `68c7c066` keeps its first letters ("Own…").
+- The phone shows the same components, and has no "(you)" of its own. No test matched "(you)".
+
+### Step 2: cost note at the bottom
+
+- The Automations tab is a column the panel's height. The list or the empty state fills it, and the cost note sits at its foot, centred, in small secondary text. Its wording is unchanged.
+- The empty state centres in the space above the note. For that, the tab is no longer a `data-content-panel`, so EmptyState fills its column as it does outside a panel. A comment in `bot-settings.tsx` says why (`96d81331`).
+- On the phone, the drawer already pads for the safe area.
+- This departs from the design system's rule that a dialog body is a content panel and its empty state centres on the whole panel. That's what the brief asked for, but you should know.
+
+### Step 3: checks
+
+- Format, lint (no errors, the two old warnings) and type-check pass.
+- Unit tests related to the changed files pass, and so does `empty-state.test.ts`.
+- Browser specs pass: team-automations, team-bot-settings, team-bot-profile, team-access, sidebar-footer, shared-chats and bot-dock. The phone's bot-settings and bot-credits specs pass too.
+  - shared-chats and bot-dock failed once with three workers sharing one test daemon, and passed when run alone.
+  - The first desktop run could not start because the phone specs, running at the same time, held the daemon's port.
+- Fresh reviewer: no must-fix.
+  - It confirmed that EmptyState finds no panel above it on desktop or the phone (the dialog is portalled to `body`), and that `min-h-full` resolves.
+  - For a decision: the badge is `font-medium` where Owner and Member are regular weight, and the ghost badge keeps its 8px side padding.
+
+### Step 4: video
+
+- **Before and After:** Before is `dbb2a435` in a separate worktree; After is this branch. Fixture names only, 1440x900 window.
+- **Captured at 2x:** Playwright's video, and Chrome's screencast too, both record at the window's CSS size, 1440x900, whatever the device scale. So each scene's first second comes from the screencast, shown 1:1. The zoom and hold come from a 2x screenshot of the same state, taken as it settles, so zoomed text is sharp.
+- **Zoom:** each state is a second of the whole window, then an eased 0.6-second zoom on what changed, held to 4 seconds.
+  - Before and After share one zoom per scene, taken from After's box, about 2x where the area allows.
+  - For HTML, the zoom reaches down to the dialog that Before opens.
+  - "Escape closes it" stays on the whole window.
+- **HTML:** the browser page shows for 3 seconds. Then Concors returns, already zoomed on the row with Download, for 2 seconds, then Download.
+- **Conversation scene:** not recorded. The "In this conversation" menu only appears in a direct message without a bot, which the team sidebar never lists, so fixtures can't reach it.
+- **Videos are light only:** the stills are light and dark.
+- **Checks:** every caption was checked against the first and last frame of its state. Three cut problems were found and fixed this way: the role vanishing, base videos running fast, and the HTML zoom missing the dialog.
+- **Where the files are:** the seven MP4s are in `~/Desktop/concors-polish-video/` and not committed. The old `account-menu.mp4` was removed, since `you-badge.mp4` replaces it.
+- **Stills at 2x, light and dark:**
+  - new: `03-you-channel-members-*`, `03-you-team-members-*`;
+  - retaken: `03-account-menu-*`, `04-bot-automations-empty-*`, `02-whats-new-{first,middle,last}-*`.
