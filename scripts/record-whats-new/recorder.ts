@@ -97,13 +97,25 @@ export interface Edit {
    */
   cut?: { from: string; to: string };
   /**
+   * Starts the shot at this mark. The frames before it are filmed only for a hold at that mark to
+   * choose its picture from (see `freeze`).
+   */
+  trim?: string;
+  /**
+   * Leaves out a band of the box filmed, `height` CSS pixels from `y` down, and closes the gap:
+   * an empty stretch of a view between two parts the clip shows (a character and the name under
+   * it, say), so both fill the frame. The box is filmed that much taller than 16:10.
+   */
+  close?: { y: number; height: number };
+  /**
    * The box filmed is not 16:10 (a column, say): centre it on a 16:10 field of the colour at its
    * left edge, so nothing beside it shows.
    */
   pad?: boolean;
   /**
    * Holds part of the picture as it was at mark `from` until mark `to`, then fades to what is
-   * really there over `fade` milliseconds. For a view that redraws on every keystroke, so the
+   * really there over `fade` milliseconds. The picture held is the most typical of the half
+   * second before `from`, never a passing frame such as a blink. For a view that redraws on every keystroke, so the
    * clip changes once, when the input is complete. `box` is in CSS pixels within the filmed box.
    */
   freeze?: {
@@ -116,6 +128,11 @@ export interface Edit {
     to: string;
     /** Another part that must also look as it does at the end before a "settled" hold ends. */
     watch?: Box;
+    /**
+     * For a "settled" hold, the mark whose look it waits for, when the end of the clip has moved
+     * on (a button pressed, a field dimmed while it is busy). The end of the clip by default.
+     */
+    like?: string;
     fade?: number;
   }[];
 }
@@ -133,7 +150,7 @@ function colourAt(file: string, x: number, y: number) {
 }
 
 /** Small grey copies of one part of every frame, to tell when that part stops changing. */
-function thumbnails(dir: string, count: number, box: number[]): Buffer[] {
+function thumbnails(dir: string, count: number, box: [number, number, number, number]): Buffer[] {
   const [x, y, w, h] = box;
   const size = 48 * 30;
   const raw = execFileSync(
@@ -150,14 +167,40 @@ function thumbnails(dir: string, count: number, box: number[]): Buffer[] {
 const difference = (a: Buffer, b: Buffer) =>
   a.reduce((sum, value, i) => sum + Math.abs(value - (b[i] ?? 0)), 0) / a.length;
 
-/** Writes `<out>.mp4` and `<out>.jpg`, raising compression until the clip fits the budget. */
-export function encode(
+/** One shot rendered to the frame's size without loss, ready to be joined to the others. */
+export interface Part {
+  file: string;
+  /** In seconds. */
+  duration: number;
+}
+
+/**
+ * Renders one shot's frames, edited, to `file` at the frame's size, without loss. `scale` is the
+ * device scale the screenshots were taken at.
+ */
+export function render(
   recorded: Frame[],
-  out: string,
-  { marks: recordedMarks = {}, edit = {}, box }: { marks?: Marks; edit?: Edit; box: Box },
-): { video: number; still: number } {
-  let frames = recorded;
+  file: string,
+  {
+    marks: recordedMarks = {},
+    edit = {},
+    box,
+    scale = 2,
+  }: {
+    marks?: Marks | undefined;
+    edit?: Edit | undefined;
+    box: Box;
+    scale?: number | undefined;
+  },
+): Part {
+  // Each frame keeps its place in the recording, so a hold can choose from frames the clip leaves out.
+  let frames = recorded.map((frame, i) => ({ ...frame, i }));
   let marks = recordedMarks;
+  if (edit.trim) {
+    const at = marks[edit.trim];
+    if (at === undefined) throw new Error(`No mark "${edit.trim}"`);
+    frames = frames.filter((frame) => frame.at >= at);
+  }
   if (edit.cut) {
     const from = marks[edit.cut.from];
     const to = marks[edit.cut.to];
@@ -172,29 +215,64 @@ export function encode(
   if (!first) throw new Error("No frames");
   const dir = mkdtempSync(join(tmpdir(), "whats-new-clip-"));
   try {
-    frames.forEach((frame, i) => writeFileSync(join(dir, `f${i}.png`), frame.image));
+    recorded.forEach((frame, i) => writeFileSync(join(dir, `f${i}.png`), frame.image));
     // A steady 30 frames a second, each the latest screenshot taken by then.
     const end = (frames.at(-1)?.at ?? first.at) - first.at;
     let source = 0;
-    for (let n = 0; n * (1000 / FPS) <= end; n++) {
+    let count = 0;
+    for (let n = 0; n * (1000 / FPS) <= end; n++, count++) {
       const t = first.at + n * (1000 / FPS);
       while (frames[source + 1] && (frames[source + 1]?.at ?? Infinity) <= t) source++;
-      symlinkSync(join(dir, `f${source}.png`), join(dir, `s${String(n).padStart(5, "0")}.png`));
+      const file = `f${frames[source]?.i ?? 0}.png`;
+      symlinkSync(join(dir, file), join(dir, `s${String(n).padStart(5, "0")}.png`));
     }
-    // The screenshots are at twice the CSS size.
-    const w = even(box.width * 2);
-    const h = even(box.height * 2);
-    let tail = `scale=${w}:${h}`;
-    if (edit.pad) {
-      // A little inside the edge: the outermost pixels can carry the box's own edge.
-      const fill = colourAt(join(dir, "f0.png"), 16, Math.round(h / 2));
-      const pw = Math.max(w, even(h * ratio));
-      const ph = Math.max(h, even(pw / ratio));
-      tail += `,pad=${pw}:${ph}:(ow-iw)/2:(oh-ih)/2:color=${fill}`;
-    }
-    tail += `,scale=${WIDTH}:${HEIGHT}:flags=lanczos`;
+    const px = (n: number) => even(n * scale);
+    const pixels = (b: Box) =>
+      [px(b.x), px(b.y), px(b.width), px(b.height)] as [number, number, number, number];
+    const w = px(box.width);
+    const h = px(box.height);
+    // From the filmed box to the frame: close the band, pad to 16:10, scale to the frame's size.
+    const shape = (input: string) => {
+      let chain = `[${input}]scale=${w}:${h}`;
+      let height = h;
+      if (edit.close) {
+        const [top, band] = [px(edit.close.y), px(edit.close.height)];
+        chain +=
+          `,split[above][below];[above]crop=${w}:${top}:0:0[top];` +
+          `[below]crop=${w}:${h - top - band}:0:${top + band}[bottom];[top][bottom]vstack`;
+        height = h - band;
+      }
+      if (edit.pad) {
+        // A little inside the edge: the outermost pixels can carry the box's own edge.
+        const fill = colourAt(join(dir, "f0.png"), 8 * scale, Math.round(h / 2));
+        const pw = Math.max(w, even(height * ratio));
+        const ph = Math.max(height, even(pw / ratio));
+        chain += `,pad=${pw}:${ph}:(ow-iw)/2:(oh-ih)/2:color=${fill}`;
+      }
+      return `${chain},scale=${WIDTH}:${HEIGHT}:flags=lanczos,format=yuv444p[v]`;
+    };
     const inputs = ["-framerate", String(FPS), "-i", join(dir, "s%05d.png")];
-    let graph = `[0:v]${tail},format=yuv420p[v]`;
+    let graph = shape("0:v");
+    /**
+     * The picture a hold keeps: of the frames filmed in the half second before `before` (one taken
+     * after may already show the change), the one most like the rest, so a blink or a frame
+     * caught mid-change is never what stays on screen.
+     */
+    const typical = (part: [number, number, number, number], before: number) => {
+      const candidates = recorded
+        .map((frame, i) => ({ at: frame.at, i }))
+        .filter((frame) => frame.at < before && frame.at >= before - 500);
+      if (candidates.length < 3)
+        return Math.max(
+          0,
+          recorded.findLastIndex((f) => f.at < before),
+        );
+      const looks = thumbnails(dir, recorded.length, part);
+      const look = (i: number) => looks[i] ?? Buffer.alloc(0);
+      const apart = (i: number) =>
+        candidates.reduce((sum, other) => sum + difference(look(i), look(other.i)), 0);
+      return candidates.reduce((best, frame) => (apart(frame.i) < apart(best.i) ? frame : best)).i;
+    };
     if (edit.freeze?.length) {
       // Each hold lays the part as it was at its start over the clip, then blends back to the
       // real picture as it ends. Holds follow one another; they do not overlap.
@@ -202,42 +280,34 @@ export function encode(
       edit.freeze.forEach((freeze, i) => {
         const from = marks[freeze.from];
         if (from === undefined) throw new Error(`No mark "${freeze.from}"`);
-        // The last frame taken before the hold starts: one taken after may already show the change.
-        const held = frames.findLastIndex((frame) => frame.at < from);
-        const [x, y, fw, fh] = [
-          freeze.box.x,
-          freeze.box.y,
-          freeze.box.width,
-          freeze.box.height,
-        ].map((n) => even(n * 2));
+        const [x, y, fw, fh] = pixels(freeze.box);
+        const held = typical(pixels(freeze.box), recordedMarks[freeze.from] ?? from);
         let to = marks[freeze.to];
         if (freeze.to === "settled") {
-          const watched = [[x, y, fw, fh]];
-          if (freeze.watch)
-            watched.push(
-              [freeze.watch.x, freeze.watch.y, freeze.watch.width, freeze.watch.height].map((n) =>
-                even(n * 2),
-              ),
-            );
-          const parts = watched.map((part) => thumbnails(dir, frames.length, part));
-          const settled = frames.findIndex(
-            (frame, i) =>
+          const watched = [pixels(freeze.box)];
+          if (freeze.watch) watched.push(pixels(freeze.watch));
+          const parts = watched.map((part) => thumbnails(dir, recorded.length, part));
+          const like = freeze.like === undefined ? Infinity : marks[freeze.like];
+          if (like === undefined) throw new Error(`No mark "${freeze.like}"`);
+          const reference = frames.findLast((frame) => frame.at < like)?.i ?? recorded.length - 1;
+          const settled = frames.find(
+            (frame) =>
               frame.at > from &&
               // The held part may keep moving a little (a character breathes); a watched one, text
               // say, must match exactly, since a few letters move few pixels.
               parts.every((list, part) => {
-                const last = list.at(-1);
-                return !!last && difference(list[i] ?? last, last) < (part === 0 ? 3 : 0.3);
+                const goal = list[reference];
+                return !!goal && difference(list[frame.i] ?? goal, goal) < (part === 0 ? 3 : 0.3);
               }),
           );
-          to = frames[settled]?.at;
+          to = settled?.at;
         }
         if (to === undefined) throw new Error(`No end for the hold from "${freeze.from}"`);
         const start = (from - first.at) / 1000;
         const stop = (to - first.at) / 1000;
         const fade = (freeze.fade ?? 250) / 1000;
         const f = `clip((T-${stop})/${fade},0,1)`;
-        inputs.push("-i", join(dir, `f${Math.max(0, held)}.png`));
+        inputs.push("-i", join(dir, `f${held}.png`));
         steps.push(
           `[s${i}]split[a${i}][b${i}]`,
           `[${i + 1}:v]scale=${w}:${h},format=gbrp,crop=${fw}:${fh}:${x}:${y}[r${i}]`,
@@ -245,24 +315,75 @@ export function encode(
           `[m${i}][b${i}]blend=all_expr='if(between(T,${start},${stop + fade}),A*(1-${f})+B*${f},B)'[s${i + 1}]`,
         );
       });
-      graph = `${steps.join(";")};[s${edit.freeze.length}]${tail},format=yuv420p[v]`;
-    }
-    for (const crf of [28, 31, 34, 37, 40]) {
-      execFileSync(ffmpeg, [
-        ...["-y", "-loglevel", "error", ...inputs, "-filter_complex", graph, "-map", "[v]"],
-        ...["-c:v", "libx264", "-preset", "veryslow", "-crf", String(crf), "-tune", "animation"],
-        ...["-movflags", "+faststart", "-an", `${out}.mp4`],
-      ]);
-      if (statSync(`${out}.mp4`).size <= BUDGET) break;
+      graph = `${steps.join(";")};${shape(`s${edit.freeze.length}`)}`;
     }
     execFileSync(ffmpeg, [
-      ...["-y", "-loglevel", "error", "-i", join(dir, "f0.png")],
-      ...["-vf", tail, "-q:v", "4", "-frames:v", "1", `${out}.jpg`],
+      ...["-y", "-loglevel", "error", ...inputs, "-filter_complex", graph, "-map", "[v]"],
+      ...["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-an", file],
     ]);
-    const video = statSync(`${out}.mp4`).size;
-    if (video > BUDGET) throw new Error(`${out}.mp4 is ${video} bytes, over the budget`);
-    return { video, still: statSync(`${out}.jpg`).size };
+    return { file, duration: count / FPS };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Writes `<out>.mp4` and `<out>.jpg` from the shots in the order they play, raising compression
+ * until the clip fits the budget. Shots cross over `fade` seconds, and so does the loop, from the
+ * last back to the first. With more than one shot the file opens `open` seconds before the last
+ * one ends, inside its hold on the result, so its first frame, the still, is the result, and the
+ * loop's own seam falls inside that hold, where nothing moves.
+ */
+export function finish(
+  parts: Part[],
+  out: string,
+  { fade = 0.25, open = 0 }: { fade?: number | undefined; open?: number | undefined } = {},
+): { video: number; still: number } {
+  const last = parts.at(-1);
+  if (!last) throw new Error("No shots");
+  const inputs = parts.flatMap((part) => ["-i", part.file]);
+  const norm = (i: number) => `[${i}:v]settb=AVTB,fps=${FPS},format=yuv444p`;
+  let graph: string;
+  if (parts.length === 1) graph = `${norm(0)},format=yuv420p[v]`;
+  else {
+    const n = parts.length - 1;
+    const cut = last.duration - open;
+    const steps = parts.slice(0, -1).map((_, i) => `${norm(i)}[p${i}]`);
+    steps.push(
+      `${norm(n)},split[l0][l1]`,
+      `[l0]trim=start=${cut},setpts=PTS-STARTPTS,fps=${FPS}[opening]`,
+      `[l1]trim=end=${cut},setpts=PTS-STARTPTS,fps=${FPS}[closing]`,
+    );
+    // The opening of the file, then each shot in turn, then the last shot up to that opening.
+    const order = ["opening", ...parts.slice(0, -1).map((_, i) => `p${i}`), "closing"];
+    const lengths = [open, ...parts.slice(0, -1).map((part) => part.duration), cut];
+    let current = order[0];
+    let played = lengths[0] ?? 0;
+    for (let i = 1; i < order.length; i++) {
+      const next = `x${i}`;
+      steps.push(
+        `[${current}][${order[i]}]xfade=transition=fade:duration=${fade}:offset=${played - fade}[${next}]`,
+      );
+      played += (lengths[i] ?? 0) - fade;
+      current = next;
+    }
+    graph = `${steps.join(";")};[${current}]format=yuv420p[v]`;
+  }
+  for (const crf of [20, 23, 26, 28, 31, 34, 37, 40]) {
+    execFileSync(ffmpeg, [
+      ...["-y", "-loglevel", "error", ...inputs, "-filter_complex", graph, "-map", "[v]"],
+      ...["-c:v", "libx264", "-preset", "veryslow", "-crf", String(crf), "-tune", "animation"],
+      ...["-movflags", "+faststart", "-an", `${out}.mp4`],
+    ]);
+    if (statSync(`${out}.mp4`).size <= BUDGET) break;
+  }
+  // The still from the shot itself, not the compressed clip.
+  const [still, at] = parts.length === 1 ? [parts[0], 0] : [last, last.duration - open];
+  execFileSync(ffmpeg, [
+    ...["-y", "-loglevel", "error", "-ss", String(at), "-i", still?.file ?? last.file],
+    ...["-q:v", "4", "-frames:v", "1", `${out}.jpg`],
+  ]);
+  const video = statSync(`${out}.mp4`).size;
+  if (video > BUDGET) throw new Error(`${out}.mp4 is ${video} bytes, over the budget`);
+  return { video, still: statSync(`${out}.jpg`).size };
 }

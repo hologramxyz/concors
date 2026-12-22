@@ -13,6 +13,16 @@ import { seedProject } from "../../e2e/support/projects.ts";
 import { openBot } from "../../e2e/support/team-bot.ts";
 import type { Box, Edit } from "./recorder.ts";
 
+/** One continuous take: what to film around, and the change to play. */
+export interface Shot {
+  around: Locator[] | Box;
+  act: (mark: (name: string) => void) => Promise<void>;
+  edit?: Edit;
+  /** The scenario's own, for this shot. */
+  lead?: number;
+  hold?: number;
+}
+
 export interface Scenario {
   /** The window's size in CSS pixels, 16:10. */
   viewport?: { width: number; height: number };
@@ -23,15 +33,19 @@ export interface Scenario {
    * use it where the change is at the top, and a smaller window where it is not.
    */
   zoom?: number;
+  /** The device scale to film at, 2 unless a small part must fill the frame sharply. */
+  scale?: number;
   /** How long the clip holds before and after the change, in milliseconds. */
   lead?: number;
   hold?: number;
-  /** Gets the window ready and returns what to film around and the change to play. */
-  setup: (page: Page) => Promise<{
-    around: Locator[] | Box;
-    act: (mark: (name: string) => void) => Promise<void>;
-    edit?: Edit;
-  }>;
+  /**
+   * Gets the window ready and returns one shot, or several in the order they play, each got
+   * ready once the one before it is filmed. Shots cross over `fade` seconds; the clip opens
+   * `open` seconds before the last one ends (see `finish`), so the last shows the result.
+   */
+  setup: (
+    page: Page,
+  ) => Promise<Shot | { shots: (() => Promise<Shot>)[]; fade?: number; open?: number }>;
 }
 
 /** Short lines, so the code fits the editor at the zoom the clip is filmed at. */
@@ -55,126 +69,250 @@ async function openSettings(page: Page) {
   return page.getByRole("navigation", { name: "Settings" });
 }
 
+/**
+ * The 16:10 box around `parts` with `pad` below them and `above` over them, centred in `within`.
+ * Fails if that runs past `within`, so the frame never shows a cut-off edge.
+ */
+async function padded(parts: Locator[], within: Locator, pad: number, above = pad): Promise<Box> {
+  const boxes: Box[] = [];
+  for (const part of parts) {
+    const box = await part.boundingBox();
+    if (!box) throw new Error(`Not visible: ${part.toString()}`);
+    boxes.push(box);
+  }
+  const outer = await within.boundingBox();
+  if (!outer) throw new Error(`Not visible: ${within.toString()}`);
+  const top = Math.min(...boxes.map((b) => b.y)) - above;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + pad;
+  const height = bottom - top;
+  const width = height * 1.6;
+  const x = outer.x + (outer.width - width) / 2;
+  if (width > outer.width || top < outer.y || bottom > outer.y + outer.height)
+    throw new Error(`The frame runs past ${within.toString()}`);
+  return { x, y: top, width, height };
+}
+
 export const SCENARIOS: Record<string, Scenario> = {
-  // 0.20.21, Make a bot from its character. Filmed from that release (WHATS_NEW_APP): New bot
-  // opened the character board, and the name chose the look and, for "designer", the Designer
-  // role under it. Only the board's centre column is filmed, from the character to the roles,
-  // centred on a field of its own colour. The look follows every keystroke, so it is held while
-  // the name is typed and fades once to the look the whole name gives.
+  // 0.20.21, Make a bot from its character. Filmed from that release (WHATS_NEW_APP), in two
+  // shots. The name typed on the character board, with the roles under it: "designer" picks
+  // the Designer role. Then the bot that makes, in its settings: its face, its name and the role
+  // the name gave it. The look follows every keystroke, so the character is held while the name
+  // is typed and changes once, at the cut to the new bot.
   "bot-from-character": {
     viewport: { width: 1280, height: 800 },
-    lead: 400,
-    hold: 950,
+    // The settings' face is small: four times over, it fills the frame without blurring.
+    scale: 4,
     async setup(page) {
+      const user = "e2e-user";
       const button = await openBot(page);
+      // The fixture team has no way to add a bot: this one keeps the bot New bot sends, and a
+      // direct message with it, as the control plane would. It answers slowly enough that the
+      // first shot ends on the board, busy, and not on what is behind it.
+      let made: Record<string, unknown> | undefined;
+      await page.route("**/api/v1/team/**", async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        if (request.method() === "POST" && path.endsWith("/commands")) {
+          const body = request.postDataJSON();
+          if (body.kind === "bot") {
+            await new Promise((done) => setTimeout(done, 1500));
+            made = body;
+            return route.fulfill({ json: { id: "designer" } });
+          }
+          if (body.kind === "room" && body.type === "dm")
+            return route.fulfill({ json: { id: "designer-dm" } });
+        }
+        if (made && request.method() === "GET" && path.endsWith("/pilot")) {
+          return route.fulfill({
+            json: {
+              members: [
+                { id: user, name: "Pilot member" },
+                { id: "other", name: "Maya" },
+              ],
+              rooms: [
+                { id: "chat", name: "chief", kind: "dm", people: [user], bots: ["chief"] },
+                {
+                  id: "designer-dm",
+                  name: "designer",
+                  kind: "dm",
+                  people: [user],
+                  bots: ["designer"],
+                },
+              ],
+              bots: [
+                {
+                  id: "chief",
+                  name: "chief",
+                  role: "",
+                  instructions: "Coordinate QA",
+                  appearance: null,
+                  owner: user,
+                  model: made["model"],
+                  sharedWith: [],
+                  canDm: true,
+                },
+                {
+                  id: "designer",
+                  name: made["name"],
+                  role: made["role"],
+                  instructions: made["instructions"],
+                  appearance: made["appearance"] ?? null,
+                  owner: user,
+                  model: made["model"],
+                  sharedWith: [],
+                  canDm: true,
+                },
+              ],
+              tasks: [],
+              pulls: [],
+              artifacts: [],
+            },
+          });
+        }
+        return route.fallback();
+      });
       const dialog = page.getByRole("dialog", { name: "New bot" });
-      await button("New bot").click();
       const field = dialog.getByLabel("Bot name");
       const designer = dialog.getByRole("button", { name: "Designer", exact: true });
-      await field.fill("designer");
-      await expect(designer).toHaveAttribute("aria-pressed", "true");
-      await page.waitForTimeout(800);
-      const parts = await field.evaluate((input) => {
-        const rect = (element: Element | null | undefined) => {
-          const r = element?.getBoundingClientRect();
-          return r && { x: r.x, y: r.y, width: r.width, height: r.height };
-        };
-        let column: Element | null = input;
-        while (column && !column.querySelector("canvas")) column = column.parentElement;
-        const form = input.closest("form");
-        const create = [...(form?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent?.trim() === "Create bot",
+      const create = dialog.getByRole("button", { name: "Create bot", exact: true });
+      // Each change rebuilds the character, which holds up painting: every step waits until the
+      // page has drawn it, so the marks match what the frames show.
+      const painted = () =>
+        page.evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            ),
         );
+      const board = async (): Promise<Shot> => {
+        await button("New bot").click();
+        await expect(field).toBeVisible();
+        // The empty name's character takes a moment to build.
+        await page.waitForTimeout(1600);
+        const canvas = await dialog.locator("canvas").first().boundingBox();
+        const name = await field.boundingBox();
+        const submit = await create.boundingBox();
+        if (!canvas || !name || !submit) throw new Error("The board has changed");
+        // The name field and the button under the roles, with even padding at the sides and
+        // below, and as much of the character above them as 16:10 leaves. The board centres its
+        // character in the space above the name, so an empty stretch lies between them: that is
+        // closed, and the character's feet sit just above the name.
+        const pad = 12;
+        const width = name.width + 2 * pad;
+        const height = width / 1.6;
+        const below = { top: name.y - pad, bottom: submit.y + submit.height + pad };
+        // The character's drawing ends about four fifths of the way down its canvas.
+        const feet = canvas.y + canvas.height * 0.8;
+        const character = height - (below.bottom - below.top);
+        const top = feet - character;
+        const box = { x: name.x - pad, y: top, width, height: below.bottom - top };
         return {
-          column: rect(column),
-          canvas: rect(column?.querySelector("canvas")),
-          roles: rect(form?.querySelector('[aria-label="Roles"]')),
-          create: rect(create),
-        };
-      });
-      const { column, canvas, roles, create } = parts;
-      const name = await field.boundingBox();
-      if (!column || !canvas || !roles || !create || !name)
-        throw new Error("The board has changed");
-      // The roles' gap to Create bot sets the padding, so no part of the button shows. The
-      // character's drawing starts about a fifth of the way into its canvas, so the same padding
-      // sits above it.
-      const pad = Math.min(16, create.y - (roles.y + roles.height) - 2);
-      const top = canvas.y + canvas.height * 0.19 - pad;
-      // Just inside the column, so its own edge does not show as a line beside the padding.
-      const box = {
-        x: column.x + 2,
-        y: top,
-        width: column.width - 4,
-        height: roles.y + roles.height + pad - top,
-      };
-      // The character's canvas, held while the name changes under it.
-      const character = {
-        x: canvas.x - box.x,
-        y: Math.max(0, canvas.y - box.y),
-        width: canvas.width,
-        height: Math.min(canvas.height, roles.y - box.y - 50),
-      };
-      return {
-        around: box,
-        edit: {
-          pad: true,
-          // The board takes about a second and a half to rebuild the empty name's character: that
-          // wait is cut, and the whole column fades across it, name, roles and character at once.
-          cut: { from: "clearing", to: "cleared" },
-          freeze: [
-            {
-              box: { x: 0, y: 0, width: box.width, height: box.height },
-              from: "clearing",
-              to: "clearing",
-            },
-            {
-              box: character,
-              from: "typing",
-              to: "settled",
-              // The name is painted later than the character: the hold ends when both are done.
-              watch: {
-                x: name.x - box.x,
-                y: name.y - box.y,
-                width: name.width,
-                height: name.height,
+          around: box,
+          // Filmed from a little earlier, for the held character's picture.
+          lead: 600,
+          hold: 0,
+          edit: {
+            trim: "start",
+            cut: { from: "typed", to: "built" },
+            close: { y: character, height: below.top - feet },
+            freeze: [
+              {
+                // The character, held at the empty name's look while the name is typed (the look
+                // follows every letter), then faded once to the look the whole name gives, the
+                // one the new bot has.
+                box: { x: 0, y: 0, width, height: character },
+                from: "start",
+                to: "settled",
+                // The name is painted later than the character: the hold ends when both are done.
+                watch: { x: pad, y: name.y - top, width: name.width, height: name.height },
+                // Pressing Create bot dims the name: the look to wait for is the one before.
+                like: "pressing",
               },
-            },
-          ],
-        },
-        act: async (mark) => {
-          // Each change rebuilds the character, which holds up painting: every step waits until
-          // the page has drawn it, so the marks match what the frames show.
-          const painted = () =>
-            page.evaluate(
-              () =>
-                new Promise<void>((done) =>
-                  requestAnimationFrame(() => requestAnimationFrame(() => done())),
-                ),
-            );
-          mark("clearing");
-          await field.selectText();
-          await page.keyboard.press("Backspace");
-          await painted();
-          // The board builds the new body in steps, about a second and a half; the cut leaves them out.
-          await page.waitForTimeout(1600);
-          await painted();
-          mark("cleared");
-          await page.waitForTimeout(300);
-          await painted();
-          mark("typing");
-          for (const letter of "designer") {
-            const at = Date.now();
-            await page.keyboard.type(letter);
+            ],
+          },
+          act: async (mark) => {
+            mark("start");
+            await page.waitForTimeout(150);
             await painted();
-            await page.waitForTimeout(Math.max(0, 170 - (Date.now() - at)));
-          }
-          await expect(designer).toHaveAttribute("aria-pressed", "true");
-          await page.waitForTimeout(300);
-          await painted();
-          mark("typed");
-        },
+            // One letter every 110 milliseconds from the first, however long each takes to draw.
+            const first = Date.now();
+            for (const [i, letter] of [..."designer"].entries()) {
+              await page.waitForTimeout(Math.max(0, first + i * 110 - Date.now()));
+              await page.keyboard.type(letter);
+            }
+            await expect(designer).toHaveAttribute("aria-pressed", "true");
+            await painted();
+            mark("typed");
+            // The board takes a second or two to build the new look; the cut leaves that out.
+            await page.waitForTimeout(2200);
+            await painted();
+            mark("built");
+            // Time for the new look to fade in and be seen before the press.
+            await page.waitForTimeout(750);
+            mark("pressing");
+            await create.click();
+            await painted();
+            // Long enough for "Creating…" to read before the cut.
+            await page.waitForTimeout(450);
+            mark("done");
+          },
+        };
       };
+      const result = async (): Promise<Shot> => {
+        await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible({
+          timeout: 10_000,
+        });
+        await button("Bot settings").click();
+        const general = page.getByRole("tabpanel", { name: "General" });
+        const name = general.getByRole("heading", { name: "@designer", exact: true });
+        await expect(name).toBeVisible();
+        // The card at the top of General: the face, the name and the role, one above another.
+        const card = name.locator("xpath=..");
+        const face = name.locator("xpath=preceding-sibling::*[1]");
+        const role = name.locator("xpath=following-sibling::p[1]");
+        await expect(role).toHaveText(String(made?.["role"] ?? ""));
+        // As much padding as the gap above Edit bot allows, less its outline, so no part of the
+        // buttons shows.
+        const [said, edit] = await Promise.all([
+          role.boundingBox(),
+          card.getByRole("button", { name: "Edit bot" }).boundingBox(),
+        ]);
+        if (!said || !edit) throw new Error("The settings have changed");
+        const pad = Math.min(14, edit.y - (said.y + said.height) - 4);
+        // A line of text has room above and below its letters, and the face has none: the top
+        // gets that much more, so the space looks even.
+        const box = await padded([face, name, role], card, pad, pad + 10);
+        const look = await face.boundingBox();
+        if (!look) throw new Error("The settings have changed");
+        return {
+          around: box,
+          // Filmed from a little earlier, for the held face's picture.
+          lead: 600,
+          hold: 0,
+          edit: {
+            trim: "result",
+            // The face, held still: it blinks now and then, which a short loop shows as a flicker.
+            freeze: [
+              {
+                box: {
+                  x: look.x - box.x,
+                  y: look.y - box.y,
+                  width: look.width,
+                  height: look.height,
+                },
+                from: "result",
+                to: "end",
+              },
+            ],
+          },
+          act: async (mark) => {
+            mark("result");
+            await page.waitForTimeout(1700);
+            mark("end");
+          },
+        };
+      };
+      return { shots: [board, result], fade: 0.25, open: 0.7 };
     },
   },
   // 0.20.21, Faster first file open: the first source file opens straight into the editor.
