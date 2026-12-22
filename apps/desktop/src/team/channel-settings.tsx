@@ -5,6 +5,7 @@ import { Bell, BellOff, Globe, Hash, Lock, UserPlus } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -329,11 +330,9 @@ export function ChannelSettingsDialog({
                   className="flex min-h-(--ds-size-row) items-center gap-ds-3 px-ds-1 py-ds-1"
                 >
                   <PersonAvatar id={p.id} name={p.name} image={p.image} size={24} />
-                  <span className="min-w-0 flex-1 truncate text-ui font-medium">
-                    {p.name}
-                    {p.id === user && (
-                      <span className="font-normal text-muted-foreground"> (you)</span>
-                    )}
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-1 text-ui font-medium">
+                    <span className="truncate">{p.name}</span>
+                    {p.id === user && <Badge variant="ghost">You</Badge>}
                   </span>
                 </div>
               ))}

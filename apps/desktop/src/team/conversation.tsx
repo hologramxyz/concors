@@ -37,6 +37,7 @@ import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
 import { AgentHeader } from "@/components/ui/agent-header";
 import { FloatingAgentHeader } from "@/components/ui/floating-agent-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -1166,8 +1167,8 @@ export function TeamConversation({
                 {people.map((p) => (
                   <DropdownMenuItem key={p.id}>
                     <PersonAvatar id={p.id} name={p.name} image={p.image} size={20} />
-                    {p.name}
-                    {p.id === user && <span className="text-fg-secondary">(you)</span>}
+                    <span className="min-w-0 truncate">{p.name}</span>
+                    {p.id === user && <Badge variant="ghost">You</Badge>}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

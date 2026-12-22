@@ -140,12 +140,13 @@ export function AccountMenu({
                   className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  {/* The name gives way first: the label after it never truncates. */}
-                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                  {/* "You" never truncates. The role gives way before the name does, so a long
+                      name keeps more than a few letters. */}
+                  <span className="flex min-w-0 grow items-center gap-ds-1">
                     <span className="truncate">{m.name}</span>
-                    {m.id === auth.user.id && <Badge variant="secondary">You</Badge>}
+                    {m.id === auth.user.id && <Badge variant="ghost">You</Badge>}
                   </span>
-                  <span className="text-xs text-fg-secondary">
+                  <span className="min-w-0 shrink-[100] truncate text-xs text-fg-secondary">
                     {m.id === owner ? "Owner" : "Member"}
                   </span>
                 </div>
