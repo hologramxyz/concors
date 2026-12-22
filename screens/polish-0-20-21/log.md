@@ -1,6 +1,25 @@
 # Polish round after 0.20.21
 
-## Final report
+## Final report (follow-up)
+
+Branch `polish/after-0-20-21`. The follow-up added four code commits, `227a33b0`, `8057aa73`, `894ecf03` and `d88df1ef`, the last a fix from review. This log is the commit after them. No pull request opened.
+
+| Step                       | Result                                                            |
+| -------------------------- | ----------------------------------------------------------------- |
+| 0 Branch                   | Done                                                              |
+| 1 Bot settings             | Done, desktop panel and phone drawer                              |
+| 2 HTML attachment download | Done, desktop and phone web build; a review fix is its own commit |
+| 3 Machine usage times      | Done; no test asserted the old format                             |
+| 4 Checks                   | Pass; `managed-team.spec.ts` could not run (below)                |
+| 5 Push                     | Normal push                                                       |
+
+**For dekid**
+
+1. `managed-team.spec.ts` still skips itself. It needs the control plane and a disposable PostgreSQL. I cloned the control plane into a scratch folder, but starting a local Postgres there was blocked by the session's permission check, so the spec did not run. It reaches the avatar by the same name, "Customize character", so it should still pass.
+2. The palette badge on the avatar is drawn from tokens (control-sm size, raised surface, border, floating shadow), as no design-system component is an action badge on an avatar (`IconBadge` is a status dot). Say if it should become a component. It is quiet in light.
+3. On the phone the row download uses the existing `mobile-copy-button` class: drawn at desktop size in the line, 44pt to tap.
+
+## Earlier report
 
 Branch `polish/after-0-20-21`, three code commits, the last one `b1dc38f2`; this log is the commit after it. No pull request opened.
 
@@ -63,3 +82,38 @@ The code for all three was written together from 15:20, then captured together. 
 - Rust checks not run; no Rust changed.
 - A fresh reviewer read the whole diff and every screenshot: no must-fix, no protected file touched, no real names, emails or folders. Phone target sizes were not measured; no phone control was added or resized.
 - Its small notes, left as they are: the spinner moves the text after the link slightly while loading; a screen reader hears only the busy state; leaving the chat during a slow load still opens the demo.
+
+## Follow-up
+
+### Step 0: branch
+
+22:05. On `polish/after-0-20-21` at `c85a5d06`, clean tree. Fetched; pull was already up to date.
+
+### Step 1: bot settings
+
+- Files: `team/bot-settings.tsx`, `team/automations.tsx`.
+- Both Model notes removed. The owner sees one Edit bot button. The avatar is the button into Customize character (`aria-label` "Customize character"), with the Palette icon as a small badge on its corner and the usual focus ring. A member sees the plain avatar. In the phone drawer the avatar button measures 80 by 85.
+- Footer: "Replies use your credits. Notes are shared with the team." or, solo, "Replies use your credits. Notes are private." Automations: "Runs use your credits and need $0.25 available. They can’t access your machine."
+- The automations list no longer names the bot, so its unused `name` prop went too.
+- No test or spec asserted the old strings. The specs find the avatar by its name, as they found the old button. `mobile/settings-drawer.tsx` has none of the strings.
+- Screenshots: `04-bot-general-owner`, `-member`, `04-bot-automations-empty`, and `04-phone-` versions of each, light and dark; `04-bot-general-owner-avatar-focus-light`.
+
+### Step 2: HTML attachments keep a download
+
+- Files: `agents/attachment-preview.tsx`, `e2e/agent-deliverables.spec.ts`.
+- The same ghost icon button and Download icon the dialog used, after the link, `aria-label` "Download demo.html", always shown. It loads and saves the file; it never opens the demo. On a phone it is 44 by 44. A failed download opens the existing dialog with its error.
+- Other attachments are unchanged. The spec now checks the download's name and contents, and that no dialog or demo opens.
+- Review fix, its own commit: a download error no longer shows an older demo error, and a download does not keep the file, so a damaged demo still loads fresh on its next click.
+- Screenshots: `05-attachment-row`, `05-attachment-row-saved`, `05-phone-attachment-row`, light and dark. The fixture's "·" between the links is replaced in the capture only.
+
+### Step 3: machine usage times
+
+- File: `machines/machine-usage.tsx`. Reads "Updated 4:06 PM". No test asserted the format.
+- Screenshots: `06-machine-usage`, light and dark.
+
+### Step 4: checks
+
+- Format and type-check pass. Lint: no errors, the two old warnings in `scripts/release-highlights.ts`.
+- Unit tests related to the changed files: 7 pass (`vitest related`, `--bail=0`).
+- Browser specs: agent-deliverables, attachment-errors, attachment-download, team-automations, team-bot-profile and machine-usage pass. The phone's `e2e-managed/bot-settings.spec.ts` passes. managed-team skipped, as above.
+- Reviewer: rules followed, no protected file touched, no "·", no real names, emails or folders. One must-fix, fixed (above). Nits left: the avatar has no hover scale as the chat header's has; `useSave`'s lazy option carries layout and error handling as well.
