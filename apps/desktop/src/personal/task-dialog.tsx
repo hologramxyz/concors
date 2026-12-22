@@ -1,3 +1,4 @@
+import { SessionAssignment } from "@/team/session-assignment";
 import { useContext, useRef, useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { SupervisorBrief } from "@concors/protocol";
 import { OpenTaskChat, TaskMachine, TaskOwner, TaskProject, type TaskOrigin } from "./task-labels";
@@ -112,7 +113,19 @@ export function TaskDialog({
   }, [centred, waiting, place]);
   const { agent, origin } = active;
   const project = <TaskProject name={active.project} origin={origin} image={projectImage} />;
-  const owner = <TaskOwner agent={agent} />;
+  const owner = (
+    <>
+      <TaskOwner agent={agent} />
+      {canEdit && (
+        <SessionAssignment
+          key={review.key}
+          agent={agent}
+          machineId={active.source?.host.machineId}
+          title={taskTitle(active, currentBrief(agent, briefs?.get(agent.id)))}
+        />
+      )}
+    </>
+  );
   const machine = origin && <TaskMachine origin={origin} />;
   const age = shortAge(agent.updatedAt, now);
   const brief = currentBrief(agent, briefs?.get(agent.id));
