@@ -587,7 +587,7 @@ export function TeamSettings() {
                     {m.id === user && <Badge variant="ghost">You</Badge>}
                   </span>
                   {m.id === team.owner && (
-                    <span className="min-w-0 shrink-[100] truncate text-xs text-fg-secondary">
+                    <span className="min-w-ds-8 shrink-[100] truncate text-xs text-fg-secondary">
                       Owner
                     </span>
                   )}
