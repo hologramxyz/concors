@@ -336,6 +336,8 @@ export function BotAutomations({ team, room, active }: Chat) {
       setBusy(false);
     }
   };
+  const empty = list.data?.items.length === 0 && !edit;
+  const cost = "Runs use your credits and need $0.25 available. They can’t access your machine.";
   const create = list.data && (
     <Button
       size={list.data.items.length ? "md" : "xl"}
@@ -403,7 +405,16 @@ export function BotAutomations({ team, room, active }: Chat) {
                 icon={<CalendarClock />}
                 title="No automations yet"
                 description="Run a prompt on a schedule or from a webhook."
-                action={create}
+                action={
+                  // The cost note belongs to the empty state, so it is centred with it: under the
+                  // button and set apart from the sentence, as a caption.
+                  <div className="flex flex-col items-center gap-ds-6">
+                    {create}
+                    <p className="max-w-full text-xs leading-relaxed text-balance text-fg-secondary">
+                      {cost}
+                    </p>
+                  </div>
+                }
               />
             )}
             {list.data?.items.map((item) => {
@@ -615,11 +626,7 @@ export function BotAutomations({ team, room, active }: Chat) {
           {error || describeAuthError(list.error)}
         </p>
       )}
-      {!secret && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Runs use your credits and need $0.25 available. They can’t access your machine.
-        </p>
-      )}
+      {!secret && !empty && <p className="text-xs leading-relaxed text-muted-foreground">{cost}</p>}
     </div>
   );
 }
