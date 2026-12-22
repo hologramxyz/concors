@@ -187,6 +187,29 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
           path: testInfo.outputPath(mode + "-mcp.png"),
           animations: "disabled",
         });
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = async () => {
+            throw new DOMException("Clipboard access denied", "NotAllowedError");
+          };
+        });
+        await button("Copy Authorization header").click();
+        await expect(secret).toHaveAttribute("type", "password");
+        await button("Show key").click();
+        await expect(secret).toHaveAttribute("type", "text");
+        await secret.selectText();
+        await page.keyboard.press("ControlOrMeta+C");
+        await secret.evaluate((input) => {
+          const field = document.createElement("input");
+          field.id = "clipboard-probe";
+          input.after(field);
+          field.focus();
+        });
+        await page.keyboard.press("ControlOrMeta+V");
+        const pasted = page.locator("#clipboard-probe");
+        await expect(pasted).toHaveValue("Bearer " + "1".repeat(43));
+        await pasted.evaluate((field) => field.remove());
+        await button("Hide key").click();
+        await expect(secret).toHaveAttribute("type", "password");
         await page.keyboard.press("Escape");
         await expect(secret).toHaveCount(0);
       }
@@ -224,6 +247,10 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         await button("Confirm replacement").click();
         await expect(page.getByLabel("Authorization header", { exact: true })).toHaveValue(
           "Bearer " + "2".repeat(43),
+        );
+        await expect(page.getByLabel("Authorization header", { exact: true })).toHaveAttribute(
+          "type",
+          "password",
         );
       }
       await button("Disconnect").click();

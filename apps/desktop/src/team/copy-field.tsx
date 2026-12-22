@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +16,13 @@ export function CopyField({
   secret?: boolean;
   multiline?: boolean;
 }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed" | "revealed">("idle");
+  const revealed = status === "revealed";
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timeout = setTimeout(() => setStatus("idle"), 1600);
+    return () => clearTimeout(timeout);
+  }, [status]);
   return (
     <div className="grid gap-1.5 text-ui">
       <span>{label}</span>
@@ -32,7 +38,7 @@ export function CopyField({
         ) : (
           <Input
             readOnly
-            type={secret ? "password" : "text"}
+            type={secret && !revealed ? "password" : "text"}
             autoComplete="off"
             aria-label={label}
             value={value}
@@ -47,10 +53,7 @@ export function CopyField({
           aria-label={"Copy " + label}
           onClick={() =>
             void copyText(value).then(
-              () => {
-                setStatus("copied");
-                setTimeout(() => setStatus("idle"), 1600);
-              },
+              () => setStatus("copied"),
               () => setStatus("failed"),
             )
           }
@@ -58,7 +61,25 @@ export function CopyField({
           {status === "copied" ? <Check /> : <Copy />}
         </Button>
       </div>
-      {status === "failed" && <span role="alert">Select the text and copy it manually.</span>}
+      {(status === "failed" || revealed) && (
+        <div className="grid justify-items-start gap-1.5">
+          <span role="alert">
+            {secret && !revealed
+              ? "Show the key to select and copy it manually."
+              : "Select the text and copy it manually."}
+          </span>
+          {secret && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setStatus(revealed ? "failed" : "revealed")}
+            >
+              {revealed ? "Hide key" : "Show key"}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

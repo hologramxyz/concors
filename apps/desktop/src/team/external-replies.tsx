@@ -21,17 +21,21 @@ export function ExternalReplies({
   refresh: () => Promise<unknown>;
 }) {
   // This component lives inside the settings dialog. Closing it discards the only copy of the key.
-  const [key, setKey] = useState<Awaited<ReturnType<typeof api.issueBotReplyKey>>>();
+  const [issued, setIssued] = useState<{
+    key: Awaited<ReturnType<typeof api.issueBotReplyKey>>;
+    version: number;
+  }>();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const active = state !== "off" || !!key;
+  const active = state !== "off" || !!issued;
   const devin = provider === "devin";
   async function issue() {
     setBusy(true);
     setError("");
     try {
-      setKey(await api.issueBotReplyKey(teamId, botId));
+      const key = await api.issueBotReplyKey(teamId, botId);
+      setIssued((previous) => ({ key, version: (previous?.version ?? 0) + 1 }));
       setConfirm(false);
       await refresh().catch(() =>
         setError("Key created. Copy it now, then reopen the chat to refresh the status."),
@@ -49,7 +53,7 @@ export function ExternalReplies({
         {state === "verified" ? "A reply has arrived in this chat. " : null}
         This connector can answer each new message once within 24 hours. It can’t read your chats.
       </p>
-      {key && (
+      {issued && (
         <>
           <p className="text-fg-secondary">
             {devin
@@ -58,8 +62,13 @@ export function ExternalReplies({
             Use the URL below and set the Authorization header. Copy the value before closing
             settings. Keep it out of prompts.
           </p>
-          <CopyField label="MCP URL" value={key.url} />
-          <CopyField label="Authorization header" value={"Bearer " + key.token} secret />
+          <CopyField label="MCP URL" value={issued.key.url} />
+          <CopyField
+            key={issued.version}
+            label="Authorization header"
+            value={"Bearer " + issued.key.token}
+            secret
+          />
         </>
       )}
       {active && (
