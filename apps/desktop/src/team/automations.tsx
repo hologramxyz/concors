@@ -336,6 +336,8 @@ export function BotAutomations({ team, room, active }: Chat) {
       setBusy(false);
     }
   };
+  const empty = list.data?.items.length === 0;
+  const cost = "Runs use your credits and need $0.25 available. They can’t access your machine.";
   const create = list.data && (
     <Button
       size={list.data.items.length ? "md" : "xl"}
@@ -351,7 +353,10 @@ export function BotAutomations({ team, room, active }: Chat) {
     </Button>
   );
   return (
-    <div className="grid grid-cols-1 gap-4">
+    // A column the height of the tab: the list or the empty state fills it, and the cost note
+    // sits at its foot. The empty state centres itself in what is left (EmptyState fills a flex
+    // column when no content panel places it).
+    <div className="flex min-h-full flex-col gap-4">
       {secret && (
         <>
           <h3 className="font-medium">Connect your webhook</h3>
@@ -391,7 +396,7 @@ export function BotAutomations({ team, room, active }: Chat) {
               {create}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-3">
+          <div className={empty ? "flex flex-1 flex-col" : "grid grid-cols-1 gap-3"}>
             {!list.data && !list.error && (
               <p role="status" className="text-ui">
                 Loading automations…
@@ -615,9 +620,10 @@ export function BotAutomations({ team, room, active }: Chat) {
           {error || describeAuthError(list.error)}
         </p>
       )}
+      {/* The cost note is pinned to the foot of the tab, under the list or the empty state. */}
       {!secret && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Runs use your credits and need $0.25 available. They can’t access your machine.
+        <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">
+          {cost}
         </p>
       )}
     </div>
