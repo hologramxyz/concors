@@ -418,6 +418,10 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
       "Started by chief",
     );
+    await projectChat.hover();
+    const provider = projectChat.locator('[data-provider="codex"]');
+    await expect(provider.locator("svg").first()).toBeVisible();
+    await expect(provider.locator("[data-project-bot]")).toHaveCount(0);
     const row = group.locator("[data-bot-started-chat-row]");
     const card = action.locator("[data-bot-started-chat-card]");
     const panel = other.locator("[data-bot-started-chat-panel]");
