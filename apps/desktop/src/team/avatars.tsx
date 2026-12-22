@@ -12,7 +12,7 @@ const LazyTeamBotCustomizeDialog = lazy(() =>
 );
 const LazyNewBotStudio = lazy(() => characterViews().then((m) => ({ default: m.NewBotStudio })));
 
-/** Lazy-loaded: make a bot from its character, with its name, look and setup side by side. */
+/** Lazy-loaded: choose a character and a template, then configure access. */
 export function NewBotDialog(props: ComponentProps<typeof LazyNewBotStudio>) {
   return (
     <Suspense fallback={null}>

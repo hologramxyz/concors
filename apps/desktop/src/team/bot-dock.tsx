@@ -1,7 +1,17 @@
-import { Activity, useContext, useState } from "react";
-import { ArrowUpRight, ChevronLeft, MessagesSquare, Minus, X } from "lucide-react";
+import {
+  Activity,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ArrowUpRight, Bot, ChevronLeft, Minus, Plus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
@@ -9,41 +19,93 @@ import { useFleet, type Source } from "@/machines/fleet-context";
 import type { PersonalWorkspace } from "@/personal/tasks";
 import { AgentBotPage } from "./agent-bot-page";
 import { useAgentBots, workspaceBots } from "./agent-bots";
+import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
+import { ConversationDialog } from "./forms";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { TeamConversation } from "./conversation";
-import { TeamContext, useTeam } from "./state";
+import {
+  changeWindow,
+  directoryWidth,
+  dockLayout,
+  emptyWindows,
+  fitWindows,
+  quickChatLimit,
+} from "./bot-windows";
+import { isUnread, TeamContext, useTeam } from "./state";
+
+type ChatEntry = BotEntry & { rename: ReactNode };
 
 type Props = PersonalWorkspace & { machine: string };
+
+const launcherClass =
+  "ds-glass pointer-events-auto relative flex size-(--ds-size-touch) shrink-0 items-center justify-center rounded-full text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
+
 export function BotDock(props: Props) {
-  const { activeTeam, user } = useTeam();
-  const compact = useContext(CompactLayoutContext);
-  return compact ? null : <Dock key={JSON.stringify([user, activeTeam?.id])} {...props} />;
+  const { activeTeam, user, place } = useTeam();
+  // Route changes dismiss the overlay. Conversation drafts live above it in TeamContext.
+  return <Dock key={JSON.stringify([user, activeTeam?.id, props.machine, place])} {...props} />;
 }
 
 function Dock(props: Props) {
+  const compact = useContext(CompactLayoutContext);
   const state = useTeam();
-  const { activeTeam, solo, soloData, data, user, go, goSolo } = state;
+  const { activeTeam, solo, soloData, data, user, seen, go, goSolo } = state;
   const fleet = useFleet();
   const local = useAgentBots();
+  const canCreatePersonal =
+    (!!user && state.home.data?.personalSpaceId !== undefined) ||
+    (local.available && state.personal.available && !state.team);
+  const canCreateTeam = !!state.team;
   const [open, setOpen] = useState(false);
-  const [selected, pick] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [windows, setWindows] = useState(emptyWindows);
+  const dock = useRef<HTMLElement>(null);
+  const [panelWidth, setPanelWidth] = useState(0);
+  const layout = dockLayout(panelWidth);
   const [busy, start] = useState(false);
   const [error, fail] = useState("");
+  // Creating a DM may finish after the person has closed the dock or changed space.
+  const opening = useRef(false);
+  useEffect(
+    () => () => {
+      opening.current = false;
+    },
+    [],
+  );
+
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   // Keep a machine and a private/shared space in the identity. Labels are not unique.
-  const personal = sources.flatMap((source) =>
+  const personal: ChatEntry[] = sources.flatMap((source) =>
     (source ? workspaceBots(source.agents, activeTeam?.id) : local.bots).flatMap((agent) => {
       const bot = agent.personalBot;
-      if (!bot || agent.supervisor || source?.indexed) return [];
+      if (!bot || agent.supervisor) return [];
       const key = JSON.stringify(["agent", source?.host.machineId, bot.id]);
+      const connection = source ? source.connection.transport : local.connection;
+      const canEdit = source?.canEdit ?? props.canEdit;
       return [
         {
           key,
           name: bot.name,
           scope: source?.host.label ?? "",
-          avatar: <BotAvatar name={bot.name} size={24} working={agent.status === "working"} />,
-          enter: () => Promise.resolve(),
+          privateBot: !!activeTeam,
+          indexed: !!source?.indexed,
+          needsYou: agent.status === "needs_input" || agent.attention?.kind === "needs_input",
+          starred: state.starred.includes(bot.id),
+          draft: { team: "machine:" + agent.id, room: bot.id },
+          unread: !!agent.attention && !agent.attention.seen,
+          lastActive: Date.parse(agent.updatedAt),
+          local: { connection, session: agent.id },
+          rename: <PersonalBotRename agent={agent} connection={connection} canEdit={canEdit} />,
+          avatar: (
+            <BotAvatar
+              name={bot.name}
+              appearance={bot.appearance}
+              size={24}
+              working={agent.status === "working"}
+            />
+          ),
+          enter: () => Promise.resolve(undefined),
           expand: () =>
             source && fleet
               ? fleet.visit(source.host, { kind: "teams", then: () => go("agent-bot", bot.id) })
@@ -53,7 +115,7 @@ function Dock(props: Props) {
               <AgentBotPage
                 {...props}
                 workspace={source ? source.connection.workspace : props.workspace}
-                canEdit={source?.canEdit ?? props.canEdit}
+                canEdit={canEdit}
                 docked
                 botId={bot.id}
               />
@@ -63,7 +125,7 @@ function Dock(props: Props) {
       ];
     }),
   );
-  const managed = [
+  const managed: ChatEntry[] = [
     { team: solo, resource: soloData, privateRoom: true },
     { team: activeTeam, resource: data, privateRoom: false },
   ].flatMap(({ team, resource, privateRoom }) => {
@@ -76,15 +138,27 @@ function Dock(props: Props) {
         return {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
-          scope: "",
+          scope: team.name,
+          privateBot: privateRoom && !!activeTeam,
+          indexed: false,
+          needsYou: false,
+          starred: !!room && state.starred.includes(room.id),
+          draft: room ? { team: team.id, room: room.id } : undefined,
+          unread: !!room && isUnread(room, seen, user),
+          lastActive: Date.parse(room?.lastAt ?? "") || 0,
+          rename: (
+            <ManagedBotRename bot={bot} teamId={team.id} user={user} refresh={resource.refresh} />
+          ),
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
           enter: async () => {
-            if (!room) {
-              await ensureBotRoom(team.id, view, user, bot.id);
-              await resource.refresh();
-            }
+            if (room) return room.id;
+            const id = await ensureBotRoom(team.id, view, user, bot.id);
+            await resource.refresh();
+            return id;
           },
-          expand: () => room && (privateRoom ? goSolo : go)("room", room.id),
+          expand: (id = room?.id) => {
+            if (id) (privateRoom ? goSolo : go)("room", id);
+          },
           chat: () =>
             room ? (
               <TeamContext
@@ -113,134 +187,302 @@ function Dock(props: Props) {
         };
       });
   });
-  const entries = [...personal, ...managed];
-  const current = entries.find((e) => e.key === selected);
-  if (!entries.length) return null;
+  const roster = [...personal, ...managed];
+  const entries = [...roster].sort(
+    (a, b) =>
+      Number(b.needsYou) - Number(a.needsYou) ||
+      Number(b.unread) - Number(a.unread) ||
+      Number(b.starred) - Number(a.starred) ||
+      b.lastActive - a.lastActive,
+  );
+  const available = !!entries.length || canCreatePersonal || canCreateTeam;
+  useLayoutEffect(() => {
+    const panel = dock.current?.parentElement;
+    if (!panel || compact || !available) return;
+    const measure = () => {
+      const width = panel.clientWidth;
+      setPanelWidth(width);
+      setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [compact, available]);
+
+  if (!available) return null;
+  const lookup = (keys: string[]) =>
+    keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
+  const active = lookup(windows.open);
+  const minimized = lookup(windows.minimized);
+  // Opening the directory can temporarily cover a pane. Leave its draft and scroll position intact.
+  const visible = open ? (layout.withDirectory ? active.slice(-1) : []) : active;
+  const showRail = open ? layout.directoryRail : !visible.length || layout.withRail;
+  // A small team keeps the same positions even as opening a conversation
+  // clears its unread badge. Larger rosters keep recently used bots handy.
+  const quickChats = open
+    ? []
+    : roster.length <= quickChatLimit
+      ? roster
+      : [
+          ...lookup(windows.recent),
+          ...entries.filter((e) => !windows.recent.includes(e.key)),
+        ].slice(0, quickChatLimit);
+  const overflow = entries.find(
+    (entry) =>
+      (entry.needsYou || entry.unread) &&
+      !visible.includes(entry) &&
+      (!showRail || !quickChats.includes(entry)),
+  );
+  const counts = new Map<string, number>();
+  for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
+  const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
+  const openList = () => {
+    fail("");
+    setOpen(true);
+  };
+  const close = () => {
+    opening.current = false;
+    setOpen(false);
+  };
+  const hideChat = (entry: BotEntry, action: "close" | "minimize") => {
+    setWindows((prev) => changeWindow(prev, entry.key, action, layout.capacity));
+  };
+  const openChat = async (entry: BotEntry) => {
+    opening.current = true;
+    start(true);
+    fail("");
+    try {
+      const room = await entry.enter();
+      if (!opening.current) return;
+      if (compact || entry.indexed) {
+        close();
+        entry.expand(room);
+        return;
+      }
+      const width = dock.current?.parentElement?.clientWidth ?? panelWidth;
+      setWindows((prev) => changeWindow(prev, entry.key, "open", dockLayout(width).capacity));
+      setOpen(false);
+    } catch (err) {
+      if (!opening.current) return;
+      setOpen(true);
+      fail(describeAuthError(err));
+    } finally {
+      opening.current = false;
+      start(false);
+    }
+  };
+  // Keep the underlying page mounted so Cancel preserves its thread, scroll and draft.
+  const createBot = () => {
+    close();
+    setCreating(true);
+  };
+  const create = (canCreatePersonal || canCreateTeam) && (
+    <NewBot busy={busy} onCreate={createBot} />
+  );
+  const creator = creating && (
+    <ConversationDialog
+      mode="bot"
+      {...(canCreatePersonal ? { personalBot: props } : {})}
+      onClose={() => setCreating(false)}
+    />
+  );
+  const directory = (
+    <BotDirectory
+      entries={entries}
+      busy={busy}
+      error={error}
+      openChat={(entry) => void openChat(entry)}
+      scopeOf={scopeOf}
+    />
+  );
+  const launcher = (
+    <button
+      type="button"
+      className={
+        compact
+          ? "mobile-glass mobile-tap-target pointer-events-auto relative flex size-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+          : launcherClass
+      }
+      aria-label="Open bot chats"
+      aria-description={overflow?.needsYou ? "Needs you" : overflow ? "Unread" : undefined}
+      title="Bots"
+      disabled={busy}
+      aria-expanded={open}
+      onClick={open ? close : openList}
+    >
+      <Bot className="size-ds-icon-lg" />
+      {overflow && <BotDot needsYou={overflow.needsYou} floating />}
+    </button>
+  );
+  if (compact)
+    return (
+      <aside data-bot-dock="" aria-label="Bot chats">
+        {launcher}
+        {creator}
+        <Dialog open={open} onOpenChange={close}>
+          <DialogContent
+            size="fullscreen"
+            showCloseButton={false}
+            aria-describedby={undefined}
+            className="bg-surface pt-[var(--mobile-safe-top)] pb-[var(--mobile-safe-bottom)]"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+          >
+            <div className="flex min-h-ds-header shrink-0 items-center gap-ds-2 px-ds-3">
+              <DialogTitle className="min-w-0 flex-1 truncate">Bots</DialogTitle>
+              {create}
+              <Button variant="ghost" size="icon-xl" aria-label="Close bot chats" onClick={close}>
+                <X />
+              </Button>
+            </div>
+            {directory}
+          </DialogContent>
+        </Dialog>
+      </aside>
+    );
+  const paneClass =
+    "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2";
   return (
     <aside
-      // Shut, it is a label floating over the board, so glass. Open, it is read in: the page's own
-      // surface with the floating shadow, as the bubbles in it are the raised one.
-      className={cn(
-        "absolute right-ds-4 bottom-0 z-20 max-w-[calc(100%-2*var(--ds-space-4))] overflow-hidden rounded-t-ds-lg rounded-b-none!",
-        open
-          ? "border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating)"
-          : "ds-glass",
-      )}
+      ref={dock}
+      data-bot-dock=""
+      className="pointer-events-none absolute right-ds-4 bottom-0 z-20 flex max-h-[calc(100%-var(--ds-layout-header))] max-w-[calc(100%-2*var(--ds-space-4))] items-end gap-ds-3"
       aria-label="Bot chats"
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
+        if (open && e.key === "Escape" && !e.defaultPrevented) {
           e.stopPropagation();
-          setOpen(false);
+          close();
         }
       }}
     >
-      {!open ? (
-        <button
-          type="button"
-          className="flex h-(--ds-size-row) items-center gap-ds-2 px-ds-4 text-ui font-medium text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:ring-inset"
-          onClick={() => setOpen(true)}
-          aria-label="Open bot chats"
-        >
-          {current?.avatar ?? <MessagesSquare className="size-ds-icon-sm text-fg-secondary" />}
-          {current?.name ?? "Bot chats"}
-          {!current && (
-            <span className="text-xs text-fg-secondary tabular-nums">{entries.length}</span>
-          )}
-        </button>
-      ) : null}
-      <div
-        className={
-          open
-            ? "flex h-[min(480px,75dvh)] w-[360px] max-w-full flex-col duration-(--ds-motion-duration-base) ease-ds-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2"
-            : "hidden"
-        }
-      >
-        <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
-          {current && (
-            <Button variant="ghost" size="icon" aria-label="All bots" onClick={() => pick(null)}>
-              <ChevronLeft />
-            </Button>
-          )}
-          {current?.avatar ?? (
-            <MessagesSquare className="mx-ds-2 size-ds-icon-sm text-fg-secondary" />
-          )}
-          <span className={cn("min-w-0 flex-1 truncate font-medium", current && "pl-ds-1")}>
-            {current?.name ?? "Bot chats"}
-          </span>
-          {current && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Open full chat"
-              onClick={current.expand}
-            >
-              <ArrowUpRight />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Minimize bot chats"
-            onClick={() => setOpen(false)}
-          >
-            <Minus />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close bot chats"
-            onClick={() => {
-              pick(null);
-              setOpen(false);
+      {creator}
+      {[...active, ...minimized].map((current) => (
+        <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
+          <div
+            role="region"
+            aria-label={scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name}
+            onKeyDown={(e) => {
+              if (!open && e.key === "Escape" && !e.defaultPrevented) {
+                e.stopPropagation();
+                hideChat(current, "minimize");
+              }
             }}
+            className={cn(paneClass, "h-[min(720px,90dvh)] w-[calc(var(--ds-layout-reading)*2/3)]")}
           >
-            <X />
-          </Button>
-        </div>
-        {current ? (
-          <div key={current.key} className="min-h-0 flex-1">
-            {/* Keep the draft and scroll position, but stop marking replies seen while minimized. */}
-            <Activity mode={open ? "visible" : "hidden"}>{current.chat()}</Activity>
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 space-y-px overflow-auto px-ds-2 pb-ds-2">
-            {entries.map((e) => (
+            <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
+              {!showRail && (
+                <Button variant="ghost" size="icon" aria-label="All bots" onClick={openList}>
+                  <ChevronLeft />
+                </Button>
+              )}
               <button
                 type="button"
-                key={e.key}
-                disabled={busy}
-                onClick={async () => {
-                  start(true);
-                  fail("");
-                  try {
-                    await e.enter();
-                    pick(e.key);
-                  } catch (err) {
-                    fail(describeAuthError(err));
-                  } finally {
-                    start(false);
-                  }
-                }}
-                className="flex min-h-(--ds-size-row) w-full items-center gap-ds-3 rounded-ds-sm px-ds-2 py-ds-1 text-left text-ui outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)"
+                title="Minimize"
+                aria-label={`Minimize ${current.name}`}
+                className="flex min-w-0 items-center gap-ds-2 rounded-ds-sm p-ds-1 hover:bg-fill-hover"
+                onClick={() => hideChat(current, "minimize")}
               >
-                {e.avatar}
-                <span className="flex-1 truncate font-medium">{e.name}</span>
-                {e.scope &&
-                  entries.some((other) => other.key !== e.key && other.name === e.name) && (
-                    <span className="max-w-[45%] truncate text-xs text-fg-secondary">
-                      {e.scope}
-                    </span>
-                  )}
+                {current.avatar}
+                <span className="truncate font-medium">{current.name}</span>
+                {scopeOf(current) && (
+                  <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
+                )}
               </button>
-            ))}
-            {error && (
-              <p role="alert" className="px-ds-2 py-ds-2 text-ui text-status-danger">
-                {error}
-              </p>
-            )}
+              {current.rename}
+              <span className="flex-1" />
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Open full chat"
+                aria-label="Open full chat"
+                onClick={() => {
+                  close();
+                  current.expand();
+                }}
+              >
+                <ArrowUpRight />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Minimize bot chats"
+                onClick={() => hideChat(current, "minimize")}
+              >
+                <Minus />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close bot chats"
+                onClick={() => hideChat(current, "close")}
+              >
+                <X />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full">
+              {current.chat()}
+            </div>
           </div>
-        )}
-      </div>
+        </Activity>
+      ))}
+      {open && (
+        <div
+          className={cn(paneClass, "mb-ds-4 rounded-b-ds-lg border-b")}
+          style={{ width: directoryWidth }}
+        >
+          <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
+            <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
+            {create}
+            <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={close}>
+              <X />
+            </Button>
+          </div>
+          {directory}
+        </div>
+      )}
+      {showRail && (
+        <div className="flex min-h-0 shrink-0 flex-col items-end gap-ds-3 pb-ds-4">
+          {quickChats.map((entry) => {
+            const expanded = visible.includes(entry);
+            const scope = scopeOf(entry);
+            const label = `Open chat with ${entry.name}${scope ? ` (${scope})` : ""}`;
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                className={cn(
+                  launcherClass,
+                  expanded && "ring-2 ring-fg-primary ring-offset-2 ring-offset-surface",
+                )}
+                aria-expanded={expanded}
+                aria-label={label}
+                aria-description={
+                  entry.needsYou ? "Needs you" : entry.unread ? "Unread" : undefined
+                }
+                title={expanded ? "Minimize " + entry.name : label}
+                disabled={busy}
+                onClick={() => (expanded ? hideChat(entry, "minimize") : void openChat(entry))}
+              >
+                {entry.avatar}
+                {(entry.needsYou || entry.unread) && <BotDot needsYou={entry.needsYou} floating />}
+              </button>
+            );
+          })}
+          {!open && create && (
+            <button
+              type="button"
+              aria-label="New bot"
+              title="New bot"
+              disabled={busy}
+              className={cn(launcherClass, "[@media(max-height:360px)]:hidden")}
+              onClick={createBot}
+            >
+              <Plus className="size-ds-icon-lg" />
+            </button>
+          )}
+          {launcher}
+        </div>
+      )}
     </aside>
   );
 }

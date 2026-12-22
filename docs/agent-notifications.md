@@ -58,8 +58,10 @@ the selected sound. Browser audio needs a user gesture after loading; Settings t
 unlock it.
 OS permissions, focus modes, and browser background throttling can affect delivery.
 
-Tauri uses a small Rust bridge around `notify-rust` for Linux/macOS/Windows delivery and click
-callbacks while the app runs. The standard Tauri notification plugin does not expose desktop
+Tauri uses a small Rust bridge for delivery and click callbacks while the app runs:
+`UNUserNotificationCenter` in the packaged macOS app, `notify-rust` on Linux, Windows and in
+`tauri dev`. On macOS `notify-rust` posts through the deprecated `NSUserNotificationCenter`, which
+recent versions drop without an error. The standard Tauri notification plugin does not expose desktop
 click actions. Native callbacks bring the existing window forward, then navigate through the
 same validated attention ID. Native callback workers are bounded. OS notification-center entries
 may remain after attention is cleared; their callbacks are invalidated, and the OS controls

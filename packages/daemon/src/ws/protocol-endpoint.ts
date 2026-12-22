@@ -1,5 +1,6 @@
 import { providerExplainer, type ExplainModel } from "../supervisor/explain.ts";
 import { SupervisorManager } from "../supervisor/manager.ts";
+import { NextStepTools } from "../supervisor/next-step-tools.ts";
 import { SupervisorTools } from "../supervisor/tools.ts";
 import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
@@ -25,6 +26,7 @@ import { providerFactory } from "../agents/providers/index.ts";
 import type { AccountBackendFactory } from "../agents/accounts/manager.ts";
 import { ProjectFiles } from "../files/service.ts";
 import { AgentManager, type AgentProviderFactory } from "../agents/manager.ts";
+import { watchRequest } from "../agents/watch.ts";
 import { AgentPlugins } from "../agents/plugins.ts";
 import { ProjectManager } from "../projects/manager.ts";
 import { WorkspacePullRequests, type GitHubSource } from "../projects/pull-requests.ts";
@@ -241,10 +243,14 @@ export function registerProtocolEndpoint(
       }),
   );
   const supervisorTools = new SupervisorTools();
+  const nextSteps = new NextStepTools(options.workspace);
   const agents = new AgentManager(
     options.workspace,
     (event) => {
+      if (event.type === "agent.list")
+        for (const retired of event.retired ?? []) nextSteps.retire(retired.id);
       if (event.type === "agent.state") {
+        nextSteps.observe(event.agent);
         schedules?.observe(event.agent);
         queueMicrotask(() => triggers?.observe(event.agent));
         if (event.agent.supervisor) supervisorSessions.add(event.agent.id);
@@ -266,10 +272,14 @@ export function registerProtocolEndpoint(
     options.agentProviderFactory ?? providerFactory(providers),
     providers,
     options.accountBackendFactory,
-    (info) =>
-      info.supervisor || info.personalBot
-        ? supervisorTools.context(info)
-        : scheduleTools.context(info),
+    (info) => {
+      if (info.supervisor || info.personalBot) return supervisorTools.context(info);
+      const config = providers.configs().find((provider) => provider.id === info.provider);
+      return {
+        ...scheduleTools.context(info),
+        ...nextSteps.context(info, config),
+      };
+    },
   );
   const schedules = new ScheduleManager(
     new ScheduleStore(
@@ -321,6 +331,8 @@ export function registerProtocolEndpoint(
       return result;
     },
     options.explainModel ?? (options.agentProviderFactory ? null : providerExplainer),
+    undefined,
+    (sessionId, turnId) => nextSteps.read(sessionId, turnId),
   );
   app.addHook("onReady", async () => {
     // Injected providers (tests) never run the real CLIs, so there are no versions to check.
@@ -335,6 +347,7 @@ export function registerProtocolEndpoint(
       agent: (id) => options.workspace.agent(id),
     });
     if (supervisor) await supervisorTools.start(supervisor);
+    await nextSteps.start();
     schedules.start();
   });
   app.addHook("onClose", async () => {
@@ -343,6 +356,7 @@ export function registerProtocolEndpoint(
     await scheduleTools.close();
     supervisor?.close();
     await supervisorTools.close();
+    await nextSteps.close();
     providers.close();
     hostUsage.close();
     dictation?.close();
@@ -507,6 +521,7 @@ export function registerProtocolEndpoint(
         message.type === "terminal.request" ||
         message.type === "terminal.input" ||
         message.type === "project.request" ||
+        message.type === "watch.request" ||
         message.type === "agent.request" ||
         message.type === "file.request" ||
         message.type === "provider.request" ||
@@ -527,6 +542,8 @@ export function registerProtocolEndpoint(
           return;
         }
         if (message.type === "upload.chunk") uploads.chunk(viewer.id, message);
+        else if (message.type === "watch.request")
+          send(socket, watchRequest(options.workspace, message));
         else if (message.type === "upload.request")
           void uploads
             .request(viewer.id, message, (event) => send(socket, event))

@@ -173,8 +173,8 @@ test("the selected row goes under the cards, blurred, and their text stays reada
           .toBeLessThan(1);
         await page.mouse.move(900, 400);
         await page.waitForTimeout(200);
-        // Right of the words, left of the dismiss button.
-        const x = card.x + card.width * 0.78;
+        // Inside the card's right edge, beyond the text and dismiss icon.
+        const x = card.x + card.width - 8;
         const steps = await columnOf(page, x, card.y + 4, card.y + card.height - 4, bare);
         const where = `${colorScheme}, ${reducedMotion}: ${steps.join(" ")}`;
         expect(Math.max(...steps) - Math.min(...steps), where).toBeGreaterThan(1);

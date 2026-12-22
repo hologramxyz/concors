@@ -175,7 +175,6 @@ export const ICON_GROUPS: Record<string, readonly string[]> = {
     "Mail",
     "MessageCircleQuestionMark",
     "MessageSquare",
-    "MessagesSquare",
     "Palette",
     "Plug",
     "Puzzle",

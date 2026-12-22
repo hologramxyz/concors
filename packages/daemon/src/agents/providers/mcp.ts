@@ -1,4 +1,12 @@
 import type { McpServer } from "@concors/protocol";
+import { array } from "./contract.ts";
+
+export function withProposalInstruction(input: unknown, instruction: unknown): unknown[] {
+  const items = array(input);
+  return typeof instruction === "string"
+    ? [{ type: "text", text: `<concors-tools>\n${instruction}\n</concors-tools>` }, ...items]
+    : items;
+}
 export const claudeMcp = (servers: McpServer[]) =>
   Object.fromEntries(
     servers.map((s) => [

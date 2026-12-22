@@ -72,11 +72,19 @@ export function QuickResponses({ choices, ...props }: RequestProps & { choices: 
 
 /** The foot of the popup, 24 under the options: the primary answer last, at the right, with any other
  * beside it. It stays in view while a long request scrolls. */
-export function ReviewActions({ children }: { children: ReactNode }) {
+export function ReviewActions({
+  children,
+  alignStart = false,
+  sticky = true,
+}: {
+  children: ReactNode;
+  alignStart?: boolean;
+  sticky?: boolean;
+}) {
   return (
     <div
       data-overview-review-actions=""
-      className="sticky bottom-0 -mx-ds-6 flex shrink-0 flex-wrap items-center justify-end gap-ds-2 bg-(--ds-glass-solid) px-ds-6 pt-ds-2 pb-ds-6 pointer-coarse:[&_button]:min-h-(--ds-size-touch)"
+      className={`${sticky ? "sticky bottom-0" : ""} -mx-ds-6 flex shrink-0 flex-wrap items-center gap-ds-2 bg-(--ds-glass-solid) px-ds-6 pt-ds-2 pb-ds-6 pointer-coarse:[&_button]:min-h-(--ds-size-touch) ${alignStart ? "justify-start" : "justify-end"}`}
     >
       {children}
     </div>
@@ -89,13 +97,12 @@ export function ReviewRequest(
   props: RequestProps & {
     recommended: string | undefined;
     suggested: string | undefined;
-    onOpen: () => void;
     choices: ReturnType<typeof quickChoices>;
     /** The suggested answer to an approval, marked on its button. */
     pick: string | undefined;
   },
 ) {
-  const { pending, recommended, suggested, onOpen, choices, pick } = props;
+  const { pending, recommended, suggested, choices, pick } = props;
   const picked = pick && (/^allow$/i.test(pick) ? "accept" : "decline");
   const { disabled, respond, error } = useResponse(props);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
@@ -137,9 +144,7 @@ export function ReviewRequest(
               )}
             </Button>
           ))
-        ) : (
-          <Button onClick={onOpen}>Open chat</Button>
-        )}
+        ) : null}
       </ReviewActions>
     </>
   );
@@ -147,22 +152,14 @@ export function ReviewRequest(
 
 /** Retry the actual text of a failed personal turn. A delivery or attachment
  * needs the original context, so take the person back to that conversation. */
-export function TryAgain({
-  agent,
-  canEdit,
-  onOpen,
-}: {
-  agent: AgentInfo;
-  canEdit: boolean;
-  onOpen: () => void;
-}) {
+export function TryAgain({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const connection = useContext(TerminalConnectionContext);
   const { items } = useConversation(agent.id);
   const first = items.find((item) => item.turnId === agent.turnId && item.kind === "user");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!first?.text.trim() || first.origin || first.attachments?.length || agent.queue?.length)
-    return <Button onClick={onOpen}>Open chat</Button>;
+    return null;
   const retry = async () => {
     if (!connection || !canEdit || busy) return;
     setBusy(true);

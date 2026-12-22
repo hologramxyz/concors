@@ -13,6 +13,7 @@ import { PiProvider } from "./pi.ts";
 import type { ConversationProvider, InputHandler } from "./contract.ts";
 export interface AgentToolContext {
   mcp?: McpServer;
+  nextSteps?: { mcp: McpServer; begin: () => string };
   env?: NodeJS.ProcessEnv;
   instructions?: string;
   /** Calls to `mcp` need no approval: see preapprovedTool. */
@@ -36,8 +37,11 @@ export function usesMcpServer(config: ProviderConfig, server: McpServer): boolea
 export function providerFactory(registry: ProviderRegistry): AgentProviderFactory {
   return (cwd, onInput, provider = "codex", tools = {}) => {
     const original = registry.config(provider);
+    const builtIn = [tools.mcp, tools.nextSteps?.mcp].filter(
+      (server): server is McpServer => !!server && usesMcpServer(original, server),
+    );
     const own = (original.params?.mcpServers ?? []).filter(
-      (s) => !tools.mcp || s.name !== tools.mcp.name,
+      (s) => !builtIn.some((server) => server.name === s.name),
     );
     const config = {
       ...original,
@@ -50,11 +54,11 @@ export function providerFactory(registry: ProviderRegistry): AgentProviderFactor
             .filter(
               (server) =>
                 usesMcpServer(original, server) &&
-                server.name !== tools.mcp?.name &&
+                !builtIn.some((s) => s.name === server.name) &&
                 !own.some((s) => s.name === server.name),
             ),
           ...own,
-          ...(tools.mcp && usesMcpServer(original, tools.mcp) ? [tools.mcp] : []),
+          ...builtIn,
         ],
       },
     };

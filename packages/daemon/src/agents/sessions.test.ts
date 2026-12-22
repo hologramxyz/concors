@@ -83,7 +83,7 @@ async function open(url: string) {
 async function action(c: DaemonConnection, op: AgentOperation, id = randomUUID()) {
   return c.requestAgent(op, id);
 }
-async function setup(resumeError?: string) {
+async function setup(resumeError?: string, botStart?: AgentInfo["botStart"]) {
   directory = await mkdtemp(join(tmpdir(), "concors-chat-"));
   const url = await boot(resumeError);
   const a = await open(url),
@@ -116,6 +116,7 @@ async function setup(resumeError?: string) {
     tabId,
     paneId,
     expectedVersion: 1,
+    ...(botStart ? { botStart } : {}),
   };
   const result = await action(a, start, requestId);
   expect(result.outcome.status).toBe("ok");
@@ -125,6 +126,204 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("binds a host watch grant to one session and audience, including after a restart", async () => {
+  const { a, b, id } = await setup();
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "host",
+    teamId: "studio",
+    roomId: "design",
+  };
+  for (const key of ["projectId", "sessionId", "workspaceMachineId"]) {
+    expect(
+      (await a.requestWatch({ kind: "grant", target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  const granted = await a.requestWatch({ kind: "grant", target });
+  if (granted.kind !== "granted") throw new Error("Expected watch grant");
+  const read = { kind: "snapshot" as const, grantId: granted.grantId, target };
+  expect(await a.requestWatch(read)).toMatchObject({ kind: "snapshot", snapshot: { turns: [] } });
+  for (const key of Object.keys(target)) {
+    expect(
+      (await a.requestWatch({ ...read, target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  expect((await a.requestWatch({ ...read, grantId: randomUUID() })).kind).toBe("error");
+  for (const text of ["First message", "API_KEY=example-credential"]) {
+    expect((await action(a, { kind: "send", sessionId: id, text })).outcome.status).toBe("ok");
+    await expect.poll(() => a.agents[0]?.status).toBe("done");
+  }
+  const watched = await b.requestWatch(read);
+  if (watched.kind !== "snapshot") throw new Error("Expected snapshot");
+  expect(watched.snapshot.turns).toEqual([
+    { role: "user", text: "First message" },
+    { role: "assistant", text: "Hello from Codex" },
+    { role: "user", text: "[Sensitive message omitted]" },
+    { role: "assistant", text: "Hello from Codex" },
+  ]);
+  expect(JSON.stringify(watched.snapshot)).not.toContain("credential");
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  expect(await next.requestWatch(read)).toMatchObject({
+    kind: "snapshot",
+    snapshot: { turns: watched.snapshot.turns },
+  });
+  for (let n = 0; n < 2; n++)
+    expect((await next.requestWatch({ kind: "revoke", grantId: read.grantId })).kind).toBe(
+      "revoked",
+    );
+  expect((await next.requestWatch(read)).kind).toBe("error");
+  expect((await action(next, { kind: "read", sessionId: id })).outcome.status).toBe("ok");
+});
+
+it("excludes machine details from a watch grant and fails closed on oversized history", async () => {
+  const { a, id } = await setup();
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "host",
+    teamId: "studio",
+    roomId: "design",
+  };
+  const db = new DatabaseSync(join(directory, "state.db"));
+  try {
+    const insert = db.prepare("INSERT INTO agent_items(session_id,item_id,item) VALUES (?,?,?)");
+    const item = (fields: Record<string, unknown>) => {
+      const itemId = randomUUID();
+      insert.run(
+        id,
+        itemId,
+        JSON.stringify({
+          sessionId: id,
+          id: itemId,
+          position: 0,
+          revision: 0,
+          turnId: "turn",
+          createdAt: new Date().toISOString(),
+          title: "Hidden title",
+          detail: "Hidden detail",
+          kind: "assistant",
+          status: "completed",
+          text: "Hidden message",
+          ...fields,
+        }),
+      );
+    };
+    item({ kind: "tool" });
+    item({ kind: "system" });
+    item({ presentation: { type: "thinking" } });
+    item({ status: "running" });
+    item({ text: "Visible", attachments: [{ name: "private.png", mime: "image/png" }] });
+    const grant = await a.requestWatch({ kind: "grant", target });
+    if (grant.kind !== "granted") throw new Error("Missing grant");
+    const read = { kind: "snapshot" as const, grantId: grant.grantId, target };
+    expect(await a.requestWatch(read)).toMatchObject({
+      kind: "snapshot",
+      snapshot: { turns: [{ role: "assistant", text: "Visible" }] },
+    });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "shell",
+        command: "pnpm test --token=private",
+        output: "private output",
+        exitCode: 0,
+      },
+    });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "files",
+        fileOperation: "edit",
+        files: [{ path: "/private/file.ts", diff: "private diff" }],
+      },
+    });
+    item({ kind: "tool", presentation: { type: "thinking" } });
+    item({
+      kind: "tool",
+      status: "running",
+      presentation: { type: "mcp", input: "private input", mcpResult: { secret: true } },
+    });
+    item({ kind: "tool", presentation: { type: "shell", command: "SECRET=private command" } });
+    const legacy = await a.requestWatch({ ...read, activity: true });
+    if (legacy.kind !== "snapshot") throw new Error("Missing legacy messages");
+    expect(legacy.snapshot.activity).toBeUndefined();
+    const grantActivity = await a.requestWatch({ kind: "grant", target, activity: true });
+    if (grantActivity.kind !== "granted") throw new Error("Missing grant");
+    const recent = { ...read, grantId: grantActivity.grantId };
+    const visible = await a.requestWatch({ ...recent, activity: true });
+    if (visible.kind !== "snapshot") throw new Error("Missing shared activity");
+    expect(visible.snapshot.activity).toEqual([
+      { after: 0, kind: "tool", status: "completed" },
+      { after: 1, kind: "shell", status: "completed", program: "pnpm", exitCode: 0 },
+      { after: 1, kind: "edit", status: "completed", fileCount: 1 },
+      { after: 1, kind: "mcp", status: "running" },
+      { after: 1, kind: "shell", status: "completed" },
+    ]);
+    expect(JSON.stringify(visible.snapshot)).not.toMatch(/private|Hidden|SECRET/);
+    const textOnly = await a.requestWatch(recent);
+    if (textOnly.kind !== "snapshot") throw new Error("Missing messages");
+    expect(textOnly.snapshot).toEqual({ ...legacy.snapshot, revision: textOnly.snapshot.revision });
+    for (let i = 0; i < 68; i++) item({ text: "a".repeat(16000) });
+    expect(await a.requestWatch(read)).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("too long"),
+    });
+    expect((await a.requestWatch({ kind: "grant", target })).kind).toBe("error");
+  } finally {
+    db.close();
+  }
+});
+
+it("denies watch grants for a different bot requester, team or channel", async () => {
+  const botStart = {
+    roomId: randomUUID(),
+    actionId: randomUUID(),
+    botId: randomUUID(),
+    teamId: randomUUID(),
+    userId: "owner",
+  };
+  const { a, id } = await setup(undefined, botStart);
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "owner",
+    teamId: botStart.teamId,
+    roomId: botStart.roomId,
+  };
+  for (const key of ["teamId", "hostId", "roomId"]) {
+    expect(
+      (await a.requestWatch({ kind: "grant", target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  expect((await a.requestWatch({ kind: "grant", target })).kind).toBe("granted");
+});
+
+it("keeps optional bot provenance on the same session after a daemon restart", async () => {
+  const botStart = {
+    roomId: randomUUID(),
+    actionId: randomUUID(),
+    botId: randomUUID(),
+    teamId: randomUUID(),
+    userId: "requester",
+  };
+  const { a, b, id } = await setup(undefined, botStart);
+  await expect.poll(() => b.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  await expect.poll(() => next.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+});
 it("replays a card result without repeating the action, even after losing the socket", async () => {
   const { a, b, id } = await setup();
   const response = { content: [{ type: "text", text: "incremented" }] };
@@ -3026,6 +3225,51 @@ it("keeps private bots with the same name separate across workspaces and profile
     ).outcome.status,
   ).toBe("ok");
   await expect.poll(() => current()?.personalBot).toMatchObject({ workspaceId, role: "Editor" });
+});
+
+it("renames private bots in place, keeping the character and reserving names per workspace", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a } = await setup();
+  const profile = { name: "scribe", role: "Writer", instructions: "Draft notes" };
+  const request = {
+    kind: "create-personal-bot" as const,
+    epoch: a.workspace!.epoch,
+    profile,
+    provider: "claude",
+  };
+  const workspaceId = randomUUID();
+  const appearance = { seed: "custom" };
+  const make = async (op: AgentOperation) => {
+    const { outcome } = await action(a, op);
+    if (outcome.status !== "ok") throw new Error(outcome.message);
+    const id = outcome.conversation.agent.id;
+    const current = () => a.agents.find((agent) => agent.id === id)!;
+    await expect.poll(() => current()?.status).toBe("idle");
+    return current;
+  };
+  const custom = await make({ ...request, workspaceId, profile: { ...profile, appearance } });
+  const other = await make({ ...request, workspaceId, profile: { ...profile, name: "editor" } });
+  const rename = async (agent: AgentInfo, name: string) =>
+    (
+      await action(a, {
+        kind: "edit-personal-bot",
+        sessionId: agent.id,
+        expectedRevision: agent.revision,
+        profile: { ...profile, name },
+      })
+    ).outcome;
+  const before = custom();
+  expect(await rename(before, "editor")).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("name"),
+  });
+  expect(custom().personalBot).toEqual(before.personalBot);
+  await make({ ...request, profile: { ...profile, name: "writer" } });
+  expect((await rename(before, "writer")).status).toBe("ok");
+  expect(custom().personalBot).toEqual({ ...before.personalBot, name: "writer", appearance });
+  expect((await rename(other(), "scribe")).status).toBe("ok");
+  expect((await rename(other(), "author")).status).toBe("ok");
+  expect(other().personalBot).toMatchObject({ name: "author", appearance: { seed: "editor" } });
 });
 
 it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {

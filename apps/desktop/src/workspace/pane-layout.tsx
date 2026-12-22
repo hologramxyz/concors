@@ -1,3 +1,4 @@
+import { SessionAssignment } from "@/team/session-assignment";
 import { ProjectFileLinks } from "@/files/provider";
 import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
@@ -28,6 +29,8 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChatPane } from "@/agents/chat";
+import { ChatVisibility } from "@/team/share-controls";
+import { BotStartedChatOwner } from "@/team/bot-started-chat";
 import { terminalPane } from "@/startup/desktop-chunks";
 import {
   Fragment,
@@ -787,6 +790,13 @@ function Pane({
               </SidebarTooltip>
             </div>
           )}
+          {node.profile === "chat" && agent && (
+            <>
+              <SessionAssignment key={"job-" + agent.id} agent={agent} />
+              <ChatVisibility key={agent.id} sessionId={agent.id} />
+            </>
+          )}
+          {node.profile === "chat" && agent?.botStart && <BotStartedChatOwner agent={agent} />}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <SidebarTooltip place="title-bar" hidden={menuOpen} content="Pane options">
               <DropdownMenuTrigger asChild>

@@ -7,7 +7,8 @@ test("an owner can rename a bot without losing its character or the current draf
   test.setTimeout(60000);
   const button = await openBot(page);
   const character = (name: string) =>
-    button(name)
+    page
+      .locator('[data-team-page] [data-bot-character="' + name + '"]')
       .locator('[data-material-status="ready"], [data-body-glyph]')
       .first()
       .evaluate((el) => [

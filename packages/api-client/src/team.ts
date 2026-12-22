@@ -2,6 +2,13 @@ import { z } from "zod";
 const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
+  botJobs: z.boolean().optional(),
+  sessionJobs: z.boolean().optional(),
+  botJobContinuation: z.boolean().optional(),
+  chatDiscovery: z.boolean().optional(),
+  chatActivity: z.boolean().optional(),
+  chatShares: z.boolean().optional(),
+  externalBots: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -159,6 +166,7 @@ export const teamAction = z.object({
   machine: id,
   project: id,
   status: z.string(),
+  completionStatus: z.enum(["done", "failed", "interrupted"]).nullish(),
   operation: teamOperation,
   createdAt: z.string().optional(),
 });
@@ -184,6 +192,7 @@ export const teamView = z.object({
       appearance: z.record(z.string(), z.unknown()).nullable().default(null),
       sharedWith: id.array(),
       canDm: z.boolean(),
+      externalProvider: z.enum(["devin", "grok-bot"]).optional(),
       workspaceId: id.optional(),
       role: z.string().default(""),
       instructions: z.string().default(""),
@@ -249,6 +258,13 @@ export const replySnapshot = z.object({
 });
 export const replyFrame = z.union([replySnapshot, z.object({ done: z.literal(true) })]);
 export const roomView = z.object({
+  external: z
+    .object({
+      state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
+      sessionUrl: z.string().nullable(),
+      detail: z.string().nullable(),
+    })
+    .optional(),
   typing: z
     .array(z.object({ userId: id, threadId: id.nullable(), expiresAt: z.iso.datetime() }))
     .optional(),
@@ -299,6 +315,28 @@ const botRole = z
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("connect_bot"),
+    appearance: z.record(z.string(), z.unknown()).nullable().optional(),
+    name: botName,
+    connection: z.discriminatedUnion("provider", [
+      z.object({
+        provider: z.literal("devin"),
+        organization: z
+          .string()
+          .trim()
+          .regex(/^org-[a-zA-Z0-9_-]{1,128}$/),
+        maxAcu: z.number().int().min(1).max(100),
+        key: z.string().min(8).max(2048),
+      }),
+      z.object({
+        provider: z.literal("grok-bot"),
+        webhook: z.url(),
+        key: z.string().min(8).max(2048),
+      }),
+    ]),
+  }),
+  z.object({ kind: z.literal("disconnect_bot"), botId: z.uuid() }),
   z.object({
     kind: z.literal("share_artifact"),
     source: z.union([
@@ -355,6 +393,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("share"), botId: z.uuid(), people }),
   z.object({
     kind: z.literal("room"),
+    introduce: z.boolean().optional(),
     type: z.enum(["dm", "channel"]),
     name: label,
     topic: z.string().max(250).optional(),

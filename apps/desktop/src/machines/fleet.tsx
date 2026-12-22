@@ -1,3 +1,4 @@
+import { SharingProvider } from "@/team/sharing-provider";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { FleetContext, useFleet, type Source, type Fleet } from "./fleet-context";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -157,7 +158,7 @@ export function FleetProvider({
             />
           ),
       )}
-      {children}
+      <SharingProvider>{children}</SharingProvider>
     </FleetContext>
   );
 }

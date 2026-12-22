@@ -6,7 +6,7 @@ import { readCodexPlanUsage } from "../usage/codex-usage.ts";
 import { AGENT_INSTRUCTIONS } from "../instructions.ts";
 import { killTree } from "../../host/kill-tree.ts";
 import { z } from "zod";
-import { codexMcp } from "../providers/mcp.ts";
+import { codexMcp, withProposalInstruction } from "../providers/mcp.ts";
 import type { McpServer } from "@concors/protocol";
 import { AgentControlsSchema, MAX_AGENT_MODELS } from "@concors/protocol";
 
@@ -249,6 +249,15 @@ export class CodexAppServer {
           "Auto-review requires Codex 0.115.0 or newer. Update Codex on this machine or choose Default permissions.",
         ),
       );
+    if (method === "turn/start") {
+      const { proposalInstruction, ...turn } = object(params);
+      if (proposalInstruction)
+        return this.rpc(
+          method,
+          { ...turn, input: withProposalInstruction(turn["input"], proposalInstruction) },
+          timeoutMs,
+        );
+    }
     return this.rpc(method, params, timeoutMs);
   }
   private async models(): Promise<unknown> {

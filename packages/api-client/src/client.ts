@@ -1,3 +1,11 @@
+import { botJobs, type StartBotJob, type UpdateBotJob } from "./bot-jobs.ts";
+import {
+  hostShares,
+  chatSnapshot,
+  shareIndex,
+  type ChatSnapshot,
+  type StartChatShare,
+} from "./chat-shares.ts";
 import {
   teamHome,
   teamAutomations,
@@ -734,11 +742,117 @@ export class ApiClient {
       await this.#request("GET", "/api/v1/team/" + encodeURIComponent(id), { schema: teamView })
     ).data;
   }
+  async botJobs(team: string) {
+    return (
+      await this.#request("GET", "/api/v1/team/" + encodeURIComponent(team) + "/jobs", {
+        schema: botJobs,
+      })
+    ).data;
+  }
+  async hostJobs() {
+    return (await this.#request("GET", "/api/v1/team/host-jobs", { schema: botJobs })).data.jobs;
+  }
+  async assignSession(
+    team: string,
+    body: Omit<StartBotJob, "roomId" | "threadId" | "provider"> & {
+      sessionId: string;
+      provider: string;
+    },
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/session-jobs", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async startBotJob(team: string, body: StartBotJob) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/jobs", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async updateBotJob(team: string, id: string, body: UpdateBotJob) {
+    return (
+      await this.#request(
+        "POST",
+        "/api/v1/team/" + encodeURIComponent(team) + "/jobs/" + encodeURIComponent(id),
+        { body, schema: teamReceipt },
+      )
+    ).data;
+  }
+  async hostShares() {
+    return (await this.#request("GET", "/api/v1/team/host-shares", { schema: hostShares })).data
+      .shares;
+  }
+  private sharesPath(team: string, id?: string) {
+    return (
+      "/api/v1/team/" +
+      encodeURIComponent(team) +
+      "/chat-shares" +
+      (id ? "/" + encodeURIComponent(id) : "")
+    );
+  }
+  async chatShares(team: string) {
+    return (await this.#request("GET", this.sharesPath(team), { schema: shareIndex })).data;
+  }
+  async shareChat(team: string, body: StartChatShare) {
+    return (await this.#request("POST", this.sharesPath(team), { body, schema: teamReceipt })).data;
+  }
+  async stopChatShare(team: string, id: string) {
+    return (await this.#request("DELETE", this.sharesPath(team, id), { schema: teamReceipt })).data;
+  }
+  async saveChatShare(team: string, id: string, saved: boolean) {
+    return (
+      await this.#request("PUT", this.sharesPath(team, id) + "/save", {
+        body: { saved },
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async publishChatSnapshot(
+    team: string,
+    id: string,
+    body: ChatSnapshot & { machineId: string; projectId: string; sessionId: string },
+  ) {
+    return (
+      await this.#request("PUT", this.sharesPath(team, id) + "/snapshot", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
+  async watchChat(team: string, id: string) {
+    return (
+      await this.#request("GET", this.sharesPath(team, id) + "/watch", {
+        schema: z.object({ snapshot: chatSnapshot.nullable() }),
+      })
+    ).data;
+  }
+  async saveShareArtifact(
+    team: string,
+    id: string,
+    body: {
+      id: string;
+      title: string;
+      audience: "private" | "channel";
+      content: { url: string } | { body: string };
+    },
+  ) {
+    return (
+      await this.#request("POST", this.sharesPath(team, id) + "/artifacts", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async teamCommand(id: string, body: TeamCommand) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/commands", {
         body,
-        schema: teamReceipt,
+        schema: teamReceipt.extend({ introduced: z.boolean().optional() }),
       })
     ).data;
   }
@@ -810,7 +924,13 @@ export class ApiClient {
   async sendTeamMessage(
     id: string,
     room: string,
-    body: { id: string; text: string; binding: TeamBinding | null; threadId?: string | null },
+    body: {
+      id: string;
+      text: string;
+      binding: TeamBinding | null;
+      threadId?: string | null;
+      external?: "devin" | "grok-bot";
+    },
   ) {
     return (await this.#request("POST", this.teamRoomPath(id, room), { body, schema: teamReceipt }))
       .data;
@@ -822,14 +942,25 @@ export class ApiClient {
     state: "claimed" | "manual" | "done" | "failed",
     /** What a read returned, or why it failed, for the agent to answer from. */
     result?: string | null,
+    sessionId?: string,
   ) {
     return (
       await this.#request("POST", "/api/v1/team/actions/" + encodeURIComponent(id), {
-        body: { machine, project, state, ...(result == null ? {} : { result }) },
+        body: {
+          machine,
+          project,
+          state,
+          ...(result == null ? {} : { result }),
+          ...(sessionId ? { sessionId } : {}),
+        },
         schema: teamReceipt.extend({
           operation: teamOperation,
+          bindSession: z.boolean().optional(),
+          jobId: z.uuid().optional(),
           teamId: z.uuid().optional(),
           userId: z.string().optional(),
+          botId: z.string().optional(),
+          roomId: z.uuid().optional(),
         }),
       })
     ).data;

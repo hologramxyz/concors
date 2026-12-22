@@ -13,12 +13,13 @@ export function preapprovedTool(
   server: string,
   method: string,
   params: Record<string, unknown>,
+  tool?: string,
 ): boolean {
-  if (method === "mcpServer/elicitation/request") return params["serverName"] === server;
+  if (method === "mcpServer/elicitation/request") return !tool && params["serverName"] === server;
   if (method !== "item/commandExecution/requestApproval") return false;
   const name = params["reason"];
   if (typeof name !== "string") return false;
-  if (engine === "claude") return name.startsWith(`mcp__${server}__`);
-  if (engine === "opencode") return name.startsWith(`${server}_`);
-  return false;
+  const prefix =
+    engine === "claude" ? `mcp__${server}__` : engine === "opencode" ? `${server}_` : "";
+  return !!prefix && (tool ? name === prefix + tool : name.startsWith(prefix));
 }

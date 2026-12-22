@@ -14,6 +14,7 @@ import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
 import { optionCard } from "@/components/ui/option-card";
+import { letteredOptionRow, OptionLetter } from "@/components/ui/lettered-option";
 export function PendingInput({
   pending,
   item,
@@ -653,9 +654,6 @@ export function PendingInput({
   );
 }
 
-/** A row's letter key: A for the first, B for the next. */
-const letterOf = (index: number) => String.fromCharCode(65 + index);
-
 /** Picks a plain row, as a click on it would, and puts focus on it (or on its text field). */
 function pickRow(row: HTMLElement) {
   if (row instanceof HTMLButtonElement) {
@@ -700,16 +698,7 @@ function PlainChoices({
   onOtherText: (value: string) => void;
 }) {
   const options = q.options ?? [];
-  const row =
-    "flex w-full min-w-0 items-start gap-ds-3 rounded-ds-sm p-ds-3 text-left outline-none transition-colors duration-(--ds-motion-duration-fast) focus-visible:border-focus disabled:pointer-events-none disabled:opacity-(--ds-opacity-40)";
-  const key = (index: number, selected: boolean) => (
-    <span
-      aria-hidden
-      className={`flex size-[18px] shrink-0 items-center justify-center rounded-[4px] text-xs tabular-nums transition-colors duration-(--ds-motion-duration-fast) ${selected ? "bg-action text-on-action" : "bg-fill-control text-fg-secondary"}`}
-    >
-      {letterOf(index)}
-    </span>
-  );
+  const row = letteredOptionRow;
   return (
     <div
       role={q.multiSelect ? "group" : "radiogroup"}
@@ -750,7 +739,7 @@ function PlainChoices({
             className={`${row} ${optionCard(selected)}`}
             onClick={() => onChoose(option.label)}
           >
-            {key(index, selected)}
+            <OptionLetter index={index} selected={selected} />
             <span className="min-w-0 flex-1">
               <span className="block text-ui font-medium break-words text-fg-primary">
                 {recommended === option.label ? withoutRecommended(option.label) : option.label}
@@ -780,7 +769,7 @@ function PlainChoices({
             data-other-row=""
             className={`${row} items-center ${optionCard(true)}`}
           >
-            {key(options.length, true)}
+            <OptionLetter index={options.length} selected />
             <input
               {...field}
               type={q.isSecret ? "password" : "text"}
@@ -803,7 +792,7 @@ function PlainChoices({
             className={`${row} ${optionCard(otherOpen)}`}
             onClick={(event) => onOther(event.detail > 0)}
           >
-            {key(options.length, otherOpen)}
+            <OptionLetter index={options.length} selected={otherOpen} />
             <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
               Something else
             </span>
