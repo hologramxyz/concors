@@ -10,9 +10,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectOption } from "@/components/ui/select";
 import { SidePanel, SidePanelClose } from "@/components/ui/side-panel";
 import { Textarea } from "@/components/ui/textarea";
-import { TaskMarkdown } from "@/personal/task-markdown";
+import { AgentProviderIdSchema } from "@concors/protocol";
+import { AgentLoadingIcon } from "@/agents/activity";
+import { ProviderIcon } from "@/agents/provider-icon";
+import { SharedTimeline } from "./shared-timeline";
 import { ShareDestination } from "./share-destination";
-import { pickerClass } from "./share-controls";
+import { pickerClass, stateLabel } from "./share-controls";
 import { useShareAction } from "./use-share-action";
 import type { Sharing } from "./share-types";
 import { useWatchSnapshot } from "./watch-publisher";
@@ -102,25 +105,33 @@ export function SharedChatPanel({
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const revoked = share.revoked || status === "revoked";
-  const turns = !revoked && status === "ready" ? snapshot?.turns : null;
+  const current = !revoked && status === "ready" ? snapshot : null;
+  const turns = current?.turns;
+  const running = current?.status === "working" || current?.status === "starting";
+  const provider = AgentProviderIdSchema.safeParse(share.provider);
+  const hasContent = !!(turns?.length || current?.activity?.length);
+  const length = (turns?.length ?? 0) + (current?.activity?.length ?? 0);
   const owner = share.hostId === sharing.user;
   useLayoutEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [turns]);
+  }, [length, running]);
   const close = () => sharing.select(null);
   return (
     <SidePanel
       label="Shared chat"
       data-shared-chat-panel=""
-      className="w-full max-w-md shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none lg:w-1/2"
+      className="w-full max-w-xl shrink-0 bg-surface max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-(--ds-shadow-floating) max-sm:max-w-none lg:w-1/2"
       header={
         <>
           <PaneHeaderIcon aria-hidden="true">
-            <Eye />
+            {!revoked && provider.success ? <ProviderIcon provider={provider.data} /> : <Eye />}
           </PaneHeaderIcon>
           <h2 className="min-w-0 flex-1 truncate text-ui">
             {revoked ? "Shared chat" : share.title}
           </h2>
+          {sharing.fork && turns && turns.length > 0 && (
+            <ShareDestination sharing={sharing} source={{ kind: "fork", share, turns }} />
+          )}
           {!revoked && sharing.save && (
             <Button
               size="icon"
@@ -143,9 +154,15 @@ export function SharedChatPanel({
       }
     >
       {!revoked && (
-        <p className="px-ds-gutter py-ds-2 text-xs text-fg-secondary">
-          Hosted by {host} · Read only
-        </p>
+        <div className="flex items-center gap-ds-2 border-b px-ds-gutter py-ds-2 text-xs text-fg-secondary">
+          <span className="min-w-0 flex-1 truncate">Hosted by {host} · Read only</span>
+          {current && (
+            <span role="status" className="flex shrink-0 items-center gap-ds-1">
+              {running && <AgentLoadingIcon className="size-ds-icon-xs" />}
+              {current.status === "needs_input" ? "Waiting for host" : stateLabel(current.status)}
+            </span>
+          )}
+        </div>
       )}
       <div
         ref={log}
@@ -156,9 +173,9 @@ export function SharedChatPanel({
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
         }}
-        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto px-ds-gutter py-ds-group"
+        className="chat-scroll selectable min-h-0 flex-1 space-y-ds-4 overflow-y-auto px-ds-gutter pt-ds-group pb-20"
       >
-        {!turns?.length && (
+        {!hasContent && !running && (
           <EmptyState
             compact
             inset="flush"
@@ -174,41 +191,31 @@ export function SharedChatPanel({
             }
           />
         )}
-        {turns?.map((turn, i) =>
-          turn.role === "user" ? (
-            <p
-              key={i}
-              className="ml-auto w-fit max-w-[88%] rounded-ds-lg bg-fill-control px-ds-3 py-ds-2 text-ui wrap-anywhere whitespace-pre-wrap"
-            >
-              {turn.text}
-            </p>
-          ) : (
-            <TaskMarkdown key={i}>{turn.text}</TaskMarkdown>
-          ),
+        {current && <SharedTimeline sharing={sharing} share={share} snapshot={current} />}
+        {running && (
+          <div aria-hidden className="flex items-center gap-ds-2 text-xs text-fg-secondary">
+            <AgentLoadingIcon />
+            Working…
+          </div>
         )}
       </div>
       {error}
-      {!revoked && (
-        <div className="flex items-center justify-end gap-ds-2 pr-[var(--bot-dock-gutter,var(--ds-space-4))] pb-ds-group pl-ds-gutter">
-          {owner && sharing.saveArtifact && <SaveArtifact sharing={sharing} share={share} />}
-          {owner && (
-            <Button
-              size="sm"
-              disabled={busy}
-              variant="secondary"
-              onClick={() =>
-                void run(async () => {
-                  await sharing.stop(share);
-                  close();
-                })
-              }
-            >
-              Stop sharing
-            </Button>
-          )}
-          {sharing.fork && turns && (
-            <ShareDestination sharing={sharing} source={{ kind: "fork", share, turns }} />
-          )}
+      {!revoked && owner && (
+        <div className="flex items-center gap-ds-2 px-ds-gutter pb-ds-group">
+          {sharing.saveArtifact && <SaveArtifact sharing={sharing} share={share} />}
+          <Button
+            size="sm"
+            disabled={busy}
+            variant="secondary"
+            onClick={() =>
+              void run(async () => {
+                await sharing.stop(share);
+                close();
+              })
+            }
+          >
+            Stop sharing
+          </Button>
         </div>
       )}
     </SidePanel>

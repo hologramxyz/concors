@@ -12,7 +12,7 @@ import { useFleet } from "@/machines/fleet-context";
 import { useAudience, useSharing } from "./sharing";
 import type { ShareChoice, Sharing } from "./share-types";
 
-function stateLabel(status: string) {
+export function stateLabel(status: string) {
   return status === "needs_input"
     ? "Needs input"
     : status.charAt(0).toUpperCase() + status.slice(1);
