@@ -140,8 +140,8 @@ export function AccountMenu({
                   className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  {/* The name truncates; tags never do. Your own row says You and leaves your role to
-                      Team settings, so the narrow menu keeps more of your name. */}
+                  {/* The name truncates; tags never do. Only the exceptions are tagged: your own row
+                      says You (your role is in Team settings), and the owner says Owner. */}
                   <span className="flex min-w-0 flex-1 items-center gap-ds-2">
                     <span className="truncate">{m.name}</span>
                     {m.id === auth.user.id && (
@@ -150,9 +150,9 @@ export function AccountMenu({
                       </Badge>
                     )}
                   </span>
-                  {m.id !== auth.user.id && (
+                  {m.id !== auth.user.id && m.id === owner && (
                     <Badge variant="secondary" size="sm">
-                      {m.id === owner ? "Owner" : "Member"}
+                      Owner
                     </Badge>
                   )}
                 </div>

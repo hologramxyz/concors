@@ -45,11 +45,16 @@ export function MobileOrganizationPicker({
               value: item.id,
               label: item.name,
               ...(item.isPersonal && { tag: "Personal" }),
-              trailing: (
-                <Badge variant="secondary">
-                  {item.role.charAt(0).toUpperCase() + item.role.slice(1)}
-                </Badge>
-              ),
+              // Only a role other than the default is tagged: a plain member shows none.
+              ...(item.role && item.role.toLowerCase() !== "member"
+                ? {
+                    trailing: (
+                      <Badge variant="secondary">
+                        {item.role.charAt(0).toUpperCase() + item.role.slice(1)}
+                      </Badge>
+                    ),
+                  }
+                : {}),
             })),
           },
         ]}
