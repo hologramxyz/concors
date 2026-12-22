@@ -131,6 +131,15 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       bots: [bot],
       introduce: false,
     });
+    const design = await post(owner, "", { name: "Design" });
+    await post(owner, design + "/commands", {
+      kind: "room",
+      type: "channel",
+      name: "design",
+      people: [],
+      bots: [],
+      introduce: false,
+    });
     const other = await peer.newPage();
     other.setDefaultTimeout(15000);
     // The two clients each have their own local daemon and independent provider settings.
@@ -207,8 +216,24 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await other.screenshot({ path: testInfo.outputPath("private.png") });
     await other.getByRole("button", { name: /Forked from/ }).click();
     await expect(log).toContainText("Review the release checklist");
-    await button(page, "Shared in #release").click();
+    async function change(from: string, to: string) {
+      await button(page, "Workspace: " + from).click();
+      await page.getByRole("menuitem", { name: to, exact: true }).click();
+      await expect(button(page, "Workspace: " + to)).toBeVisible();
+      await page
+        .getByRole("button", { name: /^Agent status:/ })
+        .first()
+        .click();
+      await expect(page.getByRole("log").first()).toContainText("Review the release checklist");
+    }
+    await change("Studio", "Design");
+    await expect(button(page, "Shared in Studio / #release")).toBeVisible();
+    await expect(button(page, "Only you")).toHaveCount(0);
+    await change("Design", "Personal");
+    await button(page, "Shared in Studio / #release").click();
     await button(page, "Stop sharing").click();
+    await expect(button(page, "Shared in Studio / #release")).toHaveCount(0);
+    await change("Personal", "Studio");
     await expect(button(page, "Only you")).toBeVisible();
     await expect(log).toHaveCount(0, { timeout: 10000 });
     await expect(other.locator('[data-chat-card="stopped"]')).toBeVisible();
