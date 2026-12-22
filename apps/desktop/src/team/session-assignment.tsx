@@ -3,6 +3,7 @@ import {
   BOT_JOB_CAPABILITY,
   QUEUED_COMPLETION_CAPABILITY,
   isPersonalBotChat,
+  agentProviderName,
   type AgentInfo,
 } from "@concors/protocol";
 import { chatName } from "@/agents/chat-actions";
@@ -43,7 +44,6 @@ export function SessionAssignment({
   if (!state?.user || !index || !machine || !source || agent.supervisor || isPersonalBotChat(agent))
     return null;
   const { provider } = agent;
-  if (provider !== "codex" && provider !== "claude") return null;
   const { data, activeTeam, soloData, solo } = state;
   const teams = new Map<string, string>();
   const bots = [
@@ -98,6 +98,7 @@ export function SessionAssignment({
             machineId: machine,
             projectId: agent.projectId,
             provider,
+            providerName: agent.providerLabel ?? agentProviderName(provider),
             sessionId: agent.id,
             title: title || chatName(agent) || "",
             teams,

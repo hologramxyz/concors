@@ -33,7 +33,8 @@ interface SessionTarget {
   sessionId: string;
   machineId: string;
   projectId: string;
-  provider: "codex" | "claude";
+  provider: string;
+  providerName: string;
   title: string;
   teams: Map<string, string>;
   audience: string;
@@ -116,12 +117,14 @@ export function NewRequest({
       const team = scope.teams.get(bot.id);
       if (!team) return;
       await api.assignSession(team, { ...request, sessionId: scope.sessionId });
-    } else
+    } else if (agent === "codex" || agent === "claude")
       await api.startBotJob(scope.teamId, {
         ...request,
+        provider: agent,
         roomId: scope.roomId,
         threadId: scope.threadId,
       });
+    else return;
     await refresh();
     close();
   };
@@ -138,8 +141,7 @@ export function NewRequest({
           <DialogDescription>
             {target ? (
               <>
-                <strong>{project?.name}</strong> · {machine?.host.label} ·{" "}
-                {agent === "codex" ? "Codex" : "Claude Code"}
+                <strong>{project?.name}</strong> · {machine?.host.label} · {target.providerName}
                 <br />
                 The bot continues this session and reports back in your DM. {target.audience}
               </>

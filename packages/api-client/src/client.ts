@@ -754,7 +754,10 @@ export class ApiClient {
   }
   async assignSession(
     team: string,
-    body: Omit<StartBotJob, "roomId" | "threadId"> & { sessionId: string },
+    body: Omit<StartBotJob, "roomId" | "threadId" | "provider"> & {
+      sessionId: string;
+      provider: string;
+    },
   ) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/session-jobs", {
