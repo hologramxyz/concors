@@ -61,17 +61,20 @@ export function NewBot({
   );
 }
 
-export function BotDot({ needsYou, floating }: { needsYou: boolean; floating?: boolean }) {
+export function BotDot({ needsYou, ring }: { needsYou: boolean; ring?: string }) {
   return (
     <span
       aria-hidden="true"
       title={needsYou ? "Needs you" : "Unread"}
       className={cn(
-        "size-ds-2 shrink-0 rounded-full",
-        // The design system's marks: attention for needs you, ink for something new.
+        // The design system's marks: attention for needs you, ink for something new. On a
+        // launcher it is the Icon badge's 6px dot; in a row, beside the name, the larger one.
+        ring ? "size-[6px]" : "size-ds-2",
+        "shrink-0 rounded-full",
         needsYou ? "bg-attention-mark" : "bg-primary",
-        // On the launcher's rounded end, where its edge crosses 45 degrees, for a circle or a pill.
-        floating && "absolute top-0.5 right-0.5 ring-2 ring-surface",
+        // On a launcher, a 2px ring of the launcher's own glass, so the dot is cut out of it with
+        // no halo of another colour; where it sits is the launcher's to say.
+        ring && cn("absolute ring-2", ring),
       )}
     />
   );

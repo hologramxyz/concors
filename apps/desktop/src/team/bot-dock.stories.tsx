@@ -16,7 +16,18 @@ const createPrivate = fn();
 
 const names = ["Scout", "Writer", "Editor", "Reviewer", "Indexer"];
 
-function Example({ compact = false, empty = false, bots: only = names }) {
+// `row` is the width of the phone's header row the dock sits in.
+function Example({
+  compact = false,
+  empty = false,
+  bots: only = names,
+  row,
+}: {
+  compact?: boolean;
+  empty?: boolean;
+  bots?: string[];
+  row?: number;
+}) {
   const state = storyTeam();
   const view = state.data.data;
   const sample = view?.bots[0];
@@ -51,7 +62,10 @@ function Example({ compact = false, empty = false, bots: only = names }) {
       }}
     >
       <CompactLayoutContext.Provider value={compact}>
-        <div className="relative flex h-dvh justify-end bg-canvas p-ds-2">
+        <div
+          className="relative flex h-dvh justify-end bg-canvas p-ds-2"
+          style={row ? { width: row } : undefined}
+        >
           <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
         </div>
       </CompactLayoutContext.Provider>
@@ -82,6 +96,28 @@ async function expectFits(launcher: HTMLElement, height: number) {
   await expect(faces.top - (faces.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
 }
 
+// The dot is the Icon badge's 6px, centred on the launcher's rounded end where it crosses 45
+// degrees, and on desktop its ring is the launcher's own glass, so it has no halo.
+async function expectDot(launcher: HTMLElement, glass: boolean) {
+  const dot = launcher.querySelector<HTMLElement>('[title="Unread"], [title="Needs you"]');
+  if (!dot) throw new Error("No dot");
+  const box = dot.getBoundingClientRect();
+  await expect(box.width).toBeCloseTo(6, 0);
+  await expect(box.height).toBeCloseTo(6, 0);
+  const outer = launcher.getBoundingClientRect();
+  const radius = outer.height / 2;
+  const off = Math.hypot(
+    box.left + box.width / 2 - (outer.right - radius),
+    box.top + box.height / 2 - (outer.top + radius),
+  );
+  // Within 2px: the phone's glass has a 1px border from mobile.css, which stories do not load.
+  await expect(Math.abs(off - radius)).toBeLessThan(2);
+  if (glass)
+    await expect(getComputedStyle(dot).boxShadow).toContain(
+      getComputedStyle(launcher).backgroundColor,
+    );
+}
+
 export const Directory: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
@@ -98,6 +134,7 @@ export const Directory: StoryObj = {
       "+2",
     );
     await expectFits(launcher, 44);
+    await expectDot(launcher, true);
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("Bots", { exact: true })).toBeVisible());
     await expect(canvas.queryByText("Indexer")).toBeNull();
@@ -112,14 +149,15 @@ export const Directory: StoryObj = {
 };
 
 export const OneBot: StoryObj = {
-  render: () => <Example bots={["Scout"]} />,
+  render: () => <Example bots={["Editor"]} />,
   play: async ({ canvas }) => {
-    // One bot keeps the round launcher, its face filling it.
+    // One bot keeps the round launcher, its face filling it, with the same dot.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(1);
     const box = launcher.getBoundingClientRect();
     await expect(box.width).toBeCloseTo(box.height, 0);
     await expectFits(launcher, 44);
+    await expectDot(launcher, true);
   },
 };
 
@@ -166,7 +204,8 @@ export const FirstBot: StoryObj = {
 };
 
 export const Compact: StoryObj = {
-  render: () => <Example compact />,
+  // A 390pt iPhone's header row.
+  render: () => <Example compact row={366} />,
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
@@ -174,11 +213,43 @@ export const Compact: StoryObj = {
       "+2",
     );
     await expectFits(launcher, 40);
+    await expectDot(launcher, false);
     await userEvent.click(launcher);
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+export const CompactNarrow: StoryObj = {
+  // An iPhone mini's or SE's header row: one face and a count, so the project switcher keeps room.
+  render: () => <Example compact row={351} />,
+  play: async ({ canvas }) => {
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    const faces = launcher.querySelectorAll("[data-bot-character]");
+    await expect([...faces].map((face) => face.getAttribute("data-bot-character"))).toEqual([
+      "Editor",
+    ]);
+    await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
+      "+3",
+    );
+    await expectFits(launcher, 40);
+    await expectDot(launcher, false);
+    await expect(launcher.getBoundingClientRect().width).toBeGreaterThan(40);
+  },
+};
+
+export const CompactNarrowTwoBots: StoryObj = {
+  render: () => <Example compact row={351} bots={["Scout", "Editor"]} />,
+  play: async ({ canvas }) => {
+    // Two bots on a narrow phone: one face and "+1", not two faces.
+    const launcher = canvas.getByRole("button", { name: "Open bot chats" });
+    await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(1);
+    await expect(launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count")).toBe(
+      "+1",
+    );
+    await expectFits(launcher, 40);
   },
 };
 

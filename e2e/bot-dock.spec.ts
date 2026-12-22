@@ -117,8 +117,15 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const pill = await globalLauncher.boundingBox();
   expect(pill?.height).toBe(44);
   expect(pill?.width).toBeGreaterThan(88);
+  // The unread dot is the Icon badge's 6px, ringed in the launcher's own glass: no halo in dark.
+  const dot = globalLauncher.locator('[title="Unread"]');
+  const dotBox = await dot.boundingBox();
+  expect(dotBox?.width).toBe(6);
+  expect(dotBox?.height).toBe(6);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  const glass = await globalLauncher.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await dot.evaluate((el) => getComputedStyle(el).boxShadow)).toContain(glass);
   await page.screenshot({ path: testInfo.outputPath("project-bots.png"), animations: "disabled" });
   await page.emulateMedia({ colorScheme: "light" });
   await expect(

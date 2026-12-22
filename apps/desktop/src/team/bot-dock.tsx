@@ -28,6 +28,7 @@ import { TeamConversation } from "./conversation";
 import {
   changeWindow,
   clusterFaces,
+  clusterLimitFor,
   directoryWidth,
   dismissesDirectory,
   dockLayout,
@@ -229,6 +230,17 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
+  const [row, setRow] = useState(0);
+  useLayoutEffect(() => {
+    const header = dock.current?.parentElement;
+    if (!header || !compact || !available) return;
+    const measure = () => setRow(header.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [compact, available]);
   // The page keeps a gutter clear of the launcher (`--bot-dock-gutter`), so tell it how wide the
   // launcher is: the pill grows with the faces and the count. Written only when it changes, and
   // removed when the dock goes away or is hidden (Settings), where the gutter falls back to the
@@ -304,13 +316,14 @@ function Dock(props: Props) {
     entries,
     windows.minimized,
     visible.map((entry) => entry.key),
+    clusterLimitFor(compact, row),
   );
   // The dot is about the front face: attention on a chat already on screen does not count.
   const front = faces[0];
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
   const more = entries.length - faces.length;
-  const pill = faces.length > 1;
+  const pill = faces.length > 1 || more > 0;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
@@ -396,12 +409,20 @@ function Dock(props: Props) {
       ) : (
         <Bot className="size-ds-icon-lg" />
       )}
-      {overflow && <BotDot needsYou={overflow.needsYou} floating />}
+      {overflow && (
+        // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill:
+        // about 6px in from the corner of the 44 on desktop, and of the 40 on the phone, whose
+        // glass adds a 1px border.
+        <BotDot
+          needsYou={overflow.needsYou}
+          ring={compact ? "top-0.5 right-0.5 ring-surface/38" : "top-1 right-1 ring-glass"}
+        />
+      )}
     </button>
   );
   if (compact)
     return (
-      <aside data-bot-dock="" aria-label="Bot chats">
+      <aside ref={dock} data-bot-dock="" aria-label="Bot chats">
         {launcher}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
@@ -563,11 +584,11 @@ function Dock(props: Props) {
 }
 
 // One face fills the circle. Several sit side by side in the pill, needs-you first, with a count
-// of the others after them; nothing overlaps. On hover or keyboard focus the faces grow a little,
+// of the others after them (one face and the count on a narrow phone); nothing overlaps. On hover or keyboard focus the faces grow a little,
 // inside the pill's padding (desktop only: a phone has no hover, and a tap opens the same list);
 // reduced motion keeps them still.
 function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
-  const size = faces.length === 1 ? 28 : 24;
+  const size = faces.length === 1 && !more ? 28 : 24;
   return (
     <>
       <span

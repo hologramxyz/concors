@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   changeWindow,
   clusterFaces,
+  clusterLimitFor,
   dismissesDirectory,
   dockLayout,
   emptyWindows,
@@ -68,4 +69,19 @@ it("puts whoever needs you in front of the launcher, then unread, then minimized
   ]);
   expect(clusterFaces([bot("only")], [])).toHaveLength(1);
   expect(clusterFaces([], [])).toEqual([]);
+});
+
+it("shows one face on a narrow phone's header row and two everywhere else", () => {
+  const entries = ["waiting", "b", "c"].map((key) => ({
+    key,
+    needsYou: key === "waiting",
+    unread: false,
+  }));
+  expect(clusterFaces(entries, [], [], clusterLimitFor(true, 351)).map((e) => e.key)).toEqual([
+    "waiting",
+  ]);
+  expect(clusterFaces(entries, [], [], clusterLimitFor(true, 366))).toHaveLength(2);
+  // Not measured yet, and desktop whatever its width.
+  expect(clusterLimitFor(true, 0)).toBe(2);
+  expect(clusterLimitFor(false, 300)).toBe(2);
 });
