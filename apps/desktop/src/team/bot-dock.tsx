@@ -27,7 +27,7 @@ import { CustomizeAvatar } from "./bot-customize";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
-import { arrive, boxOf, grow, shrink, type Box } from "./bot-morph";
+import { arrive, boxOf, dissolve, grow, leave, shrink, type Box } from "./bot-morph";
 import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
@@ -361,11 +361,12 @@ function Dock(props: Props) {
     setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
     setOpen(false);
   }, [request, requested]);
-  // The surfaces that morph: the panel, and each floating chat by key. `morphFrom` is the box the
-  // next one to appear grows out of; `returned` is set when a surface has shrunk into the launcher.
+  // The surfaces that morph: the panel, and each floating chat by key. `morphFrom` is what the next
+  // one to appear grows out of: the launcher's box, or the shell of the surface it replaces;
+  // `returned` is set when a surface has shrunk into the launcher.
   const panelRef = useRef<HTMLDivElement>(null);
   const chatRefs = useRef(new Map<string, HTMLDivElement>());
-  const morphFrom = useRef<Box | null>(null);
+  const morphFrom = useRef<Box | HTMLElement | null>(null);
   const returned = useRef(false);
   // While a surface shrinks into it, the launcher waits to come back.
   const [shrinking, setShrinking] = useState(0);
@@ -380,12 +381,10 @@ function Dock(props: Props) {
   };
   const shown = useRef<string[]>([]);
   const panelShown = useRef(false);
-  // One surface turning into another in the same corner: the new one grows out of the old one's
-  // box while the old one's content fades over it.
+  // One surface turning into another in the same corner: the old one's content fades, and its
+  // shell resizes into the new one.
   const handOver = (from: Element) => {
-    morphFrom.current = boxOf(from);
-    if (dock.current && from instanceof HTMLElement)
-      void shrink(from, dock.current, boxOf(from), () => undefined);
+    if (dock.current && from instanceof HTMLElement) morphFrom.current = leave(from, dock.current);
   };
   // Put away by the person (close, Esc, a press outside): the panel shrinks into the launcher, or,
   // with chats waiting behind it, turns back into them.
@@ -433,8 +432,11 @@ function Dock(props: Props) {
     // a press on the page, and not one appearing while the panel is open.
     const focused = document.activeElement;
     const ours = !focused || focused === document.body || !!dock.current?.contains(focused);
+    const layer = dock.current;
     for (const element of appeared) {
-      grow(element, morphFrom.current);
+      // A shell turns into one surface only; any other appearing with it rises into place.
+      if (layer) grow(element, layer, morphFrom.current);
+      if (morphFrom.current instanceof HTMLElement) morphFrom.current = null;
       if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
@@ -444,7 +446,8 @@ function Dock(props: Props) {
         (field ?? element).focus({ preventScroll: true });
       });
     }
-    // A box is for the render right after it was set, never a later one.
+    // A box or shell is for the render right after it was set, never a later one.
+    if (morphFrom.current instanceof HTMLElement) dissolve(morphFrom.current);
     morphFrom.current = null;
     const launcher = launcherRef.current;
     if (launcher && returned.current) {

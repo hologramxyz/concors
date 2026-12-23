@@ -180,24 +180,37 @@ async function expectSurface(surface: Element, corner: DOMRect, reduced = false)
   const box = surface.getBoundingClientRect();
   await expect(box.right).toBeCloseTo(corner.right, 0);
   await expect(box.bottom).toBeCloseTo(corner.bottom, 0);
-  const effects = surface
-    .getAnimations()
-    .map((animation) => animation.effect as KeyframeEffect)
-    .map((effect) => ({
-      keys: Object.keys(effect.getKeyframes()[0] ?? {}),
-      ...effect.getTiming(),
-    }));
-  const clip = effects.find((effect) => effect.keys.includes("clipPath"));
+  const effects = (element: Element | null) =>
+    (element?.getAnimations() ?? []).map((animation) => animation.effect as KeyframeEffect);
+  const fade = effects(surface).find((effect) => "opacity" in (effect.getKeyframes()[0] ?? {}));
+  const shell = document.querySelector('[data-bot-dock] > [aria-hidden="true"]');
   if (reduced) {
-    await expect(clip).toBeUndefined();
-    await expect(effects.find((effect) => effect.keys.includes("opacity"))?.duration).toBe(
-      parseFloat(primitive.motion.duration.fast),
-    );
-  } else {
-    await expect(clip?.duration).toBe(parseFloat(primitive.motion.duration.base));
-    await expect(clip?.easing).toBe(primitive.motion.easing.move);
+    // A plain quick fade: no shell.
+    await expect(shell).toBeNull();
+    await expect(fade?.getTiming().duration).toBe(parseFloat(primitive.motion.duration.quick));
+    return;
   }
+  // One shell goes from the launcher's shape to the surface's: width, height and corners.
+  const [resize] = effects(shell);
+  const [from, to] = resize?.getKeyframes() ?? [];
+  await expect(parseFloat(String(from?.["width"]))).toBeCloseTo(corner.width, 0);
+  await expect(parseFloat(String(from?.["height"]))).toBeCloseTo(corner.height, 0);
+  await expect(from?.["borderRadius"]).toBe(`${corner.height / 2}px`);
+  await expect(parseFloat(String(to?.["width"]))).toBeCloseTo(box.width, 0);
+  await expect(parseFloat(String(to?.["height"]))).toBeCloseTo(box.height, 0);
+  await expect(resize?.getTiming().duration).toBe(parseFloat(primitive.motion.duration.base));
+  await expect(resize?.getTiming().easing).toBe(primitive.motion.easing.move);
+  // The surface itself waits under its shell.
+  await expect(fade?.getTiming().duration).toBe(parseFloat(primitive.motion.duration.base));
 }
+
+/** Every morph and fade in the dock has finished. */
+const settled = () =>
+  waitFor(() =>
+    expect(
+      document.querySelector("[data-bot-dock]")?.getAnimations({ subtree: true }) ?? [],
+    ).toHaveLength(0),
+  );
 
 const reduceMotion = () => {
   const real = window.matchMedia;
@@ -252,7 +265,7 @@ export const MorphReducedMotion: StoryObj = {
   render: () => <Example />,
   beforeEach: reduceMotion,
   play: async ({ canvas, userEvent }) => {
-    // Reduced motion: no growing, only a fade at `fast`, both ways.
+    // Reduced motion: no shape, only a fade at `quick`, both ways.
     const launcher = canvas.getByRole("button", { name: "Open bot chats" });
     const corner = launcher.getBoundingClientRect();
     await userEvent.click(launcher);
@@ -427,5 +440,7 @@ export const SameName: StoryObj = {
       expect(canvas.getByRole("button", { name: "scout Personal" })).toBeVisible(),
     );
     await expect(canvas.getByRole("button", { name: "scout Northwind" })).toBeVisible();
+    // Checked for contrast once the list has faded in.
+    await settled();
   },
 };

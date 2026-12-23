@@ -2,11 +2,11 @@ import { primitive } from "@/design-system/tokens";
 import { duration, reducedMotion } from "@/lib/motion";
 
 /**
- * The launcher and what it opens are one surface at a time: the Bots panel and a floating chat grow
- * out of the launcher and shrink back into it. All of them sit on the same bottom-right corner, so
- * the morph is a clip of the surface down to a box of the launcher's (or the panel's) size in that
- * corner, rounded as that box is, while the content fades in over the last two thirds (or out with
- * the whole closing). It does not move anything else on the page. Reduced motion is a plain fade.
+ * The launcher and what it opens are one surface: the Bots panel and a floating chat open out of
+ * the launcher's shape and close back into it, and the panel turns into a chat by resizing. What
+ * moves is a shell (the surface without its content) whose width, height and corners go from one
+ * shape to the other, on the bottom-right corner they all share. Content fades in once the shell is
+ * open and out before it closes. Nothing else on the page moves. Reduced motion is a plain fade.
  */
 export interface Box {
   width: number;
@@ -16,95 +16,198 @@ export interface Box {
 
 export function boxOf(element: Element): Box {
   const { width, height } = element.getBoundingClientRect();
-  return { width, height, radius: parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0 };
-}
-
-// At rest the clip reaches this far past the surface, so it never cuts the surface's shadow.
-const spill = 48;
-
-/** The surface clipped to `box` in its bottom-right corner. */
-export function cornerClip(surface: { width: number; height: number }, box: Box) {
-  const top = Math.max(0, surface.height - box.height);
-  const left = Math.max(0, surface.width - box.width);
-  return `inset(${top}px 0px 0px ${left}px round ${box.radius}px)`;
-}
-
-/** The whole surface, and its shadow. */
-export function openClip(radius: number) {
-  return `inset(-${spill}px round ${radius + spill}px)`;
+  // A pill's radius is a token far larger than it is; its corners are half its height.
+  const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
+  return { width, height, radius: Math.min(radius, width / 2, height / 2) };
 }
 
 const { easing } = primitive.motion;
-const running = new WeakMap<HTMLElement, Animation[]>();
 
-// Reversing halfway carries on from where it is: a new morph starts from the clip and the fade a
-// running one has reached.
+/** A surface's own corners, which may differ top and bottom. */
+const cornersOf = (element: Element) => getComputedStyle(element).borderRadius;
+
+const shapeOf = (box: Box) => ({
+  width: `${box.width}px`,
+  height: `${box.height}px`,
+  borderRadius: `${box.radius}px`,
+});
+
+// The shell of a surface on screen: while it moves, the surface itself is hidden. A morph that
+// starts on a surface whose shell is still moving carries on from where that shell has got to.
+const shells = new WeakMap<HTMLElement, { shell: HTMLElement; animations: Animation[] }>();
+
 function takeOver(element: HTMLElement) {
-  const animations = running.get(element) ?? [];
-  const moving = animations.some((animation) => animation.playState === "running");
-  const opacity = (node: Element | null) =>
-    moving && node ? Number(getComputedStyle(node).opacity) : 1;
-  const clip = moving ? getComputedStyle(element).clipPath : "none";
-  const from = {
-    clip: clip === "none" ? undefined : clip,
-    content: opacity(element.firstElementChild),
-    whole: opacity(element),
-  };
+  const running = shells.get(element);
+  shells.delete(element);
+  if (!running) return undefined;
+  const { shell, animations } = running;
+  const now = getComputedStyle(shell);
+  const from = { width: now.width, height: now.height, borderRadius: now.borderRadius };
   for (const animation of animations) animation.cancel();
-  running.delete(element);
-  return from;
+  for (const animation of element.getAnimations({ subtree: true })) animation.cancel();
+  Object.assign(shell.style, from);
+  return shell;
 }
 
-/**
- * Grows `element` out of `from` (the launcher's or the panel's box). Without one, as when a chat
- * comes back from its full page, it rises into place as panes do.
- */
-export function grow(element: HTMLElement, from: Box | null) {
-  if (!element.animate) return;
-  const was = takeOver(element);
-  const content = [...element.children];
-  let animations: Animation[];
-  if (reducedMotion()) {
-    animations = [
-      element.animate({ opacity: [0, 1] }, { duration: duration("fast"), easing: easing.out }),
-    ];
-  } else if (!from && !was.clip) {
-    animations = [
-      element.animate(
-        { opacity: [0, 1], transform: ["translateY(8px)", "none"] },
-        { duration: duration("base"), easing: easing.out },
-      ),
-    ];
-  } else {
-    const time = duration("base");
-    const { width, height } = element.getBoundingClientRect();
-    const start = was.clip ?? cornerClip({ width, height }, from as Box);
-    const opacity = was.clip ? was.content : 0;
-    animations = [
-      element.animate(
-        { clipPath: [start, openClip(boxOf(element).radius)] },
-        { duration: time, easing: easing.move },
-      ),
-      ...content.map((child) =>
-        child.animate(
-          [
-            { opacity, offset: 0 },
-            { opacity, offset: opacity ? 0 : 1 / 3 },
-            { opacity: 1, offset: 1 },
-          ],
-          { duration: time, easing: easing.out },
-        ),
-      ),
-    ];
+/** Pinned to `layer` at `element`'s bottom-right corner, where every surface here is anchored. */
+function pin(shell: HTMLElement, element: Element, layer: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const origin = layer.getBoundingClientRect();
+  Object.assign(shell.style, {
+    position: "absolute",
+    right: `${origin.right - rect.right}px`,
+    bottom: `${origin.bottom - rect.bottom}px`,
+    // Its own size, whatever the layer allows.
+    maxWidth: "none",
+    maxHeight: "none",
+    minWidth: "0",
+    minHeight: "0",
+    margin: "0",
+    overflow: "hidden",
+    pointerEvents: "none",
+    // Over whatever takes its place.
+    zIndex: "1",
+  });
+}
+
+/** A copy of `element` that stands for nothing: no ids, labels-by-placeholder or form names. */
+function copyOf(element: HTMLElement, deep: boolean) {
+  const copy = element.cloneNode(deep) as HTMLElement;
+  copy.inert = true;
+  copy.setAttribute("aria-hidden", "true");
+  for (const node of [copy, ...copy.querySelectorAll("[id], [placeholder], [name]")]) {
+    node.removeAttribute("id");
+    node.removeAttribute("placeholder");
+    node.removeAttribute("name");
+    node.removeAttribute("role");
+    node.removeAttribute("aria-label");
   }
-  running.set(element, animations);
+  copy.removeAttribute("tabindex");
+  return copy;
 }
 
 /**
- * Shrinks `element` into `to` (the launcher's box, in the same corner, or its own box to only fade
- * its content, as the panel does under the chat it turns into) and calls `done` at once,
- * which hides it. What shrinks is an inert copy left in its place inside `layer`, so the chat is
- * already put away while it moves: a reply arriving then stays unread.
+ * Leaves an inert copy of `element` in its place in `layer`, its content fading out, for the
+ * caller to hide the real one at once (a reply arriving then stays unread). The copy is the shell
+ * that the next surface grows out of (`grow`) or that shrinks into the launcher (`shrink`).
+ */
+export function leave(element: HTMLElement, layer: HTMLElement): HTMLElement {
+  const moving = takeOver(element);
+  if (moving) return moving;
+  const rect = element.getBoundingClientRect();
+  const shell = copyOf(element, true);
+  pin(shell, element, layer);
+  Object.assign(shell.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+  layer.append(shell);
+  // A copy does not keep where it was scrolled to, what was typed or what a canvas (a bot's face)
+  // drew: carry them over.
+  const copies = shell.querySelectorAll<HTMLElement>("*");
+  element.querySelectorAll<HTMLElement>("*").forEach((node, index) => {
+    const copy = copies[index];
+    if (!copy) return;
+    // A new element would play its entrance (a bubble sliding in) again.
+    copy.style.animation = "none";
+    if (node.scrollTop || node.scrollLeft) copy.scrollTo(node.scrollLeft, node.scrollTop);
+    if (node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)
+      (copy as HTMLTextAreaElement | HTMLInputElement).value = node.value;
+    if (node instanceof HTMLCanvasElement && node.width && node.height)
+      (copy as HTMLCanvasElement).getContext("2d")?.drawImage(node, 0, 0);
+  });
+  if (!shell.animate) return shell;
+  if (reducedMotion()) {
+    shell.animate(
+      { opacity: [1, 0] },
+      { duration: duration("quick", true), easing: easing.in, fill: "forwards" },
+    );
+  } else {
+    for (const child of shell.children)
+      child.animate(
+        { opacity: [Number(getComputedStyle(element).opacity) || 1, 0] },
+        { duration: duration("fast", true), easing: easing.in, fill: "forwards" },
+      );
+  }
+  return shell;
+}
+
+/** Takes `shell` away: the opening it stood for went nowhere. */
+export function dissolve(shell: HTMLElement) {
+  if (!shell.animate) return shell.remove();
+  shell.animate(
+    { opacity: [Number(getComputedStyle(shell).opacity), 0] },
+    { duration: duration("quick", true), easing: easing.in, fill: "forwards" },
+  ).onfinish = () => shell.remove();
+}
+
+/**
+ * Opens `element` out of `from`: the launcher's shape (a box) or the shell another surface left
+ * (`leave`), which then resizes into this one. Without either, as when a chat comes back from its
+ * full page, it rises into place as panes do.
+ */
+export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLElement | null) {
+  if (!element.animate) return from instanceof HTMLElement ? from.remove() : undefined;
+  const moving = takeOver(element);
+  const source = moving ?? from;
+  if (reducedMotion()) {
+    if (source instanceof HTMLElement) dissolve(source);
+    element.animate(
+      { opacity: [0, 1] },
+      { duration: duration("quick"), easing: easing.out },
+    );
+    return;
+  }
+  if (!source) {
+    element.animate(
+      { opacity: [0, 1], transform: ["translateY(8px)", "none"] },
+      { duration: duration("base"), easing: easing.out },
+    );
+    return;
+  }
+  let shell: HTMLElement;
+  let start: Keyframe;
+  // A shell another surface left starts to move once that surface's content has gone.
+  const wait = source instanceof HTMLElement && !moving ? duration("fast", true) : 0;
+  if (source instanceof HTMLElement) {
+    shell = source;
+    const now = getComputedStyle(shell);
+    start = { width: now.width, height: now.height, borderRadius: now.borderRadius };
+  } else {
+    // The surface's own shell, without its content, in the launcher's shape.
+    shell = copyOf(element, false);
+    shell.removeAttribute("style");
+    start = shapeOf(source);
+    Object.assign(shell.style, start);
+  }
+  // Out of the layer's flow before it joins it, or it would push the surface it measures aside.
+  pin(shell, element, layer);
+  if (!shell.isConnected) layer.append(shell);
+  const { width, height } = element.getBoundingClientRect();
+  const time = duration("base");
+  const animations = [
+    shell.animate(
+      [start, { width: `${width}px`, height: `${height}px`, borderRadius: cornersOf(element) }],
+      { duration: time, delay: wait, easing: easing.move, fill: "both" },
+    ),
+    // The surface waits under its shell, then its content fades in once the shell is open.
+    element.animate({ opacity: [0, 0] }, { duration: wait + time }),
+    ...[...element.children].map((child) =>
+      child.animate(
+        { opacity: [0, 1] },
+        { duration: duration("fast"), delay: wait + time, easing: easing.out, fill: "backwards" },
+      ),
+    ),
+  ];
+  const [resize] = animations;
+  if (resize)
+    resize.onfinish = () => {
+      shell.remove();
+      if (shells.get(element)?.shell === shell) shells.delete(element);
+    };
+  shells.set(element, { shell, animations });
+}
+
+/**
+ * Closes `element` into `to` (the launcher's shape) and calls `done` at once, which hides it: its
+ * content fades out first, then its shell shrinks into the launcher.
  */
 export function shrink(
   element: HTMLElement,
@@ -112,75 +215,35 @@ export function shrink(
   to: Box,
   done: () => void,
 ): Promise<void> {
-  if (!element.animate) {
-    done();
-    return Promise.resolve();
-  }
-  const was = takeOver(element);
-  const rect = element.getBoundingClientRect();
-  const origin = layer.getBoundingClientRect();
-  const radius = boxOf(element).radius;
-  const ghost = element.cloneNode(true) as HTMLElement;
-  ghost.inert = true;
-  ghost.setAttribute("aria-hidden", "true");
-  // Nothing in it may stand for the real thing: no ids, labels-by-placeholder or form names (a
-  // copied checked radio would uncheck the real one).
-  for (const node of [ghost, ...ghost.querySelectorAll("[id], [placeholder], [name]")]) {
-    node.removeAttribute("id");
-    node.removeAttribute("placeholder");
-    node.removeAttribute("name");
-  }
-  Object.assign(ghost.style, {
-    // From the layer's bottom-right corner, where the dock is anchored: its top moves as it
-    // shrinks once the surface has gone.
-    position: "absolute",
-    right: `${origin.right - rect.right}px`,
-    bottom: `${origin.bottom - rect.bottom}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
-    // Its own size, whatever the layer has shrunk to.
-    maxWidth: "none",
-    maxHeight: "none",
-    margin: "0",
-    pointerEvents: "none",
-    // Over whatever takes its place, such as the chat the panel turns into.
-    zIndex: "1",
-  });
-  layer.append(ghost);
-  // A copy does not keep where it was scrolled to, what was typed or what a canvas (a bot's face)
-  // drew: carry them over.
-  const copies = ghost.querySelectorAll<HTMLElement>("*");
-  element.querySelectorAll<HTMLElement>("*").forEach((node, index) => {
-    const copy = copies[index];
-    if (!copy) return;
-    if (node.scrollTop || node.scrollLeft) copy.scrollTo(node.scrollLeft, node.scrollTop);
-    if (node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)
-      (copy as HTMLTextAreaElement | HTMLInputElement).value = node.value;
-    if (node instanceof HTMLCanvasElement && node.width && node.height)
-      (copy as HTMLCanvasElement).getContext("2d")?.drawImage(node, 0, 0);
-  });
+  const shell = leave(element, layer);
   done();
-  let animation: Animation;
-  if (reducedMotion()) {
-    animation = ghost.animate(
-      { opacity: [was.whole, 0] },
-      { duration: duration("fast", true), easing: easing.in, fill: "forwards" },
-    );
-  } else {
-    const options = {
-      duration: duration("base", true),
-      easing: easing.in,
-      fill: "forwards" as const,
-    };
-    animation = ghost.animate(
-      { clipPath: [was.clip ?? openClip(radius), cornerClip(rect, to)] },
-      options,
-    );
-    for (const child of ghost.children) child.animate({ opacity: [was.content, 0] }, options);
+  if (!shell.animate || reducedMotion()) {
+    return new Promise<void>((resolve) => {
+      const last = shell.getAnimations().at(-1);
+      if (!last) {
+        shell.remove();
+        return resolve();
+      }
+      last.onfinish = () => {
+        shell.remove();
+        resolve();
+      };
+    });
   }
+  const now = getComputedStyle(shell);
+  // The content goes first, then the shape.
+  const animation = shell.animate(
+    [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
+    {
+      duration: duration("base", true),
+      delay: duration("fast", true),
+      easing: easing.in,
+      fill: "both",
+    },
+  );
   return new Promise<void>((resolve) => {
     animation.onfinish = () => {
-      ghost.remove();
+      shell.remove();
       resolve();
     };
   });
