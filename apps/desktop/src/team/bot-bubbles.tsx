@@ -321,6 +321,7 @@ export function BubbleWorking({
 export function BubbleLive({
   avatar,
   status,
+  loader,
   text,
   arriveAfter,
   children,
@@ -329,6 +330,8 @@ export function BubbleLive({
 }: Omit<ComponentProps<"div">, "children"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /** How the dots move while it works (working-face.ts): a personal bot's turn says. */
+  loader?: WorkingLoaderKind | undefined;
   /** The row arrives like a message, this many ms from now (useArrival). */
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
@@ -384,7 +387,7 @@ export function BubbleLive({
                 if (talking && event.target === event.currentTarget) setLeaving(false);
               }}
             >
-              <WorkingStatus label={status} />
+              <WorkingStatus label={status} loader={loader} />
             </div>
           )}
           {talking && (

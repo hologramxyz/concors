@@ -37,6 +37,13 @@ export const THINKING: WorkingFace = { state: "thinking", loader: "pulse" };
 /** A personal bot with no tool running yet, including the moment between your send and its turn. */
 export const THINKING_ALOUD: WorkingFace = { ...THINKING, label: LIVE_VERBS.thinking };
 
+/**
+ * Whether the turn is writing words rather than doing something: no tool running, no checklist,
+ * nothing it waits for. A personal bot's reply at the foot of such a turn is the one being written.
+ */
+export const writingWords = (face: WorkingFace) =>
+  face.state === "thinking" && face.label === THINKING_ALOUD.label;
+
 const PLANNING: WorkingFace = { state: "planning", loader: "pulse", label: "Planning" };
 
 /** Tools that fetch one page rather than search for many: reading. */
