@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 import { Bookmark, Copy, Ellipsis, ThumbsUp } from "lucide-react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
@@ -23,6 +23,7 @@ import { actions, ids, storyTeam, view } from "./story-fixtures";
 import type { WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
 import { WorkingStatus } from "./working-status";
+import { gliding, observeFoot } from "./glide-end";
 
 const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -472,11 +473,18 @@ export const LiveStatusWithLabel: Story = {
     await waitFor(() =>
       expect(status).toHaveAccessibleName("Agent is working: Searching for working-status"),
     );
-    await expect(status.querySelector("[data-status-words]")).toHaveTextContent(
-      "Searching for working-status",
+    // The old words fade out where they were first, alone: never two sets of words at once.
+    await expect(status.querySelector("[data-status-leaving]")).toHaveTextContent(
+      "Reading src/team/composer.tsx",
     );
-    // The old words fade out where they were, then go.
-    await waitFor(() => expect(status.querySelector("[data-status-leaving]")).toBeNull());
+    await expect(status.querySelector("[data-status-words]")).toBeNull();
+    // Then the new ones fade in in their place.
+    await waitFor(() =>
+      expect(status.querySelector("[data-status-words]")).toHaveTextContent(
+        "Searching for working-status",
+      ),
+    );
+    await expect(status.querySelector("[data-status-leaving]")).toBeNull();
   },
 };
 
@@ -891,5 +899,181 @@ export const LoaderChanges: Story = {
     );
     await expect(words()).toBe(left);
     await waitFor(() => expect(canvasElement.querySelector("[data-loader-leaving]")).toBeNull());
+  },
+};
+
+/** A floating bot chat's size: 360 wide, 560 tall. */
+const NARROW = { width: 360, height: 560 };
+
+/** Each frame's box of `element` for `ms`, from the next frame. */
+async function frames(element: () => HTMLElement | null, ms: number) {
+  const boxes: DOMRect[] = [];
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    await frame();
+    const found = element();
+    if (found) boxes.push(found.getBoundingClientRect());
+  }
+  return boxes;
+}
+
+/**
+ * A reply streaming in a floating chat's 360 column: the bubble is as wide as its words at once,
+ * with nothing easing its width, and from its first wrapped line on it keeps its full width and only
+ * grows downward, a whole pixel at a time.
+ */
+export const StreamingNarrow: Story = {
+  render: () => (
+    <div style={{ width: NARROW.width }}>
+      <Writing steps={REPLY} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const bubble = () => canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+    const seen: DOMRect[] = [];
+    for (const _ of REPLY) {
+      press(canvasElement, "More words");
+      seen.push(...(await frames(bubble, 400)));
+    }
+    const wrapped = seen.findIndex((box) => box.height > 48.5);
+    await expect(wrapped).toBeGreaterThan(-1);
+    const full = seen[wrapped]?.width ?? 0;
+    for (const box of seen.slice(wrapped)) {
+      await expect(Math.abs(box.width - full)).toBeLessThan(0.5);
+      await expect(Math.abs(box.height - Math.round(box.height))).toBeLessThan(0.01);
+    }
+    // Nothing holds its width: it is its natural one on every frame.
+    await expect(bubble()?.style.width).toBe("");
+  },
+};
+
+const THREAD = [
+  "Where are we on the release?",
+  "On track: Ana is reviewing the pull request now.",
+  "Is the Linux build green?",
+  "Yes. The last three runs passed, and the AUR package published.",
+  "And the Mac build?",
+  "Green too. Notarization took four minutes, which is normal.",
+  "Any open bugs for this release?",
+  "One: the empty state copy in the composer. Ana has a fix ready for review.",
+  "When is the cut-off?",
+  "Thursday at noon. Anything merged after that goes in the next release.",
+];
+
+/** A full floating chat, kept at its end as the conversation keeps it (glide-end.ts). */
+function FullThread() {
+  const [sent, setSent] = useState(false);
+  const foot = useCallback((column: HTMLDivElement) => observeFoot(column, () => true), []);
+  // Opened at its end, once.
+  const opened = useCallback((log: HTMLDivElement | null) => {
+    if (log) log.scrollTop = log.scrollHeight;
+  }, []);
+  return (
+    <TeamContext.Provider value={storyTeam()}>
+      <div className="bg-canvas p-ds-6">
+        <div
+          role="log"
+          aria-label="Messages"
+          className="overflow-y-auto bg-surface px-ds-4"
+          style={NARROW}
+          ref={opened}
+        >
+          <div ref={foot} className="py-ds-group">
+            {THREAD.map((text, index) =>
+              index % 2 ? (
+                <Bot key={text} first last minutes={30 - index}>
+                  {text}
+                </Bot>
+              ) : (
+                <Own key={text} first minutes={30 - index}>
+                  {text}
+                </Own>
+              ),
+            )}
+            {sent && (
+              <>
+                <Own first minutes={0}>
+                  Then let us keep Thursday.
+                </Own>
+                <BubbleWorking
+                  role="status"
+                  aria-label={workingLabel(undefined)}
+                  avatar={avatar(true)}
+                  arriveAfter={200}
+                />
+              </>
+            )}
+          </div>
+        </div>
+        <Button size="sm" variant="secondary" className="mt-ds-4" onClick={() => setSent(true)}>
+          Send
+        </Button>
+      </div>
+    </TeamContext.Provider>
+  );
+}
+
+/**
+ * Sending in a full chat: the thread glides up by what was added on the entrance's own length and
+ * curve, over many frames, instead of jumping in one.
+ */
+export const FullThreadSend: Story = {
+  render: () => <FullThread />,
+  play: async ({ canvasElement }) => {
+    const log = canvasElement.querySelector<HTMLElement>('[role="log"]');
+    const first = log?.querySelector<HTMLElement>("[data-bubble-row]");
+    if (!log || !first) throw new Error("The thread");
+    await waitFor(() =>
+      expect(log.scrollHeight - log.clientHeight - log.scrollTop).toBeLessThan(1),
+    );
+    const from = log.scrollTop;
+    // Each frame, before the glide's own step in it: whether it is gliding, and where the log is.
+    const seen: { gliding: boolean; top: number }[] = [];
+    let polling = true;
+    const poll = () => {
+      seen.push({ gliding: gliding(log), top: log.scrollTop });
+      if (polling) requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+    press(canvasElement, "Send");
+    await waitFor(() =>
+      expect(log.scrollHeight - log.clientHeight - log.scrollTop).toBeLessThan(1),
+    );
+    await waitFor(() => expect(gliding(log)).toBe(false));
+    polling = false;
+    const to = log.scrollTop;
+    await expect(to - from).toBeGreaterThan(80);
+    // The first frame painted after sending still shows the thread where it was: it then glides up
+    // to its end rather than being there at once.
+    const started = seen.findIndex((frame) => frame.gliding);
+    await expect(started).toBeGreaterThan(-1);
+    await expect(seen[started]?.top).toBe(from);
+  },
+};
+
+/**
+ * A personal bot's hand-over: one avatar from the working row to its reply, the same element, and
+ * neither the avatar nor the row moves when the first words take the status's place or when the
+ * status leaves.
+ */
+export const PersonalHandOver: Story = {
+  render: () => (
+    <div style={{ width: NARROW.width }}>
+      <Writing steps={REPLY.slice(0, 2)} label="Editing src/team/composer.tsx" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const mark = row?.querySelector<HTMLElement>("[data-bot-avatar]");
+    if (!row || !mark) throw new Error("The working row and its avatar");
+    const place = mark.getBoundingClientRect().top;
+    const height = row.getBoundingClientRect().height;
+    press(canvasElement, "More words");
+    const boxes = await frames(() => mark, 400);
+    for (const box of boxes) await expect(Math.abs(box.top - place)).toBeLessThan(0.5);
+    await waitFor(() => expect(row.querySelector("[data-live-status]")).toBeNull());
+    await expect(Math.abs(row.getBoundingClientRect().height - height)).toBeLessThan(0.5);
+    await expect(canvasElement.querySelectorAll("[data-bot-avatar]")).toHaveLength(1);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
   },
 };
