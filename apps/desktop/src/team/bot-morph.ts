@@ -405,11 +405,16 @@ export function slide(
 /** A shell caught moving stops where it is, to go on from there. */
 export function hold(shell: HTMLElement) {
   const now = getComputedStyle(shell);
-  const at = { width: now.width, height: now.height, borderRadius: now.borderRadius };
+  const at = {
+    width: now.width,
+    height: now.height,
+    borderRadius: now.borderRadius,
+    opacity: now.opacity,
+  };
   // Its content as faded as it had got.
   const faded = [...shell.children].map((child) => getComputedStyle(child).opacity);
   for (const animation of shell.getAnimations({ subtree: true })) animation.cancel();
-  Object.assign(shell.style, at, { opacity: "" });
+  Object.assign(shell.style, at);
   [...shell.children].forEach((child, index) => {
     if (child instanceof HTMLElement) child.style.opacity = faded[index] ?? "";
   });
@@ -468,9 +473,10 @@ function opened(element: HTMLElement): (Box & { animations: Animation[] }) | und
  * The surface itself opens out of `from`, a box at its bottom-right corner (the rail's, or none:
  * a new chat at the row's end), already laid out with everything in it, which fades in as it
  * opens: never an empty frame, and nothing in it lays out again on the way. Its corners go from
- * the box's to its own.
+ * the box's to its own. `content` and `surface` are how opaque each was already, for one caught
+ * closing.
  */
-export function unveil(element: HTMLElement, from: Box, content = 0) {
+export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1) {
   if (!element.animate) return;
   takeOver(element)?.remove();
   for (const animation of unveiling.get(element) ?? []) animation.cancel();
@@ -507,6 +513,10 @@ export function unveil(element: HTMLElement, from: Box, content = 0) {
     // Its content is all there from the start, as small as the shape is, growing with it.
     ...scaleContent(element, from, time, false),
   ];
+  if (surface < 1)
+    animations.push(
+      element.animate({ opacity: [surface, 1] }, { duration: time, easing: easing.out }),
+    );
   unveiling.set(element, animations);
 }
 

@@ -732,10 +732,11 @@ function Dock(props: Props) {
           caught && shell.firstElementChild
             ? Number(getComputedStyle(shell.firstElementChild).opacity)
             : 0;
+        const surface = caught ? Number(getComputedStyle(shell).opacity) : 1;
         held.current = null;
         if (caught) shell.remove();
         else if (shell) dissolve(shell);
-        unveil(element, box, content);
+        unveil(element, box, content, surface);
       } else
         grow(
           element,
@@ -886,6 +887,9 @@ function Dock(props: Props) {
       const shell = closing.current;
       if (from === launcherRef.current && shell?.isConnected && !layout.narrow) {
         // Caught closing: the panel opens again from where its shell had got to.
+        // The rail that showed through it fades as when it opens.
+        const rail = leaveRail();
+        if (rail) dissolve(rail);
         hold(shell);
         closing.current = null;
         held.current = shell;
