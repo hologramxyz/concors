@@ -126,14 +126,17 @@ function Preview({ entry, draft }: { entry: BotEntry; draft: NonNullable<BotEntr
   );
 }
 
+// `total`: how many bots the person has, listed or not (a bot whose chat is open is not).
 export function BotDirectory({
   entries,
+  total = entries.length,
   busy,
   error,
   openChat,
   scopeOf,
 }: {
   entries: BotEntry[];
+  total?: number;
   busy: boolean;
   error: string;
   openChat: (entry: BotEntry) => void;
@@ -164,7 +167,12 @@ export function BotDirectory({
           </p>
         )}
         {!matching.length && (
-          <EmptyState compact title={entries.length ? "No matching bots" : "No bots yet"} />
+          <EmptyState
+            compact
+            title={
+              entries.length ? "No matching bots" : total ? "All bots are open" : "No bots yet"
+            }
+          />
         )}
         {matching.map((entry) => (
           <button

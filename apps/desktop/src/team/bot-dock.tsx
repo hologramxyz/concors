@@ -947,6 +947,7 @@ function Dock(props: Props) {
   const directory = (
     <BotDirectory
       entries={stacked}
+      total={entries.length}
       busy={busy}
       error={error}
       openChat={(entry) => void openChat(entry)}
