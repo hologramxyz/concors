@@ -12,7 +12,22 @@ const messages = Array.from({ length: 30 }, (_, i) => ({
   createdAt: at(i * 10),
 }));
 
-async function team(page: Page, names: string[], teamName = "Studio", teamId = "pilot") {
+// pm answering in groups of three, some of them one short line, so a toolbar can show right beside
+// another bubble's avatar.
+const grouped = messages.map((message, i) => ({
+  ...message,
+  botId: i % 4 ? "pm" : null,
+  userId: i % 4 ? null : "e2e-user",
+  text: i % 3 ? message.text : "Short " + i,
+}));
+
+async function team(
+  page: Page,
+  names: string[],
+  teamName = "Studio",
+  teamId = "pilot",
+  history = messages,
+) {
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
   const studio = { id: teamId, name: teamName, owner: user };
@@ -66,7 +81,7 @@ async function team(page: Page, names: string[], teamName = "Studio", teamId = "
     if (room)
       return route.fulfill({
         json: {
-          messages: room.lastAt ? messages : [],
+          messages: room.lastAt ? history : [],
           turns: [],
           actions: [],
         },
@@ -386,4 +401,102 @@ test("picking a bot from the launcher over a full chat switches the full chat to
     "aria-current",
     "page",
   );
+});
+
+test("hovering bubbles never re-renders, moves or repaints a bot's avatar", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Dark, where the toolbar's shadow is deepest.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await team(page, ["pm", "scribe"], "Studio", "pilot", grouped);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  // The pixels of the avatar that are its face and body, not the column behind it.
+  const pebble = (png: Buffer) =>
+    page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("No canvas");
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(0, 0, image.width, image.height).data];
+    }, png.toString("base64"));
+  for (const where of ["floating", "full"]) {
+    if (where === "full") await dock.getByRole("button", { name: "Expand", exact: true }).click();
+    const chat = where === "full" ? page.getByRole("log", { name: "Conversation" }) : dock;
+    await expect(chat.getByText("Message number 29")).toBeVisible();
+    await page.mouse.move(2, 300);
+    const avatars = chat.locator("[data-team-message] [data-bot-avatar]");
+    const rows = chat.locator("[data-bubble-row]");
+    await expect.poll(() => avatars.count()).toBeGreaterThan(3);
+    const last = (await avatars.count()) - 3;
+    // Settled: each face has drawn its first frame.
+    await page.waitForTimeout(1500);
+    await avatars.evaluateAll((list) => {
+      (window as unknown as { avatars: Element[] }).avatars = list;
+    });
+    const places = async () => [
+      ...(await avatars.evaluateAll((list) =>
+        list.map((avatar) => JSON.stringify(avatar.getBoundingClientRect())),
+      )),
+      ...(await rows.evaluateAll((list) =>
+        list.map((row) => JSON.stringify(row.getBoundingClientRect())),
+      )),
+    ];
+    const before = await places();
+    const still = [];
+    for (let index = last; index < last + 3; index++)
+      still.push(await pebble(await avatars.nth(index).screenshot()));
+    const bubbles = chat.locator("[data-bot-bubble]");
+    const count = await bubbles.count();
+    let hovered = 0;
+    for (let index = count - 8; index < count; index++) {
+      const bubble = bubbles.nth(index);
+      const box = await bubble.boundingBox();
+      if (!box) throw new Error("No bubble");
+      const [x, y] = [box.x + 30, box.y + box.height / 2];
+      // Only the bubbles the pointer can reach, not those under a header or out of view.
+      const reachable = await bubble.evaluate(
+        (element, [x, y]) => element.contains(document.elementFromPoint(x ?? 0, y ?? 0)),
+        [x, y],
+      );
+      if (!reachable) continue;
+      await page.mouse.move(x, y);
+      const toolbar = page.locator("article:hover [data-bubble-toolbar]");
+      await expect.poll(() => toolbar.evaluate((t) => getComputedStyle(t).opacity)).toBe("1");
+      // The same nodes, in the same places, with nothing around them moved.
+      expect(
+        await avatars.evaluateAll((list) => {
+          const kept = (window as unknown as { avatars: Element[] }).avatars;
+          return list.length === kept.length && list.every((avatar, i) => avatar === kept[i]);
+        }),
+      ).toBe(true);
+      expect(await places()).toEqual(before);
+      // Nothing paints across a face: no toolbar and no toolbar's shadow.
+      for (let face = 0; face < 3; face++) {
+        const base = still[face] ?? [];
+        const now = await pebble(await avatars.nth(last + face).screenshot());
+        const [r = 0, g = 0, b = 0] = base;
+        let changed = 0;
+        for (let p = 0; p < base.length; p += 4) {
+          const body =
+            Math.abs((base[p] ?? 0) - r) +
+              Math.abs((base[p + 1] ?? 0) - g) +
+              Math.abs((base[p + 2] ?? 0) - b) >
+            60;
+          if (body)
+            for (let c = 0; c < 3; c++)
+              changed = Math.max(changed, Math.abs((base[p + c] ?? 0) - (now[p + c] ?? 0)));
+        }
+        expect(changed, `${where}: bubble ${index} over face ${last + face}`).toBe(0);
+      }
+      hovered++;
+    }
+    expect(hovered).toBeGreaterThanOrEqual(3);
+    await page.mouse.move(2, 300);
+  }
 });

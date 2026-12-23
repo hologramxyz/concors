@@ -1380,8 +1380,10 @@ export function TeamConversation({
               // One column for every conversation (a bot, a person or a channel): the reading width,
               // centred inside the page gutters.
               // Under the floating Agent header, whose own 16 leads to whatever comes first.
+              // Its own layer, so what is raised inside it (a bot's avatar over the toolbars,
+              // BubbleRow) stays under the fades.
               className={cn(
-                "min-h-0 flex-1 overflow-y-auto px-ds-gutter",
+                "isolate min-h-0 flex-1 overflow-y-auto px-ds-gutter",
                 bot &&
                   !docked &&
                   "scroll-pt-[calc(var(--agent-header-height)+var(--ds-space-8))] pt-(--agent-header-height)",

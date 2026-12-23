@@ -205,7 +205,9 @@ export function BubbleRow({
         </div>
       ) : (
         <div className="flex min-w-0 items-end gap-ds-2">
-          <div aria-hidden="true" className="flex w-ds-6 shrink-0 justify-center">
+          {/* Over the toolbars (z-10), so a toolbar or its shadow, shown beside it for the next
+              bubble or under a short one, never paints across the avatar. */}
+          <div aria-hidden="true" className="relative z-20 flex w-ds-6 shrink-0 justify-center">
             {last && avatar}
           </div>
           {/* At most 70% of the column. */}

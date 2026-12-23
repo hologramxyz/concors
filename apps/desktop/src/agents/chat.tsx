@@ -1036,7 +1036,9 @@ export function Chat({
                 role="log"
                 aria-label="Chat timeline"
                 aria-live="off"
-                className={`chat-scroll selectable relative min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
+                // Its own layer, so what is raised inside it (a bot's avatar over the toolbars, BubbleRow)
+                // stays under the fades.
+                className={`chat-scroll selectable relative isolate min-h-0 min-w-0 flex-1 overflow-y-auto ${compact ? "px-3" : "px-[24px]"} pt-4 pb-6 [overflow-anchor:none] ${HIDE_NATIVE_SCROLLBAR}`}
                 data-agent-log={agentHeader ? "" : undefined}
                 // Room for what floats there; a jump to a message stops below it too.
                 style={agentHeader ? UNDER_AGENT_HEADER : undefined}
