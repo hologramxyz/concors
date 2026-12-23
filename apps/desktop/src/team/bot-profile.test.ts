@@ -30,6 +30,21 @@ describe("inferBotProfile", () => {
 });
 
 describe("botProfile", () => {
+  it("uses the template even if a generated name suggests a different job", () => {
+    expect(botProfile(form({ name: "Reviewer-2", template: "Designer" }))).toEqual({
+      name: "reviewer-2",
+      ...inferBotProfile("designer"),
+    });
+  });
+
+  it("starts Custom without any inferred responsibilities", () => {
+    expect(botProfile(form({ name: "bot", template: "Custom" }))).toEqual({
+      name: "bot",
+      role: "",
+      instructions: "Help with requests in this chat.",
+    });
+  });
+
   it("infers role and responsibilities when both are left out", () => {
     expect(botProfile(form({ name: "Reviewer" }))).toEqual({
       name: "reviewer",

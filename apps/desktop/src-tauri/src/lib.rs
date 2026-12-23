@@ -57,6 +57,8 @@ pub fn run() {
             for window in app.webview_windows().values() {
                 microphone::allow(window);
             }
+            #[cfg(target_os = "macos")]
+            notifications::listen(app.handle());
             // ⌘W closes the active tab, not the app's one window.
             #[cfg(target_os = "macos")]
             {

@@ -17,7 +17,7 @@ export function TreeDirectory({ path, depth }: { path: string; depth: number }) 
   );
   const creating = naming?.kind === "create" && naming.folder === path ? naming : null;
   // Rows just arrived, or went: the one the person is waiting for may be among them.
-  useEffect(settle, [listing, showHidden, settle]);
+  useEffect(settle, [listing, pending, showHidden, settle]);
   const note = { paddingLeft: rowIndent(depth) + 18 };
   return (
     <ul

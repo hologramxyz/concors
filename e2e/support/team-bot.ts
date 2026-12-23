@@ -1,3 +1,4 @@
+import { openFullBot } from "./bot-dock";
 import type { Page } from "@playwright/test";
 import { expect, signedIn } from "../signed-in";
 
@@ -142,6 +143,6 @@ export async function openBot(page: Page, owned = true, initialModel?: string) {
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Design", exact: true }).click();
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("chief").click();
+  await openFullBot(page, "chief");
   return button;
 }

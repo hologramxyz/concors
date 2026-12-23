@@ -19,6 +19,8 @@ inside the existing agent JSON record.
   and desktop delivery.
 - Completion is silent while viewing that conversation. Requests for input use their distinct
   sound even in the focused conversation; neither produces a redundant desktop banner there.
+- A finished agent's banner names the chat and gives its reply in one line, read when the banner is
+  about to show. If the reply cannot be read within two seconds, the banner shows without it.
 - Background events wait briefly, then recheck authoritative attention and focus. Reading on
   another device or resumed work cancels queued alerts.
 - Initial snapshots and reconnects restore unread badges without replaying alerts. Notifications
@@ -58,8 +60,10 @@ the selected sound. Browser audio needs a user gesture after loading; Settings t
 unlock it.
 OS permissions, focus modes, and browser background throttling can affect delivery.
 
-Tauri uses a small Rust bridge around `notify-rust` for Linux/macOS/Windows delivery and click
-callbacks while the app runs. The standard Tauri notification plugin does not expose desktop
+Tauri uses a small Rust bridge for delivery and click callbacks while the app runs:
+`UNUserNotificationCenter` in the packaged macOS app, `notify-rust` on Linux, Windows and in
+`tauri dev`. On macOS `notify-rust` posts through the deprecated `NSUserNotificationCenter`, which
+recent versions drop without an error. The standard Tauri notification plugin does not expose desktop
 click actions. Native callbacks bring the existing window forward, then navigate through the
 same validated attention ID. Native callback workers are bounded. OS notification-center entries
 may remain after attention is cleared; their callbacks are invalidated, and the OS controls

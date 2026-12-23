@@ -33,7 +33,9 @@ export function useFileSidebar() {
     return () => clearTimeout(timer);
   }, [preferredWidth]);
   const docked = viewport >= 1024;
-  const maxWidth = docked ? Math.min(560, Math.floor(viewport * 0.45)) : Math.max(0, viewport - 48);
+  const maxWidth = docked
+    ? Math.min(560, Math.floor(viewport * 0.45), Math.max(240, viewport - 600))
+    : Math.max(0, viewport - 48);
   const minWidth = Math.min(240, maxWidth);
   return {
     open,

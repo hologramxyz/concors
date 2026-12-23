@@ -13,6 +13,7 @@ import { ResourceRequestSchema, ResourceResultSchema } from "./resources.ts";
 import { PullRequestRequestSchema, PullRequestResultSchema } from "./pull-requests.ts";
 import { ProviderRequestSchema, ProviderResultSchema } from "./providers.ts";
 import { FileRequestSchema, FileResultSchema } from "./files.ts";
+import { WatchRequestSchema, WatchResultSchema } from "./watch.ts";
 import { AgentRequestSchema, AgentResultSchema, AgentEventSchema } from "./agents.ts";
 import {
   UploadChunkSchema,
@@ -76,6 +77,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   TerminalInputSchema,
   ProjectRequestSchema,
   AgentRequestSchema,
+  WatchRequestSchema,
   FileRequestSchema,
   ProviderRequestSchema,
   ThemeRequestSchema,
@@ -130,6 +132,7 @@ export const DaemonMessageSchema = z.discriminatedUnion("type", [
   ResourceResultSchema,
   PullRequestResultSchema,
   AgentResultSchema,
+  WatchResultSchema,
   ...AgentEventSchema.options,
   DictationResultSchema,
   ...DictationEventSchema.options,

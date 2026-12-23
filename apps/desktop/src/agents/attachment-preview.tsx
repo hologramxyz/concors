@@ -269,7 +269,7 @@ export function InlineImage({ item, index, alt }: { item: AgentItem; index: numb
  * Shows the image itself, loaded as soon as the message is on screen; the one this client just
  * sent is already in memory. Clicking opens it at full size.
  */
-function ImageThumbnail({
+export function ImageThumbnail({
   item,
   attachment,
   index,

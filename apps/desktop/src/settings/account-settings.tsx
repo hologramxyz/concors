@@ -51,12 +51,12 @@ export function AccountSettings({ auth, onSetActiveOrganization }: AccountSettin
         <GitHubConnection github={github} />
       </Section>
 
-      <Section title="Organization">
+      <Section title="Cloud machines">
         <SettingsCard className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">Active organization</p>
+            <p className="text-sm font-medium text-foreground">Owner of new cloud machines</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              New cloud machines will belong to this organization.
+              Switching workspaces leaves this owner and existing machines unchanged.
             </p>
           </div>
           <div className="min-w-0 md:max-w-[50%]">

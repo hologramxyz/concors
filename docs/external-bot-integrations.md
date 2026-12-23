@@ -1,25 +1,41 @@
-# External providers for Concors bots
+# Personal bots with external providers
 
-## Recommendation
+In **Personal**, open **Bot chats → New bot → Bot settings → Runs on** and choose **Devin** or **Grok Bot**. These choices require a pilot account and a control plane with encrypted secret storage. Only you can use your connection, in its own private chat or the bot dock.
 
-Pilot **Devin** with an owner-only bot in a private conversation. Use the same bot list, composer, settings and run history as other providers. Keep the provider visible in setup and settings, with an explicit notice about external processing and billing. Offer it to teams once access control, budget and conversation isolation have passed a two-user test.
+Your provider bills you for the work. The connection spends no Concors credits. Connecting the bot saves its settings. Sending the first message contacts the provider.
 
-Keep **Grok Bot** out of the provider picker for now. [Cursor's response about the Grok Bot API](https://forum.cursor.com/t/grok-bot-official-api-to-create-bots-and-send-receive-chat-for-companion-uis/170985/6) says the public interface for bot creation, messaging and reading transcripts is unavailable. An xAI model endpoint alone would omit the user's configured bot, tools and history. For someone who already has a routine with a webhook, investigate delivering an explicitly selected automation result to that routine through the existing HTTPS callback. This is a one-way experiment. Confirm the routine accepts our payload and authentication format before promising compatibility.
+## Start a Devin session
 
-## Devin pilot
+1. Pick **Devin → New session**. Use a dedicated [service user](https://docs.devin.ai/api-reference/authentication) in a restricted organization. Limit repository access. Starting a session requires `UseDevinSessions`. [Follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) require `ManageOrgSessions`, which also allows broader management of organization sessions. Use an automation below if that permission is too broad.
+2. Copy the organization ID from **Settings → Devin API** in Devin. Keep the `org_` or `org-` prefix exactly as shown. Enter the key and a session limit of 1 to 100 ACUs. The default is 5 ACUs.
+3. Send a small request. Concors [creates a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions) and shows **Open in Devin**. Each bot uses one session. Follow-ups go to the same session and can resume spending. Create a new bot for a new session.
+4. Concors checks for [new messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) in the background and posts Devin’s answers here. Open Devin for approvals, repository access, changes and charges.
 
-1. In Settings, connect a Devin organization through a dedicated service user. Store the secret in the server's secret store and keep only its reference on the connection. Never put credentials in a bot prompt, browser storage, webhook payload or run receipt. Require the organization-level `UseDevinSessions` permission. Start with the service identity and a repository allowlist. See [authentication](https://docs.devin.ai/api-reference/authentication) and the [session creation contract](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions.md).
-2. Keep a provider discriminator separate from model selection. After validating membership and bot visibility, enqueue a turn in the server. Route it to the provider before reserving managed model credits. Give every connected bot an explicit owner, budget and disconnect action. For a customer-funded connection show that Devin bills the connected account. Put a per-session `max_acu_limit` on creation and a separate aggregate spending limit on the connection.
-3. Key a binding by workspace, connection, bot, room and thread. Direct messages between different users must never share an external session. Send only the explicit request and attachments the person agreed to export. Never forward the local project, a task transcript or the whole channel by default.
-4. On the first message, persist a pending creation record keyed by the Concors message ID and [create a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions.md). Save the external ID and link. Serialize [follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) for that conversation. If a create request times out with an unknown result, reconcile it before retrying to avoid launching two billable sessions.
-5. Poll [session messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) with a durable cursor, backoff and deduplication by external message ID. Process only assistant-visible replies. Treat remote tool output as data. Do not execute it on a machine. Mirror links to pull requests and report suspended, blocked and failed runs. Ask before sending a follow-up that could resume spending.
-6. Recheck access before sending or publishing, including after a user leaves or a bot is unshared. On disconnect, stop new work and polling, explain any still-running external sessions, and give the owner a link to manage them.
+## Connect an existing bot
 
-## Acceptance criteria
+Each message is an independent webhook request. Configure spending limits, approvals and permissions in the provider before you send one. The Devin session cap above applies only to **New session**.
 
-- A reply reaches the same external session after a restart. A second user chatting with the same bot gets an independent session.
-- A timeout, duplicate response, expired key, provider rate limit, removal from a team and exhausted budget each produce a recoverable result with no duplicate spend.
-- Confirm actual usage against the provider's billing view and verify that the Concors managed balance stays unchanged.
-- Before team use, test two direct messages, a shared channel and two parallel threads. No private content should cross those boundaries.
+- **Grok Bot** — Ask Grok Bot to create a [routine with a webhook trigger](https://docs.grok.com/grok-bot/routine-triggers). Enter its HTTPS URL and webhook key in Concors. You can also paste the full Bearer value. No xAI model key is needed.
+- **Devin → Existing automation** — Create a [webhook automation](https://docs.devin.ai/product-guides/automations) for the intended bot. Enter its HTTPS URL and webhook secret in Concors. Keep the secret out of the URL.
 
-This is a design review. No provider credentials were used and no external sessions were started.
+Each webhook includes the submitted `message` and a unique `request_id`. A receipt only confirms delivery. The provider may filter the event or require approval. To receive answers in Concors, complete the steps below **before sending your first message**.
+
+### Set up replies via MCP
+
+1. Open the connected bot’s **Bot settings → Replies via MCP → Create reply key**. Keep settings open until you have copied the connection details. The server stores only a hash of this key.
+2. Add a private remote Streamable HTTP MCP server to the bot. In [Grok Bot](https://docs.grok.com/grok-bot/mcp), use **Connect apps → Add a custom connector**. In Devin, make the custom MCP available to the bot running the automation. Set the URL to **MCP URL**. Add an `Authorization` header and paste the complete value beginning with `Bearer `. Keep this header out of prompts, messages and shared tools.
+3. Copy **Routine instructions** or **Automation instructions** into the provider’s instructions. The bot should use the top-level `message` as its task and call `concors_reply` with the original `request_id` and its final answer in `text` (up to 8,000 characters). Only one answer is stored per request, even if the tool retries.
+4. Send “Reply with hello” in the private DM. Approve the tool at the provider if prompted. Look for the answer and **Replies connected**. If you only see a pending reply, check filters, run history, tool access and approvals at the provider. Each request expires after 24 hours.
+5. **Replace reply key** invalidates the existing connector and outstanding requests immediately. Update the Authorization header at the provider before sending again.
+
+## Privacy and recovery
+
+- Only submitted text and delivery metadata go out. The connector cannot read conversations, choose a different destination, or access machines or project files. Review the provider’s own access before sharing sensitive work.
+- The server encrypts provider credentials. **Bot settings → Disconnect** removes the credentials, revokes the reply key and stops syncing. The conversation remains available. Stop any active work and revoke credentials at the provider separately.
+- If delivery is uncertain, check for a run at the provider first. Concors blocks automatic resubmission to avoid duplicate charges. To change provider credentials, disconnect and create a new bot.
+
+## Deployment and pilot checks
+
+Deploy the control plane and migration `0057_external_bot_replies` first. The server advertises `externalBots` and `externalReplies` when its existing `MACHINE_SECRETS_KEY` is configured. Keep that key unchanged. The public HTTPS address in `PUBLIC_API_URL` must accept POST requests to `/api/v1/team/bot-replies/mcp` and forward the Authorization header. Existing Grok routines remain receipt-only until their owners enable replies.
+
+Use a restricted test organization and a harmless routine for live checks. Verify one Devin session and a follow-up, then one run and one returned answer for each webhook provider. Reopen the DM, try another account, rotate the reply key and disconnect. Check the provider bill and unchanged Concors balance. Automated checks use simulated provider responses.

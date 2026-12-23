@@ -252,6 +252,7 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
       .toBe(
         [
           "Put the site live at [the domain](https://example.com).",
+          "Then check that it responds.",
           "",
           "**Part 1: Railway**",
           "",
@@ -261,6 +262,36 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
           "> A note inside the prompt.",
         ].join("\n"),
       );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("browser-complete markers stay out of agent replies but remain visible as code", async ({
+  page,
+}, testInfo) => {
+  const directory = await mkdtemp(join(tmpdir(), "concors-chat-browser-markers-"));
+  try {
+    await signedIn(page);
+    await page.goto("/");
+    await seedProject(page, "Browser check", directory);
+    await page.getByRole("button", { name: "New tab options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("Show browser-check results");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    const reply = page.getByRole("article").filter({ hasText: "I checked the development app" });
+    await expect(reply.getByText("The first request took longer than expected.")).toBeVisible();
+    await expect(reply.locator("p code")).toHaveText('::browser-complete{title="Example"}');
+    await expect(reply.locator("pre code")).toHaveText('::browser-complete{title="Example"}');
+    await reply.screenshot({
+      path: testInfo.outputPath("browser-complete.png"),
+      animations: "disabled",
+    });
+    await expect(reply).not.toContainText(
+      '::browser-complete{title="Checked development app startup"}',
+    );
+    await expect(reply).not.toContainText('::browser-complete{title="Found a startup delay"}');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

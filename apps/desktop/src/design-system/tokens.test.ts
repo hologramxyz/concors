@@ -98,7 +98,8 @@ describe("design tokens", () => {
 
   it("the page frame: sidebar, gutters, header, content widths, spacing roles and board", () => {
     expect(resolveLayout()).toEqual({
-      sidebar: "216px",
+      sidebar: "256px",
+      "sidebar-compact": "216px",
       gutter: "24px",
       "gutter-compact": "16px",
       header: "48px",
