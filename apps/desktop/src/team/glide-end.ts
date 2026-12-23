@@ -14,8 +14,11 @@ import { duration, outCurve, reducedMotion } from "@/lib/motion";
  * straight to the end.
  */
 
-/** As much as a growing bubble adds in a frame or two: followed at once rather than glided. */
-const STEP = 32;
+/**
+ * As much as a growing bubble adds in a frame (its height eases a line at a time): followed at once.
+ * Anything more is a row arriving, even a short one (a checklist's one line), and glides.
+ */
+const STEP = 12;
 
 const glides = new WeakMap<HTMLElement, () => void>();
 
@@ -77,16 +80,17 @@ export function glideToEnd(log: HTMLElement) {
 export function observeFoot(column: HTMLElement, atEnd: () => boolean) {
   const log = column.parentElement;
   if (!log) return () => undefined;
-  // The log's height when last seen: only a change in it is the composer's, and only that much is
-  // followed at once. An observer reports the log with the column on their first look, and with
-  // the column growing when the log's height has not changed at all.
+  // The log's height when last seen: only a real change in it is the composer's, followed at once.
+  // An observer reports the log with the column on their first look, and with the column growing
+  // when the log's height has not changed at all: that growth glides.
   let height = log.clientHeight;
   const observer = new ResizeObserver(() => {
     const shorter = height - log.clientHeight;
     height = log.clientHeight;
     if (!atEnd()) return;
-    if (shorter && !gliding(log)) log.scrollTop += shorter;
-    followEnd(log);
+    // The composer, or a card over it, changed height at once: the log keeps its end at once too.
+    if (shorter && !gliding(log)) log.scrollTop = log.scrollHeight;
+    else followEnd(log);
   });
   observer.observe(column);
   observer.observe(log);
