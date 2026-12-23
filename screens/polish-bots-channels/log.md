@@ -2,6 +2,35 @@
 
 ## Final report
 
+### From dekid's test build (2026-12-22)
+
+- Step 1 (`620b7578`): Expand (floating header) and Collapse (full header) are `ChevronsUpDown` /
+  `ChevronsDownUp`, the icon set's collapse/expand pair (`PanelLeftOpen`/`PanelLeftClose` mean the
+  sidebar). Same `icon` button size in both, tooltips from `Tooltip`, `ml-ds-1` from Settings.
+  Collapse still needs a remembered way back.
+- Step 2 (`c04f9e5e`): the spacing was already 4 within a sender, 16 between. The gap dekid saw is
+  the greeting: a `styles.css` rule zeroed every row of the column's first article, not only its
+  first row, so the greeting's lines touched. Measured after: 4/16 in team and personal bots, full
+  and floating, desktop and phone.
+- Step 3 (`839fe14a`): the pencil ("Edit bot") opens bot settings on General; the avatar (floating
+  header, and the large one in the full chat) is a Customize character button with the palette
+  badge, owner only. Personal bots: the pencil opens their settings form (no character to
+  customise). External bots keep the rename dialog: their settings have no name field.
+  Members: no pencil, no avatar button, read-only settings from Settings.
+- Step 4 (`d9c3f6ac`, review fixes `b2ff3a19`): one shell (the surface without its content)
+  animates width, height and corners from the launcher's shape to the panel or chat, on `base` and
+  the move curve; content fades in at `fast` after it, and out at `fast-out` before a close
+  (`base-out`, in curve). Panel to chat resizes the panel's shell. Reduced motion: a `quick` fade.
+- Step 5 (`0d5f0751`): up to three faces (two on a narrow phone), each over the last by `ds-2` (a
+  third of 24) with AvatarStack's ring; no count. Label "Bots: pm, scribe, research and 10 more";
+  the description is only the attention.
+- Step 6 (`b898cc0c`): format clean, lint 0 errors (2 old warnings), typecheck clean, unit 19,
+  stories 26 (bot-dock), 42 (bot-dock, rename-bot, bot-conversation), specs bot-dock, task-bot,
+  personal-agent-bot, team-bot-chat, external-bot, team-automations 15 passed.
+- Step 7: Concors Tong rebuilt from `b2ff3a19` and relaunched (7420 daemon from this worktree).
+- Step 8: `7-*` stills retaken at 2x; `8-video-morph.mp4` 63.4s 2.07 MB (Before is `5ca2f88b`);
+  joined video 239.6s 6.33 MB. Local only.
+
 ### One surface at a time (2026-12-22)
 
 - Step 1 (`aaddb8af`): the launcher grows into the Bots panel from its corner and hides; picking a
@@ -521,3 +550,16 @@
   panel only, not a floating chat, which stays while the person works on the page.
 - The chat morph is not in Storybook (a docked conversation needs far more fixtures); the
   bot-dock spec checks its corner, the hidden launcher and the way back.
+
+## From dekid's test build
+
+- The 7420 daemon's worktree (`concors-tong`) had been deleted outside this run; the daemon runs
+  from this worktree now (same code as `tong0x/bots-and-channels`, `CONCORS_DATA_DIR=~/.concors-tong`).
+- Reviewer (fresh, frames at 10%): fixed the panel's shell jumping to the left chat when two chats
+  come back, the 70ms hold on a reversal or an empty shell, `shrink` without Web Animations, and
+  the content flashing back when put away mid-fade. Left: the launcher's box is measured only
+  while it shows (a bot added while a surface is open shrinks into the old width, then snaps);
+  `ring-background` on the glass launcher reads as a grey ring around each face; a team bot's
+  floating chat has no pencil before its room exists; motion.md says content moves with the size
+  (rule 2) and reduced motion fades at `fast` (rule 7), where this brief asked for content after
+  the shape and a quick fade.
