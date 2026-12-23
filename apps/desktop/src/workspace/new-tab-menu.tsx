@@ -33,6 +33,56 @@ const TabStripHalves = ({ children }: { children: ReactNode }) => (
 // (styles.css holds it steady then).
 const steady = "disabled:bg-action! disabled:text-on-action! disabled:opacity-40";
 
+/**
+ * Every way to start a tab, as menu items: the ⌄ beside "+" and a project's own menu in the sidebar
+ * both list these, so the two never offer different things.
+ */
+export function NewTabItems({
+  disabled = false,
+  resumeDisabled = disabled,
+  shortcuts = true,
+  onCreate,
+  onResume,
+}: {
+  disabled?: boolean;
+  resumeDisabled?: boolean;
+  /** Off for a project that is not on screen: the keys act on the one that is. */
+  shortcuts?: boolean;
+  onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
+  onResume?: (() => void) | undefined;
+}) {
+  const profiles = useTerminalProfiles();
+  return (
+    <>
+      {paneProfiles(profiles.profiles).map(
+        ({ id, profile, label, icon: Icon, terminalProfileId }) => (
+          <Fragment key={id}>
+            <DropdownMenuItem
+              disabled={disabled}
+              onSelect={() => onCreate(profile, profiles.supported ? terminalProfileId : undefined)}
+            >
+              <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
+              <span className="truncate">{label}</span>
+              {shortcuts && profile === "chat" && <MenuShortcutKeys id="new-tab" />}
+            </DropdownMenuItem>
+            {profile === "chat" && <DropdownMenuSeparator />}
+          </Fragment>
+        ),
+      )}
+      {onResume && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={resumeDisabled} onSelect={onResume}>
+            <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
+            <span className="truncate">Resume a chat</span>
+            {shortcuts && <MenuShortcutKeys id="resume-chat" />}
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
 export function NewTabMenu({
   disabled,
   onCreate,
@@ -229,40 +279,21 @@ export function NewTabMenu({
                 menuTransfersFocus.current = false;
               }}
             >
-              {paneProfiles(profiles.profiles).map(
-                ({ id, profile, label, icon: Icon, terminalProfileId }) => (
-                  <Fragment key={id}>
-                    <DropdownMenuItem
-                      disabled={disabled}
-                      onSelect={() => {
-                        menuTransfersFocus.current = true;
-                        create(profile, terminalProfileId);
-                      }}
-                    >
-                      <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                      <span className="truncate">{label}</span>
-                      {profile === "chat" && <MenuShortcutKeys id="new-tab" />}
-                    </DropdownMenuItem>
-                    {profile === "chat" && <DropdownMenuSeparator />}
-                  </Fragment>
-                ),
-              )}
-              {onResume && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={createDisabled}
-                    onSelect={() => {
-                      menuTransfersFocus.current = true;
-                      onResume();
-                    }}
-                  >
-                    <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                    <span className="truncate">Resume a chat</span>
-                    <MenuShortcutKeys id="resume-chat" />
-                  </DropdownMenuItem>
-                </>
-              )}
+              <NewTabItems
+                disabled={disabled}
+                resumeDisabled={createDisabled}
+                onCreate={(profile, terminalProfileId) => {
+                  menuTransfersFocus.current = true;
+                  create(profile, terminalProfileId);
+                }}
+                onResume={
+                  onResume &&
+                  (() => {
+                    menuTransfersFocus.current = true;
+                    onResume();
+                  })
+                }
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </Halves>
