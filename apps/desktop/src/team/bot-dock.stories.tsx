@@ -75,8 +75,9 @@ function Example({
 }
 
 // The launcher keeps the touch height (40 on the phone) whatever it holds. Several faces each sit
-// in a circle, side by side a spacing step (4px) apart, each face about 75% of its circle, and
-// "+N" is one more circle the same size, all inside the launcher.
+// in a solid circle, each overlapping the last by about a third, each face about 75% of its circle,
+// every circle but the last cut clear of the next, and "+N" is one more circle the same size on
+// top, all inside the launcher.
 async function expectFits(launcher: HTMLElement, height: number) {
   const outer = launcher.getBoundingClientRect();
   await expect(outer.height).toBeCloseTo(height, 0);

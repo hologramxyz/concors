@@ -241,7 +241,8 @@ export function BubbleRow({
 export function BubbleWorking({ avatar, ...props }: ComponentProps<"div"> & { avatar: ReactNode }) {
   return (
     <div className="mt-ds-4 flex min-h-ds-6 items-center gap-ds-2" {...props}>
-      <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
+      {/* Over the toolbars, as a bubble's avatar is (BubbleRow). */}
+      <div className="relative z-20 flex w-ds-6 shrink-0 justify-center">{avatar}</div>
     </div>
   );
 }

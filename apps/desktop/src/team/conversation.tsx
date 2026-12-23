@@ -1619,7 +1619,8 @@ export function TeamConversation({
               <EdgeFade scroller={threadLog} size="large" className="flex-1 bg-surface">
                 <div
                   ref={threadLog}
-                  className="min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
+                  // Its own layer, as the conversation's is: raised avatars stay under the fades.
+                  className="isolate min-h-0 flex-1 overflow-y-auto px-ds-4 py-ds-group"
                   onScroll={(event) => {
                     const list = event.currentTarget;
                     nearThreadEnd.current =
