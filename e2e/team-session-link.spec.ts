@@ -107,7 +107,10 @@ test("a bot's report links to the chat it ran, and only where that chat is", asy
     reports.push(report("Fix retry", await firstChat()), report("Theirs", crypto.randomUUID()));
 
     for (const name of ["shipping", "scout"]) {
-      await room(name).click();
+      if (name === "scout") {
+        await room("Open chat with scout").click();
+        await room("Open full chat").click();
+      } else await room(name).click();
       const log = page.getByRole("log", { name: "Conversation" });
       await expect(log).toContainText("“Theirs” finished.");
       await expect(log).not.toContainText("concors://");
