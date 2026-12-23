@@ -4,6 +4,7 @@ import { ChevronRight, Hash, Lock, Plus, Users } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -119,8 +120,11 @@ export function BotAccess({ bot, view }: { bot: TeamView["bots"][number]; view: 
               return (
                 <li key={id} className="flex min-h-(--ds-size-row) items-center gap-ds-2 px-ds-3">
                   <PersonAvatar id={id} name={name} image={member?.image} size={22} />
-                  <span className="min-w-0 flex-1 truncate">{id === user ? "You" : name}</span>
-                  {id === bot.owner && <span className="text-xs text-fg-secondary">Owner</span>}
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                    <span className="truncate">{name}</span>
+                    {id === user && <Badge variant="secondary">You</Badge>}
+                  </span>
+                  {id === bot.owner && <Badge variant="secondary">Owner</Badge>}
                 </li>
               );
             })}

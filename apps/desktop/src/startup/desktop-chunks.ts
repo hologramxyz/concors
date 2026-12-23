@@ -155,6 +155,9 @@ export const fileTree = feature(
 const fileTabModule = () => import("@/files/file-tab");
 export const fileTab = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTab);
 export const fileTabLabel = feature("src/files/file-tab.tsx", fileTabModule, (m) => m.FileTabLabel);
+const pageTabModule = () => import("@/files/page-tab");
+export const pageTab = feature("src/files/page-tab.tsx", pageTabModule, (m) => m.PageTab);
+export const pageTabLabel = feature("src/files/page-tab.tsx", pageTabModule, (m) => m.PageTabLabel);
 
 export const teamPage = feature(
   "src/team/page.tsx",
@@ -188,6 +191,10 @@ export function preloadDesktopChunks() {
   fileTree.preload();
   fileTab.preload();
   fileTabLabel.preload();
+  // A page tab appears from a click in a chat: loading it then would suspend the workspace and
+  // bring the chat back in front of the new tab.
+  pageTab.preload();
+  pageTabLabel.preload();
 }
 
 export function tabHasTerminal(tab: WorkspaceTab | undefined) {

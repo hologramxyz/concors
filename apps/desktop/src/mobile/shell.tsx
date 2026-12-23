@@ -75,7 +75,7 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { useDockedSidebarWidth } from "./docked";
+import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -304,6 +304,19 @@ function MobileWorkspaceContent({
       ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
       : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
+  // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
+  const columns = usePaneColumns(dockedWidth);
+  const paneEntries = project ? projectPanes(project) : [];
+  const [row, setRow] = useState<PaneRow>({ shown: [] });
+  const shownIds = shownPanes(
+    paneEntries.map((item) => ({ id: item.pane.id, chat: item.pane.profile === "chat" })),
+    pane?.id,
+    row,
+    columns,
+  );
+  if (shownIds.join() !== row.shown.join() || pane?.id !== row.selected)
+    setRow({ shown: shownIds, selected: pane?.id });
+  const shown = shownIds.flatMap((id) => paneEntries.find((item) => item.pane.id === id) ?? []);
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
@@ -505,6 +518,59 @@ function MobileWorkspaceContent({
     setSidebarOpen(false);
     setError(null);
   };
+  // The selected pane is the one being typed in. A touch selects it below; these cover what a touch
+  // on the web page does not: the native composer, which takes its taps itself and only marks its
+  // form expanded, and a shortcut that selects a shown pane while the keyboard is in another.
+  const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
+  const projectId = project?.id;
+  const selectedPaneId = pane?.id;
+  const selectPane = useEffectEvent((paneId: string) => {
+    const item = paneEntries.find((entry) => entry.pane.id === paneId);
+    if (projectId && item && paneId !== selectedPaneId)
+      select({ projectId, tabId: item.tab.id, paneId });
+  });
+  useEffect(() => {
+    const root = panesElement;
+    if (!root) return;
+    const typedIn = (target: Node | null) => {
+      const column =
+        target instanceof Element ? target.closest<HTMLElement>(".mobile-pane-column") : null;
+      if (column?.dataset.paneId) selectPane(column.dataset.paneId);
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        if ((record.target as Element).getAttribute("data-expanded") === "true")
+          typedIn(record.target);
+    });
+    observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
+    return () => observer.disconnect();
+  }, [panesElement]);
+  // Which pane the keyboard was last in. Picking a tab moves focus to the tab's button, so the
+  // pane it left is remembered until focus goes somewhere that is neither a pane nor the tabs.
+  const typingIn = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const column = target?.closest<HTMLElement>(".mobile-pane-column");
+      if (column) typingIn.current = column.dataset.paneId ?? null;
+      else if (!target?.closest(".mobile-tab-strip")) typingIn.current = null;
+    };
+    document.addEventListener("focusin", focus);
+    return () => document.removeEventListener("focusin", focus);
+  }, []);
+  const sideBySide = shown.length > 1;
+  useEffect(() => {
+    const from = typingIn.current;
+    if (!panesElement || !sideBySide || !selectedPaneId || !from || from === selectedPaneId) return;
+    const column = panesElement.querySelector<HTMLElement>(
+      `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"]`,
+    );
+    // A chat's composer rather than an agent question's field; a terminal's own input.
+    (
+      column?.querySelector<HTMLElement>("[data-composer-surface] textarea") ??
+      column?.querySelector<HTMLElement>(".xterm-helper-textarea")
+    )?.focus({ preventScroll: true });
+  }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
     const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
@@ -658,6 +724,13 @@ function MobileWorkspaceContent({
     const next = entries[(index + delta + entries.length) % entries.length];
     if (next) select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
   };
+  // Side by side, left and right mean the pane on that side; past the edge they turn to the tabs.
+  const focusSide = (delta: number) => {
+    const next = shown[shown.findIndex((item) => item.pane.id === pane?.id) + delta];
+    if (project && shown.length > 1 && next)
+      select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
+    else cycleTab(delta);
+  };
   const commandsAvailable = (unobscured && !page) || searchOpen;
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
@@ -710,9 +783,9 @@ function MobileWorkspaceContent({
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
   useCommand("next-tab", commandsAvailable && !!tab, () => cycleTab(1));
-  useCommand("focus-left", commandsAvailable && !!pane, () => cycleTab(-1));
+  useCommand("focus-left", commandsAvailable && !!pane, () => focusSide(-1));
   useCommand("focus-up", commandsAvailable && !!pane, () => cycleTab(-1));
-  useCommand("focus-right", commandsAvailable && !!pane, () => cycleTab(1));
+  useCommand("focus-right", commandsAvailable && !!pane, () => focusSide(1));
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
@@ -1096,7 +1169,11 @@ function MobileWorkspaceContent({
                             <PaneVisibilityContext value={unobscured}>
                               <main
                                 className="mobile-pane"
-                                data-pane-id={pane?.id}
+                                ref={setPanesElement}
+                                data-pane-id={page ? undefined : pane?.id}
+                                data-pane-columns={
+                                  !page && shown.length > 1 ? shown.length : undefined
+                                }
                                 // A page shows instead of the pane, so it must not get a chat's layout.
                                 data-pane-profile={page ? undefined : pane?.profile}
                               >
@@ -1154,32 +1231,53 @@ function MobileWorkspaceContent({
                                     />
                                   </div>
                                 ) : project && tab && pane ? (
-                                  <ProjectFileLinks
-                                    // A chat stays where it started; the workspace may follow a terminal.
-                                    project={
-                                      pane.profile === "chat" && pane.directory
-                                        ? { ...project, directory: pane.directory }
-                                        : project
-                                    }
-                                  >
-                                    {pane.profile === "chat" ? (
-                                      <ChatPane
-                                        key={`${host.machineId}:${pane.id}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    ) : (
-                                      <TerminalPane
-                                        key={`${host.machineId}:${pane.id}:${pane.profile}:${pane.terminalProfile?.id}:${pane.terminalProfile?.version}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    )}
-                                  </ProjectFileLinks>
+                                  shown.map((item) => (
+                                    <section
+                                      key={item.pane.id}
+                                      className="mobile-pane-column"
+                                      data-pane-id={item.pane.id}
+                                      data-pane-profile={item.pane.profile}
+                                      // Touching a pane makes it the one the tabs and shortcuts act on.
+                                      onPointerDownCapture={() => {
+                                        // A touch while typing puts the keyboard where it lands;
+                                        // moving it first shifts the composer from under the finger.
+                                        if (typingIn.current) typingIn.current = item.pane.id;
+                                        if (item.pane.id !== pane.id)
+                                          select({
+                                            projectId: project.id,
+                                            tabId: item.tab.id,
+                                            paneId: item.pane.id,
+                                          });
+                                      }}
+                                    >
+                                      <ProjectFileLinks
+                                        // A chat stays where it started; the workspace may follow a terminal.
+                                        project={
+                                          item.pane.profile === "chat" && item.pane.directory
+                                            ? { ...project, directory: item.pane.directory }
+                                            : project
+                                        }
+                                      >
+                                        {item.pane.profile === "chat" ? (
+                                          <ChatPane
+                                            key={`${host.machineId}:${item.pane.id}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        ) : (
+                                          <TerminalPane
+                                            key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        )}
+                                      </ProjectFileLinks>
+                                    </section>
+                                  ))
                                 ) : host.capabilities.remoteAccess &&
                                   host.machineId &&
                                   !workspace ? (

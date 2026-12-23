@@ -5,6 +5,7 @@ import { ChevronRight, Globe, Lock, Mail, Plus, UserPlus, Users } from "lucide-r
 import type { TeamCommand, TeamView } from "@concors/api-client";
 import { cn } from "cn";
 import { api } from "@/auth/api";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -581,11 +582,11 @@ export function TeamSettings() {
                   className="flex min-h-(--ds-size-row-avatar) items-center gap-ds-3 px-ds-4 py-ds-2"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={36} />
-                  <span className="min-w-0 flex-1 truncate text-ui">
-                    {m.name}
-                    {m.id === user && <span className="text-fg-secondary"> (you)</span>}
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2 text-ui">
+                    <span className="truncate">{m.name}</span>
+                    {m.id === user && <Badge variant="secondary">You</Badge>}
                   </span>
-                  {m.id === team.owner && <span className="text-xs text-fg-secondary">Owner</span>}
+                  {m.id === team.owner && <Badge variant="secondary">Owner</Badge>}
                 </div>
               ))}
               {view.invites.map((i) => (

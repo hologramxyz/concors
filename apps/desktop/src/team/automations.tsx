@@ -28,7 +28,6 @@ import { Select, SelectOption } from "@/components/ui/select";
 interface Chat {
   team: string;
   room: string;
-  name: string;
   active: boolean;
 }
 type Trigger = TeamAutomation["trigger"];
@@ -268,7 +267,7 @@ function AutomationForm({
   );
 }
 
-export function BotAutomations({ team, room, name, active }: Chat) {
+export function BotAutomations({ team, room, active }: Chat) {
   const list = useApiResource(
     "team-automations:" + team + ":" + room,
     () => api.teamAutomations(team, room),
@@ -302,6 +301,8 @@ export function BotAutomations({ team, room, name, active }: Chat) {
       setBusy(false);
     }
   };
+  const empty = list.data?.items.length === 0;
+  const cost = "Runs use your credits and need $0.25 available. They can’t access your machine.";
   const create = list.data && (
     <Button
       size={list.data.items.length ? "md" : "xl"}
@@ -317,7 +318,10 @@ export function BotAutomations({ team, room, name, active }: Chat) {
     </Button>
   );
   return (
-    <div className="grid grid-cols-1 gap-4">
+    // A column the height of the tab: the list or the empty state fills it, and the cost note
+    // sits at its foot. The empty state centres itself in what is left (EmptyState fills a flex
+    // column when no content panel places it).
+    <div className="flex min-h-full flex-col gap-4">
       {secret && (
         <>
           <h3 className="font-medium">Connect your webhook</h3>
@@ -357,7 +361,7 @@ export function BotAutomations({ team, room, name, active }: Chat) {
               {create}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-3">
+          <div className={empty ? "flex flex-1 flex-col" : "grid grid-cols-1 gap-3"}>
             {!list.data && !list.error && (
               <p role="status" className="text-ui">
                 Loading automations…
@@ -581,10 +585,10 @@ export function BotAutomations({ team, room, name, active }: Chat) {
           {error || describeAuthError(list.error)}
         </p>
       )}
+      {/* The cost note is pinned to the foot of the tab, under the list or the empty state. */}
       {!secret && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Automations run in your private chat with @{name} even when Concors is closed. Each run
-          uses your credits and needs $0.25 available. Automations can’t access your machine.
+        <p className="mt-auto text-center text-xs leading-relaxed text-balance text-fg-secondary">
+          {cost}
         </p>
       )}
     </div>

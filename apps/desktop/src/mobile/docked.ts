@@ -51,3 +51,79 @@ export function useDockedSidebarWidth() {
   }, []);
   return width;
 }
+
+/** A column narrower than a phone has no room for a chat. */
+const MIN_COLUMN = 320;
+
+/**
+ * How many panes fit side by side in what the docked sidebar leaves: one when it is not docked, so
+ * a folded phone keeps its one pane, and one on an unfolded phone upright, where two would each be
+ * narrower than a phone.
+ */
+export function paneColumnCount(width: number, sidebar: number | null): number {
+  if (sidebar === null) return 1;
+  return Math.max(1, Math.floor((width - sidebar) / MIN_COLUMN));
+}
+
+export interface ShownPane {
+  id: string;
+  chat: boolean;
+}
+export interface PaneRow {
+  shown: string[];
+  selected?: string | undefined;
+}
+
+/**
+ * Which of the project's panes show side by side, left to right, given the row before. Every side
+ * holds a chat while the project has one to put there: a terminal shows only when it is the
+ * selected pane or the chats have run out. Selecting a pane that is not shown puts it where the
+ * last selected one was and leaves the others in place, so picking a tab never reshuffles the
+ * screen. A row that gains a side is in tab order.
+ */
+export function shownPanes(
+  panes: ShownPane[],
+  selected: string | undefined,
+  previous: PaneRow,
+  columns: number,
+): string[] {
+  const count = Math.min(columns, panes.length);
+  const chat = new Map(panes.map((pane) => [pane.id, pane.chat]));
+  // A closed pane leaves its side open for the next one rather than pulling the others across,
+  // unless the row has to shrink: then the ones left close up in the order they were in.
+  const kept = previous.shown.map((id) => (chat.has(id) ? id : undefined));
+  const left = kept.filter((id) => id !== undefined);
+  const sides = kept.length > count ? left.slice(0, count) : kept;
+  while (sides.length < count) sides.push(undefined);
+  // A row with a side to add (a phone unfolding) or nothing carried over (the first one, another
+  // project) is laid out again.
+  const fresh = left.length === 0 || previous.shown.length < count;
+  if (selected !== undefined && chat.has(selected) && !sides.includes(selected)) {
+    const open = sides.indexOf(undefined);
+    const last = previous.selected === undefined ? -1 : sides.indexOf(previous.selected);
+    sides[open >= 0 ? open : last >= 0 ? last : count - 1] = selected;
+  }
+  const next = (wanted: boolean) =>
+    panes.find((pane) => pane.chat === wanted && !sides.includes(pane.id))?.id;
+  for (const [index, id] of sides.entries()) {
+    if (id === undefined) sides[index] = next(true) ?? next(false);
+    else if (id !== selected && !chat.get(id)) sides[index] = next(true) ?? id;
+  }
+  const shown = sides.filter((id) => id !== undefined);
+  if (fresh) {
+    const order = new Map(panes.map((pane, index) => [pane.id, index]));
+    shown.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  }
+  return shown;
+}
+
+/** The window's pane column count, which the keyboard never changes: it only shortens the window. */
+export function usePaneColumns(sidebar: number | null) {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  return paneColumnCount(width, sidebar);
+}

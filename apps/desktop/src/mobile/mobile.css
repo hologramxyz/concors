@@ -1101,6 +1101,28 @@ body {
   padding-left: var(--mobile-safe-left);
   padding-right: var(--mobile-safe-right);
 }
+/* One pane of the project. Unfolded there are several, side by side, each a whole pane. */
+.mobile-pane-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.mobile-pane[data-pane-columns] {
+  flex-direction: row;
+  padding-top: 0;
+}
+.mobile-pane[data-pane-columns] > .mobile-pane-column + .mobile-pane-column {
+  border-left: 1px solid var(--ds-border-default);
+}
+.mobile-pane[data-pane-columns] > .mobile-pane-column:not([data-pane-profile="chat"]) {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .mobile-pane-column:not([data-pane-profile="chat"]) {
+  padding-top: 0;
+}
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);
 }

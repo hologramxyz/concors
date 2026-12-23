@@ -58,6 +58,8 @@ async function openTerminals(page: Page, total: number) {
     await page.getByRole("button", { name: "New tab options", exact: true }).click();
     await page.getByRole("menuitem", { name: "Terminal", exact: true }).click();
     await expect(tab(page, index)).toHaveAttribute("aria-pressed", "true");
+    // The opening margin can still put a tab inside the strip before it reaches its final slot.
+    await expect(strip(page).locator("[data-active-tab][data-opening]")).toHaveCount(0);
     // The tab bar stays reachable after every tab, and the newest one is fully on show.
     await expectActiveInView(page);
   }
@@ -275,6 +277,8 @@ test("closing a tab leaves the strip alone unless the next active tab is cut off
     // The active tab is cut by the end, and so is the one that replaces it: one smooth scroll,
     // only forwards, and only once the closing tab has gone.
     await openTerminals(page, TAB_COUNT);
+    // Let the last tab finish scrolling into place before changing the active tab.
+    await expectAtEnd(page);
     await tab(page, TAB_COUNT - 2).click();
     await expect(tab(page, TAB_COUNT - 2)).toHaveAttribute("aria-pressed", "true");
     await expectAtEnd(page);

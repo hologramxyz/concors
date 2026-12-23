@@ -12,12 +12,12 @@ export async function saveAttachment(name: string, data: string) {
   file.write(data, { encoding: "base64" });
 }
 
-/** The demo runs inside the sandbox in a separate view with no workspace message bridge. */
+/** A read-only HTML artifact in a separate view with no workspace message bridge. */
 export function AttachmentDemo({ html, close }: { html: string; close: () => void }) {
   return (
     <Modal onRequestClose={close} presentationStyle="pageSheet">
       <SafeAreaView style={{ flex: 1 }}>
-        <Button onPress={close}>Close demo</Button>
+        <Button onPress={close}>Close preview</Button>
         <WebView
           source={{ html }}
           incognito
@@ -28,6 +28,8 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
           allowFileAccess={false}
           domStorageEnabled={false}
           mixedContentMode="never"
+          dataDetectorTypes="none"
+          javaScriptEnabled={false}
           javaScriptCanOpenWindowsAutomatically={false}
           setSupportMultipleWindows={false}
         />

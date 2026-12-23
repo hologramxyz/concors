@@ -179,7 +179,14 @@ export function NewRequest({
                       <span className="flex min-w-0 items-center gap-ds-2">
                         <BotAvatar name={b.name} appearance={b.appearance} size={20} />
                         <span className="truncate">{b.name}</span>
-                        {suffix && <span className="text-xs text-fg-secondary">{suffix}</span>}
+                        {/* Plain text, not a badge: the chosen row is copied into the select's field,
+                            where a badge's text falls under 4.5:1. A team's name can be long, so it
+                            takes at most half the row and the bot's name keeps the rest. */}
+                        {suffix && (
+                          <span className="max-w-1/2 truncate text-xs text-fg-secondary">
+                            {suffix}
+                          </span>
+                        )}
                       </span>
                     </SelectOption>
                   );

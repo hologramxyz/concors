@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { MessageAttachments } from "./attachment-preview";
 import { AgentMarkdown } from "./markdown";
 
 const item: AgentItem = {
@@ -107,4 +108,19 @@ describe("browser-complete markers in agent replies", () => {
     );
     expect(renderReply(`Explain ${marker} here.`)).toContain("browser-complete");
   });
+});
+
+it("opens an agent's HTML attachment directly from a file row and keeps uploads in the dialog", () => {
+  const attachments = [{ name: "report.html", mime: "text/html" }];
+  const row = (kind: AgentItem["kind"]) =>
+    renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(MessageAttachments, { item: { ...item, kind, attachments } }),
+      ),
+    );
+  expect(row("assistant")).toContain('aria-label="Download report.html"');
+  expect(row("assistant")).not.toContain('aria-haspopup="dialog"');
+  expect(row("user")).toContain('aria-haspopup="dialog"');
 });
