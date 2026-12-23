@@ -313,18 +313,23 @@ export function TeamConversation({
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const column = useDockRoom(!docked && !compact && !bot, true);
+  // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
+  const wrapped = useRef<number | null>(null);
   // A column that narrows wraps its messages again: it stays at its end while it does.
   useLayoutEffect(() => {
     const list = log.current;
     if (!list || docked || bot) return;
-    let width = list.clientWidth;
+    wrapped.current = list.clientWidth;
     const resized = new ResizeObserver(() => {
-      if (list.clientWidth === width) return;
-      width = list.clientWidth;
+      if (list.clientWidth === wrapped.current) return;
+      wrapped.current = list.clientWidth;
       if (nearEnd.current) list.scrollTop = list.scrollHeight;
     });
     resized.observe(list);
-    return () => resized.disconnect();
+    return () => {
+      resized.disconnect();
+      wrapped.current = null;
+    };
   }, [docked, bot, id]);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
@@ -1415,6 +1420,7 @@ export function TeamConversation({
               )}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                if (wrapped.current !== null && log.clientWidth !== wrapped.current) return;
                 nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
