@@ -120,13 +120,30 @@ export function leave(element: HTMLElement, layer: HTMLElement): HTMLElement {
       { duration: duration("quick", true), easing: easing.in, fill: "forwards" },
     );
   } else {
-    for (const child of shell.children)
+    // From wherever each part had got to: a chat put away while still fading in.
+    const from = [...element.children].map((child) => Number(getComputedStyle(child).opacity));
+    [...shell.children].forEach((child, index) =>
       child.animate(
-        { opacity: [Number(getComputedStyle(element).opacity) || 1, 0] },
+        { opacity: [from[index] ?? 1, 0] },
         { duration: duration("fast", true), easing: easing.in, fill: "forwards" },
-      );
+      ),
+    );
   }
   return shell;
+}
+
+/**
+ * How long until `shell`'s content has gone: the shape waits that long before it moves. None for
+ * a shell that has no content left (the launcher's, or one caught halfway).
+ */
+function fading(shell: HTMLElement) {
+  let left = 0;
+  for (const child of shell.children)
+    for (const animation of child.getAnimations()) {
+      const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
+      left = Math.max(left, end - Number(animation.currentTime ?? 0));
+    }
+  return left;
 }
 
 /** Takes `shell` away: the opening it stood for went nowhere. */
@@ -162,7 +179,7 @@ export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLE
   let shell: HTMLElement;
   let start: Keyframe;
   // A shell another surface left starts to move once that surface's content has gone.
-  const wait = source instanceof HTMLElement && !moving ? duration("fast", true) : 0;
+  const wait = source instanceof HTMLElement ? fading(source) : 0;
   if (source instanceof HTMLElement) {
     shell = source;
     const now = getComputedStyle(shell);
@@ -214,7 +231,11 @@ export function shrink(
 ): Promise<void> {
   const shell = leave(element, layer);
   done();
-  if (!shell.animate || reducedMotion()) {
+  if (!shell.animate) {
+    shell.remove();
+    return Promise.resolve();
+  }
+  if (reducedMotion()) {
     return new Promise<void>((resolve) => {
       const last = shell.getAnimations().at(-1);
       if (!last) {
@@ -233,7 +254,7 @@ export function shrink(
     [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
     {
       duration: duration("base", true),
-      delay: duration("fast", true),
+      delay: fading(shell),
       easing: easing.in,
       fill: "both",
     },

@@ -433,10 +433,27 @@ function Dock(props: Props) {
     const focused = document.activeElement;
     const ours = !focused || focused === document.body || !!dock.current?.contains(focused);
     const layer = dock.current;
+    // A shell turns into one surface only, the one in its corner (the panel's, beside the launcher);
+    // any other appearing with it rises into place.
+    const source = morphFrom.current;
+    const heir =
+      source instanceof HTMLElement
+        ? appeared.reduce<HTMLElement | undefined>(
+            (best, element) =>
+              !best || element.getBoundingClientRect().right > best.getBoundingClientRect().right
+                ? element
+                : best,
+            undefined,
+          )
+        : undefined;
+    if (source instanceof HTMLElement) morphFrom.current = null;
     for (const element of appeared) {
-      // A shell turns into one surface only; any other appearing with it rises into place.
-      if (layer) grow(element, layer, morphFrom.current);
-      if (morphFrom.current instanceof HTMLElement) morphFrom.current = null;
+      if (layer)
+        grow(
+          element,
+          layer,
+          source instanceof HTMLElement ? (element === heir ? source : null) : source,
+        );
       if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
@@ -447,7 +464,7 @@ function Dock(props: Props) {
       });
     }
     // A box or shell is for the render right after it was set, never a later one.
-    if (morphFrom.current instanceof HTMLElement) dissolve(morphFrom.current);
+    if (source instanceof HTMLElement && !heir) dissolve(source);
     morphFrom.current = null;
     const launcher = launcherRef.current;
     if (launcher && returned.current) {
