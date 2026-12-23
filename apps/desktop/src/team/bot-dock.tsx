@@ -17,6 +17,7 @@ import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
+import { reducedMotion } from "@/lib/motion";
 import { primitive } from "@/design-system/tokens";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
@@ -31,7 +32,20 @@ import { BotAvatarButton } from "./bot-customize";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
-import { arrive, boxOf, dissolve, grow, leave, shrink, type Box } from "./bot-morph";
+import {
+  arrive,
+  boxOf,
+  dissolve,
+  grow,
+  growBeside,
+  leave,
+  placesOf,
+  reveal,
+  shrink,
+  shrinkAway,
+  slide,
+  type Box,
+} from "./bot-morph";
 import { passWayBack, rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
@@ -133,6 +147,10 @@ function Dock(props: Props) {
   // (a chat or the panel opening).
   const rowRef = useRef<HTMLDivElement>(null);
   const toEnd = useRef(false);
+  // The motion of the next render: where each chat on screen was, to slide from; and where the
+  // row ended, for a new chat to grow from.
+  const before = useRef<Map<string, DOMRect> | null>(null);
+  const arriving = useRef<number | undefined>(undefined);
   const [panelWidth, setPanelWidth] = useState(0);
   // The workspace pane on the page, which a resized chat stays inside.
   const [pane, setPane] = useState<DOMRect | null>(null);
@@ -448,11 +466,11 @@ function Dock(props: Props) {
   const returned = useRef(false);
   // While a surface shrinks into it, the launcher waits to come back.
   const [shrinking, setShrinking] = useState(0);
-  const shrinkInto = (element: HTMLElement, done: () => void) => {
+  const shrinkInto = (element: HTMLElement, done: () => void, together = false) => {
     const layer = dock.current;
     if (!layer) return done();
     setShrinking((n) => n + 1);
-    void shrink(element, layer, launcherBox.current, done).then(() => {
+    void shrink(element, layer, launcherBox.current, done, { together }).then(() => {
       returned.current = true;
       setShrinking((n) => n - 1);
     });
@@ -555,6 +573,11 @@ function Dock(props: Props) {
     gesture.current = null;
     if (current?.next) sizeChat(current.key, current.next);
   };
+  // Before anything that moves the row: the chats slide from where they are now.
+  const capture = () => {
+    if (!compact) before.current = placesOf(chatRefs.current);
+  };
+  const railWas = useRef<DOMRect | null>(null);
   const shown = useRef<string[]>([]);
   const panelShown = useRef(false);
   // One surface turning into another in the same corner: the old one's content fades, and its
@@ -572,7 +595,9 @@ function Dock(props: Props) {
       handOver(panel);
       return setOpen(false);
     }
-    shrinkInto(panel, () => setOpen(false));
+    // Back into the rail as the row slides back right, together.
+    capture();
+    shrinkInto(panel, () => setOpen(false), !layout.narrow);
   };
   const dismissOutside = useEffectEvent(dismiss);
   // The panel's X and Esc close the panel, back into the rail, and leave the chats beside it open.
@@ -642,13 +667,33 @@ function Dock(props: Props) {
           )
         : undefined;
     if (source instanceof HTMLElement) morphFrom.current = null;
+    const wide = !compact && !layout.narrow;
+    // The chats already there slide to their new places, first, so they are moving from the frame
+    // the new ones start in.
+    if (before.current)
+      slide(
+        [...chatRefs.current].filter(([, element]) => !appeared.includes(element)),
+        before.current,
+      );
+    before.current = null;
     for (const element of appeared) {
-      if (layer)
+      if (!layer) continue;
+      // Beside the rail, a new chat grows out at the row's right end; the panel opens with the row.
+      if (wide && element !== panel) growBeside(element, layer, arriving.current);
+      else
         grow(
           element,
           layer,
           source instanceof HTMLElement ? (element === heir ? source : null) : source,
+          { together: wide },
         );
+    }
+    arriving.current = undefined;
+    // A face back in the rail shows as the rail's top edge rising.
+    const rail = launcherRef.current;
+    if (wide && rail && railWas.current && !returned.current) reveal(rail, railWas.current);
+    railWas.current = rail?.getBoundingClientRect() ?? null;
+    for (const element of appeared) {
       if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
@@ -735,8 +780,13 @@ function Dock(props: Props) {
   const openList = (from?: Element | null) => {
     fail("");
     if (from && !compact) {
-      if (from === launcherRef.current) morphFrom.current = boxOf(from);
+      // The rail becomes the panel: its faces fade as its shape opens out, while the row slides
+      // left to the panel's edge. In a narrow pane it opens out of the launcher's shape, or out of
+      // the chat that asked for it.
+      if (from === launcherRef.current && (layout.narrow || reducedMotion()))
+        morphFrom.current = boxOf(from);
       else handOver(from);
+      capture();
     }
     toEnd.current = true;
     setOpen(true);
@@ -751,8 +801,13 @@ function Dock(props: Props) {
     const change = () =>
       setWindows((prev) => changeWindow(prev, entry.key, "minimize", layout.capacity));
     const element = chatRefs.current.get(entry.key);
-    if (!layout.narrow || open || !element || visible.length !== 1 || visible[0] !== entry)
-      return change();
+    const layer = dock.current;
+    // It narrows away toward the rail as the chats before it slide right into its room.
+    if (!layout.narrow && element && layer) {
+      capture();
+      return shrinkAway(element, layer, change);
+    }
+    if (open || !element || visible.length !== 1 || visible[0] !== entry) return change();
     shrinkInto(element, change);
   };
   const openChat = async (entry: BotEntry) => {
@@ -784,11 +839,15 @@ function Dock(props: Props) {
       // panel turns into the chat in its place.
       const panel = panelRef.current;
       const launcher = launcherRef.current;
-      if (panel && fit.narrow) handOver(panel);
-      else {
-        if (panel) shrinkInto(panel, () => undefined);
-        morphFrom.current = launcherBox.current;
-        if (launcher) morphFrom.current = boxOf(launcher);
+      if (fit.narrow) {
+        if (panel) handOver(panel);
+        else if (launcher) morphFrom.current = boxOf(launcher);
+      } else {
+        // The panel shrinks back into the rail as the chat grows out beside it from where the row
+        // ended, and the chats before it slide left: one movement.
+        capture();
+        arriving.current = rowRef.current?.getBoundingClientRect().right;
+        if (panel) shrinkInto(panel, () => undefined, true);
       }
       toEnd.current = true;
       setWindows((prev) => changeWindow(prev, entry.key, "open", fit.capacity));
@@ -989,6 +1048,7 @@ function Dock(props: Props) {
                       // Not the dialogs its buttons open, whose events reach it through React.
                       if (!event.currentTarget.contains(target)) return;
                       if (target.closest("button, a, input, textarea, [contenteditable]")) return;
+                      capture();
                       sizeChat(current.key, null);
                     }}
                   >

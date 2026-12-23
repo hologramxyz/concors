@@ -359,7 +359,12 @@ test("the launcher's faces are the first rows of the Bots panel, in the same ord
       );
   const panelOrder = async () => {
     await launcher.click();
-    const order = await names(dock.locator("button:has([data-bot-character])"));
+    // The panel's own rows, not the rail's copy fading as it opens.
+    const order = await names(
+      dock.locator(
+        'button:has([data-bot-character]):not([aria-hidden="true"], [aria-hidden="true"] *)',
+      ),
+    );
     await dock.getByRole("button", { name: "Close bot chats" }).click();
     await expect(launcher).toBeVisible();
     return order;

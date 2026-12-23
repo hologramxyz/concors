@@ -270,6 +270,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await secondDraft.fill("Draft a release note.");
   await expect(scribeWindow).toHaveCSS("width", "384px");
   await expect(pmWindow).toHaveCSS("width", "384px");
+  // Once they have slid into place.
+  await expect
+    .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
+    .toBe(0);
   const left = await pmWindow.boundingBox();
   const right = await scribeWindow.boundingBox();
   if (!left || !right) throw new Error("Both chat windows should be visible");
