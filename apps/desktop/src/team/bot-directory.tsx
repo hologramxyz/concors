@@ -5,13 +5,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 import { useTeam, useTeamDraft } from "./state";
-import type { DaemonConnection } from "@concors/daemon-client";
-import { useCachedMessage } from "@/agents/conversation";
-import { useApiResource } from "@/data/api-resource";
-import { api } from "@/auth/api";
 import { shortAge } from "@/lib/format-date";
-import { stripMarkdown } from "@/personal/brief";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
+import { usePreview, type PreviewSource } from "./bot-previews";
 
 export interface BotEntry {
   key: string;
@@ -23,7 +19,7 @@ export interface BotEntry {
   starred: boolean;
   draft: { team: string; room: string } | undefined;
   lastActive: number;
-  local?: { connection: DaemonConnection | null; session: string };
+  preview: PreviewSource;
   indexed: boolean;
   enter: () => Promise<string | undefined>;
   expand: (room?: string) => void;
@@ -91,36 +87,31 @@ function DraftMark({ team, room }: { team: string; room: string }) {
   ) : null;
 }
 
-function preview(text: string) {
-  return stripMarkdown(text.slice(0, 200).trim().split("\n")[0] ?? "");
-}
-
-function LocalLine({ local }: { local: NonNullable<BotEntry["local"]> }) {
-  const message = useCachedMessage(local.connection, local.session);
-  return message && preview(message.text);
-}
-
-function RoomLine({ team, room, lastActive }: { team: string; room: string; lastActive: number }) {
-  // Subscribe to the existing conversation cache only. Never request every DM for this list.
-  const { data } = useApiResource(
-    "team-room:" + team + ":" + room,
-    () => api.teamRoom(team, room),
-    { enabled: false },
-  );
-  const last = data?.messages.at(-1);
-  return last && Date.parse(last.createdAt) >= lastActive ? preview(last.text) : null;
-}
-
 function Preview({ entry, draft }: { entry: BotEntry; draft: NonNullable<BotEntry["draft"]> }) {
   const [message] = useTeamDraft(draft.team, draft.room, null);
+  const last = usePreview(entry.preview);
+  const text = message ? "Draft — " + message.text.slice(0, 200) : last;
+  // Only a line that was not there yet fades in; one that was, or that changes, is just there.
+  const [late] = useState(text === "");
+  if (text === null) return null;
   return (
-    <span aria-hidden="true" className="block truncate text-xs text-fg-secondary empty:hidden">
-      {message ? (
-        "Draft — " + message.text.slice(0, 200)
-      ) : entry.local ? (
-        !entry.unread && <LocalLine local={entry.local} />
+    <span
+      aria-hidden="true"
+      data-bot-preview={text ? "" : "loading"}
+      className="block truncate text-xs text-fg-secondary"
+    >
+      {text ? (
+        <span
+          className={cn(
+            late &&
+              "animate-in duration-(--ds-motion-duration-base) ease-ds-out fade-in-0 motion-reduce:duration-(--ds-motion-duration-fast)",
+          )}
+        >
+          {text}
+        </span>
       ) : (
-        <RoomLine {...draft} lastActive={entry.lastActive} />
+        // Its line is kept while the text is on its way, so nothing moves when it is there.
+        "\u00a0"
       )}
     </span>
   );

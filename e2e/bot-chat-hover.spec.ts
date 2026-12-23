@@ -461,7 +461,11 @@ test("hovering bubbles never re-renders, moves or repaints a bot's avatar", asyn
     }, png.toString("base64"));
   for (const where of ["floating", "full"]) {
     if (where === "full") await dock.getByRole("button", { name: "Expand", exact: true }).click();
-    const chat = where === "full" ? page.getByRole("log", { name: "Conversation" }) : dock;
+    // In the chat, not the list on its way out, whose row says the same.
+    const chat =
+      where === "full"
+        ? page.getByRole("log", { name: "Conversation" })
+        : dock.getByRole("region", { name: "pm", exact: true });
     await expect(chat.getByText("Message number 29")).toBeVisible();
     await page.mouse.move(2, 300);
     const avatars = chat.locator("[data-team-message] [data-bot-avatar]");

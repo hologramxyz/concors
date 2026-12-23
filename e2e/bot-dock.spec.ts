@@ -213,7 +213,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(all.locator('[data-bot-character="pm"] svg')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
   await pick("pm");
-  await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
+  await expect(
+    dock
+      .getByRole("region", { name: "pm", exact: true })
+      .getByText("The launch checklist is ready for review."),
+  ).toBeVisible();
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
   // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
   await expect(pmWindow).toHaveCSS("height", "510px");
@@ -383,7 +387,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await all.click();
   await dock.getByRole("button", { name: "bot-3", exact: true }).click();
-  await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
+  await expect(
+    dock
+      .getByRole("region", { name: "bot-3", exact: true })
+      .getByText("The launch checklist is ready for review."),
+  ).toBeVisible();
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await pick("bot-3");
