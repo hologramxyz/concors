@@ -652,3 +652,60 @@ export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePl
   }
   return places;
 }
+
+// Each bot's face as last drawn, by name, from one page's dock to the next one's.
+const looks = new Map<string, HTMLCanvasElement>();
+const FACE = "[data-bot-character]";
+
+/** Keeps the faces in a dock about to go. */
+export function keepLooks(dock: HTMLElement | null) {
+  looks.clear();
+  for (const face of dock?.querySelectorAll<HTMLElement>(FACE) ?? []) {
+    const drawn = face.querySelector("canvas");
+    const name = face.dataset["botCharacter"];
+    if (!drawn?.width || !drawn.height || !name || looks.has(name)) continue;
+    const copy = document.createElement("canvas");
+    copy.width = drawn.width;
+    copy.height = drawn.height;
+    copy.getContext("2d")?.drawImage(drawn, 0, 0);
+    looks.set(name, copy);
+  }
+}
+
+/**
+ * A new page brings a new dock, whose faces draw themselves a frame after it shows: until then each
+ * is the one the last dock had (`keepLooks`), so the rail is never a stack of empty circles.
+ */
+export function showLooks(dock: HTMLElement | null) {
+  const stills: HTMLElement[] = [];
+  for (const face of dock?.querySelectorAll<HTMLElement>(FACE) ?? []) {
+    const look = looks.get(face.dataset["botCharacter"] ?? "");
+    const canvas = face.querySelector("canvas");
+    if (!look || !canvas) continue;
+    const box = canvas.getBoundingClientRect();
+    const around = face.getBoundingClientRect();
+    if (!box.width) continue;
+    face.style.position = "relative";
+    Object.assign(look.style, {
+      position: "absolute",
+      left: `${box.left - around.left}px`,
+      top: `${box.top - around.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+    });
+    looks.delete(face.dataset["botCharacter"] ?? "");
+    face.append(look);
+    stills.push(look);
+  }
+  const clear = () => {
+    for (const still of stills) still.remove();
+  };
+  // Their own are drawn in the first frame; the second one shows them.
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(clear);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clear();
+  };
+}

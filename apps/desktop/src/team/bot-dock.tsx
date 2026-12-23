@@ -39,12 +39,14 @@ import {
   dissolve,
   grow,
   hold,
+  keepLooks,
   leave,
   moveFaces,
   placesOf,
   reveal,
   rowTime,
   settle,
+  showLooks,
   shrink,
   shrinkAway,
   slide,
@@ -793,6 +795,15 @@ function Dock(props: Props) {
       if (!focused || focused === document.body) launcher.focus({ preventScroll: true });
     }
   });
+  // Another page's dock takes this one's place: its faces go over to it.
+  useLayoutEffect(() => {
+    const clear = showLooks(dock.current);
+    const keep = () => keepLooks(dock.current);
+    return () => {
+      clear();
+      keep();
+    };
+  }, []);
   // Once the panel has opened (not while it does), the chats it lists render out of sight.
   // Not a bot whose chat opens full page, nor the one this page already is.
   const listed =
