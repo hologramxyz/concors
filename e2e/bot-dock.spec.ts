@@ -100,25 +100,30 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
-  const globalLauncher = page.getByRole("button", { name: "Open bot chats", exact: true });
+  const globalLauncher = page.getByRole("button", { name: /^Bots(: |$)/ });
   await expect(globalLauncher).toBeVisible();
-  // One launcher, a pill of two faces, the unread one first, and a count of the other bots.
+  // One launcher, a stack of three faces, the unread one first; no count, the label names the rest.
   const faces = globalLauncher.locator("[data-bot-character]");
   const faceNames = () =>
     faces.evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
   const front = async () => (await faceNames())[0];
-  await expect(faces).toHaveCount(2);
-  await expect.poll(faceNames).toEqual(["pm", "scribe"]);
-  const count = await globalLauncher.locator("[data-bot-count]").getAttribute("data-bot-count");
-  expect(count).toMatch(/^\+\d+$/);
-  await expect(globalLauncher).toHaveAccessibleDescription(
-    /^pm has unread messages, \+\d+ more bots$/,
-  );
+  await expect(faces).toHaveCount(3);
+  await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
+  await expect(globalLauncher.locator("[data-bot-count]")).toHaveCount(0);
+  await expect(globalLauncher).not.toContainText(/\d/);
+  await expect(globalLauncher).toHaveAccessibleName("Bots: pm, scribe, research and 10 more");
+  await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
-  // Several bots make a pill as tall as the circle, wider for the faces and the count.
+  // Several bots make a pill as tall as the circle, wide enough for the stack, each face over the
+  // last by a third.
   const pill = await globalLauncher.boundingBox();
   expect(pill?.height).toBe(44);
-  expect(pill?.width).toBeGreaterThan(88);
+  expect(pill?.width).toBeGreaterThan(44);
+  const stacked = await faces.evaluateAll((list) =>
+    list.map((face) => face.getBoundingClientRect().x),
+  );
+  expect(stacked[1]! - stacked[0]!).toBe(16);
+  expect(stacked[2]! - stacked[1]!).toBe(16);
   // The unread dot is IconBadge's 6px with no painted ring, so dark has no halo around it.
   const dot = globalLauncher.locator('[title="Unread"]');
   const dotBox = await dot.boundingBox();
@@ -178,12 +183,12 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await page.setViewportSize({ width: 1360, height: 850 });
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await checkAnchor();
-  await expect(faces).toHaveCount(2);
+  await expect(faces).toHaveCount(3);
   await globalLauncher.click();
   await expect(page.getByRole("button", { name: "New bot", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  const all = dock.getByRole("button", { name: "Open bot chats", exact: true });
+  const all = dock.getByRole("button", { name: /^Bots(: |$)/ });
   // Every chat, minimized ones included, opens from the Bots list: from the launcher, or, while a
   // chat is open and the launcher hidden, from that chat's All bots.
   const openAll = async () => {
@@ -200,10 +205,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const done = page.getByRole("region", { name: "Done", exact: true });
   const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
   await expect(dismiss).toHaveCount(1);
-  await expect(faces).toHaveCount(2);
+  await expect(faces).toHaveCount(3);
   await checkAnchor();
   await expect.poll(front).toBe("pm");
-  await expect(all).toHaveAccessibleDescription(/^pm has unread messages, \+\d+ more bots$/);
+  await expect(all).toHaveAccessibleDescription("pm has unread messages");
   await expect(all.locator('[data-bot-character="pm"] svg')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("launcher.png"), animations: "disabled" });
   await pick("pm");
@@ -319,8 +324,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   for (const room of rooms.slice(2, 6)) room.lastAt = lastAt;
   await page.reload();
   // Unread bots go in front of a minimized chat.
-  await expect.poll(faceNames).toEqual(["bot-0", "bot-1"]);
-  await expect(all).toHaveAccessibleDescription(/^bot-0 has unread messages, \+\d+ more bots$/);
+  await expect.poll(faceNames).toEqual(["bot-0", "bot-1", "bot-2"]);
+  await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await all.click();
   await expect(
     dock.getByRole("button", { name: "bot-3", exact: true }),
@@ -336,21 +341,21 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const overflowDraft = dock.getByPlaceholder("Message @bot-9");
   await overflowDraft.fill("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect.poll(faceNames).toEqual(["bot-0", "bot-1"]);
+  await expect.poll(faceNames).toEqual(["bot-0", "bot-1", "bot-2"]);
   await pick("bot-9");
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect(all).toHaveAccessibleDescription(/^bot-0 has unread messages, \+\d+ more bots$/);
+  await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await all.click();
   await dock.getByRole("button", { name: "bot-3", exact: true }).click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
   await dock.getByRole("button", { name: "Minimize bot chats" }).click();
-  await expect(all).toHaveAccessibleDescription(/^bot-0 has unread messages, \+\d+ more bots$/);
+  await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await pick("bot-3");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   // The older minimized conversation keeps its draft and reopens from the list.
   await pick("bot-9");
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  await expect(all).toHaveAccessibleDescription(/^bot-0 has unread messages, \+\d+ more bots$/);
+  await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
 });

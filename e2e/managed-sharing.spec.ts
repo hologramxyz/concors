@@ -157,7 +157,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
     await button(page, "Send message").click();
     await expect(page.getByRole("log")).toContainText("Hello from Codex");
     await expect(
-      button(page, "Open bot chats").locator('[data-bot-character="reviewer"]'),
+      page.getByRole("button", { name: /^Bots(: |$)/ }).locator('[data-bot-character="reviewer"]'),
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("project.png"), animations: "disabled" });
     await button(page, "Only you").click();
@@ -176,7 +176,7 @@ test("a teammate watches a live coding chat, forks privately and loses access on
       expect(share).not.toHaveProperty(field);
     await button(other, "release").click();
     await expect(
-      button(other, "Open bot chats").locator('[data-bot-character="reviewer"]'),
+      other.getByRole("button", { name: /^Bots(: |$)/ }).locator('[data-bot-character="reviewer"]'),
     ).toBeVisible();
     await other.getByRole("tab", { name: "Chats" }).click();
     await expect(other.locator("button[data-chat-card]:visible")).toHaveCount(1);

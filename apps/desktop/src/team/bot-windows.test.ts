@@ -58,30 +58,40 @@ it("puts whoever needs you in front of the launcher, then unread, then minimized
   const bot = (key: string, needsYou = false, unread = false) => ({ key, needsYou, unread });
   // The directory's order: starred and recent first.
   const entries = [bot("starred"), bot("recent"), bot("minimized"), bot("unread", false, true)];
-  expect(clusterFaces(entries, []).map((e) => e.key)).toEqual(["unread", "starred"]);
-  expect(clusterFaces(entries, ["minimized"]).map((e) => e.key)).toEqual(["unread", "minimized"]);
+  expect(clusterFaces(entries, []).map((e) => e.key)).toEqual(["unread", "starred", "recent"]);
+  expect(clusterFaces(entries, ["minimized"]).map((e) => e.key)).toEqual([
+    "unread",
+    "minimized",
+    "starred",
+  ]);
   const waiting = [...entries, bot("waiting", true)];
-  expect(clusterFaces(waiting, ["minimized"]).map((e) => e.key)).toEqual(["waiting", "unread"]);
+  expect(clusterFaces(waiting, ["minimized"]).map((e) => e.key)).toEqual([
+    "waiting",
+    "unread",
+    "minimized",
+  ]);
   // A chat open on screen needs no mark, so it does not take the front.
   expect(clusterFaces(waiting, ["minimized"], ["waiting"]).map((e) => e.key)).toEqual([
     "unread",
     "minimized",
+    "starred",
   ]);
   expect(clusterFaces([bot("only")], [])).toHaveLength(1);
   expect(clusterFaces([], [])).toEqual([]);
 });
 
-it("shows one face on a narrow phone's header row and two everywhere else", () => {
-  const entries = ["waiting", "b", "c"].map((key) => ({
+it("shows two faces on a narrow phone's header row and three everywhere else", () => {
+  const entries = ["b", "waiting", "c", "d"].map((key) => ({
     key,
     needsYou: key === "waiting",
     unread: false,
   }));
   expect(clusterFaces(entries, [], [], clusterLimitFor(true, 351)).map((e) => e.key)).toEqual([
     "waiting",
+    "b",
   ]);
-  expect(clusterFaces(entries, [], [], clusterLimitFor(true, 366))).toHaveLength(2);
+  expect(clusterFaces(entries, [], [], clusterLimitFor(true, 366))).toHaveLength(3);
   // Not measured yet, and desktop whatever its width.
-  expect(clusterLimitFor(true, 0)).toBe(2);
-  expect(clusterLimitFor(false, 300)).toBe(2);
+  expect(clusterLimitFor(true, 0)).toBe(3);
+  expect(clusterLimitFor(false, 300)).toBe(3);
 });

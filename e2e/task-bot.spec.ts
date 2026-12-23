@@ -113,11 +113,11 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   // One bot: the launcher is its face and turns straight into its chat, with no list first.
-  await button("Open bot chats").click();
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await expect(dock.getByRole("region", { name: "editor", exact: true })).toBeVisible();
   await expect(dock.getByRole("searchbox", { name: "Search bots" })).toHaveCount(0);
-  await expect(button("Open bot chats")).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toBeHidden();
   await expect(dock).not.toContainText("channel-only");
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this");
@@ -140,7 +140,7 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   expect(sends).toHaveLength(1);
   expect(sends[0].text).toEqual("Continue this work");
   await button("Close bot chats").click();
-  await expect(button("Open bot chats")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible();
 });
 
 test("a pilot with existing private and shared work sees only coding sessions in Tasks", async ({
@@ -150,7 +150,7 @@ test("a pilot with existing private and shared work sees only coding sessions in
   await page.goto("/?view=teams");
   await expect(
     page
-      .getByRole("button", { name: "Open bot chats", exact: true })
+      .getByRole("button", { name: /^Bots(: |$)/ })
       .locator('[data-bot-character="editor"]'),
   ).toHaveCount(1);
   await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();

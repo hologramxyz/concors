@@ -322,7 +322,7 @@ function Dock(props: Props) {
     return () => observer.disconnect();
   }, [compact, available]);
   // The page keeps a gutter clear of the launcher (`--bot-dock-gutter`), so tell it how wide the
-  // launcher is: the pill grows with the faces and the count. Written only when it changes, and
+  // launcher is: the pill grows with the faces. Written only when it changes, and
   // removed when the dock goes away or is hidden (Settings), where the gutter falls back to the
   // circle's width.
   const gutterPanel = useRef<HTMLElement | null>(null);
@@ -489,10 +489,19 @@ function Dock(props: Props) {
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
   const more = entries.length - faces.length;
-  const pill = faces.length > 1 || more > 0;
+  const pill = faces.length > 1;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
+  const nameOf = (entry: BotEntry) =>
+    scopeOf(entry) ? `${entry.name} (${entry.scope})` : entry.name;
+  // Names the faces, then how many more: "Bots: pm, engineer and 3 more".
+  const named = faces.map(nameOf);
+  if (more > 0) named.push(`${more} more`);
+  const launcherLabel = named.length
+    ? "Bots: " +
+      (named.length > 1 ? named.slice(0, -1).join(", ") + " and " + named.at(-1) : named[0])
+    : "Bots";
   const attention =
     overflow &&
     (scopeOf(overflow) ? `${overflow.name} (${overflow.scope})` : overflow.name) +
@@ -589,12 +598,8 @@ function Dock(props: Props) {
             ? "w-(--ds-size-control-xl)"
             : "w-(--ds-size-touch)",
       )}
-      aria-label="Open bot chats"
-      aria-description={
-        [attention, more > 0 && `+${more} more ${more === 1 ? "bot" : "bots"}`]
-          .filter(Boolean)
-          .join(", ") || undefined
-      }
+      aria-label={launcherLabel}
+      aria-description={attention || undefined}
       title="Bots"
       disabled={busy}
       // On desktop the launcher is gone while what it opens is there; the phone's stays under its
@@ -602,11 +607,7 @@ function Dock(props: Props) {
       aria-expanded={compact ? open : undefined}
       onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
-      {faces.length ? (
-        <BotCluster faces={faces} more={more} />
-      ) : (
-        <Bot className="size-ds-icon-lg" />
-      )}
+      {faces.length ? <BotCluster faces={faces} /> : <Bot className="size-ds-icon-lg" />}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
         // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
@@ -813,34 +814,27 @@ function Dock(props: Props) {
   );
 }
 
-// One face fills the circle. Several sit side by side in the pill, needs-you first, with a count
-// of the others after them (one face and the count on a narrow phone); nothing overlaps. On hover
+// One face fills the circle. Several, up to three (two on a narrow phone), stack in the pill,
+// needs-you first. On hover
 // or keyboard focus the faces grow a little, inside the pill's padding (desktop only: a phone has
 // no hover, and a tap opens the same list); reduced motion keeps them still.
-function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
-  const size = faces.length === 1 && !more ? 28 : 24;
+function BotCluster({ faces }: { faces: ChatEntry[] }) {
+  const size = faces.length === 1 ? 28 : 24;
   return (
-    <>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none flex items-center gap-ds-1 motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
-      >
-        {faces.map((entry) => (
-          <span key={entry.key} className="flex">
-            {entry.face(size)}
-          </span>
-        ))}
-      </span>
-      {more > 0 && (
-        // One more face in the row, in a count's fill and text: the bots that do not fit, never
-        // what is unread (that is only ever the dot). Drawn, not text: the button is named "Open
-        // bot chats", and its description says how many more there are.
-        <span
-          aria-hidden="true"
-          data-bot-count={`+${more}`}
-          className="inline-flex size-(--ds-size-control-sm) shrink-0 items-center justify-center rounded-full bg-fill-active text-xs font-medium text-fg-secondary tabular-nums before:content-[attr(data-bot-count)]"
-        />
+    // Several bots are a stack of faces, each overlapping the last by a third, with the ring that
+    // sets stacked avatars apart elsewhere (AvatarStack). Never a count: the label names the rest.
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none flex items-center motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)",
+        faces.length > 1 && "*:rounded-lg *:ring-2 *:ring-background *:not-first:-ml-ds-2",
       )}
-    </>
+    >
+      {faces.map((entry) => (
+        <span key={entry.key} className="flex">
+          {entry.face(size)}
+        </span>
+      ))}
+    </span>
   );
 }

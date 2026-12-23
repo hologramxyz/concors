@@ -6,6 +6,13 @@ function dockButton(page: Page, name: string) {
     .getByRole("button", { name, exact: true });
 }
 
+/** The launcher: named for the bots its faces show ("Bots: pm, engineer and 3 more"). */
+export function botLauncher(page: Page) {
+  return page.getByRole("complementary", { name: "Bot chats" }).getByRole("button", {
+    name: /^Bots(: |$)/,
+  });
+}
+
 function newBotDialog(page: Page) {
   return page.getByRole("dialog", { name: "New bot", exact: true });
 }
@@ -16,7 +23,7 @@ function newBotDialog(page: Page) {
  */
 export async function openBotList(page: Page) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await dockButton(page, "Open bot chats").click();
+  await botLauncher(page).click();
   const list = dock.getByRole("searchbox", { name: "Search bots" }).or(dockButton(page, "New bot"));
   const all = dockButton(page, "All bots");
   await list.or(all).first().waitFor();
@@ -27,7 +34,7 @@ export async function openBotList(page: Page) {
 /** A bot's floating chat: straight from the launcher with one bot, from the list with more. */
 export async function openBotChat(page: Page, name: string) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await dockButton(page, "Open bot chats").click();
+  await botLauncher(page).click();
   const row = dockButton(page, name);
   const chat = dock.getByRole("region", { name, exact: true });
   // A minimized chat's region is there but hidden: wait for whichever is shown.
