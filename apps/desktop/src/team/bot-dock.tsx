@@ -18,10 +18,13 @@ import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
 import type { PersonalWorkspace } from "@/personal/tasks";
-import { AgentBotPage } from "./agent-bot-page";
+import { AgentBotPage, PersonalBotSettings } from "./agent-bot-page";
 import { useAgentBots, workspaceBots } from "./agent-bots";
-import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
-import { BotAvatar } from "./avatars";
+import { EditBotButton, ManagedBotRename } from "./rename-bot";
+import { BotAvatar, CustomizeBotDialog } from "./avatars";
+import { BotSettings } from "./bot-settings";
+import { CustomizeAvatar } from "./bot-customize";
+import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
 import { arrive, boxOf, grow, shrink, type Box } from "./bot-morph";
@@ -41,8 +44,12 @@ import { isUnread, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
 // `face`: the bot's avatar at a given size, for the launcher's cluster.
+// `settings` and `character`: the bot's settings and Customize character, for whoever may change
+// them, opened from the header's pencil and avatar. `rename` is an external bot's pencil instead.
 type ChatEntry = BotEntry & {
-  rename: ReactNode;
+  rename?: ReactNode;
+  settings?: ((close: () => void, customize: () => void) => ReactNode) | undefined;
+  character?: ((close: () => void) => ReactNode) | undefined;
   away?: boolean;
   face: (size: number) => ReactNode;
 };
@@ -71,6 +78,10 @@ function Dock(props: Props) {
   const canCreateTeam = !!state.team;
   const [open, setOpen] = useState(false);
   const [windows, setWindows] = useState(emptyWindows);
+  // A bot's settings or Customize character, opened from its floating chat's header.
+  const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
+    null,
+  );
   const dock = useRef<HTMLElement>(null);
   const [panelWidth, setPanelWidth] = useState(0);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -110,7 +121,14 @@ function Dock(props: Props) {
           unread: !!agent.attention && !agent.attention.seen,
           lastActive: Date.parse(agent.updatedAt),
           local: { connection, session: agent.id },
-          rename: <PersonalBotRename agent={agent} connection={connection} canEdit={canEdit} />,
+          settings:
+            canEdit && connection
+              ? (close: () => void) => (
+                  <MachineScope source={source}>
+                    <PersonalBotSettings agent={agent} close={close} />
+                  </MachineScope>
+                )
+              : undefined,
           avatar: (
             <BotAvatar
               name={bot.name}
@@ -167,9 +185,69 @@ function Dock(props: Props) {
           draft: room ? { team: team.id, room: room.id } : undefined,
           unread: !!room && isUnread(room, seen, user),
           lastActive: Date.parse(room?.lastAt ?? "") || 0,
-          rename: (
-            <ManagedBotRename bot={bot} teamId={team.id} user={user} refresh={resource.refresh} />
-          ),
+          ...(bot.externalProvider
+            ? {
+                rename: (
+                  <ManagedBotRename
+                    bot={bot}
+                    teamId={team.id}
+                    user={user}
+                    refresh={resource.refresh}
+                  />
+                ),
+              }
+            : bot.owner === user
+              ? {
+                  settings: room
+                    ? (close: () => void, customize: () => void) => (
+                        <TeamContext
+                          value={{
+                            ...state,
+                            team,
+                            data: resource,
+                            go: privateRoom ? goSolo : go,
+                            place: { section: "room", room: room.id, solo: privateRoom },
+                          }}
+                        >
+                          <BotSettings
+                            open
+                            onOpenChange={(next) => !next && close()}
+                            trigger={false}
+                            teamId={team.id}
+                            room={room.id}
+                            view={view}
+                            bot={bot}
+                            working={false}
+                            onCustomize={customize}
+                            onModel={async (model) => {
+                              await api.teamCommand(team.id, {
+                                kind: "configure_bot",
+                                botId: bot.id,
+                                model,
+                              });
+                              await resource.refresh();
+                            }}
+                          />
+                        </TeamContext>
+                      )
+                    : undefined,
+                  character: (close: () => void) => (
+                    <CustomizeBotDialog
+                      botName={bot.name}
+                      initialAppearance={bot.appearance}
+                      onSave={async (appearance) => {
+                        await api.teamCommand(team.id, {
+                          kind: "configure_bot",
+                          botId: bot.id,
+                          appearance,
+                        });
+                        await resource.refresh();
+                      }}
+                      onClose={close}
+                    />
+                  ),
+                }
+              : {}),
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
           face: (size: number) => (
             <BotAvatar name={bot.name} size={size} appearance={bot.appearance} />
@@ -624,6 +702,14 @@ function Dock(props: Props) {
                   {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
                 </Button>
               )}
+              {current.character && (
+                <CustomizeAvatar
+                  small
+                  onClick={() => setEditing({ key: current.key, what: "character" })}
+                >
+                  {current.avatar}
+                </CustomizeAvatar>
+              )}
               <button
                 type="button"
                 title="Minimize"
@@ -631,13 +717,25 @@ function Dock(props: Props) {
                 className="flex min-w-0 items-center gap-ds-2 rounded-ds-sm p-ds-1 hover:bg-fill-hover"
                 onClick={() => hideChat(current, "minimize")}
               >
-                {current.avatar}
+                {!current.character && current.avatar}
                 <span className="truncate font-medium">{current.name}</span>
                 {scopeOf(current) && (
                   <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
                 )}
               </button>
-              {current.rename}
+              {current.rename ??
+                (current.settings && (
+                  <EditBotButton
+                    onClick={() => setEditing({ key: current.key, what: "settings" })}
+                  />
+                ))}
+              {editing?.key === current.key &&
+                (editing.what === "settings"
+                  ? current.settings?.(
+                      () => setEditing(null),
+                      () => setEditing({ key: current.key, what: "character" }),
+                    )
+                  : current.character?.(() => setEditing(null)))}
               <span className="flex-1" />
               <ChatSizeButton
                 to="full"

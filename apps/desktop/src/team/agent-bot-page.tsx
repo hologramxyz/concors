@@ -6,7 +6,7 @@ import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
-import { PersonalBotRename } from "./rename-bot";
+import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
@@ -27,6 +27,17 @@ import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
+
+/** A personal bot's settings opened from outside its page: the floating chat's pencil. */
+export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <BotSettingsPanel name={agent.personalBot.name} trigger={false}>
+        <BotSettings agent={agent} onClose={close} />
+      </BotSettingsPanel>
+    </Dialog>
+  );
+}
 
 function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
   const { connection } = useAgentBots();
@@ -278,7 +289,7 @@ function MachineConversation({
             />
           </AgentStartedContext>
         ),
-        rename: <PersonalBotRename agent={agent} connection={connection} canEdit={canEdit} />,
+        rename: !disabled && <EditBotButton onClick={() => setEditing(true)} />,
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
             <BotSettingsPanel name={bot.name} disabled={disabled}>

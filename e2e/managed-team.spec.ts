@@ -346,11 +346,15 @@ test("two teammates have separate session boards and can chat in the dock withou
     await chooseTemplate(page, "Designer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "designer", exact: true })).toBeVisible();
-    await button(page, "Rename bot").click();
-    const rename = page.getByRole("dialog", { name: "Rename bot" });
+    // The pencil opens the bot's settings on General, where Edit bot renames it.
+    await button(page, "Edit bot").click();
+    await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+    await button(page, "Edit bot").click();
+    const rename = page.getByRole("dialog", { name: "Edit bot" });
     await rename.getByLabel("Bot name").fill("maya");
-    await button(page, "Save name").click();
+    await button(page, "Save changes").click();
     await expect(rename).toHaveCount(0);
+    await button(page, "Close bot settings").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
     await page.getByLabel("Channel name").fill("shipping");

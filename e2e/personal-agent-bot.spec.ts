@@ -222,11 +222,12 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await createLocalBot(page, "Custom");
   await expect(page.getByPlaceholder("Message @bot")).toBeInViewport();
-  await button("Rename bot").click();
-  const rename = page.getByRole("dialog", { name: "Rename bot" });
+  // The pencil opens the bot's settings, where its name sits with the rest.
+  await button("Edit bot").click();
+  const rename = page.getByRole("dialog", { name: "Bot settings" });
   await expect(rename.getByLabel("Bot name")).toHaveValue("bot");
   await rename.getByLabel("Bot name").fill("Solo");
-  await button("Save name").click();
+  await button("Save changes").click();
   await expect(page.getByPlaceholder("Message @solo")).toBeInViewport();
   await button("Bot settings").click();
   await page

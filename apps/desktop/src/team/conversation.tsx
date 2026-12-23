@@ -59,7 +59,8 @@ import { ChannelSettingsDialog } from "./channel-settings";
 import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply";
 import { TYPING_LINE, TypingIndicator } from "./typing-indicator";
 import { addressedBots } from "./credits";
-import { ManagedBotRename } from "./rename-bot";
+import { EditBotButton, ManagedBotRename } from "./rename-bot";
+import { CustomizeAvatar } from "./bot-customize";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -276,6 +277,7 @@ export function TeamConversation({
     [error, setError] = useState(""),
     [adding, setAdding] = useState(false),
     [customizingBot, setCustomizingBot] = useState(false),
+    [botSettingsOpen, setBotSettingsOpen] = useState(false),
     [channelSettings, setChannelSettings] = useState<"about" | "members" | null>(null),
     [notif, setNotif] = useState<ChannelNotif>(() => readChannelNotif(id, user)),
     [searchOpen, setSearchOpen] = useState(false),
@@ -1061,9 +1063,14 @@ export function TeamConversation({
       }
       title={name}
       selector={
-        local
-          ? local.rename
-          : bot && <ManagedBotRename bot={bot} teamId={teamId} user={user} refresh={data.refresh} />
+        local ? (
+          local.rename
+        ) : external && bot ? (
+          // An external bot's settings have no name; its pencil still renames it.
+          <ManagedBotRename bot={bot} teamId={teamId} user={user} refresh={data.refresh} />
+        ) : (
+          bot?.owner === user && <EditBotButton onClick={() => setBotSettingsOpen(true)} />
+        )
       }
       // On a phone a bot's conversation names it under its avatar (the Agent header), not in this
       // row, and its avatar shares the row's band; the conversation scrolls under both.
@@ -1131,6 +1138,8 @@ export function TeamConversation({
           working={mainWorking.length > 0}
           onCustomize={() => setCustomizingBot(true)}
           onModel={(model) => updateBotModel(bot.id, model)}
+          open={botSettingsOpen}
+          onOpenChange={setBotSettingsOpen}
         />
       ) : (
         <>
@@ -1329,22 +1338,17 @@ export function TeamConversation({
               <AgentHeader
                 name={name}
                 avatar={
-                  // The owner customizes the character from it while the conversation is empty, as
-                  // before.
-                  !local &&
-                  !external &&
-                  bot.owner === user &&
-                  thread.data &&
-                  !topMessages.length &&
-                  !sending ? (
-                    <button
-                      type="button"
-                      aria-label={`Customize @${bot.name} character`}
-                      onClick={() => setCustomizingBot(true)}
-                      className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-fast) ease-ds-out outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
-                    >
-                      <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
-                    </button>
+                  // The owner customizes the character from it, as from the floating chat's.
+                  !local && !external && bot.owner === user ? (
+                    <CustomizeAvatar onClick={() => setCustomizingBot(true)}>
+                      <BotAvatar
+                        name={bot.name}
+                        appearance={bot.appearance}
+                        size={56}
+                        working={botWorking}
+                        animate
+                      />
+                    </CustomizeAvatar>
                   ) : (
                     <BotAvatar
                       name={bot.name}

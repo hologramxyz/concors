@@ -233,6 +233,15 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect.poll(front).toBe("pm");
   await pick("pm");
   await expect(draft).toHaveValue("Can you highlight the open items?");
+  // One way to each: the pencil opens the bot's settings on General, the avatar its character.
+  await pmWindow.getByRole("button", { name: "Edit bot", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await pmWindow.getByRole("button", { name: "Customize character", exact: true }).click();
+  await expect(page.locator("[data-team-bot-customize]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-team-bot-customize]")).toHaveCount(0);
+  await expect(draft).toHaveValue("Can you highlight the open items?");
 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
