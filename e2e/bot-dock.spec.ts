@@ -306,14 +306,15 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await pick("scribe");
   await expect(secondDraft).toHaveValue("Draft a release note.");
   await secondDraft.press("Escape");
-  await expect.poll(front).toBe("scribe");
+  // The stack keeps the panel's order whichever chat was put away last.
+  await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
   await openAll();
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   await expect(dock.getByPlaceholder("Message @bot-9")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("chat-dark.png"), animations: "disabled" });
   await dock.getByRole("button", { name: "Close bot chats" }).click();
-  await expect.poll(front).toBe("bot-9");
+  await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
 
   expect(
     await dock.evaluate((element) => {

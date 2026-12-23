@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, signedIn, test } from "./signed-in";
 
 // A long conversation with pm, so messages scroll under the full chat's floating header.
@@ -322,5 +322,44 @@ test("the Bots panel's X and Esc close everything, even reached from a chat's ba
     await expect(launcher).toBeVisible();
     await expect(search).toHaveCount(0);
     await expect(chat).toBeHidden();
+  }
+});
+
+test("the launcher's faces are the first rows of the Bots panel, in the same order", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research", "notes", "ops"]);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const names = (where: Locator) =>
+    where
+      .locator("[data-bot-character]")
+      .evaluateAll((list) =>
+        list
+          .filter((face) => face.checkVisibility())
+          .map((face) => face.getAttribute("data-bot-character")),
+      );
+  const panelOrder = async () => {
+    await launcher.click();
+    const order = await names(dock.locator("button:has([data-bot-character])"));
+    await dock.getByRole("button", { name: "Close bot chats" }).click();
+    await expect(launcher).toBeVisible();
+    return order;
+  };
+  const listed = await panelOrder();
+  expect(listed).toHaveLength(5);
+  expect(await names(launcher)).toEqual(listed.slice(0, 3));
+  // Opening and putting away a bot further down does not move it to the front of the stack.
+  for (const bot of ["ops", "notes"]) {
+    await launcher.click();
+    await dock.getByRole("button", { name: bot, exact: true }).click();
+    await expect(dock.getByRole("region", { name: bot, exact: true })).toBeVisible();
+    await dock.getByRole("button", { name: "Close bot chats" }).click();
+    await expect(launcher).toBeVisible();
+    const now = await panelOrder();
+    expect(now).toEqual(listed);
+    expect(await names(launcher)).toEqual(now.slice(0, 3));
   }
 });

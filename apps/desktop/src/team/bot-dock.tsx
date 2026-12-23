@@ -527,12 +527,7 @@ function Dock(props: Props) {
   const stacked = fullChat ? entries.filter((entry) => entry.draft?.room !== fullChat) : entries;
   const onlyOnPage = !!entries.length && !stacked.length;
   const showLauncher = !open && !visible.length && !shrinking && !onlyOnPage;
-  const faces = clusterFaces(
-    stacked,
-    windows.minimized,
-    visible.map((entry) => entry.key),
-    clusterLimitFor(compact, row),
-  );
+  const faces = clusterFaces(stacked, clusterLimitFor(compact, row));
   // The dot is about the front face: attention on a chat already on screen does not count.
   const front = faces[0];
   const overflow =

@@ -38,27 +38,10 @@ export function dismissesDirectory(event: DirectoryEvent) {
   return event.type === "pointerdown" ? !event.inside : event.key === "Escape" && !event.handled;
 }
 
-// The launcher is the bots' own faces, front first: whoever needs the person, then unread, then
-// chats put away most recently, then the directory's own order (starred, then recent). A chat
-// already on screen needs no mark, so its attention does not put it in front: the front face is
-// always the one the launcher's dot is about.
-export function clusterFaces<T extends { key: string; needsYou: boolean; unread: boolean }>(
-  entries: T[],
-  minimized: string[],
-  onScreen: string[] = [],
-  limit = clusterLimit,
-): T[] {
-  const rank = (entry: T) => {
-    const shown = onScreen.includes(entry.key);
-    if (entry.needsYou && !shown) return 0;
-    if (entry.unread && !shown) return 1;
-    return minimized.includes(entry.key) ? 2 : 3;
-  };
-  return entries
-    .map((entry, index) => ({ entry, index, rank: rank(entry), put: minimized.indexOf(entry.key) }))
-    .sort((a, b) => a.rank - b.rank || (a.rank === 2 ? a.put - b.put : 0) || a.index - b.index)
-    .slice(0, limit)
-    .map(({ entry }) => entry);
+// The launcher is the first faces of the Bots panel's list, in the list's order (whoever needs the
+// person, then unread, then starred, then most recent), so the stack never disagrees with it.
+export function clusterFaces<T>(entries: T[], limit = clusterLimit): T[] {
+  return entries.slice(0, limit);
 }
 
 export interface BotWindows {
