@@ -1,17 +1,17 @@
 import { expect, it } from "vitest";
 import {
   changeWindow,
-  clampPlacement,
+  clampSize,
   clusterFaces,
   clusterLimitFor,
   dismissesDirectory,
   dockLayout,
   emptyWindows,
   fitWindows,
-  floatBounds,
+  floatMaxHeight,
   floatMin,
-  movePlacement,
-  resizePlacement,
+  floatRoom,
+  resizeSize,
 } from "./bot-windows";
 
 it("reserves the launcher, gaps and margins before showing another full chat", () => {
@@ -79,72 +79,31 @@ it("shows two faces on a phone header row under 360 and three everywhere else", 
   expect(clusterLimitFor(false, 300)).toBe(3);
 });
 
-// A 1200 by 800 pane: 16 margins all round, under its 48 header.
-const pane = floatBounds({ width: 1200, height: 800 });
-const chat = { left: 400, top: 200, width: 384, height: 480 };
+// A chat in its corner of a pane from (240, 0), its bottom-right at (1424, 784): 16 margins all
+// round, under the 48 header.
+const room = floatRoom({ right: 1424, bottom: 784 }, { left: 240, top: 0 });
+const chat = { width: 384, height: 480 };
 
-it("keeps a floating chat inside the pane's margins and under its header", () => {
-  expect(pane).toEqual({ left: 16, top: 64, right: 1184, bottom: 784 });
-  expect(movePlacement(chat, -1000, -1000, pane)).toEqual({ ...chat, left: 16, top: 64 });
-  expect(movePlacement(chat, 1000, 1000, pane)).toEqual({ ...chat, left: 800, top: 304 });
-  expect(movePlacement(chat, 30, -20, pane)).toEqual({ ...chat, left: 430, top: 180 });
+it("lets a floating chat grow to the pane's left margin and the margin under its header", () => {
+  expect(room).toEqual({ width: 1168, height: 720 });
+  expect(floatMaxHeight(800)).toBe(720);
 });
 
-it("resizes from any edge or corner, between the minimum and the pane", () => {
-  // The opposite edges stay put.
-  expect(resizePlacement(chat, "se", 100, 50, pane)).toEqual({ ...chat, width: 484, height: 530 });
-  expect(resizePlacement(chat, "nw", -100, -50, pane)).toEqual({
-    left: 300,
-    top: 150,
-    width: 484,
-    height: 530,
-  });
-  expect(resizePlacement(chat, "e", 0, 999, pane)).toEqual(chat);
-  // Never under the minimum, whichever side is pulled.
-  expect(resizePlacement(chat, "w", 500, 0, pane)).toEqual({
-    ...chat,
-    left: 400 + 384 - floatMin.width,
-    width: floatMin.width,
-  });
-  expect(resizePlacement(chat, "n", 0, 500, pane)).toMatchObject({
-    top: 200 + 480 - floatMin.height,
-    height: floatMin.height,
-  });
-  // Never past the pane: at most the pane less its margins.
-  expect(resizePlacement(chat, "se", 5000, 5000, pane)).toEqual({
-    left: 400,
-    top: 200,
-    width: 784,
-    height: 584,
-  });
-  expect(resizePlacement(chat, "nw", -5000, -5000, pane)).toEqual({
-    left: 16,
-    top: 64,
-    width: 768,
-    height: 616,
-  });
+it("resizes from the top, the left and the corner between, up and left making it larger", () => {
+  expect(resizeSize(chat, "n", 999, -50, room)).toEqual({ width: 384, height: 530 });
+  expect(resizeSize(chat, "w", -100, 999, room)).toEqual({ width: 484, height: 480 });
+  expect(resizeSize(chat, "nw", -100, -50, room)).toEqual({ width: 484, height: 530 });
+  // Never under the minimum.
+  expect(resizeSize(chat, "nw", 500, 500, room)).toEqual(floatMin);
+  // Never past the room.
+  expect(resizeSize(chat, "nw", -5000, -5000, room)).toEqual(room);
 });
 
-it("brings a floating chat back inside a pane that shrank, shrinking it down to the minimum", () => {
-  const wide = { left: 600, top: 300, width: 560, height: 460 };
-  // Moved in first, while it fits.
-  expect(clampPlacement(wide, floatBounds({ width: 900, height: 700 }))).toEqual({
-    left: 324,
-    top: 224,
-    width: 560,
-    height: 460,
-  });
-  // Then shrunk, but not under the minimum.
-  expect(clampPlacement(wide, floatBounds({ width: 500, height: 500 }))).toEqual({
-    left: 16,
-    top: 64,
-    width: 468,
-    height: 420,
-  });
-  expect(clampPlacement(wide, floatBounds({ width: 360, height: 440 }))).toEqual({
-    left: 16,
-    top: 64,
-    width: 328,
-    height: 360,
-  });
+it("shrinks a chosen size to fit a smaller pane, down to the minimum", () => {
+  const big = { width: 900, height: 700 };
+  expect(clampSize(big, { width: 600, height: 500 })).toEqual({ width: 600, height: 500 });
+  expect(clampSize(big, { width: 2000, height: 2000 })).toEqual(big);
+  // Only a pane smaller than the minimum makes it smaller still.
+  expect(clampSize(big, { width: 300, height: 340 })).toEqual({ width: 300, height: 340 });
+  expect(clampSize({ width: 100, height: 100 }, room)).toEqual(floatMin);
 });

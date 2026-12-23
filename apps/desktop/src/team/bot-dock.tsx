@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
-import { primitive } from "@/design-system/tokens";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
@@ -34,7 +33,7 @@ import { passWayBack, rememberWayBack, setFloatable, took, useFloatRequest } fro
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
-  clampPlacement,
+  clampSize,
   clusterFaces,
   clusterLimitFor,
   directoryWidth,
@@ -42,11 +41,12 @@ import {
   dockLayout,
   emptyWindows,
   fitWindows,
-  floatBounds,
-  movePlacement,
-  resizePlacement,
+  floatMaxHeight,
+  floatMin,
+  floatRoom,
+  resizeSize,
   type Edge,
-  type Placement,
+  type FloatSize,
 } from "./bot-windows";
 import { isUnread, TeamContext, useTeam } from "./state";
 
@@ -75,21 +75,26 @@ type Props = PersonalWorkspace & {
 const launcherClass =
   "ds-glass pointer-events-auto relative flex h-(--ds-size-touch) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
 
-// Where the person has moved or resized each floating chat, by its key: kept until the app quits,
-// across pages and teams.
-const placements = new Map<string, Placement>();
+// The size the person gave each floating chat, by its key: kept until the app quits, across pages
+// and teams.
+const sizes = new Map<string, FloatSize>();
 
-// What a resize can pull from: each edge, a little in from the corners, and each corner.
+// What a resize pulls from: the edges away from the launcher's corner, where the chat is anchored,
+// and the corner between them.
 const resizeEdges: [Edge, string][] = [
-  ["n", "inset-x-ds-3 top-0 h-ds-1 cursor-ns-resize"],
-  ["s", "inset-x-ds-3 bottom-0 h-ds-1 cursor-ns-resize"],
-  ["e", "inset-y-ds-3 right-0 w-ds-1 cursor-ew-resize"],
-  ["w", "inset-y-ds-3 left-0 w-ds-1 cursor-ew-resize"],
+  ["n", "top-0 right-ds-3 left-ds-3 h-ds-1 cursor-ns-resize"],
+  ["w", "top-ds-3 bottom-ds-3 left-0 w-ds-1 cursor-ew-resize"],
   ["nw", "top-0 left-0 size-ds-3 cursor-nwse-resize"],
-  ["se", "right-0 bottom-0 size-ds-3 cursor-nwse-resize"],
-  ["ne", "top-0 right-0 size-ds-3 cursor-nesw-resize"],
-  ["sw", "bottom-0 left-0 size-ds-3 cursor-nesw-resize"],
 ];
+
+// A resized chat's own size, and room for it however tall it is.
+const sizeStyle = (size: FloatSize | undefined) =>
+  size && {
+    width: size.width,
+    height: size.height,
+    minWidth: Math.min(floatMin.width, size.width),
+    maxHeight: "none",
+  };
 
 export function BotDock(props: Props) {
   const { activeTeam, user, place } = useTeam();
@@ -116,9 +121,9 @@ function Dock(props: Props) {
   );
   const dock = useRef<HTMLElement>(null);
   const [panelWidth, setPanelWidth] = useState(0);
-  // The workspace pane on the page, which a moved chat stays inside.
+  // The workspace pane on the page, which a resized chat stays inside.
   const [pane, setPane] = useState<DOMRect | null>(null);
-  const [placed, setPlaced] = useState(() => new Map(placements));
+  const [sized, setSized] = useState(() => new Map(sizes));
   const launcherRef = useRef<HTMLButtonElement>(null);
   // Set while a press lands in the directory or on the launcher; React portals count as inside.
   const inside = useRef(false);
@@ -411,108 +416,83 @@ function Dock(props: Props) {
     const layer = dock.current;
     if (!layer) return done();
     setShrinking((n) => n + 1);
-    // Where the launcher comes back: the dock's bottom-right corner, above its margin, measured
-    // now, since the page may have moved since the launcher was last on it.
-    const { right, bottom } = layer.getBoundingClientRect();
-    const to = { ...launcherBox.current, right, bottom: bottom - parseFloat(primitive.space[4]) };
-    void shrink(element, layer, to, done).then(() => {
+    void shrink(element, layer, launcherBox.current, done).then(() => {
       returned.current = true;
       setShrinking((n) => n - 1);
     });
   };
-  // Moving a chat by its header, or resizing it from an edge or corner. It becomes a placed chat at
-  // its first step; until then a press is only a press. A pane that shrinks brings it back inside.
-  const placementOf = (key: string) => {
-    const stored = placed.get(key);
-    return stored && pane && !compact ? clampPlacement(stored, floatBounds(pane)) : undefined;
+  // Resizing a chat from its top or left edge, or the corner between: it stays in its corner by
+  // the launcher and grows up and left. A pane that shrinks makes it smaller for as long as it
+  // has to; the size chosen comes back with the room.
+  const sizeOf = (key: string) => {
+    const chosen = sized.get(key);
+    return chosen && pane && !compact
+      ? { width: chosen.width, height: Math.min(chosen.height, floatMaxHeight(pane.height)) }
+      : undefined;
   };
-  const placeChat = (key: string, next: Placement | null) => {
-    if (next) placements.set(key, next);
-    else placements.delete(key);
-    setPlaced(new Map(placements));
+  const sizeChat = (key: string, next: FloatSize | null) => {
+    if (next) sizes.set(key, next);
+    else sizes.delete(key);
+    setSized(new Map(sizes));
   };
   const gesture = useRef<{
     key: string;
-    edge: Edge | undefined;
+    edge: Edge;
     pointer: number;
     x: number;
     y: number;
-    start: Placement;
-    next: Placement | null;
+    start: FloatSize;
+    room: FloatSize;
+    next: FloatSize | null;
   } | null>(null);
-  // Which chat is in front when two that were moved overlap: the one last pressed or focused.
-  const [front, setFront] = useState<string | null>(null);
-  const beginGesture = (event: ReactPointerEvent<HTMLElement>, key: string, edge?: Edge) => {
+  const beginResize = (event: ReactPointerEvent<HTMLElement>, key: string, edge: Edge) => {
     if (compact || !pane || event.button !== 0 || !event.isPrimary) return;
-    // Only presses on the header or the edge itself: not its buttons, and not the dialogs its
-    // buttons open, whose events reach it through React although they are elsewhere on the page.
-    const target = event.target as Element;
-    if (!event.currentTarget.contains(target)) return;
-    if (!edge && target.closest("button, a, input, textarea, [contenteditable]")) return;
     const element = chatRefs.current.get(key);
     if (!element) return;
     const rect = element.getBoundingClientRect();
-    // From where it is, at no less than the minimum, so the first step pulls the edge it should.
-    const start = clampPlacement(
-      placementOf(key) ?? {
-        left: rect.left - pane.left,
-        top: rect.top - pane.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      floatBounds(pane),
-    );
+    const room = floatRoom(rect, pane);
     gesture.current = {
       key,
       edge,
       pointer: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      start,
+      // From the size it has, at no less than the minimum.
+      start: clampSize({ width: rect.width, height: rect.height }, room),
+      room,
       next: null,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     // No text selected on the way.
     event.preventDefault();
   };
-  // While the pointer moves, the chat moves on its own, with nothing else on the page drawn
-  // again; where it ends up is kept when the pointer lets go.
-  const moveGesture = (event: ReactPointerEvent<HTMLElement>) => {
+  // While the pointer moves, the chat resizes on its own, with nothing else on the page drawn
+  // again; the size is kept when the pointer lets go.
+  const moveResize = (event: ReactPointerEvent<HTMLElement>) => {
     const current = gesture.current;
-    if (!current || !pane || event.pointerId !== current.pointer) return;
-    if (!event.buttons) return endGesture();
-    const dx = event.clientX - current.x;
-    const dy = event.clientY - current.y;
-    if (!current.next && Math.hypot(dx, dy) < 3) return;
-    const bounds = floatBounds(pane);
-    const next = current.edge
-      ? resizePlacement(current.start, current.edge, dx, dy, bounds)
-      : movePlacement(current.start, dx, dy, bounds);
+    if (!current || event.pointerId !== current.pointer) return;
+    if (!event.buttons) return endResize();
+    const next = resizeSize(
+      current.start,
+      current.edge,
+      event.clientX - current.x,
+      event.clientY - current.y,
+      current.room,
+    );
     current.next = next;
     const element = chatRefs.current.get(current.key);
     if (!element) return;
-    element.setAttribute("data-placed", "");
+    element.setAttribute("data-sized", "");
     Object.assign(element.style, {
-      position: "fixed",
-      left: `${pane.left + next.left}px`,
-      top: `${pane.top + next.top}px`,
       width: `${next.width}px`,
       height: `${next.height}px`,
-      maxWidth: "none",
       maxHeight: "none",
-      margin: "0",
     });
   };
-  const endGesture = () => {
+  const endResize = () => {
     const current = gesture.current;
     gesture.current = null;
-    if (current?.next) placeChat(current.key, current.next);
-  };
-  const gestureHandlers = {
-    onPointerMove: moveGesture,
-    onPointerUp: endGesture,
-    onPointerCancel: endGesture,
-    onLostPointerCapture: endGesture,
+    if (current?.next) sizeChat(current.key, current.next);
   };
   const shown = useRef<string[]>([]);
   const panelShown = useRef(false);
@@ -859,154 +839,135 @@ function Dock(props: Props) {
         }
       }}
     >
-      {[...active, ...minimized].map((current) => {
-        const placement = placementOf(current.key);
-        return (
-          <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
-            <div
-              ref={(element) => {
-                if (element) chatRefs.current.set(current.key, element);
-                else chatRefs.current.delete(current.key);
-              }}
-              role="region"
-              tabIndex={-1}
-              aria-label={
-                scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name
+      {[...active, ...minimized].map((current) => (
+        <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
+          <div
+            ref={(element) => {
+              if (element) chatRefs.current.set(current.key, element);
+              else chatRefs.current.delete(current.key);
+            }}
+            role="region"
+            tabIndex={-1}
+            aria-label={scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name}
+            onKeyDown={(e) => {
+              if (!open && e.key === "Escape" && !e.defaultPrevented) {
+                e.stopPropagation();
+                hideChat(current);
               }
-              onKeyDown={(e) => {
-                if (!open && e.key === "Escape" && !e.defaultPrevented) {
-                  e.stopPropagation();
-                  hideChat(current);
-                }
-              }}
-              // Floats like the bot list, its corners and gap matching the launcher's, at a size that
-              // keeps the page header and the first rows behind it readable.
-              // Moved or resized, it is where the person left it, at their size, whatever the column.
-              data-placed={placement ? "" : undefined}
-              onPointerDownCapture={() => setFront(current.key)}
-              onFocusCapture={() => setFront(current.key)}
-              style={
-                placement && pane
-                  ? {
-                      position: "fixed",
-                      left: pane.left + placement.left,
-                      top: pane.top + placement.top,
-                      width: placement.width,
-                      height: placement.height,
-                      maxWidth: "none",
-                      maxHeight: "none",
-                      margin: 0,
-                      zIndex: front === current.key ? 1 : undefined,
-                    }
-                  : undefined
-              }
-              className={cn(
-                paneClass,
-                "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] rounded-b-ds-lg border-b",
-              )}
-            >
-              {/* Pointer only: the chat works the same without moving it. */}
-              {!compact &&
-                resizeEdges.map(([edge, place]) => (
-                  <div
-                    key={edge}
-                    aria-hidden="true"
-                    data-resize={edge}
-                    className={cn("absolute z-10 touch-none select-none", place)}
-                    onPointerDown={(event) => beginGesture(event, current.key, edge)}
-                    {...gestureHandlers}
-                  />
-                ))}
-              {/* The header moves the chat (its buttons stay buttons); a double-click puts it back
-                in its corner at its own size. */}
-              <div
-                data-chat-header=""
-                className="flex h-ds-header shrink-0 cursor-grab touch-none items-center gap-ds-1 px-ds-2 text-ui select-none active:cursor-grabbing"
-                onPointerDown={(event) => beginGesture(event, current.key)}
-                {...gestureHandlers}
-                onDoubleClick={(event) => {
-                  const target = event.target as Element;
-                  if (!event.currentTarget.contains(target)) return;
-                  if (target.closest("button, a, input, textarea, [contenteditable]")) return;
-                  placeChat(current.key, null);
-                }}
-              >
-                {!showRail && (
-                  // With the launcher hidden, the way back to every bot carries its dot: another
-                  // bot needing the person still shows while they are in this chat.
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="All bots"
-                    aria-description={attention || undefined}
-                    className="relative"
-                    onClick={() => openList(chatRefs.current.get(current.key))}
-                  >
-                    <ChevronLeft />
-                    {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
-                  </Button>
-                )}
-                {current.settings && (
-                  <BotAvatarButton
-                    small
-                    name={current.name}
-                    onClick={() => setEditing({ key: current.key, what: "settings" })}
-                  >
-                    {current.avatar}
-                  </BotAvatarButton>
-                )}
-                <span className="flex min-w-0 items-center gap-ds-2 p-ds-1">
-                  {!current.settings && current.avatar}
-                  <span className="truncate font-medium">{current.name}</span>
-                  {scopeOf(current) && (
-                    <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
-                  )}
-                </span>
-                {current.rename ??
-                  (current.settings && (
-                    <EditBotButton
-                      onClick={() => setEditing({ key: current.key, what: "settings" })}
-                    />
-                  ))}
-                {editing?.key === current.key &&
-                  (editing.what === "settings"
-                    ? current.settings?.(
-                        () => setEditing(null),
-                        () => setEditing({ key: current.key, what: "character" }),
-                      )
-                    : current.character?.(() => setEditing(null)))}
-                <span className="flex-1" />
-                <ChatSizeButton
-                  to="full"
-                  onClick={() => {
-                    close();
-                    const room = current.draft?.room;
-                    if (room && !current.away)
-                      rememberWayBack(
-                        room,
-                        props.returnHere ??
-                          (() => (place.solo ? goSolo : go)(place.section, place.room, place.item)),
-                      );
-                    current.expand();
-                  }}
+            }}
+            // Floats like the bot list, its corners and gap matching the launcher's, at a size that
+            // keeps the page header and the first rows behind it readable.
+            // Resized, it keeps the person's size in its corner, as much of it as the pane has
+            // room for (narrower, the dock's row shrinks it, down to the minimum).
+            data-sized={sizeOf(current.key) ? "" : undefined}
+            style={sizeStyle(sizeOf(current.key))}
+            className={cn(
+              paneClass,
+              "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] rounded-b-ds-lg border-b",
+            )}
+          >
+            {/* Pointer only: the chat works the same at its own size. */}
+            {!compact &&
+              resizeEdges.map(([edge, place]) => (
+                <div
+                  key={edge}
+                  aria-hidden="true"
+                  data-resize={edge}
+                  className={cn("absolute z-10 touch-none select-none", place)}
+                  onPointerDown={(event) => beginResize(event, current.key, edge)}
+                  onPointerMove={moveResize}
+                  onPointerUp={endResize}
+                  onPointerCancel={endResize}
+                  onLostPointerCapture={endResize}
                 />
-                {/* One way to put the chat away: it keeps its draft and scroll for next time. */}
+              ))}
+            {/* A double-click on the header (not its buttons) puts the chat back to its own size. */}
+            <div
+              data-chat-header=""
+              className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui"
+              onDoubleClick={(event) => {
+                const target = event.target as Element;
+                // Not the dialogs its buttons open, whose events reach it through React.
+                if (!event.currentTarget.contains(target)) return;
+                if (target.closest("button, a, input, textarea, [contenteditable]")) return;
+                sizeChat(current.key, null);
+              }}
+            >
+              {!showRail && (
+                // With the launcher hidden, the way back to every bot carries its dot: another
+                // bot needing the person still shows while they are in this chat.
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Close bot chats"
-                  onClick={() => hideChat(current)}
+                  aria-label="All bots"
+                  aria-description={attention || undefined}
+                  className="relative"
+                  onClick={() => openList(chatRefs.current.get(current.key))}
                 >
-                  <X />
+                  <ChevronLeft />
+                  {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
                 </Button>
-              </div>
-              <div className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full">
-                {current.chat()}
-              </div>
+              )}
+              {current.settings && (
+                <BotAvatarButton
+                  small
+                  name={current.name}
+                  onClick={() => setEditing({ key: current.key, what: "settings" })}
+                >
+                  {current.avatar}
+                </BotAvatarButton>
+              )}
+              <span className="flex min-w-0 items-center gap-ds-2 p-ds-1">
+                {!current.settings && current.avatar}
+                <span className="truncate font-medium">{current.name}</span>
+                {scopeOf(current) && (
+                  <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
+                )}
+              </span>
+              {current.rename ??
+                (current.settings && (
+                  <EditBotButton
+                    onClick={() => setEditing({ key: current.key, what: "settings" })}
+                  />
+                ))}
+              {editing?.key === current.key &&
+                (editing.what === "settings"
+                  ? current.settings?.(
+                      () => setEditing(null),
+                      () => setEditing({ key: current.key, what: "character" }),
+                    )
+                  : current.character?.(() => setEditing(null)))}
+              <span className="flex-1" />
+              <ChatSizeButton
+                to="full"
+                onClick={() => {
+                  close();
+                  const room = current.draft?.room;
+                  if (room && !current.away)
+                    rememberWayBack(
+                      room,
+                      props.returnHere ??
+                        (() => (place.solo ? goSolo : go)(place.section, place.room, place.item)),
+                    );
+                  current.expand();
+                }}
+              />
+              {/* One way to put the chat away: it keeps its draft and scroll for next time. */}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close bot chats"
+                onClick={() => hideChat(current)}
+              >
+                <X />
+              </Button>
             </div>
-          </Activity>
-        );
-      })}
+            <div className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full">
+              {current.chat()}
+            </div>
+          </div>
+        </Activity>
+      ))}
       {showRail && (
         <div
           className={cn(

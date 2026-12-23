@@ -501,7 +501,7 @@ test("hovering bubbles never re-renders, moves or repaints a bot's avatar", asyn
   }
 });
 
-test("a floating chat moves by its header, resizes from its edges, stays inside and resets", async ({
+test("a floating chat resizes from its top and left, stays in its corner and resets", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -519,93 +519,71 @@ test("a floating chat moves by its header, resizes from its edges, stays inside 
     return value;
   };
   const home = await box();
-  // The pane the chat stays inside: its margins, under the page header.
-  const pane = await dock.evaluate((element) => {
-    const rect = (element.parentElement as HTMLElement).getBoundingClientRect();
-    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  const corner = (rect: { x: number; y: number; width: number; height: number }) => ({
+    right: Math.round(rect.x + rect.width),
+    bottom: Math.round(rect.y + rect.height),
   });
-  // Dragged by the header's empty middle.
-  const grab = async () => {
-    const strip = await header.boundingBox();
-    if (!strip) throw new Error("No header");
-    return { x: strip.x + strip.width / 2 - 40, y: strip.y + strip.height / 2 };
+  // Only the edges away from the launcher's corner resize it.
+  await expect(chat.locator("[data-resize]")).toHaveCount(3);
+  for (const edge of ["n", "w", "nw"])
+    await expect(chat.locator(`[data-resize="${edge}"]`)).toHaveCount(1);
+  // The header no longer moves it.
+  const strip = await header.boundingBox();
+  if (!strip) throw new Error("No header");
+  const middle = { x: strip.x + strip.width / 2 - 40, y: strip.y + strip.height / 2 };
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x - 300, middle.y - 120, { steps: 8 });
+  await page.mouse.up();
+  expect(await box()).toEqual(home);
+  await expect(header).not.toHaveCSS("cursor", "grab");
+  const pull = async (edge: string, dx: number, dy: number) => {
+    const grip = await chat.locator(`[data-resize="${edge}"]`).boundingBox();
+    if (!grip) throw new Error("No " + edge);
+    const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
+    await page.mouse.up();
+    return box();
   };
-  let from = await grab();
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x - 300, from.y - 120, { steps: 8 });
-  await page.mouse.up();
-  let moved = await box();
-  expect(moved.x).toBeCloseTo(home.x - 300, 0);
-  expect(moved.y).toBeCloseTo(home.y - 120, 0);
-  expect(moved.width).toBeCloseTo(home.width, 0);
-  // It never leaves the pane: it stops at its margins and under the header.
-  from = await grab();
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x - 3000, from.y - 3000, { steps: 8 });
-  await page.mouse.up();
-  moved = await box();
-  expect(moved.x).toBeCloseTo(pane.left + 16, 0);
-  expect(moved.y).toBeCloseTo(pane.top + 48 + 16, 0);
-  // Its buttons are still buttons: a press on Expand that slides off does not move the chat.
-  const expand = await chat.getByRole("button", { name: "Expand", exact: true }).boundingBox();
-  if (!expand) throw new Error("No Expand");
-  await page.mouse.move(expand.x + expand.width / 2, expand.y + expand.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(expand.x + 200, expand.y + 200, { steps: 6 });
-  await page.mouse.up();
-  expect(await box()).toEqual(moved);
-  await expect(chat).toBeVisible();
-  // Resized from its bottom-right corner, at least 320 by 360 and at most the pane's room.
-  const corner = chat.locator('[data-resize="se"]');
-  const grip = await corner.boundingBox();
-  if (!grip) throw new Error("No corner");
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(grip.x + 120, grip.y + 60, { steps: 8 });
-  await page.mouse.up();
-  const bigger = await box();
-  expect(bigger.x).toBeCloseTo(moved.x, 0);
-  expect(bigger.width).toBeGreaterThan(moved.width + 100);
-  expect(bigger.height).toBeGreaterThan(moved.height + 40);
-  // The composer stays at the foot as the content reflows.
-  const composer = await chat.getByRole("textbox").boundingBox();
-  if (!composer) throw new Error("No composer");
-  expect(bigger.y + bigger.height - (composer.y + composer.height)).toBeLessThan(80);
-  const shrink = await chat.locator('[data-resize="se"]').boundingBox();
-  if (!shrink) throw new Error("No corner");
-  await page.mouse.move(shrink.x + 4, shrink.y + 4);
-  await page.mouse.down();
-  await page.mouse.move(shrink.x - 2000, shrink.y - 2000, { steps: 8 });
-  await page.mouse.up();
-  const least = await box();
+  // Up from the top: taller, the same width, in the same corner.
+  const taller = await pull("n", 0, -60);
+  expect(taller.height).toBeCloseTo(home.height + 60, 0);
+  expect(taller.width).toBeCloseTo(home.width, 0);
+  expect(corner(taller)).toEqual(corner(home));
+  // Left from the left edge: wider.
+  const wider = await pull("w", -80, 0);
+  expect(wider.width).toBeCloseTo(home.width + 80, 0);
+  expect(wider.height).toBeCloseTo(taller.height, 0);
+  expect(corner(wider)).toEqual(corner(home));
+  // From the corner between, both, down to the minimum and up to the pane's room.
+  const least = await pull("nw", 2000, 2000);
   expect(least.width).toBeCloseTo(320, 0);
   expect(least.height).toBeCloseTo(360, 0);
-  // Put away and opened again, it comes back where it was left, at that size.
+  expect(corner(least)).toEqual(corner(home));
+  const most = await pull("nw", -3000, -3000);
+  const pane = await dock.evaluate((element) =>
+    (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
+  );
+  expect(most.x).toBeCloseTo(pane.left + 16, 0);
+  expect(most.y).toBeCloseTo(pane.top + 48 + 16, 0);
+  expect(corner(most)).toEqual(corner(home));
+  // The composer stays at the foot.
+  const composer = await chat.getByRole("textbox").boundingBox();
+  if (!composer) throw new Error("No composer");
+  expect(most.y + most.height - (composer.y + composer.height)).toBeLessThan(80);
+  // Put away and opened again, it comes back at that size.
+  const chosen = await pull("nw", 300, 200);
   await chat.getByRole("button", { name: "Close bot chats" }).click();
   await expect(chat).toBeHidden();
   await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await dock.getByRole("button", { name: "pm", exact: true }).click();
   await expect(chat).toBeVisible();
   await page.waitForTimeout(800);
-  const again = await box();
-  expect(again.x).toBeCloseTo(least.x, 0);
-  expect(again.y).toBeCloseTo(least.y, 0);
-  expect(again.width).toBeCloseTo(least.width, 0);
-  // Moved to the far corner, then the window shrinks: it comes back inside, smaller if need be.
-  const grow = await chat.locator('[data-resize="se"]').boundingBox();
-  if (!grow) throw new Error("No corner");
-  await page.mouse.move(grow.x + 4, grow.y + 4);
-  await page.mouse.down();
-  await page.mouse.move(grow.x + 400, grow.y + 200, { steps: 8 });
-  await page.mouse.up();
-  from = await grab();
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 3000, from.y + 3000, { steps: 8 });
-  await page.mouse.up();
-  await page.setViewportSize({ width: 900, height: 620 });
+  expect(await box()).toEqual(chosen);
+  // A smaller window shrinks it to fit, in its corner; the size chosen comes back with the room.
+  await page.setViewportSize({ width: 900, height: 560 });
   await expect
     .poll(async () => {
       const rect = await box();
@@ -615,32 +593,23 @@ test("a floating chat moves by its header, resizes from its edges, stays inside 
       return (
         rect.x >= now.left + 15.5 &&
         rect.y >= now.top + 63.5 &&
-        rect.x + rect.width <= now.right - 15.5 &&
-        rect.y + rect.height <= now.bottom - 15.5 &&
-        rect.width >= 319.5 &&
-        rect.height >= 359.5
+        Math.round(now.bottom - 16 - (rect.y + rect.height)) === 0 &&
+        rect.width < chosen.width &&
+        rect.height < chosen.height
       );
     })
     .toBe(true);
-  // A double-click on the header puts it back in its corner, at its own size.
   await page.setViewportSize({ width: 1360, height: 850 });
-  // Back where it was put, in the far corner, before the header is found.
-  await expect
-    .poll(async () => {
-      const rect = await box();
-      const now = await dock.evaluate((element) =>
-        (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
-      );
-      return Math.round(now.right - 16 - (rect.x + rect.width));
-    })
-    .toBe(0);
-  from = await grab();
-  await page.mouse.dblclick(from.x, from.y);
+  await expect.poll(async () => JSON.stringify(await box())).toBe(JSON.stringify(chosen));
+  // A double-click on the header puts it back to its own size.
+  const again = await header.boundingBox();
+  if (!again) throw new Error("No header");
+  await page.mouse.dblclick(again.x + again.width / 2 - 40, again.y + again.height / 2);
   await expect.poll(async () => JSON.stringify(await box())).toBe(JSON.stringify(home));
-  await expect(chat).not.toHaveAttribute("data-placed");
+  await expect(chat).not.toHaveAttribute("data-sized");
 });
 
-test("pressing and double-clicking in a dialog the chat's header opened leaves the chat where it is", async ({
+test("pressing and double-clicking in a dialog the chat's header opened leaves the chat as it is", async ({
   page,
 }) => {
   await team(page, ["pm", "scribe"]);
@@ -662,9 +631,9 @@ test("pressing and double-clicking in a dialog the chat's header opened leaves t
   await page.mouse.up();
   await page.mouse.dblclick(title.x + 4, title.y + title.height / 2);
   // The modal hides the page from the accessibility tree, so the chat is found by its header.
-  const placed = page.locator("[data-bot-dock] [data-chat-header]").locator("..");
-  await expect(placed).not.toHaveAttribute("data-placed");
-  expect(await placed.boundingBox()).toEqual(before);
+  const sized = page.locator("[data-bot-dock] [data-chat-header]").locator("..");
+  await expect(sized).not.toHaveAttribute("data-sized");
+  expect(await sized.boundingBox()).toEqual(before);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(await chat.boundingBox()).toEqual(before);
