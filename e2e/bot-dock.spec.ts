@@ -122,8 +122,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const stacked = await faces.evaluateAll((list) =>
     list.map((face) => face.getBoundingClientRect().x),
   );
-  expect(stacked[1]! - stacked[0]!).toBe(16);
-  expect(stacked[2]! - stacked[1]!).toBe(16);
+  const [one = 0, two = 0, three = 0] = stacked;
+  expect(two - one).toBe(16);
+  expect(three - two).toBe(16);
   // The unread dot is IconBadge's 6px with no painted ring, so dark has no halo around it.
   const dot = globalLauncher.locator('[title="Unread"]');
   const dotBox = await dot.boundingBox();

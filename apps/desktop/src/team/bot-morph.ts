@@ -149,10 +149,7 @@ export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLE
   const source = moving ?? from;
   if (reducedMotion()) {
     if (source instanceof HTMLElement) dissolve(source);
-    element.animate(
-      { opacity: [0, 1] },
-      { duration: duration("quick"), easing: easing.out },
-    );
+    element.animate({ opacity: [0, 1] }, { duration: duration("quick"), easing: easing.out });
     return;
   }
   if (!source) {

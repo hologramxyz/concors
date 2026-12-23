@@ -23,19 +23,19 @@ export function BotSettingsPanel({
   return (
     <>
       {trigger && (
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          disabled={disabled}
-          size="md"
-          aria-label="Bot settings"
-          title="Bot settings"
-          className="max-sm:px-1.5"
-        >
-          <Settings />
-          <span className="max-sm:hidden">Settings</span>
-        </Button>
-      </DialogTrigger>
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            disabled={disabled}
+            size="md"
+            aria-label="Bot settings"
+            title="Bot settings"
+            className="max-sm:px-1.5"
+          >
+            <Settings />
+            <span className="max-sm:hidden">Settings</span>
+          </Button>
+        </DialogTrigger>
       )}
       <DialogContent
         closeLabel="Close bot settings"

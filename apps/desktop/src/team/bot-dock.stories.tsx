@@ -242,9 +242,7 @@ export const Morph: StoryObj = {
     // So does its close button, and the shrinking copy is gone once it reaches the launcher.
     await userEvent.click(back);
     await userEvent.click(await canvas.findByRole("button", { name: "Close bot chats" }));
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toHaveFocus(),
-    );
+    await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toHaveFocus());
     await waitFor(() =>
       expect(document.querySelector('[data-bot-dock] > [aria-hidden="true"]')).toBeNull(),
     );
@@ -265,9 +263,7 @@ export const MorphReducedMotion: StoryObj = {
     await expectSurface(panel, corner, true);
     await waitFor(() => expect(search).toHaveFocus());
     await userEvent.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toHaveFocus(),
-    );
+    await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toHaveFocus());
   },
 };
 
@@ -306,9 +302,7 @@ export const FirstBot: StoryObj = {
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
     await expect(createPrivate).toHaveBeenCalledWith("bot");
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible(),
-    );
+    await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible());
   },
 };
 
