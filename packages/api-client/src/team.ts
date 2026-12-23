@@ -317,6 +317,10 @@ const botRole = z
   .max(80)
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
+export const devinOrganizationIdSchema = z
+  .string()
+  .trim()
+  .regex(/^org[_-][a-zA-Z0-9_-]{1,128}$/);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("connect_bot"),
@@ -325,10 +329,7 @@ export const teamCommandSchema = z.discriminatedUnion("kind", [
     connection: z.union([
       z.object({
         provider: z.literal("devin"),
-        organization: z
-          .string()
-          .trim()
-          .regex(/^org-[a-zA-Z0-9_-]{1,128}$/),
+        organization: devinOrganizationIdSchema,
         maxAcu: z.number().int().min(1).max(100),
         key: z.string().min(8).max(2048),
       }),

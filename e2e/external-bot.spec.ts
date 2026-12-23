@@ -61,7 +61,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
             expect(op.name).toBe(name);
             expect(op.connection).toEqual(
               session
-                ? { provider, organization: "org-sample", key: "test-fixture", maxAcu: 5 }
+                ? { provider, organization: "org_sample", key: "test-fixture", maxAcu: 5 }
                 : { provider, webhook, key: "test-fixture" },
             );
             created = true;
@@ -148,7 +148,7 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
         await page.getByRole("combobox", { name: "Connection", exact: true }).click();
         await page.getByRole("option", { name: "Existing automation" }).click();
       }
-      if (session) await page.getByLabel("Organization ID").fill("org-sample");
+      if (session) await page.getByLabel("Organization ID").fill("org_sample");
       else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
       await page
         .getByLabel(session ? "Devin API key" : "Webhook key")
