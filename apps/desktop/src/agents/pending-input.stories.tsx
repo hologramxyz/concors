@@ -588,6 +588,12 @@ export const CutOptionShowsWhole: Story = {
     const tip = await within(document.body).findByRole("tooltip", {}, { timeout: 2000 });
     await expect(tip).toHaveTextContent(tall.questions[0]?.options?.[0]?.description ?? "");
     await expect(tip).toHaveTextContent(/so nothing is lost/);
+    // Under its row, clear of the question above.
+    const content = document.querySelector<HTMLElement>("[data-side]");
+    await expect(content).toHaveAttribute("data-side", "bottom");
+    await expect(content?.getBoundingClientRect().top ?? 0).toBeGreaterThanOrEqual(
+      row.getBoundingClientRect().bottom,
+    );
     await userEvent.unhover(row);
   },
 };

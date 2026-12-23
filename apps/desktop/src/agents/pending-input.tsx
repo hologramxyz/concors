@@ -1371,8 +1371,8 @@ interface State {
 /**
  * A paged choice. Agents can send long ones, so on a desktop its label keeps to one line and its
  * description to two, on a phone to two and three, each cut with an ellipsis; "Recommended" stays
- * in view beside a cut label. Cut, hovering the row shows the whole of both in the tooltip, which
- * touch has none of; whole, there is no tooltip.
+ * in view beside a cut label. Cut, hovering the row shows the whole of both in the tooltip under it,
+ * which touch has none of; whole, there is no tooltip.
  */
 function OptionRow({
   option,
@@ -1412,7 +1412,9 @@ function OptionRow({
   }, []);
   return (
     <SidebarTooltip
-      place="above"
+      // Below its row, as the title bar's open, so it never covers the question; with no room
+      // below in the window it opens above.
+      place="title-bar"
       // Kept mounted when nothing is cut, so the row is never remade (and focus lost) as it measures.
       hidden={!cut}
       content={
