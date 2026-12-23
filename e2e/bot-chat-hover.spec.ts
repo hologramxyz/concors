@@ -1,5 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
+import { tmpdir } from "node:os";
 import { expect, signedIn, test } from "./signed-in";
+import { chooseProvider } from "./support/agents";
+import { seedProject } from "./support/projects";
 
 // A long conversation with pm, so messages scroll under the full chat's floating header.
 const at = (minutes: number) =>
@@ -27,6 +30,7 @@ async function team(
   teamName = "Studio",
   teamId = "pilot",
   history = messages,
+  channels: string[] = [],
 ) {
   await signedIn(page, "Maya", undefined, { teamPilot: true });
   const user = "e2e-user";
@@ -48,6 +52,17 @@ async function team(
     bots: [bot.id],
     ...(bot.id === "pm" ? { lastAt } : {}),
   }));
+  const all = [
+    ...rooms,
+    ...channels.map((name) => ({
+      id: name,
+      name,
+      kind: "channel",
+      people: [user],
+      bots: names,
+      lastAt,
+    })),
+  ];
   await page.route("**/api/v1/team/**", async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fallback();
@@ -70,14 +85,14 @@ async function team(
       return route.fulfill({
         json: {
           members: [{ id: user, name: "Maya" }],
-          rooms,
+          rooms: all,
           bots,
           tasks: [],
           artifacts: [],
           pulls: [],
         },
       });
-    const room = rooms.find((candidate) => path.endsWith(`/rooms/${candidate.id}`));
+    const room = all.find((candidate) => path.endsWith(`/rooms/${candidate.id}`));
     if (room)
       return route.fulfill({
         json: {
@@ -1084,4 +1099,258 @@ test("in a pane too narrow for a chat beside the rail, a chat takes the rail's p
   await chat.getByRole("button", { name: "All bots" }).click();
   await expect(dock.getByRole("button", { name: "scribe", exact: true })).toBeVisible();
   await expect(chat).toBeHidden();
+});
+
+/** The dock, its launcher, and what to do with them, for the specs about pages below. */
+function dockOf(page: Page) {
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const chat = (name: string) => dock.getByRole("region", { name, exact: true });
+  // Nothing moving: neither the dock nor the page making room for it.
+  const settled = () =>
+    expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document
+              .getAnimations()
+              .filter((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation)).length,
+        ),
+      )
+      .toBe(0);
+  const pick = async (name: string) => {
+    await launcher.click();
+    await dock.getByRole("button", { name, exact: true }).click();
+  };
+  const open = async (name: string) => {
+    await pick(name);
+    await expect(chat(name)).toBeVisible();
+    await settled();
+  };
+  const go = (name: string | RegExp) =>
+    page.locator("aside, nav").getByRole("button", { name, exact: true }).first().click();
+  return { dock, launcher, chat, settled, pick, open, go };
+}
+
+test("in a channel a picked bot floats, and the channel stays", async ({ page }) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"], "Studio", "pilot", messages, ["launch"]);
+  const { dock, launcher, chat, open, pick, go } = dockOf(page);
+  await go(/launch/);
+  const composer = page.getByPlaceholder("Message #launch");
+  await expect(composer).toBeVisible();
+  await open("pm");
+  await expect(composer).toBeVisible();
+  await expect(launcher).toHaveAccessibleName("Bots: scribe and research");
+  // Another joins it in the row, and neither is in the rail or the list.
+  await open("scribe");
+  await expect(chat("pm")).toBeVisible();
+  await expect(composer).toBeVisible();
+  await expect(launcher).toHaveAccessibleName("Bots: research");
+  // From one's full chat, picking another switches the page, and Collapse is back in the channel.
+  await chat("pm").getByRole("button", { name: "Expand", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Collapse", exact: true })).toBeVisible();
+  await pick("research");
+  await expect(page.getByPlaceholder("Message @research")).toBeVisible();
+  await expect(dock.getByRole("region")).toHaveCount(0);
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await expect(composer).toBeVisible();
+  await expect(chat("research")).toBeVisible();
+  await expect(chat("scribe")).toBeVisible();
+});
+
+test("each page keeps its own floating chats, back in order, size and place", async ({ page }) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research", "notes"], "Studio", "pilot", messages, [
+    "launch",
+    "support",
+  ]);
+  const { dock, chat, open, settled, go } = dockOf(page);
+  const row = dock.locator("[data-bot-row]");
+  const shown = () =>
+    dock.getByRole("region").evaluateAll((list) =>
+      list
+        .filter((chat) => chat.checkVisibility())
+        .map((chat) => ({
+          name: chat.getAttribute("aria-label"),
+          ...chat.getBoundingClientRect().toJSON(),
+        })),
+    );
+  const names = async () => (await shown()).map((chat) => chat.name);
+  await go("Tasks");
+  for (const name of ["scribe", "pm", "notes"]) await open(name);
+  // The middle one wider, and the row part way.
+  const edge = await chat("pm").locator('[data-resize="w"]').boundingBox();
+  if (!edge) throw new Error("No edge");
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x - 60, edge.y + 200, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.move(edge.x + 150, edge.y + 200);
+  await page.mouse.wheel(-90, 0);
+  await expect.poll(() => row.evaluate((element) => element.scrollLeft)).toBe(-90);
+  await page.waitForTimeout(300);
+  await settled();
+  const before = await shown();
+  expect(before.map((chat) => chat.name)).toEqual(["scribe", "pm", "notes"]);
+  // Gone on another page, which starts with none; every other page has its own.
+  await go("Pull requests");
+  await expect(dock.getByRole("region")).toHaveCount(0);
+  await go(/launch/);
+  await expect(page.getByPlaceholder("Message #launch")).toBeVisible();
+  await expect(dock.getByRole("region")).toHaveCount(0);
+  await open("research");
+  await go(/support/);
+  await expect(page.getByPlaceholder("Message #support")).toBeVisible();
+  await expect(dock.getByRole("region")).toHaveCount(0);
+  // Back on Tasks they are as they were from the first frame: nothing in the dock animates.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const tick = () => {
+      for (const animation of document.getAnimations()) {
+        const target = (animation.effect as KeyframeEffect).target;
+        if (
+          !(animation instanceof CSSTransition) &&
+          target?.closest("[data-bot-dock] [data-bot-row], [data-bot-dock] > [inert]")
+        )
+          seen.push(target.outerHTML.slice(0, 80));
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await go("Tasks");
+  await expect(chat("pm")).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+  expect(await shown()).toEqual(before);
+  await go(/launch/);
+  await expect(chat("research")).toBeVisible();
+  expect(await names()).toEqual(["research"]);
+  // Only its own X puts one away, and only here.
+  await chat("research").getByRole("button", { name: "Close bot chats" }).click();
+  await go("Tasks");
+  expect(await names()).toEqual(["scribe", "pm", "notes"]);
+  await go(/launch/);
+  await expect(page.getByPlaceholder("Message #launch")).toBeVisible();
+  await expect(dock.getByRole("region")).toHaveCount(0);
+});
+
+test("the page's own composer and messages stay clear of the chats and the list", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"], "Studio", "pilot", messages, ["launch"]);
+  const { dock, launcher, chat, open, settled, go } = dockOf(page);
+  const row = dock.locator("[data-bot-row]");
+  // Its messages, composer and send button end where what floats begins, or before.
+  const clear = async (send: Locator, composer: Locator, right: Locator) => {
+    await settled();
+    const [button, form, edge] = await Promise.all([
+      send.boundingBox(),
+      composer.boundingBox(),
+      right.boundingBox(),
+    ]);
+    if (!button || !form || !edge) throw new Error("Nothing to measure");
+    expect(button.x + button.width).toBeLessThanOrEqual(edge.x);
+    expect(form.x + form.width).toBeLessThanOrEqual(edge.x);
+    await send.click({ trial: true });
+  };
+  await go(/launch/);
+  const field = page.getByPlaceholder("Message #launch");
+  await field.fill("Shipping today");
+  const main = page.locator("[data-team-conversation]").first();
+  const send = main.getByRole("button", { name: /^Send/ }).first();
+  const rest = await field.boundingBox();
+  await launcher.click();
+  await clear(send, field, dock.getByRole("searchbox", { name: "Search bots" }));
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await clear(send, field, chat("pm"));
+  const message = main.getByText("Message number 29").first();
+  const text = await message.boundingBox();
+  const pm = await chat("pm").boundingBox();
+  expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThanOrEqual(pm?.x ?? 0);
+  // More than fit: the composer keeps its room, and the row scrolls beside it.
+  await open("scribe");
+  await open("research");
+  await clear(send, field, row);
+  expect((await field.boundingBox())?.width).toBeGreaterThan(280);
+  expect(
+    await row.evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeGreaterThan(0);
+  for (const name of ["pm", "scribe", "research"])
+    await chat(name).getByRole("button", { name: "Close bot chats" }).click();
+  await settled();
+  expect(await field.boundingBox()).toEqual(rest);
+
+  await seedProject(page, "Website", tmpdir());
+  await page.getByRole("button", { name: "New tab options", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+  await chooseProvider(page);
+  const agent = page.getByRole("textbox", { name: "Message Codex" });
+  const sendAgent = page
+    .getByLabel("Agent conversation")
+    .getByRole("button", { name: "Send message", exact: true });
+  await agent.fill("Draft the release notes");
+  await sendAgent.click();
+  await expect(page.getByLabel("Agent conversation").getByRole("log")).toContainText(
+    "Hello from Codex",
+  );
+  await open("pm");
+  await agent.fill("And the changelog");
+  await clear(sendAgent, page.locator(".agent-composer-form"), chat("pm"));
+  await launcher.click();
+  await clear(sendAgent, page.locator(".agent-composer-form"), row);
+});
+
+test("a swipe that starts between two chats scrolls the row, a press there the page's", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"]);
+  const { dock, chat, open, go } = dockOf(page);
+  await go("Tasks");
+  for (const name of ["pm", "scribe", "research"]) await open(name);
+  const row = dock.locator("[data-bot-row]");
+  const at = () => row.evaluate((element) => element.scrollLeft);
+  const box = await chat("research").boundingBox();
+  if (!box) throw new Error("No chat");
+  const gap = { x: box.x - 6, y: box.y + box.height / 2 };
+  await page.mouse.move(gap.x, gap.y + 1);
+  await page.mouse.move(gap.x, gap.y);
+  const behind = await page.evaluate(
+    ({ x, y }) => !!document.elementFromPoint(x, y)?.closest("[data-bot-dock]"),
+    gap,
+  );
+  expect(behind).toBe(false);
+  await page.mouse.wheel(-60, 0);
+  await expect.poll(at).toBe(-60);
+  // The same swipe goes on, wherever the chats have got to under the pointer.
+  await page.mouse.wheel(-60, 0);
+  await expect.poll(at).toBe(-120);
+  await page.waitForTimeout(400);
+  // Up and down there is the page's.
+  await page.mouse.move(gap.x + 120, gap.y);
+  await page.mouse.wheel(200, 0);
+  await expect.poll(at).toBe(0);
+});
+
+test("the Bots list's search takes focus with the app's own field focus", async ({ page }) => {
+  await team(page, ["pm", "scribe"]);
+  const { dock, launcher, settled, go } = dockOf(page);
+  await go("Tasks");
+  // Opened by keyboard, when a browser would draw its own ring.
+  await launcher.focus();
+  await page.keyboard.press("Enter");
+  await settled();
+  const search = dock.getByRole("searchbox", { name: "Search bots" });
+  await expect(search).toBeFocused();
+  const style = await search.evaluate((element) => {
+    const { outlineStyle, borderTopWidth, boxShadow } = getComputedStyle(element);
+    return { outlineStyle, borderTopWidth, boxShadow };
+  });
+  expect(style.outlineStyle).toBe("none");
+  expect(style.borderTopWidth).toBe("1px");
+  expect(style.boxShadow).toBe("none");
 });
