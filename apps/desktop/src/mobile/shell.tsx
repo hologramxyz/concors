@@ -555,7 +555,7 @@ function MobileWorkspaceContent({
     // A chat's composer rather than an agent question's field; a terminal's own input.
     (
       column?.querySelector<HTMLElement>("[data-composer-surface] textarea") ??
-      column?.querySelector<HTMLElement>("textarea")
+      column?.querySelector<HTMLElement>(".xterm-helper-textarea")
     )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
@@ -1216,6 +1216,9 @@ function MobileWorkspaceContent({
                                       data-pane-profile={item.pane.profile}
                                       // Touching a pane makes it the one the tabs and shortcuts act on.
                                       onPointerDownCapture={() => {
+                                        // A touch while typing puts the keyboard where it lands;
+                                        // moving it first shifts the composer from under the finger.
+                                        if (typingIn.current) typingIn.current = item.pane.id;
                                         if (item.pane.id !== pane.id)
                                           select({
                                             projectId: project.id,
