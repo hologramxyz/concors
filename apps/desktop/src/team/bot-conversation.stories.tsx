@@ -415,9 +415,10 @@ export const LiveStatus: Story = {
     await expect(dots.children).toHaveLength(3);
     const dotsBox = dots.getBoundingClientRect();
     await expect(dotsBox.left).toBeGreaterThan(avatarBox.right);
-    await expect(
-      Math.abs(dotsBox.top + dotsBox.height / 2 - (avatarBox.top + avatarBox.height / 2)),
-    ).toBeLessThan(1);
+    // The row is a one-line reply tall (48): the avatar at its foot, the dots on its line.
+    const rowBox = status.getBoundingClientRect();
+    await expect(Math.abs(rowBox.bottom - avatarBox.bottom)).toBeLessThan(1);
+    await expect(Math.abs(dotsBox.top + dotsBox.height / 2 - (rowBox.bottom - 24))).toBeLessThan(1);
     await expect(status.querySelector("[data-status-words]")).toBeNull();
     await expect(status).toHaveAccessibleName("Agent is working");
   },
@@ -544,6 +545,7 @@ export const HandOver: Story = {
     await expect(row).toHaveAccessibleName("Agent is working");
     const dots = row.querySelector("[data-live-status]")?.getBoundingClientRect();
     if (!dots) throw new Error("The dots");
+    const before = mark.getBoundingClientRect().top;
     press(canvasElement, "More words");
     const bubble = row.querySelector<HTMLElement>("[data-live-bubble]");
     if (!bubble) throw new Error("The reply's bubble");
@@ -556,12 +558,15 @@ export const HandOver: Story = {
     if (!leaving) throw new Error("The dots, leaving");
     await expect(getComputedStyle(leaving).position).toBe("absolute");
     await expect(Math.abs(leaving.getBoundingClientRect().left - dots.left)).toBeLessThan(1);
-    // The bubble starts at the dots' size and grows to its own.
+    // The working row is a one-line bubble tall, so the avatar holds its place as the first line
+    // arrives: on every frame of the hand-over, and once it has settled.
+    const place = before;
     await frame();
-    await expect(bubble.getBoundingClientRect().height).toBeLessThan(40);
+    await expect(Math.abs(mark.getBoundingClientRect().top - place)).toBeLessThan(0.5);
     await waitFor(() => expect(row.querySelector("[data-live-status]")).toBeNull());
     await waitFor(() => expect(bubble.style.height).toBe(""));
-    await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(40);
+    await expect(Math.abs(mark.getBoundingClientRect().top - place)).toBeLessThan(0.5);
+    await expect(Math.abs(bubble.getBoundingClientRect().height - 48)).toBeLessThan(0.5);
     await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
   },
 };

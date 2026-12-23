@@ -3,6 +3,13 @@ import { cn } from "cn";
 /** The bubble column's offset from the row's edge: the 24px avatar and the 8 beside it. */
 export const AVATAR_COLUMN = "pl-ds-8";
 
+/**
+ * The height of a reply bubble holding one line: a reply's 24px line (.chat-markdown) and the 12
+ * above and below it, 48. A working row is this tall, its dots where that line will sit, so the
+ * avatar, set at the foot of the row, is already where the reply's will be when it takes the place.
+ */
+export const ONE_LINE_BUBBLE = "h-ds-12";
+
 /** The 14px body of a bubble (team/bot-bubbles.tsx), its code blocks at the bubble's full width. */
 export const bubbleText =
   "text-[length:var(--ds-font-size-14)] leading-(--ds-font-leading-14) break-words";

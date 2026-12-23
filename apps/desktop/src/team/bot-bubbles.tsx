@@ -8,7 +8,7 @@ import {
 } from "react";
 import { cn } from "cn";
 
-import { AVATAR_COLUMN, bubbleText } from "./bubble-classes";
+import { AVATAR_COLUMN, bubbleText, ONE_LINE_BUBBLE } from "./bubble-classes";
 import { bubbleTime, dividerLabel } from "./bubble-time";
 import { useToolbarPlace } from "./use-toolbar-place";
 import { useReducedMotion } from "./bot-character-support";
@@ -259,9 +259,12 @@ export function BubbleWorking({
   ...props
 }: ComponentProps<"div"> & { avatar: ReactNode; status?: string | undefined }) {
   return (
-    <div className="mt-ds-4 flex min-h-ds-6 min-w-0 items-center gap-ds-2" {...props}>
+    // As tall as a one-line reply, the avatar at its foot: where the reply's avatar will be.
+    <div className="mt-ds-4 flex min-w-0 items-end gap-ds-2" {...props}>
       <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
-      <WorkingStatus label={status} />
+      <div className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
+        <WorkingStatus label={status} />
+      </div>
     </div>
   );
 }
@@ -327,7 +330,8 @@ export function BubbleLive({
               ref={statusRef}
               data-live-status={talking ? "leaving" : ""}
               className={cn(
-                "flex h-ds-6 max-w-full min-w-0 items-center",
+                "flex max-w-full min-w-0 items-center",
+                ONE_LINE_BUBBLE,
                 talking
                   ? "pointer-events-none absolute bottom-0 left-0 animate-out duration-(--ds-motion-duration-base-out) ease-ds-in fade-out-0 fill-mode-forwards"
                   : "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-quick) motion-safe:ease-ds-out motion-safe:fade-in-0",

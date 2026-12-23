@@ -105,24 +105,52 @@ export function WorkingRow({
         }
       />
     );
+  return <ChannelReply bot={bot} status={status} text="" />;
+}
+
+/**
+ * A bot's reply in a channel while it is written, from working to the last word in one shape: the
+ * 36px avatar, the bot's name, then the reply's first line, which holds the dots (and what the bot
+ * is doing) until the words take their place. The avatar and name never move.
+ */
+function ChannelReply({
+  bot,
+  status,
+  text,
+  view,
+  turn,
+}: {
+  bot: TeamView["bots"][number] | undefined;
+  status?: string | undefined;
+  text: string;
+  view?: TeamView;
+  turn?: string | undefined;
+}) {
   return (
     <div
-      role="status"
-      aria-label={workingLabel(status)}
-      className="my-3 flex min-w-0 items-center gap-ds-2 py-1"
-      data-team-working=""
+      {...(text
+        ? { "data-team-stream": turn, "aria-busy": true, "aria-live": "off" as const }
+        : { role: "status", "aria-label": workingLabel(status), "data-team-working": "" })}
+      className="selectable mb-5 min-w-0 wrap-anywhere"
     >
-      <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
-      <WorkingStatus label={status} />
+      <div className="mt-3 flex items-start gap-ds-2 py-1">
+        <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
+        <div className="min-w-0 text-ui leading-[24px]">
+          <div className="font-semibold">{bot?.name}</div>
+          {text && view ? (
+            <MentionText text={text} view={view} />
+          ) : (
+            // The first line of the reply, where the words will be.
+            <div className="flex h-[24px] items-center">
+              <WorkingStatus label={status} />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-/**
- * A bot's reply while it is written. `turn` is missing between sending and the server reserving
- * the turn: the row is the same one, keyed by your message (the turn's `messageId`), so the working
- * avatar it shows then is the one the reply's bubble arrives beside.
- */
 export function StreamingReply({
   team,
   room,
@@ -186,28 +214,8 @@ export function StreamingReply({
         {text && <AgentMarkdown>{text}</AgentMarkdown>}
       </BubbleLive>
     );
-  if (!text)
-    return showWorking ? (
-      <WorkingRow bot={bot} direct={direct} />
-    ) : (
-      <span role="status" aria-label="Agent is working" className="sr-only" />
-    );
-  return (
-    <div
-      data-team-stream={turn?.id}
-      aria-busy="true"
-      aria-live="off"
-      className="selectable mb-5 min-w-0 wrap-anywhere"
-    >
-      {
-        <div className="mt-3 flex items-start gap-ds-2 py-1">
-          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
-          <div className="min-w-0 text-ui leading-[24px]">
-            <div className="font-semibold">{bot?.name}</div>
-            <MentionText text={text} view={view} />
-          </div>
-        </div>
-      }
-    </div>
-  );
+  if (!text && !showWorking)
+    return <span role="status" aria-label="Agent is working" className="sr-only" />;
+  // A channel: one row from working to the last word, so the avatar stays where it is.
+  return <ChannelReply bot={bot} text={text} view={view} turn={turn?.id} />;
 }
