@@ -183,7 +183,7 @@ export const Layout: Story = {
   render: () => (
     <Page
       title="Layout"
-      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter (${L["gutter-compact"]} under ${LAYOUT_COMPACT_BELOW}px wide; the Pull requests list keeps its 9.75px edge under 520px wide, so its filters fit a phone). Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
+      lead={`The page frame every screen shares: a ${L.sidebar} sidebar, a ${L.header} header row with the 16px page title, and a ${L.gutter} gutter. Under ${LAYOUT_COMPACT_BELOW}px wide, the sidebar is ${L["sidebar-compact"]} and the gutter is ${L["gutter-compact"]}. The Pull requests list keeps its 9.75px edge under 520px wide so its filters fit a phone. Content takes one of three widths, centred in the area left of any side panel. Drawn at half size.`}
     >
       {WIDTHS.map((width) => (
         <Section key={width.name} title={`${width.name}: ${width.use}`}>
@@ -212,8 +212,7 @@ export const Layout: Story = {
       <Section title="Board">
         <p className="text-[length:var(--text-ui)] text-fg-secondary">
           Columns at least {L["board-column"]} wide, {L["board-gap"]} apart (min-w-ds-board-column,
-          gap-ds-board-gap), sharing the full width inside the gutters: five columns fit from a
-          1136px window. Drawn at half size.
+          gap-ds-board-gap), sharing the full width inside the gutters. Drawn at half size.
         </p>
         <div className="flex" style={{ gap: s(px(L["board-gap"])) }} data-layout-part="board">
           {["Backlog", "Todo", "In progress"].map((name) => (
@@ -232,10 +231,10 @@ export const Layout: Story = {
   play: async ({ canvasElement }) => {
     // The stylesheet's variables are the tokens the page shows.
     const root = getComputedStyle(document.documentElement);
-    // Under the compact width the gutter is the compact one, as on a narrow window.
     const compact = window.innerWidth < LAYOUT_COMPACT_BELOW;
     for (const [name, token] of Object.entries(L)) {
-      const value = name === "gutter" && compact ? L["gutter-compact"] : token;
+      const value =
+        compact && (name === "gutter" || name === "sidebar") ? L[`${name}-compact`] : token;
       const css = root.getPropertyValue(`--ds-layout-${name}`).trim();
       const probe = document.createElement("div");
       probe.style.width = css;

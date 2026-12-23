@@ -128,7 +128,10 @@ export function botProfile(form: FormData) {
   const name = value(form, "name").toLowerCase();
   const role = value(form, "role");
   const instructions = value(form, "instructions");
-  const inferred = inferBotProfile(name);
+  // Creation supplies a template, while editing an existing bot may infer from its handle.
+  const template = value(form, "template");
+  const inferred =
+    template === "Custom" ? { role: "", instructions: PLAIN } : inferBotProfile(template || name);
   return {
     name,
     // A written role is kept even when the responsibilities are inferred, and the other way round.

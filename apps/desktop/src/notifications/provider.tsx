@@ -14,6 +14,7 @@ import { NotificationContext } from "./context";
 import { AttentionEngine, type Notice } from "./engine";
 import { claimNotification, getNotificationPreferences } from "./preferences";
 import { noticePlace } from "./place";
+import { noticeBody } from "./reply";
 import { desktopNotice, notificationAccess, openNotificationSettings } from "./platform";
 import { errorMessage, firstNotificationProblem, notificationProblem } from "./access";
 import { isMac } from "@/shortcuts/bindings";
@@ -128,9 +129,13 @@ export function NotificationProvider({
         };
         closes.set(notice.sessionId, { id: notice.id, close: () => undefined });
         if (inAppOnly) return;
-        void desktopNotice(notice, open)
+        const current = () => !disposed && closes.get(notice.sessionId)?.id === notice.id;
+        void noticeBody(connection, notice)
+          // The chat may have been opened or sent more work while its reply was read.
+          .then((body) => (current() ? desktopNotice({ ...notice, body }, open) : null))
           .then((close) => {
-            if (disposed || closes.get(notice.sessionId)?.id !== notice.id) close();
+            if (!close) return;
+            if (!current()) close();
             else closes.set(notice.sessionId, { id: notice.id, close });
           })
           .catch(async (cause: unknown) => {

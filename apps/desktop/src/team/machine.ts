@@ -140,17 +140,23 @@ export async function runPersonalAction(
   };
   const {
     operation: op,
+    bindSession,
+    jobId,
     teamId,
     userId,
+    botId,
+    roomId,
   } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
   onClaim?.();
   let detail = "";
+  let boundSession: string | undefined;
   try {
     // The server returns the operation it actually claimed. Keep confirmation bound to its target.
     checkApproval(op, approval);
     if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
     const target = { projectId: project.id, expectedVersion: current().version };
     const queue = async (sessionId: string, text: string) => {
+      if (bindSession) boundSession = sessionId;
       current();
       const track =
         userId &&
@@ -185,6 +191,18 @@ export async function runPersonalAction(
         expectedVersion: current().version,
         ...place,
         provider,
+        ...(op.kind === "start_session" && teamId && userId && botId
+          ? {
+              botStart: {
+                actionId: action.id,
+                ...(jobId ? { jobId } : {}),
+                teamId,
+                userId,
+                botId,
+                ...(roomId ? { roomId } : {}),
+              },
+            }
+          : {}),
       });
       if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);
       await queue(started.agent.id, text);
@@ -269,7 +287,13 @@ export async function runPersonalAction(
     await reportAction(action, userId, "failed", reads(op) ? reason.slice(0, 8000) : undefined);
     throw error;
   }
-  await reportAction(action, userId, "done", reads(op) ? detail.slice(0, 8000) : undefined);
+  await reportAction(
+    action,
+    userId,
+    "done",
+    reads(op) ? detail.slice(0, 8000) : undefined,
+    boundSession,
+  );
   return detail || "Completed on " + project.name;
 }
 const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";

@@ -6,6 +6,7 @@ import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
+import { PersonalBotRename } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
@@ -57,6 +58,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
         <div className="flex flex-col items-center gap-ds-2 rounded-ds-lg bg-fill-control p-ds-6 text-center">
           <BotAvatar
             name={agent.personalBot.name}
+            appearance={agent.personalBot.appearance}
             size={72}
             animate
             working={agent.status === "working"}
@@ -78,7 +80,7 @@ function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void 
           </span>
         )}
       </div>
-      {!remove && <BotProfileFields personal fixedName bot={agent.personalBot} />}
+      {!remove && <BotProfileFields personal bot={agent.personalBot} />}
       {error && (
         <p role="alert" className="text-ui text-status-danger">
           {error}
@@ -187,7 +189,7 @@ function MachineConversation({
         ...bot,
         owner,
         model: agent.settings?.model ?? "",
-        appearance: null,
+        appearance: bot.appearance ?? null,
         sharedWith: [],
         canDm: true,
       },
@@ -276,6 +278,7 @@ function MachineConversation({
             />
           </AgentStartedContext>
         ),
+        rename: <PersonalBotRename agent={agent} connection={connection} canEdit={canEdit} />,
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
             <BotSettingsPanel name={bot.name} disabled={disabled}>

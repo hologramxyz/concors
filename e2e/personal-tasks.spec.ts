@@ -1,11 +1,285 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Locator } from "@playwright/test";
+import { parseDaemonMessage, type AgentItem } from "../packages/protocol/src/index";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
 import { managedHost } from "./support/managed-host";
 import { seedProject } from "./support/projects";
 import { chooseProvider } from "./support/agents";
+
+async function captureTaskPopup(page: Page, info: TestInfo, state: string) {
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    const root = page.locator("html");
+    if (theme === "dark") await expect(root).toHaveClass(/\bdark\b/);
+    else await expect(root).not.toHaveClass(/\bdark\b/);
+    if (["interrupted", "next-steps", "ready-for-review"].includes(state)) {
+      await page.getByRole("dialog").screenshot({
+        path: info.outputPath(`${state}-dialog-${theme}.png`),
+        animations: "disabled",
+      });
+    }
+    await page.screenshot({
+      path: info.outputPath(`${state}-${theme}.png`),
+      animations: "disabled",
+    });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
+  test(`${provider} proposes next steps in its own turn and waits for confirmation`, async ({
+    page,
+  }, info) => {
+    const directory = await mkdtemp(join(tmpdir(), "concors-task-proposals-"));
+    const prompt = "Review the sample checkout. NEXT-STEPS-DEMO";
+    const reply = "Compare the neutral palette with the blue one.\nKeep the layout unchanged.";
+    const sent: { sessionId: string; text: string }[] = [];
+    const completedItems = new Map<string, AgentItem>();
+    try {
+      await signedIn(page);
+      await managedHost(page);
+      await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+        const daemon = client.connectToServer();
+        client.onMessage((raw) => {
+          const message = JSON.parse(String(raw));
+          if (message.type === "agent.request" && message.operation.kind === "send") {
+            const { sessionId, text } = message.operation;
+            sent.push({ sessionId, text });
+          }
+          daemon.send(raw);
+        });
+        daemon.onMessage((raw) => {
+          const message = parseDaemonMessage(JSON.parse(String(raw)));
+          if (message.success && message.data.type === "agent.item") {
+            const { item } = message.data;
+            if (item.status === "completed") completedItems.set(item.id, item);
+          }
+          client.send(raw);
+        });
+      });
+      await page.goto("/");
+      await seedProject(page, "Sample checkout", directory, { initialPane: "default" });
+      await chooseProvider(page, provider);
+      await page.getByRole("textbox", { name: `Message ${provider}`, exact: true }).fill(prompt);
+      await page.getByRole("button", { name: "Send message", exact: true }).click();
+      await page.getByRole("button", { name: "Tasks", exact: true }).click();
+      const card = page
+        .getByRole("region", { name: /^(Ready for review|Done)$/ })
+        .locator("[data-session-card]")
+        .filter({ hasText: /Review the sample checkout|Checkout palette review/ });
+      await expect(card).toContainText("Checkout palette review");
+      await expect(card).toContainText(
+        "Verify that the blue button meets the contrast requirement.",
+      );
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByRole("radio", { name: /Check the blue button.*Recommended/ }),
+      ).toBeChecked();
+      await expect(dialog.locator("strong")).toHaveText("Both palettes use the same layout.");
+      expect(await dialog.getByText(/printf/).textContent()).toBe(
+        "printf '%s\\n' \\\n  'Checkout ready'",
+      );
+      const sessionId = sent[0]?.sessionId;
+      expect(sessionId).toBeTruthy();
+      expect(sent).toEqual([{ sessionId, text: prompt }]);
+      if (provider === "OpenCode") await captureTaskPopup(page, info, "next-steps");
+      await dialog.getByText("Compare the neutral palette.", { exact: true }).click();
+      expect(sent).toEqual([{ sessionId, text: prompt }]);
+      await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      expect(sent).toEqual([
+        { sessionId, text: prompt },
+        { sessionId, text: reply },
+      ]);
+      await expect(card).not.toContainText("Check the blue button’s contrast.");
+      await card.getByRole("button").first().click();
+      await expect(dialog.getByRole("button", { name: "Suggest next steps" })).toBeVisible();
+      await expect(dialog.getByRole("radio")).toHaveCount(0);
+      await expect(dialog.getByText(`Hello from ${provider}`, { exact: true })).toBeVisible();
+      const items = [...completedItems.values()];
+      const user = items.find((item) => item.kind === "user" && item.text === reply);
+      const assistant = items.find(
+        (item) => item.kind === "assistant" && item.text === `Hello from ${provider}`,
+      );
+      expect(user).toMatchObject({ sessionId });
+      expect(assistant).toMatchObject({ sessionId, turnId: user?.turnId });
+      await info.attach("confirm-routing", {
+        contentType: "application/json",
+        body: JSON.stringify({ provider, sent, user, assistant }, null, 2),
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
+test("task details show the current request and its attached media", async ({ page }, info) => {
+  test.setTimeout(60_000);
+  const directory = await mkdtemp(join(tmpdir(), "concors-task-hierarchy-"));
+  const summary = "Choose a color palette for the sample checkout.";
+  const prompt = `${summary} Check the mockup and answer the question. EXPLAIN-CHECKOUT CHECKOUT-HISTORY`;
+  const baseline = process.env["CONCORS_HIERARCHY_BASELINE"] === "1";
+  const responses: unknown[] = [];
+  const sent: string[] = [];
+  const nextReply = "Compare the neutral palette with the blue one.\nKeep the layout unchanged.";
+  try {
+    await signedIn(page);
+    await managedHost(page);
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+      const daemon = client.connectToServer();
+      client.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type === "agent.request" && message.operation.kind === "respond")
+          responses.push(message.operation.answers);
+        if (message.type === "agent.request" && message.operation.kind === "send")
+          sent.push(message.operation.text);
+        daemon.send(raw);
+      });
+    });
+    await page.goto("/");
+    await seedProject(page, "Storefront", directory, { initialPane: "default" });
+    await chooseProvider(page);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Missing canvas context");
+      context.fillStyle = "#f0f4fa";
+      context.fillRect(0, 0, 320, 240);
+      context.fillStyle = "#223452";
+      context.font = "bold 24px sans-serif";
+      context.fillText("Sample checkout", 32, 52);
+      context.fillStyle = "#ffffff";
+      context.fillRect(32, 78, 256, 118);
+      context.fillStyle = "#223452";
+      context.font = "18px sans-serif";
+      context.fillText("Order total    $24", 46, 112);
+      context.fillStyle = "#305dc5";
+      context.fillRect(46, 134, 228, 44);
+      context.fillStyle = "#ffffff";
+      context.fillText("Continue", 124, 162);
+      return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+    });
+    await page.getByLabel("Upload files").setInputFiles({
+      name: "Checkout mockup.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    await page.getByRole("textbox", { name: "Message Codex" }).fill(prompt);
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    const waiting = page.getByRole("region", { name: "Needs you", exact: true });
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await waiting.locator("[data-session-card] button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("radio", { name: /Blue Recommended/ })).toBeVisible();
+      if (!baseline) {
+        await expect(dialog.getByText(/^Blue makes the primary action/)).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Open Checkout mockup.png" }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("radio", { name: "Neutral Use a neutral palette" }),
+        ).toBeVisible();
+      }
+      await dialog.screenshot({
+        path: info.outputPath(`options-${theme}.png`),
+        animations: "disabled",
+      });
+      await dialog.getByRole("button", { name: "Close review" }).click();
+    }
+    await waiting.locator("[data-session-card] button").first().click();
+    const options = page.getByRole("dialog");
+    await options.getByRole("radio", { name: "Something else" }).click();
+    await expect(
+      options.getByRole("textbox", { name: "Other answer: Which color?" }),
+    ).toBeFocused();
+    expect(responses).toEqual([]);
+    await options.getByRole("radio", { name: "Neutral Use a neutral palette" }).click();
+    expect(responses).toEqual([]);
+    await options.getByRole("button", { name: "Confirm", exact: true }).click();
+    expect(responses).toEqual([{ color: ["Neutral"] }]);
+    await expect(options).toBeHidden();
+    const card = page
+      .getByRole("region", { name: "Ready for review", exact: true })
+      .locator("[data-session-card]");
+    await expect(card).toContainText("This computer");
+    if (!baseline) {
+      await expect(card.locator("[data-task-owner]")).toHaveText("Codex");
+      await expect(card.locator("[data-task-project]")).toHaveText("Storefront");
+      await expect(
+        card.getByText("Check the blue button’s contrast.", { exact: true }),
+      ).toBeVisible();
+    }
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await card.screenshot({ path: info.outputPath(`card-${theme}.png`), animations: "disabled" });
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("The checkout mockup is ready for review.");
+      if (!baseline) {
+        await expect(dialog.getByText(/^Blue makes the primary action/)).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Open Checkout mockup.png" }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("radio", { name: /Check the blue button’s contrast.*Recommended/ }),
+        ).toBeChecked();
+        await expect(dialog.getByText("Read https://example.test/checkout")).toBeVisible();
+        await expect(
+          dialog.getByText(
+            "Compare the mockup with https://example.test/checkout. Do not publish it.",
+          ),
+        ).toBeVisible();
+        await expect(dialog.getByRole("link")).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Dismiss", exact: true })).toHaveAttribute(
+          "data-variant",
+          "outline",
+        );
+      }
+      await expect(dialog.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+      await dialog.screenshot({
+        path: info.outputPath(`popup-${theme}.png`),
+        animations: "disabled",
+      });
+      await dialog.getByRole("button", { name: "Close task" }).click();
+    }
+    if (!baseline) {
+      await card.getByRole("button").first().click();
+      const dialog = page.getByRole("dialog");
+      const confirm = dialog.getByRole("button", { name: "Confirm", exact: true });
+      const customReply = dialog.getByLabel("Message this session");
+      await customReply.fill("My own follow-up");
+      await expect(confirm).toBeDisabled();
+      await customReply.clear();
+      await expect(confirm).toBeEnabled();
+      await dialog.getByRole("button", { name: "Something else" }).click();
+      await expect(dialog.getByRole("textbox", { name: "Message this session" })).toBeFocused();
+      await expect(confirm).toBeDisabled();
+      await dialog.getByText("Compare the neutral palette.", { exact: true }).click();
+      await expect(
+        dialog.getByRole("radio", { name: /Compare the neutral palette\./ }),
+      ).toBeChecked();
+      expect(sent).toEqual([prompt]);
+      await confirm.click();
+      await expect(dialog).toBeHidden();
+      expect(sent).toEqual([prompt, nextReply]);
+      expect(responses).toEqual([{ color: ["Neutral"] }]);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("the first Tasks visit leads from an empty board to a project and a chat", async ({
   page,
@@ -60,6 +334,7 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Send message").click();
     await expect(page.getByRole("log")).toContainText("Hello from");
     await button("Tasks").click();
+    await button("Board").click();
     const working = page.getByRole("region", { name: "Working", exact: true });
     const busy = working.getByRole("button").filter({ hasText: "hold this stream" });
     await expect(busy).toHaveCount(1);
@@ -83,6 +358,12 @@ test("answer a personal task and follow up in the same session without a team", 
     await page.getByRole("menuitem", { name: /hold this stream/ }).click();
     await expect(busy).toHaveCount(1);
     await busy.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Write follow-up" }).click();
+    await expect(dialog.getByLabel("Message this session")).toBeFocused();
+    await expect(dialog.getByLabel("Message this session")).toHaveValue("");
+    await expect(dialog.getByText("Working", { exact: true })).toBeVisible();
+    await captureTaskPopup(page, info, "working");
     await page.getByRole("dialog").getByRole("button", { name: "Open chat" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("[data-team-page]")).toHaveCount(0);
@@ -90,8 +371,8 @@ test("answer a personal task and follow up in the same session without a team", 
     await button("Tasks").click();
     await button("List").click();
     await waiting.getByRole("button").filter({ hasText: "Personal studio" }).click();
-    const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).toBeVisible();
+    await captureTaskPopup(page, info, "needs-you");
     await page.screenshot({ path: info.outputPath("answer.png") });
     await dialog.getByRole("radio", { name: "Blue Use blue" }).click();
     await button("Confirm").click();
@@ -118,11 +399,26 @@ test("answer a personal task and follow up in the same session without a team", 
     await expect(dialog).toContainText("Work stopped.");
     await expect(dialog).toContainText("Last update");
     await expect(dialog).toContainText("Hello from");
-    await expect(dialog).toContainText("where to pick up");
+    await expect(dialog).toContainText("Tell the agent where to resume");
+    await expect(dialog.locator("[data-machine-icon]")).toBeVisible();
+    const composer = dialog.getByLabel("Message this session");
+    await expect(dialog.getByRole("button", { name: "Check progress" })).toBeVisible();
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const bounds = await dialog.boundingBox();
+    const input = await dialog.locator("[data-needs-you-reply]").boundingBox();
+    if (!input || !bounds) throw new Error("Task dialog or composer missing");
+    expect(input.x).toBeGreaterThan(bounds.x);
+    expect(input.y + input.height).toBeLessThan(bounds.y + bounds.height);
+    await captureTaskPopup(page, info, "interrupted");
+    await dialog.getByRole("button", { name: "Plan restart" }).click();
+    await expect(composer).toHaveValue(/before continuing/);
+    await expect(composer).toBeFocused();
     await dialog.getByRole("link").click();
     await expect(page.getByRole("log")).toContainText("hold this stream");
     await expect(button("Switch machine")).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Second machine", exact: true })).toBeVisible();
+    await button("Open project menu").click();
+    await expect(page.getByRole("menuitem", { name: "Second machine", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await button("Tasks").click();
     await expect(page.getByRole("region", { name: "Done", exact: true })).toContainText(
       "Personal studio",
@@ -174,7 +470,9 @@ test("failed sessions open from the card on the board and in the list", async ({
     const waiting = page.getByRole("region", { name: "Needs you", exact: true });
     for (const view of ["Board", "List"]) {
       await button(view).click();
-      const card = waiting.getByRole("button").filter({ hasText: "The last turn failed." });
+      const card = waiting
+        .getByRole("button")
+        .filter({ hasText: "Check the error and decide whether to retry" });
       await expect(card).toBeVisible();
       await expect(waiting.getByRole("button", { name: "Check error" })).toHaveCount(0);
       await card.click();
@@ -198,7 +496,7 @@ test("failed sessions open from the card on the board and in the list", async ({
 
 test("filter sessions, step through requests and review an unread result once", async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(90000);
   const first = await mkdtemp(join(tmpdir(), "concors-session-"));
   const second = await mkdtemp(join(tmpdir(), "concors-session-"));
@@ -207,8 +505,29 @@ test("filter sessions, step through requests and review an unread result once", 
   const waiting = tasks.getByRole("region", { name: "Needs you", exact: true });
   const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
   const done = tasks.getByRole("region", { name: "Done", exact: true });
+  const preview = "Open PR https://github.com/example/project/pull/42 and approve it.";
+  const operations: string[] = [];
   try {
     await signedIn(page);
+    await page.routeWebSocket("ws://127.0.0.1:7429/ws", (client) => {
+      const server = client.connectToServer();
+      client.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type === "agent.request") operations.push(message.operation.kind);
+        server.send(raw);
+      });
+      server.onMessage((raw) => {
+        const message = JSON.parse(String(raw));
+        if (message.type !== "supervisor.result" || !message.outcome.briefs) {
+          client.send(raw);
+          return;
+        }
+        for (const brief of message.outcome.briefs)
+          if (brief.reply.includes("All checks passed."))
+            brief.reply += `\n\n**Results**\n\n- Tests completed.\n- Delivery remains unverified.\n\n${preview}\n\n![preview](https://example.invalid/preview.png)`;
+        client.send(JSON.stringify(message));
+      });
+    });
     await page.goto("/");
     for (const [name, dir, text] of [
       ["Website", first, "question"],
@@ -221,7 +540,51 @@ test("filter sessions, step through requests and review an unread result once", 
       await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
     }
     await button("Tasks").click();
-    await expect(waiting.locator("[data-session-card]")).toHaveCount(2);
+    const cards = waiting.locator("[data-session-card]");
+    await expect(cards).toHaveCount(2);
+    await expect(button("List")).toHaveAttribute("aria-pressed", "true");
+    await expect(waiting.locator("[data-task-project]")).toHaveText(["Desktop", "Website"]);
+    await expect(waiting.locator("[data-task-summary]")).toHaveText([
+      "Decide whether to run “pnpm test”",
+      "Which color?",
+    ]);
+    await expect(waiting.getByRole("button", { name: /^(Blue|Allow once)$/ })).toHaveCount(0);
+    let left = -1;
+    for (const column of ["owner", "title", "summary"]) {
+      const bounds = await waiting
+        .locator(`[data-task-${column}]`)
+        .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().x));
+      const [first, second] = bounds;
+      if (first === undefined) throw new Error(`Missing task column: ${column}`);
+      expect(first).toBe(second);
+      expect(first).toBeGreaterThan(left);
+      left = first;
+    }
+    const projectAndAge = await waiting.locator("[data-task-project]").evaluateAll((pills) =>
+      pills.map((pill) => {
+        const row = pill.closest("button");
+        const age = row?.querySelector("time");
+        if (!row || !age) throw new Error("Missing task age");
+        const project = pill.getBoundingClientRect();
+        const time = age.getBoundingClientRect();
+        return {
+          left: project.left,
+          right: project.right,
+          ageRight: time.right,
+          gap: time.left - project.right,
+          columnGap: parseFloat(getComputedStyle(row).columnGap),
+        };
+      }),
+    );
+    const [firstPill, secondPill] = projectAndAge;
+    expect(firstPill?.right).toBe(secondPill?.right);
+    expect(firstPill?.ageRight).toBe(secondPill?.ageRight);
+    for (const pill of projectAndAge) {
+      expect(pill.left).toBeGreaterThan(left);
+      expect(pill.gap).toBeGreaterThanOrEqual(pill.columnGap);
+      expect(pill.gap).toBeLessThanOrEqual(2 * pill.columnGap);
+    }
+    await captureTaskPopup(page, info, "personal-task-list");
     await waiting.getByRole("button").filter({ hasText: "Desktop" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("1 of 2");
@@ -244,6 +607,13 @@ test("filter sessions, step through requests and review an unread result once", 
     await button("Tasks").click();
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
     await expect(button("Projects shown: Website")).toBeVisible();
+    await expect(cards).toHaveCount(1);
+    await expect(waiting.locator("[data-task-project]")).toHaveText("Website");
+    await expect(waiting.locator("[data-task-project]")).toBeVisible();
+    await captureTaskPopup(page, info, "filtered-list");
+    await button("Board").click();
+    await expect(waiting.locator("[data-task-project]")).toHaveText("Website");
+    await expect(waiting.locator("[data-task-project]")).toBeVisible();
     await waiting.getByRole("button", { name: "Blue", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(review).toContainText("Website");
@@ -260,12 +630,113 @@ test("filter sessions, step through requests and review an unread result once", 
     await expect(page.getByRole("log")).toContainText("All checks passed.");
     await button("Tasks").click();
     await expect(done).toContainText("Desktop");
+    await expect(done).toContainText("The fixture test suite finished.");
     await expect(review).toContainText("Website");
     await expect(review).not.toContainText("Desktop");
+
+    await review.getByRole("button").filter({ hasText: "Website" }).click();
+    await expect(dialog.getByText("Ready for review", { exact: true })).toHaveCount(0);
+    await expect(dialog.locator("[data-task-project]")).toHaveText("Website");
+    await expect(dialog.locator("[data-task-owner] svg")).toBeVisible();
+    await expect(
+      dialog.locator("[data-overview-review-actions]").getByRole("button", { name: "Open chat" }),
+    ).toHaveCount(0);
+    await captureTaskPopup(page, info, "ready-for-review");
+    await dialog.getByRole("button", { name: "Close task" }).click();
+    await done.getByRole("button").filter({ hasText: "Desktop" }).click();
+    await expect(dialog).toContainText(preview);
+    await expect(dialog.locator("[data-task-markdown] strong")).toHaveText("Results");
+    await expect(dialog.locator("[data-task-markdown] li")).toHaveCount(2);
+    await expect(dialog.locator("[data-task-markdown] img")).toHaveCount(0);
+    const draft = dialog.getByLabel("Message this session");
+    const beforeDraft = operations.length;
+    await dialog.getByRole("button", { name: "Verify delivery" }).click();
+    await expect(draft).toHaveValue(/delivery records/);
+    await expect(draft).toBeFocused();
+    expect(operations.slice(beforeDraft).filter((kind) => kind !== "read")).toEqual([]);
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /^(Open PR|Approve|Approve it)$/i }),
+    ).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close task" }).click();
+
+    await review.getByRole("button").filter({ hasText: "Website" }).click();
+    const beforeReview = operations.length;
+    await dialog.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(dialog.getByText("Done", { exact: true })).toBeVisible();
+    expect(operations.slice(beforeReview).filter((kind) => kind !== "read")).toEqual(["seen"]);
+    const beforeFollowUp = operations.length;
+    await dialog.getByRole("button", { name: "Request update" }).click();
+    await expect(dialog.getByLabel("Message this session")).toBeFocused();
+    await expect(dialog.getByLabel("Message this session")).toHaveValue(/latest progress/);
+    await captureTaskPopup(page, info, "done");
+    expect(operations.slice(beforeFollowUp).filter((kind) => kind !== "read")).toEqual([]);
+    await dialog.getByRole("button", { name: "Close task" }).click();
+    await expect(tasks).toBeVisible();
+    await expect(review).not.toContainText("Website");
+    await expect(done).toContainText("Website");
+    await expect(done).toContainText("Desktop");
   } finally {
     await rm(first, { recursive: true, force: true });
     await rm(second, { recursive: true, force: true });
   }
+});
+
+test("the Tasks filter keeps the project legible alongside its machine", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const project = "Concors Desktop";
+  await signedIn(page);
+  await managedHost(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  for (const options of [{}, { url: "ws://127.0.0.1:7430/ws" }]) {
+    await seedProject(page, project, process.cwd(), options);
+    await button("New tab options").click();
+    await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    await chooseProvider(page);
+    await page.getByRole("textbox", { name: "Message Codex" }).fill("question");
+    await button("Send message").click();
+    await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
+  }
+  await button("Tasks").click();
+  const selected = button(`Projects shown: ${project} Second machine`);
+  const option = page.getByRole("menuitemradio", { name: `${project} Second machine` });
+  await button("Projects shown: All projects").click();
+  await option.click();
+  await expect(selected).toBeVisible();
+  const projectText = selected.getByText(project, { exact: true });
+  const clipped = (label: Locator) => label.evaluate((node) => node.scrollWidth > node.clientWidth);
+  await page.setViewportSize({ width: 640, height: 740 });
+  await expect
+    .poll(() => clipped(page.getByRole("heading", { name: "Tasks", level: 2 })))
+    .toBe(false);
+  await expect.poll(() => clipped(projectText)).toBe(false);
+  await page.screenshot({ path: info.outputPath("filter-narrow.png"), animations: "disabled" });
+  await selected.hover();
+  const tooltip = page.getByRole("tooltip", { name: `${project}, Second machine` });
+  await expect(tooltip).toBeVisible();
+  await page.screenshot({ path: info.outputPath("filter-tooltip.png"), animations: "disabled" });
+  await selected.click();
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(selected).toBeFocused();
+  await page.setViewportSize({ width: 1100, height: 740 });
+  await expect
+    .poll(() => clipped(selected.getByText("Second machine", { exact: true })))
+    .toBe(false);
+  await page.screenshot({ path: info.outputPath("filter-dark.png"), animations: "disabled" });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.screenshot({ path: info.outputPath("filter-light.png"), animations: "disabled" });
+  await selected.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: info.outputPath("filter-open-light.png"), animations: "disabled" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({ path: info.outputPath("filter-open-dark.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(selected).toBeFocused();
 });
 
 test("confirming a request advances the review in place and closes it after the last answer", async ({

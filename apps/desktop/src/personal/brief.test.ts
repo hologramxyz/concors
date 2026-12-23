@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { briefLine } from "./brief";
+import { briefLine, reviewParagraphs } from "./brief";
 
 it("summarizes replies by their opening sentence, without Markdown or code", () => {
   expect(
@@ -49,4 +49,26 @@ it("keeps short or empty replies and bounds long ones", () => {
   expect(briefLine("```\nonly code\n```")).toBe("");
   expect(briefLine("Done.")).toBe("Done.");
   expect(briefLine("x".repeat(400))).toHaveLength(300);
+});
+
+it("condenses nested lists into context and questions without copying examples or links", () => {
+  const report = [
+    "The request is unverified. Nothing has been sent.",
+    "**Needs input**",
+    "- **1. Should I draft the new scripts?**",
+    "  - Where they go: https://example.test/private",
+    "  - **Is this a nested example?**",
+    "- **2. Should I revise the earlier draft?**",
+  ].join("\n");
+  expect(reviewParagraphs(report)).toEqual([
+    "The request is unverified. Nothing has been sent.",
+    "Should I draft the new scripts? Should I revise the earlier draft?",
+  ]);
+});
+
+it("keeps short Markdown intact and leaves code out of long excerpts", () => {
+  expect(reviewParagraphs("**Summary**\n- One\n- Two")).toBeNull();
+  expect(reviewParagraphs("```\n- One\n- Two\n- Three\n```")).toBeNull();
+  const long = "First sentence. " + "More words. ".repeat(45);
+  expect(reviewParagraphs(long)?.[0]?.length).toBeLessThanOrEqual(240);
 });

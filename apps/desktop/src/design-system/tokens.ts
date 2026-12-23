@@ -223,9 +223,8 @@ export const primitive = {
 
 /**
  * Layout: the page frame every screen shares. Literal values or `{primitive}` references, the same
- * in light and dark. The gutter narrows under `LAYOUT_COMPACT_BELOW` (the generated stylesheet
- * swaps it in a media query).
- * - sidebar: the app and Settings sidebars' width.
+ * in light and dark. The sidebar and gutter narrow under `LAYOUT_COMPACT_BELOW`.
+ * - sidebar: the app and Settings sidebars' width; sidebar-compact under 720 wide.
  * - gutter: the space between the page's edge and its content; gutter-compact under 720 wide.
  * - header: the page header row; its title is the page title (16, see page-title-*).
  * - narrow: Settings pages, Schedules and Webhooks. reading: every conversation and its composer, and row lists
@@ -238,7 +237,8 @@ export const primitive = {
  *   above it) and the gap between columns.
  */
 export const layout = {
-  sidebar: "216px",
+  sidebar: "256px",
+  "sidebar-compact": "216px",
   gutter: "{space.6}",
   "gutter-compact": "{space.4}",
   header: "48px",
@@ -253,7 +253,7 @@ export const layout = {
   "board-gap": "{space.4}",
 } as const;
 
-/** Under this window width the page gutter narrows to `gutter-compact`. */
+/** Under this window width the sidebar and page gutters use their compact sizes. */
 export const LAYOUT_COMPACT_BELOW = 720;
 
 export type LayoutToken = keyof typeof layout;
@@ -530,7 +530,7 @@ export function tokensCss(): string {
     ...primitiveEntries().map(([name, value]) => declaration(name, value)),
     "}",
     "",
-    "/* Layout tokens; the gutter narrows on a narrow window. */",
+    "/* Layout tokens; the sidebar and gutters narrow on a narrow window. */",
     ":root {",
     ...Object.entries(layout).map(([name, value]) =>
       declaration(`--ds-layout-${name}`, cssValue(value)),
@@ -538,6 +538,7 @@ export function tokensCss(): string {
     "}",
     `@media (width < ${LAYOUT_COMPACT_BELOW}px) {`,
     "  :root {",
+    "    --ds-layout-sidebar: var(--ds-layout-sidebar-compact);",
     "    --ds-layout-gutter: var(--ds-layout-gutter-compact);",
     "  }",
     "}",

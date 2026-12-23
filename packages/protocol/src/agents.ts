@@ -256,6 +256,7 @@ export type AgentPresentation = z.infer<typeof AgentPresentationSchema>;
 export const WORKSPACE_BOTS_CAPABILITY = "workspace-private-bots-v1";
 export const PERSONAL_BOTS_CAPABILITY = "personal-agent-bots-v2";
 export const PersonalBotProfileSchema = z.object({
+  appearance: z.record(z.string(), z.unknown()).nullable().optional(),
   name: z
     .string()
     .trim()
@@ -265,7 +266,18 @@ export const PersonalBotProfileSchema = z.object({
   instructions: z.string().trim().min(1).max(1800),
 });
 export type PersonalBotProfile = z.infer<typeof PersonalBotProfileSchema>;
+const BotStartSchema = z.object({
+  jobId: Id.optional(),
+  roomId: Id.optional(),
+  actionId: Id,
+  botId: Id,
+  teamId: Id,
+  userId: z.string().min(1),
+});
 export const AgentInfoSchema = z.object({
+  botStart: BotStartSchema.optional(),
+  /** Machine-local profile that started this project chat, independent of managed bot IDs. */
+  personalBotStartId: Id.optional(),
   personalBot: PersonalBotProfileSchema.extend({ id: Id, workspaceId: Id.optional() }).optional(),
   // Removing a profile must not make a private transcript available to managed tools.
   privateBotHistory: z.literal(true).optional(),
@@ -401,6 +413,7 @@ const QueuedCompletionSchema = z.object({
   result: z.string().max(7000).optional(),
 });
 export type QueuedCompletion = z.infer<typeof QueuedCompletionSchema>;
+export const BOT_JOB_CAPABILITY = "bot-jobs-v1";
 export const QUEUED_COMPLETION_CAPABILITY = "queued-completion-v1";
 export const AgentMessageIndexSchema = z.object({
   messages: z
@@ -589,6 +602,7 @@ export const AgentOperationSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("start"),
+    botStart: BotStartSchema.optional(),
     provider: AgentProviderIdSchema.optional(),
     epoch: Id,
     projectId: Id,

@@ -74,7 +74,7 @@ interface AppSidebarProps {
 
 export function AppSidebar(props: AppSidebarProps) {
   const fleet = useFleet();
-  const rows = useMachineRows(props.hostScope, fleet?.sources ?? []);
+  const rows = useMachineRows(props.hostScope, fleet?.sources ?? [], props.view === "resources");
   const multiple = rows.sources.length > 1;
   const folded = useCollapsedWorkspaces();
   // Machine preferences live alongside project expansion, scoped to the signed-in account.
@@ -237,7 +237,7 @@ export function AppSidebar(props: AppSidebarProps) {
                 }
               >
                 {fleet &&
-                  rows.sources.map((source) => {
+                  rows.groups.map((source) => {
                     const { host, connection, canEdit } = source;
                     const here = host.machineId === fleet.focused;
                     const workspace = here ? props.workspace : connection.workspace;

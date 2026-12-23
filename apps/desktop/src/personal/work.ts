@@ -1,5 +1,6 @@
 import {
   emptyReply,
+  hasChosenChatName,
   type AgentInfo,
   type SupervisorBrief,
   type WorkspaceSnapshot,
@@ -7,6 +8,8 @@ import {
 import { chatDot } from "@/agents/agent-status";
 import { hasConversation } from "@/agents/provider-switch";
 import { briefLine } from "./brief";
+import { taskAction, webhookTitle } from "./task-action";
+import { contextualDrafts } from "./task-follow-ups";
 
 export const stages = ["Needs you", "Working", "Ready for review", "Done"] as const;
 export type Stage = (typeof stages)[number];
@@ -44,7 +47,8 @@ export function personalTasks(agents: readonly AgentInfo[], workspace: Workspace
       const project = projects.get(agent.projectId);
       const stage = stageFor(agent);
       if (agent.supervisor || !project || !stage) return [];
-      return [{ agent, stage, project, title: agent.paneName || agent.tabName || agent.name }];
+      const title = agent.paneName || agent.tabName || agent.name;
+      return [{ agent, stage, project, title: webhookTitle(title) ?? title }];
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
 }
@@ -104,7 +108,7 @@ export function taskRecovery(
       ? "Open the chat to review queued messages before continuing."
       : failed
         ? "Send a revised request below or open the chat to investigate."
-        : "Tell the agent where to pick up in the message below.";
+        : "Tell the agent where to pick up.";
   return {
     label: update ? "Last update" : "Your request",
     summary: update || (prompt !== reason ? prompt : ""),
@@ -132,4 +136,44 @@ export function taskSummary(agent: AgentInfo, brief?: SupervisorBrief) {
   const turn = currentBrief(agent, brief);
   if (!turn) return "";
   return briefLine(turn.reply, 112, 48) || briefLine(turn.prompt, 112, 48);
+}
+
+export function taskTitle({ agent, title, stage }: PersonalTask, brief?: SupervisorBrief) {
+  if (stage === "Needs you" || stage === "Working" || hasChosenChatName(agent)) return title;
+  return currentBrief(agent, brief)?.task?.title ?? title;
+}
+
+export function taskCardSummary(
+  { agent, stage, title }: PersonalTask,
+  brief?: SupervisorBrief,
+  canEdit = true,
+) {
+  if (stage === "Needs you") return taskAction(agent, canEdit);
+  const current = currentBrief(agent, brief);
+  if (stage === "Working") {
+    const prompt = current?.prompt ?? "";
+    return webhookTitle(prompt) ?? briefLine(prompt, 112, 48);
+  }
+
+  if (current?.task) return current.task.oneLiner;
+  const steps = current?.nextSteps;
+  const recommended = steps?.find(({ id }) => id === current?.recommendedStepId);
+  if (recommended && canEdit) return recommended.label;
+  if (steps?.length && canEdit) {
+    if (steps.length === 1) return `Consider “${steps[0]?.label}”`;
+    return `Choose from ${steps.length} next steps, including “${steps[0]?.label}”`;
+  }
+
+  // Older turns have no proposed actions. Show what came back, never replay the original ask.
+  const reply = current?.reply ?? "";
+  const result = emptyReply(reply) ? "" : briefLine(reply, 96, 48);
+  const outcome =
+    result && result !== title && result !== current?.prompt && !webhookTitle(result) ? result : "";
+  const files = current?.files;
+  const changed = files ? `${files} file${files === 1 ? "" : "s"}` : "";
+  if (stage === "Done") return outcome || (changed ? `${changed} changed` : "");
+  if (changed) return `Review changes to ${changed}`;
+  const suggestion = current && canEdit ? contextualDrafts(current)[0] : undefined;
+  if (suggestion) return suggestion.label;
+  return outcome ? `Review the reply — ${outcome}` : "Review the latest reply";
 }

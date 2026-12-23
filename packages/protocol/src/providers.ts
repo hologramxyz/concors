@@ -88,7 +88,7 @@ const ProviderPluginListSchema = z.object({
 });
 export type ProviderPluginList = z.infer<typeof ProviderPluginListSchema>;
 /** The schedule tools Concors itself serves to every agent; no user server may take its name. */
-export const RESERVED_MCP_SERVER_NAMES = ["concors-schedules"] as const;
+export const RESERVED_MCP_SERVER_NAMES = ["concors-schedules", "concors-next-steps"] as const;
 const McpName = z
   .string()
   .min(1)

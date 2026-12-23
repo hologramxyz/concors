@@ -12,10 +12,11 @@ import { chooseProvider } from "./support/agents.ts";
  * a command's answer a tenth of a second more: what the save changed (a split's new pane) is then
  * always drawn while the save is still under way, as it can be when the answer comes a little
  * after the change. With `localQueue`, the machine says it keeps no queue, so the app keeps queued
- * messages itself.
+ * messages itself. A test driving the browser clock can hold just the command reply until
+ * it has sampled the pending state.
  */
 async function holdMessages(page: Page, { localQueue = false } = {}) {
-  const hold = { ms: 0 };
+  const hold: { ms: number; result?: Promise<void> } = { ms: 0 };
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
     const server = socket.connectToServer();
     server.onMessage((raw) => {
@@ -24,6 +25,10 @@ async function holdMessages(page: Page, { localQueue = false } = {}) {
       if (localQueue && parsed.type === "daemon.ready") {
         parsed.capabilities = parsed.capabilities?.filter((name) => name !== "agent-queue");
         message = JSON.stringify(parsed);
+      }
+      if (hold.result && parsed.type === "workspace.result") {
+        void hold.result.then(() => socket.send(message));
+        return;
       }
       const wait = hold.ms && (parsed.type === "workspace.result" ? hold.ms + 100 : hold.ms);
       if (wait) setTimeout(() => socket.send(message), wait);
@@ -206,21 +211,29 @@ for (const localQueue of [false, true])
       });
       const box = await divider.boundingBox();
       if (!box) throw new Error("No divider");
-      hold.ms = 300;
+      // Give the search a fixed number of frames before acknowledging the resize.
+      // Wall time for the renders and socket round trip can exceed the 500 ms busy threshold.
+      const now = Date.now();
+      await page.clock.install({ time: now });
+      await page.clock.pauseAt(now + 1_000);
+      const reply = Promise.withResolvers<undefined>();
+      hold.result = reply.promise;
       await startFrames(page);
       // A resize saves; the search opened right after it shows during that save.
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x - 120, box.y + box.height / 2, { steps: 6 });
       await page.mouse.up();
+      await page.clock.runFor(32);
       await page.keyboard.press("ControlOrMeta+k");
+      await page.clock.runFor(240);
       await expect(page.locator("[data-search-result]").first()).toBeVisible();
+      reply.resolve(undefined);
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset["quickSave"]))
         .toBe(undefined);
-      await page.waitForTimeout(200);
+      await page.clock.runFor(200);
       const frames = await stopFrames(page);
-      hold.ms = 0;
       const saving = frames.filter((frame) => frame.saving);
       expect(saving.length).toBeGreaterThan(5);
       expect(saving.some((frame) => frame.results.length > 0)).toBe(true);

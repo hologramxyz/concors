@@ -184,12 +184,17 @@ test("idle chats leave the sidebar and a new question brings just its chat back"
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await expect(closed).toHaveCount(1);
 
-    // Opening it and closing it again leaves the question unanswered, so the dot stays.
+    // The button has its full dimensions while the arriving row still clips it.
+    await expect(surfaced).toBeInViewport({ ratio: 1 });
     await surfaced.click();
+    await expect(surfaced).toHaveAttribute("aria-current", "true");
     await expect
       .poll(() => control.agents.find((a) => a.id === oldest)?.attention?.seen)
       .toBe(true);
-    await closeTab(page, 1).click();
+    // Close the chat that actually reopened. Its unanswered question must resurface.
+    const active = tabs(page).filter({ has: page.locator('button[aria-pressed="true"]') });
+    await active.getByRole("button", { name: /^Close .* tab$/ }).click();
+    await expect(surfaced).toHaveAttribute("data-agent-closed", "true");
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await answer(control, oldest);
     await expect(list.locator('[data-row-state="attention"]')).toHaveCount(0);
@@ -229,8 +234,16 @@ test("a question keeps its yellow dot after its chat is opened, until it is answ
     const mark = await row.locator('[data-row-state="attention"]').boundingBox();
     const dot = await rowDot.boundingBox();
     assert(mark && dot);
-    expect(dot.x + dot.width).toBeCloseTo(mark.x + mark.width);
-    expect(dot.y + dot.height).toBeCloseTo(mark.y + mark.height);
+    // A pending reply replaces the resting logo, centered in the same slot.
+    expect(dot.x + dot.width / 2).toBeCloseTo(mark.x + mark.width / 2);
+    expect(dot.y + dot.height / 2).toBeCloseTo(mark.y + mark.height / 2);
+
+    await row.hover();
+    await expect(row.locator("[data-provider-icon]")).toHaveCSS("opacity", "1");
+    const badge = await rowDot.boundingBox();
+    assert(badge);
+    expect(badge.x + badge.width / 2).toBeGreaterThan(mark.x + mark.width / 2);
+    expect(badge.y + badge.height / 2).toBeGreaterThan(mark.y + mark.height / 2);
 
     // Opened, it has been seen, and is still unanswered.
     await row.click();

@@ -162,6 +162,12 @@ export const teamPage = feature(
   (m) => m.TeamPage,
 );
 
+export const workspaceBotDock = feature(
+  "src/team/page.tsx",
+  () => import("@/team/page"),
+  (m) => m.WorkspaceBotDock,
+);
+
 const routes = {
   teams: teamPage,
   settings,

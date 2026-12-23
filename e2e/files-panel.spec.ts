@@ -60,6 +60,20 @@ const git = (...args: string[]) =>
   });
 const onDisk = (path: string) => existsSync(join(root, path));
 
+test("a docked Files drawer leaves room for the workspace at 1024px", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 850 });
+  const { tree } = await panel(page);
+  const handle = tree.getByRole("separator", { name: "Resize files sidebar" });
+  await expect(tree).toHaveAttribute("data-docked", "true");
+  await handle.press("End");
+  await expect(handle).toHaveAttribute("aria-valuemax", "424");
+  await expect(tree).toHaveCSS("width", "424px");
+
+  await page.setViewportSize({ width: 1023, height: 850 });
+  await expect(tree).toHaveAttribute("data-docked", "false");
+  await expect(handle).toHaveAttribute("aria-valuemax", "975");
+});
+
 test("finding a file searches folders nobody opened and says when only hidden files match", async ({
   page,
 }) => {
@@ -93,13 +107,35 @@ test("finding a file searches folders nobody opened and says when only hidden fi
 });
 
 test("the keyboard alone moves through, opens and renames", async ({ page }) => {
+  // Hold the second listing so Right arrives on the compacted row before its
+  // children. A fast local daemon would otherwise mask the lost keypress.
+  let releaseListing: (() => void) | undefined;
+  await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((raw) => {
+      const message = JSON.parse(String(raw)) as {
+        type: string;
+        operation?: { kind: string; path?: string };
+      };
+      if (
+        message.type === "file.request" &&
+        message.operation?.kind === "list" &&
+        message.operation.path === "apps/web" &&
+        !releaseListing
+      ) {
+        releaseListing = () => server.send(raw);
+      } else server.send(raw);
+    });
+  });
   const { tree, row } = await panel(page);
   await tree.getByRole("combobox").press("ArrowDown");
   await expect(row("apps")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   // A folder with nothing but one folder in it shares its row with it.
   await expect(row("apps/web")).toBeFocused();
+  await expect.poll(() => !!releaseListing).toBe(true);
   await page.keyboard.press("ArrowRight");
+  releaseListing?.();
   await expect(row("src")).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(row("apps/web")).toBeFocused();

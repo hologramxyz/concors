@@ -7,12 +7,18 @@ import { AgentModelPicker } from "@/agents/model-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useTeam } from "@/team/state";
 import { useBotRuntime } from "@/team/use-bot-runtime";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { cn } from "cn";
 import { StepFrame, WaitingForMachine } from "./frame";
 import { firstChatTarget, isUntouchedChat } from "./model";
-import { AGENT_TEMPLATES, BOT_TEMPLATES, type StartOptionId } from "./start-options";
+import {
+  ADD_PEOPLE_STEPS,
+  AGENT_TEMPLATES,
+  BOT_TEMPLATES,
+  type StartOptionId,
+} from "./start-options";
 import { StartTabs } from "./start-tabs";
 
 const FIRST_PROMPT =
@@ -50,6 +56,8 @@ export function FirstAgentStep({
   const connection = useContext(TerminalConnectionContext);
   const ready = connection?.state.status === "ready" ? connection : null;
   const agents = useAgents();
+  // Null for an account without Teams, which cannot make a channel or add people.
+  const hasTeams = useTeam().user !== null;
   const target = firstChatTarget(ready?.workspace);
   const agent = target?.sessionId
     ? agents.find((candidate) => candidate.id === target.sessionId)
@@ -127,7 +135,6 @@ export function FirstAgentStep({
   const [tab, setTab] = useState<StartOptionId>("machine");
   const runtime = useBotRuntime(
     ready ? { workspace: ready.workspace ?? null, canEdit: true } : undefined,
-    false,
   );
   const [bot, setBot] = useState<{ name: string; instructions: string }>({
     name: BOT_TEMPLATES[0].name,
@@ -160,45 +167,51 @@ export function FirstAgentStep({
     setError(null);
   };
 
-  const composer = target ? (
-    <>
-      <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
-        <textarea
-          aria-label="First request"
-          value={text}
-          rows={4}
-          onChange={(event) => setText(event.target.value)}
-          className="w-full resize-none bg-transparent text-ui leading-[20px] outline-none"
-        />
-        <div className="mt-1.5 flex min-h-8 items-center gap-2">
-          {agent && usable ? (
-            <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
-          ) : (
-            <span role="status" className="flex items-center gap-2 text-xs text-fg-secondary">
-              <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
-              Getting the agent ready…
-            </span>
-          )}
+  const composer = (rows: number, templates: boolean) =>
+    target ? (
+      <>
+        <div className="rounded-(--ds-composer-radius) bg-(--ds-composer-bg) px-ds-4 pt-ds-3 pb-ds-2 [box-shadow:var(--ds-composer-edge)]">
+          <textarea
+            aria-label="First request"
+            value={text}
+            rows={rows}
+            onChange={(event) => setText(event.target.value)}
+            className="w-full resize-none bg-transparent text-ui leading-[20px] outline-none"
+          />
+          <div className="mt-1.5 flex min-h-8 items-center gap-2">
+            {agent && usable ? (
+              <AgentModelPicker agent={agent} disabled={sending} onSelect={configure} />
+            ) : (
+              <span role="status" className="flex items-center gap-2 text-xs text-fg-secondary">
+                <LoaderCircle className="size-ds-icon-xs animate-spin" aria-hidden="true" />
+                Getting the agent ready…
+              </span>
+            )}
+          </div>
         </div>
-      </div>
-      <Templates
-        label="Request templates"
-        items={AGENT_TEMPLATES.map((idea) => ({ label: idea, active: text === idea }))}
-        onPick={(index) => setText(AGENT_TEMPLATES[index] ?? text)}
-      />
-    </>
-  ) : ready ? (
-    <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
-      Agents work inside a project. Go back to add one, or finish and add it later.
-    </p>
-  ) : (
-    <WaitingForMachine />
-  );
+        {templates && (
+          <Templates
+            label="Request templates"
+            items={AGENT_TEMPLATES.map((idea) => ({
+              label: idea.label,
+              active: text === idea.text,
+            }))}
+            onPick={(index) => setText(AGENT_TEMPLATES[index]?.text ?? text)}
+          />
+        )}
+      </>
+    ) : ready ? (
+      <p className="rounded-ds-lg bg-fill-control px-ds-4 py-ds-3 text-ui text-fg-secondary">
+        Agents work inside a project. Go back to add one, or finish and add it later.
+      </p>
+    ) : (
+      <WaitingForMachine />
+    );
 
   const panels: Record<StartOptionId, React.ReactNode> = {
     machine: (
       <>
-        {composer}
+        {composer(4, true)}
         {target && (
           <p className="mt-3 text-xs text-fg-secondary">
             Setup closes and the chat opens as soon as the agent starts.
@@ -254,13 +267,32 @@ export function FirstAgentStep({
     ),
     channels: (
       <>
-        {composer}
-        {target && (
-          <p className="mt-3 text-xs leading-relaxed text-fg-secondary">
-            Start a few chats like this one, then press + next to Channels to follow them in one
-            feed.
+        {hasTeams && (
+          <ol aria-label="Add people" className="mb-ds-4 grid gap-ds-3">
+            {ADD_PEOPLE_STEPS.map((item, index) => (
+              <li key={item.title} className="flex gap-ds-3 text-xs text-fg-secondary">
+                <span
+                  aria-hidden="true"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-ds-pill bg-fill-control font-medium text-fg-primary tabular-nums"
+                >
+                  {index + 1}
+                </span>
+                <span className="min-w-0 leading-relaxed">
+                  <span className="block text-ui leading-5 font-medium text-fg-primary">
+                    {item.title}
+                  </span>
+                  {item.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {hasTeams && target && (
+          <p className="mb-ds-2 text-xs text-fg-secondary">
+            Start one agent now. Your team can join later.
           </p>
         )}
+        {composer(hasTeams ? 3 : 4, !hasTeams)}
       </>
     ),
   };
@@ -291,10 +323,10 @@ export function FirstAgentStep({
           <>
             Agents work in{" "}
             <span className="font-medium text-fg-primary">{target.project.name}</span>. Pick a way
-            to start; the others are a click away after setup.
+            to start. You can use the others any time.
           </>
         ) : (
-          "Pick a way to start; the others are a click away after setup."
+          "Pick a way to start. You can use the others any time."
         )
       }
       banner={banner}

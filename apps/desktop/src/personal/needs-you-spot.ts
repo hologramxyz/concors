@@ -17,12 +17,14 @@ export function needsYouSpot(height: number, width: number) {
   };
   // The room it keeps from the area's edges, as a dialog keeps from the window's.
   const edge = 4 * step();
-  const top = Math.max(frame.top + edge, frame.top + (frame.height - height) / 2);
+  // Include the composer in the cap so a long review leaves the workspace visible.
+  const cap = Math.min(640, frame.height * 0.8);
+  const top = Math.max(frame.top + edge, frame.top + (frame.height - Math.min(height, cap)) / 2);
   return {
     top: Math.round(top),
     centre: Math.round(
       Math.min(frame.left + frame.width / 2, window.innerWidth - edge - width / 2),
     ),
-    most: Math.round(frame.bottom - top - edge),
+    most: Math.floor(Math.min(cap, frame.bottom - top - edge)),
   };
 }

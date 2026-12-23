@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   AGENT_SESSION_LIMIT,
+  SupervisorBriefSchema,
   type SupervisorControlSchema,
   type AgentOperation,
   type SupervisorDelivery,
@@ -646,6 +647,34 @@ it("briefs each session's latest reply for Overview without reaching a model", a
     },
   ]);
   expect(f.providers.flatMap((p) => p.requests)).toHaveLength(calls);
+});
+it("drops malformed and oversized next steps without losing the brief or changing reply text", () => {
+  const brief = { sessionId: randomUUID(), turnId: "turn", prompt: "", reply: "Done." };
+  const step = { id: "compare", label: "Compare options", reply: "Compare them.\nKeep both." };
+  const broken = { id: "broken", label: 5, reply: "Malformed" };
+  const oversized = { id: "long", label: "Too long", reply: "x".repeat(1001) };
+  const command = { id: "command", label: "Reset", reply: " /clear" };
+  expect(
+    SupervisorBriefSchema.parse({
+      ...brief,
+      nextSteps: [step, broken, oversized, command],
+      recommendedStepId: "broken",
+    }),
+  ).toEqual({ ...brief, nextSteps: [step] });
+  expect(
+    SupervisorBriefSchema.parse({
+      ...brief,
+      nextSteps: Array(5).fill(step),
+      recommendedStepId: step.id,
+    }),
+  ).toEqual(brief);
+  expect(
+    SupervisorBriefSchema.parse({
+      ...brief,
+      nextSteps: [step, { ...step, reply: "Duplicate" }],
+      recommendedStepId: step.id,
+    }),
+  ).toEqual({ ...brief, nextSteps: [step], recommendedStepId: step.id });
 });
 it("authenticates the local bridge and refuses browser origins and oversized bodies", async () => {
   const f = await setup(),
@@ -1373,6 +1402,12 @@ it("lets a personal bot coordinate coding chats without acquiring access to othe
   await expect(
     control({ kind: "start", projectId: f.projectId, provider: "codex", mode: "default" }),
   ).rejects.toThrow("Change settings");
+  const started = await control({ kind: "start", projectId: f.projectId, provider: "codex" });
+  expect(started).toMatchObject({ sessionId: expect.any(String) });
+  expect(f.store.agent((started as { sessionId: string }).sessionId).personalBotStartId).toBe(
+    lead.personalBot?.id,
+  );
+  expect(f.store.agent(target.id).personalBotStartId).toBeUndefined();
   await control({ kind: "send", sessionId: target.id, text: "Check the release notes." });
   await expect.poll(() => f.store.agent(target.id).status).toBe("done");
   const bridge = new SupervisorTools();
