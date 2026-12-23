@@ -1459,13 +1459,13 @@ html[data-pane-resizing="row"] * {
 }
 .ds-edge-fade[data-axis="x"] > [data-edge-blur="start"] {
   --edge-blur-to: to right;
-  inset: 0 auto 0 var(--edge-inset-start);
+  inset: 0 auto var(--edge-cover-end, 0px) var(--edge-inset-start);
   width: var(--edge-length);
   height: auto;
 }
 .ds-edge-fade[data-axis="x"] > [data-edge-blur="end"] {
   --edge-blur-to: to left;
-  inset: 0 var(--edge-inset-end) 0 auto;
+  inset: 0 var(--edge-inset-end) var(--edge-cover-end, 0px) auto;
   width: var(--edge-length);
   height: auto;
 }
@@ -1513,7 +1513,8 @@ html[data-pane-resizing="row"] * {
 }
 /* Covered rather than faded (`cover`), for content that floats over a page: the page's surface
    is laid over the edge, along the same steps, so the content dissolves into the page and nothing
-   behind it shows through, however tall the zone. The blur goes under it. */
+   behind it shows through, however tall the zone. The blur goes under it. `--edge-cover-end` keeps
+   it off a strip along the bottom where nothing floats (the room under chats for their shadow). */
 .ds-edge-fade[data-cover] {
   mask-image: none;
 }

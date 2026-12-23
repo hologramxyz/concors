@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -1087,7 +1088,13 @@ function Dock(props: Props) {
         size="large"
         cover
         className="absolute bottom-0 left-ds-4 max-h-full"
-        style={{ right: layout.narrow ? railRight : rowRight(open) }}
+        // The cover stays off the room under the chats for their shadow, where nothing floats.
+        style={
+          {
+            right: layout.narrow ? railRight : rowRight(open),
+            "--edge-cover-end": primitive.space[4],
+          } as CSSProperties
+        }
       >
         <div
           ref={rowRef}
