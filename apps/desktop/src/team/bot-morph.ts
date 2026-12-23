@@ -535,12 +535,12 @@ function scaleContent(element: HTMLElement, box: Box, time: number, down: boolea
 }
 
 /**
- * A chat closing in the row: its content fades and its shell narrows to nothing toward the rail,
- * its right edge where it is, as the chats before it slide right into the room. `done` hides it at
+ * A chat closing in the row: it narrows to nothing toward the rail, content and all fading as it
+ * goes (never an empty box), its right edge where it is, as the chats before it slide right into the room. `done` hides it at
  * once.
  */
 export function shrinkAway(element: HTMLElement, layer: HTMLElement, done: () => void) {
-  const shell = leave(element, layer);
+  const shell = leave(element, layer, { together: true });
   done();
   if (!shell.animate) return shell.remove();
   if (reducedMotion()) {
