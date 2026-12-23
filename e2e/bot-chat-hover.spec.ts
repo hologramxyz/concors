@@ -276,3 +276,26 @@ test("the Bots panel leaves out the bot whose full chat is open, as the stack do
   await launcher.click();
   await expect(rows).toHaveCount(5);
 });
+
+test("the launcher's faces stay still when it comes back after a hover", async ({ page }) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"]);
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const face = launcher.locator("[data-bot-avatar]").first();
+  await expect(face.locator("canvas")).toHaveCount(1);
+  // Hover, then open and close the panel: the launcher goes away and comes back.
+  await launcher.hover();
+  await page.waitForTimeout(2000);
+  await launcher.click();
+  // Closed from the keyboard, so the pointer is nowhere near when the launcher is back.
+  await page.mouse.move(5, 5);
+  await page.getByRole("button", { name: "Close bot chats" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(face.locator("canvas")).toHaveCount(1);
+  await page.waitForTimeout(200);
+  const rest = await face.screenshot();
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(200);
+    expect(await changed(page, rest, await face.screenshot())).toBe(0);
+  }
+});

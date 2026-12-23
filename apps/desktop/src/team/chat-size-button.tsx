@@ -28,7 +28,7 @@ export function ChatSizeButton({
           variant="ghost"
           size={size}
           aria-label={label}
-          className={cn("pointer-coarse:size-(--ds-size-touch)", className)}
+          className={cn(size === "icon" && "pointer-coarse:size-(--ds-size-touch)", className)}
           onClick={onClick}
         >
           <Icon />

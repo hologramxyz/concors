@@ -152,13 +152,15 @@ const GLANCE_SETTLE = 400;
 
 /** "look", then "settle", then null again, once for each new `glance` while `allowed`. */
 function useGlance(glance: number, allowed: boolean) {
-  // How far the latest glance has got; a glance it has not reached yet is still looking.
-  const [reached, setReached] = useState<{ glance: number; at: "settle" | "done" }>({
-    glance: 0,
+  // How far the latest glance has got; a glance it has not reached yet is still looking. A face
+  // that mounts after a glance (the launcher back, a bot new to the stack) starts past it.
+  const [reached, setReached] = useState<{ glance: number; at: "settle" | "done" }>(() => ({
+    glance,
     at: "done",
-  });
+  }));
+  const born = useRef(glance);
   useEffect(() => {
-    if (!glance) return;
+    if (!glance || glance === born.current) return;
     const settle = setTimeout(() => setReached({ glance, at: "settle" }), GLANCE_LOOK);
     const done = setTimeout(() => setReached({ glance, at: "done" }), GLANCE_LOOK + GLANCE_SETTLE);
     return () => {
