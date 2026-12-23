@@ -165,13 +165,7 @@ function MarkdownLink({ children: content, href, node: _node, ...props }: LinkPr
     const attachment = item?.attachments?.[index];
     if (item?.kind === "assistant" && attachment)
       return (
-        <AttachmentPreview
-          item={item}
-          attachment={attachment}
-          index={index}
-          label={content}
-          interactive={attachment.mime === "text/html"}
-        />
+        <AttachmentPreview item={item} attachment={attachment} index={index} label={content} />
       );
     return (
       <span title={item?.status === "running" ? "Saving attachment…" : "Attachment unavailable"}>

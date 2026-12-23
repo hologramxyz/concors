@@ -21,7 +21,6 @@ import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachme
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { staticDemo } from "./static-demo";
 const PdfView = lazy(() => import("@/files/pdf-view"));
 
 /** A message's attachments: images as square thumbnails side by side, other files after them. */
@@ -267,25 +266,19 @@ export function ImageThumbnail({
   );
 }
 
-/**
- * An attachment that is not an image: clicking opens it in a dialog. An `interactive` one is a demo
- * that opens in its own view (a tab of the project on desktop, the browser outside a project, the
- * phone's own view there), so its click opens that straight away and the dialog is only for what
- * went wrong.
- */
+/** HTML deliverables open directly. User uploads and other files keep the attachment dialog. */
 export function AttachmentPreview({
   item,
   attachment,
   index,
   label,
-  interactive = false,
 }: {
   item: AgentItem;
   attachment: { name: string; mime: string };
   index: number;
   label?: ReactNode;
-  interactive?: boolean;
 }) {
+  const htmlPreview = item.kind === "assistant" && attachment.mime === "text/html";
   const connection = useContext(TerminalConnectionContext);
   // In a project's chat, a page opens in a tab there; anywhere else, in the browser.
   const openTab = useContext(PageTabContext);
@@ -303,7 +296,7 @@ export function AttachmentPreview({
   // A demo opens on click, so its download sits beside it in the message rather than in a dialog.
   const save = useSave(
     value,
-    interactive
+    htmlPreview
       ? {
           name: attachment.name,
           // Not kept: only an opened demo is, once it could be read.
@@ -317,11 +310,12 @@ export function AttachmentPreview({
         }
       : undefined,
   );
-  const demo = async () => {
-    const attachment = value ?? (await load());
-    const page = staticDemo(attachment.data);
-    // Kept only once it could be read, so another click loads a damaged one again.
-    setValue(attachment);
+  const loadPage = async () => {
+    if (value) return value;
+    const page = await load();
+    // Validate the bytes before caching them so a failed read can be retried.
+    atob(page.data);
+    setValue(page);
     return page;
   };
   const showDemo = async () => {
@@ -330,10 +324,7 @@ export function AttachmentPreview({
     setError(null);
     try {
       if (pageTabs && openTab) {
-        const page = value ?? (await load());
-        // Read once, so a damaged page says so here instead of in a blank tab.
-        atob(page.data);
-        setValue(page);
+        const page = await loadPage();
         openTab({
           id: `page:${item.sessionId}:${item.id}:${index}`,
           name: attachment.name,
@@ -343,7 +334,10 @@ export function AttachmentPreview({
         return;
       }
       // Called from the click itself, before anything is awaited: a browser only opens a tab then.
-      await openDemo(attachment.name, demo());
+      await openDemo(
+        attachment.name,
+        loadPage().then((page) => page.data),
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not open demo.");
       setOpen(true);
@@ -383,14 +377,14 @@ export function AttachmentPreview({
         <button
           type="button"
           // A demo opens in its own view: its button must not open, or announce, the dialog.
-          {...(interactive && {
+          {...(htmlPreview && {
             "aria-haspopup": undefined,
             "aria-expanded": undefined,
             "aria-controls": undefined,
             "aria-busy": opening || undefined,
           })}
           onClick={(event) => {
-            if (!interactive) return void show();
+            if (!htmlPreview) return void show();
             event.preventDefault();
             void showDemo();
           }}
@@ -414,21 +408,21 @@ export function AttachmentPreview({
           )}
         </button>
       </DialogTrigger>
-      {interactive && save.button}
+      {htmlPreview && save.button}
       <DialogContent
         size="wide"
         closeLabel="Close attachment"
         className="max-w-5xl overflow-hidden"
-        headerActions={interactive ? undefined : save.button}
+        headerActions={htmlPreview ? undefined : save.button}
       >
-        <DialogHeader className={save.button && !interactive ? "pr-20" : undefined}>
+        <DialogHeader className={save.button && !htmlPreview ? "pr-20" : undefined}>
           <DialogTitle className="truncate">{attachment.name}</DialogTitle>
           <DialogDescription className="sr-only">
             Attachment sent with this message.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {interactive ? (
+          {htmlPreview ? (
             <p role="alert">{error ?? save.error}</p>
           ) : error ? (
             <p role="alert">{error}</p>
@@ -478,7 +472,7 @@ export function AttachmentPreview({
           ) : (
             <p className="text-sm">Download this attachment to open it.</p>
           )}
-          {save.error && !interactive && (
+          {save.error && !htmlPreview && (
             <p role="alert" className="mt-3 text-sm text-destructive">
               {save.error}
             </p>

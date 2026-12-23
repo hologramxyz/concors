@@ -1,18 +1,12 @@
 /**
- * What an attached page may do wherever Concors shows it: run its own inline script and styles and
- * show images and media it carries. It loads nothing from the network, submits no form anywhere,
- * and changes no base address. Its frame adds that it runs in an opaque origin with no way out.
+ * Only the external browser gets the interactive copy. Keep the original document
+ * inside a sandboxed data URL, even when the wrapper itself is a same-origin blob.
  */
 export const DEMO_POLICY =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
 
-/** The sandbox an attached page's frame gets: scripts and forms, and nothing that leaves it. */
+/** Permit local interactions in the browser without granting same-origin or popup access. */
 export const DEMO_SANDBOX = "allow-scripts allow-forms";
-
-/** The page as text, for a frame served under `DEMO_POLICY` (the desktop app's `mcpapp:`). */
-export function demoText(data: string): string {
-  return new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)));
-}
 
 /** The page with the policy inside it, as a `data:` address for a frame where no header can carry it. */
 export function demoDataUrl(data: string): string {

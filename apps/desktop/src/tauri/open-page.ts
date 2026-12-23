@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { staticDemo } from "@/agents/static-demo";
 
 /** Whether this host can open a page in the person's browser; the phone bundle cannot yet. */
 export const canOpenPages = true;
@@ -34,4 +35,7 @@ export async function openPage(name: string, page: Promise<string>): Promise<voi
   }
 }
 
-export { openPage as openDemo };
+/** The interactive copy runs only in the external browser's sandbox. */
+export function openDemo(name: string, base64: Promise<string>) {
+  return openPage(name, base64.then(staticDemo));
+}

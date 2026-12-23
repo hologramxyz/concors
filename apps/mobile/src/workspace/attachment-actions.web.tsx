@@ -11,7 +11,7 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
   return (
     <div
       role="dialog"
-      aria-label="Interactive demo"
+      aria-label="HTML preview"
       style={{
         position: "fixed",
         inset: 0,
@@ -22,11 +22,11 @@ export function AttachmentDemo({ html, close }: { html: string; close: () => voi
       }}
     >
       <button style={{ minHeight: 44 }} onClick={close}>
-        Close demo
+        Close preview
       </button>
       <iframe
-        title="Interactive demo"
-        sandbox="allow-scripts allow-forms"
+        title="HTML preview"
+        sandbox=""
         referrerPolicy="no-referrer"
         style={{ flex: 1, border: 0 }}
         srcDoc={html}

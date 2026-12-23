@@ -1,25 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Globe, X } from "lucide-react";
 
-import { DEMO_POLICY, DEMO_SANDBOX, demoDataUrl, demoText, staticDemo } from "@/agents/static-demo";
 import { useSave } from "@/agents/use-save";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { canFrameMcpApps, openMcpAppPage } from "@/tauri";
-import { canOpenPages, openPage } from "@/tauri/open-page";
+import { canOpenPages, openDemo } from "@/tauri/open-page";
 import { useFiles, type OpenPage } from "./context";
 import { FileTypeIcon } from "./file-type-icon";
+import { HTML_PREVIEW_POLICY, htmlArtifactPreview } from "./html-artifact-preview";
 import { useFilePrompts } from "./prompts";
 
 /**
  * A web page an agent attached, in a tab like a file's: named after the file, closed like one, with
  * Open in browser and Download above it.
  *
- * The page runs its own scripts, so it never runs in the app's document. In the desktop app it is
- * served from the `mcpapp:` scheme under `DEMO_POLICY`, as an MCP App card is; in a browser it is a
- * `data:` page carrying that policy. Either way its frame is sandboxed without `allow-same-origin`,
- * popups or top navigation, so it runs in an opaque origin that can reach neither the app, its
- * storage nor the IPC bridge, and loads nothing from the network.
+ * Keep the tab static. The browser can run the demo in its own sandbox, and
+ * Download always saves the original bytes.
  */
 export function PageTabLabel({ page }: { page: OpenPage }) {
   const files = useFiles();
@@ -58,9 +55,16 @@ export function PageTab({ page }: { page: OpenPage }) {
   const prompts = useFilePrompts();
   const save = useSave({ name: page.name, mime: page.mime, data: page.data });
   const [opening, setOpening] = useState(false);
+  const preview = useMemo(() => {
+    try {
+      return { html: htmlArtifactPreview(page.data) };
+    } catch (cause) {
+      return { error: cause instanceof Error ? cause.message : "The page could not open." };
+    }
+  }, [page.data]);
   const openInBrowser = () => {
     setOpening(true);
-    openPage(page.name, Promise.resolve(staticDemo(page.data)))
+    openDemo(page.name, Promise.resolve(page.data))
       .catch((cause: unknown) =>
         prompts.notify(
           cause instanceof Error ? cause.message : "Could not open this page in your browser.",
@@ -83,8 +87,15 @@ export function PageTab({ page }: { page: OpenPage }) {
         >
           {page.name}
         </span>
+        {preview.html && <span className="text-xs text-muted-foreground">Static preview</span>}
         {canOpenPages && (
-          <Button size="md" variant="ghost" disabled={opening} onClick={openInBrowser}>
+          <Button
+            size="md"
+            variant="ghost"
+            title="Run the interactive demo in your browser"
+            disabled={opening}
+            onClick={openInBrowser}
+          >
             <Globe />
             {opening ? "Opening…" : "Open in browser"}
           </Button>
@@ -96,20 +107,26 @@ export function PageTab({ page }: { page: OpenPage }) {
           {save.error}
         </p>
       )}
-      <PageFrame page={page} />
+      {preview.html ? (
+        <PageFrame key={page.id} name={page.name} html={preview.html} />
+      ) : (
+        <p role="alert" className="p-4 text-sm text-muted-foreground">
+          {preview.error}
+        </p>
+      )}
     </section>
   );
 }
 
-function PageFrame({ page }: { page: OpenPage }) {
+function PageFrame({ name, html }: { name: string; html: string }) {
   const served = canFrameMcpApps();
-  const [src, setSrc] = useState<string | null>(served ? null : demoDataUrl(page.data));
+  const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!served) return;
     let held: { close: () => void } | null = null;
     let gone = false;
-    openMcpAppPage(demoText(page.data), DEMO_POLICY).then(
+    openMcpAppPage(html, HTML_PREVIEW_POLICY).then(
       (opened) => {
         if (gone) return opened.close();
         held = opened;
@@ -122,14 +139,14 @@ function PageFrame({ page }: { page: OpenPage }) {
       gone = true;
       held?.close();
     };
-  }, [served, page.data]);
+  }, [served, html]);
   if (error)
     return (
       <p role="alert" className="p-4 text-sm text-muted-foreground">
         {error}
       </p>
     );
-  if (!src)
+  if (served && !src)
     return (
       <p role="status" className="p-4 text-sm text-muted-foreground">
         Opening page…
@@ -138,9 +155,10 @@ function PageFrame({ page }: { page: OpenPage }) {
   return (
     // A page is drawn on white, as a browser draws one, whatever the app's theme.
     <iframe
-      title={page.name}
-      src={src}
-      sandbox={DEMO_SANDBOX}
+      title={name}
+      src={served ? (src ?? undefined) : undefined}
+      srcDoc={served ? undefined : html}
+      sandbox=""
       referrerPolicy="no-referrer"
       className="min-h-0 w-full flex-1 border-0 bg-white [color-scheme:light]"
     />
