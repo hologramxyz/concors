@@ -108,6 +108,12 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(button("Bot model")).toBeVisible();
   await expect(page.locator("[data-bot-greeting]")).toContainText("Hi, I’m writer.");
   await expect(page.locator("[data-bot-greeting]")).toContainText("What are we writing");
+  // Its lines are one sender's bubbles in a row: the small space between each.
+  const spaces = await page
+    .locator("[data-bot-greeting] [data-bubble-row]")
+    .evaluateAll((rows) => rows.slice(1).map((row) => getComputedStyle(row).marginTop));
+  expect(spaces.length).toBeGreaterThan(0);
+  expect(new Set(spaces)).toEqual(new Set(["4px"]));
   await expect(prompt).toHaveValue("");
   await expect(page.getByText("Only me", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Uses your Codex account/)).toHaveCount(0);

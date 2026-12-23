@@ -1566,9 +1566,10 @@ html[data-pane-resizing="row"] * {
   background: transparent;
 }
 /* Under the Agent header, whose own 16 leads to whatever comes first: the row that opens the column
-   adds none of its group's. */
+   adds none of its group's. Only that row: the rest of an article that opens it (the greeting's
+   lines) keep the space between bubbles. */
 [data-bubble-chat] > :first-child:is([data-bubble-row]),
-[data-bubble-chat] > article:first-child > [data-bubble-row] {
+[data-bubble-chat] > article:first-child > [data-bubble-row]:first-child {
   margin-top: 0;
 }
 /* Attention in another colour than the default yellow: Supervisor's, set on the document
