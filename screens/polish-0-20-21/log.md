@@ -1,5 +1,38 @@
 # Polish round after 0.20.21
 
+## Final report (round 14)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `075c10d8` (bot clip cycles three characters). Then this log and the refreshed stills.
+
+| Clip                 | Light           | Dark            |
+| -------------------- | --------------- | --------------- |
+| `bot-from-character` | 9.4 s, 168.9 KB | 9.4 s, 157.3 KB |
+| `faster-file-open`   | unchanged       | unchanged       |
+| `plugins-settings`   | unchanged       | unchanged       |
+
+**Three rounds**, with each look and role read from 0.20.21 (`dbb2a435`, in a temporary worktree, now removed). Today's code gives the same for every name below.
+
+| Name     | Look (0.20.21)                       | Role             |
+| -------- | ------------------------------------ | ---------------- |
+| designer | tufts body, blue, pleading eyes      | Product designer |
+| reviewer | spark body, sky, starry eyes         | Code reviewer    |
+| writer   | twin-capsule body, orange, tall eyes | Writer           |
+
+**"engineer" was swapped for "reviewer".** "engineer" gives "Software engineer", but the same tufts body and blue as "designer" with only another face, so the two would read as one character. "reviewer" is one of New bot's own role chips. Between rounds the empty name shows its own look (pink tufts).
+
+Each round has the same choreography and tokens as round 13: idle 0.4 s, typing at 100 ms a letter (3 frames), squash (`quick`, `in`) and settle (`slow`, `out`), the field morphing into "@name" (`slow`, `move`), the role fading up (`slow`, `out`), a 1 s hold, then a fade out (`slow-out`, `in`) and back in (`slow`, `out`). After "writer" the scene returns to the empty name, so the loop is seamless (pixel-identical). The file opens in designer's hold, so the first frame and still are designer's result.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10) pass. The fresh review confirmed the three roles against 0.20.21, the steady typing, no ghosting or overlapping text, and the seam. It found two problems, both fixed:
+
+- For one frame at the reviewer and writer changes, the new colour and face showed on the old body, because a new body takes a moment to build. The scene now tells the recorder when the look changes, and the recorder waits for the body.
+- The character shifted 2–3 px when its squash started and stopped. It now stays on one compositing layer.
+
+**For dekid**
+
+1. "engineer" was swapped for "reviewer" (see above).
+2. In the walkthrough video each page shows for about 6 s, so only part of the 9.4 s loop is visible there. The clip files hold all three rounds.
+3. The clips' size limit stays at the recorder's 300 KB. These are well under it, so the 600 KB the brief allowed wasn't needed.
+
 ## Final report (round 13)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `78bdacf9` (bot clip as one smooth scene). Then this log and the refreshed stills.
