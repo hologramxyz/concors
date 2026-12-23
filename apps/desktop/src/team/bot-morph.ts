@@ -12,13 +12,33 @@ export interface Box {
   width: number;
   height: number;
   radius: number;
+  /** Its bottom-right corner on the page, for a surface moved elsewhere to travel from or to. */
+  right?: number;
+  bottom?: number;
 }
 
 export function boxOf(element: Element): Box {
-  const { width, height } = element.getBoundingClientRect();
+  const { width, height, right, bottom } = element.getBoundingClientRect();
   // A pill's radius is a token far larger than it is; its corners are half its height.
   const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
-  return { width, height, radius: Math.min(radius, width / 2, height / 2) };
+  return { width, height, radius: Math.min(radius, width / 2, height / 2), right, bottom };
+}
+
+/**
+ * How far `element`'s bottom-right corner is from `corner`'s: a surface the person moved
+ * (`data-placed`) travels that far as it opens out of, or closes into, a shape somewhere else.
+ * Surfaces in their own corner share it with the launcher's column, and only change shape.
+ */
+function travel(
+  element: Element,
+  corner: { right?: number; bottom?: number } | DOMRect,
+  placed = element.hasAttribute("data-placed"),
+) {
+  if (!placed || corner.right === undefined) return undefined;
+  const rect = element.getBoundingClientRect();
+  const x = corner.right - rect.right;
+  const y = (corner.bottom ?? rect.bottom) - rect.bottom;
+  return Math.abs(x) < 0.5 && Math.abs(y) < 0.5 ? undefined : `translate(${x}px, ${y}px)`;
 }
 
 const { easing } = primitive.motion;
@@ -55,6 +75,9 @@ function pin(shell: HTMLElement, element: Element, layer: HTMLElement) {
   const origin = layer.getBoundingClientRect();
   Object.assign(shell.style, {
     position: "absolute",
+    // A surface the person moved is placed by its top-left corner; the shell by its bottom-right.
+    left: "auto",
+    top: "auto",
     right: `${origin.right - rect.right}px`,
     bottom: `${origin.bottom - rect.bottom}px`,
     // Its own size, whatever the layer allows.
@@ -178,6 +201,15 @@ export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLE
   }
   let shell: HTMLElement;
   let start: Keyframe;
+  // Where the shape starts, before its shell is pinned at this surface's corner.
+  const away =
+    source instanceof HTMLElement
+      ? travel(
+          element,
+          source.getBoundingClientRect(),
+          element.hasAttribute("data-placed") || source.hasAttribute("data-placed"),
+        )
+      : travel(element, source);
   // A shell another surface left starts to move once that surface's content has gone.
   const wait = source instanceof HTMLElement ? fading(source) : 0;
   if (source instanceof HTMLElement) {
@@ -198,7 +230,15 @@ export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLE
   const time = duration("base");
   const animations = [
     shell.animate(
-      [start, { width: `${width}px`, height: `${height}px`, borderRadius: cornersOf(element) }],
+      [
+        { ...start, ...(away && { transform: away }) },
+        {
+          width: `${width}px`,
+          height: `${height}px`,
+          borderRadius: cornersOf(element),
+          ...(away && { transform: "none" }),
+        },
+      ],
       { duration: time, delay: wait, easing: easing.move, fill: "both" },
     ),
     // The surface waits under its shell, then its content fades in once the shell is open.
@@ -229,6 +269,7 @@ export function shrink(
   to: Box,
   done: () => void,
 ): Promise<void> {
+  const away = travel(element, to);
   const shell = leave(element, layer);
   done();
   if (!shell.animate) {
@@ -251,7 +292,15 @@ export function shrink(
   const now = getComputedStyle(shell);
   // The content goes first, then the shape.
   const animation = shell.animate(
-    [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
+    [
+      {
+        width: now.width,
+        height: now.height,
+        borderRadius: now.borderRadius,
+        ...(away && { transform: "none" }),
+      },
+      { ...shapeOf(to), ...(away && { transform: away }) },
+    ],
     {
       duration: duration("base", true),
       delay: fading(shell),

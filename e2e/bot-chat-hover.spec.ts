@@ -500,3 +500,125 @@ test("hovering bubbles never re-renders, moves or repaints a bot's avatar", asyn
     await page.mouse.move(2, 300);
   }
 });
+
+test("a floating chat moves by its header, resizes from its edges, stays inside and resets", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  const chat = dock.getByRole("region", { name: "pm", exact: true });
+  const header = chat.locator("[data-chat-header]");
+  await expect(chat.getByText("Message number 29")).toBeVisible();
+  await page.waitForTimeout(600);
+  const box = async () => {
+    const value = await chat.boundingBox();
+    if (!value) throw new Error("No chat");
+    return value;
+  };
+  const home = await box();
+  // The pane the chat stays inside: its margins, under the page header.
+  const pane = await dock.evaluate((element) => {
+    const rect = (element.parentElement as HTMLElement).getBoundingClientRect();
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+  });
+  // Dragged by the header's empty middle.
+  const grab = async () => {
+    const strip = await header.boundingBox();
+    if (!strip) throw new Error("No header");
+    return { x: strip.x + strip.width / 2 - 40, y: strip.y + strip.height / 2 };
+  };
+  let from = await grab();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 300, from.y - 120, { steps: 8 });
+  await page.mouse.up();
+  let moved = await box();
+  expect(moved.x).toBeCloseTo(home.x - 300, 0);
+  expect(moved.y).toBeCloseTo(home.y - 120, 0);
+  expect(moved.width).toBeCloseTo(home.width, 0);
+  // It never leaves the pane: it stops at its margins and under the header.
+  from = await grab();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 3000, from.y - 3000, { steps: 8 });
+  await page.mouse.up();
+  moved = await box();
+  expect(moved.x).toBeCloseTo(pane.left + 16, 0);
+  expect(moved.y).toBeCloseTo(pane.top + 48 + 16, 0);
+  // Its buttons are still buttons: a press on Expand does not start a drag.
+  await expect(chat.getByRole("button", { name: "Expand", exact: true })).toBeEnabled();
+  // Resized from its bottom-right corner, at least 320 by 360 and at most the pane's room.
+  const corner = chat.locator('[data-resize="se"]');
+  const grip = await corner.boundingBox();
+  if (!grip) throw new Error("No corner");
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 120, grip.y + 60, { steps: 8 });
+  await page.mouse.up();
+  const bigger = await box();
+  expect(bigger.x).toBeCloseTo(moved.x, 0);
+  expect(bigger.width).toBeGreaterThan(moved.width + 100);
+  expect(bigger.height).toBeGreaterThan(moved.height + 40);
+  // The composer stays at the foot as the content reflows.
+  const composer = await chat.getByRole("textbox").boundingBox();
+  if (!composer) throw new Error("No composer");
+  expect(bigger.y + bigger.height - (composer.y + composer.height)).toBeLessThan(80);
+  const shrink = await chat.locator('[data-resize="se"]').boundingBox();
+  if (!shrink) throw new Error("No corner");
+  await page.mouse.move(shrink.x + 4, shrink.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(shrink.x - 2000, shrink.y - 2000, { steps: 8 });
+  await page.mouse.up();
+  const least = await box();
+  expect(least.width).toBeCloseTo(320, 0);
+  expect(least.height).toBeCloseTo(360, 0);
+  // Put away and opened again, it comes back where it was left, at that size.
+  await chat.getByRole("button", { name: "Close bot chats" }).click();
+  await expect(chat).toBeHidden();
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await expect(chat).toBeVisible();
+  await page.waitForTimeout(800);
+  const again = await box();
+  expect(again.x).toBeCloseTo(least.x, 0);
+  expect(again.y).toBeCloseTo(least.y, 0);
+  expect(again.width).toBeCloseTo(least.width, 0);
+  // Moved to the far corner, then the window shrinks: it comes back inside, smaller if need be.
+  const grow = await chat.locator('[data-resize="se"]').boundingBox();
+  if (!grow) throw new Error("No corner");
+  await page.mouse.move(grow.x + 4, grow.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(grow.x + 400, grow.y + 200, { steps: 8 });
+  await page.mouse.up();
+  from = await grab();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 3000, from.y + 3000, { steps: 8 });
+  await page.mouse.up();
+  await page.setViewportSize({ width: 900, height: 620 });
+  await expect
+    .poll(async () => {
+      const rect = await box();
+      const now = await dock.evaluate((element) =>
+        (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
+      );
+      return (
+        rect.x >= now.left + 15.5 &&
+        rect.y >= now.top + 63.5 &&
+        rect.x + rect.width <= now.right - 15.5 &&
+        rect.y + rect.height <= now.bottom - 15.5 &&
+        rect.width >= 319.5 &&
+        rect.height >= 359.5
+      );
+    })
+    .toBe(true);
+  // A double-click on the header puts it back in its corner, at its own size.
+  await page.setViewportSize({ width: 1360, height: 850 });
+  from = await grab();
+  await page.mouse.dblclick(from.x, from.y);
+  await expect.poll(async () => JSON.stringify(await box())).toBe(JSON.stringify(home));
+  await expect(chat).not.toHaveAttribute("data-placed");
+});

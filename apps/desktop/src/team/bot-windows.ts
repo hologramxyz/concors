@@ -82,3 +82,82 @@ export function changeWindow(
   if (action === "close") closed.push(key);
   return fitWindows({ open, minimized: minimized.slice(0, quickChatLimit), closed }, capacity);
 }
+
+// A floating chat the person has moved or resized: where it is in the workspace pane, from the
+// pane's top-left corner. Kept for the session (until the app quits); a double-click on its header
+// puts it back in its corner at its own size.
+export interface Placement {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Edges a resize pulls: any one side, or a corner's two. */
+export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+// Small enough to sit beside a page, big enough for a few bubbles over the composer.
+export const floatMin = { width: 320, height: 360 } as const;
+// The margin a floating chat keeps from the pane's edges, as it does in its corner, and the page
+// header it never covers.
+const floatMargin = parseFloat(primitive.space[4]);
+const floatTop = parseFloat(layout.header);
+
+/** Where a floating chat may be in a pane of this size: inside its margins, under its header. */
+export function floatBounds(pane: { width: number; height: number }) {
+  const left = floatMargin;
+  const top = floatTop + floatMargin;
+  return {
+    left,
+    top,
+    right: Math.max(left, pane.width - floatMargin),
+    bottom: Math.max(top, pane.height - floatMargin),
+  };
+}
+
+type Bounds = ReturnType<typeof floatBounds>;
+
+const between = (value: number, least: number, most: number) =>
+  Math.min(Math.max(value, least), Math.max(least, most));
+
+/**
+ * `placement` inside `bounds`: no larger than they are (down to the minimum, or smaller only when
+ * the pane itself is), then moved in until it is all inside.
+ */
+export function clampPlacement(placement: Placement, bounds: Bounds): Placement {
+  const room = { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
+  const width = Math.min(room.width, Math.max(floatMin.width, placement.width));
+  const height = Math.min(room.height, Math.max(floatMin.height, placement.height));
+  return {
+    width,
+    height,
+    left: between(placement.left, bounds.left, bounds.right - width),
+    top: between(placement.top, bounds.top, bounds.bottom - height),
+  };
+}
+
+/** `start` moved by the pointer's travel, kept inside `bounds`. */
+export function movePlacement(start: Placement, dx: number, dy: number, bounds: Bounds) {
+  return clampPlacement({ ...start, left: start.left + dx, top: start.top + dy }, bounds);
+}
+
+/**
+ * `start` resized by pulling `edge` by the pointer's travel. The opposite edges stay put; each
+ * side stops at the minimum size and at the bounds.
+ */
+export function resizePlacement(
+  start: Placement,
+  edge: Edge,
+  dx: number,
+  dy: number,
+  bounds: Bounds,
+): Placement {
+  let { left, top } = start;
+  let right = start.left + start.width;
+  let bottom = start.top + start.height;
+  if (edge.includes("w")) left = between(left + dx, bounds.left, right - floatMin.width);
+  if (edge.includes("e")) right = between(right + dx, left + floatMin.width, bounds.right);
+  if (edge.includes("n")) top = between(top + dy, bounds.top, bottom - floatMin.height);
+  if (edge.includes("s")) bottom = between(bottom + dy, top + floatMin.height, bounds.bottom);
+  return clampPlacement({ left, top, width: right - left, height: bottom - top }, bounds);
+}
