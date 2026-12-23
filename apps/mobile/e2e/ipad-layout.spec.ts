@@ -74,10 +74,49 @@ async function openDuo(page: Page, pose: (typeof duo)[keyof typeof duo]) {
   return ui;
 }
 
-for (const [name, pose, sidebarWidth] of [
+const unfolded = [
   ["on its side", duo.unfoldedLandscape, 256],
   ["upright", duo.unfoldedPortrait, 256],
-] as const)
+] as const;
+
+for (const [name, pose, sidebarWidth] of unfolded)
+  test(`the sidebar of an unfolded iPhone Duo ${name} collapses and comes back`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    const sidebar = ui.locator(".mobile-sidebar");
+    const workspace = ui.locator(".mobile-workspace");
+    await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    // Collapsed, the chat has the whole screen and the sidebar is not a drawer over it.
+    await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+    await expect.poll(async () => (await workspace.boundingBox())?.x).toBe(0);
+    expect((await workspace.boundingBox())?.width).toBe(pose.width);
+    const composer = await ui.locator(".mobile-pane form").last().boundingBox();
+    if (!composer) throw new Error("Missing composer");
+    expect(composer.x + composer.width).toBeLessThanOrEqual(pose.width - pose.safe.right);
+    await page.screenshot({ path: test.info().outputPath("duo-collapsed.png") });
+    await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    expect(await workspace.boundingBox()).toMatchObject({ x: sidebarWidth });
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+  });
+
+test("a drawer opened folded does not cover the chat of a collapsed sidebar unfolded", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await page.setViewportSize({ width: 466, height: 678 });
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(ui.locator(".mobile-scrim")).toHaveCount(1);
+  await page.setViewportSize({ width: 951, height: 669 });
+  await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+  await expect(ui.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+});
+
+for (const [name, pose, sidebarWidth] of unfolded)
   test(`an unfolded iPhone Duo ${name} keeps the sidebar beside the chat`, async ({ page }) => {
     const ui = await openDuo(page, pose);
     const sidebar = ui.locator(".mobile-sidebar");
@@ -99,46 +138,6 @@ for (const [name, pose, sidebarWidth] of [
     await expect(sidebar).toHaveAttribute("aria-hidden", "false");
     await page.screenshot({ path: test.info().outputPath("duo-pull-requests.png") });
   });
-
-for (const [name, pose] of [
-  ["on its side", duo.unfoldedLandscape],
-  ["upright", duo.unfoldedPortrait],
-] as const)
-  test(`the sidebar of an unfolded iPhone Duo ${name} collapses and comes back`, async ({
-    page,
-  }) => {
-    const ui = await openDuo(page, pose);
-    const sidebar = ui.locator(".mobile-sidebar");
-    const workspace = ui.locator(".mobile-workspace");
-    await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    // Collapsed, the chat has the whole screen and the sidebar is not a drawer over it.
-    await expect(sidebar).toHaveAttribute("aria-hidden", "true");
-    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
-    await expect.poll(async () => (await workspace.boundingBox())?.x).toBe(0);
-    expect((await workspace.boundingBox())?.width).toBe(pose.width);
-    const composer = await ui.locator(".mobile-pane form").last().boundingBox();
-    if (!composer) throw new Error("Missing composer");
-    expect(composer.x + composer.width).toBeLessThanOrEqual(pose.width - pose.safe.right);
-    await page.screenshot({ path: test.info().outputPath("duo-collapsed.png") });
-    await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
-    expect(await workspace.boundingBox()).toMatchObject({ x: 256 });
-    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
-  });
-
-test("a drawer opened folded does not cover the chat of a collapsed sidebar unfolded", async ({
-  page,
-}) => {
-  const ui = await openDuo(page, duo.unfoldedLandscape);
-  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-  await page.setViewportSize({ width: 466, height: 678 });
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await expect(ui.locator(".mobile-scrim")).toHaveCount(1);
-  await page.setViewportSize({ width: 951, height: 669 });
-  await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
-  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
-  await expect(ui.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-});
 
 test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
   const ui = await openDuo(page, duo.foldedLandscape);
