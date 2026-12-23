@@ -72,9 +72,11 @@ import {
   directoryWidth,
   dismissesDirectory,
   dockLayout,
+  dockTakes,
   emptyWindows,
   fitWindows,
   floatMaxHeight,
+  floatMin,
   floatRoom,
   resizeSize,
   restoreRow,
@@ -83,6 +85,7 @@ import {
   type Edge,
   type FloatSize,
 } from "./bot-windows";
+import { columnsIn, rowStart, takeRoom, watchColumns } from "./dock-room";
 import { isUnread, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
@@ -127,11 +130,16 @@ const resizeEdges: [Edge, string][] = [
 // A floating chat's size: the person's, if they resized it. Never wider than the row beside the
 // rail, nor taller than the pane under its header; the row does not narrow it while the panel is
 // open (it scrolls instead), so nothing in it wraps again as it slides.
-const sizeStyle = (size: FloatSize | undefined, pane: DOMRect | null, narrow: boolean) => ({
+const sizeStyle = (
+  size: FloatSize | undefined,
+  pane: DOMRect | null,
+  narrow: boolean,
+  start: number,
+) => ({
   ...(size && { width: size.width, height: size.height }),
   ...(pane && {
     // In a narrow pane it has the rail's place too.
-    maxWidth: narrow ? Math.max(0, pane.width - 2 * railRight) : rowWidth(pane.width, false),
+    maxWidth: narrow ? Math.max(0, pane.width - 2 * railRight) : rowWidth(pane.width, false, start),
     maxHeight: floatMaxHeight(pane.height),
   }),
 });
@@ -208,7 +216,10 @@ function Dock(props: Props & { page: string }) {
   const inside = useRef(false);
   // Not measured yet, it is as it mostly is: wide.
   const layout = dockLayout(panelWidth || Infinity);
-  const [busy, start] = useState(false);
+  // Where the row may reach on the left: the pane's margin, or beside the page's own composer.
+  const [start, setStart] = useState(() => rowStart([], 0, 0));
+  const room = useRef("");
+  const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   // Creating a DM may finish after the person has closed the dock or changed space.
   const opening = useRef(false);
@@ -425,12 +436,18 @@ function Dock(props: Props & { page: string }) {
       const width = panel.clientWidth;
       setPanelWidth(width);
       setPane(panel.getBoundingClientRect());
+      setStart(rowStart(columnsIn(panel), width - rowRight(false), floatMin.width));
       setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
-    return () => observer.disconnect();
+    // A page's conversation may come after its dock, or change width beside a panel.
+    const unwatch = watchColumns(measure);
+    return () => {
+      observer.disconnect();
+      unwatch();
+    };
   }, [compact, available]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
   const [row, setRow] = useState(0);
@@ -542,7 +559,7 @@ function Dock(props: Props & { page: string }) {
     // As wide as the row beside the rail (the chats before it move left, and the row scrolls), as
     // tall as the pane under its header.
     const room = {
-      width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false),
+      width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false, start),
       height: floatRoom(rect, pane).height,
     };
     // The axis not pulled keeps the size chosen, even while a small window shows less of it.
@@ -592,6 +609,7 @@ function Dock(props: Props & { page: string }) {
     // the pointer, pushing the chats before it.
     element.setAttribute("data-sized", "");
     Object.assign(element.style, { width: `${next.width}px`, height: `${next.height}px` });
+    clearPage(false);
   };
   const endResize = () => {
     const current = gesture.current;
@@ -670,6 +688,17 @@ function Dock(props: Props & { page: string }) {
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
   }, [open, compact]);
+  // Tells the page how much of its right side the chats and the panel take. Read from the page, so a
+  // chat being resized counts as it is drawn.
+  const clearPage = (move: boolean) => {
+    if (!pane || compact) return;
+    const widths = [...chatRefs.current.values()]
+      .filter((element) => element.isConnected && element.checkVisibility())
+      .map((element) => element.offsetWidth);
+    // In a narrow pane a chat has the pane to itself, as before.
+    const clear = layout.narrow ? 0 : dockTakes(widths, rowWidth(pane.width, open, start), open);
+    takeRoom(pane.right, clear, move);
+  };
   // After each render: what has just appeared grows out of `morphFrom` and takes focus; the
   // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
   // page, since chats put away stay mounted (hidden) to keep their drafts.
@@ -817,6 +846,11 @@ function Dock(props: Props & { page: string }) {
         (field ?? element).focus({ preventScroll: true });
       });
     }
+    // The page's own composer and messages move clear of what is open, on the row's timeline; on
+    // the way in, or as the pane changes size, they are just there.
+    const geometry = pane && !compact ? `${pane.right} ${pane.width} ${start}` : "";
+    clearPage(geometry === room.current);
+    room.current = geometry;
     // A box or shell is for the render right after it was set, never a later one.
     if (source instanceof HTMLElement && !heir && !(wide && !reducedMotion())) dissolve(source);
     morphFrom.current = null;
@@ -828,13 +862,16 @@ function Dock(props: Props & { page: string }) {
       if (!focused || focused === document.body) launcher.focus({ preventScroll: true });
     }
   });
-  // Another page's dock takes this one's place: its faces go over to it.
+  // Another page's dock takes this one's place: its faces go over to it, and the room it took of
+  // its page is given back.
   useLayoutEffect(() => {
     const clear = showLooks(dock.current);
     const keep = () => keepLooks(dock.current);
     return () => {
       clear();
       keep();
+      takeRoom(0, 0, false);
+      room.current = "";
     };
   }, []);
   // The row's place is kept with its page, but not where the browser puts it while it is put back.
@@ -995,7 +1032,7 @@ function Dock(props: Props & { page: string }) {
   };
   const openChat = async (entry: BotEntry) => {
     opening.current = true;
-    start(true);
+    setBusy(true);
     fail("");
     try {
       const room = await entry.enter();
@@ -1040,7 +1077,7 @@ function Dock(props: Props & { page: string }) {
       fail(describeAuthError(err));
     } finally {
       opening.current = false;
-      start(false);
+      setBusy(false);
     }
   };
   const create = (
@@ -1167,10 +1204,11 @@ function Dock(props: Props & { page: string }) {
         axis="x"
         size="large"
         cover
-        className="absolute bottom-0 left-ds-4 max-h-full"
+        className="absolute bottom-0 max-h-full"
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
+            left: layout.narrow ? railRight : start,
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
@@ -1210,7 +1248,7 @@ function Dock(props: Props & { page: string }) {
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
-                  style={sizeStyle(sizeOf(current.key), pane, layout.narrow)}
+                  style={sizeStyle(sizeOf(current.key), pane, layout.narrow, start)}
                   className={cn(
                     paneClass,
                     "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",

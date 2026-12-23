@@ -1052,13 +1052,32 @@ html[data-pane-resizing="row"] * {
     clip-path: inset(-3px);
   }
 }
+/* What the bot dock's open chats and list take of a conversation's right side (team/dock-room.ts),
+   0 with none open. Registered so it moves as one length, everything set from it in step. */
+@property --bot-dock-clear {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 /* Keep the composer centered at reading width. If the launcher would cover Send,
-   give it the same right gutter as Tasks, less the padding already on the footer. */
+   give it the same right gutter as Tasks, less the padding already on the footer. Chats or the list
+   open beside it move it further, clear of them. */
 .dock-aware-composer {
   margin-right: max(
     (100% - var(--ds-layout-reading)) / 2,
-    var(--bot-dock-gutter, 0px) - var(--ds-layout-gutter),
+    max(var(--bot-dock-clear), var(--bot-dock-gutter, 0px)) - var(--ds-layout-gutter),
     0px
+  );
+}
+/* The same offset for the conversation and Jump to latest as for its composer, so both columns end
+   in the same place. A wide pane already has room in its margins. */
+.dock-aware-log {
+  margin-right: clamp(
+    0px,
+    calc(
+      var(--ds-layout-reading) + 2 * max(var(--bot-dock-clear), var(--bot-dock-gutter, 0px)) - 100%
+    ),
+    max(0px, max(var(--bot-dock-clear), var(--bot-dock-gutter, 0px)) - var(--ds-layout-gutter))
   );
 }
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */

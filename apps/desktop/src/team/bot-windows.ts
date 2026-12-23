@@ -26,9 +26,22 @@ export function rowRight(panelOpen: boolean) {
   return margin + (panelOpen ? directoryWidth : railWidth) + gap;
 }
 
-/** The row's width in a pane this wide: from the pane's left margin to its right edge. */
-export function rowWidth(pane: number, panelOpen: boolean) {
-  return Math.max(0, pane - margin - rowRight(panelOpen));
+/**
+ * The row's width in a pane this wide: from the pane's left margin, or from where the page's own
+ * composer beside it ends (`start`), to its right edge.
+ */
+export function rowWidth(pane: number, panelOpen: boolean, start = margin) {
+  return Math.max(0, pane - start - rowRight(panelOpen));
+}
+
+/**
+ * How much of the pane's right side what is open takes, the gap beside it included: the chats, as
+ * much of them as the row shows, and the rail or the panel. 0 with nothing open.
+ */
+export function dockTakes(widths: number[], row: number, panelOpen: boolean) {
+  if (!widths.length && !panelOpen) return 0;
+  const chats = Math.min(rowLayout(widths, row).total, row);
+  return rowRight(panelOpen) + (chats > 0 ? chats + gap : 0);
 }
 
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
