@@ -8,6 +8,7 @@ const report = z.object({
   machine: z.string().min(1),
   project: z.string().min(1),
   state: z.enum(["done", "failed"]),
+  sessionId: z.string().optional(),
   result: z.string().max(8000).optional(),
 });
 type Report = z.infer<typeof report>;
@@ -72,11 +73,11 @@ let update: Update | undefined;
 async function send(entry: Pending) {
   if (entry.sending) return;
   const { user, report } = entry;
-  const { id, machine, project, state, result } = report;
+  const { id, machine, project, state, result, sessionId } = report;
   entry.sending = true;
   let delivery: Delivery = "sent";
   try {
-    await api.teamAction(id, machine, project, state, result);
+    await api.teamAction(id, machine, project, state, result, ...(sessionId ? [sessionId] : []));
   } catch (error) {
     // A missing action or a conflicting terminal state cannot be fixed by resending.
     delivery =
@@ -99,14 +100,19 @@ export async function reportAction(
   userId: string | undefined,
   state: Report["state"],
   result?: string,
+  sessionId?: string,
 ) {
   const { id, machine, project } = action;
   const user = userId ?? activeUser;
   if (!user) {
-    await api.teamAction(id, machine, project, state, result);
+    await api.teamAction(id, machine, project, state, result, ...(sessionId ? [sessionId] : []));
     return;
   }
-  const entry = { user, report: { id, machine, project, state, result }, sending: false };
+  const entry = {
+    user,
+    report: { id, machine, project, state, result, sessionId },
+    sending: false,
+  };
   pending.set(id, entry);
   store(entry, false);
   if (user === activeUser) {

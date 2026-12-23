@@ -104,6 +104,7 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Engineering", exact: true }).click();
+  await page.getByRole("button", { name: "Open bot chats" }).click();
   const entry = page.getByRole("button", { name: bot, exact: true });
   const avatar = entry.locator("[data-bot-avatar]");
   await expect(avatar).toHaveCSS("width", "24px");
@@ -114,13 +115,14 @@ test("a bot DM shows just the animated character while working and actions on th
   ).toBeVisible({ timeout: 15000 });
   await expect(avatar).toHaveCSS("width", "24px");
   await entry.click();
+  await page.getByRole("button", { name: "Open full chat" }).click();
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Messages|Threads|Pins|Saved)$/ })).toHaveCount(
     0,
   );
   const input = page.getByPlaceholder("Message @chief");
-  await expect(log.getByRole("group", { name: "Suggested messages" })).toBeVisible();
+  await expect(log.getByText("Hi, I’m chief.")).toBeVisible();
   const mic = page.getByRole("button", { name: "Start dictation" });
   const recording = page.getByRole("group", { name: "Dictation", exact: true });
   await expect(mic).toBeEnabled();
@@ -143,7 +145,7 @@ test("a bot DM shows just the animated character while working and actions on th
   const gap = () =>
     log.evaluate((el) => {
       const name = document.querySelector("[data-agent-name]")?.getBoundingClientRect();
-      const first = el.querySelector("[data-time-divider], [data-own-bubble]");
+      const first = el.querySelector("[data-bot-greeting], [data-time-divider], [data-own-bubble]");
       return first && name ? Math.round(first.getBoundingClientRect().top - name.bottom) : null;
     });
   await expect(thinking).toBeVisible();
@@ -191,8 +193,8 @@ test("a bot DM shows just the animated character while working and actions on th
   expect(await places()).toEqual(before);
   // Bubble chat: the working status is gone and the bot's 24px avatar sits beside its reply.
   await expect(log.locator("[data-team-working]")).toHaveCount(0);
-  await expect(log.locator("[data-bot-avatar]")).toHaveCount(1);
-  await expect(log.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
+  await expect(reply.locator("[data-bot-avatar]")).toHaveCount(1);
+  await expect(reply.locator("[data-bot-avatar]")).toHaveCSS("width", "24px");
   await expect(log).not.toContainText("@chief");
   await page.screenshot({ path: testInfo.outputPath("answer.png") });
   await reply.getByRole("button", { name: "Copy message" }).click();

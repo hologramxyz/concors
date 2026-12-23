@@ -63,7 +63,7 @@ const server = createDaemonServer(loadDaemonConfig({ port, logLevel: "warn" }, {
         text: "It wants to check the desktop build before sharing the results.\nPICK: allow\nRISK: safe - it only runs a check in its workspace",
         model: "test-small",
       };
-    if (trigger.includes("EXPLAIN-CHOICE"))
+    if (trigger.includes("EXPLAIN-CHOICE") || trigger.includes("EXPLAIN-CHECKOUT"))
       return {
         text: "NONE\nPICK: Blue\nRISK: safe - one of the choices it offered",
         model: "test-small",

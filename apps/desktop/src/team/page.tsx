@@ -34,31 +34,36 @@ import { ArtifactActions, ShareArtifactDialog, type ShareSource } from "./artifa
 import { Notice } from "@/components/ui/notice";
 import { Select, SelectOption } from "@/components/ui/select";
 
-export function TeamPage(props: PersonalWorkspace & { machine: string }) {
-  const { place, activeTeam } = useTeam();
+type PageProps = PersonalWorkspace & { machine: string };
+
+function useBinding(props: PageProps) {
   const connection = useContext(TerminalConnectionContext);
-  const binding =
-    props.machine &&
+  return props.machine &&
     props.workspace &&
     connection?.state.status === "ready" &&
     connection.workspace?.machineId === props.workspace.machineId
-      ? { machine: props.machine, daemonId: props.workspace.machineId }
-      : null;
+    ? { machine: props.machine, daemonId: props.workspace.machineId }
+    : null;
+}
+
+// The dock shares the active machine binding even outside the Teams route.
+export function WorkspaceBotDock(props: PageProps) {
+  const binding = useBinding(props);
+  return (
+    <TeamBindingContext value={binding}>
+      <BotDock {...props} />
+    </TeamBindingContext>
+  );
+}
+
+export function TeamPage(props: PageProps) {
+  const { place, activeTeam } = useTeam();
+  const binding = useBinding(props);
   return (
     <TeamBindingContext value={binding}>
       <div data-team-page className="relative h-full">
         {place.section === "personal" ? (
-          <>
-            <PersonalTasks {...props} />
-            <BotDock {...props} />
-          </>
-        ) : place.section === "bot" && place.solo ? (
-          <>
-            <PersonalTasks {...props} />
-            <PersonalSpace>
-              <PersonalCreation key={props.machine} {...props} />
-            </PersonalSpace>
-          </>
+          <PersonalTasks {...props} />
         ) : place.section === "agent-bot" ? (
           <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
         ) : place.section === "personal-channel" ? (
@@ -75,11 +80,6 @@ export function TeamPage(props: PersonalWorkspace & { machine: string }) {
       </div>
     </TeamBindingContext>
   );
-}
-
-function PersonalCreation(props: PersonalWorkspace) {
-  const { go } = useTeam();
-  return <ConversationDialog mode="bot" personalBot={props} onClose={() => go("personal")} />;
 }
 
 function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
@@ -151,7 +151,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
         workspace={workspace}
       />
     );
-  if (section === "channel" || section === "bot") {
+  if (section === "channel") {
     return (
       <>
         <PersonalTasks key={machine} {...props} />

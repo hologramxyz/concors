@@ -1,4 +1,3 @@
-import { MachineIcon } from "@/machines/machine-icon";
 import { Archive, Clock3 } from "lucide-react";
 import { agentProviderName, type SupervisorBrief } from "@concors/protocol";
 import { cn } from "cn";
@@ -7,7 +6,9 @@ import { useElapsed } from "@/agents/use-elapsed";
 import { Button } from "@/components/ui/button";
 import { shortAge } from "@/lib/format-date";
 import { taskCardClass } from "@/team/task-card-class";
-import { currentBrief, taskProgress, taskSummary, type PersonalTask } from "./work";
+import { TaskOwner, TaskProject, TaskMachine, type TaskOrigin } from "./task-labels";
+import type { WorkspaceImage } from "@/workspace/use-project-icons";
+import { currentBrief, taskCardSummary, taskTitle, taskProgress, type PersonalTask } from "./work";
 import { quickCommand, quickResponses } from "./quick-responses";
 import { QuickResponses } from "./task-responses";
 
@@ -28,6 +29,8 @@ export function TaskCard({
   origin,
   brief,
   list,
+  showMachine,
+  projectImage,
   now,
   canEdit,
   open,
@@ -35,18 +38,19 @@ export function TaskCard({
   review,
 }: {
   task: PersonalTask;
-  origin?:
-    | { label: string; local: boolean; icon?: string | null | undefined; project: string }
-    | undefined;
+  origin?: TaskOrigin | undefined;
   brief: SupervisorBrief | undefined;
   list: boolean;
+  showMachine: boolean;
+  projectImage: WorkspaceImage | null;
   now: number;
   canEdit: boolean;
   open: () => void;
   dismiss?: () => void;
   review: (() => void) | undefined;
 }) {
-  const { agent, stage, project, title } = task;
+  const { agent, stage, project } = task;
+  const title = taskTitle(task, brief);
   const dismissButton = dismiss && (
     <Button
       type="button"
@@ -64,18 +68,16 @@ export function TaskCard({
     </Button>
   );
   const heading = origin?.project ?? project;
-  const machine = origin && (
-    <span className="flex min-w-0 items-center gap-ds-1 text-xs text-fg-secondary">
-      <MachineIcon local={origin.local} icon={origin.icon} className="size-ds-icon-xs" />
-      <span className="truncate" title={origin.label}>
-        {origin.label}
-      </span>
-    </span>
-  );
   const pending = agent.pending[0];
-  const choices = pending && canEdit ? quickResponses(pending) : [];
+  const choices = pending && canEdit && !list ? quickResponses(pending) : [];
   const command = choices.length && pending?.kind === "approval" ? quickCommand(pending) : null;
-  const summary = command || taskSummary(agent, brief);
+  // A one-click answer must keep the complete command or original question in view.
+  const summary =
+    command ||
+    (choices.length && pending?.kind === "questions"
+      ? pending.questions[0]?.question
+      : undefined) ||
+    taskCardSummary(task, brief, canEdit);
   const progress = taskProgress(task);
   const files = currentBrief(agent, brief)?.files;
   const trigger = {
@@ -83,12 +85,27 @@ export function TaskCard({
     "aria-haspopup": review ? ("dialog" as const) : undefined,
   };
   const provider = agent.providerLabel ?? agentProviderName(agent.provider);
-  const time =
-    stage === "Working" && agent.status === "working" && agent.turnStartedAt ? (
-      <TurnTime since={agent.turnStartedAt} />
-    ) : (
-      <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
-    );
+  const projectPill = <TaskProject name={heading} origin={origin} image={projectImage} />;
+  const metadata = (
+    <span
+      data-task-metadata=""
+      className={cn(
+        "flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary",
+        !list && dismiss && "pr-ds-6",
+      )}
+      title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
+    >
+      {projectPill}
+      <TaskOwner agent={agent} showAssignment />
+      {origin && <TaskMachine origin={origin} />}
+    </span>
+  );
+  const workingSince = stage === "Working" && agent.status === "working" && agent.turnStartedAt;
+  const time = workingSince ? (
+    <TurnTime since={workingSince} />
+  ) : (
+    <time dateTime={agent.updatedAt}>{shortAge(agent.updatedAt, now)}</time>
+  );
   const controls =
     pending && choices.length ? (
       <QuickResponses
@@ -108,7 +125,7 @@ export function TaskCard({
         "min-w-0 text-xs wrap-anywhere",
         stage !== "Needs you" && "text-fg-secondary",
         command && "font-mono whitespace-pre-wrap",
-        !choices.length && (list ? "line-clamp-2 @3xl:line-clamp-1" : "line-clamp-3"),
+        !choices.length && "line-clamp-2",
       )}
       title={summary}
     >
@@ -123,7 +140,7 @@ export function TaskCard({
         data-session-card=""
         className={cn(
           taskCardClass({ list: true }),
-          "flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 px-ds-3 py-ds-2 text-ui @3xl:flex-nowrap",
+          "flex items-center gap-ds-2 px-ds-3 py-ds-2 text-ui",
         )}
       >
         <button
@@ -131,27 +148,42 @@ export function TaskCard({
           {...trigger}
           className={cn(
             focus,
-            "grid w-full flex-auto items-center gap-x-ds-4 gap-y-ds-1 after:rounded-ds-sm @3xl:w-auto @3xl:flex-1 @3xl:grid-cols-[minmax(11rem,28cqw)_minmax(0,1fr)]",
+            "grid flex-1 grid-cols-[min(30%,4*var(--ds-size-control-lg))_minmax(0,1fr)_auto] items-center gap-x-ds-3 gap-y-ds-1 after:rounded-ds-sm",
+            stage === "Working" && "[--task-age-width:calc(2*var(--ds-size-control-lg))]",
+            "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
-          <span className="min-w-0 wrap-anywhere" title={provider}>
-            <span className="text-fg-secondary">{heading} / </span>
-            <span className="font-medium">{title}</span>
-            {machine}
+          <TaskOwner agent={agent} showAssignment />
+          <span
+            data-task-title=""
+            className="col-start-2 row-start-1 truncate font-semibold"
+            title={title}
+          >
+            {title}
           </span>
-          {line}
+          <span
+            data-task-summary=""
+            className="col-start-2 row-start-2 truncate text-xs text-fg-secondary empty:hidden @3xl:col-start-3 @3xl:row-start-1"
+            title={summary}
+          >
+            {summary === title ? "" : summary}
+          </span>
+          <span className="col-start-2 row-start-3 flex min-w-0 items-center gap-ds-1 @3xl:col-start-4 @3xl:row-start-1 @3xl:justify-end">
+            {projectPill}
+            {origin && (
+              <span
+                className={
+                  showMachine ? "truncate text-xs text-fg-secondary @3xl:order-first" : "sr-only"
+                }
+              >
+                {origin.label}
+              </span>
+            )}
+          </span>
+          <span className="col-start-3 row-start-1 text-right text-xs text-fg-secondary tabular-nums @3xl:col-start-5">
+            {time}
+          </span>
         </button>
-        {extra.length > 0 && (
-          <span className="pointer-events-none flex gap-ds-3 text-xs text-fg-secondary">
-            {extra.map((part) => (
-              <span key={part}>{part}</span>
-            ))}
-          </span>
-        )}
-        {controls}
-        <span className="pointer-events-none ml-auto text-right text-xs text-fg-secondary tabular-nums @3xl:ml-0 @3xl:min-w-16">
-          {time}
-        </span>
         {dismissButton}
       </article>
     );
@@ -165,18 +197,7 @@ export function TaskCard({
         className={cn(focus, "flex flex-col gap-ds-2 after:rounded-ds-md")}
         {...trigger}
       >
-        <span
-          className={cn(
-            "flex min-w-0 items-center text-xs text-fg-secondary",
-            dismiss && "pr-ds-6",
-          )}
-        >
-          <span className="flex min-w-0 gap-ds-2" title={heading + "\n" + provider}>
-            <span className="min-w-0 truncate">{heading}</span>
-            <span className="shrink-0">{provider}</span>
-          </span>
-        </span>
-        {machine}
+        {metadata}
         <span className="line-clamp-2 font-medium wrap-anywhere" title={title}>
           {title}
         </span>

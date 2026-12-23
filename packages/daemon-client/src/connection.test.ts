@@ -721,6 +721,34 @@ describe("workspace replica lifecycle", () => {
     connection.disconnect();
   });
 
+  it("never sends a watch operation to an old daemon or falls back to a history read", async () => {
+    const { connection, socket, ready } = startConnection();
+    connection.subscribeWorkspace(() => undefined);
+    socket.serverOpen();
+    socket.serverSend(READY);
+    await ready;
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    const before = socket.sent.length;
+    await expect(
+      connection.requestWatch({ kind: "revoke", grantId: crypto.randomUUID() }),
+    ).rejects.toThrow("updated machine");
+    expect(socket.sent).toHaveLength(before);
+    connection.disconnect();
+  });
+
+  it("does not replay a watch request after a socket drops", async () => {
+    const { connection, socket, ready } = startConnection();
+    connection.subscribeWorkspace(() => undefined);
+    socket.serverOpen();
+    socket.serverSend({ ...READY, capabilities: ["chat-watch-export-v1"] });
+    await ready;
+    socket.serverSend({ type: "workspace.snapshot", snapshot });
+    const pending = connection.requestWatch({ kind: "revoke", grantId: crypto.randomUUID() });
+    expect(socket.sent.at(-1)).toContain("watch.request");
+    socket.serverClose();
+    await expect(pending).rejects.toThrow("Connection lost");
+  });
+
   it("gates pull request listings on the daemon capability and settles them on disconnect", async () => {
     const operation = { kind: "list" as const, epoch: snapshot.epoch, projects: [] };
     const id = "00000000-0000-4000-8000-000000000003";

@@ -147,9 +147,10 @@
   --ds-size-edge-fade-large: 48px;
 }
 
-/* Layout tokens; the gutter narrows on a narrow window. */
+/* Layout tokens; the sidebar and gutters narrow on a narrow window. */
 :root {
-  --ds-layout-sidebar: 216px;
+  --ds-layout-sidebar: 256px;
+  --ds-layout-sidebar-compact: 216px;
   --ds-layout-gutter: var(--ds-space-6);
   --ds-layout-gutter-compact: var(--ds-space-4);
   --ds-layout-header: 48px;
@@ -165,6 +166,7 @@
 }
 @media (width < 720px) {
   :root {
+    --ds-layout-sidebar: var(--ds-layout-sidebar-compact);
     --ds-layout-gutter: var(--ds-layout-gutter-compact);
   }
 }

@@ -63,8 +63,11 @@ you changed. Screenshots go in `screens/`. Recordings never go in the repository
 
 ## Releasing
 
-**Actions → Release → Run workflow**, on `main`. After the checks, open the version PR from the run
-summary and merge it after CI passes. The workflow tags the verified merge automatically.
+**Actions → Release → Run workflow**, on `main`. Start
+`python3 .github/scripts/open_release_pr.py RUN_ID` with the numeric run ID from the URL to open
+the version PR when checks finish. Alternatively, open it from the run summary. Review and merge
+the PR within an hour of preparation, once CI passes. Keep `main` unchanged until it merges.
+See [release recovery](docs/desktop-releases.md#recovering-a-release) if the run times out.
 The form asks:
 
 | Input                | What it decides                                                           |

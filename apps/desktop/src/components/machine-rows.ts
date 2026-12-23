@@ -22,7 +22,7 @@ export function placeMachines(saved: string[], visible: string[]) {
 }
 
 // FleetProvider remounts on account changes. Only the sidebar uses this order.
-export function useMachineRows(scope: string, fleet: Source[]) {
+export function useMachineRows(scope: string, fleet: Source[], showEmpty: boolean) {
   const key = `concors.machine-rows.v1:${scope}`;
   const [saved, setSaved] = useState(() => load(key));
   const [dragging, setDragging] = useState<string | null>(null);
@@ -30,7 +30,17 @@ export function useMachineRows(scope: string, fleet: Source[]) {
   const rank = new Map(saved.order.map((id, index) => [id, index]));
   const position = (source: Source) => rank.get(source.host.machineId) ?? saved.order.length;
   const sources = [...fleet].sort((a, b) => position(a) - position(b));
-  const ids = sources.map((source) => source.host.machineId);
+  // Keep all machines in the Add project menu. In the tree only skip confirmed
+  // empty machines, and only once there is a project to show elsewhere.
+  // Resources also uses the machine headers to switch hosts.
+  const groups =
+    !showEmpty && sources.some(({ connection }) => connection.workspace?.projects.length)
+      ? sources.filter(
+          ({ connection }) =>
+            connection.link !== "connected" || connection.workspace?.projects.length !== 0,
+        )
+      : sources;
+  const ids = groups.map((source) => source.host.machineId);
 
   function save(next: Layout) {
     setSaved(next);
@@ -46,7 +56,9 @@ export function useMachineRows(scope: string, fleet: Source[]) {
     if (from < 0 || to < 0 || to >= ids.length || from === to) return;
     const visible = ids.filter((item) => item !== id);
     visible.splice(to, 0, id);
-    save({ order: placeMachines(saved.order, visible) });
+    save({
+      order: placeMachines([...saved.order, ...sources.map(({ host }) => host.machineId)], visible),
+    });
   }
 
   function endDrag() {
@@ -56,6 +68,7 @@ export function useMachineRows(scope: string, fleet: Source[]) {
 
   return {
     sources,
+    groups,
     over,
     handle: (id: string) => ({
       draggable: true,

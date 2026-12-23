@@ -1,6 +1,6 @@
 [package]
 name = "concors-desktop"
-version = "0.20.20"
+version = "0.20.21"
 description = "Concors desktop client"
 authors = ["Concors contributors"]
 license = "MIT"
@@ -33,12 +33,12 @@ tauri-plugin-window-state = "~2.4"
 tauri-plugin-dialog = "~2.7.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# notify-rust posts through NSUserNotificationCenter, which cannot tell whether macOS lets Concors
-# show notifications; UNUserNotificationCenter reads and requests that permission.
+# notify-rust posts through NSUserNotificationCenter, whose notifications recent macOS versions drop;
+# UNUserNotificationCenter asks for permission and shows them.
 block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString", "NSUserDefaults"] }
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Same version Tauri's runtime already links, to answer the webview's microphone permission request.

@@ -1,64 +1,52 @@
-import { fieldLabel } from "@/components/ui/form-field";
-import { Check, Cloud, Laptop } from "lucide-react";
+import { Field } from "@/components/ui/form-field";
+import { Select, SelectOption } from "@/components/ui/select";
+import { runners, type Runner } from "./bot-runners";
 import { subscriptionEngine } from "@concors/protocol";
-import { cn } from "cn";
 import { ProviderIcon } from "@/agents/provider-icon";
-import { useProviderModels } from "@/agents/use-provider-models";
 import { ScheduleSelect } from "@/schedules/schedule-select";
 import type { useBotRuntime } from "./use-bot-runtime";
 
 type Runtime = ReturnType<typeof useBotRuntime>;
 
-export function BotRuntimeChoice({ runtime }: { runtime: Runtime }) {
+export function BotRuntimeChoice({
+  runner,
+  options,
+  onChange,
+}: {
+  runner: Runner;
+  options: Runner[];
+  onChange: (value: Runner) => void;
+}) {
   return (
-    <fieldset className="grid min-w-0 grid-cols-2 gap-ds-2">
-      <legend className={cn("mb-ds-2", fieldLabel)}>How should it run?</legend>
-      {(
-        [
-          [true, Laptop, "Your agent", "Subscription or API key"],
-          [false, Cloud, "Concors Managed", "Bot credits"],
-        ] as const
-      ).map(([own, Icon, label, cost]) => (
-        <label
-          key={label}
-          className={cn(
-            "relative flex min-w-0 cursor-pointer flex-col gap-ds-1 rounded-ds-md border px-ds-3 py-ds-3 text-ui transition-colors has-focus-visible:ring-1 has-focus-visible:ring-focus",
-            runtime.own === own ? "border-primary bg-muted" : "border-border hover:bg-muted/70",
-            !own && !runtime.managed && "cursor-default opacity-(--ds-opacity-40)",
-          )}
-        >
-          <input
-            type="radio"
-            name="runner"
-            aria-label={label}
-            checked={runtime.own === own}
-            disabled={!own && !runtime.managed}
-            onChange={() => runtime.setOwn(own)}
-            className="sr-only"
-          />
-          <span className="mb-ds-1 flex items-center justify-between">
-            <Icon className="size-ds-icon-md" />
-            <span
-              className={cn(
-                "grid size-ds-icon-md place-items-center rounded-full border border-border-field",
-                runtime.own === own && "border-action bg-action text-on-action",
-              )}
-            >
-              {runtime.own === own && <Check className="size-ds-icon-xs" />}
-            </span>
-          </span>
-          <span className="leading-tight font-medium">{label}</span>
-          <span className="text-xs text-fg-secondary">
-            {!own && !runtime.managed ? "Unavailable" : cost}
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <Field label="Runs on">
+      <Select
+        aria-label="Runs on"
+        value={runner}
+        onValueChange={(v) => onChange(v as Runner)}
+        className="[&_small]:hidden"
+      >
+        {options.map((id) => {
+          const { icon: Icon, label, description } = runners[id];
+          return (
+            <SelectOption key={id} value={id} aria-description={description} textValue={label}>
+              <span className="flex items-center gap-ds-2">
+                <Icon className="size-ds-icon-sm shrink-0" />
+                <span>
+                  {label}
+                  <small aria-hidden="true" className="block text-xs text-fg-secondary">
+                    {description}
+                  </small>
+                </span>
+              </span>
+            </SelectOption>
+          );
+        })}
+      </Select>
+    </Field>
   );
 }
 
 export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
-  const { models, loading } = useProviderModels(r.status ? "" : r.provider, null);
   if (r.status)
     return (
       <p role="status" className="text-ui text-fg-secondary">
@@ -70,7 +58,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
     engine &&
     r.catalog?.find((p) => p.active && p.subscription && subscriptionEngine(p) === engine);
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-ds-3 text-ui">
+    <div className="grid min-w-0 grid-cols-1 gap-ds-3 text-ui">
       <ScheduleSelect
         label="Agent"
         value={r.provider}
@@ -87,17 +75,7 @@ export function AgentBotSetup({ runtime: r }: { runtime: Runtime }) {
         }))}
         onChange={r.selectProvider}
       />
-      <ScheduleSelect
-        label="Model"
-        value={r.model || "__default"}
-        placeholder="Chat default"
-        options={[
-          { value: "__default", label: loading ? "Loading…" : "Chat default" },
-          ...models.map((m) => ({ value: m.id, label: m.label })),
-        ]}
-        onChange={(model) => r.setModel(model === "__default" ? "" : model)}
-      />
-      <p className="col-span-2 text-xs text-fg-secondary">
+      <p className="text-xs text-fg-secondary">
         Can read and direct your coding chats across projects on this machine. Uses{" "}
         {account?.subscription?.nickname
           ? "the active account (" + account.subscription.nickname + ")"

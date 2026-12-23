@@ -46,18 +46,100 @@ export function supervisorExplainKey(
   const head = agent.queuePaused ? agent.queue?.[0] : undefined;
   return head ? `${agent.id}:paused:${head.id}` : null;
 }
-/**
- * The start of a session's latest turn: what it was asked and the last thing it replied, enough
- * for a line each, never the transcript.
- */
-export const SupervisorBriefSchema = z.object({
-  sessionId: Id,
-  turnId: z.string().nullable(),
-  prompt: z.string().max(600).default(""),
-  reply: z.string().max(1200),
-  /** Distinct files changed by completed tools this turn. Older daemons omit it. */
-  files: z.number().int().min(0).optional(),
+const StepId = z
+  .string()
+  .min(1)
+  .max(48)
+  .regex(/^[a-zA-Z0-9_-]+$/);
+const NextStep = z.object({
+  id: StepId,
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(90)
+    .regex(/^[^\r\n]+$/),
+  reply: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .refine((text) => !text.startsWith("/")),
 });
+const TaskBrief = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(90)
+    .regex(/^[^\r\n]+$/),
+  oneLiner: z
+    .string()
+    .trim()
+    .min(1)
+    .max(160)
+    .regex(/^[^\r\n]+$/),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(3000)
+    .describe(
+      "One or two short paragraphs on the outcome, uncertainty and any decision needed. Avoid lists, headings and raw URLs.",
+    ),
+  attachmentNames: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(255)
+        .regex(/^[^/\\\r\n]+$/),
+    )
+    .max(3)
+    .optional()
+    .describe(
+      "Exact names of relevant attachments from this turn, in display order. No paths or URLs.",
+    ),
+});
+export const SupervisorNextStepsProposalSchema = z.object({
+  task: TaskBrief.optional(),
+  nextSteps: z.array(NextStep).min(1).max(4).optional(),
+  recommendedStepId: StepId.optional(),
+});
+export const SupervisorBriefNextStepsSchema = z
+  .object({
+    task: TaskBrief.optional().catch(undefined),
+    nextSteps: z.array(NextStep.optional().catch(undefined)).max(4).optional().catch(undefined),
+    recommendedStepId: StepId.optional().catch(undefined),
+  })
+  .transform(({ task, nextSteps, recommendedStepId }) => {
+    const ids = new Set<string>();
+    const valid = nextSteps?.filter((step): step is z.infer<typeof NextStep> => {
+      if (!step || ids.has(step.id)) return false;
+      ids.add(step.id);
+      return true;
+    });
+    return {
+      ...(task ? { task } : {}),
+      ...(valid?.length ? { nextSteps: valid } : {}),
+      ...(recommendedStepId && ids.has(recommendedStepId) ? { recommendedStepId } : {}),
+    };
+  });
+
+export type TaskProposal = z.infer<typeof SupervisorBriefNextStepsSchema>;
+
+/** The latest turn's request and reply preview, with optional structured follow-ups. */
+export const SupervisorBriefSchema = z
+  .object({
+    sessionId: Id,
+    turnId: z.string().nullable(),
+    prompt: z.string().max(600).default(""),
+    reply: z.string().max(1200),
+    /** Distinct files changed by completed tools this turn. Older daemons omit it. */
+    files: z.number().int().min(0).optional(),
+  })
+  .and(SupervisorBriefNextStepsSchema);
 export type SupervisorBrief = z.infer<typeof SupervisorBriefSchema>;
 /**
  * A reply that says nothing: "No response requested.", in any case, with or without its stop.

@@ -77,12 +77,32 @@ test("a chat pane's menu forks the whole chat; a sidebar row only forks a tab of
     await rowActions.click();
     await expect(page.getByRole("menuitem", { name: "Fork chat", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
+    const titleX = () => tabRow.locator(".truncate").evaluate((el) => el.getBoundingClientRect().x);
+    const singleX = await titleX();
     // Split, the tab holds two chats: the row cannot tell which, so each pane's menu does it.
     await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Split horizontally", exact: true }).click();
     await expect(page.locator("[data-pane-id]").filter({ visible: true })).toHaveCount(2);
     const expand = page.getByRole("button", {
       name: /^Expand sessions in Something worth forking/,
+    });
+    await expect(expand).toBeAttached();
+    await expect.poll(titleX).toBe(singleX);
+    const projects = page.getByRole("region", { name: "Projects", exact: true });
+    const folder = projects.locator("[data-project-icon]").first();
+    const centerX = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    await expand.hover();
+    const arrow = expand.locator("svg.lucide-chevron-right");
+    await expect(arrow).toBeVisible();
+    const folderX = await folder.evaluate(centerX);
+    expect(await expand.evaluate(centerX)).toBeCloseTo(folderX);
+    expect(await arrow.evaluate(centerX)).toBeCloseTo(folderX);
+    await projects.screenshot({
+      path: test.info().outputPath("split-arrow.png"),
+      animations: "disabled",
     });
     await expand.click();
     const children = page.locator("[data-sidebar-session]");

@@ -32,7 +32,11 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.getByRole("menuitem", { name: "Rename tab", exact: true }).click();
     await page.getByLabel("Tab name", { exact: true }).fill("Development");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "Development", exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Development", exact: true }),
+    ).toBeVisible();
     await expect(page.getByLabel("Terminal output").filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start terminal", exact: true })).toHaveCount(0);
     const tab = page.getByLabel("Project tabs").locator("[data-tab-id]").last();
@@ -70,12 +74,13 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.screenshot({ path: "test-results/sidebar-collapsed.png" });
     await page.keyboard.press("Enter");
     await expect(sidebar).toBeVisible();
-    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "216px");
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "256px");
     await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeFocused();
-    await expect(page.getByRole("button", { name: "Development", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(
+      page
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Development", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page.screenshot({ path: "test-results/project-controls.png" });
     // "+" itself skips the menu and opens a tab on the start screen.
     await page.getByRole("button", { name: "New tab", exact: true }).click();
@@ -89,7 +94,7 @@ test("projects open an agent immediately and new tabs start the chosen profile",
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "0px");
     await page.getByRole("button", { name: "Expand sidebar" }).click();
-    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "216px");
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "256px");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

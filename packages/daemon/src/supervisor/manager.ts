@@ -13,6 +13,7 @@ import {
   type AgentSettings,
   type AgentEvent,
   type SupervisorBrief,
+  type TaskProposal,
   type SupervisorControl,
   type SupervisorDiscovery,
   type SupervisorDelivery,
@@ -123,6 +124,8 @@ export class SupervisorManager {
   private readonly workspace: (command: WorkspaceCommand) => unknown;
   /** Each waiting item's written explanation (see `Explanations`). */
   private readonly explanations: Explanations;
+  private readonly briefNextSteps:
+    ((sessionId: string, turnId: string) => TaskProposal | undefined) | undefined;
   /** Each chat's status as last seen, so a failure is explained as it happens, not on restart. */
   private readonly statuses = new Map<string, string>();
   constructor(
@@ -134,8 +137,10 @@ export class SupervisorManager {
     /** Writes explanations; without one, items have none and Needs you shows what it did. */
     explain: ExplainModel | null = null,
     explainTimeoutMs?: number,
+    briefNextSteps?: (sessionId: string, turnId: string) => TaskProposal | undefined,
   ) {
     this.explanations = new Explanations(store, explain, explainTimeoutMs);
+    this.briefNextSteps = briefNextSteps;
     this.store = store;
     this.agents = agents;
     this.providers = providers;
@@ -180,15 +185,18 @@ export class SupervisorManager {
             const items = agent.turnId ? this.store.agentTurnItems(sessionId, agent.turnId) : [];
             const prompt = items.find((item) => item.kind === "user")?.text ?? "";
             const reply = latestReply(this.store, agent, items)?.text ?? "";
-            return [
-              {
-                sessionId,
-                turnId: agent.turnId,
-                prompt: prompt.slice(0, 600),
-                reply: reply.slice(0, 1200),
-                files: changedFiles(items),
-              },
-            ];
+            const brief = {
+              sessionId,
+              turnId: agent.turnId,
+              prompt: prompt.slice(0, 600),
+              reply: reply.slice(0, 1200),
+              files: changedFiles(items),
+            };
+            const steps =
+              agent.status === "done" && agent.turnId
+                ? this.briefNextSteps?.(sessionId, agent.turnId)
+                : undefined;
+            return [{ ...brief, ...steps }];
           } catch {
             return [];
           }
@@ -659,6 +667,7 @@ export class SupervisorManager {
               return controls;
             }
           : undefined,
+        source.personalBot?.id,
       );
       if (op.open) {
         const opened = await this.agents.request(
@@ -760,13 +769,17 @@ export class SupervisorManager {
     const updated = this.store.agent(target.id);
     this.observe({ type: "agent.state", agent: updated });
     const kind = receipt.agentRequest.operation.kind;
+    const queued =
+      kind === "queue-add" ||
+      (kind === "steer" &&
+        result.outcome.conversation.agent.queue?.some((entry) => entry.id === receipt.id));
     return {
       sessionId: target.id,
       projectId: target.projectId,
       delivery: this.deliveries().find((d) => d.id === receipt.id),
       status: result.outcome.conversation?.agent.status,
       ...(op.kind === "send"
-        ? { delivered: kind === "steer" ? "steered" : kind === "queue-add" ? "queued" : "sent" }
+        ? { delivered: queued ? "queued" : kind === "steer" ? "steered" : "sent" }
         : {}),
       ...(op.kind === "configure"
         ? {

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ComponentProps } from "react";
 import { AvatarImage } from "@/components/account-avatar";
 import { cn } from "cn";
 import { memberPhoto } from "./member-photo";
@@ -10,6 +10,16 @@ const LazyTeamBotCharacterMark = lazy(() =>
 const LazyTeamBotCustomizeDialog = lazy(() =>
   characterViews().then((m) => ({ default: m.TeamBotCustomizeDialog })),
 );
+const LazyNewBotStudio = lazy(() => characterViews().then((m) => ({ default: m.NewBotStudio })));
+
+/** Lazy-loaded: choose a character and a template, then configure access. */
+export function NewBotDialog(props: ComponentProps<typeof LazyNewBotStudio>) {
+  return (
+    <Suspense fallback={null}>
+      <LazyNewBotStudio {...props} />
+    </Suspense>
+  );
+}
 
 // Keep the space stable until the character module is ready. A temporary avatar
 // here would change the bot's identity between first paint and the first frame.

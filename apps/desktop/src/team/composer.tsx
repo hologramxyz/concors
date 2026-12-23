@@ -1,3 +1,4 @@
+import { AttachedChat, AttachChat, type ChatAttachment } from "./share-controls";
 import type { MachineChat } from "./conversation";
 import { Square } from "lucide-react";
 import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
@@ -29,22 +30,12 @@ import { useCommand } from "@/shortcuts/context";
 import { useShortcutLabels } from "@/shortcuts/preferences-context";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { Button } from "@/components/ui/button";
-import { BotAvatar, PersonAvatar } from "./avatars";
 import { EmojiPicker } from "./emoji-picker";
 import { useTyping } from "./typing";
 import { useTeam } from "./state";
 import { addressedBots, money } from "./credits";
 import { ModelPicker } from "./model-picker";
-
-interface Candidate {
-  kind: "bot" | "person";
-  id: string;
-  name: string;
-  handle: string;
-  detail: string;
-  image?: string | null | undefined;
-  appearance?: Record<string, unknown> | null;
-}
+import { mentionCandidates, useMentions } from "./mentions";
 
 function wrapSelection(
   input: HTMLTextAreaElement | null,
@@ -95,11 +86,13 @@ function prefixLine(
  */
 export function TeamComposer({
   local,
+  attachment,
   teamId,
   threadId,
   input,
   mode = "slack",
   compact = false,
+  docked = false,
   room,
   view,
   user,
@@ -112,12 +105,14 @@ export function TeamComposer({
   onEditLast,
   placeholder,
 }: {
+  attachment?: ChatAttachment | undefined;
   teamId: string;
   threadId: string | null;
   input: RefObject<HTMLTextAreaElement | null>;
   local?: Pick<MachineChat, "disabled" | "model" | "stop"> | undefined;
   mode?: "slack" | "agent";
   compact?: boolean;
+  docked?: boolean;
   room: TeamView["rooms"][number];
   view: TeamView;
   user: string | null;
@@ -132,7 +127,7 @@ export function TeamComposer({
 }) {
   const { home, openUsage } = useTeam();
   const balanceId = useId();
-  const count = local ? 0 : addressedBots(draft, room, view);
+  const count = local || attachment?.selected ? 0 : addressedBots(draft, room, view);
   const balance = home.data?.micros;
   const hold = count * (home.data?.turnReserve ?? 0);
   const short = balance !== undefined && balance < hold;
@@ -202,73 +197,22 @@ export function TeamComposer({
     field.style.setProperty("height", "auto");
     field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
   }, [draft, input, dictation.active]);
-  const [caret, setCaret] = useState(0);
-  const pendingCaret = useRef<{ text: string; position: number } | null>(null);
-  // A frame callback can run after the next keystrokes and move them into the middle of a word.
-  // Restore the caret as soon as React commits the inserted mention or emoji.
-  useLayoutEffect(() => {
-    const selection = pendingCaret.current;
-    pendingCaret.current = null;
-    if (selection?.text !== draft) return;
-    input.current?.focus();
-    input.current?.setSelectionRange(selection.position, selection.position);
-  });
-  const insertAt = (next: string, position: number) => {
-    pendingCaret.current = { text: next, position };
-    setCaret(position);
-    onDraft(next);
-  };
-  const [active, setActive] = useState(0);
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [showFormat, setShowFormat] = useState(false);
-
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
   );
-  const candidates: Candidate[] = [
-    ...roomMembers
-      .filter((m) => m.id !== user)
-      .map((m) => ({
-        kind: "person" as const,
-        id: m.id,
-        name: m.name,
-        handle: (m.name.trim().split(/\s+/)[0] ?? m.name).toLowerCase(),
-        detail: "Teammate",
-        image: m.image,
-      })),
-    ...view.bots
-      .filter((b) => room.bots.includes(b.id))
-      .map((b) => ({
-        kind: "bot" as const,
-        id: b.id,
-        name: b.name,
-        handle: roomMembers.some((m) => m.name.trim().split(/\s+/)[0]?.toLowerCase() === b.name)
-          ? "bot:" + b.name
-          : b.name,
-        detail: b.role || b.instructions,
-        appearance: b.appearance,
-      })),
-  ];
-
-  const match = /(^|\s)@([\w-]*)$/.exec(draft.slice(0, caret));
-  const query = match && dismissed !== draft ? (match[2] ?? "").toLowerCase() : null;
-  const options =
-    query === null
-      ? []
-      : candidates
-          .filter(
-            (c) => c.name.toLowerCase().includes(query) || c.handle.toLowerCase().startsWith(query),
-          )
-          .slice(0, 8);
-
-  const choose = (c: Candidate) => {
-    const tag = c.kind === "bot" ? c.handle : (c.name.trim().split(/\s+/)[0] ?? c.name);
-    const before = draft.slice(0, caret).replace(/@([\w-]*)$/, "@" + tag + " ");
-    const next = before + draft.slice(caret);
-    insertAt(next, before.length);
-    setDismissed(next);
-  };
+  const mentions = useMentions({
+    draft,
+    onDraft,
+    input,
+    candidates: mentionCandidates(
+      roomMembers,
+      view.bots.filter((b) => room.bots.includes(b.id)),
+      user,
+    ),
+  });
+  const { insertAt, sync } = mentions;
+  const [picking, setPicking] = useState(false);
+  const [showFormat, setShowFormat] = useState(false);
 
   const insertText = (snippet: string) => {
     const start = input.current?.selectionStart ?? draft.length;
@@ -277,8 +221,11 @@ export function TeamComposer({
     insertAt(next, start + snippet.length);
   };
 
-  const sync = () => setCaret(input.current?.selectionStart ?? draft.length);
-  const canSend = !local?.disabled && !short && !!draft.trim() && draft.length <= 4000 && !pending;
+  const canSend =
+    !local?.disabled &&
+    !short &&
+    !pending &&
+    (attachment?.selected ? draft.length <= 2000 : !!draft.trim() && draft.length <= 4000);
   const microphone = (
     <ControlTooltip
       text={unavailable ?? "Dictate a message"}
@@ -337,15 +284,24 @@ export function TeamComposer({
     );
   const notice =
     dictation.error ??
-    (draft.length > 4000
-      ? "Shorten your message to 4,000 characters before sending."
-      : help && unavailable);
+    (attachment?.selected && draft.length > 2000
+      ? "Shorten your note to 2,000 characters."
+      : draft.length > 4000
+        ? "Shorten your message to 4,000 characters before sending."
+        : help && unavailable);
 
   // Tool buttons as the design system's composer draws them: 28px, round, secondary text.
   const fmtBtn =
     "inline-flex size-[28px] items-center justify-center rounded-ds-pill text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) hover:bg-fill-hover hover:text-fg-primary outline-none focus-visible:ring-1 focus-visible:ring-focus";
 
-  return (
+  const picker =
+    local?.model ??
+    (model !== undefined && onModel && (
+      <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
+    ));
+  // A docked bot gets one line for the message and actions, with the model above it.
+  const inline = docked && mode === "agent";
+  const form = (
     <form
       data-team-composer=""
       onSubmit={(e) => {
@@ -357,49 +313,23 @@ export function TeamComposer({
       // Inside, 16 to what is seen on every side, 8 between the text and the tools' icons.
       className={cn(
         "relative rounded-(--ds-composer-radius) border border-border-default bg-(--ds-composer-bg)",
-        !mobile && "flex flex-col ds-composer-pad",
+        inline
+          ? "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-ds-2 py-ds-2 pr-ds-2 pl-ds-4"
+          : !mobile && "flex flex-col ds-composer-pad",
       )}
     >
       {notice && (
         <p
           role="alert"
-          className={cn("text-xs text-fg-secondary", mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2")}
+          className={cn(
+            "text-xs text-fg-secondary",
+            inline ? "col-span-full" : mobile ? "px-ds-3 pt-ds-2" : "mb-ds-2",
+          )}
         >
           {notice}
         </p>
       )}
-      {options.length > 0 && (
-        <div
-          role="listbox"
-          aria-label="Mention"
-          className="absolute bottom-full left-0 z-30 mb-ds-2 max-h-[min(40dvh,24rem)] w-80 max-w-full overflow-y-auto rounded-ds-lg ds-glass p-ds-1"
-        >
-          {options.map((c, i) => (
-            <button
-              key={c.kind + c.id}
-              type="button"
-              role="option"
-              aria-selected={i === Math.min(active, options.length - 1)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(c)}
-              className={cn(
-                "flex min-h-(--ds-size-menu-item) w-full items-center gap-ds-2 rounded-ds-sm px-ds-2 py-[6px] text-left text-sm leading-[20px]",
-                i === Math.min(active, options.length - 1) && "bg-accent",
-              )}
-            >
-              {c.kind === "bot" ? (
-                <BotAvatar name={c.name} appearance={c.appearance} size={20} />
-              ) : (
-                <PersonAvatar id={c.id} name={c.name} image={c.image} size={20} />
-              )}
-              <span className="min-w-0 truncate font-medium">
-                {c.kind === "bot" ? "@" + c.handle : c.name}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{c.detail}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {mentions.menu}
 
       {mode === "slack" && showFormat && (
         <div
@@ -497,6 +427,13 @@ export function TeamComposer({
         </div>
       )}
 
+      {attachment?.selected && (
+        <AttachedChat
+          chat={attachment.selected}
+          disabled={pending}
+          remove={() => attachment.choose(undefined)}
+        />
+      )}
       <textarea
         data-agent-composer=""
         ref={input}
@@ -504,15 +441,14 @@ export function TeamComposer({
         rows={1}
         maxLength={4000}
         value={draft}
-        placeholder={placeholder}
+        placeholder={attachment?.selected ? "Add an optional note…" : placeholder}
         onBlur={() => typing?.stop()}
         onChange={(e) => {
           typing?.edit(e.target.value);
           dictation.dismissError();
           setHelp(false);
           onDraft(e.target.value);
-          setCaret(e.target.selectionStart);
-          setActive(0);
+          mentions.changed(e.target.selectionStart);
         }}
         onSelect={sync}
         onClick={sync}
@@ -535,26 +471,7 @@ export function TeamComposer({
             wrapSelection(input.current, draft, onDraft, marker, marker, bold ? "bold" : "italic");
             return;
           }
-          if (options.length) {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              setActive(
-                (a) => (a + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length,
-              );
-              return;
-            }
-            if (e.key === "Enter" || e.key === "Tab") {
-              e.preventDefault();
-              const option = options[Math.min(active, options.length - 1)];
-              if (option) choose(option);
-              return;
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setDismissed(draft);
-              return;
-            }
-          }
+          if (mentions.keyDown(e)) return;
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             onSend(!mobile && (e.metaKey || e.ctrlKey));
@@ -562,11 +479,13 @@ export function TeamComposer({
         }}
         className={cn(
           "block max-h-[200px] w-full resize-none bg-transparent text-ui leading-[20px] outline-none placeholder:text-fg-tertiary",
-          !mobile
-            ? "ds-composer-text"
-            : compact
-              ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
-              : "min-h-[48px] px-4 pt-3 pb-1.5",
+          inline
+            ? "py-ds-1"
+            : !mobile
+              ? "ds-composer-text"
+              : compact
+                ? "min-h-[42px] px-3.5 pt-2.5 pb-1"
+                : "min-h-[48px] px-4 pt-3 pb-1.5",
         )}
       />
 
@@ -574,15 +493,12 @@ export function TeamComposer({
         <div
           className={cn(
             "flex items-center gap-ds-1",
-            mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools",
+            !inline && (mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools"),
           )}
         >
-          {local?.model}
-          {model && onModel && (
-            <ModelPicker label="Bot model" placement="composer" model={model} onSelect={onModel} />
-          )}
-          <span className="flex-1" />
-          {usage}
+          {!inline && picker}
+          {!inline && <span className="flex-1" />}
+          {!inline && usage}
           {microphone}
           {local?.stop && (
             <Button
@@ -611,6 +527,13 @@ export function TeamComposer({
             mobile ? "px-ds-2 pb-ds-2" : "ds-composer-tools -ml-[7px]!",
           )}
         >
+          {attachment && (
+            <AttachChat
+              attachment={attachment}
+              disabled={pending}
+              focus={() => input.current?.focus()}
+            />
+          )}
           <button
             type="button"
             aria-label="Toggle formatting"
@@ -642,11 +565,7 @@ export function TeamComposer({
             className={fmtBtn}
             aria-label="Mention someone"
             title="Mention"
-            onClick={() => {
-              const next = draft + (draft && !draft.endsWith(" ") ? " @" : "@");
-              insertAt(next, next.length);
-              setDismissed(null);
-            }}
+            onClick={mentions.start}
           >
             <AtSign className="size-ds-icon-md" />
           </button>
@@ -669,5 +588,17 @@ export function TeamComposer({
         </div>
       )}
     </form>
+  );
+  if (!inline) return form;
+  return (
+    <>
+      {(picker || usage) && (
+        <div className="mb-ds-2 flex min-w-0 items-center gap-ds-2">
+          {picker}
+          {usage}
+        </div>
+      )}
+      {form}
+    </>
   );
 }

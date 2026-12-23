@@ -20,6 +20,7 @@ import {
 } from "@concors/protocol";
 import { usePullRequests } from "@/pull-requests/use-pull-requests";
 import { pullRequestKey } from "@/pull-requests/store";
+import { TeamContext } from "@/team/state";
 import { useAgents } from "@/agents/context";
 import { Collapse } from "@/components/ui/collapse";
 import { RevealItemContext, RevealItems } from "@/components/ui/reveal";
@@ -36,6 +37,7 @@ import { WorkspaceSidebarItem } from "./sidebar-item";
 import { clashingWorkspaceParents } from "./workspace-parents";
 import { useProjectIcons } from "./use-project-icons";
 import { projectIconKey } from "./project-icons";
+import { projectChatBots } from "./project-chat-bots";
 import { SidebarTabRow, UnavailableChats } from "./sidebar-tabs";
 import {
   sidebarRows,
@@ -104,6 +106,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
   const [deleting, setDeleting] = useState<{ chat: ChatToDelete; open: boolean } | null>(null);
   const now = useMinuteClock();
   const chats = useAgents();
+  const chatBots = projectChatBots(chats, useContext(TeamContext));
   const terminals = useTerminalSessions();
   const closedNames = useClosedTerminalNames();
   const ownRowActions = useChatRowActions({
@@ -382,6 +385,7 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                   <SidebarTabRow
                     key={row.key}
                     row={row}
+                    chatBots={chatBots}
                     onSession={props.onSelectAgent}
                     moveTargets={moveTargets(project.id)}
                     onMove={move}
@@ -501,6 +505,7 @@ function WorkspaceTabs({
       as="li"
       keep
       data-drop-workspace={project.id}
+      data-project-chats=""
       open={open && some && workspace?.open !== false}
       appear={arrives}
       onClosed={() => {
@@ -509,7 +514,7 @@ function WorkspaceTabs({
         setArrives(true);
       }}
     >
-      <ul aria-label={`${project.name} tabs`} className="space-y-0.5">
+      <ul data-project-chat-list="" aria-label={`${project.name} tabs`} className="space-y-0.5">
         <RevealItems>{children}</RevealItems>
       </ul>
     </Collapse>

@@ -2,6 +2,7 @@ import { useContext, useEffect } from "react";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { needsConfirmation, resumeActions, runOnce, runsHere } from "./actions";
+import { resumeSessionCompletions } from "./session-completions";
 import { api } from "@/auth/api";
 import { useTeam } from "./state";
 
@@ -23,6 +24,9 @@ export function TeamActionRunner({
   useEffect(() => {
     if (user) return resumeActions(user);
   }, [user]);
+  useEffect(() => {
+    if (user && connection) return resumeSessionCompletions(user, machine, connection);
+  }, [user, machine, connection]);
   useEffect(() => {
     if (user && connection && (teamId || personalId))
       return connection.useTaskBoards(user, { teamId, personalId }, (id, input) =>

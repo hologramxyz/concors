@@ -1,4 +1,4 @@
-import { openCodeMcp } from "./mcp.ts";
+import { openCodeMcp, withProposalInstruction } from "./mcp.ts";
 import type { McpServer } from "@concors/protocol";
 import { openCodeHistory } from "./history.ts";
 import { Agent } from "undici";
@@ -400,7 +400,7 @@ export class OpenCodeProvider extends EventProvider {
     if (model && slash < 1) throw new Error("Invalid OpenCode model");
     if (model) this.currentModel = model;
     const parts = [];
-    for (const value of array(p["input"])) {
+    for (const value of withProposalInstruction(p["input"], p["proposalInstruction"])) {
       const item = object(value);
       if (item["type"] === "text") parts.push({ type: "text", text: string(item["text"]) });
       if (item["type"] === "localImage") {

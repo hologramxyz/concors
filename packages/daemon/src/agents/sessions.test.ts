@@ -17,6 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createDaemonServer, type DaemonServer } from "../server.ts";
 import { loadDaemonConfig } from "../config.ts";
 import { McpAppHost } from "../mcp-apps/host.ts";
+import { AgentManager } from "./manager.ts";
 import { TestAgentProvider } from "./testing/provider.ts";
 import { TestAccountBackend } from "./testing/account.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
@@ -82,7 +83,7 @@ async function open(url: string) {
 async function action(c: DaemonConnection, op: AgentOperation, id = randomUUID()) {
   return c.requestAgent(op, id);
 }
-async function setup(resumeError?: string) {
+async function setup(resumeError?: string, botStart?: AgentInfo["botStart"]) {
   directory = await mkdtemp(join(tmpdir(), "concors-chat-"));
   const url = await boot(resumeError);
   const a = await open(url),
@@ -115,6 +116,7 @@ async function setup(resumeError?: string) {
     tabId,
     paneId,
     expectedVersion: 1,
+    ...(botStart ? { botStart } : {}),
   };
   const result = await action(a, start, requestId);
   expect(result.outcome.status).toBe("ok");
@@ -124,6 +126,204 @@ async function setup(resumeError?: string) {
   expect(providers).toHaveLength(1);
   return { a, b, id, url };
 }
+it("binds a host watch grant to one session and audience, including after a restart", async () => {
+  const { a, b, id } = await setup();
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "host",
+    teamId: "studio",
+    roomId: "design",
+  };
+  for (const key of ["projectId", "sessionId", "workspaceMachineId"]) {
+    expect(
+      (await a.requestWatch({ kind: "grant", target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  const granted = await a.requestWatch({ kind: "grant", target });
+  if (granted.kind !== "granted") throw new Error("Expected watch grant");
+  const read = { kind: "snapshot" as const, grantId: granted.grantId, target };
+  expect(await a.requestWatch(read)).toMatchObject({ kind: "snapshot", snapshot: { turns: [] } });
+  for (const key of Object.keys(target)) {
+    expect(
+      (await a.requestWatch({ ...read, target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  expect((await a.requestWatch({ ...read, grantId: randomUUID() })).kind).toBe("error");
+  for (const text of ["First message", "API_KEY=example-credential"]) {
+    expect((await action(a, { kind: "send", sessionId: id, text })).outcome.status).toBe("ok");
+    await expect.poll(() => a.agents[0]?.status).toBe("done");
+  }
+  const watched = await b.requestWatch(read);
+  if (watched.kind !== "snapshot") throw new Error("Expected snapshot");
+  expect(watched.snapshot.turns).toEqual([
+    { role: "user", text: "First message" },
+    { role: "assistant", text: "Hello from Codex" },
+    { role: "user", text: "[Sensitive message omitted]" },
+    { role: "assistant", text: "Hello from Codex" },
+  ]);
+  expect(JSON.stringify(watched.snapshot)).not.toContain("credential");
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  expect(await next.requestWatch(read)).toMatchObject({
+    kind: "snapshot",
+    snapshot: { turns: watched.snapshot.turns },
+  });
+  for (let n = 0; n < 2; n++)
+    expect((await next.requestWatch({ kind: "revoke", grantId: read.grantId })).kind).toBe(
+      "revoked",
+    );
+  expect((await next.requestWatch(read)).kind).toBe("error");
+  expect((await action(next, { kind: "read", sessionId: id })).outcome.status).toBe("ok");
+});
+
+it("excludes machine details from a watch grant and fails closed on oversized history", async () => {
+  const { a, id } = await setup();
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "host",
+    teamId: "studio",
+    roomId: "design",
+  };
+  const db = new DatabaseSync(join(directory, "state.db"));
+  try {
+    const insert = db.prepare("INSERT INTO agent_items(session_id,item_id,item) VALUES (?,?,?)");
+    const item = (fields: Record<string, unknown>) => {
+      const itemId = randomUUID();
+      insert.run(
+        id,
+        itemId,
+        JSON.stringify({
+          sessionId: id,
+          id: itemId,
+          position: 0,
+          revision: 0,
+          turnId: "turn",
+          createdAt: new Date().toISOString(),
+          title: "Hidden title",
+          detail: "Hidden detail",
+          kind: "assistant",
+          status: "completed",
+          text: "Hidden message",
+          ...fields,
+        }),
+      );
+    };
+    item({ kind: "tool" });
+    item({ kind: "system" });
+    item({ presentation: { type: "thinking" } });
+    item({ status: "running" });
+    item({ text: "Visible", attachments: [{ name: "private.png", mime: "image/png" }] });
+    const grant = await a.requestWatch({ kind: "grant", target });
+    if (grant.kind !== "granted") throw new Error("Missing grant");
+    const read = { kind: "snapshot" as const, grantId: grant.grantId, target };
+    expect(await a.requestWatch(read)).toMatchObject({
+      kind: "snapshot",
+      snapshot: { turns: [{ role: "assistant", text: "Visible" }] },
+    });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "shell",
+        command: "pnpm test --token=private",
+        output: "private output",
+        exitCode: 0,
+      },
+    });
+    item({
+      kind: "tool",
+      presentation: {
+        type: "files",
+        fileOperation: "edit",
+        files: [{ path: "/private/file.ts", diff: "private diff" }],
+      },
+    });
+    item({ kind: "tool", presentation: { type: "thinking" } });
+    item({
+      kind: "tool",
+      status: "running",
+      presentation: { type: "mcp", input: "private input", mcpResult: { secret: true } },
+    });
+    item({ kind: "tool", presentation: { type: "shell", command: "SECRET=private command" } });
+    const legacy = await a.requestWatch({ ...read, activity: true });
+    if (legacy.kind !== "snapshot") throw new Error("Missing legacy messages");
+    expect(legacy.snapshot.activity).toBeUndefined();
+    const grantActivity = await a.requestWatch({ kind: "grant", target, activity: true });
+    if (grantActivity.kind !== "granted") throw new Error("Missing grant");
+    const recent = { ...read, grantId: grantActivity.grantId };
+    const visible = await a.requestWatch({ ...recent, activity: true });
+    if (visible.kind !== "snapshot") throw new Error("Missing shared activity");
+    expect(visible.snapshot.activity).toEqual([
+      { after: 0, kind: "tool", status: "completed" },
+      { after: 1, kind: "shell", status: "completed", program: "pnpm", exitCode: 0 },
+      { after: 1, kind: "edit", status: "completed", fileCount: 1 },
+      { after: 1, kind: "mcp", status: "running" },
+      { after: 1, kind: "shell", status: "completed" },
+    ]);
+    expect(JSON.stringify(visible.snapshot)).not.toMatch(/private|Hidden|SECRET/);
+    const textOnly = await a.requestWatch(recent);
+    if (textOnly.kind !== "snapshot") throw new Error("Missing messages");
+    expect(textOnly.snapshot).toEqual({ ...legacy.snapshot, revision: textOnly.snapshot.revision });
+    for (let i = 0; i < 68; i++) item({ text: "a".repeat(16000) });
+    expect(await a.requestWatch(read)).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("too long"),
+    });
+    expect((await a.requestWatch({ kind: "grant", target })).kind).toBe("error");
+  } finally {
+    db.close();
+  }
+});
+
+it("denies watch grants for a different bot requester, team or channel", async () => {
+  const botStart = {
+    roomId: randomUUID(),
+    actionId: randomUUID(),
+    botId: randomUUID(),
+    teamId: randomUUID(),
+    userId: "owner",
+  };
+  const { a, id } = await setup(undefined, botStart);
+  const target = {
+    workspaceMachineId: a.workspace!.machineId,
+    machineId: "local",
+    projectId: a.agents[0]!.projectId,
+    sessionId: id,
+    hostId: "owner",
+    teamId: botStart.teamId,
+    roomId: botStart.roomId,
+  };
+  for (const key of ["teamId", "hostId", "roomId"]) {
+    expect(
+      (await a.requestWatch({ kind: "grant", target: { ...target, [key]: randomUUID() } })).kind,
+    ).toBe("error");
+  }
+  expect((await a.requestWatch({ kind: "grant", target })).kind).toBe("granted");
+});
+
+it("keeps optional bot provenance on the same session after a daemon restart", async () => {
+  const botStart = {
+    roomId: randomUUID(),
+    actionId: randomUUID(),
+    botId: randomUUID(),
+    teamId: randomUUID(),
+    userId: "requester",
+  };
+  const { a, b, id } = await setup(undefined, botStart);
+  await expect.poll(() => b.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const next = await open(await boot());
+  await expect.poll(() => next.agents.find((agent) => agent.id === id)?.botStart).toEqual(botStart);
+});
 it("replays a card result without repeating the action, even after losing the socket", async () => {
   const { a, b, id } = await setup();
   const response = { content: [{ type: "text", text: "incremented" }] };
@@ -858,6 +1058,225 @@ it("pauses queued work across an interrupted daemon restart until explicitly res
   expect(c.agents[0]?.queue).toHaveLength(0);
   const resumed = providers[1];
   expect(resumed?.requests.filter((r) => r.method === "turn/start")).toHaveLength(1);
+});
+
+it("persists only the delegated turn outcome across reconnect and restart", async () => {
+  const { a, b, id } = await setup();
+  await action(a, { kind: "send", sessionId: id, text: "hold unrelated work" });
+  await expect.poll(() => a.agents[0]?.turnId?.startsWith("turn-")).toBe(true);
+  const prior = a.agents[0]!.turnId;
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  expect(
+    (
+      await action(
+        a,
+        {
+          kind: "queue-add",
+          sessionId: id,
+          text: "hold delegated work",
+          trackCompletion: true,
+        },
+        requestId,
+      )
+    ).outcome.status,
+  ).toBe("ok");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  providers[0]!.emit("item/completed", {
+    item: { id: "unrelated", type: "agentMessage", text: "Unrelated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(prior);
+  expect(a.agents[0]?.status).toBe("working");
+  expect((await action(b, query)).outcome).not.toHaveProperty("queuedCompletion");
+  a.disconnect();
+  b.disconnect();
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await server!.close();
+  const c = await open(await boot());
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+  await action(c, { kind: "send", sessionId: id, text: "fail" });
+  await expect.poll(() => c.agents[0]?.status).toBe("failed");
+  expect((await action(c, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("does not settle a delegated message when it remains queued for retry", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  const query = { kind: "queue-completion", sessionId: id, id: requestId } as const;
+  const text = "Retry this delegated work";
+  const original = AgentManager.prototype.request;
+  let reject = true;
+  vi.spyOn(AgentManager.prototype, "request").mockImplementation(function (
+    this: AgentManager,
+    request,
+    owner,
+  ) {
+    if (reject && request.operation.kind === "send" && request.operation.text === text) {
+      reject = false;
+      return Promise.resolve({
+        type: "agent.result",
+        requestId: request.requestId,
+        outcome: { status: "error", message: "Reopen this chat to send messages." },
+      });
+    }
+    return original.call(this, request, owner);
+  });
+  await action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true }, requestId);
+  await expect.poll(() => a.agents[0]?.queuePaused).toBe(true);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: requestId }));
+  expect((await action(a, query)).outcome).not.toHaveProperty("queuedCompletion");
+  await action(a, { kind: "queue-pause", sessionId: id, paused: false });
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect((await action(a, query)).outcome).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done" },
+  });
+});
+
+it("accepts delegated prompts with absolute paths but not slash commands", async () => {
+  const { a, id } = await setup();
+  const queue = (text: string) =>
+    action(a, { kind: "queue-add", sessionId: id, text, trackCompletion: true });
+  expect((await queue("  /clear")).outcome.status).toBe("error");
+  const text = "/home/me/app is the project to inspect.";
+  expect((await queue(text)).outcome.status).toBe("ok");
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(
+    providers[0]!.requests.find((request) => request.method === "turn/start")?.params,
+  ).toMatchObject({ input: [{ type: "text", text }] });
+});
+
+it("queues private steering and its upload for a separate turn from the Teams result", async () => {
+  const { a, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const turnId = a.agents[0]!.turnId!;
+  const privateText = "Private local message";
+  const queued = randomUUID();
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  const steer = {
+    kind: "steer",
+    sessionId: id,
+    turnId,
+    text: privateText,
+    uploads: [upload],
+  } satisfies AgentOperation;
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  expect((await action(a, steer, queued)).outcome.status).toBe("ok");
+  await expect
+    .poll(() => a.agents[0]?.queue)
+    .toEqual([
+      expect.objectContaining({
+        id: queued,
+        text: privateText,
+        attachments: [{ name: upload.name, mime: upload.mime }],
+      }),
+    ]);
+  expect(
+    (await action(a, { kind: "queue-steer", sessionId: id, turnId, id: queued })).outcome,
+  ).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("result of this turn is shared"),
+  });
+  expect(providers[0]!.requests.some((request) => request.method === "session/steer")).toBe(false);
+  expect(a.agents[0]?.queue).toContainEqual(expect.objectContaining({ id: queued }));
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toHaveLength(
+    1,
+  );
+  providers[0]!.emit("item/completed", {
+    item: { id: "delegated", type: "agentMessage", text: "Delegated result." },
+  });
+  providers[0]!.finish();
+  await expect.poll(() => a.agents[0]?.turnId).not.toBe(turnId);
+  await expect.poll(() => a.agents[0]?.status).toBe("done");
+  expect(providers[0]!.requests.filter((request) => request.method === "turn/start")).toEqual([
+    expect.anything(),
+    expect.objectContaining({
+      params: expect.objectContaining({
+        input: [
+          { type: "text", text: privateText },
+          { type: "text", text: expect.stringContaining('attached "notes.txt"') },
+        ],
+      }),
+    }),
+  ]);
+  expect(
+    (await action(a, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({
+    status: "ok",
+    queuedCompletion: { status: "done", result: "Delegated result." },
+  });
+});
+
+it("keeps uploads staged when a delegated-turn steer cannot be queued", async () => {
+  const { a, id } = await setup();
+  await action(a, { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true });
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  const upload = await a.upload(new Blob(["private"]), { name: "notes.txt", mime: "text/plain" });
+  expect(
+    (
+      await action(a, {
+        kind: "steer",
+        sessionId: id,
+        turnId: a.agents[0]!.turnId!,
+        text: "/clear",
+        uploads: [upload],
+      })
+    ).outcome,
+  ).toMatchObject({ status: "error", message: expect.stringContaining("slash commands") });
+  const root = join(directory, "attachments");
+  expect(await readFile(join(root, "uploads", upload.uploadId, upload.name), "utf8")).toBe(
+    "private",
+  );
+  await expect(readdir(join(root, id, upload.uploadId))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("recovers an interrupted delegated turn reserved just before restart", async () => {
+  const { a, b, id } = await setup();
+  const requestId = randomUUID();
+  await action(
+    a,
+    { kind: "queue-add", sessionId: id, text: "hold", trackCompletion: true },
+    requestId,
+  );
+  await expect.poll(() => a.agents[0]?.turnId).toMatch(/^turn-/);
+  a.disconnect();
+  b.disconnect();
+  await server!.close();
+  const database = new DatabaseSync(join(directory, "state.db"));
+  try {
+    const delivery = database
+      .prepare("SELECT delivery_id FROM agent_queue_completions WHERE id = ?")
+      .get(requestId)!["delivery_id"];
+    database
+      .prepare("DELETE FROM agent_items WHERE session_id = ? AND item_id = ?")
+      .run(id, `prompt:${delivery}`);
+    database
+      .prepare("UPDATE agents SET info = json_set(info, '$.turnId', ?) WHERE id = ?")
+      .run(`pending:${delivery}`, id);
+  } finally {
+    database.close();
+  }
+  const c = await open(await boot());
+  expect(
+    (await action(c, { kind: "queue-completion", sessionId: id, id: requestId })).outcome,
+  ).toMatchObject({ status: "ok", queuedCompletion: { status: "interrupted" } });
 });
 
 it("keeps queued attachment bytes private and removes canceled follow-ups", async () => {
@@ -2806,6 +3225,51 @@ it("keeps private bots with the same name separate across workspaces and profile
     ).outcome.status,
   ).toBe("ok");
   await expect.poll(() => current()?.personalBot).toMatchObject({ workspaceId, role: "Editor" });
+});
+
+it("renames private bots in place, keeping the character and reserving names per workspace", async () => {
+  vi.spyOn(ProviderRegistry.prototype, "installed").mockReturnValue(true);
+  const { a } = await setup();
+  const profile = { name: "scribe", role: "Writer", instructions: "Draft notes" };
+  const request = {
+    kind: "create-personal-bot" as const,
+    epoch: a.workspace!.epoch,
+    profile,
+    provider: "claude",
+  };
+  const workspaceId = randomUUID();
+  const appearance = { seed: "custom" };
+  const make = async (op: AgentOperation) => {
+    const { outcome } = await action(a, op);
+    if (outcome.status !== "ok") throw new Error(outcome.message);
+    const id = outcome.conversation.agent.id;
+    const current = () => a.agents.find((agent) => agent.id === id)!;
+    await expect.poll(() => current()?.status).toBe("idle");
+    return current;
+  };
+  const custom = await make({ ...request, workspaceId, profile: { ...profile, appearance } });
+  const other = await make({ ...request, workspaceId, profile: { ...profile, name: "editor" } });
+  const rename = async (agent: AgentInfo, name: string) =>
+    (
+      await action(a, {
+        kind: "edit-personal-bot",
+        sessionId: agent.id,
+        expectedRevision: agent.revision,
+        profile: { ...profile, name },
+      })
+    ).outcome;
+  const before = custom();
+  expect(await rename(before, "editor")).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("name"),
+  });
+  expect(custom().personalBot).toEqual(before.personalBot);
+  await make({ ...request, profile: { ...profile, name: "writer" } });
+  expect((await rename(before, "writer")).status).toBe("ok");
+  expect(custom().personalBot).toEqual({ ...before.personalBot, name: "writer", appearance });
+  expect((await rename(other(), "scribe")).status).toBe("ok");
+  expect((await rename(other(), "author")).status).toBe("ok");
+  expect(other().personalBot).toMatchObject({ name: "author", appearance: { seed: "editor" } });
 });
 
 it("refuses to create a personal bot with a missing provider instead of using a different one", async () => {
