@@ -1,5 +1,36 @@
 # Polish round after 0.20.21
 
+## Final report (round 13)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `78bdacf9` (bot clip as one smooth scene). Then this log and the refreshed stills.
+
+| Clip                 | Light          | Dark           |
+| -------------------- | -------------- | -------------- |
+| `bot-from-character` | 3.4 s, 70.3 KB | 3.4 s, 65.0 KB |
+| `faster-file-open`   | unchanged      | unchanged      |
+| `plugins-settings`   | unchanged      | unchanged      |
+
+**The scene.** `scripts/record-whats-new/scene/` is a recording-only page, served by a Vite dev server that the recorder starts for this clip. It extends the desktop app's Vite config and resolves the scene's packages as the app does. It draws the app's own parts: `SupervisorCharacter` (with the props `BotAvatar` gives it), `Input`, and the Bot settings card's `@name` heading and role line, with the role taken from `inferBotProfile`. It sits on the dialog's surface (`--ds-glass-solid`), at the same size as the earlier result shot. The recorder asks for each moment in turn and waits until it is drawn, so every frame is exactly on time. The character runs on a held clock, so it never blinks mid-clip. These parts are unchanged since 0.20.21 (the character package is byte-identical), so no 0.20.21 worktree was needed.
+
+1. Empty name and the empty-name character, 0.4 s.
+2. "designer" typed at one letter every 100 ms (exactly 3 frames each). The character doesn't change.
+3. A squash over `quick` (`in`), the look changes at its deepest point, then a settle over `slow` (`out`).
+4. The field's outline fades while its text grows from 14 to 16 px and regular to medium, over `slow` (`move`). The "@" fades in as the word slides back to the middle, and the role fades up 4 px over `slow` (`out`).
+5. A hold of 1.2 s, then everything fades out over `slow-out` (`in`) and the empty name fades back in over `slow` (`out`).
+
+The file opens halfway through the hold, so its first frame and still are the result. The loop seam is pixel-identical.
+
+**Motion tokens used.** Durations `quick` (150 ms), `slow` (240 ms) and `slow-out` (160 ms). Easings `in`, `out` and `move`. Type sizes 14 and 16 and weights regular and medium come from the font tokens. The only numbers of the scene's own are the squash depth (1.06 by 0.92) and the role's 4 px rise.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10) pass. The first fresh review found a pop in "@designer" at the loop, the "@" clipped against the "d" and a snap where the field handed over to the label. The second found the handover still snapping. The cause was that the scene's stylesheet didn't generate the app's own component classes. With that fixed, the field looks like the app's and the handover moves 1 to 2 px.
+
+**For dekid**
+
+1. This clip is staged: it plays the change with the app's own parts rather than filming the app. The README used to say "never a staged clip"; it now describes scenes and asks that they keep to what the app shows.
+2. The "neutral" character is the app's own empty-name look (pink, square eyes), since that is what New bot shows before a name is typed.
+3. The reset fades out to the dialog's surface and back in. Keeping the character on screen would mean overlapping two looks or a second change of look.
+4. The recorder's multi-shot features from rounds 11 and 12 are unused now, but kept and documented.
+
 ## Final report (round 12)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `2762d07d` (bot clip at natural scale). Then this log and the refreshed stills.
