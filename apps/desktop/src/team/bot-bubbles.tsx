@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { AVATAR_COLUMN, bubbleText } from "./bubble-classes";
 import { bubbleTime, dividerLabel } from "./bubble-time";
 import { useToolbarPlace } from "./use-toolbar-place";
+import { WorkingStatus } from "./working-status";
 
 /**
  * Bubble chat in a bot conversation. A bot's replies are bubbles on the raised surface, left; your
@@ -234,12 +235,17 @@ export function BubbleRow({
 
 /**
  * The live status while a bot works and has said nothing yet: its working avatar in the avatar
- * column, under the last bubble, with no bubble of its own.
+ * column, under the last bubble, with the dots beside it (and what it is doing, when the turn says).
  */
-export function BubbleWorking({ avatar, ...props }: ComponentProps<"div"> & { avatar: ReactNode }) {
+export function BubbleWorking({
+  avatar,
+  status,
+  ...props
+}: ComponentProps<"div"> & { avatar: ReactNode; status?: string | undefined }) {
   return (
-    <div className="mt-ds-4 flex min-h-ds-6 items-center gap-ds-2" {...props}>
+    <div className="mt-ds-4 flex min-h-ds-6 min-w-0 items-center gap-ds-2" {...props}>
       <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
+      <WorkingStatus label={status} />
     </div>
   );
 }

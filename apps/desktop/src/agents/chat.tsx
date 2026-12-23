@@ -1012,7 +1012,15 @@ export function Chat({
       )}
       {bot && (outgoing || (agent?.status === "working" && !answering)) && (
         // Decorative: the status above the composer says what the turn is doing.
-        <BubbleWorking aria-hidden="true" avatar={bot.avatar(true)} />
+        <BubbleWorking
+          aria-hidden="true"
+          avatar={bot.avatar(true)}
+          status={
+            agent?.status === "working"
+              ? currentToolLabel(conversation.turnStatus, agent.turnId)
+              : undefined
+          }
+        />
       )}
     </>
   );

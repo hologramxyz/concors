@@ -6,6 +6,8 @@ import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
 import { BotBubble, BubbleRow, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
+import { workingLabel } from "./working-label";
+import { WorkingStatus } from "./working-status";
 
 type Turn = TeamRoomView["turns"][number];
 
@@ -72,17 +74,21 @@ function useReply(team: string, room: string, turn: Turn, resource: Resource<Tea
 export function WorkingRow({
   bot,
   direct = false,
+  status,
 }: {
   bot: TeamView["bots"][number] | undefined;
   direct?: boolean;
+  /** What the turn says it is doing, if it says. */
+  status?: string | undefined;
 }) {
   // In a bot conversation, the working avatar in the bubbles' avatar column, under the last one.
   if (direct)
     return (
       <BubbleWorking
         role="status"
-        aria-label="Agent is working"
+        aria-label={workingLabel(status)}
         data-team-working=""
+        status={status}
         avatar={
           <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
         }
@@ -91,11 +97,12 @@ export function WorkingRow({
   return (
     <div
       role="status"
-      aria-label="Agent is working"
-      className="my-3 flex py-1"
+      aria-label={workingLabel(status)}
+      className="my-3 flex min-w-0 items-center gap-ds-2 py-1"
       data-team-working=""
     >
       <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={36} working />
+      <WorkingStatus label={status} />
     </div>
   );
 }

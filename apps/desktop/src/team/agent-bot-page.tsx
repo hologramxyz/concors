@@ -11,6 +11,7 @@ import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
+import { currentToolLabel } from "@/agents/turn-status";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
 import { approvalItemId } from "@/agents/approval-details";
@@ -237,6 +238,7 @@ function MachineConversation({
           return item ? <MessageAttachments item={item} className="mt-1" /> : null;
         },
         working,
+        status: working ? currentToolLabel(history.turnStatus, agent.turnId) : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,

@@ -183,6 +183,8 @@ export interface MachineChat {
   attachments: (id: string) => ReactNode;
   data: TeamRoomView | null;
   working: boolean;
+  /** What the running turn is doing (its current tool), when it says. */
+  status?: string | undefined;
   revision: number;
   disabled: boolean;
   rename: ReactNode;
@@ -716,7 +718,7 @@ export function TeamConversation({
           />
         ))}
         {turns.length === 0 && (outgoing || local?.working) && (
-          <WorkingRow bot={bot} direct={!!bot} />
+          <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
         )}
       </>
     );

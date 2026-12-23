@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Bookmark, Copy, Ellipsis, ThumbsUp } from "lucide-react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
@@ -19,6 +19,7 @@ import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
+import { workingLabel } from "./working-label";
 
 const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -387,14 +388,14 @@ export const WithCardsAndWorkLines: Story = {
   },
 };
 
-/** The live status: the bot working, its avatar in the avatar column under the last bubble. */
+/** The live status: the bot working, its avatar in the avatar column with the dots beside it. */
 export const LiveStatus: Story = {
   render: () => (
     <Column>
       <Own first minutes={1}>
         Summarize the latest team notes
       </Own>
-      <BubbleWorking role="status" aria-label="Agent is working" avatar={avatar(true)} />
+      <BubbleWorking role="status" aria-label={workingLabel(undefined)} avatar={avatar(true)} />
     </Column>
   ),
   play: async ({ canvasElement }) => {
@@ -405,5 +406,72 @@ export const LiveStatus: Story = {
       own.getBoundingClientRect().bottom,
     );
     await expect(status.querySelector("[data-bot-avatar]")).not.toBeNull();
+    // Three dots beside the avatar, centred on it, and no words: a team reply streams only text.
+    const mark = status.querySelector("[data-bot-avatar]");
+    const dots = status.querySelector<HTMLElement>("[data-working-dots]");
+    if (!mark || !dots) throw new Error("The working dots");
+    const avatarBox = mark.getBoundingClientRect();
+    await expect(dots.children).toHaveLength(3);
+    const dotsBox = dots.getBoundingClientRect();
+    await expect(dotsBox.left).toBeGreaterThan(avatarBox.right);
+    await expect(
+      Math.abs(dotsBox.top + dotsBox.height / 2 - (avatarBox.top + avatarBox.height / 2)),
+    ).toBeLessThan(1);
+    await expect(status.querySelector("[data-status-words]")).toBeNull();
+    await expect(status).toHaveAccessibleName("Agent is working");
+  },
+};
+
+/**
+ * A personal bot's turn says what it is doing (its running tool): the words follow the dots, small
+ * and secondary, and cross-fade when they change. The row's name carries them for a screen reader.
+ */
+export const LiveStatusWithLabel: Story = {
+  render: function Render() {
+    const steps = ["Reading src/team/composer.tsx", "Searching for working-status"];
+    const [step, setStep] = useState(0);
+    return (
+      <Column>
+        <Own first minutes={1}>
+          Where is the working row drawn?
+        </Own>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(steps[step])}
+          status={steps[step]}
+          avatar={avatar(true)}
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep((n) => (n + 1) % 2)}>
+            Next step
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const status = canvasElement.querySelector<HTMLElement>('[role="status"]');
+    if (!status) throw new Error("A working status");
+    await expect(status).toHaveAccessibleName("Agent is working: Reading src/team/composer.tsx");
+    const words = status.querySelector<HTMLElement>("[data-status-words]");
+    const dots = status.querySelector<HTMLElement>("[data-working-dots]");
+    if (!words || !dots) throw new Error("Dots, then words");
+    await expect(words.getBoundingClientRect().left).toBeGreaterThan(
+      dots.getBoundingClientRect().right,
+    );
+    await expect(getComputedStyle(words).fontSize).toBe("12px");
+    const next = [...canvasElement.querySelectorAll("button")].find(
+      (b) => b.textContent === "Next step",
+    );
+    if (!next) throw new Error("The Next step button");
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(status).toHaveAccessibleName("Agent is working: Searching for working-status"),
+    );
+    await expect(status.querySelector("[data-status-words]")).toHaveTextContent(
+      "Searching for working-status",
+    );
+    // The old words fade out where they were, then go.
+    await waitFor(() => expect(status.querySelector("[data-status-leaving]")).toBeNull());
   },
 };
