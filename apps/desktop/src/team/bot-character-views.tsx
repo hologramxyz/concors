@@ -95,6 +95,8 @@ const REST_FRAME: RigFrame = {
  * Renders a Team Bot as a live 3D character via `@concors/supervisor-character`.
  * When `working` is true, the character acts the `thinking` state with body motion; otherwise it
  * sits still (for compact sidebar/message marks) or gently idles (for large hero/details avatars).
+ * Each new `glance` makes a still mark play Attentive's entrance once (the eyes pop open and look
+ * towards the pointer, the body still), ease back to idle and stop again; reduced motion skips it.
  */
 export function TeamBotCharacterMark({
   name,
@@ -102,15 +104,18 @@ export function TeamBotCharacterMark({
   size,
   working = false,
   animate = false,
+  glance = 0,
 }: {
   name: string;
   appearance?: Record<string, unknown> | null | undefined;
   size: number;
   working?: boolean;
   animate?: boolean;
+  glance?: number | undefined;
 }) {
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
+  const glancing = useGlance(glance, !reduced && !working && !animate);
 
   // Retain the saved body, face and palette even on machines without WebGL.
   const still = () => (
@@ -128,17 +133,42 @@ export function TeamBotCharacterMark({
   return (
     <SupervisorCharacter
       appearance={appearance}
-      state={working ? "thinking" : "idle"}
+      state={working ? "thinking" : glancing === "look" ? "attentive" : "idle"}
       size={size}
       label=""
       bodyMotion={working && !reduced}
       furMotion={false}
       brushing={false}
-      cursorTracking={animate && !working && !reduced}
-      paused={reduced || (!working && !animate)}
+      cursorTracking={(animate || !!glancing) && !working && !reduced}
+      paused={reduced || (!working && !animate && !glancing)}
       renderUnavailable={still}
     />
   );
+}
+
+// Attentive's entrance, then idle's ease back to rest (the character's own timings, states.md).
+const GLANCE_LOOK = 1140;
+const GLANCE_SETTLE = 400;
+
+/** "look", then "settle", then null again, once for each new `glance` while `allowed`. */
+function useGlance(glance: number, allowed: boolean) {
+  // How far the latest glance has got; a glance it has not reached yet is still looking.
+  const [reached, setReached] = useState<{ glance: number; at: "settle" | "done" }>({
+    glance: 0,
+    at: "done",
+  });
+  useEffect(() => {
+    if (!glance) return;
+    const settle = setTimeout(() => setReached({ glance, at: "settle" }), GLANCE_LOOK);
+    const done = setTimeout(() => setReached({ glance, at: "done" }), GLANCE_LOOK + GLANCE_SETTLE);
+    return () => {
+      clearTimeout(settle);
+      clearTimeout(done);
+    };
+  }, [glance]);
+  if (!allowed || !glance) return null;
+  if (reached.glance !== glance) return "look";
+  return reached.at === "settle" ? "settle" : null;
 }
 
 function BodyGlyph({

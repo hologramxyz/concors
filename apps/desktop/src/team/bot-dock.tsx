@@ -52,7 +52,7 @@ type ChatEntry = BotEntry & {
   settings?: ((close: () => void, customize: () => void) => ReactNode) | undefined;
   character?: ((close: () => void) => ReactNode) | undefined;
   away?: boolean;
-  face: (size: number) => ReactNode;
+  face: (size: number, glance?: number) => ReactNode;
 };
 
 // `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
@@ -84,6 +84,7 @@ function Dock(props: Props) {
     (local.available && state.personal.available && !state.team);
   const canCreateTeam = !!state.team;
   const [open, setOpen] = useState(false);
+  const [glance, setGlance] = useState(0);
   const [windows, setWindows] = useState(emptyWindows);
   // A bot's settings or Customize character, opened from its floating chat's header.
   const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
@@ -144,12 +145,13 @@ function Dock(props: Props) {
               working={agent.status === "working"}
             />
           ),
-          face: (size: number) => (
+          face: (size: number, glance?: number) => (
             <BotAvatar
               name={bot.name}
               appearance={bot.appearance}
               size={size}
               working={agent.status === "working"}
+              glance={glance}
             />
           ),
           enter: () => Promise.resolve(undefined),
@@ -256,8 +258,8 @@ function Dock(props: Props) {
                 }
               : {}),
           avatar: <BotAvatar name={bot.name} size={24} appearance={bot.appearance} />,
-          face: (size: number) => (
-            <BotAvatar name={bot.name} size={size} appearance={bot.appearance} />
+          face: (size: number, glance?: number) => (
+            <BotAvatar name={bot.name} size={size} appearance={bot.appearance} glance={glance} />
           ),
           enter: async () => {
             if (room) return room.id;
@@ -614,16 +616,20 @@ function Dock(props: Props) {
       onPointerDown={() => {
         inside.current = true;
       }}
+      // A mouse arriving over the stack makes each face play its expression once.
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setGlance((count) => count + 1);
+      }}
       // A circle for one bot or none; with several, a pill of the same height that grows sideways.
       className={cn(
         compact
-          ? // 40 to look at, 44 to press. No `group`: the faces grow only on desktop.
+          ? // 40 to look at, 44 to press.
             // The sheet is the surface there: the launcher fades out under it and back after.
             cn(
               "mobile-glass mobile-hit-area pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus motion-reduce:duration-(--ds-motion-duration-fast)",
               open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
             )
-          : cn("group", launcherClass),
+          : launcherClass,
         pill
           ? "w-auto gap-ds-1 px-ds-2"
           : compact
@@ -640,7 +646,7 @@ function Dock(props: Props) {
       onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
       {faces.length ? (
-        <BotCluster faces={faces} more={more} />
+        <BotCluster faces={faces} more={more} glance={glance} />
       ) : (
         <Bot className="size-ds-icon-lg" />
       )}
@@ -854,27 +860,23 @@ function Dock(props: Props) {
 // One face fills the circle. Several, up to three (two on a narrow phone), needs-you first, each
 // sit in a filled circle of their own with the ring that sets stacked avatars apart (AvatarStack's),
 // each over the last by about a third; the bots past them are one more such circle, "+N", neutral
-// (attention is only ever the dot). On hover or keyboard focus the stack grows a little, inside the
-// pill's padding (desktop only: a phone has no hover, and a tap opens the same list); reduced
-// motion keeps it still.
+// (attention is only ever the dot). Hover moves nothing: the pill takes the hover fill and each
+// face plays its expression once (BotAvatar's glance).
 const stackCircle =
   "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full bg-surface-raised ring-2 ring-background not-first:-ml-ds-2";
-function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
+function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number; glance: number }) {
   const one = faces.length === 1 && !more;
   return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none flex items-center motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
-    >
+    <span aria-hidden="true" className="pointer-events-none flex items-center">
       {one
         ? faces.map((entry) => (
             <span key={entry.key} className="flex">
-              {entry.face(28)}
+              {entry.face(28, glance)}
             </span>
           ))
         : faces.map((entry) => (
             <span key={entry.key} className={stackCircle}>
-              {entry.face(20)}
+              {entry.face(20, glance)}
             </span>
           ))}
       {!one && more > 0 && (

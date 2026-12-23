@@ -29,6 +29,7 @@ export function BotAvatar({
   size = 20,
   working = false,
   animate = false,
+  glance,
   className,
 }: {
   name: string;
@@ -36,6 +37,8 @@ export function BotAvatar({
   size?: number;
   working?: boolean;
   animate?: boolean;
+  /** A new value plays an expression once (see TeamBotCharacterMark). */
+  glance?: number | undefined;
   className?: string;
 }) {
   return (
@@ -55,6 +58,7 @@ export function BotAvatar({
           size={size}
           working={working}
           animate={animate}
+          glance={glance}
         />
       </Suspense>
     </span>

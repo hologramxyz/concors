@@ -136,9 +136,7 @@ test("headers over a conversation never let the pointer through to its messages"
   expect(await sweep(page, header)).toEqual([]);
 });
 
-test("on a narrow window a thread opens over the full chat's floating header", async ({
-  page,
-}) => {
+test("on a narrow window a thread opens over the full chat's floating header", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 800, height: 800 });
   await team(page, ["pm", "scribe"]);
@@ -160,4 +158,92 @@ test("on a narrow window a thread opens over the full chat's floating header", a
   // Leaving the full chat brings pm back to the launcher.
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(launcher).toHaveAccessibleName("Bots: pm and scribe");
+});
+
+/** Each face and circle in the launcher's stack, as boxes to compare. */
+const stackBoxes = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Bots(: |$)/ })
+    .locator("[data-bot-avatar], [data-bot-count]")
+    .evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const own = node.getBoundingClientRect();
+        const circle = (node.parentElement ?? node).getBoundingClientRect();
+        return [own, circle].map((r) => [r.x, r.y, r.width, r.height].join(","));
+      }),
+    );
+
+/** Pixels that differ clearly between two screenshots (antialiased edges vary by a level). */
+const changed = (page: Page, a: Buffer, b: Buffer) =>
+  page.evaluate(
+    async ([a, b]) => {
+      const read = async (data: string) => {
+        const image = await createImageBitmap(
+          await (await fetch("data:image/png;base64," + data)).blob(),
+        );
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No 2D context");
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height).data;
+      };
+      const [x, y] = await Promise.all([read(a), read(b)]);
+      let count = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if ([0, 1, 2, 3].some((c) => Math.abs((x[i + c] ?? 0) - (y[i + c] ?? 0)) > 16)) count++;
+      return count;
+    },
+    [a.toString("base64"), b.toString("base64")],
+  );
+
+test("hovering the launcher moves nothing and plays each face's expression once", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research", "notes", "ops"]);
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(launcher).toHaveAccessibleName("Bots: pm, scribe, research and 2 more");
+  const face = launcher.locator("[data-bot-avatar]").first();
+  await expect(face.locator("canvas")).toHaveCount(1);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  const before = await stackBoxes(page);
+  const rest = await face.screenshot();
+  const box = await launcher.boundingBox();
+  if (!box) throw new Error("No launcher");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  let looked = 0;
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(120);
+    expect(await stackBoxes(page)).toEqual(before);
+    looked = Math.max(looked, await changed(page, rest, await face.screenshot()));
+  }
+  // The eyes changed while it looked, and then it stopped again, still under the pointer.
+  expect(looked).toBeGreaterThan(4);
+  await page.waitForTimeout(1500);
+  const settled = await face.screenshot();
+  await page.waitForTimeout(600);
+  expect(await changed(page, settled, await face.screenshot())).toBe(0);
+  expect(await stackBoxes(page)).toEqual(before);
+});
+
+test("with reduced motion, hovering the launcher plays no expression", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await team(page, ["pm", "scribe"]);
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const face = launcher.locator("[data-bot-avatar]").first();
+  await expect(face.locator("canvas")).toHaveCount(1);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  const before = await stackBoxes(page);
+  const rest = await face.screenshot();
+  const box = await launcher.boundingBox();
+  if (!box) throw new Error("No launcher");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(150);
+    expect(await changed(page, rest, await face.screenshot())).toBe(0);
+  }
+  expect(await stackBoxes(page)).toEqual(before);
 });
