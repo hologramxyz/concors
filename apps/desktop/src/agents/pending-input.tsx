@@ -1058,7 +1058,8 @@ function PagedQuestions({
   const boxOpen = !options.length || !!otherOpen[q.id];
   const waiting = answered(state, q);
   const chosen = answers[q.id] ?? [];
-  const count = chosen.length + (otherOpen[q.id] ? 1 : 0);
+  // "Something else" counts once it has words: ticked and empty, it is no answer yet.
+  const count = chosen.length + (otherOpen[q.id] && other[q.id]?.trim() ? 1 : 0);
   const finish = last === 0 ? "Submit answer" : "Submit answers";
   // Skip for an optional question with nothing given; Next once a multiple choice or words wait.
   // A required single choice answers itself, so it has no button.

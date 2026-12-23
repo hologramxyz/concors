@@ -408,3 +408,24 @@ export const StrayClickIgnored: Story = {
     await expect(args.onRespond).not.toHaveBeenCalled();
   },
 };
+
+/** "Something else" ticked on a multiple choice counts, and lets the card move on, once it has words. */
+export const EmptySomethingElseNotCounted: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    await userEvent.click(region.getByRole("radio", { name: /In the project/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
+    await expect(region.getByText("0 selected")).toBeVisible();
+    const next = () => region.queryByRole("button", { name: "Next" });
+    await expect(next()?.matches(":disabled") ?? true).toBe(true);
+    await expect(region.getByRole("button", { name: "Next question" })).toBeDisabled();
+    await userEvent.keyboard("   ");
+    await expect(region.getByText("0 selected")).toBeVisible();
+    await userEvent.keyboard("Snapshot tests");
+    await expect(region.getByText("1 selected")).toBeVisible();
+    await expect(next()).toBeEnabled();
+  },
+};
