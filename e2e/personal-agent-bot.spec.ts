@@ -156,11 +156,23 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Cancel").click();
   // A task is a separate coding chat. The bot never opens a project tab of its own.
   await button("Website").click();
-  // Opening the bot here leaves the selected project in place.
+  // Its chat still floats here, so the bot is not in the list as well, and comes back once the chat
+  // is closed. Opening it here leaves the selected project in place.
   const projectDock = await botDirectory(page);
-  await projectDock.getByRole("button", { name: "writer", exact: true }).click();
-  await expect(projectDock.getByRole("log")).toContainText("Draft the announcement.");
-  await projectDock.getByRole("button", { name: "Close bot chats" }).click();
+  const floating = projectDock.getByRole("region", { name: "writer", exact: true });
+  const listed = projectDock.getByRole("button", { name: "writer", exact: true });
+  await expect(floating).toBeVisible();
+  await expect(projectDock.getByText("All bots are open", { exact: true })).toBeVisible();
+  await expect(listed).toHaveCount(0);
+  await floating.getByRole("button", { name: "Close bot chats" }).click();
+  await expect(floating).toBeHidden();
+  // The press on the chat put the list away.
+  await botDirectory(page);
+  await expect(listed).toBeVisible();
+  await listed.click();
+  await expect(floating.getByRole("log")).toContainText("Draft the announcement.");
+  await floating.getByRole("button", { name: "Close bot chats" }).click();
+  await expect(floating).toBeHidden();
   await button("New tab options").click();
   await item("New chat").click();
   await chooseProvider(page);
