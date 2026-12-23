@@ -14,6 +14,7 @@ import { useToolbarPlace } from "./use-toolbar-place";
 import { useReducedMotion } from "./bot-character-support";
 import { useBubbleGrow } from "./bubble-grow";
 import { useFreshText } from "./fresh-text";
+import type { WorkingLoaderKind } from "./working-face";
 import { WorkingStatus } from "./working-status";
 
 /**
@@ -272,12 +273,15 @@ export function BubbleRow({
 export function BubbleWorking({
   avatar,
   status,
+  loader,
   arriveAfter,
   className,
   ...props
 }: ComponentProps<"div"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /** How the dots move: what the turn is doing (working-face.ts). */
+  loader?: WorkingLoaderKind | undefined;
   /** Arrives like a message, this many ms from now (useArrival). */
   arriveAfter?: number | undefined;
 }) {
@@ -291,7 +295,7 @@ export function BubbleWorking({
     >
       <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
       <div className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
-        <WorkingStatus label={status} />
+        <WorkingStatus label={status} loader={loader} />
       </div>
     </div>
   );

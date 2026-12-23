@@ -86,6 +86,7 @@ import {
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
+import type { WorkingFace } from "./working-face";
 import { useAvatarKeeper } from "./avatar-keeper";
 import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
@@ -189,8 +190,11 @@ export interface MachineChat {
   attachments: (id: string) => ReactNode;
   data: TeamRoomView | null;
   working: boolean;
-  /** What the running turn is doing (its current tool), when it says. */
-  status?: string | undefined;
+  /**
+   * What the running turn is doing, from its own status (working-face.ts): the face, loader and
+   * words of its working row. Set while it works or waits for you.
+   */
+  face?: WorkingFace | undefined;
   revision: number;
   disabled: boolean;
   rename: ReactNode;
@@ -773,16 +777,19 @@ export function TeamConversation({
             );
           })
         }
-        {turns.length === 0 && (local?.working || (outgoing && (!bot || local))) && (
-          <WorkingRow
-            bot={bot}
-            direct={!!bot}
-            status={local?.status}
-            arriveAfter={
-              outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
-            }
-          />
-        )}
+        {turns.length === 0 &&
+          (local?.working ||
+            local?.face?.state === "needsInput" ||
+            (outgoing && (!bot || local))) && (
+            <WorkingRow
+              bot={bot}
+              direct={!!bot}
+              face={local?.face}
+              arriveAfter={
+                outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
+              }
+            />
+          )}
       </>
     );
   };
@@ -949,9 +956,14 @@ export function TeamConversation({
             first={!grouped}
             last={last}
             avatar={
-              (last && replyTo && keptAvatar(replyTo, false)) || (
+              (last && replyTo && keptAvatar(replyTo, false)) ||
+              (local && bot && m.botId && arriving ? (
+                // A personal bot's first words while you watch: it is pleased once (`success`
+                // settles to idle by itself), as its working row goes on below if it is not done.
+                <BotAvatar name={bot.name} appearance={bot.appearance} size={24} state="success" />
+              ) : (
                 <AuthorAvatar author={author} size={24} />
-              )
+              ))
             }
             above={
               (m.pinnedAt || saved || files) && (

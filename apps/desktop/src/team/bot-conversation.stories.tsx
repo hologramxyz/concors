@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Bookmark, Copy, Ellipsis, ThumbsUp } from "lucide-react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
@@ -20,7 +20,9 @@ import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
+import type { WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
+import { WorkingStatus } from "./working-status";
 
 const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -725,5 +727,164 @@ export const OpenedMidReply: Story = {
       (_, level) => CSS.highlights.get(`fresh-text-${level}`)?.size ?? 0,
     ).reduce((a, b) => a + b, 0);
     await expect(fresh).toBe(0);
+  },
+};
+
+const FACES: { face: WorkingFace; note: string }[] = [
+  { face: { state: "thinking", loader: "pulse" }, note: "No tool yet" },
+  {
+    face: { state: "reading", loader: "sweep", label: "Reading src/team/composer.tsx" },
+    note: "Read",
+  },
+  {
+    face: { state: "searching", loader: "orbit", label: "Searching for working-status" },
+    note: "Grep",
+  },
+  {
+    face: { state: "working", loader: "leapfrog", label: "Editing src/team/composer.tsx" },
+    note: "Edit",
+  },
+  { face: { state: "planning", loader: "pulse" }, note: "Checklist" },
+  {
+    face: { state: "needsInput", loader: "still", label: "Waiting for your approval" },
+    note: "Approval",
+  },
+];
+
+/**
+ * A personal bot's working row says what its turn is doing (working-face.ts): the character's
+ * state and the dots' motion, at the bubble chat's 24 and a channel's 36. Every loader is the same
+ * three round dots in the same box; only how they move differs. `success` plays once when the
+ * reply's first words arrive, then settles to idle.
+ */
+export const WorkingFaces: Story = {
+  render: () => (
+    <Column>
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-ds-6 gap-y-ds-4">
+        {FACES.map(({ face, note }) => (
+          <Fragment key={face.state}>
+            <span className="text-xs text-fg-secondary">{note}</span>
+            <span className="flex items-center gap-ds-3">
+              <BotAvatar
+                name={bot?.name ?? "scout"}
+                appearance={bot?.appearance}
+                size={24}
+                working
+                state={face.state}
+              />
+              <BotAvatar
+                name={bot?.name ?? "scout"}
+                appearance={bot?.appearance}
+                size={36}
+                working
+                state={face.state}
+              />
+            </span>
+            <span data-face={face.state}>
+              <WorkingStatus label={face.label} loader={face.loader} />
+            </span>
+          </Fragment>
+        ))}
+        <span className="text-xs text-fg-secondary">First words</span>
+        <span className="flex items-center gap-ds-3">
+          <BotAvatar
+            name={bot?.name ?? "scout"}
+            appearance={bot?.appearance}
+            size={24}
+            state="success"
+          />
+          <BotAvatar
+            name={bot?.name ?? "scout"}
+            appearance={bot?.appearance}
+            size={36}
+            state="success"
+          />
+        </span>
+        <span />
+      </div>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const loaders = [...canvasElement.querySelectorAll<HTMLElement>("[data-face] [data-loader]")];
+    await expect(loaders.map((l) => l.dataset["loader"])).toEqual([
+      "pulse",
+      "sweep",
+      "orbit",
+      "leapfrog",
+      "pulse",
+      "still",
+    ]);
+    // The same box for every loader, so one takes another's place with nothing moving.
+    const [first] = loaders;
+    if (!first) throw new Error("The loaders");
+    const box = first.getBoundingClientRect();
+    for (const loader of loaders) {
+      const r = loader.getBoundingClientRect();
+      await expect(Math.abs(r.width - box.width)).toBeLessThan(0.5);
+      await expect(Math.abs(r.height - box.height)).toBeLessThan(0.5);
+      // Only the same three round dots.
+      const dots = [...loader.children].map((dot) => getComputedStyle(dot));
+      await expect(dots).toHaveLength(3);
+      for (const dot of dots) {
+        await expect(dot.width).toBe("4px");
+        await expect(dot.borderRadius).toBe("50%");
+      }
+    }
+    for (const { face } of FACES)
+      await expect(
+        canvasElement.querySelector(`[data-character-state="${face.state}"]`),
+      ).not.toBeNull();
+  },
+};
+
+/** A change of what the bot does cross-fades the loaders in the dots' own box, as the words do. */
+export const LoaderChanges: Story = {
+  render: function Render() {
+    const [step, setStep] = useState(0);
+    const face = FACES[step % FACES.length]?.face ?? { state: "thinking", loader: "pulse" };
+    return (
+      <Column>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(face.label)}
+          status={face.label}
+          loader={face.loader}
+          avatar={
+            <BotAvatar
+              name={bot?.name ?? "scout"}
+              appearance={bot?.appearance}
+              size={24}
+              working
+              state={face.state}
+            />
+          }
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep((n) => n + 1)}>
+            Next step
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const next = [...canvasElement.querySelectorAll("button")].find(
+      (b) => b.textContent === "Next step",
+    );
+    if (!next) throw new Error("The Next step button");
+    const words = () =>
+      canvasElement.querySelector("[data-status-words]")?.getBoundingClientRect().left;
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[data-loader='sweep']")).not.toBeNull(),
+    );
+    // The old loader fades out in the same place; the words beside them do not move.
+    const left = words();
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(canvasElement.querySelector("[data-loader='orbit']")).not.toBeNull(),
+    );
+    await expect(words()).toBe(left);
+    await waitFor(() => expect(canvasElement.querySelector("[data-loader-leaving]")).toBeNull());
   },
 };

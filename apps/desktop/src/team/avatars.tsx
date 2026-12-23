@@ -1,3 +1,4 @@
+import type { CharacterState } from "@concors/supervisor-character";
 import { lazy, Suspense, type ComponentProps } from "react";
 import { AvatarImage } from "@/components/account-avatar";
 import { cn } from "cn";
@@ -29,6 +30,7 @@ export function BotAvatar({
   size = 20,
   working = false,
   animate = false,
+  state,
   className,
 }: {
   name: string;
@@ -36,6 +38,8 @@ export function BotAvatar({
   size?: number;
   working?: boolean;
   animate?: boolean;
+  /** The character's state, when the turn says more than working (TeamBotCharacterMark). */
+  state?: CharacterState | undefined;
   className?: string;
 }) {
   return (
@@ -44,7 +48,7 @@ export function BotAvatar({
       data-bot-avatar=""
       data-bot-character={name}
       data-bot-working={working ? "" : undefined}
-      data-character-state={working ? "thinking" : "idle"}
+      data-character-state={state ?? (working ? "thinking" : "idle")}
       className={cn("inline-flex shrink-0 items-center justify-center", className)}
       style={{ width: size, height: size }}
     >
@@ -55,6 +59,7 @@ export function BotAvatar({
           size={size}
           working={working}
           animate={animate}
+          state={state}
         />
       </Suspense>
     </span>

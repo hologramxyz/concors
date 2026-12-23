@@ -7,6 +7,7 @@ import { BotAvatar } from "./avatars";
 import { BubbleLive, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
 import { workingLabel } from "./working-label";
+import { THINKING, type WorkingFace } from "./working-face";
 import { WorkingStatus } from "./working-status";
 
 type Turn = TeamRoomView["turns"][number];
@@ -85,16 +86,20 @@ function useReply(
 export function WorkingRow({
   bot,
   direct = false,
-  status,
+  face = THINKING,
   arriveAfter,
 }: {
   bot: TeamView["bots"][number] | undefined;
   direct?: boolean;
   /** In a bot conversation it arrives like a message, after your own (BubbleWorking). */
   arriveAfter?: number | undefined;
-  /** What the turn says it is doing, if it says. */
-  status?: string | undefined;
+  /**
+   * What the turn says it is doing (a personal bot's: working-face.ts): the character's state, the
+   * loader and the words. A team bot's turn says nothing, so it thinks with the pulse.
+   */
+  face?: WorkingFace | undefined;
 }) {
+  const status = face.label;
   // In a bot conversation, the working avatar in the bubbles' avatar column, under the last one.
   if (direct)
     return (
@@ -103,9 +108,16 @@ export function WorkingRow({
         aria-label={workingLabel(status)}
         data-team-working=""
         status={status}
+        loader={face.loader}
         arriveAfter={arriveAfter}
         avatar={
-          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
+          <BotAvatar
+            name={bot?.name ?? "bot"}
+            appearance={bot?.appearance}
+            size={24}
+            working={face.state !== "needsInput"}
+            state={face.state}
+          />
         }
       />
     );

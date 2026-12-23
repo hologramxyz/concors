@@ -2,6 +2,7 @@
 // customization). Loaded only when a 3D character is drawn or customized so initial startup stays
 // light without three.js.
 import "@concors/supervisor-character/styles.css";
+import type { CharacterState } from "@concors/supervisor-character";
 import {
   useContext,
   useEffect,
@@ -102,12 +103,15 @@ export function TeamBotCharacterMark({
   size,
   working = false,
   animate = false,
+  state,
 }: {
   name: string;
   appearance?: Record<string, unknown> | null | undefined;
   size: number;
   working?: boolean;
   animate?: boolean;
+  /** What it acts, when there is more to say than working or not (a personal bot's turn). */
+  state?: CharacterState | undefined;
 }) {
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
@@ -128,7 +132,7 @@ export function TeamBotCharacterMark({
   return (
     <SupervisorCharacter
       appearance={appearance}
-      state={working ? "thinking" : "idle"}
+      state={state ?? (working ? "thinking" : "idle")}
       size={size}
       label=""
       bodyMotion={working && !reduced}

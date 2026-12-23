@@ -1940,6 +1940,83 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
     transform: translateY(-2px);
   }
 }
+/* A personal bot's other loaders (team/working-status.tsx): the same three dots, moving as what it
+   does says. Each keeps the dots' box (three 4px dots, 4 apart) and each has a still pose for
+   reduced motion. */
+/* Reading: the dots light in turn, left to right, then rest. */
+.team-typing.working-sweep > span {
+  opacity: 0.35;
+  transform: none;
+  animation: working-sweep 1.35s var(--ds-motion-easing-move) infinite;
+}
+.team-typing.working-sweep > span:nth-child(2) {
+  animation-delay: var(--ds-motion-duration-quick);
+}
+.team-typing.working-sweep > span:nth-child(3) {
+  animation-delay: calc(var(--ds-motion-duration-quick) * 2);
+}
+@keyframes working-sweep {
+  0%,
+  30%,
+  100% {
+    opacity: 0.35;
+  }
+  12% {
+    opacity: 1;
+  }
+}
+/* Searching: the first dot circles the middle one, which holds still; the third is not shown. */
+.team-typing.working-orbit > span {
+  animation: none;
+}
+.team-typing.working-orbit > span:nth-child(1) {
+  /* The middle dot's centre, from the first dot's corner: one dot and one gap along, half down. */
+  transform-origin: 10px 2px;
+  animation: working-orbit 1.2s var(--ds-motion-easing-move) infinite;
+}
+.team-typing.working-orbit > span:nth-child(3) {
+  opacity: 0;
+}
+@keyframes working-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Editing or running: the last dot hops over the other two to the front as they step back one
+   place, then all rest. Each loop ends where the next starts, the dots being alike. */
+.team-typing.working-leapfrog > span {
+  animation: working-leap-step 1.2s var(--ds-motion-easing-move) infinite;
+}
+.team-typing.working-leapfrog > span:nth-child(3) {
+  animation-name: working-leap-hop;
+}
+@keyframes working-leap-step {
+  0%,
+  20% {
+    transform: translateX(0);
+  }
+  70%,
+  100% {
+    transform: translateX(8px);
+  }
+}
+@keyframes working-leap-hop {
+  0%,
+  20% {
+    transform: translate(0, 0);
+  }
+  45% {
+    transform: translate(-8px, -6px);
+  }
+  70%,
+  100% {
+    transform: translate(-16px, 0);
+  }
+}
+/* Waiting for you: the dots hold still. */
+.team-typing.working-still > span {
+  animation: none;
+}
 @keyframes team-bot-move {
   0%,
   100% {
@@ -1966,6 +2043,14 @@ html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   animation: team-bot-move 1.8s cubic-bezier(0.42, 0, 0.25, 1) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Still poses: reading lights its first dot, searching keeps its two dots side by side. As
+     specific as the loaders' own rules, so they hold still too. */
+  .team-typing[data-loader] > span:nth-child(n) {
+    animation: none;
+  }
+  .team-typing.working-sweep > span:first-child {
+    opacity: 1;
+  }
   .team-typing > span,
   .team-bot-working-body {
     animation: none;
