@@ -114,9 +114,9 @@ export function workingFace(
 }
 
 /**
- * How long a tool's face holds when the turn says it is only thinking: between two tools, or
- * between its last tool and its reply, a turn runs none for a moment, and "Thinking" would flash
- * between their words.
+ * How long a face holds when the turn says it is only thinking: between two tools, between its
+ * last tool and its reply, and after you answer it (approve, decline or reply to its question), a
+ * turn runs none for a moment, and "Thinking" would flash between their words.
  */
 export const THINKING_HOLD = 1000;
 
@@ -130,14 +130,23 @@ const sameFace = (a: WorkingFace | undefined, b: WorkingFace | undefined) =>
     a.label === b.label);
 
 /**
- * The face to show for `face`: the same, except that a tool's face gives way to thinking only once
- * the turn has thought for THINKING_HOLD, so back-to-back tools go from one to the next. Any other
- * change shows at once. It only changes what is shown: what the turn does now is still `face`.
+ * Whether the face shown (`shown`) holds while the turn says it is only thinking (`face`): any face
+ * but thinking does (a tool's, Planning, Waiting), for THINKING_HOLD. Whatever comes next that is
+ * not thinking (another tool, Planning, Waiting) shows at once, and so do the reply's first words.
+ */
+export function holdsThinking(face: WorkingFace | undefined, shown: WorkingFace | undefined) {
+  return !!face && !!shown && writingWords(face) && !writingWords(shown);
+}
+
+/**
+ * The face to show for `face`: the same, except that a face gives way to thinking only once the
+ * turn has thought for THINKING_HOLD (holdsThinking), so back-to-back tools go from one to the next
+ * and Waiting does not flicker to Thinking as you answer. Any other change shows at once. It only
+ * changes what is shown: what the turn does now is still `face`.
  */
 export function useSteadyFace(face: WorkingFace | undefined) {
   const [shown, setShown] = useState(face);
-  const pausing =
-    !!face && !!shown && writingWords(face) && !writingWords(shown) && shown.state !== "needsInput";
+  const pausing = holdsThinking(face, shown);
   if (!pausing && !sameFace(face, shown)) setShown(face);
   useEffect(() => {
     if (!pausing) return;

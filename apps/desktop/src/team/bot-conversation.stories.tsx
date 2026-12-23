@@ -20,7 +20,7 @@ import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
-import { THINKING, type WorkingFace } from "./working-face";
+import { THINKING, useSteadyFace, workingFace, type WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
 import { WorkingStatus } from "./working-status";
 import { gliding, observeFoot } from "./glide-end";
@@ -1162,5 +1162,98 @@ export const PersonalHandOver: Story = {
     await expect(Math.abs(row.getBoundingClientRect().height - height)).toBeLessThan(0.5);
     await expect(canvasElement.querySelectorAll("[data-bot-avatar]")).toHaveLength(1);
     await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+  },
+};
+
+const WAITING = workingFace([], "turn", "approval");
+const WORKING: WorkingFace = {
+  state: "working",
+  loader: "leapfrog",
+  word: "Working",
+  label: "Running pnpm test",
+};
+
+/** A personal bot's row through an approval: buttons stand in for the turn's next steps. */
+function AfterApproval() {
+  const [face, setFace] = useState<WorkingFace>(WAITING);
+  const [text, setText] = useState("");
+  const shown = useSteadyFace(face) ?? face;
+  return (
+    <Column>
+      <Own first minutes={0}>
+        Commit the composer copy
+      </Own>
+      <BubbleLive
+        {...(text
+          ? { "aria-busy": true }
+          : { role: "status", "aria-label": workingLabel(shown.label) })}
+        status={shown.word}
+        loader={shown.loader}
+        text={text}
+        avatar={avatar(true)}
+      >
+        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+      </BubbleLive>
+      <div className="mt-ds-6 flex justify-center gap-ds-2">
+        <Button size="sm" variant="secondary" onClick={() => setFace(THINKING)}>
+          Approve
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setFace(WORKING)}>
+          Run a tool
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setText(REPLY[1] ?? "")}>
+          Reply
+        </Button>
+      </div>
+    </Column>
+  );
+}
+
+/** Every frame's words in the row for `ms`. */
+async function wordsFor(root: HTMLElement, ms: number) {
+  const seen = new Set<string>();
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    await frame();
+    for (const words of root.querySelectorAll("[data-status-words], [data-status-leaving]"))
+      seen.add(words.textContent ?? "");
+  }
+  return seen;
+}
+
+/**
+ * You approve and the reply follows: the row keeps "Waiting" and its still dots while the turn
+ * only thinks, and Waiting leaves at once when the reply's first words arrive. Thinking never
+ * flickers between them.
+ */
+export const ApproveThenReply: Story = {
+  render: () => <AfterApproval />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Waiting");
+    press(canvasElement, "Approve");
+    const held = await wordsFor(row, 300);
+    await expect([...held]).toEqual(["Waiting"]);
+    await expect(row.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("still");
+    press(canvasElement, "Reply");
+    await frame();
+    await expect(row.querySelector("[data-status-words], [data-status-leaving]")).toBeNull();
+    await expect(row.querySelector("[data-live-bubble]")).not.toBeNull();
+  },
+};
+
+/** You approve and a tool runs next: its word takes Waiting's place, with no Thinking between. */
+export const ApproveThenTool: Story = {
+  render: () => <AfterApproval />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    press(canvasElement, "Approve");
+    const before = await wordsFor(row, 200);
+    press(canvasElement, "Run a tool");
+    const after = await wordsFor(row, 500);
+    await expect([...before, ...after].includes("Thinking")).toBe(false);
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Working");
   },
 };

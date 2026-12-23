@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
-import { THINKING, workingFace } from "./working-face";
+import { THINKING, holdsThinking, workingFace } from "./working-face";
 
 let position = 0;
 const item = (data: Partial<AgentItem> = {}): AgentItem => ({
@@ -150,5 +150,24 @@ describe("workingFace", () => {
   it("gives a team bot one word only, the one a personal bot thinks with", () => {
     expect(THINKING).toEqual(workingFace([], "turn"));
     expect(THINKING.word).toBe("Thinking");
+  });
+});
+
+describe("holdsThinking", () => {
+  const waiting = workingFace([read], "turn", "approval");
+  const thinking = workingFace([], "turn");
+  it("keeps Waiting while you answer and the turn only thinks", () => {
+    // You approved (or declined, or answered): the turn thinks for a moment before what is next.
+    expect(holdsThinking(thinking, waiting)).toBe(true);
+    expect(holdsThinking(thinking, workingFace([], "turn", "input"))).toBe(true);
+  });
+  it("gives way at once to a tool, Planning or Waiting after it", () => {
+    expect(holdsThinking(workingFace([shell], "turn"), waiting)).toBe(false);
+    expect(holdsThinking(workingFace([plan], "turn"), waiting)).toBe(false);
+    expect(holdsThinking(waiting, workingFace([shell], "turn"))).toBe(false);
+  });
+  it("holds a tool's word between two tools, but never holds Thinking itself", () => {
+    expect(holdsThinking(thinking, workingFace([grep], "turn"))).toBe(true);
+    expect(holdsThinking(thinking, thinking)).toBe(false);
   });
 });
