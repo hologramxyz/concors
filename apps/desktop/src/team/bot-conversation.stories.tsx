@@ -731,7 +731,7 @@ export const OpenedMidReply: Story = {
 };
 
 const FACES: { face: WorkingFace; note: string }[] = [
-  { face: { state: "thinking", loader: "pulse" }, note: "No tool yet" },
+  { face: { state: "thinking", loader: "pulse", label: "Thinking" }, note: "No tool yet" },
   {
     face: { state: "reading", loader: "sweep", label: "Reading src/team/composer.tsx" },
     note: "Read",
@@ -744,7 +744,7 @@ const FACES: { face: WorkingFace; note: string }[] = [
     face: { state: "working", loader: "leapfrog", label: "Editing src/team/composer.tsx" },
     note: "Edit",
   },
-  { face: { state: "planning", loader: "pulse" }, note: "Checklist" },
+  { face: { state: "planning", loader: "pulse", label: "Planning" }, note: "Checklist" },
   {
     face: { state: "needsInput", loader: "still", label: "Waiting for your approval" },
     note: "Approval",
@@ -830,10 +830,15 @@ export const WorkingFaces: Story = {
         await expect(dot.borderRadius).toBe("50%");
       }
     }
-    for (const { face } of FACES)
+    for (const { face } of FACES) {
       await expect(
         canvasElement.querySelector(`[data-character-state="${face.state}"]`),
       ).not.toBeNull();
+      // A personal bot's row always says what it is doing, thinking and planning included.
+      await expect(
+        canvasElement.querySelector(`[data-face="${face.state}"] [data-status-words]`)?.textContent,
+      ).toBe(face.label);
+    }
   },
 };
 

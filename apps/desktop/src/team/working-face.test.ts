@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentItem } from "@concors/protocol";
-import { workingFace } from "./working-face";
+import { THINKING, workingFace } from "./working-face";
 
 let position = 0;
 const item = (data: Partial<AgentItem> = {}): AgentItem => ({
@@ -77,9 +77,17 @@ describe("workingFace", () => {
     });
   });
 
-  it("thinks with the pulse before any tool, and with any other tool", () => {
-    expect(workingFace([], "turn")).toEqual({ state: "thinking", loader: "pulse" });
-    expect(workingFace([mcp], "turn")).toMatchObject({ state: "thinking", loader: "pulse" });
+  it("thinks with the pulse before any tool, and with any other tool, always in words", () => {
+    expect(workingFace([], "turn")).toEqual({
+      state: "thinking",
+      loader: "pulse",
+      label: "Thinking",
+    });
+    expect(workingFace([mcp], "turn")).toMatchObject({
+      state: "thinking",
+      loader: "pulse",
+      label: expect.stringMatching(/^Using /),
+    });
     // A finished tool, or another turn's, is not what it does now.
     expect(workingFace([{ ...read, status: "completed" }], "turn").state).toBe("thinking");
     expect(workingFace([read], "other").state).toBe("thinking");
@@ -90,6 +98,7 @@ describe("workingFace", () => {
     expect(workingFace([done, { ...plan, position: 2 }], "turn")).toEqual({
       state: "planning",
       loader: "pulse",
+      label: "Planning",
     });
     expect(
       workingFace(
@@ -109,5 +118,9 @@ describe("workingFace", () => {
       label: "Waiting for your approval",
     });
     expect(workingFace([], "turn", "input").label).toBe("Waiting for your input");
+  });
+
+  it("leaves a team bot's thinking wordless", () => {
+    expect(THINKING.label).toBeUndefined();
   });
 });

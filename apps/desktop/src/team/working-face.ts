@@ -1,6 +1,6 @@
 import type { AgentItem } from "@concors/protocol";
 import type { CharacterState } from "@concors/supervisor-character";
-import { currentTool, currentToolLabel, planningNow } from "@/agents/turn-status";
+import { LIVE_VERBS, currentTool, currentToolLabel, planningNow } from "@/agents/turn-status";
 import { stepKind } from "@/agents/step-groups";
 import { parseToolTitle } from "@/agents/tool-label";
 
@@ -8,7 +8,10 @@ import { parseToolTitle } from "@/agents/tool-label";
  * What a personal bot's working row shows while its turn runs: the character's state, the loader
  * beside it and the words after it, all read from the turn's own status (the tool it is running,
  * its checklist, what it waits for). A team bot's reply streams only its text, so a team bot is
- * always thinking with the pulse.
+ * always thinking with the pulse, and says nothing.
+ *
+ * A personal bot's row always has words, so they never come and go within one turn: "Thinking"
+ * before any tool, "Planning" while it writes its checklist, then what the tool does.
  *
  * | The turn is…                             | State      | Loader   |
  * | ---------------------------------------- | ---------- | -------- |
@@ -28,8 +31,13 @@ export interface WorkingFace {
   label?: string | undefined;
 }
 
-/** A team bot, or a turn that has said nothing about what it does. */
+/** A team bot: its turn says nothing about what it does, so its row has no words. */
 export const THINKING: WorkingFace = { state: "thinking", loader: "pulse" };
+
+/** A personal bot with no tool running yet, including the moment between your send and its turn. */
+export const THINKING_ALOUD: WorkingFace = { ...THINKING, label: LIVE_VERBS.thinking };
+
+const PLANNING: WorkingFace = { state: "planning", loader: "pulse", label: "Planning" };
 
 /** Tools that fetch one page rather than search for many: reading. */
 const PAGE_TOOLS = new Set(["webfetch", "web_fetch"]);
@@ -46,7 +54,7 @@ export function workingFace(
       label: waiting === "approval" ? "Waiting for your approval" : "Waiting for your input",
     };
   const tool = currentTool(items, turnId);
-  if (!tool) return planningNow(items, turnId) ? { state: "planning", loader: "pulse" } : THINKING;
+  if (!tool) return planningNow(items, turnId) ? PLANNING : THINKING_ALOUD;
   const label = currentToolLabel(items, turnId);
   switch (stepKind(tool)) {
     case "read":

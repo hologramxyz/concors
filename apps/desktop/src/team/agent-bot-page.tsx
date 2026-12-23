@@ -11,7 +11,7 @@ import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
-import { workingFace } from "./working-face";
+import { THINKING_ALOUD, workingFace } from "./working-face";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
 import { approvalItemId } from "@/agents/approval-details";
@@ -249,7 +249,8 @@ function MachineConversation({
           ? workingFace(history.turnStatus, agent.turnId, waiting)
           : working
             ? workingFace(history.turnStatus, agent.turnId)
-            : undefined,
+            : // Shown only between your send and the turn starting: thinking, in words.
+              THINKING_ALOUD,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,
