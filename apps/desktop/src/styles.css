@@ -1518,6 +1518,44 @@ html[data-pane-resizing="row"] * {
 .ds-edge-fade[data-cover] {
   mask-image: none;
 }
+/* On that strip there is only the shadow, over the page, so it is faded rather than covered: it is
+   gone by the edge it would be cut at, and in the round of a chat's corner right at the edge.
+   Not with `data-whole`: nothing is near enough to the edge to be cut. */
+.ds-edge-fade[data-cover][data-axis="x"]:not([data-whole]) > :first-child {
+  --cover-end: var(--edge-cover-end, 0px);
+  --corner: var(--ds-radius-lg);
+  mask-image:
+    linear-gradient(#000, #000), linear-gradient(#000, #000),
+    radial-gradient(
+      circle at 100% 0,
+      #000 calc(var(--corner) - 0.5px),
+      transparent calc(var(--corner) + 0.5px)
+    ),
+    linear-gradient(
+      to right,
+      transparent,
+      rgb(0 0 0 / var(--ds-opacity-edge-1)) calc(var(--ds-size-edge-fade-large) * 0.125),
+      rgb(0 0 0 / var(--ds-opacity-edge-2)) calc(var(--ds-size-edge-fade-large) * 0.25),
+      rgb(0 0 0 / var(--ds-opacity-edge-3)) calc(var(--ds-size-edge-fade-large) * 0.375),
+      rgb(0 0 0 / var(--ds-opacity-edge-4)) calc(var(--ds-size-edge-fade-large) * 0.5),
+      rgb(0 0 0 / var(--ds-opacity-edge-5)) calc(var(--ds-size-edge-fade-large) * 0.625),
+      rgb(0 0 0 / var(--ds-opacity-edge-6)) calc(var(--ds-size-edge-fade-large) * 0.75),
+      rgb(0 0 0 / var(--ds-opacity-edge-7)) calc(var(--ds-size-edge-fade-large) * 0.875),
+      #000 var(--ds-size-edge-fade-large)
+    );
+  mask-repeat: no-repeat;
+  /* All of it above the corner, all of it beside the corner, the corner, and the strip. */
+  mask-position:
+    0 0,
+    100% 0,
+    left 0 bottom var(--cover-end),
+    0 0;
+  mask-size:
+    100% calc(100% - var(--cover-end) - var(--corner)),
+    calc(100% - var(--corner)) calc(100% - var(--cover-end)),
+    var(--corner) var(--corner),
+    100% 100%;
+}
 .ds-edge-fade[data-cover] > [data-edge-blur]::after {
   content: "";
   position: absolute;
