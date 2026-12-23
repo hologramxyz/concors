@@ -670,7 +670,7 @@ function Dock(props: Props) {
       onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
       {faces.length ? (
-        <BotCluster faces={faces} more={more} glance={glance} />
+        <BotCluster faces={faces} more={more} glance={glance} compact={compact} />
       ) : (
         <Bot className="size-ds-icon-lg" />
       )}
@@ -869,18 +869,30 @@ function Dock(props: Props) {
 }
 
 // One face fills the circle. Several, up to three (two on a narrow phone), in the Bots panel's
-// order, overlap a third, each on a solid sunken circle (it reads apart from the launcher's glass
-// in both themes), the face about three quarters of it, each circle over the one to its left. The
+// order, overlap a third, each on a solid circle that reads apart from the launcher in both themes
+// (sunken on the desktop's glass, raised on the phone's darker one), the face about three quarters
+// of it, each circle over the one to its left. The
 // bots past them are one more such circle on top, "+N", neutral (attention is only ever the dot).
 // Each circle but the last is cut 2px clear of the next, so the ring at an overlap is the pill
 // itself, whatever the glass shows and on hover too. Hover moves nothing: the pill takes the hover
 // fill and each face plays its expression once (BotAvatar's glance).
 const stackCircle =
-  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full bg-surface-sunken not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
+  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
 // About 75% of the 28px circle.
 const STACK_FACE = 21;
-function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number; glance: number }) {
+function BotCluster({
+  faces,
+  more,
+  glance,
+  compact,
+}: {
+  faces: ChatEntry[];
+  more: number;
+  glance: number;
+  compact: boolean;
+}) {
   const one = faces.length === 1 && !more;
+  const circle = cn(stackCircle, compact ? "bg-surface-raised" : "bg-surface-sunken");
   return (
     <span aria-hidden="true" className="pointer-events-none flex items-center">
       {one
@@ -890,7 +902,7 @@ function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number;
             </span>
           ))
         : faces.map((entry) => (
-            <span key={entry.key} className={stackCircle}>
+            <span key={entry.key} className={circle}>
               {entry.face(STACK_FACE, glance)}
             </span>
           ))}
@@ -899,7 +911,7 @@ function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number;
         <span
           data-bot-count={`+${more}`}
           className={cn(
-            stackCircle,
+            circle,
             "text-xs font-medium text-fg-secondary tabular-nums before:content-[attr(data-bot-count)]",
           )}
         />
