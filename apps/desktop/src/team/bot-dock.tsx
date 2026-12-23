@@ -846,11 +846,14 @@ function Dock(props: Props) {
   const visible = layout.narrow && open ? [] : active;
   const showRail = !layout.narrow || open || !visible.length;
   // The bot whose full chat this page is (on Teams) is not in the launcher or the panel as well;
-  // when it is the only bot, the launcher waits until the person leaves its chat.
-  const fullChat =
-    props.onTeams && (place.section === "room" || place.section === "agent-bot")
-      ? place.room
-      : undefined;
+  // when it is the only bot, the launcher waits until the person leaves its chat. A channel, or
+  // messages with a person, is a room too, but a page like any other: chats float over it.
+  const rooms = (place.solo ? soloData : data).data?.rooms;
+  const botPage =
+    place.section === "agent-bot" ||
+    (place.section === "room" &&
+      !!rooms?.some((r) => r.id === place.room && r.kind === "dm" && r.bots.length === 1));
+  const fullChat = props.onTeams && botPage ? place.room : undefined;
   // Nor is a bot whose floating chat is open: the rail and the panel are the bots not on screen.
   const stacked = entries.filter(
     (entry) =>
