@@ -1053,11 +1053,13 @@ function PagedQuestions({
       <div className="flex min-w-0 items-start gap-ds-2">
         <h3
           key={page}
-          className={`min-w-0 flex-1 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
+          // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
+          // a line of its own, the label starts at the title's edge.
+          className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
         >
-          {q.question}
+          <span className="min-w-0">{q.question}</span>
           {q.required === false && (
-            <span className="ml-1.5 text-xs font-normal text-fg-secondary">Optional</span>
+            <span className="text-xs font-normal text-fg-secondary">Optional</span>
           )}
         </h3>
         <div className="flex shrink-0 items-center gap-ds-1">
