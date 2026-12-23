@@ -324,12 +324,18 @@ export function BubbleLive({
   loader,
   text,
   arriveAfter,
+  grouped = false,
   children,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /**
+   * It follows the bot's own message in one group (a personal bot's checklist): 4 above it, not 16,
+   * as the reply will have once it is stored with that group, so nothing moves when it is.
+   */
+  grouped?: boolean;
   /** How the dots move while it works (working-face.ts): a personal bot's turn says. */
   loader?: WorkingLoaderKind | undefined;
   /** The row arrives like a message, this many ms from now (useArrival). */
@@ -357,9 +363,14 @@ export function BubbleLive({
   return (
     <div
       data-bubble-row="bot"
-      data-first=""
+      data-first={grouped ? undefined : ""}
       data-last=""
-      className={cn("mt-ds-4 flex min-w-0 flex-col", arrival.className, className)}
+      className={cn(
+        "flex min-w-0 flex-col",
+        grouped ? "mt-ds-1" : "mt-ds-4",
+        arrival.className,
+        className,
+      )}
       style={arrival.style}
       {...props}
     >

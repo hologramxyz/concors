@@ -758,8 +758,14 @@ export function TeamConversation({
       !sending && tail?.botId && promptIndex < topMessages.length - 1 ? tail : undefined;
     const live = reply && local.working && reply.id === local.writing ? reply : undefined;
     const working = !live && (local.working || face.state === "needsInput" || !!sending);
+    // What the row comes after: the reply joins that message's group once it is stored when it is
+    // the bot's own (its checklist), so the row keeps that group's spacing from the start. Before
+    // any reply, the row's time is the message's own.
+    const after = live ? topMessages[topMessages.indexOf(live) - 1] : sending ? undefined : tail;
+    const grouped = !!after?.botId && sameGroup(after, live ?? after);
     return {
       face,
+      grouped,
       shown: steadyFace ?? face,
       prompt,
       live,
@@ -857,6 +863,7 @@ export function TeamConversation({
                   "data-team-working": "",
                 })}
             className="selectable wrap-anywhere"
+            grouped={personalTurn.grouped}
             status={personalTurn.shown.word}
             loader={personalTurn.shown.loader}
             arriveAfter={
