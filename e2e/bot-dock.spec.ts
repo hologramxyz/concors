@@ -102,20 +102,20 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(page.getByRole("log")).toContainText("Hello from Codex");
   const globalLauncher = page.getByRole("button", { name: /^Bots(: |$)/ });
   await expect(globalLauncher).toBeVisible();
-  // One launcher, a stack of three faces, the unread one first; no count, the label names the rest.
+  // One launcher, a stack of three faces, the unread one first, then a "+N" circle.
   const faces = globalLauncher.locator("[data-bot-character]");
   const faceNames = () =>
     faces.evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
   const front = async () => (await faceNames())[0];
   await expect(faces).toHaveCount(3);
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
-  await expect(globalLauncher.locator("[data-bot-count]")).toHaveCount(0);
+  await expect(globalLauncher.locator("[data-bot-count]")).toHaveAttribute("data-bot-count", "+10");
   await expect(globalLauncher).not.toContainText(/\d/);
   await expect(globalLauncher).toHaveAccessibleName("Bots: pm, scribe, research and 10 more");
   await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
-  // Several bots make a pill as tall as the circle, wide enough for the stack, each face over the
-  // last by a third.
+  // Several bots make a pill as tall as the circle, wide enough for the stack: 28px circles, each
+  // over the last by 8.
   const pill = await globalLauncher.boundingBox();
   expect(pill?.height).toBe(44);
   expect(pill?.width).toBeGreaterThan(44);
@@ -123,8 +123,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     list.map((face) => face.getBoundingClientRect().x),
   );
   const [one = 0, two = 0, three = 0] = stacked;
-  expect(two - one).toBe(16);
-  expect(three - two).toBe(16);
+  expect(two - one).toBe(20);
+  expect(three - two).toBe(20);
   // The unread dot is IconBadge's 6px with no painted ring, so dark has no halo around it.
   const dot = globalLauncher.locator('[title="Unread"]');
   const dotBox = await dot.boundingBox();

@@ -1,11 +1,11 @@
 import { layout, primitive } from "@/design-system/tokens";
 
 export const quickChatLimit = 3;
-// Faces in the launcher's stack; the bots that do not fit are named in its label, never counted on it.
+// Faces in the launcher's stack; the bots that do not fit are one "+N" circle after them.
 export const clusterLimit = 3;
 // A phone's header row holds the menu, the project switcher, the launcher and Files. Narrower than
-// this (the row of an iPhone mini or SE is 351), three faces would squeeze the switcher, so the stack
-// shows two. A 390pt iPhone's row is 366 and keeps three.
+// this (the row of an iPhone mini or SE is 351), three faces and the count would squeeze the
+// switcher, so the stack shows two. A 390pt iPhone's row is 366 and keeps three.
 export const narrowHeaderRow = 360;
 
 export function clusterLimitFor(compact: boolean, row: number) {

@@ -506,7 +506,7 @@ function Dock(props: Props) {
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
   const more = entries.length - faces.length;
-  const pill = faces.length > 1;
+  const pill = faces.length > 1 || more > 0;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
   const scopeOf = (entry: BotEntry) => (counts.get(entry.name) === 1 ? "" : entry.scope);
@@ -624,7 +624,11 @@ function Dock(props: Props) {
       aria-expanded={compact ? open : undefined}
       onClick={(event) => (open ? dismiss() : openList(event.currentTarget))}
     >
-      {faces.length ? <BotCluster faces={faces} /> : <Bot className="size-ds-icon-lg" />}
+      {faces.length ? (
+        <BotCluster faces={faces} more={more} />
+      ) : (
+        <Bot className="size-ds-icon-lg" />
+      )}
       {overflow && (
         // Centred on the rounded end where its edge crosses 45 degrees, for a circle or a pill.
         // Spacing steps here are 3.25px (a 13px root): with the 1px glass rim on desktop and the
@@ -831,27 +835,42 @@ function Dock(props: Props) {
   );
 }
 
-// One face fills the circle. Several, up to three (two on a narrow phone), stack in the pill,
-// needs-you first. On hover
-// or keyboard focus the faces grow a little, inside the pill's padding (desktop only: a phone has
-// no hover, and a tap opens the same list); reduced motion keeps them still.
-function BotCluster({ faces }: { faces: ChatEntry[] }) {
-  const size = faces.length === 1 ? 28 : 24;
+// One face fills the circle. Several, up to three (two on a narrow phone), needs-you first, each
+// sit in a filled circle of their own with the ring that sets stacked avatars apart (AvatarStack's),
+// each over the last by about a third; the bots past them are one more such circle, "+N", neutral
+// (attention is only ever the dot). On hover or keyboard focus the stack grows a little, inside the
+// pill's padding (desktop only: a phone has no hover, and a tap opens the same list); reduced
+// motion keeps it still.
+const stackCircle =
+  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full bg-surface-raised ring-2 ring-background not-first:-ml-ds-2";
+function BotCluster({ faces, more }: { faces: ChatEntry[]; more: number }) {
+  const one = faces.length === 1 && !more;
   return (
-    // Several bots are a stack of faces, each overlapping the last by a third, with the ring that
-    // sets stacked avatars apart elsewhere (AvatarStack). Never a count: the label names the rest.
     <span
       aria-hidden="true"
-      className={cn(
-        "pointer-events-none flex items-center motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)",
-        faces.length > 1 && "*:rounded-lg *:ring-2 *:ring-background *:not-first:-ml-ds-2",
-      )}
+      className="pointer-events-none flex items-center motion-safe:transition-transform motion-safe:duration-(--ds-motion-duration-fast-out) motion-safe:ease-ds-out motion-safe:group-hover:scale-105 motion-safe:group-hover:duration-(--ds-motion-duration-fast) motion-safe:group-focus-visible:scale-105 motion-safe:group-focus-visible:duration-(--ds-motion-duration-fast)"
     >
-      {faces.map((entry) => (
-        <span key={entry.key} className="flex">
-          {entry.face(size)}
-        </span>
-      ))}
+      {one
+        ? faces.map((entry) => (
+            <span key={entry.key} className="flex">
+              {entry.face(28)}
+            </span>
+          ))
+        : faces.map((entry) => (
+            <span key={entry.key} className={stackCircle}>
+              {entry.face(20)}
+            </span>
+          ))}
+      {!one && more > 0 && (
+        // Drawn, not text: the label says how many more there are.
+        <span
+          data-bot-count={`+${more}`}
+          className={cn(
+            stackCircle,
+            "text-xs font-medium text-fg-secondary tabular-nums before:content-[attr(data-bot-count)]",
+          )}
+        />
+      )}
     </span>
   );
 }

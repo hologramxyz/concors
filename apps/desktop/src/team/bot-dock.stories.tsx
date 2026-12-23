@@ -74,31 +74,47 @@ function Example({
   );
 }
 
-// The launcher keeps the touch height (40 on the phone) whatever it holds. Several faces stack,
-// each over the last by a third of a face, all inside it once grown by the hover's 5%. There is no
-// count: the label names the bots that do not fit.
+// The launcher keeps the touch height (40 on the phone) whatever it holds. Several faces each sit
+// in a circle, each over the last by about a third, and "+N" is one more circle the same size, all
+// inside the launcher once grown by the hover's 5%.
 async function expectFits(launcher: HTMLElement, height: number) {
   const outer = launcher.getBoundingClientRect();
   await expect(outer.height).toBeCloseTo(height, 0);
-  await expect(launcher.querySelector("[data-bot-count]")).toBeNull();
-  const marks = [...launcher.querySelectorAll("[data-bot-avatar]")];
-  const boxes = marks.map((mark) => mark.getBoundingClientRect());
-  const faces = marks[0]?.parentElement?.parentElement?.getBoundingClientRect();
+  const faces = [...launcher.querySelectorAll("[data-bot-avatar]")];
+  const count = launcher.querySelector<HTMLElement>("[data-bot-count]");
+  const circles = [
+    ...faces.map((face) => face.parentElement as HTMLElement),
+    ...(count ? [count] : []),
+  ];
+  const boxes = circles.map((circle) => circle.getBoundingClientRect());
+  const stack = faces[0]?.parentElement?.parentElement?.getBoundingClientRect();
   for (const [index, box] of boxes.entries()) {
     await expect(box.left).toBeGreaterThanOrEqual(outer.left);
     await expect(box.right).toBeLessThanOrEqual(outer.right);
     await expect(box.top).toBeGreaterThanOrEqual(outer.top);
     await expect(box.bottom).toBeLessThanOrEqual(outer.bottom);
     const next = boxes[index + 1];
-    if (next) await expect(box.right - next.left).toBeCloseTo(box.width / 3, 0);
+    if (next && circles.length > 1) {
+      await expect(next.width).toBeCloseTo(box.width, 0);
+      // About a third: the 8px step under a 28px circle.
+      await expect(box.right - next.left).toBeCloseTo(8, 0);
+    }
   }
-  if (!faces) throw new Error("No faces to measure");
-  // Unread and needs-you are only ever the dot: the launcher writes nothing of its own.
+  if (count) {
+    await expect(parseFloat(getComputedStyle(count).borderRadius)).toBeGreaterThanOrEqual(
+      count.getBoundingClientRect().width / 2,
+    );
+  }
+  if (!stack) throw new Error("No faces to measure");
+  // Unread and needs-you are only ever the dot: the launcher writes no text of its own.
   await expect(launcher.textContent?.trim()).toBe("");
-  const grow = (faces.width * 0.05) / 2;
-  await expect(faces.left - grow).toBeGreaterThanOrEqual(outer.left);
-  await expect(faces.top - (faces.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
+  const grow = (stack.width * 0.05) / 2;
+  await expect(stack.left - grow).toBeGreaterThanOrEqual(outer.left);
+  await expect(stack.top - (stack.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
 }
+
+const countOf = (launcher: HTMLElement) =>
+  launcher.querySelector("[data-bot-count]")?.getAttribute("data-bot-count") ?? null;
 
 // The dot is IconBadge's 6px, centred on the launcher's rounded end where it crosses 45 degrees,
 // with no ring: the launcher's own glass shows up to it, so it has no halo in any state.
@@ -123,7 +139,7 @@ async function expectDot(launcher: HTMLElement, border = 0) {
 export const Directory: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
-    // One launcher made of a stack of three faces, the unread one first, named in its label.
+    // One launcher made of a stack of three faces, the unread one first, and "+1".
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher).toHaveAccessibleName("Bots: Editor, Scout, Writer and 1 more");
     await expect(launcher).toHaveAccessibleDescription("Editor has unread messages");
@@ -134,6 +150,7 @@ export const Directory: StoryObj = {
       "Scout",
       "Writer",
     ]);
+    await expect(countOf(launcher)).toBe("+1");
     await expectFits(launcher, 44);
     await expectDot(launcher);
     await userEvent.click(launcher);
@@ -274,6 +291,7 @@ export const TwoBots: StoryObj = {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
     await expect(launcher).toHaveAccessibleName("Bots: Scout and Writer");
+    await expect(countOf(launcher)).toBeNull();
     await expectFits(launcher, 44);
   },
 };
@@ -283,10 +301,11 @@ export const ManyBots: StoryObj = {
     <Example bots={Array.from({ length: 14 }, (_, index) => "Bot " + String(index + 1))} />
   ),
   play: async ({ canvas }) => {
-    // However many bots, three faces: the label names them and counts the rest.
+    // However many bots, three faces and a count of the rest.
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(3);
     await expect(launcher).toHaveAccessibleName("Bots: Bot 1, Bot 2, Bot 3 and 11 more");
+    await expect(countOf(launcher)).toBe("+11");
     await expectFits(launcher, 44);
   },
 };
@@ -312,6 +331,7 @@ export const Compact: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(3);
+    await expect(countOf(launcher)).toBe("+1");
     await expectFits(launcher, 40);
     await expectDot(launcher, 1);
     await userEvent.click(launcher);
@@ -323,7 +343,7 @@ export const Compact: StoryObj = {
 };
 
 export const CompactNarrow: StoryObj = {
-  // An iPhone mini's or SE's header row: two faces, so the project switcher keeps room.
+  // An iPhone mini's or SE's header row: two faces and the count, so the project switcher keeps room.
   render: () => <Example compact row={351} />,
   play: async ({ canvas }) => {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
@@ -333,6 +353,7 @@ export const CompactNarrow: StoryObj = {
       "Scout",
     ]);
     await expect(launcher).toHaveAccessibleName("Bots: Editor, Scout and 2 more");
+    await expect(countOf(launcher)).toBe("+2");
     await expectFits(launcher, 40);
     await expectDot(launcher, 1);
     await expect(launcher.getBoundingClientRect().width).toBeGreaterThan(40);
@@ -342,7 +363,7 @@ export const CompactNarrow: StoryObj = {
 export const CompactNarrowTwoBots: StoryObj = {
   render: () => <Example compact row={351} bots={["Scout", "Editor"]} />,
   play: async ({ canvas }) => {
-    // Two bots on a narrow phone: both faces.
+    // Two bots on a narrow phone: both faces, no count.
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(2);
     await expectFits(launcher, 40);
