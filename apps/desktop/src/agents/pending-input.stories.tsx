@@ -377,7 +377,8 @@ export const TallQuestionScrollsRows: Story = {
     const field = region.getByRole("textbox", { name: /Other answer/ });
     await userEvent.type(field, "Keep them where they are");
     await expect(inside(region.getByRole("button", { name: "Next" }))).toBe(true);
-    const rows = field.closest<HTMLElement>(".overflow-y-auto");
+    // The rows' scroller, the first in the card: the field inside it scrolls its own words.
+    const rows = section.querySelector<HTMLElement>(".overflow-y-auto");
     await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
   },
 };
@@ -464,5 +465,71 @@ export const SteadyBottomRow: Story = {
     await expect(region.getByText("2 selected")).toBeVisible();
     await expect(next).toBeEnabled();
     await expect(section.getBoundingClientRect().height).toBe(height);
+  },
+};
+
+/**
+ * "Something else" is typed in its own row: its letter stays, the field takes the label's place,
+ * and among several choices its checkbox stays at the end. A question with no choices keeps its
+ * own answer box.
+ */
+export const SomethingElseInItsRow: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    const field = region.getByRole("textbox", {
+      name: "Other answer: Where should drafts be kept?",
+    });
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveAttribute("placeholder", "Something else…");
+    const row = field.closest("[data-choice-row]");
+    await expect(row).not.toBeNull();
+    await expect(row).toHaveTextContent("C");
+    await expect(section.querySelectorAll("textarea")).toHaveLength(1);
+    // Another pick replaces the words.
+    await userEvent.type(field, "Shared");
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
+    const other = region.getByRole("textbox", { name: "Other answer: Which checks should run?" });
+    await expect(other).toHaveFocus();
+    const tick = region.getByRole("checkbox", { name: "Something else" });
+    await expect(tick).toBeChecked();
+    await userEvent.type(other, "Snapshots");
+    await expect(region.getByText("2 selected")).toBeVisible();
+    // Unticked, the row is a choice again, and the words no longer count.
+    await userEvent.click(tick);
+    await expect(region.queryByRole("textbox", { name: /Other answer/ })).toBeNull();
+    await expect(region.getByRole("checkbox", { name: /Something else/ })).not.toBeChecked();
+    await expect(region.getByText("1 selected")).toBeVisible();
+    await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await expect(
+      region.getByRole("textbox", { name: "Anything else to keep in mind?" }),
+    ).toHaveAttribute("data-answer-box");
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await expect(args.onRespond).toHaveBeenCalledWith({
+      answers: { store: ["On this computer"], checks: ["Unit tests", "Snapshots"], notes: [] },
+    });
+  },
+};
+
+/** Enter sends from the row on the last question; Shift+Enter starts a line. */
+export const SomethingElseEnterSends: Story = {
+  args: { paged: true, pending: single },
+  play: async ({ canvasElement, args }) => {
+    const region = within(card(canvasElement));
+    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.keyboard("Teal{Shift>}{Enter}{/Shift}ish");
+    await expect(region.getByRole("textbox", { name: /Other answer/ })).toHaveValue("Teal\nish");
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onRespond).toHaveBeenCalledWith({ answers: { color: ["Teal\nish"] } });
   },
 };
