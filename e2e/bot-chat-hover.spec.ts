@@ -161,8 +161,12 @@ test("on a narrow window a thread opens over the full chat's floating header", a
   // The header's shield stays under the thread, so its own controls take the press.
   await close.click();
   await expect(close).toHaveCount(0);
-  // Leaving the full chat brings pm back to the launcher.
+  // Leaving the full chat, pm still floats over Tasks, where it was opened; closed there, it is back
+  // in the launcher.
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const floating = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(floating).toBeVisible();
+  await floating.getByRole("button", { name: "Close bot chats" }).click();
   await expect(launcher).toHaveAccessibleName("Bots: pm and scribe");
 });
 
@@ -281,8 +285,13 @@ test("the Bots panel leaves out the bot whose full chat is open, as the stack do
   await expect(rows).toHaveCount(1);
   await expect(dock.getByRole("button", { name: "ops", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  // Off its chat, pm is back in both.
+  // Off its chat, pm still floats over Tasks, where it was opened; closed there, it is back in both.
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(launcher).toHaveAccessibleName("Bots: scribe, research, notes and 1 more");
+  await dock
+    .getByRole("region", { name: "pm", exact: true })
+    .getByRole("button", { name: "Close bot chats" })
+    .click();
   await expect(launcher).toHaveAccessibleName("Bots: pm, scribe, research and 2 more");
   await launcher.click();
   await expect(rows).toHaveCount(5);

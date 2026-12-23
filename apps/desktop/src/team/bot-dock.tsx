@@ -49,6 +49,7 @@ import {
   showLooks,
   shrink,
   shrinkAway,
+  skipEntrances,
   slide,
   unveil,
   type Box,
@@ -100,10 +101,12 @@ type ChatEntry = BotEntry & {
 // `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
 // `onTeams`: the dock is over the Teams page, where a bot's full chat may be what is showing (never
 // the phone's, which sits in a project's header).
+// `page`: which page this is, outside Teams: each keeps its own floating chats.
 type Props = PersonalWorkspace & {
   machine: string;
   returnHere?: (() => void) | undefined;
   onTeams?: boolean | undefined;
+  page?: string | undefined;
 };
 
 const launcherClass =
@@ -138,11 +141,20 @@ const railRight = parseFloat(primitive.space[4]);
 
 export function BotDock(props: Props) {
   const { activeTeam, user, place } = useTeam();
-  // Route changes dismiss the overlay. Conversation drafts live above it in TeamContext.
-  return <Dock key={JSON.stringify([user, activeTeam?.id, props.machine, place])} {...props} />;
+  // On Teams, a conversation or Artifacts; anything else there is Tasks (with a dialog over it).
+  const room = ["room", "agent-bot", "personal-channel"].includes(place.section);
+  const teams = room
+    ? JSON.stringify([place.section, place.room])
+    : place.section === "artifacts"
+      ? "artifacts"
+      : "tasks";
+  const page = JSON.stringify([activeTeam?.id, props.onTeams === false ? props.page : teams]);
+  // Another page's dock is another dock, with that page's chats. Conversation drafts, and the chats
+  // each page has open, live above it in TeamContext.
+  return <Dock key={JSON.stringify([user, props.machine, page])} {...props} page={page} />;
 }
 
-function Dock(props: Props) {
+function Dock(props: Props & { page: string }) {
   const compact = useContext(CompactLayoutContext);
   const state = useTeam();
   const { activeTeam, solo, soloData, data, user, seen, go, goSolo, place } = state;
@@ -154,7 +166,17 @@ function Dock(props: Props) {
   const canCreateTeam = !!state.team;
   const [open, setOpen] = useState(false);
   const [glance, setGlance] = useState(0);
-  const [windows, setWindows] = useState(emptyWindows);
+  // This page's own chats, as they were when it was last on screen.
+  const { pages } = state.floats;
+  const [windows, setWindows] = useState(() => pages.get(props.page)?.windows ?? emptyWindows);
+  useLayoutEffect(() => {
+    pages.set(props.page, { scroll: pages.get(props.page)?.scroll ?? 0, windows });
+  }, [pages, props.page, windows]);
+  // Those are there at once, with nothing played again: no opening, no focus taken. Until the
+  // person moves it, the row is put back where it was scrolled to as they come in.
+  const restored = useRef(new Set(windows.open));
+  const [scrollBack] = useState(() => pages.get(props.page)?.scroll ?? 0);
+  const scrollTo = useRef<number | null>(scrollBack || null);
   // The chats of the bots in the panel, rendered out of sight once it is open, so the one picked
   // is all there as it opens (they stay, as chats put away do).
   const [warm, setWarm] = useState<string[]>([]);
@@ -184,7 +206,8 @@ function Dock(props: Props) {
   const launcherRef = useRef<HTMLButtonElement>(null);
   // Set while a press lands in the directory or on the launcher; React portals count as inside.
   const inside = useRef(false);
-  const layout = dockLayout(panelWidth);
+  // Not measured yet, it is as it mostly is: wide.
+  const layout = dockLayout(panelWidth || Infinity);
   const [busy, start] = useState(false);
   const [error, fail] = useState("");
   // Creating a DM may finish after the person has closed the dock or changed space.
@@ -456,14 +479,14 @@ function Dock(props: Props) {
       : undefined;
   // With the chats that were floating when it expanded, in their order, if it expanded from here.
   const focusChat = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!request || !requested) return;
     took(request);
-    toEnd.current = true;
     const width = dock.current?.parentElement?.clientWidth ?? 0;
     const capacity = dockLayout(width).capacity;
     const row = takeRow(request);
     focusChat.current = requested;
+    restored.current.add(requested);
     setWindows((prev) =>
       row ? restoreRow(row, requested, capacity) : changeWindow(prev, requested, "open", capacity),
     );
@@ -651,9 +674,12 @@ function Dock(props: Props) {
   // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
   // page, since chats put away stay mounted (hidden) to keep their drafts.
   useLayoutEffect(() => {
-    // Back to the row's right end, the newest chat beside the rail, before anything is measured.
+    // Back to the row's right end, the newest chat beside the rail, before anything is measured;
+    // or, coming back to a page, to where its row was.
     const row = rowRef.current;
+    if (toEnd.current) scrollTo.current = null;
     if (row && toEnd.current) row.scrollLeft = 0;
+    else if (row && pane && scrollTo.current !== null) row.scrollLeft = scrollTo.current;
     toEnd.current = false;
     const appeared: HTMLElement[] = [];
     const panel = panelRef.current;
@@ -664,7 +690,9 @@ function Dock(props: Props) {
       .map(([key]) => key);
     for (const key of now) {
       const element = chatRefs.current.get(key);
-      if (element && !shown.current.includes(key)) appeared.push(element);
+      if (!element || shown.current.includes(key)) continue;
+      if (!restored.current.delete(key)) appeared.push(element);
+      else skipEntrances(element);
     }
     shown.current = now;
     // Focus follows only what the person opened from the dock: not a chat coming back behind
@@ -768,14 +796,19 @@ function Dock(props: Props) {
     railWas.current =
       wide && rail && railShown ? reveal(rail, returned.current ? null : railWas.current) : null;
     // The chat that collapsed, among the row put back with it, takes focus, scrolled into view.
-    const collapsed = focusChat.current ? chatRefs.current.get(focusChat.current) : undefined;
-    focusChat.current = null;
-    if (collapsed && row && appeared.includes(collapsed)) {
+    const collapsed =
+      focusChat.current && pane && now.includes(focusChat.current)
+        ? chatRefs.current.get(focusChat.current)
+        : undefined;
+    if (collapsed) focusChat.current = null;
+    if (collapsed && row) {
       const [inner, outer] = [collapsed.getBoundingClientRect(), row.getBoundingClientRect()];
       if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
+      else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
+      scrollTo.current = row.scrollLeft;
     }
-    for (const element of appeared) {
-      if (!ours || (panel && element !== panel) || (collapsed && element !== collapsed)) continue;
+    for (const element of collapsed ? [collapsed] : appeared) {
+      if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
         const field = element.querySelector<HTMLElement>(
@@ -804,6 +837,25 @@ function Dock(props: Props) {
       keep();
     };
   }, []);
+  // The row's place is kept with its page, but not where the browser puts it while it is put back.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const keep = () => {
+      const page = pages.get(props.page);
+      if (page && scrollTo.current === null) page.scroll = row.scrollLeft;
+    };
+    const taken = () => {
+      scrollTo.current = null;
+    };
+    const events = ["wheel", "pointerdown", "keydown"] as const;
+    row.addEventListener("scroll", keep, { passive: true });
+    for (const event of events) row.addEventListener(event, taken, { passive: true });
+    return () => {
+      row.removeEventListener("scroll", keep);
+      for (const event of events) row.removeEventListener(event, taken);
+    };
+  }, [pages, props.page, available, compact]);
   // Once the panel has opened (not while it does), the chats it lists render out of sight.
   // Not a bot whose chat opens full page, nor the one this page already is.
   const listed =

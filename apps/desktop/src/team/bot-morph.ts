@@ -719,3 +719,14 @@ export function showLooks(dock: HTMLElement | null) {
     clear();
   };
 }
+
+/** A chat back with its page is there as it was: its messages do not rise into it again. */
+export function skipEntrances(chat: HTMLElement) {
+  if (!chat.getAnimations) return;
+  for (const animation of chat.getAnimations({ subtree: true }))
+    if (
+      animation instanceof CSSAnimation &&
+      (animation.effect as KeyframeEffect).target?.matches("[data-bubble-row]")
+    )
+      animation.finish();
+}
