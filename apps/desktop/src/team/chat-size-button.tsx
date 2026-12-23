@@ -5,15 +5,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 /**
  * A bot chat's two sizes, one control: the floating chat's header expands it to the full chat, and
- * the full chat's header collapses it back to floating. The same icon pair, size and place (the
- * end of the header's controls) in both.
+ * the full chat's title bar collapses it back to floating. The same icon pair and place (the end of
+ * the row's controls) in both, at the size of that row's other icon buttons.
  */
 export function ChatSizeButton({
   to,
+  size = "icon",
   onClick,
   className,
 }: {
   to: "full" | "floating";
+  size?: "icon" | "icon-sm";
   onClick: () => void;
   className?: string;
 }) {
@@ -24,7 +26,7 @@ export function ChatSizeButton({
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
+          size={size}
           aria-label={label}
           className={cn("pointer-coarse:size-(--ds-size-touch)", className)}
           onClick={onClick}

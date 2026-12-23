@@ -136,7 +136,7 @@ test("headers over a conversation never let the pointer through to its messages"
   expect(await sweep(page, header)).toEqual([]);
 });
 
-test("on a narrow window a thread opens over the full chat's floating controls", async ({
+test("on a narrow window a thread opens over the full chat's floating header", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -154,7 +154,7 @@ test("on a narrow window a thread opens over the full chat's floating controls",
   await page.getByRole("menuitem", { name: "Reply in thread" }).click();
   const close = page.getByRole("button", { name: "Close thread" });
   await expect(close).toBeVisible();
-  // Collapse and the header's shield stay under the thread, so its own controls take the press.
+  // The header's shield stays under the thread, so its own controls take the press.
   await close.click();
   await expect(close).toHaveCount(0);
   // Leaving the full chat brings pm back to the launcher.

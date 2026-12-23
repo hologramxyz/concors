@@ -1208,6 +1208,7 @@ export function TeamConversation({
           )}
         </>
       )}
+      {bot && !compact && <FloatBack room={id} />}
     </TeamHeader>
   );
 
@@ -1331,7 +1332,7 @@ export function TeamConversation({
             </div>
           </div>
         )}
-        {/* Its own layer, so what floats over the log (the Agent header, Collapse) stays under a
+        {/* Its own layer, so what floats over the log (the Agent header and its band) stays under a
             side panel (a thread) that opens over the column on a narrow window. */}
         <div className="relative isolate flex min-h-0 flex-1 flex-col">
           {bot && !docked && (
@@ -1368,7 +1369,6 @@ export function TeamConversation({
               />
             </FloatingAgentHeader>
           )}
-          {bot && !docked && !compact && <FloatBack room={id} />}
           {/* Messages fade out at the panel's top and above the composer. */}
           <EdgeFade scroller={log} size="large" className="flex-1 bg-surface">
             <div
@@ -1726,15 +1726,11 @@ export function TeamConversation({
   );
 }
 
-// The inverse of the floating chat's Expand, in the same place: the chat surface's top-right, in a
-// header-high row with the floating header's inset, over the log and its floating Agent header.
+// The inverse of the floating chat's Expand: the title bar's last control, after Settings, the size
+// of the row's other icon buttons.
 function FloatBack({ room }: { room: string }) {
   // Leaving this page by any other route drops the way back, so it is never reused later.
   useEffect(() => holdWayBack(room), [room]);
   if (!useCanFloat(room)) return null;
-  return (
-    <div className="absolute top-0 right-ds-2 z-30 flex h-ds-header items-center">
-      <ChatSizeButton to="floating" onClick={() => float(room)} />
-    </div>
-  );
+  return <ChatSizeButton to="floating" size="icon-sm" onClick={() => float(room)} />;
 }
