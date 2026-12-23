@@ -62,7 +62,13 @@ function takeOver(element: HTMLElement) {
   if (!running) return undefined;
   const { shell, animations } = running;
   const now = getComputedStyle(shell);
-  const from = { width: now.width, height: now.height, borderRadius: now.borderRadius };
+  // Where it had got to on the way, too, for a surface travelling from or to another corner.
+  const from = {
+    width: now.width,
+    height: now.height,
+    borderRadius: now.borderRadius,
+    transform: now.transform === "none" ? "" : now.transform,
+  };
   for (const animation of animations) animation.cancel();
   for (const animation of element.getAnimations({ subtree: true })) animation.cancel();
   Object.assign(shell.style, from);
@@ -223,6 +229,8 @@ export function grow(element: HTMLElement, layer: HTMLElement, from: Box | HTMLE
     start = shapeOf(source);
     Object.assign(shell.style, start);
   }
+  // The travel (if any) is in the keyframes, from wherever the shell was on screen.
+  shell.style.transform = "";
   // Out of the layer's flow before it joins it, or it would push the surface it measures aside.
   pin(shell, element, layer);
   if (!shell.isConnected) layer.append(shell);
@@ -297,7 +305,7 @@ export function shrink(
         width: now.width,
         height: now.height,
         borderRadius: now.borderRadius,
-        ...(away && { transform: "none" }),
+        ...(away && { transform: now.transform }),
       },
       { ...shapeOf(to), ...(away && { transform: away }) },
     ],

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
+import { primitive } from "@/design-system/tokens";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
@@ -410,7 +411,11 @@ function Dock(props: Props) {
     const layer = dock.current;
     if (!layer) return done();
     setShrinking((n) => n + 1);
-    void shrink(element, layer, launcherBox.current, done).then(() => {
+    // Where the launcher comes back: the dock's bottom-right corner, above its margin, measured
+    // now, since the page may have moved since the launcher was last on it.
+    const { right, bottom } = layer.getBoundingClientRect();
+    const to = { ...launcherBox.current, right, bottom: bottom - parseFloat(primitive.space[4]) };
+    void shrink(element, layer, to, done).then(() => {
       returned.current = true;
       setShrinking((n) => n - 1);
     });
@@ -429,56 +434,85 @@ function Dock(props: Props) {
   const gesture = useRef<{
     key: string;
     edge: Edge | undefined;
+    pointer: number;
     x: number;
     y: number;
     start: Placement;
-    moved: boolean;
+    next: Placement | null;
   } | null>(null);
+  // Which chat is in front when two that were moved overlap: the one last pressed or focused.
+  const [front, setFront] = useState<string | null>(null);
   const beginGesture = (event: ReactPointerEvent<HTMLElement>, key: string, edge?: Edge) => {
     if (compact || !pane || event.button !== 0 || !event.isPrimary) return;
-    // The header's buttons stay buttons.
-    if (!edge && (event.target as Element).closest("button, a, input, textarea, [contenteditable]"))
-      return;
+    // Only presses on the header or the edge itself: not its buttons, and not the dialogs its
+    // buttons open, whose events reach it through React although they are elsewhere on the page.
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    if (!edge && target.closest("button, a, input, textarea, [contenteditable]")) return;
     const element = chatRefs.current.get(key);
     if (!element) return;
     const rect = element.getBoundingClientRect();
-    gesture.current = {
-      key,
-      edge,
-      x: event.clientX,
-      y: event.clientY,
-      start: placementOf(key) ?? {
+    // From where it is, at no less than the minimum, so the first step pulls the edge it should.
+    const start = clampPlacement(
+      placementOf(key) ?? {
         left: rect.left - pane.left,
         top: rect.top - pane.top,
         width: rect.width,
         height: rect.height,
       },
-      moved: false,
+      floatBounds(pane),
+    );
+    gesture.current = {
+      key,
+      edge,
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start,
+      next: null,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
+    // No text selected on the way.
+    event.preventDefault();
   };
+  // While the pointer moves, the chat moves on its own, with nothing else on the page drawn
+  // again; where it ends up is kept when the pointer lets go.
   const moveGesture = (event: ReactPointerEvent<HTMLElement>) => {
     const current = gesture.current;
-    if (!current || !pane) return;
+    if (!current || !pane || event.pointerId !== current.pointer) return;
+    if (!event.buttons) return endGesture();
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
-    if (!current.moved && Math.hypot(dx, dy) < 3) return;
-    current.moved = true;
+    if (!current.next && Math.hypot(dx, dy) < 3) return;
     const bounds = floatBounds(pane);
-    placeChat(
-      current.key,
-      current.edge
-        ? resizePlacement(current.start, current.edge, dx, dy, bounds)
-        : movePlacement(current.start, dx, dy, bounds),
-    );
+    const next = current.edge
+      ? resizePlacement(current.start, current.edge, dx, dy, bounds)
+      : movePlacement(current.start, dx, dy, bounds);
+    current.next = next;
+    const element = chatRefs.current.get(current.key);
+    if (!element) return;
+    element.setAttribute("data-placed", "");
+    Object.assign(element.style, {
+      position: "fixed",
+      left: `${pane.left + next.left}px`,
+      top: `${pane.top + next.top}px`,
+      width: `${next.width}px`,
+      height: `${next.height}px`,
+      maxWidth: "none",
+      maxHeight: "none",
+      margin: "0",
+    });
   };
   const endGesture = () => {
+    const current = gesture.current;
     gesture.current = null;
+    if (current?.next) placeChat(current.key, current.next);
   };
   const gestureHandlers = {
     onPointerMove: moveGesture,
     onPointerUp: endGesture,
     onPointerCancel: endGesture,
+    onLostPointerCapture: endGesture,
   };
   const shown = useRef<string[]>([]);
   const panelShown = useRef(false);
@@ -849,6 +883,8 @@ function Dock(props: Props) {
               // keeps the page header and the first rows behind it readable.
               // Moved or resized, it is where the person left it, at their size, whatever the column.
               data-placed={placement ? "" : undefined}
+              onPointerDownCapture={() => setFront(current.key)}
+              onFocusCapture={() => setFront(current.key)}
               style={
                 placement && pane
                   ? {
@@ -860,6 +896,7 @@ function Dock(props: Props) {
                       maxWidth: "none",
                       maxHeight: "none",
                       margin: 0,
+                      zIndex: front === current.key ? 1 : undefined,
                     }
                   : undefined
               }
@@ -875,7 +912,7 @@ function Dock(props: Props) {
                     key={edge}
                     aria-hidden="true"
                     data-resize={edge}
-                    className={cn("absolute z-10 touch-none", place)}
+                    className={cn("absolute z-10 touch-none select-none", place)}
                     onPointerDown={(event) => beginGesture(event, current.key, edge)}
                     {...gestureHandlers}
                   />
@@ -888,7 +925,9 @@ function Dock(props: Props) {
                 onPointerDown={(event) => beginGesture(event, current.key)}
                 {...gestureHandlers}
                 onDoubleClick={(event) => {
-                  if ((event.target as Element).closest("button, a, input, textarea")) return;
+                  const target = event.target as Element;
+                  if (!event.currentTarget.contains(target)) return;
+                  if (target.closest("button, a, input, textarea, [contenteditable]")) return;
                   placeChat(current.key, null);
                 }}
               >

@@ -548,8 +548,15 @@ test("a floating chat moves by its header, resizes from its edges, stays inside 
   moved = await box();
   expect(moved.x).toBeCloseTo(pane.left + 16, 0);
   expect(moved.y).toBeCloseTo(pane.top + 48 + 16, 0);
-  // Its buttons are still buttons: a press on Expand does not start a drag.
-  await expect(chat.getByRole("button", { name: "Expand", exact: true })).toBeEnabled();
+  // Its buttons are still buttons: a press on Expand that slides off does not move the chat.
+  const expand = await chat.getByRole("button", { name: "Expand", exact: true }).boundingBox();
+  if (!expand) throw new Error("No Expand");
+  await page.mouse.move(expand.x + expand.width / 2, expand.y + expand.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(expand.x + 200, expand.y + 200, { steps: 6 });
+  await page.mouse.up();
+  expect(await box()).toEqual(moved);
+  await expect(chat).toBeVisible();
   // Resized from its bottom-right corner, at least 320 by 360 and at most the pane's room.
   const corner = chat.locator('[data-resize="se"]');
   const grip = await corner.boundingBox();
@@ -617,8 +624,48 @@ test("a floating chat moves by its header, resizes from its edges, stays inside 
     .toBe(true);
   // A double-click on the header puts it back in its corner, at its own size.
   await page.setViewportSize({ width: 1360, height: 850 });
+  // Back where it was put, in the far corner, before the header is found.
+  await expect
+    .poll(async () => {
+      const rect = await box();
+      const now = await dock.evaluate((element) =>
+        (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
+      );
+      return Math.round(now.right - 16 - (rect.x + rect.width));
+    })
+    .toBe(0);
   from = await grab();
   await page.mouse.dblclick(from.x, from.y);
   await expect.poll(async () => JSON.stringify(await box())).toBe(JSON.stringify(home));
   await expect(chat).not.toHaveAttribute("data-placed");
+});
+
+test("pressing and double-clicking in a dialog the chat's header opened leaves the chat where it is", async ({
+  page,
+}) => {
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  const chat = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(chat.getByText("Message number 29")).toBeVisible();
+  await page.waitForTimeout(600);
+  const before = await chat.boundingBox();
+  await chat.getByRole("button", { name: "Edit bot", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const title = await dialog.getByRole("heading").first().boundingBox();
+  if (!title) throw new Error("No title");
+  await page.mouse.move(title.x + 4, title.y + title.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(title.x - 300, title.y - 100, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.dblclick(title.x + 4, title.y + title.height / 2);
+  // The modal hides the page from the accessibility tree, so the chat is found by its header.
+  const placed = page.locator("[data-bot-dock] [data-chat-header]").locator("..");
+  await expect(placed).not.toHaveAttribute("data-placed");
+  expect(await placed.boundingBox()).toEqual(before);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await chat.boundingBox()).toEqual(before);
 });
