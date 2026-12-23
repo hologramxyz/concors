@@ -238,8 +238,8 @@ async function expectSurface(surface: Element, corner: DOMRect, reduced = false)
   await expect(top).toBeCloseTo(box.height - corner.height, 0);
   await expect(left).toBeCloseTo(box.width - corner.width, 0);
   await expect(round).toBeCloseTo(Math.min(corner.height, corner.width) / 2, 0);
-  await expect(to?.[0]).toBe(0);
-  await expect(to?.[3]).toBe(0);
+  // Down to nothing clipped but its own corners (an inset of all zeros reads as one).
+  await expect(to).toEqual([0, parseFloat(getComputedStyle(surface).borderTopLeftRadius)]);
   // On the row's timeline: `slow`, on the move curve.
   const slow = parseFloat(primitive.motion.duration.slow);
   await expect(clip?.getTiming().duration).toBe(slow);

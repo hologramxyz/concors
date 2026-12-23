@@ -457,9 +457,13 @@ function opened(element: HTMLElement): (Box & { animations: Animation[] }) | und
   if (!animations?.length) return undefined;
   const { width, height } = element.getBoundingClientRect();
   const now = getComputedStyle(element);
-  // Not clipped once it is open, while its shadow still fades in: its own corners then.
-  const own = parseFloat(now.borderTopLeftRadius) || 0;
-  const [top = 0, , , left = 0, radius = own] = (now.clipPath.match(/-?[\d.]+/g) ?? []).map(Number);
+  // Not clipped once it is open, while its shadow still fades in: its own corners then. Sides that
+  // match are left out of the computed value, as in any inset.
+  const [inset = "", round = now.borderTopLeftRadius] = now.clipPath.split("round");
+  const sides = (inset.match(/-?[\d.]+/g) ?? []).map(Number);
+  const top = sides[0] ?? 0;
+  const left = sides[3] ?? sides[1] ?? top;
+  const radius = parseFloat(round) || 0;
   return {
     width: Math.min(width, width - left),
     height: Math.min(height, height - top),
