@@ -3,6 +3,7 @@ import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -28,6 +29,7 @@ import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
+import { CompactLayoutContext } from "@/components/compact-layout";
 import { useShortPath } from "./short-path";
 import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
@@ -1215,40 +1217,17 @@ function PagedQuestions({
             >
               {options.map((option, index) => {
                 const selected = chosen.includes(option.label);
-                const recommended = /\(recommended\)\s*$/i.test(option.label);
                 return (
-                  <button
+                  <OptionRow
                     key={option.label}
-                    type="button"
-                    role={q.multiSelect ? "checkbox" : "radio"}
-                    aria-checked={selected}
-                    data-choice-row=""
-                    tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
+                    option={option}
+                    index={index}
+                    selected={selected}
+                    multiple={!!q.multiSelect}
+                    tabbable={q.multiSelect || selected || (!chosen.length && index === 0)}
                     disabled={disabled}
-                    className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
-                    onClick={() => pick(option.label)}
-                  >
-                    <OptionLetter index={index} selected={selected} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-ui font-medium break-words text-fg-primary">
-                        {recommended ? withoutRecommended(option.label) : option.label}
-                        {recommended && (
-                          <span
-                            data-recommended=""
-                            className="ml-ds-2 text-xs font-normal text-fg-secondary"
-                          >
-                            {" Recommended"}
-                          </span>
-                        )}
-                      </span>
-                      {option.description && (
-                        <span className="block text-xs break-words text-fg-secondary">
-                          {option.description}
-                        </span>
-                      )}
-                    </span>
-                    <RowEnd multiple={!!q.multiSelect} selected={selected} />
-                  </button>
+                    onPick={() => pick(option.label)}
+                  />
                 );
               })}
               {q.allowOther !== false &&
@@ -1370,6 +1349,101 @@ interface State {
   answers: Record<string, string[]>;
   other: Record<string, string>;
   otherOpen: Record<string, boolean>;
+}
+
+/**
+ * A paged choice. Agents can send long ones, so on a desktop its label keeps to one line and its
+ * description to two, on a phone to two and three, each cut with an ellipsis; "Recommended" stays
+ * in view beside a cut label. Cut, hovering the row shows the whole of both in the tooltip, which
+ * touch has none of; whole, there is no tooltip.
+ */
+function OptionRow({
+  option,
+  index,
+  selected,
+  multiple,
+  tabbable,
+  disabled,
+  onPick,
+}: {
+  option: NonNullable<AgentPending["questions"][number]["options"]>[number];
+  index: number;
+  selected: boolean;
+  multiple: boolean;
+  tabbable: boolean;
+  disabled: boolean;
+  onPick: () => void;
+}) {
+  const compact = useContext(CompactLayoutContext);
+  const recommended = /\(recommended\)\s*$/i.test(option.label);
+  const label = recommended ? withoutRecommended(option.label) : option.label;
+  // Whether either text is cut, measured again as the row's width changes.
+  const [cut, setCut] = useState(false);
+  const measure = useCallback((text: HTMLElement | null) => {
+    if (!text) return;
+    const check = () =>
+      setCut(
+        Array.from(text.querySelectorAll<HTMLElement>("[data-clamp]")).some(
+          (part) =>
+            part.scrollHeight > part.clientHeight + 1 || part.scrollWidth > part.clientWidth + 1,
+        ),
+      );
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <SidebarTooltip
+      place="above"
+      // Kept mounted when nothing is cut, so the row is never remade (and focus lost) as it measures.
+      hidden={!cut}
+      content={
+        <>
+          <span className="block font-medium">{label}</span>
+          {option.description && <span className="block">{option.description}</span>}
+        </>
+      }
+    >
+      <button
+        type="button"
+        role={multiple ? "checkbox" : "radio"}
+        aria-checked={selected}
+        data-choice-row=""
+        data-cut={cut ? "" : undefined}
+        tabIndex={tabbable ? 0 : -1}
+        disabled={disabled}
+        className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
+        onClick={onPick}
+      >
+        <OptionLetter index={index} selected={selected} />
+        <span ref={measure} className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-ds-2">
+            <span
+              data-clamp=""
+              className={`min-w-0 text-ui font-medium text-fg-primary ${compact ? "line-clamp-2 break-words" : "truncate"}`}
+            >
+              {label}
+            </span>
+            {recommended && (
+              <span data-recommended="" className="shrink-0 text-xs font-normal text-fg-secondary">
+                {" Recommended"}
+              </span>
+            )}
+          </span>
+          {option.description && (
+            <span
+              data-clamp=""
+              className={`text-xs break-words text-fg-secondary ${compact ? "line-clamp-3" : "line-clamp-2"}`}
+            >
+              {option.description}
+            </span>
+          )}
+        </span>
+        <RowEnd multiple={multiple} selected={selected} />
+      </button>
+    </SidebarTooltip>
+  );
 }
 
 /**

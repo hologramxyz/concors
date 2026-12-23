@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import type { AgentPending } from "@concors/protocol";
 import { PendingInput } from "./pending-input";
+import { CompactLayoutContext } from "@/components/compact-layout";
 
 /**
  * The question card above the chat's composer, which pages (`paged`), beside the stacked card the
@@ -531,5 +532,83 @@ export const SomethingElseEnterSends: Story = {
     await expect(args.onRespond).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     await expect(args.onRespond).toHaveBeenCalledWith({ answers: { color: ["Teal\nish"] } });
+  },
+};
+
+/** Past the tooltip's wait, whether one shows or not. */
+const pause = () => new Promise((done) => setTimeout(done, 900));
+
+/**
+ * Long choices are cut, the label to one line and the description to two, and "Recommended" stays
+ * in view; hovering a cut row shows the whole of both. The question itself is never cut.
+ */
+export const CutOptionShowsWhole: Story = {
+  args: { paged: true, pending: tall },
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    const row = region.getByRole("radio", { name: /^Keep the drafts/ });
+    await waitFor(() => expect(row).toHaveAttribute("data-cut"));
+    const mark = row.querySelector("[data-recommended]");
+    const edge = row.getBoundingClientRect();
+    const box = mark?.getBoundingClientRect();
+    await expect(!!box && box.width > 0 && box.right <= edge.right).toBe(true);
+    const [label, description] = Array.from(row.querySelectorAll<HTMLElement>("[data-clamp]"));
+    await expect(label && getComputedStyle(label).textOverflow).toBe("ellipsis");
+    await expect(description && description.scrollHeight > description.clientHeight).toBe(true);
+    const lines = description
+      ? description.clientHeight / parseFloat(getComputedStyle(description).lineHeight)
+      : 0;
+    await expect(Math.round(lines)).toBeLessThanOrEqual(2);
+    const heading = region.getByRole("heading", { level: 3 });
+    await expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth + 1);
+    await userEvent.hover(row);
+    const tip = await within(document.body).findByRole("tooltip", {}, { timeout: 2000 });
+    await expect(tip).toHaveTextContent(tall.questions[0]?.options?.[0]?.description ?? "");
+    await expect(tip).toHaveTextContent(/so nothing is lost/);
+    await userEvent.unhover(row);
+  },
+};
+
+/** A choice that fits has no tooltip. */
+export const WholeOptionNoTooltip: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    const row = region.getByRole("radio", { name: /On this computer/ });
+    await expect(row).not.toHaveAttribute("data-cut");
+    await userEvent.hover(row);
+    await pause();
+    await expect(within(document.body).queryByRole("tooltip")).toBeNull();
+    await userEvent.unhover(row);
+  },
+};
+
+/** On a phone a label takes up to two lines and a description three, with no tooltip. */
+export const PhoneOptionLines: Story = {
+  args: { paged: true, pending: tall },
+  decorators: [
+    (Story) => (
+      <CompactLayoutContext.Provider value>
+        <div className="w-[358px]">
+          <Story />
+        </div>
+      </CompactLayoutContext.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    const row = region.getByRole("radio", { name: /^Keep the drafts/ });
+    const [label, description] = Array.from(row.querySelectorAll<HTMLElement>("[data-clamp]"));
+    await expect(label && getComputedStyle(label).webkitLineClamp).toBe("2");
+    await expect(description && getComputedStyle(description).webkitLineClamp).toBe("3");
+    // Cut for real: its words taller than what shows, on three lines at most.
+    await expect(description && description.scrollHeight > description.clientHeight).toBe(true);
+    const shown = description
+      ? description.clientHeight / parseFloat(getComputedStyle(description).lineHeight)
+      : 0;
+    await expect(Math.round(shown)).toBeLessThanOrEqual(3);
+    await userEvent.hover(row);
+    await pause();
+    await expect(within(document.body).queryByRole("tooltip")).toBeNull();
   },
 };
