@@ -111,6 +111,30 @@ export function changeWindow(
   return fitWindows({ open, minimized: minimized.slice(0, quickChatLimit), closed }, capacity);
 }
 
+/**
+ * The floating chats put back as `chat` collapses from its full page, as they were when `row.chat`
+ * expanded (`chat` may be another bot, which the full page switched to): in their order, `chat` in
+ * the place of the one that expanded.
+ */
+export function restoreRow(
+  row: { open: string[]; minimized: string[]; chat: string },
+  chat: string,
+  capacity: number,
+): BotWindows {
+  const open = row.open.includes(row.chat) ? row.open : [...row.open, row.chat];
+  const placed = open.flatMap((key) => (key === row.chat ? [chat] : key === chat ? [] : [key]));
+  // Too many to show (a narrow pane shows one): the one collapsing is among those shown.
+  const shown = placed.length > capacity ? [...placed.filter((key) => key !== chat), chat] : placed;
+  return fitWindows(
+    {
+      open: shown,
+      minimized: row.minimized.filter((key) => !placed.includes(key)),
+      closed: [],
+    },
+    capacity,
+  );
+}
+
 // A floating chat the person has resized. It stays in its corner by the launcher, so only its
 // size is kept: for the session (until the app quits), and a double-click on its header puts it
 // back to its own.

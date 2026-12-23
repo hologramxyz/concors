@@ -10,6 +10,14 @@ const listeners = new Set<() => void>();
 let floatable = "";
 let pending: string | null = null;
 let back: { room: string; go: () => void } | null = null;
+// The floating chats as they were when one of them expanded, by the dock's keys, oldest first, for
+// Collapse to put back: `chat` is the one that expanded, whose place the chat collapsing takes.
+export interface FloatingRow {
+  open: string[];
+  minimized: string[];
+  chat: string;
+}
+let parked: { room: string; row: FloatingRow } | null = null;
 
 const emit = () => {
   for (const listener of listeners) listener();
@@ -29,9 +37,13 @@ export function setFloatable(rooms: string[]) {
   emit();
 }
 
-/** Called as a floating chat opens full page, with the way back to the page it floated over. */
-export function rememberWayBack(room: string, go: () => void) {
+/**
+ * Called as a floating chat opens full page, with the way back to the page it floated over and
+ * the row of floating chats it leaves there.
+ */
+export function rememberWayBack(room: string, go: () => void, row?: FloatingRow) {
   back = { room, go };
+  parked = row ? { room, row } : null;
   emit();
 }
 
@@ -39,6 +51,7 @@ export function rememberWayBack(room: string, go: () => void) {
 export function passWayBack(from: string, to: string) {
   if (back?.room !== from || from === to) return;
   back = { room: to, go: back.go };
+  if (parked?.room === from) parked = { room: to, row: parked.row };
   emit();
 }
 
@@ -46,6 +59,7 @@ export function passWayBack(from: string, to: string) {
 export function forgetWayBack(room: string) {
   if (back?.room !== room) return;
   back = null;
+  parked = null;
   emit();
 }
 
@@ -71,6 +85,13 @@ export function float(room: string) {
   pending = room;
   emit();
   way?.();
+}
+
+/** The row to put back as this chat floats again, once: none if it was left some other way. */
+export function takeRow(room: string) {
+  const row = parked?.room === room ? parked.row : undefined;
+  parked = null;
+  return row;
 }
 
 /** The dock takes the request once it has opened that chat. */

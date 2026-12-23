@@ -49,7 +49,14 @@ import {
   unveil,
   type Box,
 } from "./bot-morph";
-import { passWayBack, rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
+import {
+  passWayBack,
+  rememberWayBack,
+  setFloatable,
+  takeRow,
+  took,
+  useFloatRequest,
+} from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
@@ -64,6 +71,7 @@ import {
   floatMaxHeight,
   floatRoom,
   resizeSize,
+  restoreRow,
   rowRight,
   rowWidth,
   type Edge,
@@ -441,12 +449,19 @@ function Dock(props: Props) {
     request && !compact
       ? entries.find((e) => !e.indexed && e.draft?.room === request)?.key
       : undefined;
+  // With the chats that were floating when it expanded, in their order, if it expanded from here.
+  const focusChat = useRef<string | null>(null);
   useEffect(() => {
     if (!request || !requested) return;
     took(request);
     toEnd.current = true;
     const width = dock.current?.parentElement?.clientWidth ?? 0;
-    setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
+    const capacity = dockLayout(width).capacity;
+    const row = takeRow(request);
+    focusChat.current = requested;
+    setWindows((prev) =>
+      row ? restoreRow(row, requested, capacity) : changeWindow(prev, requested, "open", capacity),
+    );
     setOpen(false);
   }, [request, requested]);
   // The surfaces that morph: the panel, and each floating chat by key. `morphFrom` is what the next
@@ -739,8 +754,15 @@ function Dock(props: Props) {
     if (wide && rail && railShown && railWas.current && !returned.current)
       reveal(rail, railWas.current);
     railWas.current = railShown && rail ? rail.getBoundingClientRect() : null;
+    // The chat that collapsed, among the row put back with it, takes focus, scrolled into view.
+    const collapsed = focusChat.current ? chatRefs.current.get(focusChat.current) : undefined;
+    focusChat.current = null;
+    if (collapsed && row && appeared.includes(collapsed)) {
+      const [inner, outer] = [collapsed.getBoundingClientRect(), row.getBoundingClientRect()];
+      if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
+    }
     for (const element of appeared) {
-      if (!ours || (panel && element !== panel)) continue;
+      if (!ours || (panel && element !== panel) || (collapsed && element !== collapsed)) continue;
       requestAnimationFrame(() => {
         if (element.contains(document.activeElement)) return;
         const field = element.querySelector<HTMLElement>(
@@ -1187,12 +1209,14 @@ function Dock(props: Props) {
                       onClick={() => {
                         close();
                         const room = current.draft?.room;
+                        // The row stays as it is, for Collapse to put back.
                         if (room && !current.away)
                           rememberWayBack(
                             room,
                             props.returnHere ??
                               (() =>
                                 (place.solo ? goSolo : go)(place.section, place.room, place.item)),
+                            { open: windows.open, minimized: windows.minimized, chat: current.key },
                           );
                         current.expand();
                       }}

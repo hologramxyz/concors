@@ -15,6 +15,7 @@ import {
   floatMin,
   floatRoom,
   resizeSize,
+  restoreRow,
 } from "./bot-windows";
 
 it("ends the row of chats just left of the rail, or of the panel while it is open", () => {
@@ -129,4 +130,27 @@ it("shrinks a chosen size to fit a smaller pane, down to the minimum", () => {
   // Only a pane smaller than the minimum makes it smaller still.
   expect(clampSize(big, { width: 300, height: 340 })).toEqual({ width: 300, height: 340 });
   expect(clampSize({ width: 100, height: 100 }, room)).toEqual(floatMin);
+});
+
+it("puts the floating row back as it was when a chat expanded, the collapsing chat in its place", () => {
+  const row = { open: ["a", "b", "c"], minimized: ["d"], chat: "b" };
+  expect(restoreRow(row, "b", Infinity)).toEqual({
+    open: ["a", "b", "c"],
+    minimized: ["d"],
+    closed: [],
+  });
+  // The full page switched to another bot: it takes the place of the one that expanded.
+  expect(restoreRow(row, "d", Infinity)).toEqual({
+    open: ["a", "d", "c"],
+    minimized: [],
+    closed: [],
+  });
+  expect(restoreRow(row, "c", Infinity).open).toEqual(["a", "c"]);
+  // A narrow pane shows one: the one collapsing, wherever it was.
+  expect(restoreRow(row, "b", 1).open).toEqual(["b"]);
+  expect(restoreRow({ ...row, chat: "c" }, "c", 1)).toEqual({
+    open: ["c"],
+    minimized: ["b", "a", "d"],
+    closed: [],
+  });
 });
