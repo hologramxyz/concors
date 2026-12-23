@@ -158,7 +158,7 @@ export const FirstOfThree: Story = {
     // Only marked, never chosen for the person.
     await expect(recommended).not.toBeChecked();
     await expect(region.queryByText(/\(Recommended\)/)).toBeNull();
-    await expect(region.getByRole("radio", { name: /Something else/ })).toBeVisible();
+    await expect(region.getByRole("textbox", { name: /^Other answer/ })).toBeVisible();
   },
 };
 
@@ -224,7 +224,7 @@ export const SomethingElseOpen: Story = {
   args: { paged: true, pending: three },
   play: async ({ canvasElement }) => {
     const region = within(card(canvasElement));
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
     const box = region.getByRole("textbox", { name: "Other answer: Where should drafts be kept?" });
     await expect(box).toHaveFocus();
     await userEvent.type(box, "In a shared folder");
@@ -353,7 +353,7 @@ export const FitsTheDock: Story = {
   play: async ({ canvasElement }) => {
     const section = card(canvasElement);
     const region = within(section);
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
     const dock = canvasElement.querySelector<HTMLElement>(".chat-prompts");
     await waitFor(() =>
       expect((dock?.scrollHeight ?? 0) - (dock?.clientHeight ?? 0)).toBeLessThanOrEqual(1),
@@ -373,7 +373,7 @@ export const TallQuestionScrollsRows: Story = {
   play: async ({ canvasElement }) => {
     const section = card(canvasElement);
     const region = within(section);
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
     const room = canvasElement.querySelector<HTMLElement>("[class*='container-type']");
     const box = section.getBoundingClientRect();
     await expect(box.height).toBeLessThanOrEqual((room?.clientHeight ?? 0) + 1);
@@ -456,7 +456,7 @@ export const SteadyBottomRow: Story = {
     ).toBeNull();
     const empty = row()?.getBoundingClientRect().height ?? 0;
     await expect(empty).toBeGreaterThan(0);
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
     const before = section.getBoundingClientRect().height;
     await userEvent.keyboard("Shared");
     await expect(region.getByRole("button", { name: "Next" })).toBeEnabled();
@@ -478,45 +478,60 @@ export const SteadyBottomRow: Story = {
 };
 
 /**
- * "Something else" is typed in its own row: its letter stays, the field takes the label's place,
- * and among several choices its checkbox stays at the end. A question with no choices keeps its
- * own answer box.
+ * "Something else" is a field from the start, in its own row with its letter, or among several its
+ * checkbox. Typing chooses it, clearing it unchooses it, and a single choice's pick replaces it. A
+ * question with no choices keeps its own answer box.
  */
 export const SomethingElseInItsRow: Story = {
   args: { paged: true, pending: three },
   play: async ({ canvasElement, args }) => {
     const section = card(canvasElement);
     const region = within(section);
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
     const field = region.getByRole("textbox", {
       name: "Other answer: Where should drafts be kept?",
     });
-    await expect(field).toHaveFocus();
-    await expect(field).toHaveAttribute("placeholder", "Something else…");
-    const row = field.closest("[data-choice-row]");
-    await expect(row).not.toBeNull();
+    // There from the start, and not focused until reached.
+    await expect(field).not.toHaveFocus();
+    await expect(field).toHaveAttribute("placeholder", "Something else");
+    const row = field.closest<HTMLElement>("[data-choice-row]");
     await expect(row).toHaveTextContent("C");
+    await expect(region.queryByRole("radio", { name: /Something else/ })).toBeNull();
     await expect(section.querySelectorAll("textarea")).toHaveLength(1);
+    // A click on the row, off the field, puts the caret in it.
+    await userEvent.click(row?.firstElementChild ?? field);
+    await expect(field).toHaveFocus();
+    await userEvent.keyboard("Shared");
+    await expect(row?.className).toContain("border-fg-primary");
+    await userEvent.keyboard("{Backspace>6/}");
+    await expect(row?.className).not.toContain("border-fg-primary");
+    await userEvent.keyboard("Shared");
     // Another pick replaces the words.
-    await userEvent.type(field, "Shared");
     await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await expect(field).toHaveValue("");
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
-    await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
-    const other = region.getByRole("textbox", { name: "Other answer: Which checks should run?" });
-    await expect(other).toHaveFocus();
     const tick = region.getByRole("checkbox", { name: "Something else" });
-    await expect(tick).toBeChecked();
-    await userEvent.type(other, "Snapshots");
-    await expect(region.getByText("2 selected")).toBeVisible();
-    // Unticked, the row is a choice again, and the words no longer count.
+    const other = region.getByRole("textbox", { name: "Other answer: Which checks should run?" });
+    // Empty, its checkbox puts the caret in the field; typing ticks it.
     await userEvent.click(tick);
-    await expect(region.queryByRole("textbox", { name: /Other answer/ })).toBeNull();
-    await expect(region.getByRole("checkbox", { name: /Something else/ })).not.toBeChecked();
+    await expect(other).toHaveFocus();
+    await expect(tick).not.toBeChecked();
+    await userEvent.keyboard("Snapshots");
+    await expect(tick).toBeChecked();
+    await expect(region.getByText("2 selected")).toBeVisible();
+    // Unticked, its words stay but no longer count; ticked again, they do.
+    await userEvent.click(tick);
+    await expect(tick).not.toBeChecked();
+    await expect(other).toHaveValue("Snapshots");
     await expect(region.getByText("1 selected")).toBeVisible();
-    await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
-    await userEvent.keyboard("{Enter}");
+    await userEvent.click(tick);
+    await expect(region.getByText("2 selected")).toBeVisible();
+    // Cleared, it unticks.
+    await userEvent.clear(other);
+    await expect(tick).not.toBeChecked();
+    await expect(region.getByText("1 selected")).toBeVisible();
+    await userEvent.type(other, "Snapshots{Enter}");
     await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
     await expect(
       region.getByRole("textbox", { name: "Anything else to keep in mind?" }),
@@ -534,7 +549,7 @@ export const SomethingElseEnterSends: Story = {
   args: { paged: true, pending: single },
   play: async ({ canvasElement, args }) => {
     const region = within(card(canvasElement));
-    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
     await userEvent.keyboard("Teal{Shift>}{Enter}{/Shift}ish");
     await expect(region.getByRole("textbox", { name: /Other answer/ })).toHaveValue("Teal\nish");
     await expect(args.onRespond).not.toHaveBeenCalled();

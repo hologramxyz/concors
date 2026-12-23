@@ -894,13 +894,13 @@ function PagedQuestions({
   const [other, setOther] = useState<Record<string, string>>(() =>
     Object.fromEntries(questions.map((q) => [q.id, q.defaultValue ?? ""])),
   );
-  // Which questions' "Something else" is chosen, its answer box open: one with words already.
+  // Which questions' "Something else" is chosen: typing in its field chooses it, clearing the
+  // field or its checkbox unchoose it. One with words already starts chosen.
   const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(questions.map((q) => [q.id, !!q.defaultValue])),
   );
-  // Opened by the person just now, so the box takes focus; not when paging back to it.
-  const [focusBox, setFocusBox] = useState(false);
   const hintId = useId();
+  const otherId = useId();
   const section = useRef<HTMLElement>(null);
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
@@ -989,7 +989,6 @@ function PagedQuestions({
   }, [page]);
   const go = (to: number) => {
     stopBeat();
-    setFocusBox(false);
     moved.current = true;
     settleNow.current = true;
     window.clearTimeout(settleTimer.current);
@@ -1056,20 +1055,19 @@ function PagedQuestions({
       else submit(next);
     }, PICK_BEAT);
   };
-  const chooseOther = () => {
+  // A multiple choice's "Something else" checkbox: unticks it, keeping its words; ticks it again
+  // when it has words; empty, it puts the caret in the field, where typing ticks it.
+  const toggleOther = (row: HTMLElement | null) => {
     stopBeat();
-    const open = q.multiSelect ? !otherOpen[q.id] : true;
-    setOtherOpen((current) => ({ ...current, [q.id]: open }));
-    setFocusBox(open);
-    if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
-    // Unticked, the field gives way to the row again, and focus stays on it.
-    if (!open)
-      requestAnimationFrame(() =>
-        section.current?.querySelector<HTMLElement>("button[data-other-row]")?.focus(),
-      );
+    if (otherOpen[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: false }));
+    else if (other[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: true }));
+    else row?.querySelector("textarea")?.focus();
   };
   const changeText = (value: string) => {
+    stopBeat();
     setOther((current) => ({ ...current, [q.id]: value }));
+    // Words in "Something else" choose it, in place of a single choice's pick.
+    if (options.length) setOtherOpen((current) => ({ ...current, [q.id]: value !== "" }));
     if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
   };
   // A question with no choices has the answer box alone; "Something else" is typed in its row.
@@ -1126,8 +1124,8 @@ function PagedQuestions({
         if (/^[a-z]$/i.test(event.key)) {
           const row = rows[event.key.toLowerCase().charCodeAt(0) - 97];
           if (!row) return;
-          // "Something else" typed in its row: its letter goes to the field, or, ticked among
-          // several, to its checkbox, which unticks it as a letter does any other row.
+          // "Something else": its letter goes to the field, or among several to its checkbox,
+          // which ticks or unticks it as a letter does any other row.
           const control =
             row instanceof HTMLButtonElement ? row : row.querySelector<HTMLElement>("button");
           if (control?.matches(":disabled")) return;
@@ -1217,62 +1215,50 @@ function PagedQuestions({
                   />
                 );
               })}
-              {q.allowOther !== false &&
-                // Chosen, the row is the field, as a secret answer's is in the dialog: its letter
-                // stays, and among several its checkbox, which unticks it.
-                (otherOpen[q.id] ? (
-                  <div
-                    data-choice-row=""
-                    data-other-row=""
-                    className={`${letteredOptionRow} ${optionCard(true)}`}
-                  >
-                    {q.multiSelect ? (
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked
-                        aria-label="Something else"
-                        disabled={disabled}
-                        className="mobile-hit-area flex w-[18px] shrink-0 justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        onClick={chooseOther}
-                      >
-                        <ChoiceMark multiple selected />
-                      </button>
-                    ) : (
-                      <OptionLetter index={options.length} selected />
-                    )}
-                    <OtherField
-                      aria-label={`Other answer: ${q.question}`}
-                      placeholder={q.placeholder ?? "Something else…"}
-                      value={other[q.id] ?? ""}
+              {q.allowOther !== false && (
+                // "Something else" is a field from the start, in a row as the others are: its
+                // letter, or among several its checkbox, and its words where a label would be. A
+                // click anywhere on it puts the caret in the field.
+                <label
+                  // The field, not a multiple choice's checkbox before it, takes the row's clicks.
+                  htmlFor={otherId}
+                  data-choice-row=""
+                  data-other-row=""
+                  className={`${letteredOptionRow} ${optionCard(!!otherOpen[q.id])} cursor-text focus-within:border-focus`}
+                >
+                  {q.multiSelect ? (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={!!otherOpen[q.id]}
+                      aria-label="Something else"
                       disabled={disabled}
-                      maxLength={16000}
-                      autoFocus={focusBox}
-                      onText={changeText}
-                      onEnter={() => {
-                        if (waiting || q.required === false) advance();
+                      className="mobile-hit-area flex w-[18px] shrink-0 cursor-default justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        toggleOther(event.currentTarget.closest("label"));
                       }}
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    role={q.multiSelect ? "checkbox" : "radio"}
-                    aria-checked={false}
-                    data-choice-row=""
-                    data-other-row=""
-                    tabIndex={q.multiSelect ? 0 : -1}
+                    >
+                      <ChoiceMark multiple selected={!!otherOpen[q.id]} />
+                    </button>
+                  ) : (
+                    <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                  )}
+                  <OtherField
+                    id={otherId}
+                    aria-label={`Other answer: ${q.question}`}
+                    placeholder={q.placeholder ?? "Something else"}
+                    value={other[q.id] ?? ""}
                     disabled={disabled}
-                    className={`group/choice ${letteredOptionRow} ${optionCard(false)}`}
-                    onClick={chooseOther}
-                  >
-                    <RowMark index={options.length} multiple={!!q.multiSelect} selected={false} />
-                    <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
-                      Something else
-                    </span>
-                    {!q.multiSelect && <RowEnd selected={false} />}
-                  </button>
-                ))}
+                    maxLength={16000}
+                    onText={changeText}
+                    onEnter={() => {
+                      if (waiting || q.required === false) advance();
+                    }}
+                  />
+                  {!q.multiSelect && otherOpen[q.id] && <RowEnd selected />}
+                </label>
+              )}
             </div>
           )}
           {boxOpen && (
@@ -1284,7 +1270,6 @@ function PagedQuestions({
                 placeholder={q.placeholder ?? "Type your answer…"}
                 disabled={disabled}
                 maxLength={16000}
-                autoFocus={focusBox}
                 className="text-ui"
                 onChange={(event) => changeText(event.target.value)}
                 onKeyDown={(event) => {
@@ -1479,8 +1464,8 @@ function OptionRow({
 }
 
 /**
- * "Something else" once chosen, typed in its own row: one line at first, it grows with its words as
- * the answer box does, then scrolls. Enter moves on; Shift+Enter starts a line.
+ * "Something else", typed in its own row: one line at first, it grows with its words as the answer
+ * box does, then scrolls. Enter moves on; Shift+Enter starts a line.
  */
 function OtherField({
   value,
