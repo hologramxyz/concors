@@ -86,7 +86,7 @@ import {
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
-import { THINKING_ALOUD, writingWords, type WorkingFace } from "./working-face";
+import { THINKING_ALOUD, useSteadyFace, writingWords, type WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
 import type { CharacterState } from "@concors/supervisor-character";
 import { useAvatarKeeper } from "./avatar-keeper";
@@ -327,6 +327,9 @@ export function TeamConversation({
   );
   // A bot reply's avatar, kept from the row that streams it to the row that stores it.
   const keeper = useAvatarKeeper();
+  // What a personal bot's working row shows: its turn's face, without "Thinking" flashing between
+  // two tools.
+  const steadyFace = useSteadyFace(local?.face);
   // The replies whose first words have arrived while this conversation is open: their bot is
   // pleased once, at those words (`success`, which settles to idle by itself).
   const [talking, setTalking] = useState<ReadonlySet<string>>(() => new Set());
@@ -757,7 +760,14 @@ export function TeamConversation({
       !sending && tail?.botId && promptIndex < topMessages.length - 1 ? tail : undefined;
     const live = reply && local.working && writingWords(face) ? reply : undefined;
     const working = !live && (local.working || face.state === "needsInput" || !!sending);
-    return { face, prompt, live, working, before: working ? reply?.id : undefined };
+    return {
+      face,
+      shown: steadyFace ?? face,
+      prompt,
+      live,
+      working,
+      before: working ? reply?.id : undefined,
+    };
   })();
 
   const renderWorking = (inThread: boolean) => {
@@ -845,12 +855,12 @@ export function TeamConversation({
                 }
               : {
                   role: "status",
-                  "aria-label": workingLabel(personalTurn.face.label),
+                  "aria-label": workingLabel(personalTurn.shown.label),
                   "data-team-working": "",
                 })}
             className="selectable wrap-anywhere"
-            status={personalTurn.face.label}
-            loader={personalTurn.face.loader}
+            status={personalTurn.shown.label}
+            loader={personalTurn.shown.loader}
             arriveAfter={
               outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
             }
@@ -858,7 +868,7 @@ export function TeamConversation({
             avatar={keptAvatar(
               personalTurn.prompt,
               personalTurn.face.state !== "needsInput",
-              personalTurn.live ? "success" : personalTurn.face.state,
+              personalTurn.live ? "success" : personalTurn.shown.state,
             )}
           >
             {personalTurn.live && <BotAnswer>{personalTurn.live.text}</BotAnswer>}

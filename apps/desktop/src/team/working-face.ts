@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { AgentItem } from "@concors/protocol";
 import type { CharacterState } from "@concors/supervisor-character";
 import { LIVE_VERBS, currentTool, currentToolLabel, planningNow } from "@/agents/turn-status";
@@ -79,4 +80,31 @@ export function workingFace(
     default:
       return { ...THINKING, label };
   }
+}
+
+/**
+ * How long a tool's face holds when the turn says it is only thinking: between two tools a turn
+ * runs none for a moment, and "Thinking" would flash between their words.
+ */
+export const THINKING_HOLD = 500;
+
+const sameFace = (a: WorkingFace | undefined, b: WorkingFace | undefined) =>
+  a === b || (!!a && !!b && a.state === b.state && a.loader === b.loader && a.label === b.label);
+
+/**
+ * The face to show for `face`: the same, except that a tool's face gives way to thinking only once
+ * the turn has thought for THINKING_HOLD, so back-to-back tools go from one to the next. Any other
+ * change shows at once. It only changes what is shown: what the turn does now is still `face`.
+ */
+export function useSteadyFace(face: WorkingFace | undefined) {
+  const [shown, setShown] = useState(face);
+  const pausing =
+    !!face && !!shown && writingWords(face) && !writingWords(shown) && shown.state !== "needsInput";
+  if (!pausing && !sameFace(face, shown)) setShown(face);
+  useEffect(() => {
+    if (!pausing) return;
+    const timer = window.setTimeout(() => setShown(THINKING_ALOUD), THINKING_HOLD);
+    return () => window.clearTimeout(timer);
+  }, [pausing]);
+  return pausing ? shown : face;
 }
