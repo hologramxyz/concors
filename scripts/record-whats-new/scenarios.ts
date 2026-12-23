@@ -76,6 +76,28 @@ async function openSettings(page: Page) {
   return page.getByRole("navigation", { name: "Settings" });
 }
 
+/**
+ * The window, 16:10, up to its content panel's edge on the sides named: the strip of the window's
+ * background between the panel and the window's edge would read as a border round the picture.
+ * It keeps to those edges and gives up what lies beyond the others.
+ */
+async function toPanel(page: Page, sides: { left?: boolean; right?: boolean; bottom?: boolean }) {
+  const panel = await page.locator("[data-content-panel]").first().boundingBox();
+  const view = page.viewportSize();
+  if (!panel || !view) throw new Error("No content panel");
+  const left = sides.left ? panel.x : 0;
+  const right = sides.right ? panel.x + panel.width : view.width;
+  const bottom = sides.bottom ? panel.y + panel.height : view.height;
+  const width = Math.min(right - left, bottom * 1.6);
+  const height = width / 1.6;
+  return {
+    x: sides.left ? left : right - width,
+    y: sides.bottom ? bottom - height : 0,
+    width,
+    height,
+  };
+}
+
 export const SCENARIOS: Record<string, Scenario> = {
   // 0.20.21, Make a bot from its character. The real flow ends on another screen (the new bot's
   // settings, where its role shows), so it is one scene of the app's own parts instead: the name
@@ -114,7 +136,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       await file.click();
       await expect(editor).toBeVisible();
       return {
-        around: [page.locator("body")],
+        // The window's background shows only left of the editor's panel.
+        around: await toPanel(page, { left: true }),
         act: async () => {
           await page.getByRole("button", { name: "Close src/greeting.ts file" }).click();
           await expect(editor).toHaveCount(0);
@@ -140,7 +163,8 @@ export const SCENARIOS: Record<string, Scenario> = {
       await plugins.click();
       await expect(loaded).toContainText("acme");
       return {
-        around: [page.locator("body")],
+        // The window's background shows only right of and below the page's panel.
+        around: await toPanel(page, { right: true, bottom: true }),
         act: async () => {
           // A short page that needs no fixture, so nothing on it runs past the window's edge.
           await nav.getByRole("button", { name: "About", exact: true }).click();

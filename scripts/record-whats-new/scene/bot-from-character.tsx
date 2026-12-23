@@ -5,8 +5,8 @@
 // becomes "@name" and its role fades up. After "writer" the three bots stand side by side, then
 // the other two leave and designer returns to the middle, where the loop began. Each look and role
 // is the app's own for that name. Drawn with the app's own parts (the character, the field, the
-// settings card's name and role) in the frame the other clips show the app in: the window's
-// background around its content panel. It plays the change; it does not run the app.
+// settings card's name and role) on the app's content panel, as the other clips show the app. It
+// plays the change; it does not run the app.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SupervisorCharacter } from "@concors/supervisor-character";
 import "@concors/supervisor-character/styles.css";
@@ -42,12 +42,6 @@ const HOLD = 1000;
 const FINALE_HOLD = 1500;
 /** From one bot's middle to the next when they stand side by side, in the bots' CSS pixels. */
 const APART = 112;
-/**
- * The frame, drawn as large as the Plugins clip draws the app's (filmed at 2x in an 800-wide
- * window and scaled to the 1024-pixel frame: 1.28 frame pixels to a CSS pixel; this scene is drawn
- * at 4x), so the background, the panel's corners and the space around it match.
- */
-const FRAME = 1.28 / 4;
 /** The bots, as large as three side by side allow with room around them. */
 const SCALE = 0.68;
 
@@ -336,16 +330,12 @@ export const BotFromCharacter: SceneView = ({ t, drawn }) => {
   });
   useEffect(() => drawn());
   return (
-    // The window's background and its content panel, as the other clips show the app.
-    <div className="h-dvh w-dvw bg-sidebar">
-      <div className="flex size-full" style={{ zoom: FRAME }}>
-        <div className="m-2 flex flex-1 items-center justify-center rounded-lg bg-background shadow-xs">
-          <div ref={group} className="grid pb-ds-2" style={{ zoom: SCALE / FRAME }}>
-            {bots(t, shift).map(({ key, ...bot }) => (
-              <Bot key={key} {...bot} />
-            ))}
-          </div>
-        </div>
+    // The app's content panel, to the picture's edges: the frame rounds its corners.
+    <div className="flex h-dvh w-dvw items-center justify-center bg-background">
+      <div ref={group} className="grid pb-ds-2" style={{ zoom: SCALE }}>
+        {bots(t, shift).map(({ key, ...bot }) => (
+          <Bot key={key} {...bot} />
+        ))}
       </div>
     </div>
   );
