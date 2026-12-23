@@ -503,8 +503,8 @@ function Dock(props: Props) {
   const visible = open ? [] : active;
   // One surface at a time: the launcher hides while the panel or a floating chat is open.
   const showRail = open || !visible.length;
-  // The bot whose full chat this page is (on Teams) is not in the launcher as well; when it is the
-  // only bot, the launcher waits until the person leaves its chat.
+  // The bot whose full chat this page is (on Teams) is not in the launcher or the panel as well;
+  // when it is the only bot, the launcher waits until the person leaves its chat.
   const fullChat =
     props.onTeams && (place.section === "room" || place.section === "agent-bot")
       ? place.room
@@ -600,9 +600,10 @@ function Dock(props: Props) {
   const create = (
     <NewBot personal={canCreatePersonal} team={canCreateTeam} busy={busy} close={close} />
   );
+  // The panel lists what the stack stands for: its faces and "+N", never the bot already full size.
   const directory = (
     <BotDirectory
-      entries={entries}
+      entries={stacked}
       busy={busy}
       error={error}
       openChat={(entry) => void openChat(entry)}

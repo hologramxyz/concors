@@ -247,3 +247,32 @@ test("with reduced motion, hovering the launcher plays no expression", async ({ 
   }
   expect(await stackBoxes(page)).toEqual(before);
 });
+
+test("the Bots panel leaves out the bot whose full chat is open, as the stack does", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research", "notes", "ops"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const rows = dock.getByRole("button", { name: /^(pm|scribe|research|notes|ops)\b/ });
+  await launcher.click();
+  await expect(rows).toHaveCount(5);
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await dock.getByRole("button", { name: "Expand", exact: true }).click();
+  // Three faces and "+1" in the stack, the same four in the panel, pm in neither.
+  await expect(launcher).toHaveAccessibleName("Bots: scribe, research, notes and 1 more");
+  await launcher.click();
+  await expect(rows).toHaveCount(4);
+  await expect(dock.getByRole("button", { name: "pm", exact: true })).toHaveCount(0);
+  // Search follows the same rule: "p" finds ops, not pm.
+  await dock.getByRole("searchbox", { name: "Search bots" }).fill("p");
+  await expect(rows).toHaveCount(1);
+  await expect(dock.getByRole("button", { name: "ops", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Off its chat, pm is back in both.
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(launcher).toHaveAccessibleName("Bots: pm, scribe, research and 2 more");
+  await launcher.click();
+  await expect(rows).toHaveCount(5);
+});
