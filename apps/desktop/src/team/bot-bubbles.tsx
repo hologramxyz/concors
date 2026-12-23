@@ -34,6 +34,22 @@ import { WorkingStatus } from "./working-status";
 export const ARRIVE =
   "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
+/**
+ * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
+ * starts once your message's own entrance has finished. Decided when the row mounts and kept, so a
+ * later render never restarts it. Without `after` (a conversation opened while its bot works), the
+ * row is simply there.
+ */
+function useArrival(after: number | undefined) {
+  const [delay] = useState(after);
+  return delay === undefined
+    ? {}
+    : {
+        className: ARRIVE,
+        style: { animationDelay: `${Math.round(delay)}ms`, animationFillMode: "backwards" },
+      };
+}
+
 /** A bot's bubble: the raised surface, the corner next to the bot (bottom left) at 8. */
 export function BotBubble({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -256,11 +272,23 @@ export function BubbleRow({
 export function BubbleWorking({
   avatar,
   status,
+  arriveAfter,
+  className,
   ...props
-}: ComponentProps<"div"> & { avatar: ReactNode; status?: string | undefined }) {
+}: ComponentProps<"div"> & {
+  avatar: ReactNode;
+  status?: string | undefined;
+  /** Arrives like a message, this many ms from now (useArrival). */
+  arriveAfter?: number | undefined;
+}) {
+  const arrival = useArrival(arriveAfter);
   return (
     // As tall as a one-line reply, the avatar at its foot: where the reply's avatar will be.
-    <div className="mt-ds-4 flex min-w-0 items-end gap-ds-2" {...props}>
+    <div
+      className={cn("mt-ds-4 flex min-w-0 items-end gap-ds-2", arrival.className, className)}
+      style={arrival.style}
+      {...props}
+    >
       <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
       <div className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
         <WorkingStatus label={status} />
@@ -286,12 +314,15 @@ export function BubbleLive({
   avatar,
   status,
   text,
+  arriveAfter,
   children,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /** The row arrives like a message, this many ms from now (useArrival). */
+  arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
   text: string;
   /** Those words, drawn. */
@@ -308,12 +339,14 @@ export function BubbleLive({
     setLeaving(talking && !reduced);
   }
   const showStatus = !talking || leaving;
+  const arrival = useArrival(arriveAfter);
   return (
     <div
       data-bubble-row="bot"
       data-first=""
       data-last=""
-      className={cn("mt-ds-4 flex min-w-0 flex-col", className)}
+      className={cn("mt-ds-4 flex min-w-0 flex-col", arrival.className, className)}
+      style={arrival.style}
       {...props}
     >
       <div className="flex min-w-0 items-end gap-ds-2">
@@ -334,7 +367,7 @@ export function BubbleLive({
                 ONE_LINE_BUBBLE,
                 talking
                   ? "pointer-events-none absolute bottom-0 left-0 animate-out duration-(--ds-motion-duration-base-out) ease-ds-in fade-out-0 fill-mode-forwards"
-                  : "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-quick) motion-safe:ease-ds-out motion-safe:fade-in-0",
+                  : undefined,
               )}
               onAnimationEnd={(event) => {
                 if (talking && event.target === event.currentTarget) setLeaving(false);

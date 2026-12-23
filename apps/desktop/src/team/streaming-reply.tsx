@@ -86,9 +86,12 @@ export function WorkingRow({
   bot,
   direct = false,
   status,
+  arriveAfter,
 }: {
   bot: TeamView["bots"][number] | undefined;
   direct?: boolean;
+  /** In a bot conversation it arrives like a message, after your own (BubbleWorking). */
+  arriveAfter?: number | undefined;
   /** What the turn says it is doing, if it says. */
   status?: string | undefined;
 }) {
@@ -100,6 +103,7 @@ export function WorkingRow({
         aria-label={workingLabel(status)}
         data-team-working=""
         status={status}
+        arriveAfter={arriveAfter}
         avatar={
           <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
         }
@@ -164,6 +168,7 @@ export function StreamingReply({
   end,
   onText,
   avatar,
+  arriveAfter,
 }: {
   team: string;
   room: string;
@@ -183,6 +188,8 @@ export function StreamingReply({
    * stored reply that replaces this row has the very same one.
    */
   avatar?: ReactNode;
+  /** In a bot conversation the row arrives like a message, after your own (BubbleLive). */
+  arriveAfter?: number | undefined;
 }) {
   const text = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
@@ -199,6 +206,7 @@ export function StreamingReply({
           ? { "data-team-stream": turn?.id, "aria-busy": true, "aria-live": "off" as const }
           : { role: "status", "aria-label": workingLabel(undefined), "data-team-working": "" })}
         className="selectable wrap-anywhere"
+        arriveAfter={arriveAfter}
         text={text}
         avatar={
           avatar ?? (

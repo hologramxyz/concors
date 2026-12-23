@@ -669,3 +669,33 @@ export const ReducedMotion: Story = {
     await expect(fresh).toBe(0);
   },
 };
+
+/**
+ * Right after you send, the working row arrives like a message (fade and rise), starting once
+ * your message's own entrance has finished, rather than appearing at full in one frame.
+ */
+export const WorkingArrives: Story = {
+  render: () => (
+    <Column>
+      <Own first minutes={0}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive
+        role="status"
+        aria-label={workingLabel(undefined)}
+        text=""
+        arriveAfter={200}
+        avatar={avatar(true)}
+      />
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row.style.animationDelay).toBe("200ms");
+    await expect(row.style.animationFillMode).toBe("backwards");
+    // Held back: still clear while your message comes in.
+    await expect(Number(getComputedStyle(row).opacity)).toBeLessThan(0.05);
+    await waitFor(() => expect(Number(getComputedStyle(row).opacity)).toBe(1), { timeout: 1500 });
+  },
+};

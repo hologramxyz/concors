@@ -1020,6 +1020,8 @@ export function Chat({
         // Decorative: the status above the composer says what the turn is doing.
         <BubbleWorking
           aria-hidden="true"
+          // Right after you send, it arrives once your message has (SendingBubble).
+          arriveAfter={outgoing ? duration("base") : undefined}
           avatar={bot.avatar(true)}
           status={
             agent?.status === "working"

@@ -64,6 +64,16 @@ export class Arrivals {
   }
 
   /**
+   * How long (ms) the entrance of the bubble shown as `id` (your message, sending) still has to
+   * run, so what answers it can arrive after it; undefined when it was never shown here (a
+   * conversation opened while its bot works).
+   */
+  entranceLeft(id: string, length: number, now = performance.now()) {
+    const since = this.#shown.get(id);
+    return since === undefined ? undefined : Math.max(0, length - (now - since));
+  }
+
+  /**
    * How far (ms) into its arrival the bubble shown as `id` had got, when the message stored under
    * that id replaces it while the arrival (`length` ms) is still under way: the stored row carries
    * on from there rather than starting again or cutting it short. Null once it had finished.

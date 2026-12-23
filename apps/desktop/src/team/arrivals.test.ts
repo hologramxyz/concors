@@ -64,6 +64,16 @@ describe("Arrivals", () => {
     expect(arrivals.resume("never-sent", 200, 1300)).toBeNull();
   });
 
+  it("says how long your message's entrance has left, for the row that answers it", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.shown("mine", 1000);
+    expect(arrivals.entranceLeft("mine", 200, 1000)).toBe(200);
+    expect(arrivals.entranceLeft("mine", 200, 1150)).toBe(50);
+    expect(arrivals.entranceLeft("mine", 200, 1400)).toBe(0);
+    expect(arrivals.entranceLeft("history", 200, 1400)).toBeUndefined();
+  });
+
   it("gives a reply that arrives whole the avatar of the row that waited for it", () => {
     const arrivals = new Arrivals();
     arrivals.open();

@@ -757,6 +757,7 @@ export function TeamConversation({
               <StreamingReply
                 key={bot ? prompt : (turn?.id ?? prompt)}
                 avatar={bot && keptAvatar(prompt, index === 0)}
+                arriveAfter={bot && arrivals.entranceLeft(prompt, duration("base"))}
                 team={teamId}
                 room={id}
                 turn={turn}
@@ -773,7 +774,14 @@ export function TeamConversation({
           })
         }
         {turns.length === 0 && (local?.working || (outgoing && (!bot || local))) && (
-          <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
+          <WorkingRow
+            bot={bot}
+            direct={!!bot}
+            status={local?.status}
+            arriveAfter={
+              outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
+            }
+          />
         )}
       </>
     );
