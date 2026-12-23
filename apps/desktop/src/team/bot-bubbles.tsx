@@ -31,9 +31,13 @@ import { WorkingStatus } from "./working-status";
 /**
  * A row arriving at the foot of the chat: a short fade as it rises from just below its place
  * (`base`, `out`). Reduced motion: it is simply there.
+ *
+ * The length is the animation's own (`animation-duration-*`), not `duration-*`, which would also give
+ * the element a transition of that length on every property: a streaming bubble's size would then
+ * lag behind its words.
  */
 export const ARRIVE =
-  "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+  "motion-safe:animate-in motion-safe:animation-duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
 /**
  * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it

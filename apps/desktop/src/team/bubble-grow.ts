@@ -1,89 +1,81 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { duration, reducedMotion } from "@/lib/motion";
+import { duration, move, outCurve } from "@/lib/motion";
 
 /**
- * A streaming reply's bubble grows to its new size instead of jumping to it each time more text
- * arrives (docs/design-system/motion.md, rule 1): its width while the words fill the first line,
- * then its height, a line at a time. The words inside are laid out at the bubble's new size at once
- * and the bubble's edge catches up over them, so nothing wraps again while it moves. A change that
- * arrives mid-move carries on from where the edge is. The curve is `out`, not `move`: a stream
- * retargets every few frames, and a curve that starts slowly would stall at each one.
+ * A streaming reply's bubble grows downward to fit its words instead of jumping a line at a time
+ * (docs/design-system/motion.md, rule 1). Only its height moves. Its width is always its natural
+ * one, as wide as its text up to the column's limit, so the words are laid out once at the size they
+ * keep: the first line widens with its words, and from the first wrapped line on the bubble is at
+ * its full width. A bubble whose width eased would hold its words in a narrower box than theirs, and
+ * they would wrap into a thin column, then wrap again as the edge caught up.
  *
- * `from`, on the first run, is what the bubble grows out of: the working status it replaces. With
- * none, a bubble starts at its own size. Reduced motion sizes it at once.
+ * The height steps on whole pixels, so what sits at the row's foot (the avatar, beside the last
+ * line) never lands between two. A change that arrives mid-move carries on from where the edge is.
+ * The curve is `out`, not `move`: a stream retargets every few frames, and a curve that starts
+ * slowly would stall at each one.
+ *
+ * `from`, on the first run, is what the bubble grows out of: the working status it replaces, which
+ * is a one-line bubble tall, so a one-line reply takes its place without moving. With none, a bubble
+ * starts at its own size. Reduced motion sizes it at once.
  *
  * Between moves the bubble keeps no size of its own, so it follows the column like any other.
  */
 export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | null>) {
-  /** The bubble, whose size moves. */
+  /** The bubble, whose height moves. */
   const bubble = useRef<HTMLDivElement>(null);
-  /** What is in it, laid out at the new size at once. */
+  /** What is in it (its words, for useFreshText). */
   const content = useRef<HTMLDivElement>(null);
   /**
-   * The size it was drawn at. By the time a change is seen the new words are already laid out, so
-   * the size to grow from is the one remembered from before: from the last change, or from the
+   * The height it was drawn at. By the time a change is seen the new words are already laid out, so
+   * the height to grow from is the one remembered from before: from the last change, or from the
    * column resizing it in between.
    */
-  const drawn = useRef<{ width: number; height: number } | null>(null);
-  const moving = useRef(false);
-  const timer = useRef<number | undefined>(undefined);
+  const drawn = useRef<number | null>(null);
+  /** The height held mid-move, or null when it is not moving. */
+  const held = useRef<number | null>(null);
+  const stop = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     const element = bubble.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
-      if (!moving.current) drawn.current = element.getBoundingClientRect();
+      if (held.current === null) drawn.current = element.getBoundingClientRect().height;
     });
     observer.observe(element);
     return () => {
       observer.disconnect();
-      window.clearTimeout(timer.current);
+      stop.current?.();
     };
   }, []);
   useLayoutEffect(() => {
     const element = bubble.current;
-    const inner = content.current;
-    if (!element || !inner) return;
-    // Mid-move, the edge is where the held size has got to; otherwise where it was last drawn, or
-    // on its first change what it grows out of.
-    const start = moving.current
-      ? element.getBoundingClientRect()
-      : (drawn.current ?? from?.current?.getBoundingClientRect());
+    if (!element) return;
+    const start =
+      held.current ?? drawn.current ?? from?.current?.getBoundingClientRect().height ?? null;
+    stop.current?.();
     const settle = () => {
-      moving.current = false;
-      element.style.transition = "";
-      element.style.width = "";
+      held.current = null;
       element.style.height = "";
       element.style.overflow = "";
-      inner.style.width = "";
-      drawn.current = element.getBoundingClientRect();
+      drawn.current = element.getBoundingClientRect().height;
     };
-    window.clearTimeout(timer.current);
-    // Its natural size, with nothing held.
-    element.style.transition = "none";
-    element.style.width = "";
+    // Its natural height, with nothing held.
     element.style.height = "";
-    inner.style.width = "";
-    const end = element.getBoundingClientRect();
-    if (
-      !start ||
-      reducedMotion() ||
-      (Math.abs(end.width - start.width) < 0.5 && Math.abs(end.height - start.height) < 0.5)
-    ) {
+    const end = Math.round(element.getBoundingClientRect().height);
+    if (start === null || Math.abs(end - start) < 0.5) {
       settle();
       return;
     }
-    moving.current = true;
-    inner.style.width = `${inner.getBoundingClientRect().width}px`;
     element.style.overflow = "clip";
-    element.style.width = `${start.width}px`;
-    element.style.height = `${start.height}px`;
-    // The held size is laid out before the transition to the new one starts.
-    void element.offsetWidth;
-    const length = "var(--ds-motion-duration-base) var(--ds-motion-easing-out)";
-    element.style.transition = `width ${length}, height ${length}`;
-    element.style.width = `${end.width}px`;
-    element.style.height = `${end.height}px`;
-    timer.current = window.setTimeout(settle, duration("base") + 50);
+    stop.current = move(
+      duration("base"),
+      (progress) => {
+        const height = Math.round(start + (end - start) * progress);
+        held.current = height;
+        element.style.height = `${height}px`;
+      },
+      settle,
+      outCurve,
+    );
   }, [change, from]);
   return { bubble, content };
 }
