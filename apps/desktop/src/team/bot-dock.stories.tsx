@@ -225,13 +225,13 @@ async function expectSurface(surface: Element, corner: DOMRect, reduced = false)
   await expect(from?.["borderRadius"]).toBe(`${Math.min(corner.height, corner.width) / 2}px`);
   await expect(parseFloat(String(to?.["width"]))).toBeCloseTo(box.width, 0);
   await expect(parseFloat(String(to?.["height"]))).toBeCloseTo(box.height, 0);
-  // On the row's timeline: `slow`, on the move curve, the content coming in once the shape is
-  // mostly open.
+  // On the row's timeline: `slow`, on the move curve.
   const slow = parseFloat(primitive.motion.duration.slow);
   await expect(resize?.getTiming().duration).toBe(slow);
   await expect(resize?.getTiming().easing).toBe(primitive.motion.easing.move);
-  // The surface itself waits under its shell.
-  await expect(fade?.getTiming().duration).toBe(slow * 0.6);
+  // The surface itself waits under its shell until the shape is open, never showing at its full
+  // size before.
+  await expect(fade?.getTiming().duration).toBe(slow);
 }
 
 /** Every morph and fade in the dock has finished. */

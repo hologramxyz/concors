@@ -220,6 +220,11 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   // The panel went back into the rail, which stays in the corner, and the chat opened just left
   // of it, bottom-aligned with it.
   await expect(all).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length),
+    )
+    .toBe(0);
   const railBox = await all.boundingBox();
   const chatBox = await pmWindow.boundingBox();
   expect(Math.round((railBox?.x ?? 0) + (railBox?.width ?? 0))).toBe(
@@ -317,11 +322,13 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   expect(rowBox?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
   expect(rowBox?.height).toBeLessThanOrEqual(540);
   expect(rowBox?.y).toBeGreaterThanOrEqual(0);
-  const narrowRail = await all.boundingBox();
-  const thirdBox = await third.boundingBox();
-  expect(Math.round((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0))).toBe(
-    Math.round((narrowRail?.x ?? 0) - 12),
-  );
+  await expect
+    .poll(async () => {
+      const narrowRail = await all.boundingBox();
+      const thirdBox = await third.boundingBox();
+      return Math.abs((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0) - ((narrowRail?.x ?? 0) - 12));
+    })
+    .toBeLessThanOrEqual(1);
 
   await third.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });

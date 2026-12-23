@@ -825,26 +825,44 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
 
 test("with reduced motion the row swaps without moving", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await team(page, ["pm", "scribe"]);
+  await team(page, ["pm", "scribe", "research"]);
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  // Every frame, what the dock animates, from before each press until after it.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as unknown as { seen: Set<string> }).seen = seen;
+    const tick = () => {
+      // The dock's own motion, not the page's CSS transitions (a button's hover or press).
+      for (const animation of document.getAnimations()) {
+        if (animation instanceof CSSTransition || animation instanceof CSSAnimation) continue;
+        const target = (animation.effect as KeyframeEffect).target;
+        if (!target?.closest("[data-bot-dock]")) continue;
+        for (const frame of (animation.effect as KeyframeEffect).getKeyframes())
+          for (const key of Object.keys(frame))
+            if (!["offset", "easing", "composite", "computedOffset"].includes(key)) seen.add(key);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await launcher.click();
   await dock.getByRole("button", { name: "pm", exact: true }).click();
   await expect(dock.getByRole("region", { name: "pm", exact: true })).toBeVisible();
   await launcher.click();
-  // Nothing on the page moves: no transform, size or place animates, only opacity.
-  const moving = await dock.evaluate((element) =>
-    element
-      .getAnimations({ subtree: true })
-      .flatMap((animation) =>
-        ((animation.effect as KeyframeEffect).getKeyframes() ?? []).flatMap((frame) =>
-          Object.keys(frame).filter((key) =>
-            ["transform", "width", "height", "clipPath"].includes(key),
-          ),
-        ),
-      ),
+  await dock.getByRole("button", { name: "scribe", exact: true }).click();
+  await expect(dock.getByRole("region", { name: "scribe", exact: true })).toBeVisible();
+  await launcher.click();
+  await page.keyboard.press("Escape");
+  await dock
+    .getByRole("region", { name: "pm", exact: true })
+    .getByRole("button", { name: "Close bot chats" })
+    .click();
+  await page.waitForTimeout(400);
+  // Nothing moved: only opacity animated.
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual(
+    ["opacity"],
   );
-  expect(moving).toEqual([]);
 });
 
 test("in a pane too narrow for a chat beside the rail, a chat takes the rail's place", async ({

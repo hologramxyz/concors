@@ -6,7 +6,8 @@ import { duration, reducedMotion } from "@/lib/motion";
  * the launcher's shape and close back into it, and the panel turns into a chat by resizing. What
  * moves is a shell (the surface without its content) whose width, height and corners go from one
  * shape to the other, on the bottom-right corner they all share. Content fades in once the shell is
- * open and out before it closes. Nothing else on the page moves. Reduced motion is a plain fade.
+ * open and out before it closes. Beside the rail, the row of chats moves with them on one timeline
+ * (`rowTime`). Reduced motion is a plain fade.
  */
 export interface Box {
   width: number;
@@ -215,8 +216,8 @@ export function grow(
   if (!shell.isConnected) layer.append(shell);
   const { width, height } = element.getBoundingClientRect();
   const time = together ? rowTime() : duration("base");
-  // With the row, the content comes in once the shape is mostly open.
-  const shown = together ? time * 0.6 : time;
+  // The surface shows once its shell has reached its shape, never at its full size before.
+  const shown = time;
   const animations = [
     shell.animate(
       [start, { width: `${width}px`, height: `${height}px`, borderRadius: cornersOf(element) }],
@@ -324,7 +325,12 @@ export function placesOf(elements: Iterable<[string, HTMLElement]>) {
  * Slides each element from where it was (`before`) to where it is now, with transforms only, so
  * nothing in it lays out again on the way. One caught moving carries on from where it had got to.
  */
-export function slide(elements: Iterable<[string, HTMLElement]>, before: Map<string, DOMRect>) {
+export function slide(
+  elements: Iterable<[string, HTMLElement]>,
+  before: Map<string, DOMRect>,
+  done?: () => void,
+) {
+  const moving: Promise<unknown>[] = [];
   for (const [key, element] of elements) {
     const from = before.get(key);
     flips.get(element)?.cancel();
@@ -343,7 +349,45 @@ export function slide(elements: Iterable<[string, HTMLElement]>, before: Map<str
     animation.onfinish = () => {
       if (flips.get(element) === animation) flips.delete(element);
     };
+    moving.push(animation.finished.catch(() => undefined));
   }
+  if (done) void Promise.all(moving).then(done);
+  return moving.length > 0;
+}
+
+/** A shell caught moving stops where it is, to go on from there. */
+export function hold(shell: HTMLElement) {
+  const now = getComputedStyle(shell);
+  const at = { width: now.width, height: now.height, borderRadius: now.borderRadius };
+  for (const animation of shell.getAnimations({ subtree: true })) animation.cancel();
+  Object.assign(shell.style, at, { opacity: "" });
+}
+
+/**
+ * The panel's shell (`leave`) closing onto the rail, which is already back under it at its new
+ * size (`to`, measured now): its content fades, its shape goes to the rail's on the row's timeline,
+ * and at the end it fades into the rail rather than leaving a blank corner.
+ */
+export function settle(shell: HTMLElement, to: Box) {
+  if (!shell.animate) return shell.remove();
+  if (reducedMotion()) {
+    shell.animate(
+      { opacity: [Number(getComputedStyle(shell).opacity), 0] },
+      { duration: duration("quick", true), easing: easing.in, fill: "forwards" },
+    ).onfinish = () => shell.remove();
+    return;
+  }
+  const now = getComputedStyle(shell);
+  const time = rowTime();
+  shell.animate(
+    [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
+    { duration: time, easing: easing.move, fill: "both" },
+  ).onfinish = () => shell.remove();
+  shell.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], {
+    duration: time,
+    easing: easing.move,
+    fill: "both",
+  });
 }
 
 /**
@@ -385,11 +429,11 @@ export function growBeside(element: HTMLElement, layer: HTMLElement, from: numbe
       ],
       { duration: time, easing: easing.move, fill: "both" },
     ),
-    element.animate({ opacity: [0, 0] }, { duration: time * 0.6 }),
+    element.animate({ opacity: [0, 0] }, { duration: time }),
     ...[...element.children].map((child) =>
       child.animate(
         { opacity: [0, 1] },
-        { duration: duration("fast"), delay: time * 0.6, easing: easing.out, fill: "backwards" },
+        { duration: duration("fast"), delay: time, easing: easing.out, fill: "backwards" },
       ),
     ),
   ];
