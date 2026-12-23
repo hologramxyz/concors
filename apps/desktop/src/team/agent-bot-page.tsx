@@ -11,6 +11,7 @@ import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
+import { THINKING_ALOUD, workingFace } from "./working-face";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
 import { approvalItemId } from "@/agents/approval-details";
@@ -176,6 +177,13 @@ function MachineConversation({
   const [busy, setBusy] = useState(false);
   const { personalBot: bot, id: sessionId } = agent;
   const working = agent.status === "working" || agent.status === "starting";
+  // What it waits for, when it waits for you: its working row holds still and says so.
+  const waiting =
+    agent.status !== "needs_input"
+      ? undefined
+      : agent.pending.some((pending) => pending.kind === "approval")
+        ? ("approval" as const)
+        : ("input" as const);
   const disabled = !canEdit || !connection;
   useViewedAgent(sessionId);
   const history = useConversation(sessionId);
@@ -248,6 +256,12 @@ function MachineConversation({
           return item ? <MessageAttachments item={item} className="mt-1" /> : null;
         },
         working,
+        face: waiting
+          ? workingFace(history.turnStatus, agent.turnId, waiting)
+          : working
+            ? workingFace(history.turnStatus, agent.turnId)
+            : // Shown only between your send and the turn starting: thinking, in words.
+              THINKING_ALOUD,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,

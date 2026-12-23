@@ -2,6 +2,7 @@
 // customization). Loaded only when a 3D character is drawn or customized so initial startup stays
 // light without three.js.
 import "@concors/supervisor-character/styles.css";
+import type { CharacterState } from "@concors/supervisor-character";
 import {
   useContext,
   useEffect,
@@ -105,6 +106,7 @@ export function TeamBotCharacterMark({
   working = false,
   animate = false,
   glance = 0,
+  state,
 }: {
   name: string;
   appearance?: Record<string, unknown> | null | undefined;
@@ -112,6 +114,8 @@ export function TeamBotCharacterMark({
   working?: boolean;
   animate?: boolean;
   glance?: number | undefined;
+  /** What it acts, when there is more to say than working or not (a personal bot's turn). */
+  state?: CharacterState | undefined;
 }) {
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
@@ -133,7 +137,7 @@ export function TeamBotCharacterMark({
   return (
     <SupervisorCharacter
       appearance={appearance}
-      state={working ? "thinking" : glancing === "look" ? "attentive" : "idle"}
+      state={state ?? (working ? "thinking" : glancing === "look" ? "attentive" : "idle")}
       size={size}
       label=""
       bodyMotion={working && !reduced}
@@ -704,6 +708,8 @@ const LOOKS = (
   palette,
   face,
 }));
+/** What New bot opens on: the first tile, in its own colour. */
+const FIRST_LOOK = LOOKS[0] ?? null;
 
 function glyph(look: CharacterAppearance, size = 32) {
   return (
@@ -879,7 +885,12 @@ export function NewBotStudio({
   const { stacked } = useStacked();
   const summaryId = useId();
   const [template, setTemplate] = useState("");
-  const [chosen, setChosen] = useState<CharacterAppearance | null>(null);
+  // It opens on the first avatar, chosen, as the preview shows it; only the template is left to pick.
+  const [chosen, setChosen] = useState<CharacterAppearance | null>(() => FIRST_LOOK);
+  const announce = useRef(onAppearance);
+  useEffect(() => {
+    if (FIRST_LOOK) announce.current({ ...FIRST_LOOK });
+  }, []);
   const handle = freeBotName(template === "Custom" ? "bot" : template.toLowerCase(), taken);
   const ready = !!chosen && !!template && canCreate && !busy;
   const hint =

@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { cn } from "cn";
 
-import { AVATAR_COLUMN, bubbleText } from "./bubble-classes";
+import { AVATAR_COLUMN, bubbleText, ONE_LINE_BUBBLE } from "./bubble-classes";
 import { bubbleTime, dividerLabel } from "./bubble-time";
 import { useToolbarPlace } from "./use-toolbar-place";
+import { useReducedMotion } from "./bot-character-support";
+import { useBubbleGrow } from "./bubble-grow";
+import { useFreshText } from "./fresh-text";
+import type { WorkingLoaderKind } from "./working-face";
+import { WorkingStatus } from "./working-status";
 
 /**
  * Bubble chat in a bot conversation. A bot's replies are bubbles on the raised surface, left; your
@@ -15,6 +27,29 @@ import { useToolbarPlace } from "./use-toolbar-place";
  * its toolbar (BubbleToolbar), which floats over the bubble and moves nothing. What a reply made
  * (cards, work lines) sits just under its bubble, aligned with the bubble's left edge.
  */
+
+/**
+ * A row arriving at the foot of the chat: a short fade as it rises from just below its place
+ * (`base`, `out`). Reduced motion: it is simply there.
+ */
+export const ARRIVE =
+  "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+
+/**
+ * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
+ * starts once your message's own entrance has finished. Decided when the row mounts and kept, so a
+ * later render never restarts it. Without `after` (a conversation opened while its bot works), the
+ * row is simply there.
+ */
+function useArrival(after: number | undefined) {
+  const [delay] = useState(after);
+  return delay === undefined
+    ? {}
+    : {
+        className: ARRIVE,
+        style: { animationDelay: `${Math.round(delay)}ms`, animationFillMode: "backwards" },
+      };
+}
 
 /** A bot's bubble: the raised surface, the corner next to the bot (bottom left) at 8. */
 export function BotBubble({ className, ...props }: ComponentProps<"div">) {
@@ -185,8 +220,7 @@ export function BubbleRow({
       data-last={last || undefined}
       className={cn(
         "flex min-w-0 flex-col",
-        !still &&
-          "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1",
+        !still && ARRIVE,
         own ? "items-end" : "items-stretch",
         first ? "mt-ds-4" : "mt-ds-1",
         className,
@@ -236,13 +270,161 @@ export function BubbleRow({
 
 /**
  * The live status while a bot works and has said nothing yet: its working avatar in the avatar
- * column, under the last bubble, with no bubble of its own.
+ * column, under the last bubble, with the dots beside it (and what it is doing, when the turn says).
  */
-export function BubbleWorking({ avatar, ...props }: ComponentProps<"div"> & { avatar: ReactNode }) {
+export function BubbleWorking({
+  avatar,
+  status,
+  loader,
+  arriveAfter,
+  className,
+  ...props
+}: ComponentProps<"div"> & {
+  avatar: ReactNode;
+  status?: string | undefined;
+  /** How the dots move: what the turn is doing (working-face.ts). */
+  loader?: WorkingLoaderKind | undefined;
+  /** Arrives like a message, this many ms from now (useArrival). */
+  arriveAfter?: number | undefined;
+}) {
+  const arrival = useArrival(arriveAfter);
   return (
-    <div className="mt-ds-4 flex min-h-ds-6 items-center gap-ds-2" {...props}>
+    // As tall as a one-line reply, the avatar at its foot: where the reply's avatar will be.
+    <div
+      className={cn("mt-ds-4 flex min-w-0 items-end gap-ds-2", arrival.className, className)}
+      style={arrival.style}
+      {...props}
+    >
       {/* Over the toolbars, as a bubble's avatar is (BubbleRow). */}
       <div className="relative z-20 flex w-ds-6 shrink-0 justify-center">{avatar}</div>
+      <div className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
+        <WorkingStatus label={status} loader={loader} />
+      </div>
     </div>
+  );
+}
+
+/**
+ * A bot's reply as it is written, from the moment you send until its last word, in one row that
+ * stays mounted throughout so its avatar never jumps or starts again:
+ *
+ * - while the bot has said nothing, the working status (BubbleWorking's dots, and words when the
+ *   turn has them) beside the avatar;
+ * - once the first words arrive, the status hands over in place: the dots fade out where they are as
+ *   the bubble fades and rises in from the same spot, growing out of the status's size;
+ * - while words stream, the bubble grows to fit them (useBubbleGrow) and each new run of words
+ *   fades in from dim (useFreshText). What is already shown never changes.
+ *
+ * Reduced motion: the bubble replaces the status at once, at its size, and words simply appear.
+ */
+export function BubbleLive({
+  avatar,
+  status,
+  text,
+  arriveAfter,
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "children"> & {
+  avatar: ReactNode;
+  status?: string | undefined;
+  /** The row arrives like a message, this many ms from now (useArrival). */
+  arriveAfter?: number | undefined;
+  /** The reply's words so far; empty while it works. */
+  text: string;
+  /** Those words, drawn. */
+  children?: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const statusRef = useRef<HTMLDivElement>(null);
+  const talking = !!text;
+  // A reply already being written when the conversation opened is simply there; only one that
+  // takes over from this row's own dots arrives.
+  const [quietAtFirst] = useState(!talking);
+  // The status stays a moment after the first words, to fade out under the arriving bubble.
+  const [leaving, setLeaving] = useState(false);
+  const [wasTalking, setWasTalking] = useState(talking);
+  if (talking !== wasTalking) {
+    setWasTalking(talking);
+    setLeaving(talking && !reduced);
+  }
+  const showStatus = !talking || leaving;
+  const arrival = useArrival(arriveAfter);
+  return (
+    <div
+      data-bubble-row="bot"
+      data-first=""
+      data-last=""
+      className={cn("mt-ds-4 flex min-w-0 flex-col", arrival.className, className)}
+      style={arrival.style}
+      {...props}
+    >
+      <div className="flex min-w-0 items-end gap-ds-2">
+        <div aria-hidden="true" className="relative z-20 flex w-ds-6 shrink-0 justify-center">
+          {avatar}
+        </div>
+        <div
+          data-message-box=""
+          className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full"
+        >
+          {/* First, and the bubble positioned: it covers the dots as they fade out under it. */}
+          {showStatus && (
+            <div
+              ref={statusRef}
+              data-live-status={talking ? "leaving" : ""}
+              className={cn(
+                "flex max-w-full min-w-0 items-center",
+                ONE_LINE_BUBBLE,
+                talking
+                  ? "pointer-events-none absolute bottom-0 left-0 animate-out duration-(--ds-motion-duration-base-out) ease-ds-in fade-out-0 fill-mode-forwards"
+                  : undefined,
+              )}
+              onAnimationEnd={(event) => {
+                if (talking && event.target === event.currentTarget) setLeaving(false);
+              }}
+            >
+              <WorkingStatus label={status} />
+            </div>
+          )}
+          {talking && (
+            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
+              {children}
+            </LiveBubble>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The bubble of a reply being written: it grows with its words and fades the new ones in. `arrive`
+ * adds the bubble's own fade and rise, for a bubble that arrives on its own in a row already there
+ * (BubbleLive's hand-over); `from` is what it grows out of.
+ */
+export function LiveBubble({
+  from,
+  text,
+  arrive = false,
+  className,
+  children,
+  ...props
+}: ComponentProps<"div"> & {
+  from?: RefObject<HTMLElement | null>;
+  text: string;
+  arrive?: boolean;
+}) {
+  const { bubble, content } = useBubbleGrow(text, from);
+  useFreshText(content, text);
+  return (
+    <BotBubble
+      ref={bubble}
+      data-live-bubble=""
+      // Positioned, so it paints over the absolutely placed status it hands over from.
+      className={cn("relative", arrive && ARRIVE, className)}
+      {...props}
+    >
+      <div ref={content}>{children}</div>
+    </BotBubble>
   );
 }

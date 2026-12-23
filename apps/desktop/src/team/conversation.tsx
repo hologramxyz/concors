@@ -4,6 +4,7 @@ import {
   type ReactNode,
   Fragment,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -84,7 +85,11 @@ import {
   SidePanelTitle,
 } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
-import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
+import { duration } from "@/lib/motion";
+import { useArrivals } from "./arrivals";
+import type { WorkingFace } from "./working-face";
+import { useAvatarKeeper } from "./avatar-keeper";
+import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { useDockRoom } from "./dock-room";
@@ -137,6 +142,8 @@ const sendingClass =
   "ml-auto w-fit max-w-[86%] rounded-ds-lg bg-fill-control px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere";
 interface Sending {
   id: string;
+  /** When it was sent, for the time divider it starts while it sends. */
+  at: string;
   draft: { text: string };
   threadId: string | null;
 }
@@ -188,6 +195,11 @@ export interface MachineChat {
   attachments: (id: string) => ReactNode;
   data: TeamRoomView | null;
   working: boolean;
+  /**
+   * What the running turn is doing, from its own status (working-face.ts): the face, loader and
+   * words of its working row. Set while it works or waits for you.
+   */
+  face?: WorkingFace | undefined;
   revision: number;
   disabled: boolean;
   rename: ReactNode;
@@ -295,6 +307,23 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
+  // A bot conversation read at its foot stays there while what is at the foot grows (a reply
+  // arriving, a streaming bubble growing): every frame of the growth, before it is painted.
+  const followFoot = useCallback(
+    (column: HTMLDivElement) => {
+      const observer = new ResizeObserver(() => {
+        if (nearEnd.current) showEnd(end.current);
+      });
+      observer.observe(column);
+      return () => observer.disconnect();
+    },
+    [nearEnd, end],
+  );
+  // A bot reply's avatar, kept from the row that streams it to the row that stores it.
+  const keeper = useAvatarKeeper();
+  // Which messages fade and rise in as they arrive (team/arrivals.ts).
+  const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
+  arrivals.follow(!local?.newer);
   const log = useRef<HTMLDivElement>(null);
   const column = useDockRoom(!docked && !compact && !bot, true);
   // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
@@ -596,7 +625,7 @@ export function TeamConversation({
     const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
-    setSending({ id: ref.current.id, draft: submitted, threadId });
+    setSending({ id: ref.current.id, at: new Date().toISOString(), draft: submitted, threadId });
     setError("");
     try {
       if (prompt) {
@@ -704,14 +733,31 @@ export function TeamConversation({
 
   const botWorking = local?.working ?? mainWorking.length > 0;
 
+  // The avatar of the reply to `prompt`, the same one while it is written and once it is stored.
+  const keptAvatar = (prompt: string, working: boolean) =>
+    bot &&
+    keeper.keep(
+      "reply:" + prompt,
+      <BotAvatar name={bot.name} appearance={bot.appearance} size={24} working={working} />,
+    );
+
   const renderWorking = (inThread: boolean) => {
     const turns = inThread ? threadWorking : mainWorking;
     const outgoing = inThread ? sendingReply : sending;
+    if (bot && outgoing) arrivals.shown(outgoing.id);
     return (
       <>
         {outgoing &&
+          bot &&
+          !inThread &&
+          startsStretch(topMessages.at(-1)?.createdAt, outgoing.at) && (
+            // The divider the stored message will start, so nothing moves when it replaces this.
+            <TimeDivider at={outgoing.at} first={!topMessages.length} />
+          )}
+        {outgoing &&
           (bot ? (
-            // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves.
+            // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves,
+            // and the message that replaces it carries on its arrival (Arrivals.resume).
             <BubbleRow
               side="own"
               first
@@ -730,23 +776,49 @@ export function TeamConversation({
               <div aria-hidden="true" className="mt-1 h-[28px]" />
             </div>
           ))}
-        {turns.map((turn, index) => (
-          <StreamingReply
-            key={turn.id}
-            team={teamId}
-            room={id}
-            turn={turn}
-            view={view}
-            direct={!!bot}
-            showWorking={!bot || index === 0}
-            resource={thread.resource}
-            nearEnd={inThread ? nearThreadEnd : nearEnd}
-            end={inThread ? threadEnd : end}
-          />
-        ))}
-        {turns.length === 0 && (outgoing || local?.working) && (
-          <WorkingRow bot={bot} direct={!!bot} />
-        )}
+        {
+          // One list, keyed by your message: the row that worked before the turn existed and the
+          // turn's own row are the same row, so nothing in it mounts again.
+          (turns.length
+            ? turns.map((turn, index) => ({ prompt: turn.messageId, turn, index }))
+            : bot && outgoing && !local
+              ? [{ prompt: outgoing.id, turn: undefined, index: 0 }]
+              : []
+          ).map(({ prompt, turn, index }) => {
+            if (bot) arrivals.waiting(prompt);
+            return (
+              <StreamingReply
+                key={bot ? prompt : (turn?.id ?? prompt)}
+                avatar={bot && keptAvatar(prompt, index === 0)}
+                arriveAfter={bot && arrivals.entranceLeft(prompt, duration("base"))}
+                team={teamId}
+                room={id}
+                turn={turn}
+                bot={bot}
+                view={view}
+                direct={!!bot}
+                showWorking={!bot || index === 0}
+                resource={thread.resource}
+                nearEnd={inThread ? nearThreadEnd : nearEnd}
+                end={inThread ? threadEnd : end}
+                onText={(prompt, text) => arrivals.streamed(prompt, text)}
+              />
+            );
+          })
+        }
+        {turns.length === 0 &&
+          (local?.working ||
+            local?.face?.state === "needsInput" ||
+            (outgoing && (!bot || local))) && (
+            <WorkingRow
+              bot={bot}
+              direct={!!bot}
+              face={local?.face}
+              arriveAfter={
+                outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
+              }
+            />
+          )}
       </>
     );
   };
@@ -872,6 +944,13 @@ export function TeamConversation({
           <MentionText text={m.text} view={view} />
           {edited}
         </OwnMessage>
+      ) : local && m.botId ? (
+        // A personal bot's reply is written in place: one bubble while it is written and after, so
+        // finishing mounts nothing again. It grows and fades its new words in.
+        <LiveBubble data-team-text="" text={m.text}>
+          <BotAnswer>{m.text}</BotAnswer>
+          {edited}
+        </LiveBubble>
       ) : (
         <BotBubble data-team-text="">
           {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
@@ -879,6 +958,16 @@ export function TeamConversation({
         </BotBubble>
       );
       const files = mine && !m.deletedAt && local?.attachments(m.id);
+      const arriving = arrivals.arrives({
+        id: m.id,
+        createdAt: m.createdAt,
+        text: m.text,
+        fromBot: !!m.botId,
+      });
+      const last = !sameGroup(m, options.next);
+      const resumed = mine ? arrivals.resume(m.id, duration("base")) : null;
+      // A reply that was streaming keeps the avatar it streamed beside.
+      const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
       return (
         <BubbleArticle
           key={m.id}
@@ -891,9 +980,20 @@ export function TeamConversation({
         >
           <BubbleRow
             side={mine ? "own" : "bot"}
+            still={!arriving && resumed === null}
+            style={resumed === null ? undefined : { animationDelay: `-${Math.round(resumed)}ms` }}
             first={!grouped}
-            last={!sameGroup(m, options.next)}
-            avatar={<AuthorAvatar author={author} size={24} />}
+            last={last}
+            avatar={
+              (last && replyTo && keptAvatar(replyTo, false)) ||
+              (local && bot && m.botId && arriving ? (
+                // A personal bot's first words while you watch: it is pleased once (`success`
+                // settles to idle by itself), as its working row goes on below if it is not done.
+                <BotAvatar name={bot.name} appearance={bot.appearance} size={24} state="success" />
+              ) : (
+                <AuthorAvatar author={author} size={24} />
+              ))
+            }
             above={
               (m.pinnedAt || saved || files) && (
                 <>
@@ -1419,6 +1519,7 @@ export function TeamConversation({
                 </div>
               )}
               <div
+                ref={bot ? followFoot : undefined}
                 data-bubble-chat={bot ? "" : undefined}
                 className={cn(
                   "mx-auto w-full max-w-ds-reading",
@@ -1735,6 +1836,8 @@ export function TeamConversation({
           onClose={() => setChannelSettings(null)}
         />
       )}
+      {/* After every row has asked for its avatar. */}
+      {keeper.portals()}
     </section>
   );
 }

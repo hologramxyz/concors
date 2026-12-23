@@ -12,6 +12,7 @@ import { TimelineItem } from "./timeline-item";
 import { bubbleSpots, foldKey } from "./bubble-groups";
 import { SendingBubble } from "./bubble-message";
 import { ChatBotContext, type ChatBot } from "./chat-bot";
+import { ArrivalsContext, useArrivals } from "@/team/arrivals";
 import { BubbleWorking, TimeDivider } from "@/team/bot-bubbles";
 import { AVATAR_COLUMN } from "@/team/bubble-classes";
 import { useDockRoom } from "@/team/dock-room";
@@ -615,6 +616,11 @@ export function Chat({
     pending && !conversation.hasNewer && !conversation.items.some((item) => item.id === pendingId)
       ? pending.draft
       : null;
+  // In a bot's conversation, new messages at the foot fade and rise in (team/arrivals.ts). A reset
+  // window (a jump through history) opens afresh.
+  const arrivals = useArrivals(sessionId + ":" + conversation.reset, conversation.ready);
+  arrivals.follow(!conversation.hasNewer);
+  if (bot && outgoing && pendingId) arrivals.shown(pendingId);
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1015,7 +1021,17 @@ export function Chat({
       )}
       {bot && (outgoing || (agent?.status === "working" && !answering)) && (
         // Decorative: the status above the composer says what the turn is doing.
-        <BubbleWorking aria-hidden="true" avatar={bot.avatar(true)} />
+        <BubbleWorking
+          aria-hidden="true"
+          // Right after you send, it arrives once your message has (SendingBubble).
+          arriveAfter={outgoing ? duration("base") : undefined}
+          avatar={bot.avatar(true)}
+          status={
+            agent?.status === "working"
+              ? currentToolLabel(conversation.turnStatus, agent.turnId)
+              : undefined
+          }
+        />
       )}
     </>
   );
@@ -1049,70 +1065,81 @@ export function Chat({
                 onScroll={onScroll}
               >
                 <ChatBotContext value={bot ?? null}>
-                  <div className="mx-auto max-w-chat space-y-5">
-                    {canResume && agent && (
-                      <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
-                    )}
-                    {agent?.nativeImport &&
-                      agent.status === "starting" &&
-                      !conversation.items.length &&
-                      !conversation.loading && (
-                        // A resumed session's history arrives once its CLI has loaded it, as one page.
-                        <p className="py-6 text-center text-xs text-muted-foreground" role="status">
-                          Loading conversation…
-                        </p>
+                  <ArrivalsContext value={bot ? arrivals : null}>
+                    <div className="mx-auto max-w-chat space-y-5">
+                      {canResume && agent && (
+                        <ProviderSwitchNotice agent={agent} disabled={!connected || busy} />
                       )}
-                    {(conversation.hasEarlier || slowLoad) && (
-                      <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                        {manualPaging && conversation.hasEarlier ? (
-                          <button
-                            className="hover:underline"
-                            onClick={() => void conversation.load("earlier")}
+                      {agent?.nativeImport &&
+                        agent.status === "starting" &&
+                        !conversation.items.length &&
+                        !conversation.loading && (
+                          // A resumed session's history arrives once its CLI has loaded it, as one page.
+                          <p
+                            className="py-6 text-center text-xs text-muted-foreground"
+                            role="status"
                           >
-                            Load earlier messages
-                          </button>
-                        ) : conversation.loading === "earlier" ? (
-                          "Loading earlier messages…"
-                        ) : slowLoad ? (
-                          "Loading messages…"
-                        ) : (
-                          ""
+                            Loading conversation…
+                          </p>
                         )}
-                      </div>
-                    )}
-                    {conversation.error && conversation.error.direction !== "newer" && (
-                      <HistoryError
-                        message={conversation.error.message}
-                        onRetry={() =>
-                          void conversation.load(conversation.error?.direction ?? "latest")
-                        }
-                      />
-                    )}
-                    {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
-                    {conversation.hasNewer && (
-                      <div className="h-5 text-center text-xs text-muted-foreground" role="status">
-                        {manualPaging ? (
-                          <button
-                            className="hover:underline"
-                            onClick={() => void conversation.load("newer")}
-                          >
-                            Load newer messages
-                          </button>
-                        ) : conversation.loading === "newer" ? (
-                          "Loading newer messages…"
-                        ) : (
-                          ""
-                        )}
-                      </div>
-                    )}
-                    {conversation.error?.direction === "newer" && (
-                      <HistoryError
-                        message={conversation.error.message}
-                        onRetry={() => void conversation.load("newer")}
-                      />
-                    )}
-                    {compact && <div className="empty:hidden">{feedback}</div>}
-                  </div>
+                      {(conversation.hasEarlier || slowLoad) && (
+                        <div
+                          className="h-5 text-center text-xs text-muted-foreground"
+                          role="status"
+                        >
+                          {manualPaging && conversation.hasEarlier ? (
+                            <button
+                              className="hover:underline"
+                              onClick={() => void conversation.load("earlier")}
+                            >
+                              Load earlier messages
+                            </button>
+                          ) : conversation.loading === "earlier" ? (
+                            "Loading earlier messages…"
+                          ) : slowLoad ? (
+                            "Loading messages…"
+                          ) : (
+                            ""
+                          )}
+                        </div>
+                      )}
+                      {conversation.error && conversation.error.direction !== "newer" && (
+                        <HistoryError
+                          message={conversation.error.message}
+                          onRetry={() =>
+                            void conversation.load(conversation.error?.direction ?? "latest")
+                          }
+                        />
+                      )}
+                      {bot ? <div data-bubble-chat="">{timeline}</div> : timeline}
+                      {conversation.hasNewer && (
+                        <div
+                          className="h-5 text-center text-xs text-muted-foreground"
+                          role="status"
+                        >
+                          {manualPaging ? (
+                            <button
+                              className="hover:underline"
+                              onClick={() => void conversation.load("newer")}
+                            >
+                              Load newer messages
+                            </button>
+                          ) : conversation.loading === "newer" ? (
+                            "Loading newer messages…"
+                          ) : (
+                            ""
+                          )}
+                        </div>
+                      )}
+                      {conversation.error?.direction === "newer" && (
+                        <HistoryError
+                          message={conversation.error.message}
+                          onRetry={() => void conversation.load("newer")}
+                        />
+                      )}
+                      {compact && <div className="empty:hidden">{feedback}</div>}
+                    </div>
+                  </ArrivalsContext>
                 </ChatBotContext>
               </div>
             </EdgeFade>

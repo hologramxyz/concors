@@ -42,10 +42,26 @@ export function activeTurnPlan(items: AgentItem[], turnId: string | null | undef
   return latest?.presentation?.steps?.length ? latest : undefined;
 }
 
-export function currentToolLabel(items: AgentItem[], turnId: string | null | undefined) {
-  const tool = items.findLast(
+/** The tool the turn is running now, if any. */
+export function currentTool(items: AgentItem[], turnId: string | null | undefined) {
+  return items.findLast(
     (item) => item.turnId === turnId && item.status === "running" && isTool(item),
   );
+}
+
+/** Whether the turn's latest status is its checklist, written after its last tool. */
+export function planningNow(items: AgentItem[], turnId: string | null | undefined) {
+  const latest = items
+    .filter((item) => item.turnId === turnId && (isChecklist(item) || isTool(item)))
+    .reduce<AgentItem | undefined>(
+      (last, item) => (!last || item.position >= last.position ? item : last),
+      undefined,
+    );
+  return !!latest && isChecklist(latest);
+}
+
+export function currentToolLabel(items: AgentItem[], turnId: string | null | undefined) {
+  const tool = currentTool(items, turnId);
   if (!tool) return undefined;
   const kind = stepKind(tool);
   if (!kind) return toolDisplayName(tool.title);
