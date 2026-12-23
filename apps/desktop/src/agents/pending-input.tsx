@@ -871,8 +871,9 @@ const PICK_BEAT = Number.parseInt(primitive.motion.duration.base, 10);
 const SETTLE = Number.parseInt(primitive.motion.duration.slow, 10);
 
 /**
- * The chat's question card, one question at a time: the question as its title, arrows and a count
- * to page, and the Needs you dialog's lettered rows. A single choice answers its question and
+ * The chat's question card, one question at a time: the question as its title with the X that
+ * dismisses it beside it, the Needs you dialog's lettered rows, and one row of controls under them:
+ * arrows and a count to page on its left, the answer's buttons on its right. A single choice answers its question and
  * moves on; a multiple choice or a typed answer waits for Next. The last one sends every answer
  * at once, as the stacked card does, built the same way. It has no Cancel turn: the composer
  * stops the turn. Secret questions, sign-in pages and approvals never come here (`pageable`).
@@ -1147,65 +1148,37 @@ function PagedQuestions({
         }
       }}
     >
+      {/* The question alone, and at its right end the X that dismisses the request. */}
       <div className="flex min-w-0 shrink-0 items-start gap-ds-2">
-        <h3
-          key={page}
-          // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
-          // a line of its own, the label starts at the title's edge.
-          className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
-        >
-          <span className="min-w-0">{q.question}</span>
-          {q.required === false && (
-            <span className="text-xs font-normal text-fg-secondary">Optional</span>
-          )}
-        </h3>
-        <div className="flex shrink-0 items-center gap-ds-1">
-          {last > 0 && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="mobile-hit-area"
-                aria-label="Previous question"
-                disabled={disabled || page === 0}
-                onClick={() => go(page - 1)}
-              >
-                <ChevronLeft aria-hidden />
-              </Button>
-              <span className="text-xs text-fg-secondary tabular-nums">
-                {page + 1} of {questions.length}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="mobile-hit-area"
-                aria-label="Next question"
-                disabled={disabled || page === last || (q.required !== false && !waiting)}
-                onClick={() => go(page + 1)}
-              >
-                <ChevronRight aria-hidden />
-              </Button>
-            </>
-          )}
-          {pending.decisions.includes("decline") && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="mobile-hit-area"
-              aria-label={declineLabel}
-              disabled={disabled}
-              onClick={() => {
-                stopBeat();
-                void onRespond({ decision: "decline" });
-              }}
-            >
-              <X aria-hidden />
-            </Button>
-          )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h3
+            key={page}
+            // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
+            // a line of its own, the label starts at the title's edge.
+            className={`flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
+          >
+            <span className="min-w-0">{q.question}</span>
+            {q.required === false && (
+              <span className="text-xs font-normal text-fg-secondary">Optional</span>
+            )}
+          </h3>
         </div>
+        {pending.decisions.includes("decline") && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="mobile-hit-area"
+            aria-label={declineLabel}
+            disabled={disabled}
+            onClick={() => {
+              stopBeat();
+              void onRespond({ decision: "decline" });
+            }}
+          >
+            <X aria-hidden />
+          </Button>
+        )}
       </div>
       <div key={page} className={`flex min-h-0 min-w-0 flex-col gap-ds-3 ${fade}`}>
         <OverlayScroll className="flex min-h-0 min-w-0 flex-col gap-ds-3 overflow-y-auto">
@@ -1310,27 +1283,71 @@ function PagedQuestions({
             </div>
           )}
         </OverlayScroll>
-        {/* Always there, a button's height, so the card keeps its height as a button comes. */}
+        {/*
+          Every control but the X in one row, always there and a button's height, so the card keeps
+          its height as a button comes. The card sits on the composer, so the row stays where it is
+          on screen as the questions change height. Paging on its left, then a multiple choice's
+          count; the answer's buttons on its right. Only when they cannot share one line, in a
+          narrow pane, the buttons wrap to a second, still at the right.
+        */}
         <div
           data-question-actions=""
-          className="flex min-h-(--ds-size-control) min-w-0 shrink-0 items-center justify-end gap-ds-3"
+          className="flex min-h-(--ds-size-control) min-w-0 shrink-0 flex-wrap items-center gap-ds-2 whitespace-nowrap"
         >
-          {multiple && (
-            <span className="text-xs text-fg-secondary tabular-nums" aria-live="polite">
-              {count} selected
-            </span>
+          {(last > 0 || multiple) && (
+            <div className="flex shrink-0 items-center gap-ds-1">
+              {last > 0 && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="mobile-hit-area"
+                    aria-label="Previous question"
+                    disabled={disabled || page === 0}
+                    onClick={() => go(page - 1)}
+                  >
+                    <ChevronLeft aria-hidden />
+                  </Button>
+                  <span className="text-xs text-fg-secondary tabular-nums">
+                    {page + 1} of {questions.length}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="mobile-hit-area"
+                    aria-label="Next question"
+                    disabled={disabled || page === last || (q.required !== false && !waiting)}
+                    onClick={() => go(page + 1)}
+                  >
+                    <ChevronRight aria-hidden />
+                  </Button>
+                </>
+              )}
+              {multiple && (
+                <span
+                  className={`text-xs text-fg-secondary tabular-nums ${last > 0 ? "ml-ds-2" : ""}`}
+                  aria-live="polite"
+                >
+                  {count} selected
+                </span>
+              )}
+            </div>
           )}
-          {action && (
-            <Button
-              type="button"
-              variant={action.variant}
-              className="mobile-hit-area"
-              disabled={disabled || !action.ready}
-              onClick={() => advance()}
-            >
-              {action.label}
-            </Button>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-ds-2">
+            {action && (
+              <Button
+                type="button"
+                variant={action.variant}
+                className="mobile-hit-area"
+                disabled={disabled || !action.ready}
+                onClick={() => advance()}
+              >
+                {action.label}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </section>

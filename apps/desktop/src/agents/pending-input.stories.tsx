@@ -612,3 +612,148 @@ export const PhoneOptionLines: Story = {
     await expect(within(document.body).queryByRole("tooltip")).toBeNull();
   },
 };
+
+/** The buttons a bottom row holds, in order. */
+const controls = (section: HTMLElement) =>
+  Array.from(
+    section.querySelectorAll<HTMLElement>(
+      "[data-question-actions] button, [data-question-actions] span",
+    ),
+  )
+    // A button's own label sits in a span of its own.
+    .filter((element) => element.tagName === "BUTTON" || !element.closest("button"))
+    .map((element) => element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "")
+    .filter(Boolean);
+
+/**
+ * Every control but the X sits in the bottom row: paging and a multiple choice's count on its
+ * left, the answer's button on its right. The title row holds the question and the X alone.
+ */
+export const ControlsInTheBottomRow: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const title = section.firstElementChild;
+    await expect(
+      Array.from(title?.querySelectorAll("button") ?? []).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Dismiss"]);
+    // A single choice: paging and Dismiss, no button of its own.
+    await expect(controls(section)).toEqual(["Previous question", "1 of 3", "Next question"]);
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await expect(controls(section)).toEqual([
+      "Previous question",
+      "2 of 3",
+      "Next question",
+      "0 selected",
+      "Next",
+    ]);
+  },
+};
+
+/**
+ * In a card 342 wide the bottom row's widest case, a multiple choice last with its count and
+ * "Submit answers", still keeps to one line.
+ */
+export const BottomRowOneLineAtPhoneWidth: Story = {
+  args: {
+    paged: true,
+    pending: {
+      ...three,
+      questions: three.questions.slice(0, 2),
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-[342px]">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 2")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("checkbox", { name: /Lint/ }));
+    await expect(region.getByText("2 selected")).toBeVisible();
+    const row = section.querySelector<HTMLElement>("[data-question-actions]");
+    const submit = region.getByRole("button", { name: "Submit answers" });
+    await expect(row && row.scrollWidth <= row.clientWidth).toBe(true);
+    await expect(row?.getBoundingClientRect().height).toBe(submit.getBoundingClientRect().height);
+  },
+};
+
+/**
+ * At 390 wide the chat leaves the card 269: when the controls cannot share one line, paging and the
+ * count stay on the left of the first and the buttons wrap to a second, at the right.
+ */
+export const BottomRowWrapsWhenNarrow: Story = {
+  args: {
+    paged: true,
+    pending: { ...three, questions: three.questions.slice(0, 2) },
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-[269px]">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 2")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("checkbox", { name: /Lint/ }));
+    const row = section.querySelector<HTMLElement>("[data-question-actions]");
+    const [left, right] = Array.from(row?.children ?? []).map((e) => e.getBoundingClientRect());
+    await expect(row && row.scrollWidth <= row.clientWidth).toBe(true);
+    await expect((right?.top ?? 0) >= (left?.bottom ?? 0)).toBe(true);
+    await expect(Math.round(right?.right ?? 0)).toBe(
+      Math.round(row?.getBoundingClientRect().right ?? 1),
+    );
+    await expect(Math.round(left?.left ?? 0)).toBe(
+      Math.round(row?.getBoundingClientRect().left ?? 1),
+    );
+  },
+};
+
+/** A lone question has no paging: its bottom row holds the answer's button once there is one. */
+export const SingleQuestionBottomRow: Story = {
+  args: { paged: true, pending: single },
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    await expect(controls(section)).toEqual([]);
+    await expect(within(section).getByRole("button", { name: "Dismiss" })).toBeVisible();
+  },
+};
+
+/** On the composer, the bottom row stays where it is on screen as the questions change height. */
+export const BottomRowHoldsStill: Story = {
+  args: { paged: true, pending: tall },
+  decorators: [
+    (Story) => (
+      <div className="flex h-[640px] w-[640px] max-w-[calc(100vw-32px)] flex-col justify-end">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const row = () => section.querySelector("[data-question-actions]")?.getBoundingClientRect();
+    const before = row();
+    const height = section.getBoundingClientRect().height;
+    await userEvent.click(region.getByRole("radio", { name: /^Move the drafts/ }));
+    await waitFor(() => expect(region.getByText("2 of 2")).toBeVisible());
+    await expect(section.getBoundingClientRect().height).toBeLessThan(height);
+    await expect(row()?.bottom).toBe(before?.bottom);
+    await expect(row()?.top).toBe(before?.top);
+  },
+};
