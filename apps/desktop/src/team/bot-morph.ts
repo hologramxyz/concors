@@ -449,8 +449,6 @@ export function settle(shell: HTMLElement, to: Box) {
   );
 }
 
-// Past its own edges by as much as its shadow reaches (0 12px 32px), so the shadow opens with it.
-const SHADOW = 48;
 const unveiling = new WeakMap<HTMLElement, Animation[]>();
 
 /** How much of `element` is open while it unveils: a box at its bottom-right corner. */
@@ -458,9 +456,10 @@ function opened(element: HTMLElement): (Box & { animations: Animation[] }) | und
   const animations = unveiling.get(element)?.filter((a) => a.playState === "running");
   if (!animations?.length) return undefined;
   const { width, height } = element.getBoundingClientRect();
-  const [top = 0, , , left = 0, radius = 0] = (
-    getComputedStyle(element).clipPath.match(/-?[\d.]+/g) ?? []
-  ).map(Number);
+  const now = getComputedStyle(element);
+  // Not clipped once it is open, while its shadow still fades in: its own corners then.
+  const own = parseFloat(now.borderTopLeftRadius) || 0;
+  const [top = 0, , , left = 0, radius = own] = (now.clipPath.match(/-?[\d.]+/g) ?? []).map(Number);
   return {
     width: Math.min(width, width - left),
     height: Math.min(height, height - top),
@@ -491,24 +490,21 @@ export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1
   const round = Math.min(from.radius, from.width / 2, from.height / 2);
   const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
   const time = rowTime();
-  // The edges that move stop at the surface's own, where its content does: beside a chat, the
-  // left one would otherwise cover the one before it. Its shadow opens below and right with it (a
-  // small shape would otherwise start with a big one's), and above and left once it is open, from
-  // its edges out.
+  // It is clipped at its own edges, where its content stops: beside a chat, more of it would cover
+  // the one before it. Its shadow, outside them, fades in once it is open.
   const animations = [
     element.animate(
-      [
-        { clipPath: `inset(${top}px 0px 0px ${left}px round ${round}px)`, easing: easing.move },
-        {
-          clipPath: `inset(0px -${SHADOW}px -${SHADOW}px 0px round ${radius}px)`,
-          offset: time / (time + duration("fast")),
-          easing: easing.out,
-        },
-        {
-          clipPath: `inset(-${SHADOW}px -${SHADOW}px -${SHADOW}px -${SHADOW}px round ${radius}px)`,
-        },
-      ],
-      { duration: time + duration("fast") },
+      {
+        clipPath: [
+          `inset(${top}px 0px 0px ${left}px round ${round}px)`,
+          `inset(0px 0px 0px 0px round ${radius}px)`,
+        ],
+      },
+      { duration: time, easing: easing.move },
+    ),
+    element.animate(
+      { boxShadow: ["none", getComputedStyle(element).boxShadow] },
+      { duration: duration("fast"), delay: time, easing: easing.move, fill: "backwards" },
     ),
     ...[...element.children].map((child) =>
       child.animate(
