@@ -2,6 +2,26 @@
 
 ## Final report
 
+### Solid stack, no avatar flicker (2026-12-23)
+
+- Step 1 (`4848bc33`): the faces overlap a third (8 of 28) in the panel's order, 3 + "+N" (2 + "+N"
+  under a 360 phone row; the narrower stack lets a 390pt iPhone keep 3 again). Each sits on a solid
+  circle, face at 75%, each circle over the one to its left and "+N" on top. The pill is glass, so
+  no painted border can match it: each circle but the last is cut 2px clear of the next and the
+  pill itself is the ring. Fill: `surface-sunken` on the desktop's glass (226 vs 251 light, 18 vs
+  33 dark); the phone's glass is darker (222, 20), so there it is `surface-raised` (245, 34),
+  `b6a5b3ac`.
+- Step 2 (`ffbf8264`): cause: a hovered bubble's toolbar (z-10, floating shadow) shows beside or
+  under a neighbouring bubble's avatar and painted over it. The avatar column is raised above the
+  toolbars and each log is its own layer, so it stays under the fades. Reviewer fixes `77859878`:
+  the thread panel's log and the working avatar too. New spec: hover each bubble, the avatars are
+  the same nodes, nothing moves, and no face pixel changes (dark).
+- Step 3: format clean, lint 0 errors (2 old warnings), typecheck clean, unit 19, Team stories 88,
+  specs 20 (bot-dock, team-bot-chat, bot-chat-hover, task-bot, personal-agent-bot).
+- Step 4: Concors Tong rebuilt from `b6a5b3ac` and relaunched.
+- Step 5: `7-*` stills retaken (`bebf0763`). `videos/bots-flow.mp4`, 111.1s, 2.48 MB, with bubble
+  hover in the floating and full chat; light, then dark. Local only.
+
 ### Side by side, one close, one order, switching (2026-12-23)
 
 - Step 1 (`e654eb55`): launcher faces side by side, `gap-ds-1` apart, no overlap; each face 21 in
