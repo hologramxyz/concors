@@ -7,7 +7,7 @@ Your provider bills you for the work. The connection spends no Concors credits. 
 ## Start a Devin session
 
 1. Pick **Devin → New session**. Use a dedicated [service user](https://docs.devin.ai/api-reference/authentication) in a restricted organization. Limit repository access. Starting a session requires `UseDevinSessions`. [Follow-ups](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions-messages) require `ManageOrgSessions`, which also allows broader management of organization sessions. Use an automation below if that permission is too broad.
-2. Enter the organization ID beginning with `org-`, the key and a session limit of 1 to 100 ACUs. The default is 5 ACUs.
+2. Copy the organization ID from **Settings → Devin API** in Devin. Keep the `org_` or `org-` prefix exactly as shown. Enter the key and a session limit of 1 to 100 ACUs. The default is 5 ACUs.
 3. Send a small request. Concors [creates a session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions) and shows **Open in Devin**. Each bot uses one session. Follow-ups go to the same session and can resume spending. Create a new bot for a new session.
 4. Concors checks for [new messages](https://docs.devin.ai/api-reference/v3/sessions/get-organizations-session-messages) in the background and posts Devin’s answers here. Open Devin for approvals, repository access, changes and charges.
 
