@@ -24,8 +24,12 @@ const out = join(root, "apps/desktop/src/assets/whats-new");
 interface Scene {
   duration: number;
   result: number;
+  look?: (t: number) => string;
   seek: (t: number) => Promise<void>;
 }
+
+/** Long enough for the character to build a new body; it draws the old one meanwhile. */
+const BUILD = 2000;
 
 /**
  * Draws a recording scene (scene/) one frame at a time: the page shows each moment when asked and
@@ -43,10 +47,25 @@ async function drawScene(page: Page, scene: string, theme: string, file: string)
   // A whole number of frames to the loop, so the last runs into the first without a jump.
   const count = Math.round((duration * FPS) / 1000);
   const images: Buffer[] = [];
+  let shown: string | undefined;
   for (let n = 0; n < count; n++) {
     const t = (result + (n * duration) / count) % duration;
+    const look = await page.evaluate(
+      (t) => (window as unknown as { scene: Scene }).scene.look?.(t) ?? "",
+      t,
+    );
     await page.evaluate((t) => (window as unknown as { scene: Scene }).scene.seek(t), t);
-    images.push(await page.screenshot({ type: "png", caret: "hide", scale: "device" }));
+    if (look !== shown) await page.waitForTimeout(BUILD);
+    shown = look;
+    // And it settles: the picture counts once two in a row agree.
+    let image = await page.screenshot({ type: "png", caret: "hide", scale: "device" });
+    for (let tries = 0; tries < 20; tries++) {
+      await page.waitForTimeout(30);
+      const again = await page.screenshot({ type: "png", caret: "hide", scale: "device" });
+      if (again.equals(image)) break;
+      image = again;
+    }
+    images.push(image);
   }
   return sequence(images, file);
 }

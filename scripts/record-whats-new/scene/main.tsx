@@ -13,6 +13,11 @@ export interface SceneTiming {
   duration: number;
   /** A moment that shows the result: where the file opens, so its first frame, the still, does. */
   result: number;
+  /**
+   * Names what at time `t` takes a while to build once it changes (a character's new body): when
+   * it differs from the frame before, the recorder gives the page time to finish it.
+   */
+  look?: (t: number) => string;
 }
 
 /** What a scene draws at time `t`; it calls `drawn` once the picture for `t` is on screen. */
