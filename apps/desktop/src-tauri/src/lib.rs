@@ -9,6 +9,8 @@
 //! Everything else — including all communication with the daemon — happens in the web frontend
 //! over the Concors protocol. No product or agent-orchestration logic belongs here.
 
+#[cfg(any(target_os = "macos", test))]
+mod browser;
 mod daemon;
 mod downloads;
 mod mcp_apps;
