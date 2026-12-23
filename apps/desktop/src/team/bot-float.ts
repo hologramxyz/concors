@@ -35,6 +35,13 @@ export function rememberWayBack(room: string, go: () => void) {
   emit();
 }
 
+/** The full chat switched to another bot's: the way back now belongs to that one. */
+export function passWayBack(from: string, to: string) {
+  if (back?.room !== from || from === to) return;
+  back = { room: to, go: back.go };
+  emit();
+}
+
 /** The full chat was left some other way: its way back no longer applies. */
 export function forgetWayBack(room: string) {
   if (back?.room !== room) return;

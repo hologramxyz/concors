@@ -363,3 +363,31 @@ test("the launcher's faces are the first rows of the Bots panel, in the same ord
     expect(await names(launcher)).toEqual(now.slice(0, 3));
   }
 });
+
+test("picking a bot from the launcher over a full chat switches the full chat to it", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"]);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await launcher.click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await dock.getByRole("button", { name: "Expand", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Collapse", exact: true })).toBeVisible();
+  await expect(launcher).toHaveAccessibleName("Bots: scribe and research");
+  // From the stack's panel, scribe replaces pm's full chat; nothing floats on top.
+  await launcher.click();
+  await dock.getByRole("button", { name: "scribe", exact: true }).click();
+  await expect(page.getByPlaceholder("Message @scribe")).toBeVisible();
+  await expect(dock.getByRole("region")).toHaveCount(0);
+  await expect(launcher).toHaveAccessibleName("Bots: pm and research");
+  // Collapse still goes back to Tasks, scribe floating over it.
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await expect(dock.getByRole("region", { name: "scribe", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

@@ -28,7 +28,7 @@ import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
 import { arrive, boxOf, dissolve, grow, leave, shrink, type Box } from "./bot-morph";
-import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
+import { passWayBack, rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
 import {
   changeWindow,
@@ -585,6 +585,15 @@ function Dock(props: Props) {
       const room = await entry.enter();
       if (!opening.current) return;
       if (compact || entry.indexed) {
+        close();
+        entry.expand(room);
+        return;
+      }
+      // Over a full chat, another bot takes its place rather than floating on top of it, and
+      // inherits its way back, so Collapse still returns to the page the person came from.
+      if (fullChat) {
+        const next = entry.draft?.room ?? room;
+        if (next) passWayBack(fullChat, next);
         close();
         entry.expand(room);
         return;
