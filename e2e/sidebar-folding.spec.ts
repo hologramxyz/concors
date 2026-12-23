@@ -233,6 +233,13 @@ test("a question keeps its yellow dot after its chat is opened, until it is answ
     expect(dot.x + dot.width / 2).toBeCloseTo(mark.x + mark.width / 2);
     expect(dot.y + dot.height / 2).toBeCloseTo(mark.y + mark.height / 2);
 
+    await row.hover();
+    await expect(row.locator("[data-provider-icon]")).toHaveCSS("opacity", "1");
+    const badge = await rowDot.boundingBox();
+    assert(badge);
+    expect(badge.x + badge.width / 2).toBeGreaterThan(mark.x + mark.width / 2);
+    expect(badge.y + badge.height / 2).toBeGreaterThan(mark.y + mark.height / 2);
+
     // Opened, it has been seen, and is still unanswered.
     await row.click();
     await expect.poll(() => control.agents.find((a) => a.id === id)?.attention?.seen).toBe(true);

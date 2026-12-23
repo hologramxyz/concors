@@ -84,9 +84,12 @@ test("the composer keeps its controls and send button on one row at every width"
     await expect.poll(layout).toEqual({ rows: 1, overflows: false });
     await expect(effortLabel).toBeHidden();
     await expect(modelLabel).toBeVisible();
-    expect(
-      await modelLabel.evaluate((label) => label.getBoundingClientRect().width),
-    ).toBeGreaterThan(40);
+    // A resize can relayout the toolbar between visibility and measurement.
+    // Check the actual readable width once the container query has settled.
+    await expect
+      .poll(() => modelLabel.evaluate((label) => label.getBoundingClientRect().width))
+      .toBeGreaterThan(40);
+    await expect.poll(layout).toEqual({ rows: 1, overflows: false });
     await page.screenshot({ path: test.info().outputPath("composer-pane.png") });
 
     await page.setViewportSize({ width: 390, height: 844 });

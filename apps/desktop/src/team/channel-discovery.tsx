@@ -31,6 +31,7 @@ function discoveryGroups(shares: ChatShare[]) {
     .filter((s) => !s.revoked)
     .sort(
       (a, b) =>
+        Number(b.saved) - Number(a.saved) ||
         Number(isLive(b.status)) - Number(isLive(a.status)) ||
         b.createdAt.localeCompare(a.createdAt),
     )) {
@@ -100,7 +101,7 @@ export function ChannelDiscovery({
       <TabsList aria-label="Channel" className="shrink-0 overflow-x-auto px-ds-gutter">
         {["Messages", "Chats", "Artifacts", "Pins"].map((tab) => (
           <TabsTrigger key={tab} value={tab}>
-            {tab}
+            {tab === "Chats" ? "Shared chats" : tab}
           </TabsTrigger>
         ))}
       </TabsList>

@@ -54,3 +54,14 @@ it("propagates a failed pause so the composer can restore the draft", async () =
   vi.mocked(api.updateBotJob).mockRejectedValue(new Error("Offline"));
   await expect(takeOverJob(agent, "me")).rejects.toThrow("Offline");
 });
+
+it("pauses a direct assignment on an existing chat without a bot origin", async () => {
+  const chat = { ...agent, projectId: "p", botStart: undefined };
+  const direct = { ...job, projectId: "p" };
+  await takeOverJob(chat, "me", { ...direct, projectId: "other" });
+  await takeOverJob(chat, "me", { ...direct, sessions: ["other"] });
+  await takeOverJob(chat, "other", direct);
+  expect(api.updateBotJob).not.toHaveBeenCalled();
+  await takeOverJob(chat, "me", direct);
+  expect(api.updateBotJob).toHaveBeenCalledExactlyOnceWith("team", "job", { kind: "pause" });
+});

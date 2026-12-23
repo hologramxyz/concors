@@ -12,10 +12,9 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useSharing } from "@/team/sharing";
+import { useAudience } from "@/team/sharing";
 import { TeamBindingContext } from "@/team/state";
 import { useFleet } from "@/machines/fleet-context";
-import { BotAvatar } from "@/team/avatars";
 import type { ProjectChatBot } from "./project-chat-bots";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { useContext, useRef, useState, type ReactNode } from "react";
@@ -75,10 +74,12 @@ function sessionColor(status: AgentStatus) {
  */
 function RowBadge({
   on,
+  quiet,
   children,
   ...props
 }: {
   on: boolean;
+  quiet?: boolean;
   children: ReactNode;
   "data-row-working"?: string;
 }) {
@@ -88,6 +89,10 @@ function RowBadge({
       className={cn(
         "flex items-center justify-center",
         on &&
+          quiet &&
+          "group-focus-within/row:absolute group-focus-within/row:-right-[2px] group-focus-within/row:-bottom-[2px] group-hover/row:absolute group-hover/row:-right-[2px] group-hover/row:-bottom-[2px]",
+        on &&
+          !quiet &&
           "workspace-badge-surface absolute -right-[2px] -bottom-[2px] size-[10px] rounded-full",
       )}
       {...props}
@@ -97,46 +102,40 @@ function RowBadge({
   );
 }
 
-/** An expanded session keeps its status even after its unread marker has cleared. */
 function RowDot({
   state,
   status,
   session = false,
-  bot,
 }: {
   state: ReturnType<typeof rowState>;
   status: AgentStatus | null | undefined;
   session?: boolean;
-  bot?: ProjectChatBot | undefined;
 }) {
   const background = status?.background ?? 0;
-  const owner = bot && "Started by " + bot.name;
-  // Idle provider marks are available on hover/focus. A result or question
-  // takes that slot on desktop; keep bot attribution and working badges visible.
   const phone = useContext(CompactLayoutContext);
-  const quiet = !phone && !session && !bot;
-  const hasIcon = !!bot || (!!status && (!quiet || !state || state === "working"));
+  const quiet = !phone && !session && state !== "working";
+  const hasIcon = !!status;
   return (
     <span
-      role={status || bot ? "img" : undefined}
-      data-project-bot={bot ? "" : undefined}
-      title={owner}
-      aria-label={owner ?? (status ? `Agent status: ${status.status}` : undefined)}
-      aria-description={bot && status ? status.status : undefined}
+      role={status ? "img" : undefined}
+      aria-label={status ? `Agent status: ${status.status}` : undefined}
       data-provider={status?.provider}
       data-row-state={state}
       data-background-agents={background || undefined}
-      className={cn(
-        "relative flex size-[20px] shrink-0 items-center justify-center",
-        quiet &&
-          !state &&
-          "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:hover)]:opacity-0",
-      )}
+      className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
-      {bot ? (
-        <BotAvatar name={bot.name} appearance={bot.appearance} />
-      ) : (
-        status && hasIcon && <ProviderIcon provider={status.provider} />
+      {status && (
+        <span
+          data-provider-icon=""
+          className={cn(
+            // A hidden provider must leave the center free for an unanswered question.
+            "absolute inset-0 flex items-center justify-center",
+            quiet &&
+              "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:hover)]:opacity-0",
+          )}
+        >
+          <ProviderIcon provider={status.provider} />
+        </span>
       )}
       {state === "working" ? (
         <RowBadge on={hasIcon} data-row-working="">
@@ -146,7 +145,7 @@ function RowDot({
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
         (session || state === "attention" || state === "failed" || state === "done") && (
-          <RowBadge on={hasIcon}>
+          <RowBadge on={hasIcon} quiet={quiet}>
             <span
               className={cn(
                 "size-[6px] rounded-full",
@@ -233,19 +232,9 @@ export function SidebarTabRow({
   const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
-  const sharing = useSharing();
   const binding = useContext(TeamBindingContext);
   const fleet = useFleet();
-  const shared =
-    sharing &&
-    chat &&
-    sharing.shares.some(
-      (s) =>
-        s.hostId === sharing.user &&
-        s.machineId === (binding?.machine ?? fleet?.focused) &&
-        !s.revoked &&
-        s.sessionId === chat.id,
-    );
+  const shared = !!useAudience(binding?.machine ?? fleet?.focused, chat?.id)?.length;
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -295,7 +284,7 @@ export function SidebarTabRow({
           {sessions.map(({ status }) => status.status + " " + status.providerName).join(", ")}
         </span>
       ) : (
-        <RowDot state={state} status={status} bot={bot} />
+        <RowDot state={state} status={status} />
       )}
       <span className={cn("min-w-0 flex-1 truncate", closed && "text-muted-foreground")}>
         {/* Only the name opens the details, so the rest of the row stays free for its "…" menu. */}
@@ -580,13 +569,19 @@ export function SidebarTabRow({
                   data-tab-row=""
                   data-sidebar-session={status.id}
                   data-provider={status.provider}
-                  title={[name, status.providerName, status.status].join("\n")}
+                  title={[
+                    name,
+                    status.providerName,
+                    status.status,
+                    chatBots.has(status.id) && "Started by " + chatBots.get(status.id)?.name,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
                   className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
                   onClick={() => onSession(status.id)}
                 >
                   <RowDot
                     session
-                    bot={chatBots.get(status.id)}
                     status={status}
                     state={status.running || status.background > 0 ? "working" : status.dot}
                   />

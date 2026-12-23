@@ -34,6 +34,7 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
       return route.fulfill({
         json: {
           chatShares: true,
+          chatActivity: true,
           chatDiscovery: true,
           personalSpaceId: null,
           teams: [team],
@@ -44,6 +45,14 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
           micros: 1000000,
           turnReserve: 250000,
           ledger: [],
+        },
+      });
+    if (path.endsWith("/host-shares"))
+      return route.fulfill({
+        json: {
+          shares: shares
+            .filter((s) => !s.revoked)
+            .map((s) => ({ ...s, channelName: room.name, teamName: team.name })),
         },
       });
     if (path.endsWith("/pilot"))
@@ -99,7 +108,13 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
         projectId: share.projectId,
         sessionId: share.sessionId,
       });
-      snapshots.set(id, { turns: body.turns, status: body.status, revision: body.revision });
+      expect(body.activity).toBeDefined();
+      snapshots.set(id, {
+        activity: body.activity,
+        turns: body.turns,
+        status: body.status,
+        revision: body.revision,
+      });
     } else if (path.endsWith("/watch")) {
       if (denyRead) return route.fulfill({ status: 403, json: { message: "No access" } });
       return route.fulfill({ json: { snapshot: snapshots.get(id) ?? null } });
@@ -171,14 +186,15 @@ test("shares a chat, watches and saves it, then keeps a fork private after revoc
   await button("Close shared chat").click();
   await expect(log).toHaveCount(0);
   denyRead = false;
-  await page.getByRole("tab", { name: "Chats" }).click();
+  await page.getByRole("tab", { name: "Shared chats" }).click();
   await page.locator("button[data-chat-card]:visible").click();
-  await button("Fork").click();
+  await log.getByRole("button", { name: "Fork from here" }).first().click();
   const fork = page.getByRole("dialog", { name: "Fork chat" });
   await expect(fork.getByRole("button", { name: "Fork" })).toBeEnabled();
   await screen("fork");
   await fork.getByRole("button", { name: "Fork" }).click();
   await expect(composer).toHaveValue(/> Assistant\n> Hello from Codex/);
+  await expect(composer).not.toHaveValue(/Double-check the migration/);
   await expect(button("Only you")).toBeVisible();
   await expect(page.getByText("Hello from Codex", { exact: true })).toBeHidden();
   await screen("draft");

@@ -8,10 +8,14 @@ import { useFleet, type Fleet } from "@/machines/fleet-context";
 import { useTeam } from "./state";
 import { projectsFor, shareChoice } from "./share-inventory";
 import { createShareSession, forkDraft } from "./share-session";
-import { SharingContext } from "./sharing";
+import { HostJobsContext } from "./host-jobs";
+import { useHostIndex } from "./use-host-index";
+import { HostSharesContext, SharingContext } from "./sharing";
 import type { Destination, ShareChoice, ShareMachine, Sharing } from "./share-types";
 import { canWatch, grantWatch, revokeWatch, WatchPublisher } from "./watch-publisher";
 
+const fetchJobs = () => api.hostJobs();
+const fetchShares = () => api.hostShares();
 type Index = Awaited<ReturnType<typeof api.chatShares>>;
 interface Props {
   children: ReactNode;
@@ -20,13 +24,38 @@ export function SharingProvider({ children }: Props) {
   const { home, activeTeam, user } = useTeam();
   const fleet = useFleet();
   const teamId = home.data?.chatShares && user && activeTeam && fleet ? activeTeam.id : "";
-  const value = useTeamShares(teamId, user ?? "", fleet);
+  const enabled = !!(home.data?.chatShares && user && fleet);
+  const jobs = useHostIndex(home.data?.sessionJobs && user && fleet ? user : "", fetchJobs);
+  const host = useHostIndex(enabled ? user : "", fetchShares);
+  const value = useTeamShares(teamId, user ?? "", fleet, host.refresh);
   return (
     <SharingContext value={value}>
       {value && fleet && (
         <WatchPublisher teamId={teamId} machineId={fleet.focused} shares={value.shares} />
       )}
-      {children}
+      <HostSharesContext
+        value={
+          enabled
+            ? {
+                shares: host.data,
+                async stop(s) {
+                  if (value && s.teamId === teamId) {
+                    const current = value.shares.find((x) => x.id === s.id);
+                    if (current) return value.stop(current);
+                  }
+                  await api.stopChatShare(s.teamId, s.id);
+                  const c = fleet.sources.find((x) => x.host.machineId === s.machineId)?.connection
+                    .transport;
+                  if (canWatch(c)) void revokeWatch(c, s.id).catch(() => undefined);
+                  apiCache().invalidate("team-room:" + s.teamId + ":" + s.roomId);
+                  await host.refresh();
+                },
+              }
+            : null
+        }
+      >
+        <HostJobsContext value={home.data?.sessionJobs ? jobs : null}>{children}</HostJobsContext>
+      </HostSharesContext>
     </SharingContext>
   );
 }
@@ -63,7 +92,12 @@ function useShares(teamId: string, user: string) {
   return { index, refresh };
 }
 
-function useTeamShares(teamId: string, user: string, fleet: Fleet | null): Sharing | null {
+function useTeamShares(
+  teamId: string,
+  user: string,
+  fleet: Fleet | null,
+  refreshHost: () => Promise<void>,
+): Sharing | null {
   const state = useTeam();
   const { index, refresh } = useShares(teamId, user);
   const [selected, setSelected] = useState<ChatShare | null>(null);
@@ -95,7 +129,7 @@ function useTeamShares(teamId: string, user: string, fleet: Fleet | null): Shari
   const changed = (roomId: string) => {
     apiCache().invalidate("team-room:" + teamId + ":" + roomId);
     void state.data.refresh();
-    return refresh();
+    return Promise.all([refresh(), refreshHost()]);
   };
   const machine = (id: string) => {
     const source = fleet.sources.find((s) => s.host.machineId === id && !s.indexed && s.canEdit);
@@ -114,7 +148,11 @@ function useTeamShares(teamId: string, user: string, fleet: Fleet | null): Shari
     busy.current.add(key);
     try {
       const target = { roomId, machineId, sessionId, projectId };
-      const id = await grantWatch(c, { ...target, teamId, hostId: user });
+      const id = await grantWatch(
+        c,
+        { ...target, teamId, hostId: user },
+        !!state.home.data?.chatActivity,
+      );
       const body: StartChatShare = {
         id,
         ...target,

@@ -363,7 +363,12 @@ export const FirstBot: StoryObj = {
     await userEvent.click(launcher);
     await waitFor(() => expect(canvas.getByText("No bots yet")).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
-    await expect(createPrivate).toHaveBeenCalledWith("bot");
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible(), {
+      timeout: 5000,
+    });
+    await expect(createPrivate).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
     await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible());
   },
 };
@@ -381,7 +386,7 @@ export const Compact: StoryObj = {
     const directory = within(await screen.findByRole("dialog", { name: "Bots" }));
     await userEvent.click(directory.getByRole("button", { name: "Scout" }));
     await expect(openBot).toHaveBeenCalledWith("room", "dm-Scout");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
   },
 };
 
@@ -454,7 +459,12 @@ export const LocalOnly: StoryObj = {
     createPrivate.mockClear();
     await userEvent.click(canvas.getByRole("button", { name: /^Bots(: |$)/ }));
     await userEvent.click(canvas.getByRole("button", { name: "New bot" }));
-    await expect(createPrivate).toHaveBeenCalledWith("bot");
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "New bot" })).toBeVisible(), {
+      timeout: 5000,
+    });
+    await expect(createPrivate).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 5000 });
   },
 };
 

@@ -4,6 +4,7 @@ import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { openExternal } from "@/tauri";
+import { ExternalReplies } from "./external-replies";
 import { BotSettingsPanel } from "./bot-settings-panel";
 import type { ExternalProvider } from "./external-provider";
 
@@ -21,6 +22,13 @@ function label(status: NonNullable<Status>, provider: ExternalProvider) {
     case "working":
       return status.detail === "sync_delayed" ? "Sync delayed. Retrying…" : "Working…";
     case "ready":
+      if (status.replyState === "off") return "Set up replies in Bot settings";
+      if (status.pendingReplies)
+        return status.pendingReplies === 1
+          ? "Waiting for a reply"
+          : "Waiting for " + status.pendingReplies + " replies";
+      if (status.replyState === "configured") return "Waiting for the first MCP reply";
+      if (status.replyState === "verified") return "Replies connected";
       if (provider === "grok-bot") return "Results in Grok Bot";
       if (status.detail === "waiting_for_approval") return "Approve the next step in Devin";
       if (status.detail === "waiting_for_user") return "Waiting for your reply";
@@ -89,7 +97,11 @@ export function ExternalSettings({
       <BotSettingsPanel name={bot.name}>
         <div className="grid content-start gap-ds-4 overflow-y-auto p-ds-5 text-ui">
           <h3 className="font-medium">
-            {bot.externalProvider === "devin" ? "Devin session" : "Grok Bot routine"}
+            {bot.externalProvider === "devin"
+              ? status?.replyState
+                ? "Devin automation"
+                : "Devin session"
+              : "Grok Bot routine"}
           </h3>
           <p className="text-fg-secondary">
             Only you can message this bot. It uses your provider account and costs no Concors
@@ -98,8 +110,18 @@ export function ExternalSettings({
           <ExternalStatus provider={bot.externalProvider} status={status} />
           {status && status.state !== "disconnected" && (
             <>
+              {status.replyState && (
+                <ExternalReplies
+                  key={bot.id}
+                  teamId={teamId}
+                  botId={bot.id}
+                  provider={bot.externalProvider}
+                  state={status.replyState}
+                  refresh={refresh}
+                />
+              )}
               <p className="text-fg-secondary">
-                Disconnecting deletes the saved key and stops syncing. Work already running or
+                Disconnecting removes saved keys and stops new replies. Work already running or
                 billed by the provider can continue.
               </p>
               {confirm ? (

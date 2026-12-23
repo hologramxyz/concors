@@ -7,7 +7,6 @@ import {
   createLocalBot,
   newBot,
   openFullBot,
-  openBotChat,
   openBotList,
 } from "./support/bot-dock";
 import { chooseProvider } from "./support/agents";
@@ -80,10 +79,14 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(dialog.getByRole("button", { name: "Model" })).toHaveCount(0);
   const summary = dialog.getByLabel("Bot settings", { exact: true });
   await expect(summary).toContainText("Only me");
+  await expect(summary).toContainText("Your computer");
+  await expect(summary).toContainText("Uses your subscription or API key");
   await page.screenshot({ path: testInfo.outputPath("new-bot.png"), animations: "disabled" });
   await botSettings(page);
   const runtime = dialog.getByRole("combobox", { name: "Runs on", exact: true });
   const agent = dialog.getByRole("combobox", { name: "Agent", exact: true });
+  await expect(runtime).toContainText("Your computer");
+  await botChoice(page, "Runs on", "Concors Cloud");
   await expect(runtime).toContainText("Concors Cloud");
   await expect(agent).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("managed-bot.png") });
@@ -156,9 +159,9 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Cancel").click();
   // A task is a separate coding chat. The bot never opens a project tab of its own.
   await button("Website").click();
-  // Opening the bot here leaves the selected project in place.
-  const projectDock = await botDirectory(page);
-  await projectDock.getByRole("button", { name: "writer", exact: true }).click();
+  // Its chat still floats here, from before it was expanded, and leaves the selected project in place.
+  const projectDock = page.getByRole("complementary", { name: "Bot chats" });
+  await expect(projectDock.getByRole("region", { name: "writer", exact: true })).toBeVisible();
   await expect(projectDock.getByRole("log")).toContainText("Draft the announcement.");
   await projectDock.getByRole("button", { name: "Close bot chats" }).click();
   await button("New tab options").click();
@@ -170,7 +173,11 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
   await expect(done).toContainText("Website");
-  const dock = await openBotChat(page, "writer");
+  const dock = await openBotList(page);
+  await expect(
+    dock.getByRole("button", { name: "writer", exact: true }),
+  ).toHaveAccessibleDescription(/Private bot/);
+  await dock.getByRole("button", { name: "writer", exact: true }).click();
   await expect(dock.getByRole("log")).toContainText("Draft the announcement.");
   await dock.getByPlaceholder("Message @writer").fill("Shorten this draft");
   await dock.getByPlaceholder("Message @writer").press("Enter");

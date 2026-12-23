@@ -130,12 +130,17 @@ export type {
   TaskStage,
 } from "./team.ts";
 
-export { teamAutomationCommandSchema, teamCommandSchema } from "./team.ts";
+export {
+  devinOrganizationIdSchema,
+  teamAutomationCommandSchema,
+  teamCommandSchema,
+} from "./team.ts";
 
 export type {
   ChatTurn,
   ChatSnapshot,
   ChatShare,
+  HostShare,
   ShareArtifact,
   StartChatShare,
 } from "./chat-shares.ts";

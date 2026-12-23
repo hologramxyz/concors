@@ -78,12 +78,15 @@ test("the phone shows bot costs before sending and leaves room to choose a model
   const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
   await button("Open sidebar").tap();
+  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
+  await ui.getByRole("option", { name: "Studio", exact: true }).click();
+  const dock = ui.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(dock).toBeVisible();
+  expect((await dock.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+  await dock.tap();
   const add = button("New bot");
   await expect(add).toBeVisible();
   expect((await add.boundingBox())?.width).toBeGreaterThanOrEqual(44);
-  await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
-  await ui.getByRole("option", { name: "Studio", exact: true }).click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await button("chief").tap();
   const balance = button("View bot usage");
   await expect(balance).toContainText("$0.125 available $0.25 required");

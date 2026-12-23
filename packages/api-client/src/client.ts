@@ -1,5 +1,11 @@
 import { botJobs, type StartBotJob, type UpdateBotJob } from "./bot-jobs.ts";
-import { chatSnapshot, shareIndex, type ChatSnapshot, type StartChatShare } from "./chat-shares.ts";
+import {
+  hostShares,
+  chatSnapshot,
+  shareIndex,
+  type ChatSnapshot,
+  type StartChatShare,
+} from "./chat-shares.ts";
 import {
   teamHome,
   teamAutomations,
@@ -743,6 +749,23 @@ export class ApiClient {
       })
     ).data;
   }
+  async hostJobs() {
+    return (await this.#request("GET", "/api/v1/team/host-jobs", { schema: botJobs })).data.jobs;
+  }
+  async assignSession(
+    team: string,
+    body: Omit<StartBotJob, "roomId" | "threadId" | "provider"> & {
+      sessionId: string;
+      provider: string;
+    },
+  ) {
+    return (
+      await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/session-jobs", {
+        body,
+        schema: teamReceipt,
+      })
+    ).data;
+  }
   async startBotJob(team: string, body: StartBotJob) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(team) + "/jobs", {
@@ -759,6 +782,10 @@ export class ApiClient {
         { body, schema: teamReceipt },
       )
     ).data;
+  }
+  async hostShares() {
+    return (await this.#request("GET", "/api/v1/team/host-shares", { schema: hostShares })).data
+      .shares;
   }
   private sharesPath(team: string, id?: string) {
     return (
@@ -826,6 +853,16 @@ export class ApiClient {
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/commands", {
         body,
         schema: teamReceipt.extend({ introduced: z.boolean().optional() }),
+      })
+    ).data;
+  }
+  async issueBotReplyKey(team: string, bot: string) {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bots/" + encodeURIComponent(bot) + "/replies";
+    return (
+      await this.#request("POST", path, {
+        body: {},
+        schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
       })
     ).data;
   }

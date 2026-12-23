@@ -43,13 +43,12 @@ export const Providers: StoryObj = {
     await expect(select).toHaveTextContent("Devin");
     await expect(page.getByLabelText("Devin API key")).toBeDisabled();
     await userEvent.click(select);
-    await userEvent.click(
-      await within(canvasElement.ownerDocument.body).findByRole("option", { name: "Grok Bot" }),
-    );
+    const listbox = await within(canvasElement.ownerDocument.body).findByRole("listbox");
+    await userEvent.click(within(listbox).getByRole("option", { name: "Grok Bot" }));
     await expect(page.getByLabelText("Webhook key")).toBeDisabled();
-    // Wait for the portalled menu to finish closing and restore accessibility to the form.
-    await waitFor(() =>
-      expect(canvasElement.ownerDocument.querySelector('[role="listbox"]')).toBeNull(),
-    );
+    // Radix marks the menu closed before its exit animation returns the form
+    // to the accessibility tree. Wait for this specific portal to unmount.
+    await waitFor(() => expect(listbox.isConnected).toBe(false), { timeout: 5000 });
+    await expect(page.getByRole("combobox", { name: "Runs on" })).toHaveTextContent("Grok Bot");
   },
 };

@@ -1,18 +1,6 @@
 import { useFleet, resourceKey, type Source } from "@/machines/fleet-context";
-import type { AgentInfo } from "@concors/protocol";
 import { useState, useSyncExternalStore } from "react";
-import {
-  Eye,
-  Bookmark,
-  Pencil,
-  Star,
-  Box,
-  Hash,
-  Lock,
-  Plus,
-  SquareKanban,
-  Users,
-} from "lucide-react";
+import { Pencil, Star, Box, Hash, Lock, Plus, SquareKanban, Users } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/auth/api";
 import { describeAuthError } from "@/auth/auth-state";
@@ -24,16 +12,8 @@ import { SidebarItem } from "@/components/ui/sidebar-item";
 import { StatusMark } from "@/components/ui/status-mark";
 import { useRunningPreviews } from "@/host/use-running-previews";
 import { SidebarDot } from "@/workspace/sidebar-tabs";
-import { BotStartedChatOwner } from "./bot-started-chat";
 import { isUnread, placeTitle, useTeam } from "./state";
 import { RevealList } from "@/components/ui/reveal";
-import { useAgents } from "@/agents/context";
-import { AgentStatusIcon } from "@/agents/activity";
-import { chatAgentStatus, chatDot } from "@/agents/agent-status";
-import { chatName } from "@/agents/chat-actions";
-import { useSharing } from "./sharing";
-import { isLive } from "./share-choices";
-import { botStartFor } from "./bot-start";
 
 function Row({
   label,
@@ -136,47 +116,17 @@ export function TeamNav({ section, active }: { section: "tasks" | "artifacts"; a
   );
 }
 
-// Reviewed work stays in its project and on the original message. Keep shortcuts for
-// live work, unread results and pins. A bot can run in many channels and private DMs.
-function channelShortcut(agent: AgentInfo) {
-  return (
-    agent.pinned ||
-    agent.status === "starting" ||
-    agent.status === "working" ||
-    agent.backgroundAgents ||
-    agent.queue?.length ||
-    chatDot(agent)
-  );
-}
-
-function ChannelRows({
-  active,
-  onOpenAgent,
-}: {
-  active: boolean;
-  onOpenAgent?: ((id: string) => void) | undefined;
-}) {
+// Channels navigate to conversations. Sessions stay in Projects, with shared ones
+// discoverable inside their channel even after they stop running.
+function ChannelRows({ active }: { active: boolean }) {
   const { user, team, data, go, place, seen, starred } = useTeam();
-  const fleet = useFleet();
-  const agents = useAgents();
   const view = data.data;
-  const sharing = useSharing();
   if (!user || !team || !view) return null;
   const on = (room: string) => active && place.section === "room" && place.room === room;
   const rank = (id: string) => (starred.includes(id) ? starred.indexOf(id) : Infinity);
   const channels = view.rooms
     .filter((r) => r.kind === "channel")
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
-  const started = new Map<string, { agent: AgentInfo; source: Source | undefined }[]>();
-  for (const source of fleet?.sources ?? (onOpenAgent ? [undefined] : [])) {
-    for (const agent of source?.agents ?? agents) {
-      const roomId = botStartFor(agent, user, team.id)?.roomId;
-      if (!roomId || !channelShortcut(agent)) continue;
-      const chats = started.get(roomId) ?? [];
-      chats.push({ agent, source });
-      started.set(roomId, chats);
-    }
-  }
   return (
     <RevealList key={resourceKey(team.id, user)}>
       {channels.map((room) => (
@@ -195,65 +145,13 @@ function ChannelRows({
             unread={!on(room.id) && isUnread(room, seen, user)}
             onClick={() => go("room", room.id)}
           />
-          {sharing?.discovery &&
-            sharing.teamId === team.id &&
-            sharing.user === user &&
-            sharing.shares
-              .filter(
-                (s) =>
-                  s.roomId === room.id &&
-                  !s.revoked &&
-                  s.hostId !== user &&
-                  (s.saved || isLive(s.status)),
-              )
-              .map((s) => (
-                <div key={s.id} className="pl-ds-4">
-                  <SidebarItem
-                    type="button"
-                    data-channel-chat=""
-                    selected={on(room.id) && sharing.selectedId === s.id}
-                    icon={
-                      s.saved ? (
-                        <Bookmark className="size-ds-icon-sm" />
-                      ) : (
-                        <Eye className="size-ds-icon-sm" />
-                      )
-                    }
-                    label={s.title}
-                    onClick={() => sharing.select(s.id)}
-                  />
-                </div>
-              ))}
-          <RevealList className="pl-ds-4">
-            {(started.get(room.id) ?? []).map(({ agent, source }) => (
-              <SidebarItem
-                key={resourceKey(source?.host.machineId ?? "", agent.id)}
-                type="button"
-                data-bot-started-chat-row=""
-                icon={<AgentStatusIcon agent={chatAgentStatus(agent)} />}
-                label={chatName(agent)}
-                trailing={<BotStartedChatOwner agent={agent} />}
-                onClick={() =>
-                  source
-                    ? fleet?.visit(source.host, { kind: "agent", id: agent.id })
-                    : onOpenAgent?.(agent.id)
-                }
-              />
-            ))}
-          </RevealList>
         </div>
       ))}
     </RevealList>
   );
 }
 
-export function TeamConversations({
-  active,
-  onOpenAgent,
-}: {
-  active: boolean;
-  onOpenAgent?: (id: string) => void;
-}) {
+export function TeamConversations({ active }: { active: boolean }) {
   const {
     user,
     activeTeam,
@@ -371,10 +269,10 @@ export function TeamConversations({
             </RevealList>
             {!activeTeam && solo && (
               <PersonalSpace>
-                <ChannelRows active={active && !!place.solo} onOpenAgent={onOpenAgent} />
+                <ChannelRows active={active && !!place.solo} />
               </PersonalSpace>
             )}
-            {activeTeam && <ChannelRows active={active && !place.solo} onOpenAgent={onOpenAgent} />}
+            {activeTeam && <ChannelRows active={active && !place.solo} />}
             {!groups.length && !view?.rooms.some((r) => r.kind === "channel") && (
               <button
                 type="button"

@@ -125,7 +125,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     "Set the control-plane checkout and a disposable PostgreSQL URL for this cross-repository test.",
   );
   if (!server || !database) return;
-  test.setTimeout(180000);
+  // Provisioning two real clients, reloading and checking both settings flows can take several minutes.
+  test.setTimeout(360000);
   page.setDefaultTimeout(15000);
   const dir = await mkdtemp(join(tmpdir(), "team-browser-")),
     path = join(dir, "sessions.json");
@@ -179,6 +180,12 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByText("From the team")).toHaveCount(0);
     await expect(page.getByText("Yours", { exact: true })).toHaveCount(0);
     await newBot(page);
+    await botSettings(page);
+    await botChoice(page, "Runs on", "Concors Cloud");
+    await botSettings(page);
+    await expect(page.getByLabel("Bot settings", { exact: true })).toContainText(
+      "Uses Concors credits",
+    );
     await chooseTemplate(page, "Writer");
     await button(page, "Create bot").click();
     await expect(page.getByRole("heading", { name: "writer", exact: true })).toBeVisible();
@@ -276,7 +283,7 @@ test("two teammates have separate session boards and can chat in the dock withou
     await checkBots(other, [], ["researcher"]);
     await button(page, "Workspace: Hologram").click();
     await expect(page.getByRole("menu")).toContainText(
-      "Your projects, chats and tasks stay private.",
+      "Switching workspaces changes bots and channels.",
     );
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
     await checkBots(page, ["writer"], ["researcher"]);
@@ -360,6 +367,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await button(page, "Close bot settings").click();
     await expect(page.getByRole("heading", { name: "maya", exact: true })).toBeVisible();
     await button(page, "New channel").click();
+    await expect(page.getByRole("dialog")).toContainText("Private bots can’t join team channels.");
+    await expect(page.getByLabel("@researcher", { exact: true })).toHaveCount(0);
     await page.getByLabel("Channel name").fill("shipping");
     await page.getByLabel(caller.name, { exact: true }).check();
     await page.getByLabel("@chief", { exact: true }).check();
@@ -375,6 +384,14 @@ test("two teammates have separate session boards and can chat in the dock withou
     await checkBots(other, ["chief"], ["researcher", "maya"]);
     await button(other, "shipping").click();
     await expect(other.getByLabel("Bot project")).toHaveCount(0);
+    const draft = other.getByLabel("Message", { exact: true });
+    await draft.fill("Keep this channel draft");
+    const creator = await newBot(other);
+    await expect(other.locator("[data-team-page]")).toContainText("shipping");
+    await other.keyboard.press("Escape");
+    await expect(creator).toHaveCount(0);
+    await expect(button(other, "shipping")).toHaveAttribute("aria-current", "page");
+    await expect(draft).toHaveValue("Keep this channel draft");
     await other
       .getByLabel("Message", { exact: true })
       .fill("@chief start a QA session and create the release checklist");
@@ -412,60 +429,38 @@ test("two teammates have separate session boards and can chat in the dock withou
       roomId: await group.getAttribute("data-channel-sidebar-group"),
     });
     const projectChat = primary.locator("[data-tab-row]").filter({ hasText: "Team QA" });
-    await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
-      "Started by chief",
-    );
+    await expect(projectChat).toBeVisible();
+    await expect(projectChat.locator("[data-bot-avatar]")).toHaveCount(0);
+    await projectChat.hover();
+    const provider = projectChat.locator('[data-provider="codex"]');
+    await expect(provider.locator("svg").first()).toBeVisible();
+    await projectChat.getByText("Team QA", { exact: true }).hover();
+    await expect(other.getByRole("tooltip")).toContainText("Started by chief");
     const row = group.locator("[data-bot-started-chat-row]");
     const card = action.locator("[data-bot-started-chat-card]");
-    const panel = other.locator("[data-bot-started-chat-panel]");
-    await expect(row).toHaveText("Team QA");
-    await expect(row.getByRole("img", { name: "Started by chief" })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(primary.getByText("Team QA", { exact: true })).toHaveCount(1);
     await expect(card).toContainText("Team QA");
     await card.click();
-    await expect(panel.getByRole("heading", { name: "Team QA" })).toBeVisible();
-    await expect(panel.getByRole("img", { name: "Started by chief" })).toBeVisible();
-    await expect(panel.getByLabel("Chat history")).toContainText(
+    // The owner's channel link opens the actual editable project session.
+    await expect(other.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
+    await expect(other.getByRole("log").first()).toContainText(
       "Record an onboarding check on the team board.",
     );
-    await expect(panel.getByRole("textbox")).toHaveCount(0);
-    const demo = process.env["CONCORS_BOT_START_DEMO"];
-    if (demo) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        await other.emulateMedia({ colorScheme });
-        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
-        await other.screenshot({
-          path: join(demo, `bot-started-chat-panel-${colorScheme}.png`),
-          animations: "disabled",
-        });
-      }
-    }
-    await panel.getByRole("button", { name: "Close bot-started chat" }).click();
-    await expect(panel).toHaveCount(0);
-    await other.bringToFront();
-    await row.click();
+    await expect(projectChat.locator('button[aria-current="true"]')).toBeVisible();
     const ownerMark = other
       .locator("[data-pane-id]")
       .getByRole("img", { name: "Started by chief" });
     await expect(ownerMark).toBeVisible();
-    if (demo) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        await other.emulateMedia({ colorScheme });
-        await expect(other.locator("html")).toHaveCSS("color-scheme", colorScheme);
-        await other.screenshot({
-          path: join(demo, `bot-started-chat-header-${colorScheme}.png`),
-          animations: "disabled",
-        });
-      }
-    }
     await expect(row).toHaveCount(0);
     await other.reload();
-    // The reviewed chat leaves the channel's live list but remains in its project and on the card.
-    await expect(projectChat.locator("[data-project-bot]")).toHaveAccessibleName(
-      "Started by chief",
-    );
+    // Reloading preserves the project entry and its link on the channel message.
+    await expect(projectChat).toBeVisible();
+    await expect(projectChat.locator("[data-bot-avatar]")).toHaveCount(0);
     await expect(row).toHaveCount(0);
     await button(other, "shipping").click();
-    await expect(card).toBeVisible();
+    // Session attribution is restored by the daemon after the channel itself loads.
+    await expect(card).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole("log")).toContainText("Made the release checklist");
     await expect(page.locator('[data-team-action="start_session"]')).toHaveCount(0);
     await expect(
@@ -587,6 +582,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     const sessions = other.locator("[data-team-page]");
     const session = sessions.getByRole("button").filter({ hasText: "Personal QA" });
     await expect(session).toContainText("Team QA");
+    await expect(session.locator("[data-task-owner]")).toContainText("chief");
+    await expect(session.locator("[data-task-owner]")).toContainText("#shipping");
     await expect(sessions).not.toContainText("Private project");
     await expect(sessions).not.toContainText("Release checklist");
     await expect(sessions.getByRole("button", { name: /^(Task board:|New task)/ })).toHaveCount(0);
@@ -729,7 +726,8 @@ test("two teammates have separate session boards and can chat in the dock withou
     await expect(page.getByRole("log")).not.toContainText("Summarize the launch");
   } finally {
     // Both apps keep polling; stop forwarding before the control plane goes away.
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    if (!page.isClosed()) await page.unrouteAll({ behavior: "ignoreErrors" });
+    for (const viewer of peer.pages()) await viewer.unrouteAll({ behavior: "ignoreErrors" });
     await peer.close();
     child.kill("SIGTERM");
     await closed;

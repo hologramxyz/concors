@@ -96,7 +96,7 @@ export function TaskCard({
       title={[heading, provider, origin?.label].filter(Boolean).join(" / ")}
     >
       {projectPill}
-      <span className="min-w-0 truncate">{provider}</span>
+      <TaskOwner agent={agent} showAssignment />
       {origin && <TaskMachine origin={origin} />}
     </span>
   );
@@ -153,7 +153,7 @@ export function TaskCard({
             "@3xl:grid-cols-[calc(4*var(--ds-size-control-lg))_min(28%,8*var(--ds-size-control-lg))_minmax(0,1fr)_fit-content(min(20%,5*var(--ds-size-control-lg)))_var(--task-age-width,var(--ds-size-control))]",
           )}
         >
-          <TaskOwner agent={agent} />
+          <TaskOwner agent={agent} showAssignment />
           <span
             data-task-title=""
             className="col-start-2 row-start-1 truncate font-semibold"

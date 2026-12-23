@@ -3,10 +3,13 @@ const id = z.string().min(1);
 const entry = z.object({ id, name: z.string() });
 export const teamHome = z.object({
   botJobs: z.boolean().optional(),
+  sessionJobs: z.boolean().optional(),
   botJobContinuation: z.boolean().optional(),
   chatDiscovery: z.boolean().optional(),
+  chatActivity: z.boolean().optional(),
   chatShares: z.boolean().optional(),
   externalBots: z.boolean().optional(),
+  externalReplies: z.boolean().optional(),
   // Older servers omit this field. Null means the first personal bot can create a space.
   personalSpaceId: id.nullish(),
   privateBotWorkspaces: z.boolean().optional(),
@@ -164,6 +167,7 @@ export const teamAction = z.object({
   machine: id,
   project: id,
   status: z.string(),
+  completionStatus: z.enum(["done", "failed", "interrupted"]).nullish(),
   operation: teamOperation,
   createdAt: z.string().optional(),
 });
@@ -259,6 +263,8 @@ export const roomView = z.object({
     .object({
       state: z.enum(["ready", "sending", "working", "uncertain", "closed", "disconnected"]),
       sessionUrl: z.string().nullable(),
+      replyState: z.enum(["off", "configured", "verified"]).nullish(),
+      pendingReplies: z.number().int().nonnegative().optional(),
       detail: z.string().nullable(),
     })
     .optional(),
@@ -311,23 +317,24 @@ const botRole = z
   .max(80)
   .regex(/^[^\r\n]*$/);
 const responsibilities = z.string().trim().min(1).max(1800);
+export const devinOrganizationIdSchema = z
+  .string()
+  .trim()
+  .regex(/^org[_-][a-zA-Z0-9_-]{1,128}$/);
 export const teamCommandSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("connect_bot"),
     appearance: z.record(z.string(), z.unknown()).nullable().optional(),
     name: botName,
-    connection: z.discriminatedUnion("provider", [
+    connection: z.union([
       z.object({
         provider: z.literal("devin"),
-        organization: z
-          .string()
-          .trim()
-          .regex(/^org-[a-zA-Z0-9_-]{1,128}$/),
+        organization: devinOrganizationIdSchema,
         maxAcu: z.number().int().min(1).max(100),
         key: z.string().min(8).max(2048),
       }),
       z.object({
-        provider: z.literal("grok-bot"),
+        provider: z.enum(["devin", "grok-bot"]),
         webhook: z.url(),
         key: z.string().min(8).max(2048),
       }),

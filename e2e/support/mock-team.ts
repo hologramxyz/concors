@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { signedIn } from "../signed-in.ts";
+import { openFullBot } from "./bot-dock.ts";
 
 const user = "e2e-user";
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -86,10 +87,16 @@ export async function openMockTeam(
   await page.getByRole("menuitem", { name: "Northwind", exact: true }).click();
 }
 
-/** A room of that team, from the sidebar. */
-export const openRoom = (page: Page, name: "design" | "scout") =>
-  page
+/** Channels stay in the sidebar. Bot conversations expand from the global dock. */
+export async function openRoom(page: Page, name: "design" | "scout") {
+  if (name === "scout") {
+    await openFullBot(page, "scout");
+    await page.getByPlaceholder("Message @scout").waitFor();
+    return;
+  }
+  await page
     .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .getByRole("button", { name: /^design/ })
     .first()
     .click();
+}

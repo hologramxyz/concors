@@ -34,6 +34,9 @@ export default defineConfig({
     ],
   },
   test: {
+    // Chromium draws each story at double resolution. More parallel pages can
+    // starve animation frames while the test runner keeps advancing its clock.
+    maxWorkers: 2,
     browser: {
       enabled: true,
       headless: true,
@@ -45,13 +48,13 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "storybook-light", setupFiles: ["./.storybook/screenshot.setup.ts"] },
+        test: { name: "storybook-light", setupFiles: ["./.storybook/browser.setup.ts"] },
       },
       {
         extends: true,
         test: {
           name: "storybook-dark",
-          setupFiles: ["./.storybook/dark-mode.setup.ts", "./.storybook/screenshot.setup.ts"],
+          setupFiles: ["./.storybook/dark-mode.setup.ts", "./.storybook/browser.setup.ts"],
         },
       },
     ],

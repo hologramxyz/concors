@@ -590,7 +590,17 @@ export class TestAgentProvider implements AgentProvider {
               status: "completed",
             },
           });
-          if (text === "Please approve the test command") {
+          if (text.includes("Verify release notes") && text.includes("Done when Version matches")) {
+            // A tool acknowledgement alone is not evidence for a planning step.
+            if (
+              typeof result === "object" &&
+              result &&
+              "decision" in result &&
+              result.decision === "accept"
+            )
+              this.reply(this.turnId, "The release note version matches the package version.");
+            else this.finish();
+          } else if (text === "Please approve the test command") {
             this.reply(this.turnId, "The fixture test suite finished. All checks passed.");
           } else this.finish();
         })

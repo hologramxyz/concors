@@ -94,7 +94,7 @@ test("a bot owner can schedule a prompt, pause it and switch to a webhook on a p
   await tap("Open sidebar");
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
   await ui.getByRole("option", { name: "Studio", exact: true }).click();
-  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await ui.getByRole("button", { name: /^Bots(: |$)/ }).tap();
   await tap("chief");
   await tap("Bot settings");
   await ui.getByRole("tab", { name: "Automations" }).tap();

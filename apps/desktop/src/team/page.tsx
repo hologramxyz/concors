@@ -66,11 +66,6 @@ export function TeamPage(props: PageProps) {
       <div data-team-page className="relative h-full">
         {place.section === "personal" ? (
           <PersonalTasks {...props} />
-        ) : place.section === "bot" && place.solo ? (
-          <>
-            <PersonalTasks {...props} />
-            <PersonalCreation key={props.machine} {...props} />
-          </>
         ) : place.section === "agent-bot" ? (
           <AgentBotPage key={JSON.stringify([props.machine, place.room])} {...props} />
         ) : place.section === "personal-channel" ? (
@@ -87,11 +82,6 @@ export function TeamPage(props: PageProps) {
       </div>
     </TeamBindingContext>
   );
-}
-
-function PersonalCreation(props: PersonalWorkspace) {
-  const { go } = useTeam();
-  return <ConversationDialog mode="bot" personalBot={props} onClose={() => go("personal")} />;
 }
 
 function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
@@ -163,7 +153,7 @@ function TeamPageBody(props: PersonalWorkspace & { machine: string }) {
         workspace={workspace}
       />
     );
-  if (section === "channel" || section === "bot") {
+  if (section === "channel") {
     return (
       <>
         <PersonalTasks key={machine} {...props} />

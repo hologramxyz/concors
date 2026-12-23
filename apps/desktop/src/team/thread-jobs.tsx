@@ -18,10 +18,11 @@ import { Select, SelectOption } from "@/components/ui/select";
 import { useFleet } from "@/machines/fleet-context";
 import { apiCache } from "@/data/api-resource";
 import { useTeam } from "./state";
-import { terminalJob } from "./job-control";
+import { jobLabels, terminalJob } from "./job-control";
 import { useProviders } from "./use-share-providers";
 import { useShareAction } from "./use-share-action";
 import { money } from "./credits";
+import { BotAvatar } from "./avatars";
 
 interface Scope {
   teamId: string;
@@ -29,38 +30,40 @@ interface Scope {
   threadId: string;
 }
 type Bot = TeamView["bots"][number];
-const labels: Record<BotJob["status"], string> = {
-  working: "Working",
-  needs_input: "Needs you",
-  waiting: "Waiting",
-  paused: "Paused",
-  done: "Done",
-  stuck: "Stuck",
-  stopped: "Stopped",
-};
+interface SessionTarget {
+  sessionId: string;
+  machineId: string;
+  projectId: string;
+  provider: string;
+  providerName: string;
+  title: string;
+  teams: Map<string, string>;
+  audience: string;
+}
 
-function NewRequest({
+export function NewRequest({
   scope,
   bots,
   close,
   refresh,
 }: {
-  scope: Scope;
+  scope: Scope | SessionTarget;
   bots: Bot[];
   close: () => void;
   refresh: () => void;
 }) {
-  const { home } = useTeam();
+  const { home, activeTeam } = useTeam();
+  const target = "sessionId" in scope ? scope : null;
   const fleet = useFleet();
-  const providers = useProviders(fleet);
+  const providers = useProviders(target ? null : fleet);
   const { run, busy, error } = useShareAction();
   const [botId, pick] = useState(bots[0]?.id);
   const [machineId, selectMachine] = useState<string>();
   const [projectId, selectProject] = useState<string>();
   const [provider, selectProvider] = useState<string>();
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(target?.title.slice(0, 1200) ?? "");
   const [doneWhen, setDone] = useState("");
-  const [limit, changeLimit] = useState(1);
+  const [limit, changeLimit] = useState(target && home.data?.botJobContinuation ? 3 : 1);
   const retry = useRef({ key: "", id: "" });
   const machines =
     fleet?.sources.filter(
@@ -72,23 +75,44 @@ function NewRequest({
         s.connection.state.daemon.capabilities.includes(BOT_JOB_CAPABILITY) &&
         s.connection.workspace?.projects.length,
     ) ?? [];
-  const machine =
-    machines.find((s) => s.host.machineId === (machineId ?? fleet?.focused)) ??
-    (!machineId ? machines[0] : undefined);
+  const machine = target
+    ? machines.find(
+        (s) =>
+          s.host.machineId === target.machineId &&
+          s.agents.some(
+            (a) =>
+              a.id === target.sessionId &&
+              a.projectId === target.projectId &&
+              a.provider === target.provider,
+          ),
+      )
+    : (machines.find((s) => s.host.machineId === (machineId ?? fleet?.focused)) ??
+      (!machineId ? machines[0] : undefined));
   const c = machine?.connection.transport;
   const agents = c
     ? (providers.get(c)?.agents.filter((id) => id === "codex" || id === "claude") ?? [])
     : [];
-  const agent = agents.find((id) => id === (provider ?? agents[0]));
+  const agent = target?.provider ?? agents.find((id) => id === (provider ?? agents[0]));
   const projects = machine?.connection.workspace?.projects ?? [];
-  const project = projects.find((p) => p.id === (projectId ?? projects[0]?.id));
+  const project = projects.find(
+    (p) => p.id === (target?.projectId ?? projectId ?? projects[0]?.id),
+  );
   const bot = bots.find((b) => b.id === botId);
   const maxSteps = home.data?.botJobContinuation ? limit : 1;
+  const followUps = home.data?.botJobContinuation && (
+    <Field label="Automatic follow-ups">
+      <Select size="lg" value={String(maxSteps)} onValueChange={(v) => changeLimit(Number(v))}>
+        {[1, 2, 3, 4].map((n) => (
+          <SelectOption key={n} value={String(n)}>
+            {n === 1 ? "Off" : "Up to " + (n - 1)}
+          </SelectOption>
+        ))}
+      </Select>
+    </Field>
+  );
   const submit = async () => {
     if (!bot || !machine || !project || !agent || !goal.trim() || !doneWhen.trim()) return;
     const body = {
-      roomId: scope.roomId,
-      threadId: scope.threadId,
       botId: bot.id,
       machineId: machine.host.machineId,
       projectId: project.id,
@@ -98,10 +122,22 @@ function NewRequest({
       maxSteps,
       autoContinue: maxSteps > 1,
     };
-    const key = JSON.stringify(body);
+    const key = JSON.stringify([body, target?.sessionId]);
     if (key !== retry.current.key) retry.current = { key, id: crypto.randomUUID() };
-    await api.startBotJob(scope.teamId, { ...body, id: retry.current.id });
-    refresh();
+    const request = { ...body, id: retry.current.id };
+    if ("sessionId" in scope) {
+      const team = scope.teams.get(bot.id);
+      if (!team) return;
+      await api.assignSession(team, { ...request, sessionId: scope.sessionId });
+    } else if (agent === "codex" || agent === "claude")
+      await api.startBotJob(scope.teamId, {
+        ...request,
+        provider: agent,
+        roomId: scope.roomId,
+        threadId: scope.threadId,
+      });
+    else return;
+    await refresh();
     close();
   };
   return (
@@ -113,25 +149,49 @@ function NewRequest({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Ask a bot</DialogTitle>
+          <DialogTitle>{target ? "Assign to bot" : "Ask a bot"}</DialogTitle>
           <DialogDescription>
-            The channel can see your request and progress. The coding chat stays private until you
-            share it.
+            {target ? (
+              <>
+                <span className="block truncate">
+                  {project?.name} · {target.providerName} · {machine?.host.label}
+                </span>
+                <span className="mt-ds-1 block text-xs">{target.audience}</span>
+              </>
+            ) : (
+              "The channel can see your request and progress. The coding chat stays private until you share it."
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className={fieldStack}>
-          <Field label="Bot">
-            <Select value={bot?.id ?? ""} onValueChange={pick}>
-              {bots.map((b) => (
-                <SelectOption key={b.id} value={b.id}>
-                  {b.name}
-                </SelectOption>
-              ))}
-            </Select>
-          </Field>
+          <div className={target && followUps ? fieldColumns : undefined}>
+            <Field label={target ? "Assign to" : "Bot"}>
+              <Select size="lg" value={bot?.id ?? ""} onValueChange={pick}>
+                {bots.map((b) => {
+                  const suffix =
+                    target && bots.some((other) => b.id !== other.id && b.name === other.name)
+                      ? target.teams.get(b.id) === activeTeam?.id
+                        ? activeTeam?.name
+                        : "Personal"
+                      : null;
+                  return (
+                    <SelectOption key={b.id} value={b.id} textValue={b.name}>
+                      <span className="flex min-w-0 items-center gap-ds-2">
+                        <BotAvatar name={b.name} appearance={b.appearance} size={20} />
+                        <span className="truncate">{b.name}</span>
+                        {suffix && <span className="text-xs text-fg-secondary">{suffix}</span>}
+                      </span>
+                    </SelectOption>
+                  );
+                })}
+              </Select>
+            </Field>
+            {target && followUps}
+          </div>
           <Field label="Goal">
             <Textarea
               autoFocus
+              className="max-h-32 min-h-12 resize-none"
               value={goal}
               maxLength={1200}
               placeholder="Fix the failing checkout test"
@@ -140,64 +200,61 @@ function NewRequest({
           </Field>
           <Field label="Done when">
             <Textarea
+              className="max-h-32 min-h-12 resize-none"
               value={doneWhen}
               maxLength={600}
               placeholder="The checkout tests pass on both browsers."
               onChange={(e) => setDone(e.currentTarget.value)}
             />
           </Field>
-          <div className={fieldColumns}>
-            <Field label="Machine">
-              <Select
-                value={machine?.host.machineId ?? ""}
-                onValueChange={(id) => {
-                  selectMachine(id);
-                  selectProject(undefined);
-                  selectProvider(undefined);
-                }}
-                disabled={!machines.length}
-              >
-                {machines.map((m) => (
-                  <SelectOption key={m.host.machineId} value={m.host.machineId}>
-                    {m.host.label}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Project">
-              <Select
-                value={project?.id ?? ""}
-                onValueChange={selectProject}
-                disabled={!projects.length}
-              >
-                {projects.map((p) => (
-                  <SelectOption key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Coding agent">
-              <Select value={agent ?? ""} onValueChange={selectProvider} disabled={!agents.length}>
-                {agents.map((id) => (
-                  <SelectOption key={id} value={id}>
-                    {id === "codex" ? "Codex" : "Claude Code"}
-                  </SelectOption>
-                ))}
-              </Select>
-            </Field>
-            {home.data?.botJobContinuation && (
-              <Field label="Automatic follow-ups">
-                <Select value={String(maxSteps)} onValueChange={(v) => changeLimit(Number(v))}>
-                  {[1, 2, 3, 4].map((n) => (
-                    <SelectOption key={n} value={String(n)}>
-                      {n === 1 ? "Off" : "Up to " + (n - 1)}
+          {!target && (
+            <div className={fieldColumns}>
+              <Field label="Machine">
+                <Select
+                  value={machine?.host.machineId ?? ""}
+                  onValueChange={(id) => {
+                    selectMachine(id);
+                    selectProject(undefined);
+                    selectProvider(undefined);
+                  }}
+                  disabled={!machines.length}
+                >
+                  {machines.map((m) => (
+                    <SelectOption key={m.host.machineId} value={m.host.machineId}>
+                      {m.host.label}
                     </SelectOption>
                   ))}
                 </Select>
               </Field>
-            )}
-          </div>
+              <Field label="Project">
+                <Select
+                  value={project?.id ?? ""}
+                  onValueChange={selectProject}
+                  disabled={!projects.length}
+                >
+                  {projects.map((p) => (
+                    <SelectOption key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Coding agent">
+                <Select
+                  value={agent ?? ""}
+                  onValueChange={selectProvider}
+                  disabled={!agents.length}
+                >
+                  {agents.map((id) => (
+                    <SelectOption key={id} value={id}>
+                      {id === "codex" ? "Codex" : "Claude Code"}
+                    </SelectOption>
+                  ))}
+                </Select>
+              </Field>
+              {followUps}
+            </div>
+          )}
           {!machine ? (
             <p role="status">Connect an updated machine with a project.</p>
           ) : (
@@ -205,12 +262,26 @@ function NewRequest({
           )}
           {error}
         </DialogBody>
-        <p className="shrink-0 text-xs text-fg-secondary">
-          Up to $0.25 per bot step ({money(250000 * maxSteps)} total) from your account, plus coding
-          agent usage.{" "}
-          {maxSteps > 1 &&
-            "Your bot receives private results to plan follow-ups. Follow-ups stop after 30 minutes."}
-        </p>
+        {target ? (
+          <div className="grid gap-ds-1 text-xs text-fg-secondary">
+            <p className="font-medium text-fg-primary">
+              Up to {money(250000 * maxSteps)} in bot credits · {maxSteps}{" "}
+              {maxSteps === 1 ? "step" : "steps"} · 30 min limit
+            </p>
+            <p>
+              The bot continues this chat and reports back by DM.{" "}
+              {maxSteps > 1 && "It uses private results to plan follow-ups. "}Coding agent usage is
+              separate.
+            </p>
+          </div>
+        ) : (
+          <p className="shrink-0 text-xs text-fg-secondary">
+            Up to $0.25 per bot step ({money(250000 * maxSteps)} total) from your account, plus
+            coding agent usage.{" "}
+            {maxSteps > 1 &&
+              "Your bot receives private results to plan follow-ups. Follow-ups stop after 30 minutes."}
+          </p>
+        )}
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={close}>
             Cancel
@@ -219,7 +290,7 @@ function NewRequest({
             disabled={busy || !agent || !project || !bot || !goal.trim() || !doneWhen.trim()}
             onClick={() => void run(submit)}
           >
-            Start request
+            {target ? "Assign" : "Start request"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -227,11 +298,13 @@ function NewRequest({
   );
 }
 
-function JobProgress({
+export function JobProgress({
   job,
   bot,
   refresh,
+  inSession = false,
 }: {
+  inSession?: boolean;
   job: BotJob;
   bot: Bot | undefined;
   refresh: () => void;
@@ -252,12 +325,7 @@ function JobProgress({
     ? fleet?.sources.find((s) => s.host.machineId === job.machineId && !s.indexed)
     : null;
   const chats = machine?.agents.filter(
-    (a) =>
-      a.projectId === job.projectId &&
-      job.sessions?.includes(a.id) &&
-      a.botStart?.userId === user &&
-      a.botStart?.teamId === job.teamId &&
-      job.actions.includes(a.botStart.actionId),
+    (a) => a.projectId === job.projectId && job.sessions?.includes(a.id) && job.hostId === user,
   );
   const resume = job.status !== "working";
   const needsInput = !resume && chats?.some((a) => a.status === "needs_input" || a.pending?.length);
@@ -268,11 +336,14 @@ function JobProgress({
       className="my-ds-3 grid gap-ds-2 rounded-ds-lg border border-border p-ds-3 text-ui wrap-anywhere"
     >
       <div className="flex items-center justify-between gap-ds-2 text-xs text-fg-secondary">
-        <span className="truncate">
-          {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
+        <span className="flex min-w-0 items-center gap-ds-1">
+          {bot && <BotAvatar name={bot.name} appearance={bot.appearance} size={18} />}
+          <span className="truncate">
+            {bot?.name ?? "Bot"} · Step {job.steps} of {job.maxSteps}
+          </span>
         </span>
         <strong className="shrink-0 text-fg-primary">
-          {needsInput ? labels.needs_input : labels[job.status]}
+          {needsInput ? jobLabels.needs_input : jobLabels[job.status]}
         </strong>
       </div>
       <div className="font-medium">{job.goal}</div>
@@ -294,7 +365,8 @@ function JobProgress({
       ) : (
         job.progress && <p>{job.progress}</p>
       )}
-      {machine &&
+      {!inSession &&
+        machine &&
         chats?.map((a) => (
           <Button
             key={a.id}

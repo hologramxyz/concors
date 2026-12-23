@@ -130,6 +130,17 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const dotBox = await dot.boundingBox();
   expect(dotBox?.width).toBe(6);
   expect(dotBox?.height).toBe(6);
+  // New bot opens from the list, over the page: Cancel leaves its chat and draft as they were.
+  const projectDraft = page.getByRole("textbox", { name: "Message Codex" });
+  await projectDraft.fill("Add the known issues");
+  await globalLauncher.click();
+  await page.getByRole("button", { name: "New bot", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New bot" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "New bot" })).toHaveCount(0);
+  await expect(page.getByRole("log")).toContainText("Hello from Codex");
+  await expect(projectDraft).toHaveValue("Add the known issues");
+  await projectDraft.fill("");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expect(dot).toHaveCSS("box-shadow", "none");

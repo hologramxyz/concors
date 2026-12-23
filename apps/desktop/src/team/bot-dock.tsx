@@ -30,6 +30,7 @@ import { EditBotButton, ManagedBotRename } from "./rename-bot";
 import { BotAvatar, CustomizeBotDialog } from "./avatars";
 import { BotSettings } from "./bot-settings";
 import { BotAvatarButton } from "./bot-customize";
+import { ConversationDialog } from "./forms";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
@@ -198,6 +199,7 @@ function Dock(props: Props & { page: string }) {
   const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
     null,
   );
+  const [creating, setCreating] = useState(false);
   const dock = useRef<HTMLElement>(null);
   // The row of floating chats, and whether it goes back to its right end after the next render
   // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
@@ -256,6 +258,7 @@ function Dock(props: Props & { page: string }) {
           away: !!source && source.host.machineId !== props.machine,
           name: bot.name,
           scope: source?.host.label ?? "",
+          privateBot: !!activeTeam,
           indexed: !!source?.indexed,
           needsYou: agent.status === "needs_input" || agent.attention?.kind === "needs_input",
           starred: state.starred.includes(bot.id),
@@ -322,6 +325,7 @@ function Dock(props: Props & { page: string }) {
           key: JSON.stringify([team.id, bot.id]),
           name: bot.name,
           scope: team.name,
+          privateBot: privateRoom && !!activeTeam,
           indexed: false,
           needsYou: false,
           starred: !!room && state.starred.includes(room.id),
@@ -432,7 +436,8 @@ function Dock(props: Props & { page: string }) {
         };
       });
   });
-  const entries = [...personal, ...managed].sort(
+  const roster = [...personal, ...managed];
+  const entries = [...roster].sort(
     (a, b) =>
       Number(b.needsYou) - Number(a.needsYou) ||
       Number(b.unread) - Number(a.unread) ||
@@ -1161,8 +1166,20 @@ function Dock(props: Props & { page: string }) {
       setBusy(false);
     }
   };
-  const create = (
-    <NewBot personal={canCreatePersonal} team={canCreateTeam} busy={busy} close={close} />
+  // Keep the underlying page mounted so Cancel preserves its thread, scroll and draft.
+  const createBot = () => {
+    dismiss();
+    setCreating(true);
+  };
+  const create = (canCreatePersonal || canCreateTeam) && (
+    <NewBot busy={busy} onCreate={createBot} />
+  );
+  const creator = creating && (
+    <ConversationDialog
+      mode="bot"
+      {...(canCreatePersonal ? { personalBot: props } : {})}
+      onClose={() => setCreating(false)}
+    />
   );
   // The panel lists what the stack stands for: its faces and "+N", never the bot already full size.
   const directory = (
@@ -1190,10 +1207,9 @@ function Dock(props: Props & { page: string }) {
       // sideways, on the desktop a rail of the same width that grows upward from the corner.
       className={cn(
         compact
-          ? // 40 to look at, 44 to press.
-            // The sheet is the surface there: the launcher fades out under it and back after.
+          ? // The sheet is the surface there: the launcher fades out under it and back after.
             cn(
-              "mobile-glass mobile-hit-area pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus motion-reduce:duration-(--ds-motion-duration-fast)",
+              "mobile-glass mobile-tap-target pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus motion-reduce:duration-(--ds-motion-duration-fast)",
               open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
             )
           : launcherClass,
@@ -1235,6 +1251,7 @@ function Dock(props: Props & { page: string }) {
     return (
       <aside ref={dock} data-bot-dock="" aria-label="Bot chats">
         {!onlyOnPage && launcher}
+        {creator}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
             size="fullscreen"
@@ -1276,6 +1293,7 @@ function Dock(props: Props & { page: string }) {
         }
       }}
     >
+      {creator}
       {/* Its right end is a hard edge; past its left one it scrolls (a swipe, shift and the wheel,
           or focus moving into a chat), by exactly the chats, with no bounce past either end. At an
           edge where chats go on past it, they dissolve into the page, which does not show through

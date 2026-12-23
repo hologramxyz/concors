@@ -26,12 +26,33 @@ to a version it is not, and would never stop offering the one it already has.
 
 ## Publishing
 
-Releases are made by the Release workflow (Actions → Release → Run workflow on `main`; see
-Releasing in AGENTS.md). When the checks finish, follow **Open the version PR** in the run
-summary. Create the PR and merge it after CI passes. Keep other merges off `main` until this
-PR lands. The workflow checks that the merged files match the prepared release, including
-when you squash or rebase. If the hour-long wait expires, merge the same PR and choose
-**Re-run failed jobs** on the original run.
+Start **Actions → Release → Run workflow** on `main` (see Releasing in AGENTS.md). Keep
+`main` unchanged through the version PR merge. The workflow prepares a branch and waits
+up to one hour for its PR to merge.
+
+To open the PR as soon as the branch is ready, run this from the checkout with GitHub CLI
+signed in. Replace `RUN_ID` with the number after `/actions/runs/` in the run URL.
+
+```sh
+python3 .github/scripts/open_release_pr.py RUN_ID
+```
+
+The helper waits for **Prepare version PR**, checks the base and changed paths, then opens
+the PR under your account so the usual checks run. If a PR exists, it prints its status and
+link. You can also use **Open the version PR** in the run summary. Review the changes and
+merge once CI passes. The workflow checks the merged files against the prepared release,
+including when you squash or rebase.
+
+### Recovering a release
+
+- **Timed out before merge, same main commit.** Run the helper with the original run ID,
+  review and merge the PR, then choose **Re-run failed jobs** on that run.
+- **Main moved before the version PR merged.** Leave the stale branch unmerged and start a
+  fresh **Release** on `main`. The old run would reject the different files.
+- **Version PR already merged.** Use **Re-run failed jobs** on the original run to keep the
+  same version, even if more changes have since landed on `main`.
+
+### Publishing the verified merge
 
 The workflow tags the verified merge `desktop-v<version>` with the notes and hands the version to
 `.github/workflows/desktop-release.yml`. The notes become the release notes shown in the app

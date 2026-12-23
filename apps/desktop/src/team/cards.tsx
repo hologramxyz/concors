@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { TeamAction, TeamCard, TeamView } from "@concors/api-client";
 import type { DaemonConnection } from "@concors/daemon-client";
-import type { WorkspaceSnapshot } from "@concors/protocol";
+import type { AgentInfo, WorkspaceSnapshot } from "@concors/protocol";
 import {
   ChevronRight,
   Columns2,
@@ -27,11 +27,11 @@ import { needsConfirmation, runOnce, runsHere, useOutcome } from "./actions";
 import { operationParts } from "./machine";
 import { WorkLine, WorkLines } from "@/components/ui/work-line";
 import { manualBoardsEnabled, STAGES, useTeam } from "./state";
-import { AGENT_STATUS, useAgents } from "@/agents/context";
+import { useAgents } from "@/agents/context";
 import { chatName } from "@/agents/chat-actions";
 import { useFleet } from "@/machines/fleet-context";
 import { BotAvatar } from "./avatars";
-import { botStartFor, connectedBotChatSource } from "./bot-start";
+import { botStartFor, connectedBotChatSource, sessionState } from "./bot-start";
 
 // A card is one line: a faint pill, like a secondary button, on the message's own surface.
 const chip =
@@ -50,7 +50,6 @@ export function MessageCards({
   connection,
   onSettled,
   teamId,
-  onOpenBotChat,
 }: {
   cards: TeamCard[];
   view: TeamView;
@@ -60,7 +59,6 @@ export function MessageCards({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   teamId?: string;
-  onOpenBotChat?: (machine: string, id: string) => void;
 }) {
   const { go, user } = useTeam();
   const agents = useAgents();
@@ -147,8 +145,11 @@ export function MessageCards({
       {mine.length > 0 && (
         <WorkLines>
           {mine.map((action) => {
+            const source = fleet?.sources.find(
+              (s) => s.host.machineId === action.machine && !s.indexed,
+            );
             const agent =
-              onOpenBotChat && action.operation.kind === "start_session"
+              source && action.operation.kind === "start_session"
                 ? connectedBotChatSource(
                     action.machine,
                     { machine, agents, connection },
@@ -162,6 +163,7 @@ export function MessageCards({
               <ActionLine
                 key={action.id}
                 action={action}
+                live={agent?.status}
                 machine={machine}
                 workspace={workspace}
                 connection={connection}
@@ -169,18 +171,16 @@ export function MessageCards({
                 chatCard={
                   agent &&
                   author &&
-                  onOpenBotChat && (
+                  source && (
                     <button
                       type="button"
                       className={cn(chip, "mb-ds-1")}
                       data-bot-started-chat-card=""
-                      onClick={() => onOpenBotChat(action.machine, agent.id)}
+                      onClick={() => fleet?.visit(source.host, { kind: "agent", id: agent.id })}
                     >
                       <BotAvatar name={author.name} appearance={author.appearance} />
                       <span className="truncate font-medium">{chatName(agent)}</span>
-                      <span className="shrink-0 text-xs text-fg-secondary">
-                        {AGENT_STATUS[agent.status]}
-                      </span>
+                      <span className="shrink-0 text-xs text-fg-secondary">Open session</span>
                       <ChevronRight
                         aria-hidden="true"
                         className="size-ds-icon-xs shrink-0 text-fg-secondary"
@@ -224,6 +224,7 @@ function ActionLine({
   connection,
   onSettled,
   chatCard,
+  live,
 }: {
   action: TeamAction;
   machine: string;
@@ -231,6 +232,7 @@ function ActionLine({
   connection: DaemonConnection | null;
   onSettled: () => unknown;
   chatCard: ReactNode;
+  live: AgentInfo["status"] | undefined;
 }) {
   const local = useOutcome(action.id);
   // Another device may have claimed the request since our failed attempt.
@@ -240,13 +242,13 @@ function ActionLine({
       : local;
   // A poll can confirm delivery even if the HTTP response was lost.
   const delivery = outcome?.status === action.status ? "sent" : outcome?.delivery;
-  const retry = outcome?.status === "failed" && outcome.retryable;
+  const retry = !action.completionStatus && outcome?.status === "failed" && outcome.retryable;
   const [confirming, setConfirming] = useState(false);
   const [open, setOpen] = useState(false);
   const project = workspace?.projects.find((p) => p.id === action.project);
   const here = runsHere(action, machine, workspace, connection);
   const stale = action.status === "pending" && needsConfirmation(action) && !outcome;
-  const state =
+  const receipt =
     outcome?.status ??
     (action.status === "claimed"
       ? "running"
@@ -259,10 +261,15 @@ function ActionLine({
             : here
               ? "running"
               : "away");
+  const state = sessionState(action.operation.kind, receipt, action.completionStatus, live);
   const status = {
+    started: "Started",
+    sent: "Sent",
+    interrupted: "Interrupted",
+    needs_input: "Needs you",
     running: "Running…",
     done: "Done",
-    failed: "Couldn’t finish",
+    failed: action.completionStatus || live === "failed" ? "Failed" : "Couldn’t finish",
     stale: "Waiting for approval",
     away: "Waiting for the machine you asked from",
   }[state];
@@ -283,7 +290,7 @@ function ActionLine({
             ? "success"
             : state === "failed"
               ? "danger"
-              : state === "stale"
+              : state === "stale" || state === "needs_input" || state === "interrupted"
                 ? "attention"
                 : "neutral"
         }
@@ -328,7 +335,7 @@ function ActionLine({
           }}
         />
       )}
-      {outcome?.status === "failed" && outcome.error && (
+      {!action.completionStatus && outcome?.status === "failed" && outcome.error && (
         // Under the text, past the icon slot (16) and its gap (8).
         <p role="alert" className="mt-ds-control pl-ds-6 text-xs text-status-danger">
           {outcome.error}

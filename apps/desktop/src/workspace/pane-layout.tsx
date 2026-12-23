@@ -1,3 +1,4 @@
+import { SessionAssignment } from "@/team/session-assignment";
 import { ProjectFileLinks } from "@/files/provider";
 import { SidePanelSlotContext } from "@/components/ui/side-panel";
 import { neighborPane, type Direction } from "./pane-navigation";
@@ -790,7 +791,10 @@ function Pane({
             </div>
           )}
           {node.profile === "chat" && agent && (
-            <ChatVisibility key={agent.id} sessionId={agent.id} />
+            <>
+              <SessionAssignment key={"job-" + agent.id} agent={agent} />
+              <ChatVisibility key={agent.id} sessionId={agent.id} />
+            </>
           )}
           {node.profile === "chat" && agent?.botStart && <BotStartedChatOwner agent={agent} />}
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

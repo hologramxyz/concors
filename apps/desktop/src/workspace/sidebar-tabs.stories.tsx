@@ -88,9 +88,15 @@ export const StartedByBot: StoryObj = {
   ),
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
-    const [build, review] = canvas.getAllByRole("img", { name: "Started by scout" });
-    await expect(build).toHaveAttribute("data-row-state", "working");
-    await expect(review).toHaveAttribute("data-row-state", "attention");
+    for (const [name, state] of [
+      ["Build release branch", "working"],
+      ["Review release PR", "attention"],
+    ] as const) {
+      const row = canvas.getByText(name).closest("button");
+      await expect(row?.querySelector('[data-provider="codex"]')).toBeInTheDocument();
+      await expect(row?.querySelector("[data-row-state]")).toHaveAttribute("data-row-state", state);
+      await expect(row?.querySelector("[data-bot-avatar]")).toBeNull();
+    }
     await userEvent.click(canvas.getByText("Review release PR"));
     await expect(open).toHaveBeenCalledWith("closed:review");
   },

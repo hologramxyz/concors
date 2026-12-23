@@ -16,14 +16,27 @@ import { ids, storyTeam, view } from "./story-fixtures";
 
 const turns: ChatTurn[] = [
   { role: "user", text: "Check the launch plan." },
-  { role: "assistant", text: "**Launch checks**\n\n- Build passed\n- Awaiting the release tag" },
+  {
+    role: "assistant",
+    text: "**Launch checks**\n\n- Build passed\n- Awaiting the release tag\n\n[Local file](file:///private/dev) ![Screenshot](https://example.invalid/view)",
+  },
+  { role: "user", text: "Run the tests again." },
 ];
 const meta: Meta = {
   title: "Team/Live sharing",
   parameters: { layout: "fullscreen" },
   beforeEach() {
     const watch = spyOn(api, "watchChat").mockResolvedValue({
-      snapshot: { status: "done", revision: 1, turns },
+      snapshot: {
+        status: "working",
+        revision: 1,
+        turns,
+        activity: [
+          { after: 1, kind: "read", fileCount: 2, status: "completed" },
+          { after: 1, kind: "shell", program: "git", status: "failed", exitCode: 1 },
+          { after: 3, kind: "shell", program: "pnpm", status: "running" },
+        ],
+      },
     });
     return () => watch.mockRestore();
   },
@@ -185,7 +198,16 @@ export const WatchAndFork: StoryObj = {
     await expect(canvas.queryByRole("button", { name: "Stop sharing" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Save for later" }));
     await expect(save).toHaveBeenCalledWith(share, true);
-    await userEvent.click(canvas.getByRole("button", { name: "Fork" }));
+    const log = within(canvas.getByRole("log", { name: "Shared messages" }));
+    await expect(log.getByText("2 tool calls")).toBeVisible();
+    await expect(log.getByText(/failed · exit 1/)).toBeVisible();
+    await expect(log.getByText("pnpm")).toBeVisible();
+    await expect(canvas.getByText("Working")).toBeVisible();
+    await expect(log.getByRole("button", { name: "Copy message" })).toBeVisible();
+    await expect(log.queryByRole("link")).toBeNull();
+    await expect(log.queryByRole("img")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Fork" })).toBeVisible();
+    await userEvent.click(log.getByRole("button", { name: "Fork from here" }));
     const picker = within(await screen.findByRole("dialog", { name: "Fork chat" }));
     await expect(picker.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Claude");
     await expect(picker.getByRole("combobox", { name: "Project" })).toHaveTextContent("Website");
@@ -193,7 +215,7 @@ export const WatchAndFork: StoryObj = {
     await expect(fork).toHaveBeenCalledWith(
       share,
       { machineId: "local", projectId: "website", agent: "claude" },
-      turns,
+      turns.slice(0, 2),
     );
   },
 };
@@ -257,7 +279,7 @@ export const DiscoveryTabs: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/no longer shared/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /Check release plan/ })).toBeNull();
-    await userEvent.click(canvas.getByRole("tab", { name: "Chats" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Shared chats" }));
     await userEvent.click(canvas.getByRole("button", { name: /Check release plan/ }));
     await expect(select).toHaveBeenCalledWith(share.id);
     await userEvent.click(canvas.getByRole("tab", { name: "Artifacts" }));

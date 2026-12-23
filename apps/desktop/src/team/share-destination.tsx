@@ -8,13 +8,12 @@ import { Field, fieldStack } from "@/components/ui/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectOption } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { isLive } from "./share-choices";
 import { pickerClass } from "./share-controls";
 import { useShareAction } from "./use-share-action";
 import type { Sharing } from "./share-types";
 
 type Source =
-  | { kind: "fork"; share: ChatShare; turns: readonly ChatTurn[] }
+  | { kind: "fork"; share: ChatShare; turns: readonly ChatTurn[]; through?: number }
   | { kind: "thread"; roomId: string; threadId: string; channel: string; context: string };
 
 function DestinationPicker({
@@ -26,6 +25,11 @@ function DestinationPicker({
   source: Source;
   close: () => void;
 }) {
+  // A later heartbeat can append replies while the picker is open. Submit the
+  // exact prefix the reader chose, which the provider revalidates before creating a draft.
+  const [prefix] = useState(() =>
+    source.kind === "fork" ? source.turns.slice(0, source.through) : [],
+  );
   const [machineId, setMachine] = useState(sharing.destinations[0]?.id);
   const [projectId, setProject] = useState<string>();
   const [provider, setProvider] = useState<string>();
@@ -56,7 +60,7 @@ function DestinationPicker({
     const destination = { machineId: machine.id, projectId: project.id, agent };
     if (source.kind === "fork") {
       if (!sharing.fork) return;
-      await sharing.fork(source.share, destination, source.turns);
+      await sharing.fork(source.share, destination, prefix);
     } else {
       if (!sharing.start || !message.trim()) return;
       await sharing.start(
@@ -77,8 +81,10 @@ function DestinationPicker({
           {source.kind === "thread"
             ? "The first message opens as a draft for you to review before sending. Everyone in #" +
               source.channel +
-              " can watch the whole chat, including future messages. It runs on your account."
-            : "Your new chat opens with the visible messages as a removable reference. Nothing runs until you send a message."}
+              " can watch the whole chat, including future messages and tool activity. It runs on your account."
+            : source.through !== undefined
+              ? "Messages through this reply will open in a private draft. Nothing runs until you send a message."
+              : "Your new chat opens with the visible messages as a removable reference. Nothing runs until you send a message."}
         </p>
       </div>
       {!sharing.destinations.length ? (
@@ -200,6 +206,8 @@ function DestinationPicker({
 
 export function ShareDestination({ sharing, source }: { sharing: Sharing; source: Source }) {
   const [open, setOpen] = useState(false);
+  const inline = source.kind === "fork" && source.through !== undefined;
+  const label = inline ? "Fork from here" : "Fork";
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -210,12 +218,14 @@ export function ShareDestination({ sharing, source }: { sharing: Sharing; source
           </Button>
         ) : (
           <Button
-            size="sm"
-            variant={isLive(source.share.status) ? "secondary" : "default"}
+            size="icon"
+            variant="ghost"
+            className={inline ? "size-7 text-fg-secondary" : undefined}
+            aria-label={label}
+            title={inline ? label : "Fork into a private chat"}
             disabled={!source.turns.length}
           >
-            <GitFork />
-            Fork
+            <GitFork className="size-ds-icon-xs" />
           </Button>
         )}
       </PopoverTrigger>
