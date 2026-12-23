@@ -51,6 +51,16 @@
     "uses": 2
   },
   {
+    "name": "ArrowDownWideNarrow",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "ArrowLeft",
     "sizes": [
       "12",
@@ -97,6 +107,16 @@
       "inherits"
     ],
     "uses": 8
+  },
+  {
+    "name": "ArrowUpNarrowWide",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "ArrowUpRight",
@@ -195,7 +215,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Box",
@@ -297,7 +317,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 28
   },
   {
     "name": "ChevronLeft",
@@ -307,7 +327,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ChevronRight",
@@ -321,7 +341,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 28
+    "uses": 29
   },
   {
     "name": "ChevronsDownUp",
@@ -404,12 +424,14 @@
   {
     "name": "CircleDashed",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
+      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "CircleDot",
@@ -651,10 +673,9 @@
     ],
     "colors": [
       "inherits",
-      "text-fg-secondary",
-      "text-status-info-mark"
+      "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 9
   },
   {
     "name": "EyeOff",
@@ -972,12 +993,13 @@
   {
     "name": "LayoutGrid",
     "sizes": [
-      "14"
+      "14",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "Link",
@@ -1004,13 +1026,15 @@
   {
     "name": "List",
     "sizes": [
+      "14",
       "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 3
+    "uses": 4
   },
   {
     "name": "ListFilter",
@@ -1020,7 +1044,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 3
   },
   {
     "name": "ListOrdered",
@@ -1216,7 +1240,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Moon",
@@ -1587,7 +1611,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 5
   },
   {
     "name": "Smartphone",
@@ -1664,7 +1688,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 6
   },
   {
     "name": "SquareTerminal",

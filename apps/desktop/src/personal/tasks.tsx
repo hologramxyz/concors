@@ -5,9 +5,9 @@ import type { PersonalTask } from "./work";
 import { useContext, useState, useEffect, type ReactNode } from "react";
 import {
   ArchiveRestore,
+  ListFilter,
   CheckCircle2,
   ChevronDown,
-  Eye,
   CircleDashed,
   CircleHelp,
   List,
@@ -26,16 +26,18 @@ import { TaskCard } from "./task-card";
 import { usePref, readPref, writePref } from "./task-prefs";
 import { activityKey, changeDismissal, readDismissals } from "./dismissed-tasks";
 import { Toast } from "@/components/ui/toast";
+import { ActiveFilters, TaskFilter, TaskFieldIcon } from "./task-filters";
+import { TaskDisplay } from "./task-display";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
+  allValues,
+  matchesTask,
+  sectionsFor,
+  taskChoices,
+  useTaskDisplay,
+  useTaskFilters,
+} from "./task-view";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
-import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
+import { inactiveReminder, earlierCount, personalTasks, taskTitle, type TaskGroup } from "./work";
 import { TaskDialog } from "./task-dialog";
 import {
   currentReview,
@@ -57,9 +59,8 @@ export interface PersonalWorkspace {
 
 const icons = {
   "Needs you": <CircleHelp className="size-ds-icon-sm text-status-warning-mark" />,
-  Working: <CircleDashed className="size-ds-icon-sm text-fg-secondary" />,
-  "Ready for review": <Eye className="size-ds-icon-sm text-status-info-mark" />,
-  Done: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
+  "In progress": <CircleDashed className="size-ds-icon-sm text-fg-secondary" />,
+  Closed: <CheckCircle2 className="size-ds-icon-sm text-status-success-mark" />,
 };
 
 export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace) {
@@ -83,9 +84,8 @@ export function StartChat({ workspace, canEdit, onStartChat }: PersonalWorkspace
 
 const empty = {
   "Needs you": "All caught up",
-  Working: "No active chats",
-  "Ready for review": "Nothing to review",
-  Done: "No finished chats",
+  "In progress": "No active chats",
+  Closed: "No finished chats",
 };
 
 function FirstTask({ workspace, onStartChat }: PersonalWorkspace) {
@@ -155,8 +155,8 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     return () => clearTimeout(timer);
   }, [receipt]);
   const [showInactive, setShowInactive] = useState(false);
-  const [showDone, setShowDone] = useState(false);
-  const [collapsed, collapse] = useState<Partial<Record<Stage, boolean>>>({});
+  const [showClosed, setShowClosed] = useState(false);
+  const [collapsed, collapse] = useState<Record<string, boolean>>({ "Status/Closed": true });
   const compact = useContext(CompactLayoutContext);
   const now = useMinuteClock();
   const fleet = useFleet();
@@ -178,6 +178,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           ...task,
           source,
           machine,
+          machineName: source?.host.label ?? props.machineName ?? "This computer",
           key: resourceKey(machine, task.agent.id),
           projectKey: resourceKey(machine, task.agent.projectId),
           origin:
@@ -192,29 +193,12 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         }));
     })
     .sort((a, b) => b.agent.updatedAt.localeCompare(a.agent.updatedAt));
-  const workspaces = [
-    ...new Map(
-      all.map((t) => [
-        t.projectKey,
-        { id: t.projectKey, name: t.project, machine: t.origin?.label },
-      ]),
-    ).values(),
-  ].sort(
-    (a, b) => a.name.localeCompare(b.name) || (a.machine ?? "").localeCompare(b.machine ?? ""),
-  );
-  const projectMachines = new Map<string, Set<string | undefined>>();
-  for (const { name, machine } of workspaces) {
-    const machines = projectMachines.get(name) ?? new Set();
-    machines.add(machine);
-    projectMachines.set(name, machines);
-  }
-  const [filter, setFilter] = usePref(
-    "concors.tasks.project." + (user ?? "offline"),
-    [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
-    ALL_WORKSPACES,
-  );
-  const [view, setView] = usePref("concors.tasks.view", ["board", "list"] as const, "list");
-  const list = view === "list";
+  const choices = taskChoices(all);
+  const filtering = useTaskFilters(choices, user ?? "offline");
+  const { filters } = filtering;
+  const display = useTaskDisplay(choices.Machine.length > 1);
+  const list = display.view === "list";
+  const statusGroups = display.group === "Status";
   const [seen, setSeen] = usePref(
     "concors.tasks.seen." + (user ?? "offline"),
     ["new", "seen"] as const,
@@ -237,18 +221,31 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     setDismissed(next);
     setUndo(activity === null ? null : key);
   };
-  const scoped = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
+  const scoped = all.filter((row) => matchesTask(row, filters));
   const hidden = scoped.filter(
     (row) => dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row),
   );
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
   const [previews, record] = useState(new Map<string, TaskPreviews>());
-  const waiting = rows.filter(
-    (task) =>
-      task.stage === "Needs you" &&
-      (showInactive || !inactiveReminder(task, now) || review?.key === reviewKey(task)),
-  );
+  const recentFirst = display.order === "Updated" && !display.reverse;
+  if (display.order === "Title") {
+    const title = (row: (typeof rows)[number]) =>
+      taskTitle(row, previews.get(row.machine)?.briefs?.get(row.agent.id));
+    rows.sort((a, b) => title(a).localeCompare(title(b)));
+  }
+  if (display.reverse) rows.reverse();
+  const sections = sectionsFor(rows, choices, filters, display);
+  const waiting = sections
+    .flatMap((section) => section.tasks)
+    .filter(
+      (task) =>
+        task.stage === "Needs you" &&
+        (!statusGroups ||
+          showInactive ||
+          !inactiveReminder(task, now) ||
+          review?.key === reviewKey(task)),
+    );
   const queue = orderedRows(waiting, review?.order);
   const current = currentReview(queue, review);
   if (current !== review) setReview(current);
@@ -271,7 +268,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               rows={rows.filter((row) => row.machine === machine)}
               machine={machine}
               workspace={
-                (list && filter === ALL_WORKSPACES) ||
+                (list && filters.Project === allValues) ||
                 active?.machine === machine ||
                 inspected?.machine === machine
                   ? source
@@ -285,75 +282,17 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         );
       })}
       <TeamHeader
-        shrinkActions
+        selector={<ActiveFilters {...filtering} />}
         icon={<SquareKanban className="size-ds-icon-sm shrink-0 text-fg-secondary" />}
         title="Tasks"
       >
-        {hidden.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                aria-label={`Dismissed tasks (${hidden.length})`}
-                title="Dismissed tasks"
-              >
-                <ArchiveRestore />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-72 max-w-[85vw] overflow-y-auto">
-              <DropdownMenuLabel>Restore a task</DropdownMenuLabel>
-              {hidden.map((row) => (
-                <DropdownMenuItem key={row.key} onSelect={() => update(row.key, null)}>
-                  <ArchiveRestore />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{row.title}</span>
-                    <span className="truncate text-xs text-fg-secondary">
-                      {row.project}
-                      {row.origin && ` / ${row.origin.label}`}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {workspaces.length > 1 && (
-          <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
-        )}
         <div
           role="group"
           aria-label="Personal task view"
-          className="flex shrink-0 rounded-ds-md bg-(--ds-segmented-track) p-0.5"
+          className="flex items-center gap-ds-2 sm:gap-ds-3 sm:pr-ds-3"
         >
-          {(["board", "list"] as const).map((mode) => (
-            <Button
-              key={mode}
-              size="sm"
-              variant="ghost"
-              aria-label={mode === "list" ? "List" : "Board"}
-              aria-pressed={view === mode}
-              onClick={() => setView(mode)}
-              className={cn(
-                "mobile-hit-area",
-                view === mode
-                  ? "bg-(--ds-segmented-thumb) text-(--ds-segmented-thumb-ink) hover:bg-(--ds-segmented-thumb)"
-                  : "text-fg-secondary hover:text-fg-primary",
-              )}
-            >
-              {mode === "list" ? (
-                <>
-                  <List />
-                  <span className="max-sm:sr-only">List</span>
-                </>
-              ) : (
-                <>
-                  <SquareKanban />
-                  <span className="max-sm:sr-only">Board</span>
-                </>
-              )}
-            </Button>
-          ))}
+          <TaskFilter {...filtering} />
+          <TaskDisplay display={display} hidden={hidden} restore={(key) => update(key, null)} />
         </div>
       </TeamHeader>
       <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col gap-ds-2">
@@ -377,7 +316,17 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
         <EmptyState
           icon={<ArchiveRestore />}
           title="All tasks dismissed"
-          description="Use Dismissed tasks to restore a chat to this board."
+          description="Open Display options to restore dismissed tasks."
+        />
+      ) : !rows.length && all.length ? (
+        <EmptyState
+          icon={<ListFilter />}
+          title="No matching tasks"
+          action={
+            <Button size="xl" onClick={filtering.clear}>
+              Clear filters
+            </Button>
+          }
         />
       ) : !all.length && seen === "new" && props.workspace && props.canEdit ? (
         <FirstTask {...props} />
@@ -392,42 +341,53 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             list ? "space-y-ds-group" : "flex gap-ds-board-gap",
           )}
         >
-          {stages.map((stage) => {
-            const tasks = rows.filter((t) => t.stage === stage);
-            const reminders = stage === "Needs you";
+          {sections.map(({ key, title: group, tasks }) => {
+            const status = statusGroups ? (group as TaskGroup) : undefined;
+            const reminders = status === "Needs you";
             const earlier = reminders
               ? tasks.filter((t) => inactiveReminder(t, now)).length
-              : earlierCount(tasks, now);
+              : status === "Closed" && recentFirst
+                ? earlierCount(tasks, now)
+                : 0;
             const [showEarlier, setShowEarlier] = reminders
               ? ([showInactive, setShowInactive] as const)
-              : ([showDone, setShowDone] as const);
+              : ([showClosed, setShowClosed] as const);
             const visible = reminders
-              ? waiting
+              ? [...waiting, ...tasks.filter((task) => task.stage === "Ready for review")]
               : earlier && !showEarlier
                 ? tasks.slice(0, -earlier)
                 : tasks;
-            const folded = list && !!collapsed[stage];
+            const count = reminders ? visible.length : tasks.length;
+            const foldKey =
+              status === "Closed" && filters.Status === "Closed" ? "filtered/Closed" : key;
+            const folded = list && !!collapsed[foldKey];
             const heading = (
               <>
-                {icons[stage]}
-                <span className="truncate">{stage}</span>
+                {status ? (
+                  icons[status]
+                ) : display.group === "None" ? (
+                  <List className="size-ds-icon-sm text-fg-secondary" />
+                ) : (
+                  <TaskFieldIcon field={display.group} />
+                )}
+                <span className="truncate">{group}</span>
                 <span
                   className={cn(
                     "tabular-nums",
                     // The attention colour only for attention: the Needs-you count when something waits.
-                    stage === "Needs you" && tasks.length
+                    reminders && count > 0
                       ? "inline-flex h-[18px] shrink-0 items-center rounded-ds-pill bg-attention px-ds-2 text-xs font-medium text-on-attention"
                       : "font-normal text-fg-secondary",
                   )}
                 >
-                  {reminders ? waiting.length : tasks.length}
+                  {count}
                 </span>
               </>
             );
             return (
               <section
-                key={stage}
-                aria-label={stage}
+                key={key}
+                aria-label={group}
                 className={cn(!list && "flex min-w-ds-board-column flex-1 flex-col")}
               >
                 <h3 className="text-ui font-medium">
@@ -435,7 +395,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                     <button
                       type="button"
                       aria-expanded={!folded}
-                      onClick={() => collapse({ ...collapsed, [stage]: !folded })}
+                      onClick={() => collapse({ ...collapsed, [foldKey]: !folded })}
                       className="flex h-(--ds-size-control-lg) w-full items-center gap-ds-2 rounded-ds-md bg-fill-control px-ds-3 outline-none hover:bg-fill-active focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)"
                     >
                       {heading}
@@ -460,7 +420,9 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                         : "min-h-0 space-y-ds-2 overflow-y-auto px-px pb-ds-3"
                     }
                   >
-                    {!tasks.length && <EmptyState compact title={empty[stage]} />}
+                    {!tasks.length && (
+                      <EmptyState compact title={status ? empty[status] : "No tasks"} />
+                    )}
                     {visible.map((task) => (
                       <MachineScope source={task.source} key={task.key}>
                         <TaskCard
@@ -468,7 +430,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                           origin={task.origin}
                           brief={previews.get(task.machine)?.briefs?.get(task.agent.id)}
                           list={list}
-                          showMachine={(projectMachines.get(task.project)?.size ?? 0) > 1}
+                          properties={display.shown}
+                          showStatus={!statusGroups}
+                          showMachine={display.shown.Machine}
+                          machineName={task.machineName}
                           projectImage={
                             previews.get(task.machine)?.projectImage(task.agent.projectId) ?? null
                           }
@@ -477,7 +442,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
                           open={() => open(task)}
                           dismiss={() => update(task.key, activityKey(task))}
                           review={
-                            !task.source?.indexed && stage === "Needs you"
+                            !task.source?.indexed && task.stage === "Needs you"
                               ? () =>
                                   setReview(
                                     toggleReview(

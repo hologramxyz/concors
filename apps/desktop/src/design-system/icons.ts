@@ -33,10 +33,12 @@ export const EMPTY_STATE_ICONS = ["agents/chat.tsx MessageSquare"] as const;
 export const ICON_GROUPS: Record<string, readonly string[]> = {
   "Navigation and layout": [
     "ArrowDown",
+    "ArrowDownWideNarrow",
     "ArrowLeft",
     "ArrowRight",
     "ArrowRightLeft",
     "ArrowUp",
+    "ArrowUpNarrowWide",
     "ArrowUpRight",
     "ChevronDown",
     "ChevronLeft",

@@ -151,7 +151,13 @@ test("the same project name on two machines keeps tasks and responses separate",
   await expect(dialog.getByRole("radio", { name: "Blue Use blue" })).not.toBeChecked();
   await expect.poll(async () => (await button("Close review").boundingBox())?.y).toBe(top);
   await button("Close review").click();
-  await expect(card("This computer")).toHaveCount(0);
+  // An unread result remains under Needs you, behind the other machine's pending question.
+  await expect(card("This computer")).not.toContainText("Which color?");
+  await card("This computer").getByRole("button").filter({ hasText: project }).click();
+  const result = page.getByRole("dialog", { name: "question", exact: true });
+  await expect(result).toContainText("This computer");
+  await expect(result.getByRole("button", { name: "Dismiss", exact: true })).toBeVisible();
+  await button("Close task").click();
   await expect(card("Second machine")).toContainText("Which color?");
   await card("Second machine").getByRole("button").filter({ hasText: project }).click();
   await dialog.getByRole("link").click();

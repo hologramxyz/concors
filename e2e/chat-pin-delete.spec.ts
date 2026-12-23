@@ -151,6 +151,8 @@ test("the board removes a deleted chat during its undo window and restores it on
   try {
     const rows = await startChats(page, "Board deletion", directory, ["first", "second"]);
     await page.getByRole("button", { name: "Tasks", exact: true }).click();
+    await page.getByRole("button", { name: "Display options", exact: true }).click();
+    await page.getByRole("button", { name: "Board", exact: true }).click();
     const cards = page.locator("[data-session-card]");
     await expect(cards).toHaveCount(2);
     const row = rows.filter({ has: page.locator("button[data-agent-id]") }).first();

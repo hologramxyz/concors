@@ -4,7 +4,9 @@
 
 Open **Tasks** to see your own coding sessions across connected machines. Each conversation gets one card automatically. When several machines are connected, the cards show where each session runs. The first visit opens **List**. On desktop you can switch to **Board** and keep that preference.
 
-Filter by project or scan all four groups. **Needs you** collects pending decisions, paused queues and stopped turns. **Working** shows elapsed time, queued messages and background agents. **Ready for review** holds finished turns you haven’t read yet. Opening the chat moves the card to **Done**. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
+Use **Filter tasks** to search by project, status, agent or machine. Combine filters to narrow the results. **Display options** switches between List and Board and lets you group, sort, show or hide task details, and restore dismissed tasks.
+
+By default, tasks appear in three groups. **Needs you** puts pending decisions, paused queues and stopped turns above unread results. **In progress** shows elapsed time, queued messages and background agents. Opening the chat or dismissing an unread result moves it to **Closed**, which starts collapsed in List. Expand **Earlier** to see older results. Looking at the board leaves unread replies alone and uses no bot credits.
 
 On desktop, open a card or list row to review the current turn and reply directly to that same session. Choose **Open chat** for the original conversation. Use the arrows to step through requests in the order shown on the board or list, or choose the chat name to open the full conversation. For a single choice, press its letter and Enter to confirm. After an answer, the popup advances to the next request and closes when the queue is clear. On a phone, every card opens its chat.
 

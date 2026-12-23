@@ -14,7 +14,7 @@ import { MachineScope } from "@/machines/fleet";
 import type { Source } from "@/machines/fleet-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { shortAge } from "@/lib/format-date";
-import { taskSummary, taskTitle, currentBrief, type PersonalTask } from "./work";
+import { groupForStage, taskSummary, taskTitle, currentBrief, type PersonalTask } from "./work";
 import type { ReviewState } from "./task-review";
 import { needsYouSpot } from "./needs-you-spot";
 import { OverviewReview } from "./overview-review";
@@ -226,7 +226,9 @@ export function TaskDialog({
                     {project}
                     {owner}
                     {machine}
-                    {active.stage !== "Ready for review" && <span>{active.stage}</span>}
+                    {active.stage !== "Ready for review" && (
+                      <span>{groupForStage[active.stage]}</span>
+                    )}
                     <time className="tabular-nums" dateTime={agent.updatedAt}>
                       {age}
                     </time>
@@ -283,6 +285,10 @@ export function TaskDialog({
                         attentionId={agent.attention.id}
                         canEdit={canEdit}
                         secondary={!!steps || drafts.length > 0}
+                        onDismissed={() => {
+                          // A late acknowledgement must not close a different task.
+                          if (node.current) close();
+                        }}
                       />
                     )}
                   {active.stage === "Working" && canEdit && (
@@ -315,11 +321,13 @@ function DismissReview({
   attentionId,
   canEdit,
   secondary,
+  onDismissed,
 }: {
   sessionId: string;
   attentionId: string;
   canEdit: boolean;
   secondary: boolean;
+  onDismissed: () => void;
 }) {
   const connection = useContext(TerminalConnectionContext);
   const [busy, setBusy] = useState(false);
@@ -339,6 +347,7 @@ function DismissReview({
         crypto.randomUUID(),
       );
       if (result.outcome.status === "error") throw new Error(result.outcome.message);
+      onDismissed();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not dismiss this review.");
     } finally {
@@ -352,7 +361,7 @@ function DismissReview({
       <Button
         variant={secondary ? "outline" : "default"}
         disabled={!supported || !canEdit || busy}
-        title="Move to Done"
+        title="Move to Closed"
         onClick={() => void dismissReview()}
       >
         Dismiss

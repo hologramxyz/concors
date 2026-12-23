@@ -153,8 +153,13 @@ test("shows bot shortcuts across project chats, Artifacts and Tasks", async ({
   const pm = dock.getByRole("button", { name: "Open chat with pm", exact: true });
   const scribe = dock.getByRole("button", { name: "Open chat with scribe", exact: true });
   const heads = dock.getByRole("button", { name: /^Open chat with / });
-  const done = page.getByRole("region", { name: "Done", exact: true });
+  const done = page.getByRole("region", { name: "Closed", exact: true });
   const dismiss = done.getByRole("button", { name: /Dismiss task:/ });
+  const toggle = done.getByRole("button", { name: /^Closed\s*1$/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(dismiss).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(dismiss).toHaveCount(1);
   await expect(heads).toHaveCount(3);
   await checkAnchor();

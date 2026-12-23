@@ -11,8 +11,17 @@ import { briefLine } from "./brief";
 import { taskAction, webhookTitle } from "./task-action";
 import { contextualDrafts } from "./task-follow-ups";
 
-export const stages = ["Needs you", "Working", "Ready for review", "Done"] as const;
-export type Stage = (typeof stages)[number];
+export const taskGroups = ["Needs you", "In progress", "Closed"] as const;
+export type TaskGroup = (typeof taskGroups)[number];
+
+// Unread results share a group with requests, but only requests enter the decision queue.
+export const groupForStage = {
+  "Needs you": "Needs you",
+  "Ready for review": "Needs you",
+  Working: "In progress",
+  Done: "Closed",
+} as const satisfies Record<string, TaskGroup>;
+export type Stage = keyof typeof groupForStage;
 
 export interface PersonalTask {
   agent: AgentInfo;

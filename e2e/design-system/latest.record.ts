@@ -407,21 +407,26 @@ test("design system latest capture: Tasks", async ({ page }) => {
     }
     await openTasks(page);
     // One finished session read, one still to review.
-    const review = tasks.getByRole("region", { name: "Ready for review", exact: true });
+    const review = tasks.getByRole("region", { name: "Needs you", exact: true });
     await review.getByRole("button").filter({ hasText: "Docs" }).click();
     await expect(page.getByRole("dialog").getByRole("log")).toContainText("Hello from");
     await button("Close task").click();
-    await expect(tasks.getByRole("region", { name: "Done", exact: true })).toContainText("Docs");
     for (const theme of themes) {
       await inTheme(page, theme);
       await openTasks(page);
+      await button("Display options").click();
       await button("Board").click();
-      await expect(tasks.getByRole("region", { name: "Working", exact: true })).toContainText(
+      await expect(tasks.getByRole("region", { name: "Closed", exact: true })).toContainText(
+        "Docs",
+      );
+      await expect(tasks.getByRole("region", { name: "In progress", exact: true })).toContainText(
         "Site",
       );
       await take(page, `02-tasks-board-${theme}`);
+      await button("Display options").click();
       await button("List").click();
       await take(page, `03-tasks-list-${theme}`);
+      await button("Display options").click();
       await button("Board").click();
       // The review queue: the requests that need the person, one at a time.
       await tasks
@@ -434,7 +439,7 @@ test("design system latest capture: Tasks", async ({ page }) => {
       await take(page, `39-tasks-review-queue-${theme}`);
       await button("Close task").click();
     }
-    // Four columns share a 1280 window too.
+    // Three columns share a 1280 window too.
     await page.setViewportSize({ width: 1280, height: 800 });
     for (const theme of themes) {
       await inTheme(page, theme);
