@@ -234,7 +234,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
 
   const draft = dock.getByPlaceholder("Message @pm");
   await draft.fill("Can you highlight the open items?");
-  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).not.toHaveAccessibleDescription(/unread/);
   await expect.poll(front).toBe("pm");
   await pick("pm");
@@ -312,7 +312,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   await expect(dock.getByPlaceholder("Message @bot-9")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("chat-dark.png"), animations: "disabled" });
-  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect.poll(front).toBe("bot-9");
 
   expect(
@@ -346,16 +346,16 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(allBots.locator('[title="Unread"]')).toBeVisible();
   const overflowDraft = dock.getByPlaceholder("Message @bot-9");
   await overflowDraft.fill("Keep this draft while other bots are unread.");
-  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect.poll(faceNames).toEqual(["bot-0", "bot-1", "bot-2"]);
   await pick("bot-9");
   await expect(overflowDraft).toHaveValue("Keep this draft while other bots are unread.");
-  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await all.click();
   await dock.getByRole("button", { name: "bot-3", exact: true }).click();
   await expect(dock.getByText("The launch checklist is ready for review.")).toBeVisible();
-  await dock.getByRole("button", { name: "Minimize bot chats" }).click();
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
   await pick("bot-3");
   await dock.getByRole("button", { name: "Close bot chats" }).click();

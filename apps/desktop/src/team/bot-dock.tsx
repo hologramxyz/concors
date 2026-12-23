@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Bot, ChevronLeft, Minus, X } from "lucide-react";
+import { Bot, ChevronLeft, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -415,7 +415,7 @@ function Dock(props: Props) {
     opening.current = false;
     const put = () => {
       setWindows((prev) =>
-        prev.open.reduce((next, key) => changeWindow(next, key, "close", layout.capacity), prev),
+        prev.open.reduce((next, key) => changeWindow(next, key, "minimize", layout.capacity), prev),
       );
       setOpen(false);
     };
@@ -575,9 +575,9 @@ function Dock(props: Props) {
     setOpen(false);
   };
   // The last chat on screen shrinks into the launcher before it goes.
-  const hideChat = (entry: BotEntry, action: "close" | "minimize") => {
+  const hideChat = (entry: BotEntry) => {
     const change = () =>
-      setWindows((prev) => changeWindow(prev, entry.key, action, layout.capacity));
+      setWindows((prev) => changeWindow(prev, entry.key, "minimize", layout.capacity));
     const element = chatRefs.current.get(entry.key);
     if (open || !element || visible.length !== 1 || visible[0] !== entry) return change();
     shrinkInto(element, change);
@@ -738,7 +738,7 @@ function Dock(props: Props) {
             onKeyDown={(e) => {
               if (!open && e.key === "Escape" && !e.defaultPrevented) {
                 e.stopPropagation();
-                hideChat(current, "minimize");
+                hideChat(current);
               }
             }}
             // Floats like the bot list, its corners and gap matching the launcher's, at a size that
@@ -773,19 +773,13 @@ function Dock(props: Props) {
                   {current.avatar}
                 </BotAvatarButton>
               )}
-              <button
-                type="button"
-                title="Minimize"
-                aria-label={`Minimize ${current.name}`}
-                className="flex min-w-0 items-center gap-ds-2 rounded-ds-sm p-ds-1 hover:bg-fill-hover"
-                onClick={() => hideChat(current, "minimize")}
-              >
+              <span className="flex min-w-0 items-center gap-ds-2 p-ds-1">
                 {!current.settings && current.avatar}
                 <span className="truncate font-medium">{current.name}</span>
                 {scopeOf(current) && (
                   <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
                 )}
-              </button>
+              </span>
               {current.rename ??
                 (current.settings && (
                   <EditBotButton
@@ -814,19 +808,12 @@ function Dock(props: Props) {
                   current.expand();
                 }}
               />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Minimize bot chats"
-                onClick={() => hideChat(current, "minimize")}
-              >
-                <Minus />
-              </Button>
+              {/* One way to put the chat away: it keeps its draft and scroll for next time. */}
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Close bot chats"
-                onClick={() => hideChat(current, "close")}
+                onClick={() => hideChat(current)}
               >
                 <X />
               </Button>
