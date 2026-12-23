@@ -108,3 +108,41 @@ test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await expect(ui.locator(".mobile-scrim")).toBeVisible();
 });
+
+test("turning a folded iPhone Duo on its side keeps one pane", async ({ page }) => {
+  const ui = await openDuo(page, { ...duo.foldedLandscape, width: 466, height: 678 });
+  // The turn passes through a size it does not keep, wide and still tall.
+  await page.setViewportSize({ width: 678, height: 678 });
+  await page.setViewportSize({ width: 678, height: 466 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toBeVisible();
+});
+
+test("the keyboard does not fold an unfolded iPhone Duo's panes away", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  await page.setViewportSize({ width: 951, height: 369 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
+});
+
+test("a swipe across the docked sidebar does not open Files", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const frame = await page.locator('iframe[title="Concors project"]').boundingBox();
+  if (!frame) throw new Error("Missing project frame");
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + 500 }],
+    });
+  const swipeLeft = async (from: number) => {
+    await touch("touchStart", from);
+    for (const x of [40, 100, 160, 200]) await touch("touchMove", from - x);
+    await touch("touchEnd", from - 200);
+  };
+  await swipeLeft(220);
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
+  // The same swipe across the chat still opens it.
+  await swipeLeft(700);
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
+});
