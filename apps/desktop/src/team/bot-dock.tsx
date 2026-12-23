@@ -118,7 +118,7 @@ type Props = PersonalWorkspace & {
 };
 
 const launcherClass =
-  "ds-glass pointer-events-auto relative flex h-(--ds-size-touch) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
+  "ds-glass ds-glass-cover pointer-events-auto relative flex h-(--ds-size-touch) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
 
 // The size the person gave each floating chat, by its key: kept until the app quits, across pages
 // and teams.
@@ -1262,7 +1262,7 @@ function Dock(props: Props & { page: string }) {
         compact
           ? // The sheet is the surface there: the launcher fades out under it and back after.
             cn(
-              "mobile-glass mobile-tap-target pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus motion-reduce:duration-(--ds-motion-duration-fast)",
+              "mobile-glass mobile-tap-target pointer-events-auto relative flex h-(--ds-size-control-xl) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary transition-opacity duration-(--ds-motion-duration-slow) ease-ds-out outline-none [--glass-cover:var(--ds-surface)] hover:bg-fill-hover hover:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] focus-visible:ring-1 focus-visible:ring-focus active:[--glass-cover:color-mix(in_srgb,var(--foreground)_6%,var(--ds-surface))] motion-reduce:duration-(--ds-motion-duration-fast)",
               open && "opacity-0 duration-(--ds-motion-duration-slow-out) ease-ds-in",
             )
           : launcherClass,
@@ -1553,16 +1553,19 @@ function Dock(props: Props & { page: string }) {
 // (sunken on the desktop's glass, raised on the phone's darker one), the face about three quarters
 // of it, each circle over the one before it: on the phone in a row, left to right; on the desktop
 // in the rail, top to bottom. The bots past them are one more such circle at the end, "+N",
-// neutral (attention is only ever the dot). Each circle but the last is cut 2px clear of the next,
-// so the ring at an overlap is the pill itself, whatever the glass shows and on hover too. Hover
-// moves nothing: the pill takes the hover fill and each face plays its expression once (BotAvatar's
-// glance).
+// neutral (attention is only ever the dot). Each circle has a 2px border, in the pill's own colour
+// on the side that lies over the one before it and clear all round else, so the ring shows only
+// where two meet and the pill's glass is untouched beside them. (A circle's quarter is just what the
+// overlap takes.) The negative margin keeps every size and place the circle's own, and it is
+// positioned so each stays over the one before it while they move. Hover moves nothing: the pill
+// takes the hover fill and each face plays its expression once (BotAvatar's glance).
 const stackCircle =
-  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full";
-const rowCircle =
-  "not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
+  "relative box-content flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding -m-[2px]";
+const rowCircle = "not-first:-ml-[calc(var(--ds-space-2)+2px)] not-first:border-l-(--glass-cover)";
+// The rail's circles also hold the gap the next one leaves in them, out of sight: while a new face
+// fades in over one that is moving, the gap goes with it (`moveFaces`).
 const railCircle =
-  "not-first:-mt-ds-2 not-last:[mask-image:radial-gradient(circle_at_50%_calc(1.5*var(--ds-size-control)-var(--ds-space-2)),transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
+  "overflow-hidden not-first:-mt-[calc(var(--ds-space-2)+2px)] not-first:border-t-(--glass-cover) not-last:after:absolute not-last:after:-inset-x-[2px] not-last:after:top-[calc(var(--ds-size-control)-var(--ds-space-2)-2px)] not-last:after:h-[calc(var(--ds-size-control)+4px)] not-last:after:rounded-full not-last:after:bg-(--glass-cover) not-last:after:opacity-0 not-last:after:content-['']";
 // About 75% of the 28px circle.
 const STACK_FACE = 21;
 function BotCluster({

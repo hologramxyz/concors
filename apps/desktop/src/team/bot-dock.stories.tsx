@@ -81,8 +81,8 @@ function Example({
 // The launcher keeps the touch size (40 on the phone) across, whatever it holds: its height on the
 // phone, where several faces run in a row, and its width on the desktop, where they make a rail
 // that grows upward. Several faces each sit in a solid circle, each overlapping the one before it
-// by about a third, each face about 75% of its circle, every circle but the last cut clear of the
-// next, and "+N" is one more circle the same size at the end, all inside the launcher.
+// by about a third, each face about 75% of its circle, every circle but the first ringed in the
+// pill's colour where it lies over the one before, and "+N" is one more circle the same size at the end, all inside the launcher.
 async function expectFits(launcher: HTMLElement, across: number) {
   const outer = launcher.getBoundingClientRect();
   const rail =
@@ -96,7 +96,17 @@ async function expectFits(launcher: HTMLElement, across: number) {
     ...faces.map((face) => face.parentElement as HTMLElement),
     ...(count ? [count] : []),
   ];
-  const boxes = circles.map((circle) => circle.getBoundingClientRect());
+  // The circle itself, inside its border.
+  const inner = (circle: HTMLElement) => {
+    const box = circle.getBoundingClientRect();
+    return new DOMRect(
+      box.x + circle.clientLeft,
+      box.y + circle.clientTop,
+      circle.clientWidth,
+      circle.clientHeight,
+    );
+  };
+  const boxes = circles.map(inner);
   const stack = faces[0]?.parentElement?.parentElement?.getBoundingClientRect();
   for (const [index, box] of boxes.entries()) {
     await expect(box.left).toBeGreaterThanOrEqual(outer.left);
@@ -120,17 +130,22 @@ async function expectFits(launcher: HTMLElement, across: number) {
   await expect(launcher.textContent?.trim()).toBe("");
   if (circles.length > 1) {
     for (const [index, circle] of circles.entries()) {
-      // Solid, so the circle on top hides what it covers; every circle but the last is cut clear of
-      // the next, so the pill shows as the ring between them.
-      await expect(getComputedStyle(circle).backgroundColor).toMatch(/^rgb\(/);
-      const mask = getComputedStyle(circle).maskImage;
-      if (index < circles.length - 1) await expect(mask).toContain("radial-gradient");
-      else await expect(mask).toBe("none");
+      // Solid, so the circle on top hides what it covers, with a ring in the pill's colour on the
+      // side it does; nothing is masked.
+      const style = getComputedStyle(circle);
+      await expect(style.backgroundColor).toMatch(/^rgb\(/);
+      await expect(style.maskImage).toBe("none");
+      const over = rail ? style.borderTopColor : style.borderLeftColor;
+      if (index) await expect(over).not.toBe("rgba(0, 0, 0, 0)");
+      else await expect(over).toBe("rgba(0, 0, 0, 0)");
+      await expect(rail ? style.borderBottomColor : style.borderRightColor).toBe(
+        "rgba(0, 0, 0, 0)",
+      );
     }
   }
   if (circles.length > 1)
     for (const face of faces) {
-      const circle = (face.parentElement as HTMLElement).getBoundingClientRect();
+      const circle = inner(face.parentElement as HTMLElement);
       await expect(face.getBoundingClientRect().width / circle.width).toBeCloseTo(0.75, 1);
     }
   await expect(stack.left).toBeGreaterThanOrEqual(outer.left);

@@ -766,3 +766,7 @@
   way. The shadow under the chats fades out by the edge (`11-…-1440` whole, `11-…-1415` past it).
 - Each row in the Bots list has its last message as the list first opens (`12-…`): it is read when the
   dock loads. One still on its way keeps its line and fades in; a bot with no messages has one line.
+- The rail's faces overlap without a mask: each is a solid circle with a border in the pill's colour
+  where it lies over the one before. Compared at 2x with the masked build, light and dark: at rest, on
+  hover, opening the list, and frame by frame as faces join and leave, only edge pixels differ. Over
+  dense text the ring keeps the colour the pill has over the plain page (up to 10 of 255 off).

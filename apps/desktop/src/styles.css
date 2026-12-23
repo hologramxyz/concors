@@ -357,6 +357,22 @@
     backdrop-filter: none;
   }
 }
+/* The colour glass has over the page, for something solid on it that must read as the glass: goes on
+   the glass, and follows its hover. */
+@utility ds-glass-cover {
+  --glass-cover: var(--ds-glass-on-surface);
+  @media (hover: hover) {
+    &:hover {
+      --glass-cover: var(--ds-glass-on-surface-hover);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    --glass-cover: var(--ds-glass-solid);
+    &:hover {
+      --glass-cover: color-mix(in srgb, var(--ds-text-ink) 6%, var(--ds-surface));
+    }
+  }
+}
 /* The lit rim alone: a gradient painted on the border and nowhere else (the second, empty layer keeps
    the surface's own colour under all of it). An engine that cannot do that has a plain hairline. */
 @utility ds-glass-rim {

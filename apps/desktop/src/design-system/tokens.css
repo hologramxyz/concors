@@ -242,6 +242,12 @@
   --ds-scrim: rgb(0 0 0 / 0.16);
   --ds-shadow-floating: var(--ds-shadow-floating-light);
   --ds-selection: var(--ds-color-lilac-500);
+  --ds-glass-page: color(
+    from var(--ds-surface) srgb calc(r * 1.7274 + g * -0.6063 + b * -0.0611)
+      calc(r * -0.1806 + g * 1.3017 + b * -0.0611) calc(r * -0.1806 + g * -0.6063 + b * 1.8469)
+  );
+  --ds-glass-on-surface: color-mix(in srgb, rgb(255 255 255) 48%, var(--ds-glass-page));
+  --ds-glass-on-surface-hover: color-mix(in srgb, var(--ds-text-ink) 6%, var(--ds-glass-page));
   --ds-page-title-size: var(--ds-font-size-16);
   --ds-page-title-leading: var(--ds-font-leading-16);
   --ds-page-title-weight: var(--ds-font-weight-medium);
@@ -341,6 +347,12 @@
   --ds-scrim: rgb(0 0 0 / 0.5);
   --ds-shadow-floating: var(--ds-shadow-floating-dark);
   --ds-selection: var(--ds-color-dark-600);
+  --ds-glass-page: color(
+    from var(--ds-surface) srgb calc(r * 1.8252 + g * -0.6406 + b * -0.0645)
+      calc(r * -0.1908 + g * 1.3754 + b * -0.0645) calc(r * -0.1908 + g * -0.6406 + b * 1.9515)
+  );
+  --ds-glass-on-surface: color-mix(in srgb, rgb(38 38 38) 64%, var(--ds-glass-page));
+  --ds-glass-on-surface-hover: color-mix(in srgb, var(--ds-text-ink) 6%, var(--ds-glass-page));
   --ds-page-title-size: var(--ds-font-size-16);
   --ds-page-title-leading: var(--ds-font-leading-16);
   --ds-page-title-weight: var(--ds-font-weight-medium);
