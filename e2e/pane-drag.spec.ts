@@ -717,6 +717,8 @@ test("a resize after the drop puts the divider where the outline showed", async 
     await page.mouse.move(space.x + space.width / 2, divider.y + divider.height / 2, { steps: 4 });
     await page.mouse.up();
     await expect(handle).toHaveAttribute("aria-valuenow", "50");
+    // The ratio commits before the panes finish moving. Aim at the settled header and target.
+    await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
     const bHalf = await box(b);
     await dragOver(page, a, b, 0.9, 0.5);
     await expect(preview(page)).toHaveAttribute("data-placement", "right");
