@@ -853,6 +853,12 @@ function PlainChoices({
 const PICK_BEAT = Number.parseInt(primitive.motion.duration.base, 10);
 
 /**
+ * How long after the question changes a pointer's click is ignored, the slow motion length: a
+ * double click on Next would otherwise pick a row of the next question, or send the last one.
+ */
+const SETTLE = Number.parseInt(primitive.motion.duration.slow, 10);
+
+/**
  * The chat's question card, one question at a time: the question as its title, arrows and a count
  * to page, and the Needs you dialog's lettered rows. A single choice answers its question and
  * moves on; a multiple choice or a typed answer waits for Next. The last one sends every answer
@@ -900,7 +906,18 @@ function PagedQuestions({
   const state: State = { answers, other, otherOpen };
   const beat = useRef<number | undefined>(undefined);
   const stopBeat = () => window.clearTimeout(beat.current);
-  useEffect(() => stopBeat, []);
+  // Whether a click from the pointer is ignored now; `settling` only marks it for tests, nothing
+  // shows as disabled meanwhile.
+  const settleNow = useRef(false);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const [settling, setSettling] = useState(false);
+  useEffect(
+    () => () => {
+      window.clearTimeout(beat.current);
+      window.clearTimeout(settleTimer.current);
+    },
+    [],
+  );
   // Only when it appears: a reader who scrolled away keeps their place.
   const [revealOnce] = useState(reveal);
   useEffect(() => {
@@ -962,6 +979,13 @@ function PagedQuestions({
     stopBeat();
     setFocusBox(false);
     moved.current = true;
+    settleNow.current = true;
+    window.clearTimeout(settleTimer.current);
+    setSettling(true);
+    settleTimer.current = window.setTimeout(() => {
+      settleNow.current = false;
+      setSettling(false);
+    }, SETTLE);
     setTurned(true);
     setPage(Math.max(0, Math.min(last, to)));
   };
@@ -1054,9 +1078,17 @@ function PagedQuestions({
       // Sits below the timeline, outside its selectable area: what it asks is worth copying too.
       data-pending-input
       data-paged-questions=""
+      data-settling={settling ? "" : undefined}
       // Capped, as the approval card is, to the room the chat can give it: a tall question keeps its
       // title row and its bottom row in view, only its rows scroll, and never the dock around it.
       className="selectable flex max-h-[max(calc(100cqh-12rem),12rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
+      onClickCapture={(event) => {
+        // A pointer's click has a count; one from the keyboard has none and is never held back.
+        if (event.detail === 0 || !settleNow.current) return;
+        if (!(event.target as HTMLElement).closest("button")) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target as HTMLElement;

@@ -128,6 +128,10 @@ const shortRoom: Meta["decorators"] = [
 const card = (canvas: HTMLElement) =>
   within(canvas).getByRole("region", { name: "Codex needs your input" });
 
+/** Past the moment after a change of question in which a pointer's click is ignored. */
+const settled = (canvas: HTMLElement) =>
+  waitFor(() => expect(card(canvas)).not.toHaveAttribute("data-settling"));
+
 export const FirstOfThree: Story = {
   args: { paged: true, pending: three },
   play: async ({ canvasElement }) => {
@@ -157,6 +161,7 @@ export const PagingKeepsAnswers: Story = {
     await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     await waitFor(() => expect(region.getByText("0 selected")).toBeVisible());
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
     await userEvent.click(region.getByRole("checkbox", { name: /Lint/ }));
     await waitFor(() => expect(region.getByText("2 selected")).toBeVisible());
@@ -164,11 +169,14 @@ export const PagingKeepsAnswers: Story = {
     await userEvent.click(region.getByRole("button", { name: "Previous question" }));
     await waitFor(() => expect(region.getByText("1 of 3")).toBeVisible());
     await expect(region.getByRole("radio", { name: /On this computer/ })).toBeChecked();
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("button", { name: "Next question" }));
     await expect(region.getByRole("checkbox", { name: /Unit tests/ })).toBeChecked();
     await expect(region.getByRole("checkbox", { name: /Lint/ })).toBeChecked();
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await settled(canvasElement);
     // The last one is optional and empty: Skip, which sends every answer at once.
     await expect(region.queryByRole("button", { name: "Submit answers" })).toBeNull();
     await userEvent.click(region.getByRole("button", { name: "Skip" }));
@@ -185,8 +193,10 @@ export const TypedAnswerSubmits: Story = {
     const region = within(card(canvasElement));
     await userEvent.click(region.getByRole("radio", { name: /In the project/ }));
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Type check/ }));
     await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await settled(canvasElement);
     const box = region.getByRole("textbox", { name: "Anything else to keep in mind?" });
     await userEvent.type(box, "  Keep the API stable  ");
     await expect(region.queryByRole("button", { name: "Skip" })).toBeNull();
@@ -220,6 +230,7 @@ export const LastQuestionSkip: Story = {
     const region = within(card(canvasElement));
     await userEvent.click(region.getByRole("radio", { name: /In the project/ }));
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
     await userEvent.click(region.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
@@ -267,6 +278,7 @@ export const KeysAndDismiss: Story = {
     await userEvent.keyboard("b");
     await expect(region.getByRole("checkbox", { name: /Type check/ })).not.toBeChecked();
     await userEvent.click(region.getByRole("button", { name: "Previous question" }));
+    await settled(canvasElement);
     await userEvent.click(region.getByRole("button", { name: "Dismiss" }));
     await expect(args.onRespond).toHaveBeenCalledWith({ decision: "decline" });
   },
@@ -367,5 +379,32 @@ export const TallQuestionScrollsRows: Story = {
     await expect(inside(region.getByRole("button", { name: "Next" }))).toBe(true);
     const rows = field.closest<HTMLElement>(".overflow-y-auto");
     await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
+  },
+};
+
+/**
+ * Right after the question changes, a pointer's second click is ignored: it would pick a row of the
+ * next question, or send the last one. Keys are never held back, and nothing shows as disabled.
+ */
+export const StrayClickIgnored: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const region = within(card(canvasElement));
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    const tests = region.getByRole("checkbox", { name: /Unit tests/ });
+    await expect(tests).toBeEnabled();
+    await userEvent.click(tests);
+    await expect(tests).not.toBeChecked();
+    await waitFor(() => expect(region.getByText("0 selected")).toBeVisible());
+    await userEvent.keyboard("a");
+    await expect(tests).toBeChecked();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await userEvent.click(region.getByRole("button", { name: "Previous question" }));
+    await userEvent.click(region.getByRole("button", { name: /^(Skip|Submit answers)$/ }));
+    await expect(region.getByText("3 of 3")).toBeVisible();
+    await expect(args.onRespond).not.toHaveBeenCalled();
   },
 };

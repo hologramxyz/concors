@@ -36,6 +36,8 @@ test("chat presents native forms, plan review, file content and durable attachme
       "Keep the public API stable.",
     );
     await page.getByRole("textbox", { name: "Additional notes", exact: true }).fill("");
+    // Right after a change of question the card ignores a pointer's click for a moment.
+    await expect(card).not.toHaveAttribute("data-settling");
     await page.getByRole("button", { name: "Skip", exact: true }).click();
     // The open chat has seen its finished turn, so it reads as Ready rather than Done.
     await expect(page.getByLabel("Agent status: Ready").first()).toBeVisible();
