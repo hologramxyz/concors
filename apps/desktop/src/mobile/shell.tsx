@@ -1216,6 +1216,9 @@ function MobileWorkspaceContent({
                                       data-pane-profile={item.pane.profile}
                                       // Touching a pane makes it the one the tabs and shortcuts act on.
                                       onPointerDownCapture={() => {
+                                        // The touch puts the keyboard where it landed; moving it
+                                        // first shifts the composer out from under the finger.
+                                        typingIn.current = item.pane.id;
                                         if (item.pane.id !== pane.id)
                                           select({
                                             projectId: project.id,
