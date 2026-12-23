@@ -691,3 +691,176 @@ test("widening a floating chat pushes the one before it left, never squeezing it
   });
   expect(pushed.x + pushed.width + 12).toBeCloseTo(after.x, 0);
 });
+
+test("chats open in a row beside the rail, slide for the panel and scroll past its left edge", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const bots = ["pm", "scribe", "research", "notes", "ops"];
+  await team(page, bots);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const row = dock.locator("[data-bot-row]");
+  const fade = row.locator("xpath=..");
+  const chat = (name: string) => dock.getByRole("region", { name, exact: true });
+  const settled = () =>
+    expect
+      .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBe(0);
+  const box = async (name: string) => {
+    const value = await chat(name).boundingBox();
+    if (!value) throw new Error("No " + name);
+    return value;
+  };
+  const railFaces = () =>
+    launcher
+      .locator("[data-bot-character]")
+      .evaluateAll((list) => list.map((face) => face.getAttribute("data-bot-character")));
+  const open = async (name: string) => {
+    await launcher.click();
+    await dock.getByRole("button", { name, exact: true }).click();
+    await expect(chat(name)).toBeVisible();
+    await settled();
+  };
+  // A, then B: B opens on the right, beside the rail, A moves left; neither is in the rail.
+  await open("pm");
+  await open("scribe");
+  const [a, b] = [await box("pm"), await box("scribe")];
+  const rail = await launcher.boundingBox();
+  if (!rail) throw new Error("No rail");
+  expect(Math.abs(a.x + a.width + 12 - b.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(b.x + b.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  expect(await railFaces()).not.toContain("pm");
+  expect(await railFaces()).not.toContain("scribe");
+  // The panel: the row slides left to its edge, so it covers neither chat.
+  await launcher.click();
+  const search = dock.getByRole("searchbox", { name: "Search bots" });
+  await expect(search).toBeVisible();
+  await settled();
+  const panel = await search.locator("xpath=../..").boundingBox();
+  if (!panel) throw new Error("No panel");
+  const slid = await box("scribe");
+  expect(Math.abs(slid.x + slid.width + 12 - panel.x)).toBeLessThanOrEqual(1);
+  expect((await box("pm")).x).toBeLessThan(a.x);
+  // Closing the panel puts the row back.
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await settled();
+  expect(await box("scribe")).toEqual(b);
+  // Enough to overflow: the row scrolls, by exactly the chats, at rest at its right end with the
+  // newest beside the rail and a fade on the left only.
+  await open("research");
+  await open("notes");
+  const scroll = () =>
+    row.evaluate((element) => ({
+      left: element.scrollLeft,
+      max: element.scrollWidth - element.clientWidth,
+      width: element.scrollWidth,
+    }));
+  let now = await scroll();
+  expect(now.max).toBeGreaterThan(0);
+  expect(Math.abs(now.left - now.max)).toBeLessThan(1);
+  expect(Math.abs(now.width - (4 * 384 + 3 * 12))).toBeLessThanOrEqual(1);
+  const newest = await box("notes");
+  expect(Math.abs(newest.x + newest.width + 12 - rail.x)).toBeLessThanOrEqual(1);
+  await expect(fade).toHaveAttribute("data-fade-start", "true");
+  await expect(fade).toHaveAttribute("data-fade-end", "false");
+  // Scrolled all the way left it stops at the oldest, with no bounce past it, and fades on the
+  // right only.
+  await page.mouse.move(newest.x + 100, newest.y + 200);
+  for (let step = 0; step < 6; step++) {
+    await page.mouse.wheel(-600, 0);
+    await page.waitForTimeout(100);
+  }
+  await expect.poll(async () => (await scroll()).left).toBe(0);
+  await expect(fade).toHaveAttribute("data-fade-start", "false");
+  await expect(fade).toHaveAttribute("data-fade-end", "true");
+  expect(Math.abs((await box("pm")).x - ((await row.boundingBox())?.x ?? 0))).toBeLessThanOrEqual(
+    1,
+  );
+  for (let step = 0; step < 6; step++) {
+    await page.mouse.wheel(600, 0);
+    await page.waitForTimeout(100);
+  }
+  await expect
+    .poll(async () => {
+      now = await scroll();
+      return Math.abs(now.left - now.max) < 1;
+    })
+    .toBe(true);
+  // Opening the panel brings the row back to its right end.
+  await page.mouse.wheel(-300, 0);
+  await expect.poll(async () => (await scroll()).left).toBeLessThan(now.max - 1);
+  await launcher.click();
+  await expect(dock.getByRole("button", { name: "ops", exact: true })).toBeVisible();
+  await expect
+    .poll(async () => Math.abs((await scroll()).left - (await scroll()).max) < 1)
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await settled();
+  // Closing A, scrolled into view, puts it back in the rail, and the rest close up the gap.
+  await page.mouse.move(newest.x + 120, newest.y + 220);
+  for (let step = 0; step < 6; step++) {
+    await page.mouse.wheel(-600, 0);
+    await page.waitForTimeout(100);
+  }
+  await expect.poll(async () => (await scroll()).left).toBe(0);
+  const closeA = await chat("pm").getByRole("button", { name: "Close bot chats" }).boundingBox();
+  if (!closeA) throw new Error("No close");
+  await page.mouse.click(closeA.x + closeA.width / 2, closeA.y + closeA.height / 2);
+  await expect(chat("pm")).toBeHidden();
+  await settled();
+  expect(await railFaces()).toContain("pm");
+  const [scribe, research] = [await box("scribe"), await box("research")];
+  expect(Math.abs(scribe.x + scribe.width + 12 - research.x)).toBeLessThanOrEqual(1);
+  expect((await scroll()).width).toBeCloseTo(3 * 384 + 2 * 12, 0);
+  // Every bot open: the rail is the plain launcher, for the panel and New bot.
+  await open("pm");
+  await open("ops");
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
+  await expect(launcher.locator("[data-bot-character]")).toHaveCount(0);
+  for (const name of bots) await expect(chat(name)).toBeVisible();
+});
+
+test("with reduced motion the row swaps without moving", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await launcher.click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await expect(dock.getByRole("region", { name: "pm", exact: true })).toBeVisible();
+  await launcher.click();
+  // Nothing on the page moves: no transform, size or place animates, only opacity.
+  const moving = await dock.evaluate((element) =>
+    element
+      .getAnimations({ subtree: true })
+      .flatMap((animation) =>
+        ((animation.effect as KeyframeEffect).getKeyframes() ?? []).flatMap((frame) =>
+          Object.keys(frame).filter((key) =>
+            ["transform", "width", "height", "clipPath"].includes(key),
+          ),
+        ),
+      ),
+  );
+  expect(moving).toEqual([]);
+});
+
+test("in a pane too narrow for a chat beside the rail, a chat takes the rail's place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 560, height: 800 });
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await launcher.click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  const chat = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(chat).toBeVisible();
+  // As before: the launcher is hidden behind the chat, whose way back is All bots.
+  await expect(launcher).toBeHidden();
+  await chat.getByRole("button", { name: "All bots" }).click();
+  await expect(dock.getByRole("button", { name: "scribe", exact: true })).toBeVisible();
+  await expect(chat).toBeHidden();
+});

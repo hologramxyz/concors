@@ -575,7 +575,11 @@ function Dock(props: Props) {
   };
   // Before anything that moves the row: the chats slide from where they are now.
   const capture = () => {
-    if (!compact) before.current = placesOf(chatRefs.current);
+    if (compact) return;
+    before.current = placesOf(chatRefs.current);
+    // A row resting at its right end stays there whatever changes in it.
+    const row = rowRef.current;
+    if (row && row.scrollWidth - row.clientWidth - row.scrollLeft < 1) toEnd.current = true;
   };
   const railWas = useRef<DOMRect | null>(null);
   const shown = useRef<string[]>([]);
@@ -805,6 +809,10 @@ function Dock(props: Props) {
     // It narrows away toward the rail as the chats before it slide right into its room.
     if (!layout.narrow && element && layer) {
       capture();
+      // Focus goes to the rail, where its bot is back, before the chat it was in goes: left in a
+      // hidden chat, React would put it back there and scroll the row to where it read it.
+      if (element.contains(document.activeElement))
+        launcherRef.current?.focus({ preventScroll: true });
       return shrinkAway(element, layer, change);
     }
     if (open || !element || visible.length !== 1 || visible[0] !== entry) return change();
