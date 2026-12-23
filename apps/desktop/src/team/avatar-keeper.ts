@@ -1,4 +1,4 @@
-import { createElement, useState, type ReactNode } from "react";
+import { createElement, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AvatarPlace } from "./avatar-place";
 
@@ -26,6 +26,10 @@ export function useAvatarKeeper() {
     }
     return node;
   };
+  // A node no row asked for this time has let its avatar go: forget it.
+  useEffect(() => {
+    for (const key of [...holders.keys()]) if (!kept.has(key)) holders.delete(key);
+  });
   return {
     keep(key: string, avatar: ReactNode) {
       kept.set(key, avatar);

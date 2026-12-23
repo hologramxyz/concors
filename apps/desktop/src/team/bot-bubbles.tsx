@@ -321,7 +321,7 @@ export function BubbleLive({
           data-message-box=""
           className="relative flex max-w-[70%] min-w-0 flex-col items-start max-sm:max-w-full"
         >
-          {/* First, so the arriving bubble covers the dots as they fade out under it. */}
+          {/* First, and the bubble positioned: it covers the dots as they fade out under it. */}
           {showStatus && (
             <div
               ref={statusRef}
@@ -373,7 +373,8 @@ export function LiveBubble({
     <BotBubble
       ref={bubble}
       data-live-bubble=""
-      className={cn(arrive && ARRIVE, className)}
+      // Positioned, so it paints over the absolutely placed status it hands over from.
+      className={cn("relative", arrive && ARRIVE, className)}
       {...props}
     >
       <div ref={content}>{children}</div>

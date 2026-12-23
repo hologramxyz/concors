@@ -60,27 +60,56 @@ export function freshLevel(elapsed: number, length: number) {
   return level >= FRESH_LEVELS ? null : level;
 }
 
-/** The text nodes under `root` with where each starts in its text. */
+/**
+ * Text drawn in its own colour (links, code and highlighted code) does not fade: in a highlight it
+ * could only take the body colour and snap back to its own at the end, a worse flicker than none.
+ */
+const OWN_COLOUR = "a, code, pre, kbd";
+
+/** The text nodes under `root` with where each starts in its text, and whether it may fade. */
 function textNodes(root: HTMLElement) {
-  const nodes: { node: Text; start: number }[] = [];
+  const nodes: { node: Text; start: number; fades: boolean }[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let offset = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
-    nodes.push({ node: text, start: offset });
+    nodes.push({ node: text, start: offset, fades: !text.parentElement?.closest(OWN_COLOUR) });
     offset += text.data.length;
   }
   return nodes;
 }
 
-function rangeOf(nodes: { node: Text; start: number }[], start: number, end: number) {
-  const first = nodes.findLast((n) => n.start <= start);
-  const last = nodes.findLast((n) => n.start < end);
-  if (!first || !last) return null;
-  const range = new Range();
-  range.setStart(first.node, Math.min(start - first.start, first.node.data.length));
-  range.setEnd(last.node, Math.min(end - last.start, last.node.data.length));
-  return range.collapsed ? null : range;
+/** The ranges of characters `start` to `end`, one in each text node they cross that may fade. */
+function rangesOf(
+  nodes: { node: Text; start: number; fades: boolean }[],
+  start: number,
+  end: number,
+) {
+  const ranges: Range[] = [];
+  for (const { node, start: from, fades } of nodes) {
+    const to = from + node.data.length;
+    if (!fades || to <= start || from >= end) continue;
+    const range = new Range();
+    range.setStart(node, Math.max(0, start - from));
+    range.setEnd(node, Math.min(node.data.length, end - from));
+    if (!range.collapsed) ranges.push(range);
+  }
+  return ranges;
+}
+
+/**
+ * Where the text shown before ends in the text now, and how far what followed moved, when the new
+ * text is not just the old with more on the end (markdown dropped a `*` as it closed emphasis).
+ * Found by the old text's last few characters after the change; null when they are gone.
+ */
+export function shiftOf(before: string, now: string) {
+  let common = 0;
+  while (common < before.length && before[common] === now[common]) common++;
+  if (common === before.length) return { common, end: before.length };
+  // Past the first character that differs, which is the one that changed.
+  const tail = before.slice(Math.max(common + 1, before.length - 12));
+  const found = now.indexOf(tail, common);
+  return found < 0 ? null : { common, end: found + tail.length };
 }
 
 function paint(now: number) {
@@ -99,8 +128,8 @@ function paint(now: number) {
     const nodes = textNodes(root);
     for (const chunk of live) {
       const level = freshLevel(now - chunk.at, length);
-      const range = level === null ? null : rangeOf(nodes, chunk.start, chunk.end);
-      if (range && level !== null) all[level]?.add(range);
+      if (level === null) continue;
+      for (const range of rangesOf(nodes, chunk.start, chunk.end)) all[level]?.add(range);
     }
   }
   request = fading.size ? requestAnimationFrame(paint) : 0;
@@ -109,22 +138,34 @@ function paint(now: number) {
 /**
  * Fades in what `text` adds to `root` from one render to the next. Only growth fades: text that
  * changed in place (markdown closing a `**`) shows as it is, since dimming it would flicker words
- * the reader already has.
+ * the reader already has, and the runs still fading after it move with it.
  */
 export function useFreshText(root: RefObject<HTMLElement | null>, text: string, enabled = true) {
-  const shown = useRef<number | null>(null);
+  const shown = useRef<string | null>(null);
   useLayoutEffect(() => {
     const element = root.current;
     if (!element) return;
-    const length = element.textContent.length;
+    const now = element.textContent;
     const before = shown.current;
-    shown.current = length;
-    if (before === null || length <= before || !enabled) return;
+    shown.current = now;
+    if (before === null || now === before || !enabled) return;
     if (reducedMotion() || !freshTextSupported()) return;
-    const now = performance.now();
-    fading.set(element, [...(fading.get(element) ?? []), { start: before, end: length, at: now }]);
+    const shift = shiftOf(before, now);
+    const moved = shift ? shift.end - before.length : 0;
+    // Runs still fading after the change move with what moved; with no way to tell, they finish.
+    const chunks = (fading.get(element) ?? []).flatMap((chunk) =>
+      !shift && chunk.end > 0
+        ? []
+        : shift && chunk.start >= shift.common
+          ? [{ ...chunk, start: chunk.start + moved, end: chunk.end + moved }]
+          : [chunk],
+    );
+    const at = performance.now();
+    if (shift && now.length > shift.end) chunks.push({ start: shift.end, end: now.length, at });
+    if (chunks.length) fading.set(element, chunks);
+    else fading.delete(element);
     // Before this frame paints, so the new words are never drawn at full first.
     cancelAnimationFrame(request);
-    paint(now);
+    paint(at);
   }, [root, text, enabled]);
 }

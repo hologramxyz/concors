@@ -4,7 +4,7 @@ import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { OwnMessage } from "@/components/ui/own-message";
 import { ArrivalsContext } from "@/team/arrivals";
-import { BotBubble, BubbleArticle, BubbleRow, BubbleToolbar, LiveBubble } from "@/team/bot-bubbles";
+import { BubbleArticle, BubbleRow, BubbleToolbar, LiveBubble } from "@/team/bot-bubbles";
 import { bubbleActions, ownBubbleClass } from "@/team/bubble-classes";
 import { MessageAttachments } from "./attachment-preview";
 import type { BubbleSpot } from "./bubble-groups";
@@ -101,15 +101,12 @@ export function BubbleMessage({
                 <p className="whitespace-pre-wrap">{item.text}</p>
               </OwnMessage>
             )
-          ) : running ? (
-            // Still being written: it grows and fades its new words in.
+          ) : (
+            // The same bubble while it is written and after, so finishing mounts nothing again:
+            // it grows and fades its new words in, and once still it stays still.
             <LiveBubble text={item.text}>
               <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
             </LiveBubble>
-          ) : (
-            <BotBubble>
-              <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
-            </BotBubble>
           )
         }
         toolbar={

@@ -84,6 +84,7 @@ import {
   SidePanelTitle,
 } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
+import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
 import { useAvatarKeeper } from "./avatar-keeper";
 import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
@@ -135,6 +136,8 @@ const sendingClass =
   "ml-auto w-fit max-w-[86%] rounded-ds-lg bg-fill-control px-ds-4 py-ds-2 text-ui leading-[24px] wrap-anywhere";
 interface Sending {
   id: string;
+  /** When it was sent, for the time divider it starts while it sends. */
+  at: string;
   draft: { text: string };
   threadId: string | null;
 }
@@ -592,7 +595,7 @@ export function TeamConversation({
     const key = prompt?.key ?? JSON.stringify([text, binding, threadId]);
     if (key !== ref.current.key) ref.current = { key, id: crypto.randomUUID() };
     const setSending = threadId ? setThreadPending : setPending;
-    setSending({ id: ref.current.id, draft: submitted, threadId });
+    setSending({ id: ref.current.id, at: new Date().toISOString(), draft: submitted, threadId });
     setError("");
     try {
       if (prompt) {
@@ -712,9 +715,16 @@ export function TeamConversation({
     return (
       <>
         {outgoing &&
+          bot &&
+          !inThread &&
+          startsStretch(topMessages.at(-1)?.createdAt, outgoing.at) && (
+            // The divider the stored message will start, so nothing moves when it replaces this.
+            <TimeDivider at={outgoing.at} first={!topMessages.length} />
+          )}
+        {outgoing &&
           (bot ? (
             // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves,
-            // and the message that replaces it does not arrive again.
+            // and the message that replaces it carries on its arrival (Arrivals.resume).
             <BubbleRow
               side="own"
               first
@@ -733,43 +743,38 @@ export function TeamConversation({
               <div aria-hidden="true" className="mt-1 h-[28px]" />
             </div>
           ))}
-        {turns.map((turn, index) => (
-          <StreamingReply
-            avatar={bot && keptAvatar(turn.messageId, index === 0)}
-            // Your message's id: the row that worked before the turn existed is this one.
-            key={bot ? turn.messageId : turn.id}
-            team={teamId}
-            room={id}
-            turn={turn}
-            view={view}
-            direct={!!bot}
-            showWorking={!bot || index === 0}
-            resource={thread.resource}
-            nearEnd={inThread ? nearThreadEnd : nearEnd}
-            end={inThread ? threadEnd : end}
-            onText={(turn, text) => arrivals.streamed(turn, text)}
-          />
-        ))}
-        {turns.length === 0 &&
-          (outgoing || local?.working) &&
-          (bot && outgoing && !local ? (
-            <StreamingReply
-              key={outgoing.id}
-              avatar={keptAvatar(outgoing.id, true)}
-              team={teamId}
-              room={id}
-              turn={undefined}
-              bot={bot}
-              view={view}
-              direct
-              showWorking
-              resource={thread.resource}
-              nearEnd={inThread ? nearThreadEnd : nearEnd}
-              end={inThread ? threadEnd : end}
-            />
-          ) : (
-            <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
-          ))}
+        {
+          // One list, keyed by your message: the row that worked before the turn existed and the
+          // turn's own row are the same row, so nothing in it mounts again.
+          (turns.length
+            ? turns.map((turn, index) => ({ prompt: turn.messageId, turn, index }))
+            : bot && outgoing && !local
+              ? [{ prompt: outgoing.id, turn: undefined, index: 0 }]
+              : []
+          ).map(({ prompt, turn, index }) => {
+            if (bot) arrivals.waiting(prompt);
+            return (
+              <StreamingReply
+                key={bot ? prompt : (turn?.id ?? prompt)}
+                avatar={bot && keptAvatar(prompt, index === 0)}
+                team={teamId}
+                room={id}
+                turn={turn}
+                bot={bot}
+                view={view}
+                direct={!!bot}
+                showWorking={!bot || index === 0}
+                resource={thread.resource}
+                nearEnd={inThread ? nearThreadEnd : nearEnd}
+                end={inThread ? threadEnd : end}
+                onText={(prompt, text) => arrivals.streamed(prompt, text)}
+              />
+            );
+          })
+        }
+        {turns.length === 0 && (local?.working || (outgoing && (!bot || local))) && (
+          <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
+        )}
       </>
     );
   };
@@ -895,8 +900,9 @@ export function TeamConversation({
           <MentionText text={m.text} view={view} />
           {edited}
         </OwnMessage>
-      ) : local?.working && m.botId && m.id === latestTopId ? (
-        // A personal bot's reply, still being written: it grows and fades its new words in.
+      ) : local && m.botId ? (
+        // A personal bot's reply is written in place: one bubble while it is written and after, so
+        // finishing mounts nothing again. It grows and fades its new words in.
         <LiveBubble data-team-text="" text={m.text}>
           <BotAnswer>{m.text}</BotAnswer>
           {edited}
@@ -915,6 +921,7 @@ export function TeamConversation({
         fromBot: !!m.botId,
       });
       const last = !sameGroup(m, options.next);
+      const resumed = mine ? arrivals.resume(m.id, duration("base")) : null;
       // A reply that was streaming keeps the avatar it streamed beside.
       const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
       return (
@@ -929,7 +936,8 @@ export function TeamConversation({
         >
           <BubbleRow
             side={mine ? "own" : "bot"}
-            still={!arriving}
+            still={!arriving && resumed === null}
+            style={resumed === null ? undefined : { animationDelay: `-${Math.round(resumed)}ms` }}
             first={!grouped}
             last={last}
             avatar={

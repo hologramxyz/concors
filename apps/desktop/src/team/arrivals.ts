@@ -32,12 +32,18 @@ export class Arrivals {
   #decided = new Map<string, boolean>();
   /** The newest message drawn so far. */
   #newest = "";
-  /** Ids already on screen as something else (a sending bubble). */
-  #shown = new Set<string>();
+  /** Ids already on screen as something else (a sending bubble), and since when. */
+  #shown = new Map<string, number>();
+  /** How far into its arrival each of those was when it was stored, decided once. */
+  #resumed = new Map<string, number | null>();
   /** What each live stream showed last, by the message it answers. */
   #streamed = new Map<string, string>();
   /** Which stream each settled reply was, by the reply's id. */
   #replies = new Map<string, string>();
+  /** Messages a bot is answering now, in the order asked, with nothing said yet. */
+  #waiting = new Set<string>();
+  /** Messages whose answer has been seen, so a late render does not wait on them again. */
+  #answered = new Set<string>();
 
   /** What the conversation opened with has been drawn: from now on, new messages arrive. */
   open() {
@@ -53,13 +59,32 @@ export class Arrivals {
   }
 
   /** `id` is already on screen as something else, such as your message while it sends. */
-  shown(id: string) {
-    this.#shown.add(id);
+  shown(id: string, now = performance.now()) {
+    if (!this.#shown.has(id)) this.#shown.set(id, now);
+  }
+
+  /**
+   * How far (ms) into its arrival the bubble shown as `id` had got, when the message stored under
+   * that id replaces it while the arrival (`length` ms) is still under way: the stored row carries
+   * on from there rather than starting again or cutting it short. Null once it had finished.
+   */
+  resume(id: string, length: number, now = performance.now()) {
+    const known = this.#resumed.get(id);
+    if (known !== undefined) return known;
+    const since = this.#shown.get(id);
+    const into = since === undefined || now - since >= length ? null : now - since;
+    this.#resumed.set(id, into);
+    return into;
   }
 
   /** The live stream answering message `prompt` shows `text`. */
   streamed(prompt: string, text: string) {
     this.#streamed.set(prompt, text);
+  }
+
+  /** A bot is answering message `prompt` (its live row is on screen). */
+  waiting(prompt: string) {
+    if (!this.#answered.has(prompt)) this.#waiting.add(prompt);
   }
 
   /** The message a settled reply answered, when it was seen streaming. */
@@ -79,11 +104,23 @@ export class Arrivals {
         const start = text.trim().slice(0, STREAM_PREFIX);
         if (start && message.text.trim().startsWith(start)) {
           this.#streamed.delete(prompt);
+          this.#waiting.delete(prompt);
+          this.#answered.add(prompt);
           this.#replies.set(message.id, prompt);
           arriving = false;
           break;
         }
       }
+    }
+    // A reply that arrives whole, with nothing streamed: it is still the answer the live row was
+    // waiting on, so it keeps that row's avatar (it does arrive, having never been on screen).
+    const waited = message.fromBot && !this.#replies.has(message.id) && this.#ready;
+    const [prompt] = waited ? this.#waiting : [];
+    if (prompt) {
+      this.#waiting.delete(prompt);
+      this.#answered.add(prompt);
+      this.#streamed.delete(prompt);
+      this.#replies.set(message.id, prompt);
     }
     this.#decided.set(message.id, arriving);
     if (!this.#newest || at > Date.parse(this.#newest)) this.#newest = message.createdAt;

@@ -52,6 +52,30 @@ describe("Arrivals", () => {
     expect(arrivals.arrives(message("mine", 5))).toBe(false);
   });
 
+  it("lets your stored message carry on the arrival its sending bubble began", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.shown("mine", 1000);
+    expect(arrivals.resume("mine", 200, 1080)).toBe(80);
+    // Decided once: a later render does not move it.
+    expect(arrivals.resume("mine", 200, 1500)).toBe(80);
+    arrivals.shown("later", 1000);
+    expect(arrivals.resume("later", 200, 1300)).toBeNull();
+    expect(arrivals.resume("never-sent", 200, 1300)).toBeNull();
+  });
+
+  it("gives a reply that arrives whole the avatar of the row that waited for it", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.waiting("prompt");
+    expect(arrivals.arrives(message("whole", 5, "Done.", true))).toBe(true);
+    expect(arrivals.replyTo("whole")).toBe("prompt");
+    // Answered: the same row rendering once more does not wait again.
+    arrivals.waiting("prompt");
+    expect(arrivals.arrives(message("next", 6, "More.", true))).toBe(true);
+    expect(arrivals.replyTo("next")).toBeUndefined();
+  });
+
   it("knows a settled reply as the stream it replaces, and only that one", () => {
     const arrivals = new Arrivals();
     arrivals.open();
