@@ -852,3 +852,49 @@ export const RowMarkers: Story = {
     await waitFor(() => expect(getComputedStyle(tick(chosen) as Element).opacity).toBe("1"));
   },
 };
+
+/**
+ * The rows' ends fade where there is more to scroll to; the thumb runs beside the rows, never on
+ * them; the focused field keeps its last line in view; the count and counter are not selectable.
+ */
+export const SoftScrollEdges: Story = {
+  args: { paged: true, pending: tall },
+  decorators: shortRoom,
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const scroller = section.querySelector<HTMLElement>("[data-question-rows]");
+    const fade = scroller?.parentElement;
+    await expect(fade).toHaveAttribute("data-edge-fade");
+    await waitFor(() => expect(fade).toHaveAttribute("data-fade-end", "true"));
+    await expect(fade?.dataset["fadeStart"] ?? "false").toBe("false");
+    const field = region.getByRole("textbox", { name: /^Other answer/ });
+    await userEvent.click(field);
+    await userEvent.keyboard("One{Shift>}{Enter}{/Shift}Two{Shift>}{Enter}{/Shift}Three");
+    await waitFor(() => expect(fade).toHaveAttribute("data-fade-start", "true"));
+    const row = field.closest<HTMLElement>("[data-choice-row]");
+    await waitFor(() =>
+      expect(row?.getBoundingClientRect().bottom ?? 0).toBeLessThanOrEqual(
+        (scroller?.getBoundingClientRect().bottom ?? 0) + 1,
+      ),
+    );
+    const thumb = section.querySelector<HTMLElement>("[data-overlay-scrollbar]");
+    await expect(thumb?.hidden).toBe(false);
+    await expect(thumb?.getBoundingClientRect().left ?? 0).toBeGreaterThanOrEqual(
+      row?.getBoundingClientRect().right ?? Infinity,
+    );
+    await expect(getComputedStyle(region.getByText("1 of 2")).userSelect).toBe("none");
+  },
+};
+
+/** A multiple choice's count is not selectable either. */
+export const CountNotSelectable: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("0 selected")).toBeVisible());
+    await expect(getComputedStyle(region.getByText("0 selected")).userSelect).toBe("none");
+    await expect(getComputedStyle(region.getByText("2 of 3")).userSelect).toBe("none");
+  },
+};

@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import { primitive } from "@/design-system/tokens";
 import { Collapse } from "@/components/ui/collapse";
-import { OverlayScroll } from "./overlay-scrollbar";
+import { HIDE_NATIVE_SCROLLBAR, OverlayScroll, OverlayScrollbar } from "./overlay-scrollbar";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
@@ -902,6 +903,7 @@ function PagedQuestions({
   const hintId = useId();
   const otherId = useId();
   const section = useRef<HTMLElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
   const heading =
     asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
   const declineLabel = pending.decisionLabels?.decline ?? "Dismiss";
@@ -1193,96 +1195,111 @@ function PagedQuestions({
         )}
       </div>
       <div key={page} className={`flex min-h-0 min-w-0 flex-col gap-ds-3 ${fade}`}>
-        <OverlayScroll className="flex min-h-0 min-w-0 flex-col gap-ds-3 overflow-y-auto">
-          {!!options.length && (
+        {/*
+          The rows scroll inside the card, their ends fading where there is more, as every list
+          does. The thumb runs in a gutter of its own beside them, reaching into the card's
+          padding, so it never sits on a row or its edge; a row brought into view keeps clear of
+          the fade.
+        */}
+        <div className="relative -mr-ds-2 flex min-h-0 min-w-0 flex-col">
+          <EdgeFade scroller={rows} className="min-h-0">
             <div
-              role={q.multiSelect ? "group" : "radiogroup"}
-              aria-label={q.question}
-              className="flex flex-col gap-ds-2"
+              ref={rows}
+              data-question-rows=""
+              className={`flex min-h-0 min-w-0 scroll-py-(--ds-size-edge-fade-small) flex-col gap-ds-3 overflow-y-auto pr-ds-2 ${HIDE_NATIVE_SCROLLBAR}`}
             >
-              {options.map((option, index) => {
-                const selected = chosen.includes(option.label);
-                return (
-                  <OptionRow
-                    key={option.label}
-                    option={option}
-                    index={index}
-                    selected={selected}
-                    multiple={!!q.multiSelect}
-                    tabbable={q.multiSelect || selected || (!chosen.length && index === 0)}
-                    disabled={disabled}
-                    onPick={() => pick(option.label)}
-                  />
-                );
-              })}
-              {q.allowOther !== false && (
-                // "Something else" is a field from the start, in a row as the others are: its
-                // letter, or among several its checkbox, and its words where a label would be. A
-                // click anywhere on it puts the caret in the field.
-                <label
-                  // The field, not a multiple choice's checkbox before it, takes the row's clicks.
-                  htmlFor={otherId}
-                  data-choice-row=""
-                  data-other-row=""
-                  className={`${letteredOptionRow} ${optionCard(!!otherOpen[q.id])} cursor-text focus-within:border-focus`}
+              {!!options.length && (
+                <div
+                  role={q.multiSelect ? "group" : "radiogroup"}
+                  aria-label={q.question}
+                  className="flex flex-col gap-ds-2"
                 >
-                  {q.multiSelect ? (
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={!!otherOpen[q.id]}
-                      aria-label="Something else"
-                      disabled={disabled}
-                      className="mobile-hit-area flex w-[18px] shrink-0 cursor-default justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        toggleOther(event.currentTarget.closest("label"));
-                      }}
+                  {options.map((option, index) => {
+                    const selected = chosen.includes(option.label);
+                    return (
+                      <OptionRow
+                        key={option.label}
+                        option={option}
+                        index={index}
+                        selected={selected}
+                        multiple={!!q.multiSelect}
+                        tabbable={q.multiSelect || selected || (!chosen.length && index === 0)}
+                        disabled={disabled}
+                        onPick={() => pick(option.label)}
+                      />
+                    );
+                  })}
+                  {q.allowOther !== false && (
+                    // "Something else" is a field from the start, in a row as the others are: its
+                    // letter, or among several its checkbox, and its words where a label would be. A
+                    // click anywhere on it puts the caret in the field.
+                    <label
+                      // The field, not a multiple choice's checkbox before it, takes the row's clicks.
+                      htmlFor={otherId}
+                      data-choice-row=""
+                      data-other-row=""
+                      className={`${letteredOptionRow} ${optionCard(!!otherOpen[q.id])} cursor-text focus-within:border-focus`}
                     >
-                      <ChoiceMark multiple selected={!!otherOpen[q.id]} />
-                    </button>
-                  ) : (
-                    <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                      {q.multiSelect ? (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={!!otherOpen[q.id]}
+                          aria-label="Something else"
+                          disabled={disabled}
+                          className="mobile-hit-area flex w-[18px] shrink-0 cursor-default justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            toggleOther(event.currentTarget.closest("label"));
+                          }}
+                        >
+                          <ChoiceMark multiple selected={!!otherOpen[q.id]} />
+                        </button>
+                      ) : (
+                        <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                      )}
+                      <OtherField
+                        id={otherId}
+                        aria-label={`Other answer: ${q.question}`}
+                        placeholder={q.placeholder ?? "Something else"}
+                        value={other[q.id] ?? ""}
+                        disabled={disabled}
+                        maxLength={16000}
+                        onText={changeText}
+                        onEnter={() => {
+                          if (waiting || q.required === false) advance();
+                        }}
+                      />
+                      {!q.multiSelect && otherOpen[q.id] && <RowEnd selected />}
+                    </label>
                   )}
-                  <OtherField
-                    id={otherId}
-                    aria-label={`Other answer: ${q.question}`}
-                    placeholder={q.placeholder ?? "Something else"}
+                </div>
+              )}
+              {boxOpen && (
+                <div className="relative">
+                  <AnswerBox
+                    aria-label={q.question}
                     value={other[q.id] ?? ""}
+                    hintId={hintId}
+                    placeholder={q.placeholder ?? "Type your answer…"}
                     disabled={disabled}
                     maxLength={16000}
-                    onText={changeText}
-                    onEnter={() => {
+                    className="text-ui"
+                    onChange={(event) => changeText(event.target.value)}
+                    onKeyDown={(event) => {
+                      // Enter moves on; Shift+Enter starts a line.
+                      if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                        return;
+                      event.preventDefault();
                       if (waiting || q.required === false) advance();
                     }}
                   />
-                  {!q.multiSelect && otherOpen[q.id] && <RowEnd selected />}
-                </label>
+                </div>
               )}
             </div>
-          )}
-          {boxOpen && (
-            <div className="relative">
-              <AnswerBox
-                aria-label={q.question}
-                value={other[q.id] ?? ""}
-                hintId={hintId}
-                placeholder={q.placeholder ?? "Type your answer…"}
-                disabled={disabled}
-                maxLength={16000}
-                className="text-ui"
-                onChange={(event) => changeText(event.target.value)}
-                onKeyDown={(event) => {
-                  // Enter moves on; Shift+Enter starts a line.
-                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-                    return;
-                  event.preventDefault();
-                  if (waiting || q.required === false) advance();
-                }}
-              />
-            </div>
-          )}
-        </OverlayScroll>
+          </EdgeFade>
+          <OverlayScrollbar target={rows} />
+        </div>
         {/*
           Every control but the X in one row, always there and a button's height, so the card keeps
           its height as a button comes. The card sits on the composer, so the row stays where it is
@@ -1309,7 +1326,7 @@ function PagedQuestions({
                   >
                     <ChevronLeft aria-hidden />
                   </Button>
-                  <span className="text-xs text-fg-secondary tabular-nums">
+                  <span className="text-xs text-fg-secondary tabular-nums select-none">
                     {page + 1} of {questions.length}
                   </span>
                   <Button
@@ -1327,7 +1344,7 @@ function PagedQuestions({
               )}
               {multiple && (
                 <span
-                  className={`text-xs text-fg-secondary tabular-nums ${last > 0 ? "ml-ds-2" : ""}`}
+                  className={`text-xs text-fg-secondary tabular-nums select-none ${last > 0 ? "ml-ds-2" : ""}`}
                   aria-live="polite"
                 >
                   {count} selected
@@ -1481,18 +1498,24 @@ function OtherField({
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   useTextareaAutosize(box, value, true, false);
-  // Growing with its words, it keeps its last line in view among the rows that scroll.
+  // Focused, and as it grows with its words, its row and so its last line stay in view among the
+  // rows that scroll, clear of their fading edge.
   useEffect(() => {
     const field = box.current;
     if (!field) return;
-    const observer = new ResizeObserver(() => {
+    const reveal = () => {
       if (document.activeElement === field)
         (field.closest<HTMLElement>("[data-choice-row]") ?? field).scrollIntoView({
           block: "nearest",
         });
-    });
+    };
+    const observer = new ResizeObserver(reveal);
     observer.observe(field);
-    return () => observer.disconnect();
+    field.addEventListener("focus", reveal);
+    return () => {
+      observer.disconnect();
+      field.removeEventListener("focus", reveal);
+    };
   }, []);
   return (
     <textarea
