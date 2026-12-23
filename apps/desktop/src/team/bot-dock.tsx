@@ -40,6 +40,7 @@ import {
   grow,
   hold,
   leave,
+  moveFaces,
   placesOf,
   reveal,
   rowTime,
@@ -49,6 +50,7 @@ import {
   slide,
   unveil,
   type Box,
+  type FacePlaces,
 } from "./bot-morph";
 import {
   passWayBack,
@@ -576,7 +578,7 @@ function Dock(props: Props) {
     if (compact) return;
     before.current = placesOf(chatRefs.current);
   };
-  const railWas = useRef<DOMRect | null>(null);
+  const railWas = useRef<number | null>(null);
   // The panel leaves its shell, content fading, for the next render to settle onto the rail.
   const closePanel = (panel: HTMLElement) => {
     const layer = dock.current;
@@ -759,11 +761,10 @@ function Dock(props: Props) {
         () => undefined,
       );
     }
-    // A face back in the rail shows as the rail's top edge rising.
+    // A face back in the rail, or gone from it, shows as the rail's top edge moving.
     const railShown = !!rail?.checkVisibility();
-    if (wide && rail && railShown && railWas.current && !returned.current)
-      reveal(rail, railWas.current);
-    railWas.current = railShown && rail ? rail.getBoundingClientRect() : null;
+    railWas.current =
+      wide && rail && railShown ? reveal(rail, returned.current ? null : railWas.current) : null;
     // The chat that collapsed, among the row put back with it, takes focus, scrolled into view.
     const collapsed = focusChat.current ? chatRefs.current.get(focusChat.current) : undefined;
     focusChat.current = null;
@@ -1324,25 +1325,32 @@ function BotCluster({
     stackCircle,
     compact ? cn(rowCircle, "bg-surface-raised") : cn(railCircle, "bg-surface-sunken"),
   );
+  const list = useRef<HTMLSpanElement>(null);
+  const places = useRef<FacePlaces | null>(null);
+  useLayoutEffect(() => {
+    if (!compact && list.current) places.current = moveFaces(list.current, places.current);
+  });
   return (
     <span
+      ref={list}
       aria-hidden="true"
       className={cn("pointer-events-none flex items-center", !compact && "flex-col")}
     >
       {one
         ? faces.map((entry) => (
-            <span key={entry.key} className="flex">
+            <span key={entry.key} data-face={entry.key} className="flex">
               {entry.face(28, glance)}
             </span>
           ))
         : faces.map((entry) => (
-            <span key={entry.key} className={circle}>
+            <span key={entry.key} data-face={entry.key} className={circle}>
               {entry.face(STACK_FACE, glance)}
             </span>
           ))}
       {!one && more > 0 && (
         // Drawn, not text: the label says how many more there are.
         <span
+          data-face="+"
           data-bot-count={`+${more}`}
           className={cn(
             circle,

@@ -580,17 +580,75 @@ export function shrinkAway(element: HTMLElement, layer: HTMLElement, done: () =>
   animation.onfinish = () => shell.remove();
 }
 
+const reveals = new WeakMap<HTMLElement, { animation: Animation; from: number; to: number }>();
+
 /**
- * The rail grown taller (a face back in it): it is already its new height, and its top edge comes
- * up from where it was, so the faces already in it stay where they are.
+ * The rail grown taller or shorter (a face back in it, or gone): its top edge moves from where it
+ * was, border, shadow and dot with it, its faces held to its foot and shown as far as it is open.
+ * Drawn again on the way, it carries on. Returns its height once it is there.
  */
-export function reveal(element: HTMLElement, from: DOMRect) {
-  const now = element.getBoundingClientRect();
-  const up = now.height - from.height;
-  if (up < 0.5 || !element.animate || reducedMotion()) return;
-  const round = `${Math.min(now.width, now.height) / 2}px`;
-  element.animate(
-    { clipPath: [`inset(${up}px 0 0 0 round ${round})`, `inset(0 0 0 0 round ${round})`] },
-    { duration: rowTime(), easing: easing.move },
+export function reveal(element: HTMLElement, was: number | null) {
+  const running = reveals.get(element);
+  const shown = element.getBoundingClientRect().height;
+  const at = running?.animation.currentTime ?? 0;
+  running?.animation.cancel();
+  reveals.delete(element);
+  const to = element.getBoundingClientRect().height;
+  if (was === null || !element.animate || reducedMotion()) return to;
+  const same = !!running && Math.abs(running.to - to) < 0.5;
+  const from = same ? running.from : running ? shown : was;
+  if (Math.abs(to - from) < 0.5) return to;
+  const timing = { duration: rowTime(), easing: easing.move };
+  const animation = element.animate(
+    { height: [`${from}px`, `${to}px`], alignItems: ["flex-end", "flex-end"] },
+    timing,
   );
+  const up = Math.max(0, to - from);
+  const faces = element.firstElementChild?.animate(
+    { clipPath: [`inset(${up}px 0px 0px 0px round 14px)`, "inset(0px 0px 0px 0px round 14px)"] },
+    timing,
+  );
+  if (same) {
+    animation.currentTime = at;
+    if (faces) faces.currentTime = at;
+  }
+  animation.oncancel = () => faces?.cancel();
+  animation.onfinish = () => reveals.delete(element);
+  reveals.set(element, { animation, from, to });
+  return to;
+}
+
+/** Where each face of the rail is, up from its foot, and how big: what `moveFaces` starts from. */
+export type FacePlaces = Map<string, { up: number; size: number }>;
+
+/**
+ * The rail's faces go from where they were (`before`) to where they are now, at the size they were
+ * (one face alone is bigger than one in a stack), and a new one fades in. Returns where they are;
+ * null while the rail is hidden.
+ */
+export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePlaces | null {
+  const rail = faces.parentElement;
+  if (!rail?.offsetHeight) return null;
+  const places: FacePlaces = new Map();
+  for (const circle of faces.children) {
+    if (!(circle instanceof HTMLElement)) continue;
+    const face = circle.firstElementChild;
+    const now = {
+      up: rail.clientHeight - circle.offsetTop - circle.offsetHeight / 2,
+      size: face instanceof HTMLElement ? face.offsetWidth : circle.offsetWidth,
+    };
+    const key = circle.dataset["face"] ?? "";
+    places.set(key, now);
+    if (!before || !circle.animate || reducedMotion()) continue;
+    const timing = { duration: rowTime(), easing: easing.move };
+    const was = before.get(key);
+    if (!was) circle.animate({ opacity: [0, 1] }, timing);
+    else {
+      if (Math.abs(now.up - was.up) >= 0.5)
+        circle.animate({ transform: [`translateY(${now.up - was.up}px)`, "none"] }, timing);
+      if (face && now.size !== was.size)
+        face.animate({ transform: [`scale(${was.size / now.size})`, "none"] }, timing);
+    }
+  }
+  return places;
 }
