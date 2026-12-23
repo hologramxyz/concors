@@ -964,6 +964,59 @@ test("Collapse puts the floating row back as it was, in order and at its sizes",
   expect(await launcher.locator("[data-bot-character]").count()).toBe(1);
 });
 
+test("a list reopened while it closes keeps its opacity, and a closing chat its content", async ({
+  page,
+}) => {
+  await team(page, ["pm", "scribe", "research"]);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const settled = () =>
+    expect
+      .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
+      .toBe(0);
+  await launcher.click();
+  await settled();
+  // Closing, held at 160ms, then opened again: the panel starts as faded as its shell had got.
+  await dock.getByRole("button", { name: "Close bot chats" }).click();
+  const faded = await dock.evaluate(async (element) => {
+    const shell = element.querySelector<HTMLElement>(":scope > [aria-hidden][inert]");
+    if (!shell) throw new Error("No closing panel");
+    for (const animation of shell.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 160;
+    }
+    const before = Number(getComputedStyle(shell).opacity);
+    element.querySelector<HTMLElement>('button[title="Bots"]')?.click();
+    await new Promise(requestAnimationFrame);
+    const panel = element.querySelector("input[type=search]")?.parentElement?.parentElement;
+    if (!panel) throw new Error("No panel");
+    return { before, after: Number(getComputedStyle(panel).opacity) };
+  });
+  expect(faded.before).toBeLessThan(0.9);
+  expect(Math.abs(faded.after - faded.before)).toBeLessThan(0.2);
+  await settled();
+  // A chat closing is never an empty box: only its whole shell fades.
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  const pm = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(pm).toBeVisible();
+  await settled();
+  const content = await pm.evaluate(async (element) => {
+    const row = element.closest("[data-bot-row]")?.parentElement;
+    element.querySelector<HTMLElement>('button[aria-label="Close bot chats"]')?.click();
+    await new Promise(requestAnimationFrame);
+    const shell = row?.querySelector(":scope > [aria-hidden][inert]");
+    if (!shell) throw new Error("No closing chat");
+    for (const animation of shell.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 150;
+    }
+    return [...shell.children].map((child) => Number(getComputedStyle(child).opacity));
+  });
+  expect(content.length).toBeGreaterThan(0);
+  for (const opacity of content) expect(opacity).toBe(1);
+});
+
 test("with reduced motion the row swaps without moving", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await team(page, ["pm", "scribe", "research"]);
