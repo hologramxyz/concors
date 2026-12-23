@@ -704,6 +704,9 @@ test("widening a floating chat pushes the one before it left, never squeezing it
   await page.mouse.up();
   // It grows left to the row's width, its right edge where it was; pm keeps its size and is
   // pushed left, past the row's edge, which now scrolls.
+  await expect
+    .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
+    .toBe(0);
   const [after, pushed] = [await box(scribe), await box(pm)];
   const row = await dock.locator("[data-bot-row]").boundingBox();
   if (!row) throw new Error("No row");
@@ -1375,4 +1378,87 @@ test("the Bots list's search takes focus with the app's own field focus", async 
   expect(style.outlineStyle).toBe("none");
   expect(style.borderTopWidth).toBe("1px");
   expect(style.boxShadow).toBe("none");
+});
+
+test("no chat rests cut a few pixels past the row's left edge, nor its shadow", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await team(page, ["pm", "scribe", "research"]);
+  const { dock, launcher, chat, settled, open, go } = dockOf(page);
+  await go("Tasks");
+  for (const name of ["pm", "scribe"]) await open(name);
+  const row = dock.locator("[data-bot-row]");
+  const fade = row.locator("xpath=..");
+  // How far the oldest chat is past the edge, and what is left between the newest and the end.
+  const at = async () => {
+    const [first, last, edge] = [
+      await chat("pm").boundingBox(),
+      await chat("scribe").boundingBox(),
+      await row.boundingBox(),
+    ];
+    if (!first || !last || !edge) throw new Error("No row");
+    return {
+      past: edge.x - first.x,
+      spare: edge.x + edge.width - last.x - last.width,
+      apart: last.x - first.x - first.width,
+    };
+  };
+  const pane = await dock.boundingBox();
+  if (!pane) throw new Error("No pane");
+  const aside = 1440 - pane.width;
+  const width = async () => (await chat("pm").boundingBox())?.width ?? 0;
+  // The pane both chats fit in beside the panel, to the pixel: margin, row, gap, panel, margin.
+  const fits = Math.ceil(aside + 2 * (await width()) + 12 + 16 + 12 + 360 + 16);
+  await launcher.click();
+  await settled();
+  for (const [over, past] of [
+    [-20, 0],
+    [0, 0],
+    [4, 0],
+    [7, 0],
+    [12, 48],
+    [30, 48],
+    [47, 48],
+    [70, 70],
+  ] as const) {
+    await page.setViewportSize({ width: fits - over, height: 900 });
+    await expect
+      .poll(async () => {
+        const now = await at();
+        return past ? Math.abs(now.past - past) <= 1.5 : now.past <= 1;
+      })
+      .toBe(true);
+    await settled();
+    const now = await at();
+    // The newest is all there, and the two are as far apart as ever.
+    expect(now.spare).toBeGreaterThanOrEqual(-1);
+    expect(Math.abs(now.apart - 12)).toBeLessThanOrEqual(1);
+    await expect(fade).toHaveAttribute("data-fade-start", String(past > 0));
+    if (past)
+      expect(await fade.evaluate((element) => element.style.getPropertyValue("--edge-start"))).toBe(
+        "48px",
+      );
+  }
+  // A swipe that stops with a few pixels cut goes on until the oldest is whole, or clear.
+  const box = await chat("scribe").boundingBox();
+  if (!box) throw new Error("No chat");
+  await page.mouse.move(box.x + box.width / 2, box.y + 20);
+  await page.mouse.wheel(-60, 0);
+  await expect.poll(async () => Math.abs((await at()).past)).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(32, 0);
+  await expect.poll(async () => Math.abs((await at()).past - 48)).toBeLessThanOrEqual(1);
+  // The shadow under the chats is gone by the edge: the strip there is the page's own.
+  const edge = await row.boundingBox();
+  if (!edge) throw new Error("No row");
+  const strip = () =>
+    page.screenshot({
+      clip: { x: edge.x, y: edge.y + edge.height - 14, width: 1, height: 12 },
+    });
+  const shadowed = await strip();
+  await dock.evaluate((element) => (element.style.visibility = "hidden"));
+  const bare = await strip();
+  expect(shadowed.equals(bare)).toBe(true);
 });

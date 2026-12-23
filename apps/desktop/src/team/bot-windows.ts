@@ -39,6 +39,29 @@ export function rowPast(widths: number[], row: number) {
   return rowLayout(widths, row).total - row;
 }
 
+/** How long the fade over the row's left edge is once enough goes on past it. */
+export const rowFade = parseFloat(primitive.size["edge-fade-large"]);
+// What chats that nearly fit may take of the row's left margin: half of it.
+const spare = margin / 2;
+
+/**
+ * No chat rests cut a few pixels past the row's left edge, where the fade is too short to read as
+ * the row going on. For chats going `over` it: `whole`, they are all there, over the margin if they
+ * need a little of it, so the row goes to the pane's own edge and cuts nothing, their shadow
+ * included; or `push`, how far they move left for the oldest to clear the edge by the fade.
+ */
+export function rowRest(over: number) {
+  if (over <= spare) return { whole: true, push: 0 };
+  return { whole: false, push: Math.max(0, rowFade - over) };
+}
+
+/** Where a scroll that leaves the row's chats `past` its left edge ends: whole, or clear of it. */
+export function rowStop(past: number) {
+  // Under a pixel is rounding, which the fade ignores too.
+  if (past <= 1 || past >= rowFade - 1) return past;
+  return past < rowFade / 2 ? 0 : rowFade;
+}
+
 /** Whether a point is in the gap between two chats of the row, over the height both have. */
 export function inGap(
   point: { x: number; y: number },

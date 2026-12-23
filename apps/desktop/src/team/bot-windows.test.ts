@@ -9,7 +9,9 @@ import {
   inGap,
   rowLayout,
   rowPast,
+  rowRest,
   rowRight,
+  rowStop,
   rowWidth,
   emptyWindows,
   fitWindows,
@@ -173,4 +175,23 @@ it("knows how far the row's chats go past its left edge, or how much room is lef
   // Two on a normal window fit; a third goes past.
   expect(rowPast([384, 384], rowWidth(1100, false))).toBe(780 - 1012);
   expect(rowPast([384, 384, 384], rowWidth(1100, false))).toBe(1176 - 1012);
+});
+
+it("never rests with a chat cut a few pixels past the row's left edge", () => {
+  expect(rowRest(-40)).toEqual({ whole: true, push: 0 });
+  // They nearly fit: they take that much of the margin, and are all there.
+  expect(rowRest(7)).toEqual({ whole: true, push: 0 });
+  // Too much for that: the oldest goes past by the fade's length.
+  expect(rowRest(9)).toEqual({ whole: false, push: 39 });
+  expect(rowRest(40)).toEqual({ whole: false, push: 8 });
+  // Enough goes past for the whole fade as it is.
+  expect(rowRest(48)).toEqual({ whole: false, push: 0 });
+  expect(rowRest(300)).toEqual({ whole: false, push: 0 });
+});
+
+it("ends a swipe with the oldest chat whole or clear of the edge, whichever is nearer", () => {
+  expect(rowStop(0)).toBe(0);
+  expect(rowStop(10)).toBe(0);
+  expect(rowStop(30)).toBe(48);
+  expect(rowStop(120)).toBe(120);
 });

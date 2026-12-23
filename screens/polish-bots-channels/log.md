@@ -761,3 +761,6 @@
   the left fade comes only as a chat reaches that edge.
 - The Bots list's search field already had the design system's focus style (1px ink, the same as the
   channel search), so its code is unchanged. A spec now holds it.
+- No chat rests a few pixels past the edge. Chats that nearly fit (up to 8px over) are all there, over
+  a little of the left margin; otherwise the oldest goes past by the fade's 48. A swipe ends the same
+  way. The shadow under the chats fades out by the edge (`11-…-1440` whole, `11-…-1415` past it).
