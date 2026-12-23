@@ -1,5 +1,41 @@
 # Polish round after 0.20.21
 
+## Final report (round 15)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged), after pulling #444. Code commit: `8c3da923` (bot clip framed, continuous, with a finale). Then this log and the refreshed stills.
+
+| Clip                 | Light            | Dark             |
+| -------------------- | ---------------- | ---------------- |
+| `bot-from-character` | 10.0 s, 144.8 KB | 10.0 s, 144.1 KB |
+| `faster-file-open`   | unchanged        | unchanged        |
+| `plugins-settings`   | unchanged        | unchanged        |
+
+**Frame.** The scene sits in the frame the other two clips show the app in: the window's background (`bg-sidebar`) around the content panel (`m-2 rounded-lg bg-background shadow-xs`, the app's own classes), drawn at the Plugins clip's scale. The reviewer measured the same colours, an 8 px edge and the same corners as the Plugins clip.
+
+**The loop**, with the same looks and roles from 0.20.21 (designer: Product designer, reviewer: Code reviewer, writer: Writer):
+
+1. "@designer" and "Product designer", held 1 s.
+2. The label turns back into the field (`slow`, `move`), the name deletes a letter every 100 ms while the role fades out (`slow-out`, `in`), the next name types in at the same pace, and when it is whole the character squashes (`quick`, `in`), changes look and settles (`slow`, `out`). The field becomes "@name" (`slow`, `move`) and the role fades up (`slow`, `out`). The character stays on screen throughout, and the "Name your bot" placeholder never shows.
+3. The same for writer.
+4. Finale: writer moves aside (`slow`, `move`), designer and reviewer rise into place beside it (`slow`, `out`) once it is clear of them, and the three hold for 1.5 s, centred on what they draw. Then reviewer and writer fade out (`slow-out`, `in`) and designer returns to the middle (`slow`, `move`), where the loop began.
+
+The file opens in the finale's hold, so its first frame and still are the three bots. The loop seam is pixel-identical. Every bot shares one clock and one seed, so the same bot looks the same in the finale as on its own.
+
+**Scale.** Three bots side by side don't fit at round 14's size, so the whole scene is drawn at about two thirds of it, the same scale throughout.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10) pass. The fresh review confirmed the frame, roles, steady typing and deleting, no ghosting or overlap, one look per frame and the seam. Its must-fix, the name jumping 3 to 5 px where the field and label handed over, is fixed: the name is now one element throughout, centred to the pixel in the field. So are its should-fix (the weight now grows with the size) and two nits (the finale's bots arrive as writer nears its place, and the group is centred on what it draws).
+
+**Video.** `whats-new-clips.mp4` now lets the bot page play one full loop (59.6 s in all).
+
+**Test app.** Concors Polish is built from `8c3da923` (debug build, identifier `dev.concors.polish`) and running from `apps/desktop/src-tauri/target/debug/bundle/macos/Concors Polish.app`, with its data in `~/.concors-polish`. Its gateway listens on a random port, so the installed Concors, its data and its agents are untouched.
+
+**For dekid**
+
+1. No Concors Polish build existed on this Mac or in the repository's scripts, so this one was made new as above. To reopen it with the same data: `open -n --env CONCORS_DATA_DIR="$HOME/.concors-polish" "apps/desktop/src-tauri/target/debug/bundle/macos/Concors Polish.app"`. Opened from Finder without that, it uses `~/.concors-dev` (still not the installed app's data).
+2. It points at the production API (`https://api.concors.dev`), the same as a release, so it needs a sign-in.
+3. The bots are smaller than in round 14, so the finale fits three across at one scale.
+4. The finale is centred on what the three draw rather than on their middles, since "Product designer" is much wider than "Writer". Measured in the clip, the drawing sits within about 7 px of the panel's centre (27 px before).
+
 ## Final report (round 14)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commit: `075c10d8` (bot clip cycles three characters). Then this log and the refreshed stills.
