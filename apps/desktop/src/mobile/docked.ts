@@ -51,3 +51,41 @@ export function useDockedSidebarWidth() {
   }, []);
   return width;
 }
+
+/** A column narrower than a phone has no room for a chat. */
+const MIN_COLUMN = 320;
+
+/**
+ * How many panes fit side by side in what the docked sidebar leaves: one when it is not docked, so
+ * a folded phone keeps its one pane, and one on an unfolded phone upright, where two would each be
+ * narrower than a phone.
+ */
+export function paneColumnCount(width: number, sidebar: number | null): number {
+  if (sidebar === null) return 1;
+  return Math.max(1, Math.floor((width - sidebar) / MIN_COLUMN));
+}
+
+/**
+ * Where the row of shown panes starts in the project's panes. It stays where it was while the
+ * selected pane is in it, and otherwise moves just far enough to show that pane, so picking a tab
+ * never reshuffles the panes already on screen more than it must.
+ */
+export function paneWindowStart(total: number, selected: number, first: number, columns: number) {
+  const last = Math.max(0, total - columns);
+  const start = Math.min(Math.max(0, first), last);
+  if (selected < 0) return start;
+  if (selected < start) return selected;
+  if (selected >= start + columns) return Math.min(selected - columns + 1, last);
+  return start;
+}
+
+/** The window's pane column count, which the keyboard never changes: it only shortens the window. */
+export function usePaneColumns(sidebar: number | null) {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  return paneColumnCount(width, sidebar);
+}

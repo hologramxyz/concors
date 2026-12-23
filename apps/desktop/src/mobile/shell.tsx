@@ -68,7 +68,7 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { useDockedSidebarWidth } from "./docked";
+import { paneWindowStart, useDockedSidebarWidth, usePaneColumns } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -293,6 +293,23 @@ function MobileWorkspaceContent({
       ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
       : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
+  // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
+  const columns = usePaneColumns(dockedWidth);
+  const paneEntries = project ? projectPanes(project) : [];
+  const [firstShown, setFirstShown] = useState(0);
+  const shownStart = paneWindowStart(
+    paneEntries.length,
+    paneEntries.findIndex((item) => item.tab.id === tab?.id && item.pane.id === pane?.id),
+    firstShown,
+    columns,
+  );
+  if (shownStart !== firstShown) setFirstShown(shownStart);
+  const shown =
+    columns > 1 && project && tab && pane
+      ? paneEntries.slice(shownStart, shownStart + columns)
+      : tab && pane
+        ? [{ tab, pane }]
+        : [];
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
@@ -1073,7 +1090,9 @@ function MobileWorkspaceContent({
                             <PaneVisibilityContext value={unobscured}>
                               <main
                                 className="mobile-pane"
-                                data-pane-id={pane?.id}
+                                data-pane-columns={
+                                  !page && shown.length > 1 ? shown.length : undefined
+                                }
                                 // A page shows instead of the pane, so it must not get a chat's layout.
                                 data-pane-profile={page ? undefined : pane?.profile}
                               >
@@ -1131,32 +1150,50 @@ function MobileWorkspaceContent({
                                     />
                                   </div>
                                 ) : project && tab && pane ? (
-                                  <ProjectFileLinks
-                                    // A chat stays where it started; the workspace may follow a terminal.
-                                    project={
-                                      pane.profile === "chat" && pane.directory
-                                        ? { ...project, directory: pane.directory }
-                                        : project
-                                    }
-                                  >
-                                    {pane.profile === "chat" ? (
-                                      <ChatPane
-                                        key={`${host.machineId}:${pane.id}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    ) : (
-                                      <TerminalPane
-                                        key={`${host.machineId}:${pane.id}:${pane.profile}:${pane.terminalProfile?.id}:${pane.terminalProfile?.version}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    )}
-                                  </ProjectFileLinks>
+                                  shown.map((item) => (
+                                    <section
+                                      key={item.pane.id}
+                                      className="mobile-pane-column"
+                                      data-pane-id={item.pane.id}
+                                      data-pane-profile={item.pane.profile}
+                                      // Touching a pane makes it the one the tabs and shortcuts act on.
+                                      onPointerDownCapture={() => {
+                                        if (item.pane.id !== pane.id)
+                                          select({
+                                            projectId: project.id,
+                                            tabId: item.tab.id,
+                                            paneId: item.pane.id,
+                                          });
+                                      }}
+                                    >
+                                      <ProjectFileLinks
+                                        // A chat stays where it started; the workspace may follow a terminal.
+                                        project={
+                                          item.pane.profile === "chat" && item.pane.directory
+                                            ? { ...project, directory: item.pane.directory }
+                                            : project
+                                        }
+                                      >
+                                        {item.pane.profile === "chat" ? (
+                                          <ChatPane
+                                            key={`${host.machineId}:${item.pane.id}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        ) : (
+                                          <TerminalPane
+                                            key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        )}
+                                      </ProjectFileLinks>
+                                    </section>
+                                  ))
                                 ) : host.capabilities.remoteAccess &&
                                   host.machineId &&
                                   !workspace ? (
