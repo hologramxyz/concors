@@ -1176,6 +1176,13 @@ function AppContent() {
                                           dockView === "teams" ? undefined : () => setView(dockView)
                                         }
                                         onTeams={dockView === "teams"}
+                                        // Each keeps its own floating chats: a project chat is one
+                                        // page, and Teams knows its own (Tasks, each channel).
+                                        page={
+                                          dockView === "projects"
+                                            ? `chat:${selection?.tabId ?? selection?.projectId ?? ""}`
+                                            : dockView
+                                        }
                                       />
                                     </Suspense>
                                   </Activity>

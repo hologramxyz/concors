@@ -11,6 +11,7 @@ import {
 import { api } from "@/auth/api";
 import { useApiResource } from "@/data/api-resource";
 import type { TeamBinding, TeamView } from "@concors/api-client";
+import type { BotWindows } from "./bot-windows";
 
 /** Keep stored Kanban work intact while Tasks is exclusively a view of coding sessions.
  * This applies to every account, including team owners and people with personal bot tasks. */
@@ -87,6 +88,14 @@ function draftStore(owner: string | null) {
     },
   };
 }
+/**
+ * The floating bot chats of each page, by page: a chat opened over Tasks is there when the person is
+ * back on Tasks, and on no other page. For the session only, as drafts are; another sign-in starts
+ * without them. The dock reads its page's as it mounts and writes them as they change.
+ */
+function floatStore(owner: string | null) {
+  return { owner, pages: new Map<string, { windows: BotWindows; scroll: number }>() };
+}
 export function useTeamDraft(team: string, room: string, parent: string | null) {
   const { drafts } = useTeam();
   const key = JSON.stringify([team, room, parent]);
@@ -122,6 +131,7 @@ export function useTeamState({
 }) {
   const personal = usePersonalChannels(personalKey);
   const drafts = useMemo(() => draftStore(user), [user]);
+  const floats = useMemo(() => floatStore(user), [user]);
   const home = useApiResource("team-home:" + user, () => api.teamHome(), { enabled: !!user });
   const [choice, setChoice] = useState(() => ({ user, id: savedWorkspace(user) }));
   if (choice.user !== user) setChoice({ user, id: savedWorkspace(user) });
@@ -253,6 +263,7 @@ export function useTeamState({
     toggleStar,
     markSeen,
     drafts,
+    floats,
     openSettings: () => openSettings("team"),
     openUsage: () => openSettings("usage"),
   };

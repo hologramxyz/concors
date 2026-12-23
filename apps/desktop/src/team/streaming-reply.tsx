@@ -6,6 +6,7 @@ import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
 import { BotBubble, BubbleRow, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
+import { showEnd } from "./show-end";
 
 type Turn = TeamRoomView["turns"][number];
 
@@ -124,7 +125,7 @@ export function StreamingReply({
   const text = useReply(team, room, turn, resource);
   const bot = view.bots.find((b) => b.id === turn.botId);
   useLayoutEffect(() => {
-    if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
+    if (text && nearEnd.current) showEnd(end.current);
   }, [text, nearEnd, end]);
 
   if (!text)

@@ -89,6 +89,8 @@ import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
+import { useDockRoom } from "./dock-room";
+import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
@@ -311,6 +313,25 @@ export function TeamConversation({
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const column = useDockRoom(!docked && !compact && !bot, true);
+  // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
+  const wrapped = useRef<number | null>(null);
+  // A column that narrows wraps its messages again: it stays at its end while it does.
+  useLayoutEffect(() => {
+    const list = log.current;
+    if (!list || docked || bot) return;
+    wrapped.current = list.clientWidth;
+    const resized = new ResizeObserver(() => {
+      if (list.clientWidth === wrapped.current) return;
+      wrapped.current = list.clientWidth;
+      if (nearEnd.current) list.scrollTop = list.scrollHeight;
+    });
+    resized.observe(list);
+    return () => {
+      resized.disconnect();
+      wrapped.current = null;
+    };
+  }, [docked, bot, id]);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
 
@@ -492,13 +513,12 @@ export function TeamConversation({
     if (!onMachine && !away) markSeen(id, lastAt);
   }, [id, lastAt, markSeen, away, onMachine]);
   useEffect(() => {
-    if (sending || nearEnd.current || latestAuthor === user)
-      end.current?.scrollIntoView({ block: "nearest" });
+    if (sending || nearEnd.current || latestAuthor === user) showEnd(end.current);
     else setNewBelow(true);
   }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
-    if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
+    if (activeThreadId) showEnd(threadEnd.current);
   }, [activeThreadId, activeReplyCount, threadWorking.length, sendingReply]);
 
   const roomActions = thread.data?.actions;
@@ -692,6 +712,9 @@ export function TeamConversation({
   const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
+  // A channel or a person's messages, which bots' chats and their list float over the side of.
+  const besideDock = !docked && !compact && !bot;
+  const besidePanel = !!(activeParent || botChat || activeShare);
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
   const updateBotModel = async (botId: string, model: string) => {
@@ -1334,7 +1357,14 @@ export function TeamConversation({
         )}
         {/* Its own layer, so what floats over the log (the Agent header and its band) stays under a
             side panel (a thread) that opens over the column on a narrow window. */}
-        <div className="relative isolate flex min-h-0 flex-1 flex-col">
+        <div
+          className={cn(
+            "relative isolate flex min-h-0 flex-1 flex-col",
+            besideDock && "dock-aware-log",
+            // A side panel stands between it and the launcher, though not what floats further in.
+            besideDock && besidePanel && "[--bot-dock-gutter:0px]",
+          )}
+        >
           {bot && !docked && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
@@ -1390,6 +1420,7 @@ export function TeamConversation({
               )}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                if (wrapped.current !== null && log.clientWidth !== wrapped.current) return;
                 nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
@@ -1508,14 +1539,15 @@ export function TeamConversation({
             room={bot ? undefined : TYPING_LINE}
             label={newBelow ? "New messages" : "Jump to latest"}
             fresh={newBelow}
-            onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
+            onClick={() => showEnd(end.current)}
           />
         </div>
-        <div className="w-full px-ds-gutter pb-ds-group">
+        <div ref={column} className="w-full px-ds-gutter pb-ds-group">
           <div
             className={cn(
               "mx-auto max-w-ds-reading",
-              !docked && !activeParent && !botChat && !activeShare && "dock-aware-composer",
+              !docked && (besideDock || !besidePanel) && "dock-aware-composer",
+              besidePanel && "[--bot-dock-gutter:0px]",
             )}
           >
             {!!(error || thread.error) && (
@@ -1659,7 +1691,7 @@ export function TeamConversation({
               <JumpToLatest
                 show={awayInThread === activeParent.id}
                 room={bot ? undefined : TYPING_LINE}
-                onClick={() => threadEnd.current?.scrollIntoView({ block: "nearest" })}
+                onClick={() => showEnd(threadEnd.current)}
               />
             </div>
             <div
