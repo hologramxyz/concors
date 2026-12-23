@@ -494,9 +494,17 @@ function Dock(props: Props) {
   const visible = open ? [] : active;
   // One surface at a time: the launcher hides while the panel or a floating chat is open.
   const showRail = open || !visible.length;
-  const showLauncher = !open && !visible.length && !shrinking;
+  // The bot whose full chat this page is (on Teams) is not in the launcher as well; when it is the
+  // only bot, the launcher waits until the person leaves its chat.
+  const fullChat =
+    !props.returnHere && (place.section === "room" || place.section === "agent-bot")
+      ? place.room
+      : undefined;
+  const stacked = fullChat ? entries.filter((entry) => entry.draft?.room !== fullChat) : entries;
+  const onlyOnPage = !!entries.length && !stacked.length;
+  const showLauncher = !open && !visible.length && !shrinking && !onlyOnPage;
   const faces = clusterFaces(
-    entries,
+    stacked,
     windows.minimized,
     visible.map((entry) => entry.key),
     clusterLimitFor(compact, row),
@@ -505,7 +513,7 @@ function Dock(props: Props) {
   const front = faces[0];
   const overflow =
     front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
-  const more = entries.length - faces.length;
+  const more = stacked.length - faces.length;
   const pill = faces.length > 1 || more > 0;
   const counts = new Map<string, number>();
   for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
@@ -526,9 +534,9 @@ function Dock(props: Props) {
   // `from` is what the panel grows out of: the launcher, or the chat that asked for all bots.
   const openList = (from?: Element | null) => {
     fail("");
-    // With one bot the launcher is its face, so it opens that bot's chat.
-    const [only] = entries;
-    if (!compact && entries.length === 1 && only && !only.indexed && from === launcherRef.current) {
+    // With one bot in it, the launcher is that bot's face, so it opens that bot's chat.
+    const [only] = stacked;
+    if (!compact && stacked.length === 1 && only && !only.indexed && from === launcherRef.current) {
       void openChat(only);
       return;
     }
@@ -643,7 +651,7 @@ function Dock(props: Props) {
   if (compact)
     return (
       <aside ref={dock} data-bot-dock="" aria-label="Bot chats">
-        {launcher}
+        {!onlyOnPage && launcher}
         <Dialog open={open} onOpenChange={close}>
           <DialogContent
             size="fullscreen"
