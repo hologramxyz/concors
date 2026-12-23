@@ -148,7 +148,9 @@ export function BotDirectory({
   const matching = entries.filter((entry) => entry.name.toLowerCase().includes(term));
   return (
     <>
-      {(entries.length > 1 || query) && (
+      {/* By how many bots there are, not how many are left in the list, so the panel keeps its
+          shape as their chats open. */}
+      {(total > 1 || query) && (
         <div className="px-ds-3 pb-ds-2">
           <Input
             type="search"
