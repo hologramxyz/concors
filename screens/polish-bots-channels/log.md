@@ -2,6 +2,37 @@
 
 ## Final report
 
+### Avatar stack, full chat, hover (2026-12-22)
+
+- Step 1 (`48772a89`): each face sits in a 28px circle (`--ds-size-control`, `bg-surface-raised`)
+  with AvatarStack's `ring-2 ring-background`, each over the last by `ds-2` (8, about a third);
+  up to 3 faces, then a "+N" circle of the same size in `text-xs font-medium text-fg-secondary`;
+  narrow phones 2 + "+N". One bot: its face alone. Label "Bots: pm, scribe, research and 10 more".
+- Step 2 (`a25beb78`), partly blocked: the app's icon set has no two-arrow expand/collapse pair
+  (none on main or #443 either; lucide Maximize2/Minimize2 would be new icons), so Expand/Collapse
+  stay `ChevronsUpDown`/`ChevronsDownUp`. Collapse moved out of the title bar to the chat surface's
+  top-right, a header-high row at `right-ds-2`, as the floating chat's Expand.
+- Step 3 (`a2785bf1`): on Teams, the bot whose full chat is the page is left out of the stack; the
+  only bot hides the launcher until the person leaves its chat. The gutter keeps its width then.
+- Step 4 (`9934799e`): no palette badge on the chat avatars; the owner's avatar (floating header
+  and the large one, personal bots too) opens bot settings, with a pointer and the task card's
+  `hover:ring-1 ring-border-default`. With step 6 blocked there is no badge left anywhere.
+- Step 5 (`cbcd2359`): cause: the full chat's floating Agent header is pointer-events-none, so
+  messages scrolled under it took the hover and flashed their toolbars. A shield over the faded
+  band takes the pointer and forwards the wheel to the log (not with a touch). Floating chat and
+  Bots panel headers were already opaque to the pointer (probed in Chromium and WebKit).
+  `e2e/bot-chat-hover.spec.ts` fails without the fix (279 leaks).
+- Step 6, blocked: cherry-picking `227a33b0` conflicts in `apps/desktop/src/team/bot-settings.tsx`
+  (this branch's "open from the pencil" state next to #443's shared `avatar` element). Aborted, as
+  asked; nothing picked. Next in line were `93f2a680`, `c6f1bf69`, `96d81331`.
+- Step 7: reviewer fixes `0d053767`: Collapse and the shield sat over a thread panel at narrow widths
+  (the column is its own layer now); the full-chat check is Teams-only (`onTeams`, so the phone's
+  project header is never affected); the shield leaves the scrollbar and ignores ctrl-wheel.
+  Format clean, lint 0 errors (2 old warnings), typecheck clean, unit 19, stories 42, specs 19.
+- Step 8: Concors Tong rebuilt from `0d053767` and relaunched.
+- Step 9: `7-*` stills retaken; `8-video-morph.mp4` 63.3s 2.04 MB (Before is `d6978f90`), joined
+  video 239.5s 6.29 MB. Local only.
+
 ### From dekid's test build (2026-12-22)
 
 - Step 1 (`620b7578`): Expand (floating header) and Collapse (full header) are `ChevronsUpDown` /
