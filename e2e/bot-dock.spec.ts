@@ -114,8 +114,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(globalLauncher).toHaveAccessibleName("Bots: pm, scribe, research and 10 more");
   await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
-  // Several bots make a pill as tall as the circle, wide enough for the stack: 28px circles, each
-  // over the last by 8.
+  // Several bots make a pill as tall as the circle, wide enough for the row: 28px circles side by
+  // side, 4 apart, never overlapping.
   const pill = await globalLauncher.boundingBox();
   expect(pill?.height).toBe(44);
   expect(pill?.width).toBeGreaterThan(44);
@@ -123,8 +123,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     list.map((face) => face.getBoundingClientRect().x),
   );
   const [one = 0, two = 0, three = 0] = stacked;
-  expect(two - one).toBe(20);
-  expect(three - two).toBe(20);
+  expect(two - one).toBe(32);
+  expect(three - two).toBe(32);
   // The unread dot is IconBadge's 6px with no painted ring, so dark has no halo around it.
   const dot = globalLauncher.locator('[title="Unread"]');
   const dotBox = await dot.boundingBox();

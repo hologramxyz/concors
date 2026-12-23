@@ -75,8 +75,8 @@ function Example({
 }
 
 // The launcher keeps the touch height (40 on the phone) whatever it holds. Several faces each sit
-// in a circle, each over the last by about a third, and "+N" is one more circle the same size, all
-// inside the launcher once grown by the hover's 5%.
+// in a circle, side by side a spacing step (4px) apart, each face about 75% of its circle, and
+// "+N" is one more circle the same size, all inside the launcher.
 async function expectFits(launcher: HTMLElement, height: number) {
   const outer = launcher.getBoundingClientRect();
   await expect(outer.height).toBeCloseTo(height, 0);
@@ -96,8 +96,8 @@ async function expectFits(launcher: HTMLElement, height: number) {
     const next = boxes[index + 1];
     if (next && circles.length > 1) {
       await expect(next.width).toBeCloseTo(box.width, 0);
-      // About a third: the 8px step under a 28px circle.
-      await expect(box.right - next.left).toBeCloseTo(8, 0);
+      // No overlap: a 4px step between circles.
+      await expect(next.left - box.right).toBeCloseTo(4, 0);
     }
   }
   if (count) {
@@ -108,9 +108,12 @@ async function expectFits(launcher: HTMLElement, height: number) {
   if (!stack) throw new Error("No faces to measure");
   // Unread and needs-you are only ever the dot: the launcher writes no text of its own.
   await expect(launcher.textContent?.trim()).toBe("");
-  const grow = (stack.width * 0.05) / 2;
-  await expect(stack.left - grow).toBeGreaterThanOrEqual(outer.left);
-  await expect(stack.top - (stack.height * 0.05) / 2).toBeGreaterThanOrEqual(outer.top);
+  if (circles.length > 1)
+    for (const face of faces) {
+      const circle = (face.parentElement as HTMLElement).getBoundingClientRect();
+      await expect(face.getBoundingClientRect().width / circle.width).toBeCloseTo(0.75, 1);
+    }
+  await expect(stack.left).toBeGreaterThanOrEqual(outer.left);
 }
 
 const countOf = (launcher: HTMLElement) =>

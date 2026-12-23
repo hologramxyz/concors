@@ -859,16 +859,19 @@ function Dock(props: Props) {
 }
 
 // One face fills the circle. Several, up to three (two on a narrow phone), needs-you first, each
-// sit in a filled circle of their own with the ring that sets stacked avatars apart (AvatarStack's),
-// each over the last by about a third; the bots past them are one more such circle, "+N", neutral
-// (attention is only ever the dot). Hover moves nothing: the pill takes the hover fill and each
+// sit in a circle of their own, side by side a spacing step apart, never overlapping, the face
+// about three quarters of it. The circles are unfilled: no surface token reads apart from the
+// launcher's glass in both themes, so the faces sit on the pill. The bots past them are one more
+// such circle, "+N", neutral (attention is only ever the dot). Hover moves nothing: the pill takes the hover fill and each
 // face plays its expression once (BotAvatar's glance).
 const stackCircle =
-  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full bg-surface-raised ring-2 ring-background not-first:-ml-ds-2";
+  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full";
+// About 75% of the 28px circle.
+const STACK_FACE = 21;
 function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number; glance: number }) {
   const one = faces.length === 1 && !more;
   return (
-    <span aria-hidden="true" className="pointer-events-none flex items-center">
+    <span aria-hidden="true" className="pointer-events-none flex items-center gap-ds-1">
       {one
         ? faces.map((entry) => (
             <span key={entry.key} className="flex">
@@ -877,7 +880,7 @@ function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number;
           ))
         : faces.map((entry) => (
             <span key={entry.key} className={stackCircle}>
-              {entry.face(20, glance)}
+              {entry.face(STACK_FACE, glance)}
             </span>
           ))}
       {!one && more > 0 && (
