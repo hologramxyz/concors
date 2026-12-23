@@ -5,6 +5,7 @@ import { PERSONAL_BOTS_CAPABILITY } from "@concors/protocol";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { primitive } from "@/design-system/tokens";
+import { ShortcutProvider } from "@/shortcuts/provider";
 import { BotDock } from "./bot-dock";
 import { TeamContext } from "./state";
 import { ids, storyTeam } from "./story-fixtures";
@@ -52,25 +53,28 @@ function Example({
     bots: [id],
     lastAt: name === "Editor" ? "2026-12-20T15:35:00.000Z" : null,
   }));
+  // The app's shortcuts, which the chats the panel renders out of sight use.
   return (
-    <TeamContext.Provider
-      value={{
-        ...state,
-        go: openBot,
-        goSolo: createPrivate,
-        home: { ...state.home, data: { ...state.home.data, personalSpaceId: null } },
-        data: { ...state.data, data: { ...view, bots, rooms } },
-      }}
-    >
-      <CompactLayoutContext.Provider value={compact}>
-        <div
-          className="relative flex h-dvh justify-end bg-canvas p-ds-2"
-          style={row ? { width: row } : undefined}
-        >
-          <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
-        </div>
-      </CompactLayoutContext.Provider>
-    </TeamContext.Provider>
+    <ShortcutProvider>
+      <TeamContext.Provider
+        value={{
+          ...state,
+          go: openBot,
+          goSolo: createPrivate,
+          home: { ...state.home, data: { ...state.home.data, personalSpaceId: null, models: [] } },
+          data: { ...state.data, data: { ...view, bots, rooms } },
+        }}
+      >
+        <CompactLayoutContext.Provider value={compact}>
+          <div
+            className="relative flex h-dvh justify-end bg-canvas p-ds-2"
+            style={row ? { width: row } : undefined}
+          >
+            <BotDock machine="local" workspace={null} canEdit onStartChat={fn()} />
+          </div>
+        </CompactLayoutContext.Provider>
+      </TeamContext.Provider>
+    </ShortcutProvider>
   );
 }
 
@@ -181,7 +185,8 @@ export const Directory: StoryObj = {
     await expect(canvas.getByRole("button", { name: "Editor" })).toHaveAccessibleDescription(
       "Unread",
     );
-    await expect(canvas.queryByText("Writer")).toBeNull();
+    // In the list (its chat is there out of sight, ready to open).
+    await expect(canvas.queryByRole("button", { name: "Writer" })).toBeNull();
     await userEvent.clear(search);
   },
 };
@@ -217,21 +222,36 @@ async function expectSurface(surface: Element, corner: DOMRect, reduced = false)
     await expect(fade?.getTiming().duration).toBe(parseFloat(primitive.motion.duration.quick));
     return;
   }
-  // One shell goes from the launcher's shape to the surface's: width, height and corners.
-  const [resize] = effects(shell);
-  const [from, to] = resize?.getKeyframes() ?? [];
-  await expect(parseFloat(String(from?.["width"]))).toBeCloseTo(corner.width, 0);
-  await expect(parseFloat(String(from?.["height"]))).toBeCloseTo(corner.height, 0);
-  await expect(from?.["borderRadius"]).toBe(`${Math.min(corner.height, corner.width) / 2}px`);
-  await expect(parseFloat(String(to?.["width"]))).toBeCloseTo(box.width, 0);
-  await expect(parseFloat(String(to?.["height"]))).toBeCloseTo(box.height, 0);
+  // The surface itself opens out of the launcher's shape at their shared corner, its corners from
+  // the launcher's to its own; the only copy left is the launcher's, its faces fading over it.
+  const copy = shell?.getBoundingClientRect();
+  await expect(copy?.width).toBeCloseTo(corner.width, 0);
+  await expect(copy?.height).toBeCloseTo(corner.height, 0);
+  await expect(effects(shell).some((effect) => "opacity" in (effect.getKeyframes()[0] ?? {}))).toBe(
+    true,
+  );
+  const clip = effects(surface).find((effect) => "clipPath" in (effect.getKeyframes()[0] ?? {}));
+  const [from, to] = (clip?.getKeyframes() ?? []).map((frame) =>
+    (String(frame["clipPath"]).match(/-?[\d.]+/g) ?? []).map(Number),
+  );
+  const [top, , , left, round] = from ?? [];
+  await expect(top).toBeCloseTo(box.height - corner.height, 0);
+  await expect(left).toBeCloseTo(box.width - corner.width, 0);
+  await expect(round).toBeCloseTo(Math.min(corner.height, corner.width) / 2, 0);
+  await expect(to?.[0]).toBe(0);
+  await expect(to?.[3]).toBe(0);
   // On the row's timeline: `slow`, on the move curve.
   const slow = parseFloat(primitive.motion.duration.slow);
-  await expect(resize?.getTiming().duration).toBe(slow);
-  await expect(resize?.getTiming().easing).toBe(primitive.motion.easing.move);
-  // The surface itself waits under its shell until the shape is open, never showing at its full
-  // size before.
-  await expect(fade?.getTiming().duration).toBe(slow);
+  await expect(clip?.getTiming().duration).toBe(slow);
+  await expect(clip?.getTiming().easing).toBe(primitive.motion.easing.move);
+  // Its content is there from the first frame, fading in and growing with it, never an empty box.
+  const content = effects(surface.firstElementChild);
+  const appear = content.find((effect) => "opacity" in (effect.getKeyframes()[0] ?? {}));
+  const grow = content.find((effect) => "transform" in (effect.getKeyframes()[0] ?? {}));
+  await expect(appear?.getTiming().duration).toBe(slow);
+  await expect(appear?.getTiming().delay ?? 0).toBe(0);
+  await expect(grow?.getTiming().duration).toBe(slow);
+  await expect(grow?.getTiming().easing).toBe(primitive.motion.easing.move);
 }
 
 /** Every morph and fade in the dock has finished. */

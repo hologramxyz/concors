@@ -52,11 +52,15 @@ export function EdgeFade({
       const blur = box.querySelector<HTMLElement>(`:scope > [data-edge-blur="${edge}"]`);
       blur?.style.setProperty("--edge-length", `${length}px`);
     };
+    // A right-to-left scroller rests at its right end, where `scrollLeft` is 0, and goes negative.
+    let rtl = false;
     const update = () => {
-      const past = horizontal ? list.scrollLeft : list.scrollTop;
-      const left = horizontal
-        ? list.scrollWidth - list.clientWidth - past
-        : list.scrollHeight - list.clientHeight - past;
+      const range = horizontal
+        ? list.scrollWidth - list.clientWidth
+        : list.scrollHeight - list.clientHeight;
+      const at = horizontal ? list.scrollLeft : list.scrollTop;
+      const past = horizontal && rtl ? range + at : at;
+      const left = range - past;
       const length = (edge: Edge, hidden: number) =>
         (edges === "both" || edges === edge) && hidden > 1
           ? Math.min(EDGE_FADE[size], Math.round(hidden + blank[edge]))
@@ -66,6 +70,7 @@ export function EdgeFade({
     };
     const measure = () => {
       const [own, around] = [getComputedStyle(list), getComputedStyle(box)];
+      rtl = own.direction === "rtl";
       const inset = (edge: Edge) =>
         parseFloat(around.getPropertyValue(`--edge-inset-${edge}`)) || 0;
       const [start, end] = horizontal

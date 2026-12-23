@@ -6,8 +6,9 @@ import { duration, reducedMotion } from "@/lib/motion";
  * the launcher's shape and close back into it, and the panel turns into a chat by resizing. What
  * moves is a shell (the surface without its content) whose width, height and corners go from one
  * shape to the other, on the bottom-right corner they all share. Content fades in once the shell is
- * open and out before it closes. Beside the rail, the row of chats moves with them on one timeline
- * (`rowTime`). Reduced motion is a plain fade.
+ * open and out before it closes. Beside the rail the surface itself opens instead (`unveil`), its
+ * content already there and fading in as it does, and the row of chats moves with it on one
+ * timeline (`rowTime`). Reduced motion is a plain fade.
  */
 export interface Box {
   width: number;
@@ -98,14 +99,43 @@ function copyOf(element: HTMLElement, deep: boolean) {
  * caller to hide the real one at once (a reply arriving then stays unread). The copy is the shell
  * that the next surface grows out of (`grow`) or that shrinks into the launcher (`shrink`).
  */
-export function leave(element: HTMLElement, layer: HTMLElement): HTMLElement {
+export function leave(
+  element: HTMLElement,
+  layer: HTMLElement,
+  { together = false }: Morph = {},
+): HTMLElement {
   const moving = takeOver(element);
   if (moving) return moving;
+  // Caught opening: from as much of it as was open.
+  const open = opened(element);
   const rect = element.getBoundingClientRect();
   const shell = copyOf(element, true);
   pin(shell, element, layer);
-  Object.assign(shell.style, { width: `${rect.width}px`, height: `${rect.height}px` });
+  Object.assign(shell.style, {
+    width: `${open?.width ?? rect.width}px`,
+    height: `${open?.height ?? rect.height}px`,
+    ...(open && { borderRadius: `${open.radius}px` }),
+  });
   layer.append(shell);
+  // Its content keeps its size, held to the corner, so nothing in it lays out again as the shell
+  // around it changes shape; and, caught opening, as scaled as it had got.
+  Object.assign(shell.style, { justifyContent: "flex-end", alignItems: "flex-end" });
+  const kids = [...element.children];
+  [...shell.children].forEach((copy, index) => {
+    const child = kids[index];
+    if (!(copy instanceof HTMLElement) || !child) return;
+    const box = child.getBoundingClientRect();
+    const now = getComputedStyle(child);
+    Object.assign(copy.style, {
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      flexShrink: "0",
+      ...(now.transform !== "none" && {
+        transform: now.transform,
+        transformOrigin: now.transformOrigin,
+      }),
+    });
+  });
   // A copy does not keep where it was scrolled to, what was typed or what a canvas (a bot's face)
   // drew: carry them over.
   const copies = shell.querySelectorAll<HTMLElement>("*");
@@ -129,13 +159,19 @@ export function leave(element: HTMLElement, layer: HTMLElement): HTMLElement {
   } else {
     // From wherever each part had got to: a chat put away while still fading in.
     const from = [...element.children].map((child) => Number(getComputedStyle(child).opacity));
+    // With the row, it fades as the shape goes, not before.
     [...shell.children].forEach((child, index) =>
       child.animate(
         { opacity: [from[index] ?? 1, 0] },
-        { duration: duration("fast", true), easing: easing.in, fill: "forwards" },
+        {
+          duration: together ? duration("base") : duration("fast", true),
+          easing: together ? easing.out : easing.in,
+          fill: "forwards",
+        },
       ),
     );
   }
+  for (const animation of open?.animations ?? []) animation.cancel();
   return shell;
 }
 
@@ -329,6 +365,9 @@ export function slide(
   elements: Iterable<[string, HTMLElement]>,
   before: Map<string, DOMRect>,
   done?: () => void,
+  // How far the row's edge, which they ride, starts from where it ends (it moves on the same
+  // timeline): the slide makes up the rest.
+  shift = 0,
 ) {
   const moving: Promise<unknown>[] = [];
   for (const [key, element] of elements) {
@@ -338,7 +377,7 @@ export function slide(
     if (!from || !element.animate || reducedMotion()) continue;
     if (!element.isConnected || !element.checkVisibility()) continue;
     const now = element.getBoundingClientRect();
-    const x = from.left - now.left;
+    const x = from.left - now.left - shift;
     const y = from.bottom - now.bottom;
     if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
     const animation = element.animate(
@@ -359,8 +398,13 @@ export function slide(
 export function hold(shell: HTMLElement) {
   const now = getComputedStyle(shell);
   const at = { width: now.width, height: now.height, borderRadius: now.borderRadius };
+  // Its content as faded as it had got.
+  const faded = [...shell.children].map((child) => getComputedStyle(child).opacity);
   for (const animation of shell.getAnimations({ subtree: true })) animation.cancel();
   Object.assign(shell.style, at, { opacity: "" });
+  [...shell.children].forEach((child, index) => {
+    if (child instanceof HTMLElement) child.style.opacity = faded[index] ?? "";
+  });
 }
 
 /**
@@ -383,6 +427,8 @@ export function settle(shell: HTMLElement, to: Box) {
     [{ width: now.width, height: now.height, borderRadius: now.borderRadius }, shapeOf(to)],
     { duration: time, easing: easing.move, fill: "both" },
   ).onfinish = () => shell.remove();
+  // Its content goes down with it, to the rail's size, from the corner they share.
+  scaleContent(shell, to, time, true);
   shell.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], {
     duration: time,
     easing: easing.move,
@@ -390,60 +436,94 @@ export function settle(shell: HTMLElement, to: Box) {
   });
 }
 
+// Past its own edges by as much as its shadow reaches (0 12px 32px), so the shadow opens with it.
+const SHADOW = 48;
+const unveiling = new WeakMap<HTMLElement, Animation[]>();
+
+/** How much of `element` is open while it unveils: a box at its bottom-right corner. */
+function opened(element: HTMLElement): (Box & { animations: Animation[] }) | undefined {
+  const animations = unveiling.get(element)?.filter((a) => a.playState === "running");
+  if (!animations?.length) return undefined;
+  const { width, height } = element.getBoundingClientRect();
+  const [top = 0, , , left = 0, radius = 0] = (
+    getComputedStyle(element).clipPath.match(/-?[\d.]+/g) ?? []
+  ).map(Number);
+  return {
+    width: Math.min(width, width - left),
+    height: Math.min(height, height - top),
+    radius,
+    animations,
+  };
+}
+
 /**
- * A new chat at the row's right end: its shell grows out from the rail's side, from no width to
- * its own, coming from where the row ended (`from`, the right edge the row had: left of the panel
- * when it was open) so it keeps the gap to the panel shrinking back into the rail and to the chats
- * sliding left before it. Its content fades in once the shell is mostly open.
+ * The surface itself opens out of `from`, a box at its bottom-right corner (the rail's, or none:
+ * a new chat at the row's end), already laid out with everything in it, which fades in as it
+ * opens: never an empty frame, and nothing in it lays out again on the way. Its corners go from
+ * the box's to its own.
  */
-export function growBeside(element: HTMLElement, layer: HTMLElement, from: number | undefined) {
+export function unveil(element: HTMLElement, from: Box, content = 0) {
   if (!element.animate) return;
   takeOver(element)?.remove();
+  for (const animation of unveiling.get(element) ?? []) animation.cancel();
+  unveiling.delete(element);
   if (reducedMotion()) {
     element.animate({ opacity: [0, 1] }, { duration: duration("quick"), easing: easing.out });
     return;
   }
-  const rect = element.getBoundingClientRect();
-  const shell = copyOf(element, false);
-  shell.removeAttribute("style");
-  pin(shell, element, layer);
-  layer.append(shell);
-  const x = from === undefined ? 0 : from - rect.right;
+  const { width, height } = element.getBoundingClientRect();
+  const top = Math.max(0, height - from.height);
+  const left = Math.max(0, width - from.width);
+  const round = Math.min(from.radius, from.width / 2, from.height / 2);
+  const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
   const time = rowTime();
-  const corners = cornersOf(element);
+  // The edges that move stop at the surface's own, where its content does: beside a chat, the
+  // left one would otherwise cover the one before it. Its shadow has its room at the corner
+  // throughout (below and right), and its last few pixels above and left come with the surface.
   const animations = [
-    shell.animate(
-      [
-        {
-          width: "0px",
-          height: `${rect.height}px`,
-          borderRadius: corners,
-          transform: `translateX(${x}px)`,
-        },
-        {
-          width: `${rect.width}px`,
-          height: `${rect.height}px`,
-          borderRadius: corners,
-          transform: "none",
-        },
-      ],
-      { duration: time, easing: easing.move, fill: "both" },
+    element.animate(
+      {
+        clipPath: [
+          `inset(${top}px -${SHADOW}px -${SHADOW}px ${left}px round ${round}px)`,
+          `inset(0px -${SHADOW}px -${SHADOW}px 0px round ${radius}px)`,
+        ],
+      },
+      { duration: time, easing: easing.move },
     ),
-    element.animate({ opacity: [0, 0] }, { duration: time }),
     ...[...element.children].map((child) =>
       child.animate(
-        { opacity: [0, 1] },
-        { duration: duration("fast"), delay: time, easing: easing.out, fill: "backwards" },
+        { opacity: [content, 1] },
+        { duration: time, easing: easing.out, fill: "backwards" },
       ),
     ),
+    // Its content is all there from the start, as small as the shape is, growing with it.
+    ...scaleContent(element, from, time, false),
   ];
-  const [resize] = animations;
-  if (resize)
-    resize.onfinish = () => {
-      shell.remove();
-      if (shells.get(element)?.shell === shell) shells.delete(element);
-    };
-  shells.set(element, { shell, animations });
+  unveiling.set(element, animations);
+}
+
+/**
+ * Scales what is in `element` between its own size and `box`'s, from the bottom-right corner they
+ * share, as much as fills the shape on the way (the shape and the scale move on the same curve):
+ * `down` to the box, or up from it.
+ */
+function scaleContent(element: HTMLElement, box: Box, time: number, down: boolean) {
+  const outer = element.getBoundingClientRect();
+  if (!outer.width || !outer.height) return [];
+  const small = Math.min(1, Math.max(box.width / outer.width, box.height / outer.height));
+  const keyframes = [`scale(${small})`, "none"];
+  if (down) keyframes.reverse();
+  return [...element.children].flatMap((child) => {
+    if (!(child instanceof HTMLElement)) return [];
+    const inner = child.getBoundingClientRect();
+    child.style.transformOrigin = `${outer.right - inner.left}px ${outer.bottom - inner.top}px`;
+    return [
+      child.animate(
+        { transform: keyframes },
+        { duration: time, easing: easing.move, fill: down ? "forwards" : "backwards" },
+      ),
+    ];
+  });
 }
 
 /**

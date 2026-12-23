@@ -640,8 +640,8 @@ test("pressing and double-clicking in a dialog the chat's header opened leaves t
   await page.mouse.move(title.x - 300, title.y - 100, { steps: 6 });
   await page.mouse.up();
   await page.mouse.dblclick(title.x + 4, title.y + title.height / 2);
-  // The modal hides the page from the accessibility tree, so the chat is found by its header.
-  const sized = page.locator("[data-bot-dock] [data-chat-header]").locator("..");
+  // The modal hides the page from the accessibility tree, so the chat is found by its label.
+  const sized = page.locator('[data-bot-dock] [role="region"][aria-label="pm"]');
   await expect(sized).not.toHaveAttribute("data-sized");
   expect(await sized.boundingBox()).toEqual(before);
   await page.keyboard.press("Escape");
@@ -752,9 +752,11 @@ test("chats open in a row beside the rail, slide for the panel and scroll past i
   // newest beside the rail and a fade on the left only.
   await open("research");
   await open("notes");
+  // The row scrolls from its right end, where `scrollLeft` is 0 (negative to the left of it): as
+  // how far it is from its left end.
   const scroll = () =>
     row.evaluate((element) => ({
-      left: element.scrollLeft,
+      left: element.scrollWidth - element.clientWidth + element.scrollLeft,
       max: element.scrollWidth - element.clientWidth,
       width: element.scrollWidth,
     }));

@@ -312,9 +312,8 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     .toBe(true);
   await expect
     .poll(() =>
-      row.evaluate(
-        (element) => Math.abs(element.scrollWidth - element.clientWidth - element.scrollLeft) < 1,
-      ),
+      // It scrolls from its right end, where `scrollLeft` is 0.
+      row.evaluate((element) => Math.abs(element.scrollLeft) < 1),
     )
     .toBe(true);
   const panel = await page.locator('[data-content-panel=""]').boundingBox();

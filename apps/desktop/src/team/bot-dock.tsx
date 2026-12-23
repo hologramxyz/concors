@@ -37,7 +37,6 @@ import {
   boxOf,
   dissolve,
   grow,
-  growBeside,
   hold,
   leave,
   placesOf,
@@ -47,6 +46,7 @@ import {
   shrink,
   shrinkAway,
   slide,
+  unveil,
   type Box,
 } from "./bot-morph";
 import { passWayBack, rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
@@ -142,22 +142,25 @@ function Dock(props: Props) {
   const [open, setOpen] = useState(false);
   const [glance, setGlance] = useState(0);
   const [windows, setWindows] = useState(emptyWindows);
+  // The chats of the bots in the panel, rendered out of sight once it is open, so the one picked
+  // is all there as it opens (they stay, as chats put away do).
+  const [warm, setWarm] = useState<string[]>([]);
   // A bot's settings or Customize character, opened from its floating chat's header.
   const [editing, setEditing] = useState<{ key: string; what: "settings" | "character" } | null>(
     null,
   );
   const dock = useRef<HTMLElement>(null);
   // The row of floating chats, and whether it goes back to its right end after the next render
-  // (a chat or the panel opening).
+  // (a chat or the panel opening). It scrolls from its right end, where it rests, so it stays
+  // there by itself as it or its chats change size, and a chat growing pushes the ones before it.
   const rowRef = useRef<HTMLDivElement>(null);
   const toEnd = useRef(false);
-  // The motion of the next render: where each chat on screen was, to slide from; and where the
-  // row ended, for a new chat to grow from.
+  // The motion of the next render: where each chat on screen was, to slide from.
   const before = useRef<Map<string, DOMRect> | null>(null);
-  const arriving = useRef<number | undefined>(undefined);
   // The panel's shell as it closes onto the rail (set as it goes, settled once the rail is back),
   // and whether the panel was open at the last render, for the row's edge to move with it.
   const closing = useRef<HTMLElement | null>(null);
+  const held = useRef<HTMLElement | null>(null);
   const settling = useRef(false);
   const wasPanel = useRef(false);
   const edgeMove = useRef<Animation | null>(null);
@@ -393,31 +396,6 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
-  // Resting at its right end, the row stays there as it or its chats change size.
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    const track = row?.firstElementChild;
-    if (!row || !track || compact) return;
-    let atEnd = true;
-    // Its chats' own width, not what a chat sliding past the end adds for a moment.
-    const end = () =>
-      Math.max(0, (track as HTMLElement).getBoundingClientRect().width - row.clientWidth);
-    const read = () => {
-      atEnd = end() - row.scrollLeft < 1;
-    };
-    const keep = () => {
-      if (atEnd) row.scrollLeft = end();
-      read();
-    };
-    const observer = new ResizeObserver(keep);
-    observer.observe(row);
-    observer.observe(track);
-    row.addEventListener("scroll", read, { passive: true });
-    return () => {
-      observer.disconnect();
-      row.removeEventListener("scroll", read);
-    };
-  }, [compact, available]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
   const [row, setRow] = useState(0);
   useLayoutEffect(() => {
@@ -511,9 +489,6 @@ function Dock(props: Props) {
     y: number;
     start: FloatSize;
     room: FloatSize;
-    // Its right edge and the row's scroll when the pull began, which hold it there.
-    right: number;
-    scroll: number;
     next: FloatSize | null;
   } | null>(null);
   const beginResize = (event: ReactPointerEvent<HTMLElement>, key: string, edge: Edge) => {
@@ -548,8 +523,6 @@ function Dock(props: Props) {
         limit,
       ),
       room: limit,
-      right: rect.right,
-      scroll: rowRef.current?.scrollLeft ?? 0,
       next: null,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -572,15 +545,10 @@ function Dock(props: Props) {
     current.next = next;
     const element = chatRefs.current.get(current.key);
     if (!element) return;
-    // Its right edge stays where it is: in a row that scrolls, a wider chat would otherwise push
-    // the ones after it right instead of growing left under the pointer.
+    // Its right edge stays where it is, as the row scrolls from its right end: it grows left under
+    // the pointer, pushing the chats before it.
     element.setAttribute("data-sized", "");
     Object.assign(element.style, { width: `${next.width}px`, height: `${next.height}px` });
-    const row = rowRef.current;
-    if (row) {
-      row.scrollLeft = current.scroll;
-      row.scrollLeft = current.scroll + element.getBoundingClientRect().right - current.right;
-    }
   };
   const endResize = () => {
     const current = gesture.current;
@@ -591,9 +559,6 @@ function Dock(props: Props) {
   const capture = () => {
     if (compact) return;
     before.current = placesOf(chatRefs.current);
-    // A row resting at its right end stays there whatever changes in it.
-    const row = rowRef.current;
-    if (row && row.scrollWidth - row.clientWidth - row.scrollLeft < 1) toEnd.current = true;
   };
   const railWas = useRef<DOMRect | null>(null);
   // The panel leaves its shell, content fading, for the next render to settle onto the rail.
@@ -601,7 +566,7 @@ function Dock(props: Props) {
     const layer = dock.current;
     if (!layer) return;
     closing.current?.remove();
-    closing.current = leave(panel, layer);
+    closing.current = leave(panel, layer, { together: true });
     settling.current = true;
   };
   const shown = useRef<string[]>([]);
@@ -661,10 +626,8 @@ function Dock(props: Props) {
   useLayoutEffect(() => {
     // Back to the row's right end, the newest chat beside the rail, before anything is measured.
     const row = rowRef.current;
-    if (row && toEnd.current) {
-      const track = row.firstElementChild as HTMLElement | null;
-      row.scrollLeft = Math.max(0, (track?.getBoundingClientRect().width ?? 0) - row.clientWidth);
-    }
+    if (row && toEnd.current) row.scrollLeft = 0;
+    toEnd.current = false;
     const appeared: HTMLElement[] = [];
     const panel = panelRef.current;
     if (panel && !panelShown.current) appeared.push(panel);
@@ -698,54 +661,58 @@ function Dock(props: Props) {
     if (source instanceof HTMLElement) morphFrom.current = null;
     const wide = !compact && !layout.narrow;
     // The row's right edge goes with the panel: just left of it while it is open, of the rail
-    // otherwise, moving with the panel's shape on the same timeline. The chats ride it without
-    // laying out again, and a row resting at its right end stays there all the way.
+    // otherwise, moving with the panel's shape on the same timeline. The chats ride it, held at
+    // the row's right end, without laying out again.
     const fade = row?.parentElement;
-    const track = row?.firstElementChild as HTMLElement | null | undefined;
-    const pin = () => {
-      if (row && track)
-        row.scrollLeft = Math.max(0, track.getBoundingClientRect().width - row.clientWidth);
-    };
-    if (wide && fade && row && wasPanel.current !== open && fade.animate && !reducedMotion()) {
-      const resting =
-        !!track && track.getBoundingClientRect().width - row.clientWidth - row.scrollLeft < 1;
-      // From wherever the edge had got to, if the panel changed its mind on the way.
-      const from =
-        edgeMove.current?.playState === "running"
-          ? getComputedStyle(fade).right
-          : `${rowRight(wasPanel.current)}px`;
-      edgeMove.current?.cancel();
-      const edge = fade.animate(
-        { right: [from, `${rowRight(open)}px`] },
-        { duration: rowTime(), easing: primitive.motion.easing.move },
-      );
-      edgeMove.current = edge;
-      if (resting || toEnd.current) {
-        pin();
-        const follow = () => {
-          pin();
-          if (edge.playState === "running") requestAnimationFrame(follow);
-        };
-        requestAnimationFrame(follow);
-      }
-    }
+    const edge = wide && fade && wasPanel.current !== open && !!fade.animate && !reducedMotion();
+    // From wherever the edge had got to, if the panel changed its mind on the way.
+    const from = !edge
+      ? 0
+      : edgeMove.current?.playState === "running"
+        ? parseFloat(getComputedStyle(fade).right)
+        : rowRight(wasPanel.current);
+    edgeMove.current?.cancel();
     wasPanel.current = open;
-    toEnd.current = false;
-    // The chats already there slide to their new places, first, so they are moving from the frame
-    // the new ones start in; the row's fades are read again once they have arrived.
+    // The chats already there slide to their new places, measured before the edge moves (it
+    // starts back where it was, which the slide allows for), so they move from the frame the new
+    // ones start in; the row's fades are read again once they have arrived.
     if (before.current)
       slide(
         [...chatRefs.current].filter(([, element]) => !appeared.includes(element)),
         before.current,
         () => row?.dispatchEvent(new Event("scroll")),
+        edge ? rowRight(open) - from : 0,
       );
     before.current = null;
+    if (edge)
+      edgeMove.current = fade.animate(
+        { right: [`${from}px`, `${rowRight(open)}px`] },
+        { duration: rowTime(), easing: primitive.motion.easing.move },
+      );
+    const rail = launcherRef.current;
+    const railBox = rail?.checkVisibility() ? boxOf(rail) : launcherBox.current;
     for (const element of appeared) {
       if (!layer) continue;
-      // Beside the rail, a new chat grows out at the row's right end, inside the row's fade (so it
-      // rides the row's edge); the panel opens with the row.
-      if (wide && element !== panel) growBeside(element, fade ?? layer, arriving.current);
-      else
+      if (wide && element !== panel) {
+        // Beside the rail, a new chat opens at the row's right end, up and left out of its
+        // corner, from the rail's height, as the chats before it slide left.
+        unveil(element, { width: 0, height: railBox.height, radius: railBox.radius });
+      } else if (wide && !reducedMotion()) {
+        // The rail opens into the panel: the panel opens out of the rail's shape, its list fading
+        // in as it does, while the rail's faces fade (or the panel's shell, caught closing, gives
+        // way to it).
+        const shell = source instanceof HTMLElement ? source : null;
+        const box = shell ? boxOf(shell) : railBox;
+        const caught = !!shell && shell === held.current;
+        const content =
+          caught && shell.firstElementChild
+            ? Number(getComputedStyle(shell.firstElementChild).opacity)
+            : 0;
+        held.current = null;
+        if (caught) shell.remove();
+        else if (shell) dissolve(shell);
+        unveil(element, box, content);
+      } else
         grow(
           element,
           layer,
@@ -753,13 +720,12 @@ function Dock(props: Props) {
           { together: wide },
         );
     }
-    arriving.current = undefined;
     // The panel's shell, closing, lands on the rail as it now is.
     const closingShell = closing.current;
     const back = launcherRef.current;
     if (settling.current && closingShell) {
       settling.current = false;
-      if (back) settle(closingShell, boxOf(back));
+      if (back?.checkVisibility()) settle(closingShell, boxOf(back));
       else dissolve(closingShell);
       closingShell.getAnimations()[0]?.finished.then(
         () => {
@@ -769,9 +735,10 @@ function Dock(props: Props) {
       );
     }
     // A face back in the rail shows as the rail's top edge rising.
-    const rail = launcherRef.current;
-    if (wide && rail && railWas.current && !returned.current) reveal(rail, railWas.current);
-    railWas.current = rail?.getBoundingClientRect() ?? null;
+    const railShown = !!rail?.checkVisibility();
+    if (wide && rail && railShown && railWas.current && !returned.current)
+      reveal(rail, railWas.current);
+    railWas.current = railShown && rail ? rail.getBoundingClientRect() : null;
     for (const element of appeared) {
       if (!ours || (panel && element !== panel)) continue;
       requestAnimationFrame(() => {
@@ -783,7 +750,7 @@ function Dock(props: Props) {
       });
     }
     // A box or shell is for the render right after it was set, never a later one.
-    if (source instanceof HTMLElement && !heir) dissolve(source);
+    if (source instanceof HTMLElement && !heir && !(wide && !reducedMotion())) dissolve(source);
     morphFrom.current = null;
     const launcher = launcherRef.current;
     if (launcher && returned.current) {
@@ -793,6 +760,24 @@ function Dock(props: Props) {
       if (!focused || focused === document.body) launcher.focus({ preventScroll: true });
     }
   });
+  // Once the panel has opened (not while it does), the chats it lists render out of sight.
+  // Not a bot whose chat opens full page, nor the one this page already is.
+  const listed =
+    open && !compact && !layout.narrow
+      ? entries
+          .filter((entry) => !entry.indexed && !(props.onTeams && entry.draft?.room === place.room))
+          .map((entry) => entry.key)
+      : [];
+  const listedKey = JSON.stringify(listed);
+  useEffect(() => {
+    const keys = JSON.parse(listedKey) as string[];
+    if (!keys.length) return;
+    const later = setTimeout(
+      () => setWarm((prev) => [...prev, ...keys.filter((key) => !prev.includes(key))]),
+      rowTime(),
+    );
+    return () => clearTimeout(later);
+  }, [listedKey]);
   // Closing removes whatever had focus in the directory; hand it back to the launcher unless the
   // press that closed it put focus somewhere else, such as the composer.
   const wasOpen = useRef(false);
@@ -808,6 +793,9 @@ function Dock(props: Props) {
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
   const active = lookup(windows.open);
   const minimized = lookup(windows.minimized);
+  const warmed = lookup(
+    warm.filter((key) => !windows.open.includes(key) && !windows.minimized.includes(key)),
+  );
   // Every open chat stays on screen beside the rail, the panel open or not. A narrow pane has room
   // for one surface at a time: the panel puts the chat away for as long as it is open, leaving its
   // draft and scroll intact, and the chat takes the rail's place.
@@ -869,6 +857,7 @@ function Dock(props: Props) {
         // Caught closing: the panel opens again from where its shell had got to.
         hold(shell);
         closing.current = null;
+        held.current = shell;
         morphFrom.current = shell;
       } else if (from === launcherRef.current && (layout.narrow || reducedMotion()))
         morphFrom.current = boxOf(from);
@@ -1080,14 +1069,15 @@ function Dock(props: Props) {
         <div
           ref={rowRef}
           data-bot-row=""
+          dir="rtl"
           className={cn(
             "flex max-h-full min-w-0 flex-1 items-end overflow-x-auto overflow-y-hidden overscroll-x-contain",
             HIDE_NATIVE_SCROLLBAR,
           )}
         >
           {/* Against the right end while they fit; oldest on the left, the newest beside the rail. */}
-          <div className="ml-auto flex shrink-0 items-end gap-ds-3">
-            {[...active, ...minimized].map((current) => (
+          <div dir="ltr" className="flex shrink-0 items-end gap-ds-3">
+            {[...active, ...minimized, ...warmed].map((current) => (
               <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
                 <div
                   ref={(element) => {
@@ -1248,7 +1238,8 @@ function Dock(props: Props) {
               {directory}
             </div>
           )}
-          {showLauncher && launcher}
+          {/* Kept while it is hidden (under the panel), so its faces are drawn when it is back. */}
+          {!onlyOnPage && <div className={showLauncher ? "contents" : "hidden"}>{launcher}</div>}
         </div>
       )}
     </aside>
