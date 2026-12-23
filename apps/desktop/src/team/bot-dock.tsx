@@ -528,10 +528,12 @@ function Dock(props: Props) {
   const onlyOnPage = !!entries.length && !stacked.length;
   const showLauncher = !open && !visible.length && !shrinking && !onlyOnPage;
   const faces = clusterFaces(stacked, clusterLimitFor(compact, row));
-  // The dot is about the front face: attention on a chat already on screen does not count.
-  const front = faces[0];
-  const overflow =
-    front && (front.needsYou || front.unread) && !visible.includes(front) ? front : undefined;
+  // The dot is about the first bot in the list needing the person whose chat is not on screen:
+  // on the launcher that is its front face (the list puts attention first, and no chat is on
+  // screen with it); on a chat's back arrow it is another bot.
+  const overflow = stacked.find(
+    (entry) => (entry.needsYou || entry.unread) && !visible.includes(entry),
+  );
   const more = stacked.length - faces.length;
   const pill = faces.length > 1 || more > 0;
   const counts = new Map<string, number>();
@@ -593,7 +595,9 @@ function Dock(props: Props) {
       // inherits its way back, so Collapse still returns to the page the person came from.
       if (fullChat) {
         const next = entry.draft?.room ?? room;
-        if (next) passWayBack(fullChat, next);
+        // As Expand: a bot on another machine opens there, so the way back does not go with it.
+        const away = entries.find((candidate) => candidate.key === entry.key)?.away;
+        if (next && !away) passWayBack(fullChat, next);
         close();
         entry.expand(room);
         return;
@@ -868,8 +872,8 @@ function Dock(props: Props) {
 // sit in a circle of their own, side by side a spacing step apart, never overlapping, the face
 // about three quarters of it. The circles are unfilled: no surface token reads apart from the
 // launcher's glass in both themes, so the faces sit on the pill. The bots past them are one more
-// such circle, "+N", neutral (attention is only ever the dot). Hover moves nothing: the pill takes the hover fill and each
-// face plays its expression once (BotAvatar's glance).
+// such circle, "+N", neutral (attention is only ever the dot). Hover moves nothing: the pill takes
+// the hover fill and each face plays its expression once (BotAvatar's glance).
 const stackCircle =
   "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full";
 // About 75% of the 28px circle.

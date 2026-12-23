@@ -329,8 +329,8 @@ export const FirstBot: StoryObj = {
 };
 
 export const Compact: StoryObj = {
-  // A 390pt iPhone's header row.
-  render: () => <Example compact row={366} />,
+  // A 430pt iPhone's header row, wide enough for three faces.
+  render: () => <Example compact row={406} />,
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
     await expect(launcher.querySelectorAll("[data-bot-character]")).toHaveLength(3);
@@ -346,7 +346,8 @@ export const Compact: StoryObj = {
 };
 
 export const CompactNarrow: StoryObj = {
-  // An iPhone mini's or SE's header row: two faces and the count, so the project switcher keeps room.
+  // An iPhone mini's or SE's header row (a 390pt iPhone's too): two faces and the count, so the
+  // project switcher keeps room.
   render: () => <Example compact row={351} />,
   play: async ({ canvas }) => {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });

@@ -123,17 +123,8 @@ test("headers over a conversation never let the pointer through to its messages"
   await page.mouse.move(top.x + 160, top.y + 20);
   await page.mouse.wheel(0, -300);
   await expect.poll(() => log.evaluate((element) => element.scrollTop)).toBeLessThan(before);
-  // scribe's floating chat over pm's: its header does not let the pointer through either.
-  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
-  const chat = dock.getByRole("region", { name: "scribe", exact: true });
-  await expect(chat).toBeVisible();
-  await page.waitForTimeout(500);
-  const header = await chat.evaluate((element) => {
-    const box = element.firstElementChild?.getBoundingClientRect();
-    return box && { x: box.x, y: box.y, width: box.width, height: box.height };
-  });
-  if (!header) throw new Error("No floating header");
-  expect(await sweep(page, header)).toEqual([]);
+  // No floating chat opens over a full chat any more (picking a bot switches it), so nothing else
+  // floats over these messages.
 });
 
 test("on a narrow window a thread opens over the full chat's floating header", async ({ page }) => {
@@ -208,16 +199,19 @@ test("hovering the launcher moves nothing and plays each face's expression once"
   await page.mouse.move(5, 5);
   await page.waitForTimeout(500);
   const before = await stackBoxes(page);
-  const rest = await face.screenshot();
   const box = await launcher.boundingBox();
   if (!box) throw new Error("No launcher");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  let looked = 0;
+  // Frames under the pointer only: the pill's hover fill shows around each face.
+  const frames: Buffer[] = [];
   for (let i = 0; i < 8; i++) {
     await page.waitForTimeout(120);
     expect(await stackBoxes(page)).toEqual(before);
-    looked = Math.max(looked, await changed(page, rest, await face.screenshot()));
+    frames.push(await face.screenshot());
   }
+  let looked = 0;
+  for (const frame of frames.slice(1))
+    looked = Math.max(looked, await changed(page, frames[0] ?? frame, frame));
   // The eyes changed while it looked, and then it stopped again, still under the pointer.
   expect(looked).toBeGreaterThan(4);
   await page.waitForTimeout(1500);
@@ -237,10 +231,12 @@ test("with reduced motion, hovering the launcher plays no expression", async ({ 
   await page.mouse.move(5, 5);
   await page.waitForTimeout(500);
   const before = await stackBoxes(page);
-  const rest = await face.screenshot();
   const box = await launcher.boundingBox();
   if (!box) throw new Error("No launcher");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // Under the pointer from the start: the pill's hover fill shows around the face.
+  await page.waitForTimeout(100);
+  const rest = await face.screenshot();
   for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(150);
     expect(await changed(page, rest, await face.screenshot())).toBe(0);
