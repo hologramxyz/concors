@@ -262,8 +262,12 @@ test("the agent chips show with their words, then as their marks alone, then not
         await expect(page.getByRole("tooltip")).toHaveText(names[0] ?? "");
         await handle.focus();
       }
-      await page.keyboard.press("ArrowLeft");
-      await page.waitForTimeout(150);
+      if (step === 8) break;
+      // Each key commits five percent through the daemon. Wait for that split before sampling
+      // its layout, even if starting the other pane took focus back.
+      await handle.press("ArrowLeft");
+      await expect(handle).toHaveAttribute("aria-valuenow", String(50 - (step + 1) * 5));
+      await expect(page.locator("[data-panes-moving]")).toHaveCount(0);
     }
     expect(ways).toEqual(["words", "marks", "none"]);
   } finally {
