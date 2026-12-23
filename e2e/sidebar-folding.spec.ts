@@ -29,14 +29,16 @@ async function openChats(page: Page, control: DaemonConnection, directory: strin
     await page.getByRole("button", { name: "New tab", exact: true }).click();
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
-    await expect
-      .poll(
-        () =>
-          control.agents.filter((a) => a.projectId === project()?.id && !known.has(a.id)).length,
-      )
-      .toBe(1);
-    const agent = control.agents.find((a) => a.projectId === project()?.id && !known.has(a.id));
+    // Switching from the fixture machine's previous provider can leave a second session
+    // in the project. Follow the one attached to this tab, just as the sidebar does.
+    const attached = () => {
+      const pane = project()?.tabs[n + 1]?.nodes.find((node) => node.kind === "pane");
+      return control.agents.find((agent) => agent.id === pane?.sessionId);
+    };
+    await expect.poll(() => attached()?.provider).toBe("codex");
+    const agent = attached();
     assert(agent);
+    expect(known.has(agent.id)).toBe(false);
     known.add(agent.id);
   }
   return [...known];
