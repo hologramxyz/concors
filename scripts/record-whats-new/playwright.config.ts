@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 import base from "../../playwright.config.ts";
+import { SCENE_PORT } from "./scene/port.ts";
 
 // The acceptance tests' servers (fixture daemons and the built app), with a 2x window. A clip of
 // a screen that has changed since its release is filmed from that release's checkout instead:
@@ -30,5 +31,15 @@ export default defineConfig({
       ),
     },
   },
-  webServer: [base.webServer ?? []].flat().map((server) => ({ ...server, cwd: app })),
+  webServer: [
+    ...[base.webServer ?? []].flat().map((server) => ({ ...server, cwd: app })),
+    // The recording scenes (scene/), with the app's components from this checkout.
+    {
+      command:
+        "pnpm --filter @concors/desktop exec vite --config ../../scripts/record-whats-new/scene/vite.config.ts",
+      url: `http://127.0.0.1:${SCENE_PORT}/?scene=bot-from-character`,
+      cwd: root,
+      reuseExistingServer: false,
+    },
+  ],
 });

@@ -1,0 +1,4 @@
+/* The app's styles, with the classes its components and this folder's scenes use. */
+@import "../../../apps/desktop/src/styles.css";
+@source "../../../apps/desktop/src";
+@source "./";

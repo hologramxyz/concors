@@ -11,7 +11,7 @@ import type { Locator, Page } from "@playwright/test";
 /** What the What's new frame shows: 16:10, at twice its 512 CSS pixels. */
 export const WIDTH = 1024;
 export const HEIGHT = 640;
-const FPS = 30;
+export const FPS = 30;
 /** Each file stays small enough to ship inside the app. */
 const BUDGET = 300 * 1024;
 const ffmpeg = process.env["FFMPEG"] ?? "ffmpeg";
@@ -325,6 +325,27 @@ export function render(
       ...["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-an", file],
     ]);
     return { file, duration: count / FPS };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A shot from pictures already one frame apart (a scene drawn frame by frame), each the frame's
+ * shape, scaled to its size. Lossless, like `render`'s, for `finish` to compress once.
+ */
+export function sequence(images: Buffer[], file: string): Part {
+  const dir = mkdtempSync(join(tmpdir(), "whats-new-scene-"));
+  try {
+    images.forEach((image, n) =>
+      writeFileSync(join(dir, `s${String(n).padStart(5, "0")}.png`), image),
+    );
+    execFileSync(ffmpeg, [
+      ...["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(dir, "s%05d.png")],
+      ...["-vf", `scale=${WIDTH}:${HEIGHT}:flags=lanczos,format=yuv444p`],
+      ...["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-an", file],
+    ]);
+    return { file, duration: images.length / FPS };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

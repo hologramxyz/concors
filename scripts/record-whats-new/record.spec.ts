@@ -3,10 +3,11 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "@playwright/test";
+import { type Page, test } from "@playwright/test";
 
-import { film, finish, type Part, region, render } from "./recorder.ts";
+import { film, finish, FPS, type Part, region, render, sequence } from "./recorder.ts";
 import { SCENARIOS } from "./scenarios.ts";
+import { SCENE_PORT } from "./scene/port.ts";
 
 const root = join(import.meta.dirname, "../..");
 const highlights = JSON.parse(
@@ -18,6 +19,37 @@ const named = (highlights[version] ?? [])
   .flatMap((card) => (card.clip ? [card.clip] : []))
   .filter((clip) => !only || only.includes(clip));
 const out = join(root, "apps/desktop/src/assets/whats-new");
+
+/** What a scene page offers the recorder (scene/main.tsx). */
+interface Scene {
+  duration: number;
+  result: number;
+  seek: (t: number) => Promise<void>;
+}
+
+/**
+ * Draws a recording scene (scene/) one frame at a time: the page shows each moment when asked and
+ * answers once it is on screen, so the clip keeps exact time however slowly the page draws. The
+ * file opens on the scene's result, so its first frame, the still, shows it.
+ */
+async function drawScene(page: Page, scene: string, theme: string, file: string) {
+  const playing = () => (window as unknown as { scene?: Scene }).scene;
+  await page.goto(`http://127.0.0.1:${SCENE_PORT}/?scene=${scene}&theme=${theme}`);
+  await page.waitForFunction(playing, null, { timeout: 30_000 });
+  const { duration, result } = await page.evaluate(() => {
+    const scene = (window as unknown as { scene: Scene }).scene;
+    return { duration: scene.duration, result: scene.result };
+  });
+  // A whole number of frames to the loop, so the last runs into the first without a jump.
+  const count = Math.round((duration * FPS) / 1000);
+  const images: Buffer[] = [];
+  for (let n = 0; n < count; n++) {
+    const t = (result + (n * duration) / count) % duration;
+    await page.evaluate((t) => (window as unknown as { scene: Scene }).scene.seek(t), t);
+    images.push(await page.screenshot({ type: "png", caret: "hide", scale: "device" }));
+  }
+  return sequence(images, file);
+}
 
 for (const clip of named) {
   const scenario = SCENARIOS[clip];
@@ -41,6 +73,18 @@ for (const clip of named) {
               document.documentElement.style.zoom = zoom;
             });
           }, String(scenario.zoom));
+        if (scenario.scene) {
+          const dir = mkdtempSync(join(tmpdir(), "whats-new-scene-"));
+          try {
+            const part = await drawScene(page, scenario.scene, theme, join(dir, "scene.mp4"));
+            const size = finish([part], join(out, `${clip}-${theme}`));
+            process.stdout.write(`${clip}-${theme}: ${size.video} + ${size.still} bytes\n`);
+          } finally {
+            rmSync(dir, { recursive: true, force: true });
+          }
+          return;
+        }
+        if (!scenario.setup) throw new Error(`The scenario "${clip}" has no setup or scene`);
         const setup = await scenario.setup(page);
         const shots = "shots" in setup ? setup.shots : [async () => setup];
         const dir = mkdtempSync(join(tmpdir(), "whats-new-shots-"));

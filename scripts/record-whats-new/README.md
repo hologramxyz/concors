@@ -14,7 +14,7 @@ plain.
    `"clip": "faster-file-open"`. A change a recording cannot show (a saved request, a fix to
    stored data) gets a `"still"` instead: a picture of where it shows, saved as
    `<name>-light.png` and `<name>-dark.png` (or `.jpg`) in `apps/desktop/src/assets/whats-new`,
-   at 2x, 16:10. Never a staged clip.
+   at 2x, 16:10.
 2. Add a scenario of that name to [scenarios.ts](scenarios.ts): set the app up with fixture data,
    say what to film around, and play the change once. Start the clip where it ends (open the
    result, step back, do it again), so it loops without a jump and its first frame shows the
@@ -26,7 +26,10 @@ plain.
    the input changes and fade once to the result (`edit.freeze`). A change that ends somewhere
    else (a form, then what it made) can be filmed as shots, each framed on its own part, which
    cross over and open on the last one's result. `scale` films a small part at more than 2x so
-   it fills the frame sharply.
+   it fills the frame sharply. Or tell it as one scene (`scene`): a page in [scene/](scene) that
+   puts the app's own components in one view and draws each moment the recorder asks for, so
+   the motion keeps exact time and uses the motion tokens ([motion.ts](scene/motion.ts)). It
+   plays the change rather than running the app, so keep it to what the app shows.
 3. Record the release's clips (the newest release in `highlights.json`, or the one you name):
 
    ```sh
