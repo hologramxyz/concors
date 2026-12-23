@@ -2,6 +2,33 @@
 
 ## Final report
 
+### Rail, panel and a row of chats (2026-12-23)
+
+- Step 1 (`cbeccb60`): the launcher is a vertical rail, 44 wide, in the corner: the same solid,
+  overlapping stack top to bottom (3 faces, then "+N"), one button, the dot on the pill. Bots with
+  a chat open (floating or full) are in neither the rail nor the panel; with every bot open, the
+  plain launcher, for the panel and New bot.
+- Step 2 (`26da7179`): the rail always opens the panel; X, Esc and a press outside close only
+  the panel; picking a bot opens its chat beside the rail. No back arrow; a chat goes only by its
+  own X, its bot back in the rail.
+- Step 3 (`eee071b6`): open chats are one row, oldest left, newest beside the rail; its right
+  edge is 12 left of the rail (or of the panel while open). Past its left edge it scrolls (swipe,
+  shift and the wheel, focus), by exactly the chats, no bounce, at rest at its right end, with
+  the existing horizontal edge fade only where chats go on. Resizing pushes earlier chats left.
+  All chats stay mounted (drafts and scroll kept); none were unmounted. A pane too narrow for one
+  320 chat beside the rail keeps the old one-surface behaviour.
+- Step 4 (`52ca946e`, reviewer fixes `f6341e38`): one timeline, `slow` (240ms) on the move
+  curve, content fades `fast` (100ms), reduced motion a `quick` (150ms) fade only. The rail and
+  panel morph by shape; the row's right edge moves with the panel; a new chat grows from no width
+  at the row's end; a closing chat narrows away toward the rail; the others slide by transforms
+  (FLIP). Interruptions carry on from where things are.
+- Step 5: format clean, lint 0 errors (2 old warnings), typecheck clean, unit 23, Team stories 88,
+  specs 26 (new: the row, reduced motion, a narrow pane). The reviewer recorded every transition
+  frame by frame and found 9 real bugs, all fixed (`f6341e38`, specs `cd45f24b`).
+- Step 6: Concors Tong rebuilt from `f6341e38` and relaunched.
+- Step 7: `7-*` stills retaken, with `7-rail`, `7-two-chats`, `7-chats-overflow` (`cdacf284`).
+  `videos/bots-flow.mp4`, 134.1s, 3.50 MB, 60 fps, light then dark. Local only.
+
 ### Resize only, anchored to the launcher (2026-12-23)
 
 - Step 1 (`bf024b5e`): the floating chat no longer moves; it stays in its corner by the launcher.
