@@ -2,6 +2,23 @@
 
 ## Final report
 
+### Resize only, anchored to the launcher (2026-12-23)
+
+- Step 1 (`bf024b5e`): the floating chat no longer moves; it stays in its corner by the launcher.
+  It resizes from its top edge, left edge and the corner between, at least 320 by 360 and at most
+  the work area less its 16 margins and the page header. The size is kept until the app quits; a
+  double-click on the header resets it; a smaller window shrinks the chat to fit and the size
+  chosen comes back with the room. Removed: the saved position, the travel morph, bring to front,
+  the header's grab cursor; the morph is back to launcher and corner.
+- Step 2: reviewer fixes `f995478f`: with two chats open, a resize leaves the other chat its room
+  and every chat keeps the minimum width; pulling one edge keeps the size chosen on the other.
+  Specs: top, left and corner resize in its corner, the header moving nothing, close and reopen,
+  a smaller window, the reset, two chats. Format clean, lint 0 errors (2 old warnings),
+  typecheck clean, unit 22, Team stories 88, specs 23.
+- Step 3: Concors Tong rebuilt from `f995478f` and relaunched.
+- Step 4: `videos/bots-flow.mp4`, 132.3s, 2.93 MB: top-left resize, close and reopen at the same
+  size, the double-click reset; light, then dark. Local only.
+
 ### Movable floating chat (2026-12-23)
 
 - Step 1 (`ad5f6af2`): drag a floating chat by its header (its buttons stay buttons, the existing
