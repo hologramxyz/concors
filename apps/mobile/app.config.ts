@@ -118,6 +118,9 @@ const config: ExpoConfig = {
   ...(webBasePath ? { experiments: { baseUrl: webBasePath } } : {}),
   plugins: [
     "expo-router",
+    // The iOS 27 SDK launches only apps on the scene life cycle, and only an app built with it
+    // fills an unfolded iPhone Duo: one built with an earlier SDK is shown there at phone size.
+    ["expo-build-properties", { ios: { enableSceneSupport: true } }],
     ["expo-secure-store", { faceIDPermission: false }],
     "expo-font",
     ["expo-dev-client", { addGeneratedScheme: variant === "development" }],
