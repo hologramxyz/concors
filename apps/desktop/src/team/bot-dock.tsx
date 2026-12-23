@@ -592,6 +592,13 @@ function Dock(props: Props) {
   const handOver = (from: Element) => {
     if (dock.current && from instanceof HTMLElement) morphFrom.current = leave(from, dock.current);
   };
+  // The rail's faces fade out where they are, centred, over the panel opening from its shape.
+  const leaveRail = () => {
+    if (!dock.current || !launcherRef.current) return null;
+    const shell = leave(launcherRef.current, dock.current, { together: true });
+    Object.assign(shell.style, { justifyContent: "", alignItems: "", overflow: "visible" });
+    return shell;
+  };
   // A press outside puts the panel away: it shrinks back into the rail and the chats beside it
   // stay as they are. In a narrow pane, where the panel stood in for the chat, it turns back into it.
   const dismiss = () => {
@@ -885,6 +892,7 @@ function Dock(props: Props) {
         morphFrom.current = shell;
       } else if (from === launcherRef.current && (layout.narrow || reducedMotion()))
         morphFrom.current = boxOf(from);
+      else if (from === launcherRef.current) morphFrom.current = leaveRail();
       else handOver(from);
     }
     toEnd.current = true;
