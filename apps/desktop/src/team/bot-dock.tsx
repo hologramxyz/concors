@@ -395,8 +395,8 @@ function Dock(props: Props) {
   const handOver = (from: Element) => {
     if (dock.current && from instanceof HTMLElement) morphFrom.current = leave(from, dock.current);
   };
-  // Put away by the person (close, Esc, a press outside): the panel shrinks into the launcher, or,
-  // with chats waiting behind it, turns back into them.
+  // A press outside puts the panel away: it shrinks into the launcher, or, with chats waiting
+  // behind it, turns back into them.
   const dismiss = () => {
     opening.current = false;
     const panel = panelRef.current;
@@ -408,6 +408,21 @@ function Dock(props: Props) {
     shrinkInto(panel, () => setOpen(false));
   };
   const dismissOutside = useEffectEvent(dismiss);
+  // The panel's X and Esc close everything, whichever way the panel was reached: the chats waiting
+  // behind it go too, and the panel shrinks into the launcher. Only a chat's back arrow leads from
+  // a chat to the list.
+  const closeAll = () => {
+    opening.current = false;
+    const put = () => {
+      setWindows((prev) =>
+        prev.open.reduce((next, key) => changeWindow(next, key, "close", layout.capacity), prev),
+      );
+      setOpen(false);
+    };
+    const panel = panelRef.current;
+    if (!panel || compact) return put();
+    shrinkInto(panel, put);
+  };
   // The directory covers the page like a popover, so a press anywhere else puts it away.
   // On a phone the directory is a dialog, which handles this itself.
   useEffect(() => {
@@ -706,7 +721,7 @@ function Dock(props: Props) {
           dismissesDirectory({ type: "keydown", key: e.key, handled: e.defaultPrevented })
         ) {
           e.stopPropagation();
-          dismiss();
+          closeAll();
         }
       }}
     >
@@ -844,7 +859,7 @@ function Dock(props: Props) {
               <div className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui">
                 <span className="min-w-0 flex-1 truncate pl-ds-2 ds-page-title">Bots</span>
                 {create}
-                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={dismiss}>
+                <Button variant="ghost" size="icon" aria-label="Close bot chats" onClick={closeAll}>
                   <X />
                 </Button>
               </div>

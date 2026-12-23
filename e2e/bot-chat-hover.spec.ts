@@ -299,3 +299,28 @@ test("the launcher's faces stay still when it comes back after a hover", async (
     expect(await changed(page, rest, await face.screenshot())).toBe(0);
   }
 });
+
+test("the Bots panel's X and Esc close everything, even reached from a chat's back arrow", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research"]);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  const chat = dock.getByRole("region", { name: "pm", exact: true });
+  const search = dock.getByRole("searchbox", { name: "Search bots" });
+  for (const how of ["X", "Escape"]) {
+    await launcher.click();
+    await dock.getByRole("button", { name: "pm", exact: true }).click();
+    await expect(chat).toBeVisible();
+    // The back arrow is the way from a chat to the list.
+    await dock.getByRole("button", { name: "All bots" }).click();
+    await expect(search).toBeVisible();
+    if (how === "X") await dock.getByRole("button", { name: "Close bot chats" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(launcher).toBeVisible();
+    await expect(search).toHaveCount(0);
+    await expect(chat).toBeHidden();
+  }
+});
