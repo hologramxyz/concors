@@ -125,13 +125,53 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   await expect(columns.nth(0).locator("form")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("duo-side-by-side.png") });
 
-  // Touching the other pane makes it the selected tab without moving either.
+  // The demo has one chat, so the other side is its terminal. Touching it makes it the selected
+  // tab without moving either.
+  const profiles = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneProfile));
+  expect(await profiles()).toEqual(["chat", "shell"]);
   const tabs = ui.locator(".mobile-tab-strip [data-pane-choice]");
   await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
   await columns.nth(1).click({ position: { x: 40, y: 300 } });
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(columns).toHaveCount(2);
   expect((await columns.nth(0).boundingBox())?.x).toBe(256);
+  await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
+  expect(await profiles()).toEqual(["chat", "shell"]);
+
+  // With a second chat each side holds a chat, and the terminal waits behind its tab.
+  await ui
+    .locator(".mobile-tab-strip")
+    .getByRole("button", { name: "New tab", exact: true })
+    .click();
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(profiles).toEqual(["chat", "chat"]);
+  await expect(columns.nth(0).locator("form")).toBeVisible();
+  await expect(columns.nth(1).locator("form")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("duo-chat-per-side.png") });
+
+  // Its tab shows the terminal in the selected chat's place, beside the other chat, and going
+  // back to a chat puts a chat on both sides again.
+  const ids = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneId));
+  const selected = await ui.locator(".mobile-pane").getAttribute("data-pane-id");
+  const before = await ids();
+  const at = before.indexOf(selected ?? "");
+  expect(at).toBeGreaterThanOrEqual(0);
+  await tabs.nth(1).click();
+  await expect.poll(async () => (await profiles())[at]).toBe("shell");
+  expect((await ids())[1 - at]).toBe(before[1 - at]);
+  expect((await profiles())[1 - at]).toBe("chat");
+  await columns.nth(1 - at).click({ position: { x: 40, y: 300 } });
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(profiles).toEqual(["chat", "chat"]);
+  expect((await ids())[1 - at]).toBe(before[1 - at]);
 });
 
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {

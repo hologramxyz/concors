@@ -65,18 +65,53 @@ export function paneColumnCount(width: number, sidebar: number | null): number {
   return Math.max(1, Math.floor((width - sidebar) / MIN_COLUMN));
 }
 
+export interface ShownPane {
+  id: string;
+  chat: boolean;
+}
+export interface PaneRow {
+  shown: string[];
+  selected?: string | undefined;
+}
+
 /**
- * Where the row of shown panes starts in the project's panes. It stays where it was while the
- * selected pane is in it, and otherwise moves just far enough to show that pane, so picking a tab
- * never reshuffles the panes already on screen more than it must.
+ * Which of the project's panes show side by side, left to right, given the row before. Every side
+ * holds a chat while the project has one to put there: a terminal shows only when it is the
+ * selected pane or the chats have run out. Selecting a pane that is not shown puts it where the
+ * last selected one was and leaves the others in place, so picking a tab never reshuffles the
+ * screen. A new row is in tab order.
  */
-export function paneWindowStart(total: number, selected: number, first: number, columns: number) {
-  const last = Math.max(0, total - columns);
-  const start = Math.min(Math.max(0, first), last);
-  if (selected < 0) return start;
-  if (selected < start) return selected;
-  if (selected >= start + columns) return Math.min(selected - columns + 1, last);
-  return start;
+export function shownPanes(
+  panes: ShownPane[],
+  selected: string | undefined,
+  previous: PaneRow,
+  columns: number,
+): string[] {
+  const count = Math.min(columns, panes.length);
+  const chat = new Map(panes.map((pane) => [pane.id, pane.chat]));
+  const shown = previous.shown.filter((id) => chat.has(id)).slice(0, count);
+  const fresh = shown.length === 0;
+  if (selected !== undefined && chat.has(selected) && !shown.includes(selected)) {
+    const at = previous.selected === undefined ? -1 : shown.indexOf(previous.selected);
+    if (shown.length < count) shown.push(selected);
+    else shown[at < 0 ? count - 1 : at] = selected;
+  }
+  const next = (wanted: boolean) =>
+    panes.find((pane) => pane.chat === wanted && !shown.includes(pane.id))?.id;
+  for (const [index, id] of shown.entries()) {
+    if (id === selected || chat.get(id)) continue;
+    shown[index] = next(true) ?? id;
+  }
+  while (shown.length < count) {
+    const id = next(true) ?? next(false);
+    if (id === undefined) break;
+    shown.push(id);
+  }
+  if (fresh) {
+    const order = new Map(panes.map((pane, index) => [pane.id, index]));
+    shown.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+  }
+  return shown;
 }
 
 /** The window's pane column count, which the keyboard never changes: it only shortens the window. */

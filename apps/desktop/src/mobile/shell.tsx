@@ -68,7 +68,7 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { paneWindowStart, useDockedSidebarWidth, usePaneColumns } from "./docked";
+import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -296,20 +296,16 @@ function MobileWorkspaceContent({
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
   const paneEntries = project ? projectPanes(project) : [];
-  const [firstShown, setFirstShown] = useState(0);
-  const shownStart = paneWindowStart(
-    paneEntries.length,
-    paneEntries.findIndex((item) => item.tab.id === tab?.id && item.pane.id === pane?.id),
-    firstShown,
+  const [row, setRow] = useState<PaneRow>({ shown: [] });
+  const shownIds = shownPanes(
+    paneEntries.map((item) => ({ id: item.pane.id, chat: item.pane.profile === "chat" })),
+    pane?.id,
+    row,
     columns,
   );
-  if (shownStart !== firstShown) setFirstShown(shownStart);
-  const shown =
-    columns > 1 && project && tab && pane
-      ? paneEntries.slice(shownStart, shownStart + columns)
-      : tab && pane
-        ? [{ tab, pane }]
-        : [];
+  if (shownIds.join() !== row.shown.join() || pane?.id !== row.selected)
+    setRow({ shown: shownIds, selected: pane?.id });
+  const shown = shownIds.flatMap((id) => paneEntries.find((item) => item.pane.id === id) ?? []);
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
@@ -509,6 +505,43 @@ function MobileWorkspaceContent({
     setSidebarOpen(false);
     setError(null);
   };
+  // The selected pane is the one being typed in. A touch selects it below; these cover what a touch
+  // on the web page does not: the native composer, which takes its taps itself and only marks its
+  // form expanded, and a shortcut that selects a shown pane while the keyboard is in another.
+  const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
+  const projectId = project?.id;
+  const selectedPaneId = pane?.id;
+  const selectPane = useEffectEvent((paneId: string) => {
+    const item = paneEntries.find((entry) => entry.pane.id === paneId);
+    if (projectId && item && paneId !== selectedPaneId)
+      select({ projectId, tabId: item.tab.id, paneId });
+  });
+  useEffect(() => {
+    const root = panesElement;
+    if (!root) return;
+    const typedIn = (target: Node | null) => {
+      const column =
+        target instanceof Element ? target.closest<HTMLElement>(".mobile-pane-column") : null;
+      if (column?.dataset.paneId) selectPane(column.dataset.paneId);
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        if ((record.target as Element).getAttribute("data-expanded") === "true")
+          typedIn(record.target);
+    });
+    observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
+    return () => observer.disconnect();
+  }, [panesElement]);
+  useEffect(() => {
+    const root = panesElement;
+    const focused = document.activeElement?.closest<HTMLElement>(".mobile-pane-column");
+    if (!root || !selectedPaneId || !focused || focused.dataset.paneId === selectedPaneId) return;
+    root
+      .querySelector<HTMLElement>(
+        `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"] :is(textarea, [contenteditable="true"])`,
+      )
+      ?.focus({ preventScroll: true });
+  }, [panesElement, selectedPaneId]);
   const selectProject = (projectId: string) => {
     const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
@@ -1090,6 +1123,8 @@ function MobileWorkspaceContent({
                             <PaneVisibilityContext value={unobscured}>
                               <main
                                 className="mobile-pane"
+                                ref={setPanesElement}
+                                data-pane-id={page ? undefined : pane?.id}
                                 data-pane-columns={
                                   !page && shown.length > 1 ? shown.length : undefined
                                 }
