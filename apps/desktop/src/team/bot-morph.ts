@@ -145,8 +145,15 @@ export function leave(
     // A new element would play its entrance (a bubble sliding in) again.
     copy.style.animation = "none";
     if (node.scrollTop || node.scrollLeft) copy.scrollTo(node.scrollLeft, node.scrollTop);
-    if (node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)
-      (copy as HTMLTextAreaElement | HTMLInputElement).value = node.value;
+    if (node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement) {
+      const field = copy as HTMLTextAreaElement | HTMLInputElement;
+      field.value = node.value;
+      // An empty field's placeholder, which the copy may not carry, as text in its colour.
+      if (!node.value && node.placeholder) {
+        field.value = node.placeholder;
+        field.style.color = getComputedStyle(node, "::placeholder").color;
+      }
+    }
     if (node instanceof HTMLCanvasElement && node.width && node.height)
       (copy as HTMLCanvasElement).getContext("2d")?.drawImage(node, 0, 0);
   });
@@ -159,17 +166,16 @@ export function leave(
   } else {
     // From wherever each part had got to: a chat put away while still fading in.
     const from = [...element.children].map((child) => Number(getComputedStyle(child).opacity));
-    // With the row, it fades as the shape goes, not before.
-    [...shell.children].forEach((child, index) =>
-      child.animate(
-        { opacity: [from[index] ?? 1, 0] },
-        {
-          duration: together ? duration("base") : duration("fast", true),
-          easing: together ? easing.out : easing.in,
-          fill: "forwards",
-        },
-      ),
-    );
+    // With the row, its content stays as it goes down with the shape, and the whole shell fades
+    // into the rail (`settle`): never an empty box.
+    [...shell.children].forEach((child, index) => {
+      if (!together)
+        child.animate(
+          { opacity: [from[index] ?? 1, 0] },
+          { duration: duration("fast", true), easing: easing.in, fill: "forwards" },
+        );
+      else if (child instanceof HTMLElement) child.style.opacity = String(from[index] ?? 1);
+    });
   }
   for (const animation of open?.animations ?? []) animation.cancel();
   return shell;
@@ -358,8 +364,8 @@ export function placesOf(elements: Iterable<[string, HTMLElement]>) {
 }
 
 /**
- * Slides each element from where it was (`before`) to where it is now, with transforms only, so
- * nothing in it lays out again on the way. One caught moving carries on from where it had got to.
+ * Slides each element from where it was (`before`) to where it is now, by its offset, so nothing
+ * in it lays out again on the way. One caught moving carries on from where it had got to.
  */
 export function slide(
   elements: Iterable<[string, HTMLElement]>,
@@ -380,8 +386,10 @@ export function slide(
     const x = from.left - now.left - shift;
     const y = from.bottom - now.bottom;
     if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
+    // By its offset, not a transform: on the main thread with the row's edge it rides, which
+    // moves by layout, so the two never drift apart a frame (WebKit composites transforms).
     const animation = element.animate(
-      { transform: [`translate(${x}px, ${y}px)`, "none"] },
+      { left: [`${x}px`, "0px"], top: [`${y}px`, "0px"] },
       { duration: rowTime(), easing: easing.move },
     );
     flips.set(element, animation);
@@ -409,8 +417,8 @@ export function hold(shell: HTMLElement) {
 
 /**
  * The panel's shell (`leave`) closing onto the rail, which is already back under it at its new
- * size (`to`, measured now): its content fades, its shape goes to the rail's on the row's timeline,
- * and at the end it fades into the rail rather than leaving a blank corner.
+ * size (`to`, measured now): its shape goes to the rail's on the row's timeline, its content going
+ * down with it, and all of it fades into the rail, so no frame shows an empty box.
  */
 export function settle(shell: HTMLElement, to: Box) {
   if (!shell.animate) return shell.remove();
@@ -429,11 +437,11 @@ export function settle(shell: HTMLElement, to: Box) {
   ).onfinish = () => shell.remove();
   // Its content goes down with it, to the rail's size, from the corner they share.
   scaleContent(shell, to, time, true);
-  shell.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], {
-    duration: time,
-    easing: easing.move,
-    fill: "both",
-  });
+  // Content and all, so the rail under it shows through as it lands, and nothing is left empty.
+  shell.animate(
+    { opacity: [Number(now.opacity), 0] },
+    { duration: time, easing: easing.in, fill: "both" },
+  );
 }
 
 // Past its own edges by as much as its shadow reaches (0 12px 32px), so the shadow opens with it.
@@ -478,13 +486,13 @@ export function unveil(element: HTMLElement, from: Box, content = 0) {
   const radius = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
   const time = rowTime();
   // The edges that move stop at the surface's own, where its content does: beside a chat, the
-  // left one would otherwise cover the one before it. Its shadow has its room at the corner
-  // throughout (below and right), and its last few pixels above and left come with the surface.
+  // left one would otherwise cover the one before it. Its shadow opens below and right with it (a
+  // small shape would otherwise start with a big one's), and above and left once it is open.
   const animations = [
     element.animate(
       {
         clipPath: [
-          `inset(${top}px -${SHADOW}px -${SHADOW}px ${left}px round ${round}px)`,
+          `inset(${top}px 0px 0px ${left}px round ${round}px)`,
           `inset(0px -${SHADOW}px -${SHADOW}px 0px round ${radius}px)`,
         ],
       },

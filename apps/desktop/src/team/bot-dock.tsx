@@ -687,7 +687,8 @@ function Dock(props: Props) {
       : edgeMove.current?.playState === "running"
         ? parseFloat(getComputedStyle(fade).right)
         : rowRight(wasPanel.current);
-    edgeMove.current?.cancel();
+    // Only a new move stops the last one: any other render leaves it running.
+    if (edge) edgeMove.current?.cancel();
     wasPanel.current = open;
     // The chats already there slide to their new places, measured before the edge moves (it
     // starts back where it was, which the slide allows for), so they move from the frame the new
