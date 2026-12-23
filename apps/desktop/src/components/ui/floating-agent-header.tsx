@@ -75,12 +75,27 @@ export function FloatingAgentHeader({
     };
   }, [band]);
   return (
-    <div
-      ref={root}
-      data-floating-agent-header=""
-      className="pointer-events-none absolute inset-x-0 top-ds-3 z-40 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
-    >
-      {children}
-    </div>
+    <>
+      {/* The faded band messages scroll under: with a mouse, it takes the pointer, so a message
+          hidden there never reacts to it (its hover toolbar flickering in and out under the
+          header), and hands the wheel on to the log. A touch still scrolls the log from here. */}
+      <div
+        aria-hidden="true"
+        data-agent-header-shield=""
+        className="absolute inset-x-0 top-0 z-30 h-(--edge-inset-start) pointer-coarse:pointer-events-none"
+        onWheel={(event) =>
+          root.current?.parentElement
+            ?.querySelector<HTMLElement>('[role="log"]')
+            ?.scrollBy({ left: event.deltaX, top: event.deltaY })
+        }
+      />
+      <div
+        ref={root}
+        data-floating-agent-header=""
+        className="pointer-events-none absolute inset-x-0 top-ds-3 z-40 px-ds-gutter [&_[data-agent-header]>*]:pointer-events-auto"
+      >
+        {children}
+      </div>
+    </>
   );
 }
