@@ -1252,22 +1252,24 @@
   {
     "name": "PanelLeftClose",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "PanelLeftOpen",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "PanelRightOpen",
