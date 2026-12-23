@@ -57,4 +57,13 @@ test("selecting a pane replaces the last selected one and leaves the rest in pla
   expect(shownPanes(closed, "a", { shown: ["a", "b"], selected: "a" }, 2)).toEqual(["a", "c"]);
   expect(shownPanes(closed, "a", { shown: ["b", "a"], selected: "b" }, 2)).toEqual(["c", "a"]);
   expect(shownPanes(closed, "t", { shown: ["b", "a"], selected: "b" }, 2)).toEqual(["t", "a"]);
+  // Three shown, the left one closed, two left: they keep their order.
+  expect(
+    shownPanes([chat("b"), chat("c")], "b", { shown: ["a", "b", "c"], selected: "a" }, 3),
+  ).toEqual(["b", "c"]);
+  // Another project's row carries nothing over: tab order, whichever tab it remembers.
+  expect(shownPanes([chat("x"), chat("y")], "y", { shown: ["a", "b"], selected: "a" }, 2)).toEqual([
+    "x",
+    "y",
+  ]);
 });

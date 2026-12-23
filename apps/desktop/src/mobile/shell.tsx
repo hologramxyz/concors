@@ -549,11 +549,14 @@ function MobileWorkspaceContent({
   useEffect(() => {
     const from = typingIn.current;
     if (!panesElement || !sideBySide || !selectedPaneId || !from || from === selectedPaneId) return;
-    panesElement
-      .querySelector<HTMLElement>(
-        `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"] [data-composer-surface] textarea`,
-      )
-      ?.focus({ preventScroll: true });
+    const column = panesElement.querySelector<HTMLElement>(
+      `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"]`,
+    );
+    // A chat's composer rather than an agent question's field; a terminal's own input.
+    (
+      column?.querySelector<HTMLElement>("[data-composer-surface] textarea") ??
+      column?.querySelector<HTMLElement>("textarea")
+    )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
     const target =

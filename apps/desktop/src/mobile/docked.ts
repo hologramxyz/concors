@@ -89,13 +89,15 @@ export function shownPanes(
 ): string[] {
   const count = Math.min(columns, panes.length);
   const chat = new Map(panes.map((pane) => [pane.id, pane.chat]));
-  // A closed pane leaves its side open for the next one rather than pulling the others across.
-  const sides: (string | undefined)[] = previous.shown
-    .slice(0, count)
-    .map((id) => (chat.has(id) ? id : undefined));
+  // A closed pane leaves its side open for the next one rather than pulling the others across,
+  // unless the row has to shrink: then the ones left close up in the order they were in.
+  const kept = previous.shown.map((id) => (chat.has(id) ? id : undefined));
+  const left = kept.filter((id) => id !== undefined);
+  const sides = kept.length > count ? left.slice(0, count) : kept;
   while (sides.length < count) sides.push(undefined);
-  // A row with a side to add (the first one, or a phone unfolding) is laid out again.
-  const fresh = previous.shown.length < count;
+  // A row with a side to add (a phone unfolding) or nothing carried over (the first one, another
+  // project) is laid out again.
+  const fresh = left.length === 0 || previous.shown.length < count;
   if (selected !== undefined && chat.has(selected) && !sides.includes(selected)) {
     const open = sides.indexOf(undefined);
     const last = previous.selected === undefined ? -1 : sides.indexOf(previous.selected);
