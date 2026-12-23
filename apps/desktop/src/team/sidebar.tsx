@@ -206,6 +206,9 @@ export function TeamConversations({ active }: { active: boolean }) {
     goSolo("channel");
   }
   const view = activeTeam ? data.data : soloData.data;
+  // With no channels, the one way to make one is a row where the first channel will be, so the
+  // header's + would only repeat it.
+  const empty = !groups.length && !view?.rooms.some((r) => r.kind === "channel");
   return (
     <>
       {invitations.length > 0 && (
@@ -234,7 +237,7 @@ export function TeamConversations({ active }: { active: boolean }) {
         <SidebarSection
           title="Channels"
           action={
-            supportsPersonal || team ? (
+            (supportsPersonal || team) && !empty ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -273,15 +276,19 @@ export function TeamConversations({ active }: { active: boolean }) {
               </PersonalSpace>
             )}
             {activeTeam && <ChannelRows active={active && !place.solo} />}
-            {!groups.length && !view?.rooms.some((r) => r.kind === "channel") && (
-              <button
+            {empty && (
+              <SidebarItem
                 type="button"
                 disabled={opening}
                 onClick={() => void createChannel()}
-                className="rounded-ds-sm px-ds-2 py-ds-1 text-left text-xs text-fg-secondary outline-none hover:text-fg-primary focus-visible:ring-1 focus-visible:ring-focus"
-              >
-                {personalChannel ? "Channel with my bots" : "Start a team channel"}
-              </button>
+                className="text-fg-secondary hover:text-fg-primary"
+                icon={
+                  <span className="flex h-4 min-w-4 shrink-0 items-center justify-center">
+                    <Plus className="size-ds-icon-sm" />
+                  </span>
+                }
+                label="New channel"
+              />
             )}
           </div>
         </SidebarSection>

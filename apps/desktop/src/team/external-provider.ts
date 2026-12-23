@@ -1,4 +1,8 @@
-import type { TeamCommand, TeamRoomView } from "@concors/api-client";
+import {
+  devinOrganizationIdSchema,
+  type TeamCommand,
+  type TeamRoomView,
+} from "@concors/api-client";
 type Config = Extract<TeamCommand, { kind: "connect_bot" }>["connection"];
 export type ExternalProvider = Config["provider"];
 
@@ -10,8 +14,8 @@ export function externalConfig(provider: ExternalProvider, form: FormData): Conf
   if (provider === "devin" && !form.has("webhook")) {
     const organization = read("organization"),
       maxAcu = Number(read("maxAcu"));
-    if (!/^org-[a-zA-Z0-9_-]{1,128}$/.test(organization))
-      throw new Error("Use the Devin organization ID starting with org-.");
+    if (!devinOrganizationIdSchema.safeParse(organization).success)
+      throw new Error("Paste the organization ID from Devin’s API settings.");
     if (!Number.isInteger(maxAcu) || maxAcu < 1 || maxAcu > 100)
       throw new Error("Choose a session limit between 1 and 100 ACUs.");
     return { provider, organization, maxAcu, key };

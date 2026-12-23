@@ -68,6 +68,7 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
+import { useDockedSidebarWidth } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -165,7 +166,17 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Docked, the sidebar stays beside the chat and is never opened over it.
+  const dockedWidth = useDockedSidebarWidth();
+  const docked = dockedWidth !== null;
+  const [sidebarRequested, setSidebarOpen] = useState(false);
+  const sidebarOpen = sidebarRequested && !docked;
+  // A request made on one side of the fold must not open the sidebar on the other.
+  const [wasDocked, setWasDocked] = useState(docked);
+  if (wasDocked !== docked) {
+    setWasDocked(docked);
+    setSidebarOpen(false);
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [route, setPage] = useState<
@@ -217,7 +228,8 @@ function MobileWorkspaceContent({
     [host.machineId],
   );
   const newWorkspace = useNewWorkspace(connection, onWorkspaceCreated);
-  const [width, setWidth] = useState(() => Math.min(320, window.innerWidth * 0.84));
+  const [drawerWidth, setWidth] = useState(() => Math.min(320, window.innerWidth * 0.84));
+  const width = dockedWidth ?? drawerWidth;
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
@@ -320,7 +332,7 @@ function MobileWorkspaceContent({
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
     direction: 1,
-    enabled: !files.sidebar.open,
+    enabled: !files.sidebar.open && !docked,
   });
   const filesGesture = useSidebarGesture(files.sidebar.open, files.sidebar.setOpen, viewportWidth, {
     direction: -1,
@@ -752,10 +764,17 @@ function MobileWorkspaceContent({
                     <div
                       className="mobile-shell"
                       data-sidebar-open={sidebarOpen}
+                      data-sidebar-docked={docked}
                       data-files-open={files.sidebar.open}
                       onPointerDownCapture={(event) => {
                         gesture.handlers.onPointerDown(event);
-                        filesGesture.handlers.onPointerDown(event);
+                        // Files opens from the chat. A swipe across the docked sidebar is not one.
+                        if (
+                          !docked ||
+                          files.sidebar.open ||
+                          !sidebar.current?.contains(event.target as Node)
+                        )
+                          filesGesture.handlers.onPointerDown(event);
                       }}
                       onPointerMoveCapture={(event) => {
                         gesture.handlers.onPointerMove(event);
@@ -784,8 +803,8 @@ function MobileWorkspaceContent({
                         role={sidebarOpen ? "dialog" : undefined}
                         aria-label="Workspace sidebar"
                         aria-modal={sidebarOpen || undefined}
-                        aria-hidden={!sidebarOpen}
-                        inert={!sidebarOpen}
+                        aria-hidden={!(sidebarOpen || (docked && !files.sidebar.open))}
+                        inert={!(sidebarOpen || (docked && !files.sidebar.open))}
                         className="mobile-sidebar"
                         style={{ width }}
                       >
@@ -920,9 +939,12 @@ function MobileWorkspaceContent({
                         style={
                           {
                             "--mobile-settle": gesture.settle,
-                            "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
-                            transform: `translateX(${gesture.offset}px)`,
-                            transition: gesture.dragging ? "none" : undefined,
+                            "--mobile-workspace-reveal": docked
+                              ? 1
+                              : Math.min(1, gesture.offset / 32),
+                            left: docked ? width : undefined,
+                            transform: docked ? undefined : `translateX(${gesture.offset}px)`,
+                            transition: gesture.dragging || docked ? "none" : undefined,
                           } as CSSProperties
                         }
                       >
@@ -934,17 +956,19 @@ function MobileWorkspaceContent({
                         >
                           <header className="mobile-header">
                             <div className="mobile-header-row">
-                              <NativeHeaderButton
-                                icon="menu"
-                                id="mobile-sidebar-toggle"
-                                className="mobile-icon mobile-glass"
-                                aria-label="Open sidebar"
-                                aria-controls="mobile-sidebar"
-                                aria-expanded={sidebarOpen}
-                                onClick={() => setSidebarOpen(true)}
-                              >
-                                <Menu />
-                              </NativeHeaderButton>
+                              {!docked && (
+                                <NativeHeaderButton
+                                  icon="menu"
+                                  id="mobile-sidebar-toggle"
+                                  className="mobile-icon mobile-glass"
+                                  aria-label="Open sidebar"
+                                  aria-controls="mobile-sidebar"
+                                  aria-expanded={sidebarOpen}
+                                  onClick={() => setSidebarOpen(true)}
+                                >
+                                  <Menu />
+                                </NativeHeaderButton>
+                              )}
                               {page ? (
                                 <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                   {page.kind === "teams" ? (
@@ -1181,14 +1205,17 @@ function MobileWorkspaceContent({
                                           Manage machines
                                         </Button>
                                       ) : (
-                                        <Button size="xl" onClick={() => setSidebarOpen(true)}>
-                                          Open project sidebar
-                                        </Button>
+                                        !docked && (
+                                          <Button size="xl" onClick={() => setSidebarOpen(true)}>
+                                            Open project sidebar
+                                          </Button>
+                                        )
                                       )
                                     }
                                     secondary={
                                       !project &&
-                                      ready && (
+                                      ready &&
+                                      !(docked && (host.direct || host.machines.length > 0)) && (
                                         <Button
                                           size="xl"
                                           variant="ghost"
@@ -1324,7 +1351,12 @@ function MobileWorkspaceContent({
                         else if (view === "resources") {
                           setSidebarOpen(false);
                           setResourcesOpen(true);
-                        } else setSidebarOpen(true);
+                        } else if (docked)
+                          // Projects is already on screen: go to it instead of opening it.
+                          sidebar.current
+                            ?.querySelector<HTMLElement>("button")
+                            ?.focus({ preventScroll: true });
+                        else setSidebarOpen(true);
                       }}
                       onManageMachines={() => openSettings("machines")}
                       onReconnect={() => runHost({ kind: "retry" })}
