@@ -221,6 +221,50 @@ const changed = (page: Page, a: Buffer, b: Buffer) =>
     [a.toString("base64"), b.toString("base64")],
   );
 
+test("the ring between the launcher's faces is the launcher's own colour", async ({ page }) => {
+  test.setTimeout(120_000);
+  await team(page, ["pm", "scribe", "research", "notes", "ops"]);
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await expect(launcher).toHaveAccessibleName("Bots: pm, scribe, research and 2 more");
+  /** How far the ring over the second circle is from the pill beside it, a channel (0-255). */
+  const off = async () => {
+    const box = await launcher.boundingBox();
+    if (!box) throw new Error("No launcher");
+    const ring = await launcher
+      .locator("[data-face]:has([data-bot-avatar])")
+      .nth(1)
+      .evaluate((circle) => circle.getBoundingClientRect().top + circle.clientTop / 2);
+    // The rows about it, as where a 2px ring lands on whole pixels varies: the closest is it.
+    const clip = { x: box.x, y: Math.round(ring) - 2, width: box.width, height: 4 };
+    const rows = (await page.screenshot({ clip, animations: "disabled" })).toString("base64");
+    return page.evaluate(async (data) => {
+      const image = await createImageBitmap(
+        await (await fetch("data:image/png;base64," + data)).blob(),
+      );
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      if (!context) throw new Error("No 2D context");
+      context.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [...context.getImageData(Math.round(x), y, 1, 1).data];
+      return Math.min(
+        ...Array.from({ length: image.height }, (_, y) => {
+          const pill = at(5, y);
+          return Math.max(
+            ...at(image.width / 2, y).map((value, i) => Math.abs(value - (pill[i] ?? 0))),
+          );
+        }),
+      );
+    }, rows);
+  };
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.mouse.move(5, 5);
+    await expect.poll(off).toBeLessThanOrEqual(2);
+    await launcher.hover();
+    await expect.poll(off).toBeLessThanOrEqual(2);
+  }
+});
+
 test("hovering the launcher moves nothing and plays each face's expression once", async ({
   page,
 }) => {

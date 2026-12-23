@@ -646,18 +646,20 @@ export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePl
     else {
       if (Math.abs(now.up - was.up) >= 0.5)
         circle.animate({ transform: [`translateY(${now.up - was.up}px)`, "none"] }, timing);
-      if (face && now.size !== was.size) {
+      if (face && now.size !== was.size)
         face.animate({ transform: [`scale(${was.size / now.size})`, "none"] }, timing);
-        // Alone it was whole: the cut its neighbour makes in it comes up from below with it.
-        circle.animate(
-          {
-            // Tall enough that the tile repeated above it has no cut in what shows.
-            maskSize: ["100% 400%", "100% 400%"],
-            maskPosition: [`0px ${now.up - was.up}px`, "0px 0px"],
-          },
-          timing,
-        );
-      }
+    }
+    // Under a new face the gap between them is this circle's own (its ::after) until that one is
+    // there, so it moves with it and no ring fades in across it. Alone it was whole: the gap comes up
+    // from below.
+    const next = circle.nextElementSibling;
+    if (next instanceof HTMLElement && !before.has(next.dataset["face"] ?? "")) {
+      const below = was && now.size !== was.size ? now.up - was.up : 0;
+      circle.animate(
+        { opacity: [1, 1], transform: [`translateY(${below}px)`, "none"] },
+        { ...timing, pseudoElement: "::after" },
+      );
+      next.animate({ borderColor: ["transparent", "transparent"] }, timing);
     }
   }
   return places;
