@@ -50,9 +50,11 @@ test("selecting a pane replaces the last selected one and leaves the rest in pla
   expect(shownPanes(panes, "t", { shown: ["a", "b"], selected: "b" }, 2)).toEqual(["a", "t"]);
   // Leaving a terminal for the pane beside it brings a chat back to its side.
   expect(shownPanes(panes, "a", { shown: ["a", "t"], selected: "t" }, 2)).toEqual(["a", "b"]);
-  // A closed pane's side is filled, by a chat first.
-  expect(shownPanes([chat("a"), terminal("t"), chat("c")], "a", { shown: ["a", "b"] }, 2)).toEqual([
-    "a",
-    "c",
-  ]);
+  // Unfolding with the second chat selected keeps tab order rather than putting it first.
+  expect(shownPanes(panes, "b", { shown: ["b"], selected: "b" }, 2)).toEqual(["a", "b"]);
+  // A closed pane's side is filled where it was, by a chat first; the other side stays.
+  const closed = [chat("a"), terminal("t"), chat("c")];
+  expect(shownPanes(closed, "a", { shown: ["a", "b"], selected: "a" }, 2)).toEqual(["a", "c"]);
+  expect(shownPanes(closed, "a", { shown: ["b", "a"], selected: "b" }, 2)).toEqual(["c", "a"]);
+  expect(shownPanes(closed, "t", { shown: ["b", "a"], selected: "b" }, 2)).toEqual(["t", "a"]);
 });

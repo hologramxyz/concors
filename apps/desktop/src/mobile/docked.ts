@@ -79,7 +79,7 @@ export interface PaneRow {
  * holds a chat while the project has one to put there: a terminal shows only when it is the
  * selected pane or the chats have run out. Selecting a pane that is not shown puts it where the
  * last selected one was and leaves the others in place, so picking a tab never reshuffles the
- * screen. A new row is in tab order.
+ * screen. A row that gains a side is in tab order.
  */
 export function shownPanes(
   panes: ShownPane[],
@@ -89,24 +89,25 @@ export function shownPanes(
 ): string[] {
   const count = Math.min(columns, panes.length);
   const chat = new Map(panes.map((pane) => [pane.id, pane.chat]));
-  const shown = previous.shown.filter((id) => chat.has(id)).slice(0, count);
-  const fresh = shown.length === 0;
-  if (selected !== undefined && chat.has(selected) && !shown.includes(selected)) {
-    const at = previous.selected === undefined ? -1 : shown.indexOf(previous.selected);
-    if (shown.length < count) shown.push(selected);
-    else shown[at < 0 ? count - 1 : at] = selected;
+  // A closed pane leaves its side open for the next one rather than pulling the others across.
+  const sides: (string | undefined)[] = previous.shown
+    .slice(0, count)
+    .map((id) => (chat.has(id) ? id : undefined));
+  while (sides.length < count) sides.push(undefined);
+  // A row with a side to add (the first one, or a phone unfolding) is laid out again.
+  const fresh = previous.shown.length < count;
+  if (selected !== undefined && chat.has(selected) && !sides.includes(selected)) {
+    const open = sides.indexOf(undefined);
+    const last = previous.selected === undefined ? -1 : sides.indexOf(previous.selected);
+    sides[open >= 0 ? open : last >= 0 ? last : count - 1] = selected;
   }
   const next = (wanted: boolean) =>
-    panes.find((pane) => pane.chat === wanted && !shown.includes(pane.id))?.id;
-  for (const [index, id] of shown.entries()) {
-    if (id === selected || chat.get(id)) continue;
-    shown[index] = next(true) ?? id;
+    panes.find((pane) => pane.chat === wanted && !sides.includes(pane.id))?.id;
+  for (const [index, id] of sides.entries()) {
+    if (id === undefined) sides[index] = next(true) ?? next(false);
+    else if (id !== selected && !chat.get(id)) sides[index] = next(true) ?? id;
   }
-  while (shown.length < count) {
-    const id = next(true) ?? next(false);
-    if (id === undefined) break;
-    shown.push(id);
-  }
+  const shown = sides.filter((id) => id !== undefined);
   if (fresh) {
     const order = new Map(panes.map((pane, index) => [pane.id, index]));
     shown.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
