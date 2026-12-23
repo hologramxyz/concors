@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
+import { primitive } from "@/design-system/tokens";
 import { describeAuthError } from "@/auth/auth-state";
 import { MachineScope } from "@/machines/fleet";
 import { useFleet, type Source } from "@/machines/fleet-context";
@@ -42,7 +43,6 @@ import {
   emptyWindows,
   fitWindows,
   floatMaxHeight,
-  floatMin,
   floatRoom,
   resizeSize,
   type Edge,
@@ -87,12 +87,14 @@ const resizeEdges: [Edge, string][] = [
   ["nw", "top-0 left-0 size-ds-3 cursor-nwse-resize"],
 ];
 
+// Between two floating chats, as in the dock's row.
+const chatGap = parseFloat(primitive.space[3]);
+
 // A resized chat's own size, and room for it however tall it is.
 const sizeStyle = (size: FloatSize | undefined) =>
   size && {
     width: size.width,
     height: size.height,
-    minWidth: Math.min(floatMin.width, size.width),
     maxHeight: "none",
   };
 
@@ -450,7 +452,18 @@ function Dock(props: Props) {
     const element = chatRefs.current.get(key);
     if (!element) return;
     const rect = element.getBoundingClientRect();
+    // The room left of its corner, less any other chat open beside it (and the gap between).
+    const beside = [...chatRefs.current.values()]
+      .filter((other) => other !== element && other.isConnected && other.checkVisibility())
+      .reduce((sum, other) => sum + other.getBoundingClientRect().width + chatGap, 0);
     const room = floatRoom(rect, pane);
+    room.width = Math.max(0, room.width - beside);
+    // The axis not pulled keeps the size chosen, even while a small window shows less of it.
+    const chosen = sized.get(key);
+    const limit = {
+      width: edge.includes("w") ? room.width : Infinity,
+      height: edge.includes("n") ? room.height : Infinity,
+    };
     gesture.current = {
       key,
       edge,
@@ -458,8 +471,14 @@ function Dock(props: Props) {
       x: event.clientX,
       y: event.clientY,
       // From the size it has, at no less than the minimum.
-      start: clampSize({ width: rect.width, height: rect.height }, room),
-      room,
+      start: clampSize(
+        {
+          width: edge.includes("w") || !chosen ? rect.width : chosen.width,
+          height: edge.includes("n") || !chosen ? rect.height : chosen.height,
+        },
+        limit,
+      ),
+      room: limit,
       next: null,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -863,7 +882,8 @@ function Dock(props: Props) {
             style={sizeStyle(sizeOf(current.key))}
             className={cn(
               paneClass,
-              "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] rounded-b-ds-lg border-b",
+              // However the row is shared, each chat keeps at least the minimum width.
+              "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] min-w-[min(320px,100%)] rounded-b-ds-lg border-b",
             )}
           >
             {/* Pointer only: the chat works the same at its own size. */}

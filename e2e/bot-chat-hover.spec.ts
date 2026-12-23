@@ -638,3 +638,44 @@ test("pressing and double-clicking in a dialog the chat's header opened leaves t
   await expect(dialog).toBeHidden();
   expect(await chat.boundingBox()).toEqual(before);
 });
+
+test("with two floating chats, resizing one leaves the other its room", async ({ page }) => {
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  const pm = dock.getByRole("region", { name: "pm", exact: true });
+  await expect(pm).toBeVisible();
+  await pm.getByRole("button", { name: "All bots" }).click();
+  await dock.getByRole("button", { name: "scribe", exact: true }).click();
+  const scribe = dock.getByRole("region", { name: "scribe", exact: true });
+  await expect(pm).toBeVisible();
+  await expect(scribe).toBeVisible();
+  await page.waitForTimeout(800);
+  const [left, right] = (await Promise.all([pm.boundingBox(), scribe.boundingBox()])).sort(
+    (a, b) => (a?.x ?? 0) - (b?.x ?? 0),
+  );
+  if (!left || !right) throw new Error("No chats");
+  const rightChat = right.x === (await scribe.boundingBox())?.x ? scribe : pm;
+  const leftChat = rightChat === scribe ? pm : scribe;
+  const grip = await rightChat.locator('[data-resize="w"]').boundingBox();
+  if (!grip) throw new Error("No edge");
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 3000, grip.y, { steps: 10 });
+  await page.mouse.up();
+  // It grows until the chat beside it reaches the pane's margin; that one keeps its size.
+  const after = await rightChat.boundingBox();
+  const still = await leftChat.boundingBox();
+  if (!after || !still) throw new Error("No chats");
+  const pane = await dock.evaluate((element) =>
+    (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
+  );
+  expect({ width: still.width, height: still.height }).toEqual({
+    width: left.width,
+    height: left.height,
+  });
+  expect(still.x).toBeCloseTo(pane.left + 16, 0);
+  expect(after.x).toBeGreaterThanOrEqual(still.x + still.width + 11.5);
+  expect(after.x + after.width).toBeCloseTo(right.x + right.width, 0);
+});
