@@ -1,4 +1,4 @@
-import { machineHistory } from "./machine-history";
+import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
@@ -251,6 +251,9 @@ function MachineConversation({
             ? workingFace(history.turnStatus, agent.turnId)
             : // Shown only between your send and the turn starting: thinking, in words.
               THINKING_ALOUD,
+        writing: working
+          ? writingReply(history.items, history.turnStatus, agent.turnId)
+          : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,

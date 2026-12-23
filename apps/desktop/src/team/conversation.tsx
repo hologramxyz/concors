@@ -86,7 +86,7 @@ import {
 import { OwnMessage } from "@/components/ui/own-message";
 import { duration } from "@/lib/motion";
 import { useArrivals } from "./arrivals";
-import { THINKING_ALOUD, useSteadyFace, writingWords, type WorkingFace } from "./working-face";
+import { THINKING_ALOUD, useSteadyFace, type WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
 import type { CharacterState } from "@concors/supervisor-character";
 import { useAvatarKeeper } from "./avatar-keeper";
@@ -205,6 +205,8 @@ export interface MachineChat {
    * words of its working row. Set while it works or waits for you.
    */
   face?: WorkingFace | undefined;
+  /** The id of the reply the running turn is writing now (machine-history.ts: writingReply). */
+  writing?: string | undefined;
   revision: number;
   disabled: boolean;
   rename: ReactNode;
@@ -754,7 +756,7 @@ export function TeamConversation({
     const tail = topMessages.at(-1);
     const reply =
       !sending && tail?.botId && promptIndex < topMessages.length - 1 ? tail : undefined;
-    const live = reply && local.working && writingWords(face) ? reply : undefined;
+    const live = reply && local.working && reply.id === local.writing ? reply : undefined;
     const working = !live && (local.working || face.state === "needsInput" || !!sending);
     return {
       face,

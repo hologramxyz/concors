@@ -50,10 +50,7 @@ export const THINKING: WorkingFace = {
 /** A personal bot thinking: the same face as a team bot's. */
 export const THINKING_ALOUD = THINKING;
 
-/**
- * Whether the turn is writing words rather than doing something: no tool running, no checklist,
- * nothing it waits for. A personal bot's reply at the foot of such a turn is the one being written.
- */
+/** Whether the turn is only thinking: no tool running, no checklist, nothing it waits for. */
 export const writingWords = (face: WorkingFace) =>
   face.state === "thinking" && face.word === THINKING_ALOUD.word;
 
