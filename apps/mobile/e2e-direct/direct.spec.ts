@@ -170,6 +170,7 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }));
     await ui.getByRole("checkbox", { name: "Unit tests Run the focused suite" }).click();
     await ui.getByRole("checkbox", { name: "Type check Verify types" }).click();
+    await ui.getByRole("button", { name: "Next", exact: true }).click();
     await ui
       .getByRole("textbox", { name: "Additional notes", exact: true })
       .fill("  Keep indentation.\n");

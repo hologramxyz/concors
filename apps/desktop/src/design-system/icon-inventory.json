@@ -73,7 +73,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "ArrowRightLeft",
@@ -307,7 +307,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ChevronRight",
@@ -321,7 +321,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 28
+    "uses": 29
   },
   {
     "name": "ChevronsDownUp",
@@ -1868,7 +1868,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 39
+    "uses": 40
   },
   {
     "name": "Zap",

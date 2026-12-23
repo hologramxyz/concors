@@ -3,7 +3,16 @@ import { approvalParts, leadPreview } from "./approval-summary";
 import { approvalDetails, reviewView, type ApprovalView } from "./approval-details";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Check, ChevronRight, MessageCircleQuestionMark, ShieldAlert } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircleQuestionMark,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import { primitive } from "@/design-system/tokens";
 import { Collapse } from "@/components/ui/collapse";
 import { OverlayScroll } from "./overlay-scrollbar";
 import type { AgentItem, AgentPending } from "@concors/protocol";
@@ -15,7 +24,38 @@ import { withoutRecommended } from "./choice-label";
 import { AnswerBox } from "./answer-box";
 import { optionCard } from "@/components/ui/option-card";
 import { letteredOptionRow, OptionLetter } from "@/components/ui/lettered-option";
-export function PendingInput({
+type PendingInputProps = Parameters<typeof StackedInput>[0];
+
+/**
+ * What an agent asks above the chat's composer, in the Needs you dialog and on a bot's page. The
+ * chat asks for `paged`: plain questions then show one at a time (`PagedQuestions`). Approvals,
+ * elicitations and secret questions keep the stacked card everywhere, as every other caller does.
+ */
+export function PendingInput({ paged = false, ...props }: PendingInputProps & { paged?: boolean }) {
+  return paged && pageable(props.pending) ? (
+    <PagedQuestions
+      pending={props.pending}
+      disabled={props.disabled}
+      reveal={props.reveal ?? false}
+      asker={props.asker}
+      onRespond={props.onRespond}
+    />
+  ) : (
+    <StackedInput {...props} />
+  );
+}
+
+/** Questions that page: plain ones, with no sign-in page to open and no secret to type. */
+function pageable(pending: AgentPending) {
+  return (
+    pending.kind === "questions" &&
+    !pending.elicitation?.url &&
+    pending.questions.length > 0 &&
+    !pending.questions.some((q) => q.isSecret)
+  );
+}
+
+function StackedInput({
   pending,
   item,
   disabled,
@@ -530,17 +570,7 @@ export function PendingInput({
                                   setOther((current) => ({ ...current, [q.id]: "" }));
                               }}
                             >
-                              <span
-                                aria-hidden
-                                className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${q.multiSelect ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
-                              >
-                                {selected &&
-                                  (q.multiSelect ? (
-                                    <Check className="size-ds-icon-xs" />
-                                  ) : (
-                                    <span className="size-[6px] rounded-full bg-background" />
-                                  ))}
-                              </span>
+                              <ChoiceMark multiple={!!q.multiSelect} selected={selected} />
                               <span className="min-w-0">
                                 <span className={`block ${textSize} break-words text-foreground`}>
                                   {/* Marked "Recommended" here, its own "(Recommended)" goes. */}
@@ -651,6 +681,23 @@ export function PendingInput({
         </form>
       )}
     </section>
+  );
+}
+
+/** The chat card's mark for a choice: a round radio, or a square checkbox filled with a check. */
+function ChoiceMark({ multiple, selected }: { multiple: boolean; selected: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`mt-[3px] flex size-[14px] shrink-0 items-center justify-center border transition-colors ${multiple ? "rounded-[4px]" : "rounded-full"} ${selected ? "border-foreground bg-foreground text-background" : "border-muted-foreground/50"}`}
+    >
+      {selected &&
+        (multiple ? (
+          <Check className="size-ds-icon-xs" />
+        ) : (
+          <span className="size-[6px] rounded-full bg-background" />
+        ))}
+    </span>
   );
 }
 
@@ -799,6 +846,408 @@ function PlainChoices({
           </button>
         ))}
     </div>
+  );
+}
+
+/** How long a picked choice shows as picked before the card moves on: the base motion length. */
+const PICK_BEAT = Number.parseInt(primitive.motion.duration.base, 10);
+
+/**
+ * The chat's question card, one question at a time: the question as its title, arrows and a count
+ * to page, and the Needs you dialog's lettered rows. A single choice answers its question and
+ * moves on; a multiple choice or a typed answer waits for Next. The last one sends every answer
+ * at once, as the stacked card does, built the same way. It has no Cancel turn: the composer
+ * stops the turn. Secret questions, sign-in pages and approvals never come here (`pageable`).
+ */
+function PagedQuestions({
+  pending,
+  disabled,
+  reveal = false,
+  asker,
+  onRespond,
+}: Pick<PendingInputProps, "pending" | "disabled" | "reveal" | "asker" | "onRespond">) {
+  const questions = pending.questions;
+  const last = questions.length - 1;
+  const [page, setPage] = useState(0);
+  // Whether the person has paged yet: the first question arrives with the card, which the dock
+  // already reveals; only a change of question fades in.
+  const [turned, setTurned] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, q.defaultValue ?? ""])),
+  );
+  // Which questions' "Something else" is chosen, its answer box open: one with words already.
+  const [otherOpen, setOtherOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, !!q.defaultValue])),
+  );
+  // Opened by the person just now, so the box takes focus; not when paging back to it.
+  const [focusBox, setFocusBox] = useState(false);
+  const hintId = useId();
+  const section = useRef<HTMLElement>(null);
+  const heading =
+    asker && pending.kind === "questions" ? `${asker} needs your input` : pending.title;
+  const declineLabel = pending.decisionLabels?.decline ?? "Dismiss";
+  // Never empty: `pageable` sends only requests with a question here.
+  const q = questions[Math.min(page, last)] ?? NO_QUESTION;
+  const options = q.options ?? [];
+  // The words that count as a question's answer: a question with no choices, or "Something else".
+  const typed = (state: State, question: AgentPending["questions"][number]) =>
+    !question.options?.length || state.otherOpen[question.id]
+      ? (state.other[question.id] ?? "")
+      : "";
+  const answered = (state: State, question: AgentPending["questions"][number]) =>
+    !!state.answers[question.id]?.length || !!typed(state, question).trim();
+  const state: State = { answers, other, otherOpen };
+  const beat = useRef<number | undefined>(undefined);
+  const stopBeat = () => window.clearTimeout(beat.current);
+  useEffect(() => stopBeat, []);
+  // Only when it appears: a reader who scrolled away keeps their place.
+  const [revealOnce] = useState(reveal);
+  useEffect(() => {
+    if (!revealOnce) return;
+    const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
+    return () => cancelAnimationFrame(frame);
+  }, [revealOnce]);
+  // Paged by a row or a button that goes with the page: focus moves to the new page's rows, so
+  // the keyboard carries on from there. An arrow keeps focus while it can still be pressed.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    const root = section.current;
+    const active = document.activeElement;
+    if (!root) return;
+    if (active && active !== document.body && root.contains(active) && !active.matches(":disabled"))
+      return;
+    root
+      .querySelector<HTMLElement>(
+        '[data-choice-row][tabindex="0"]:not(:disabled), [data-answer-box]:not(:disabled)',
+      )
+      ?.focus();
+  }, [page]);
+  const go = (to: number) => {
+    stopBeat();
+    setFocusBox(false);
+    moved.current = true;
+    setTurned(true);
+    setPage(Math.max(0, Math.min(last, to)));
+  };
+  // Sends every answer, as the stacked card builds them; a required question left unanswered is
+  // shown instead.
+  const submit = (current: State) => {
+    const missing = questions.findIndex((x) => x.required !== false && !answered(current, x));
+    if (missing >= 0) {
+      go(missing);
+      return;
+    }
+    void onRespond({
+      answers: Object.fromEntries(
+        questions.map((x) => {
+          const words = typed(current, x);
+          return [
+            x.id,
+            [
+              ...(current.answers[x.id] ?? []),
+              ...(x.multiline && words ? [words] : words.trim() ? [words.trim()] : []),
+            ],
+          ];
+        }),
+      ),
+    });
+  };
+  const advance = (current: State = state) => {
+    if (disabled) return;
+    if (page < last) go(page + 1);
+    else submit(current);
+  };
+  const pick = (label: string) => {
+    if (q.multiSelect) {
+      setAnswers((current) => {
+        const shown = current[q.id] ?? [];
+        return {
+          ...current,
+          [q.id]: shown.includes(label) ? shown.filter((v) => v !== label) : [...shown, label],
+        };
+      });
+      return;
+    }
+    const next: State = {
+      answers: { ...answers, [q.id]: [label] },
+      other: { ...other, [q.id]: "" },
+      otherOpen: { ...otherOpen, [q.id]: false },
+    };
+    setAnswers(next.answers);
+    setOther(next.other);
+    setOtherOpen(next.otherOpen);
+    // The pick shows as picked for a beat, then the card moves on.
+    stopBeat();
+    const from = page;
+    beat.current = window.setTimeout(() => {
+      if (from < last) go(from + 1);
+      else submit(next);
+    }, PICK_BEAT);
+  };
+  const chooseOther = () => {
+    stopBeat();
+    const open = q.multiSelect ? !otherOpen[q.id] : true;
+    setOtherOpen((current) => ({ ...current, [q.id]: open }));
+    setFocusBox(open);
+    if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+  };
+  const changeText = (value: string) => {
+    setOther((current) => ({ ...current, [q.id]: value }));
+    if (!q.multiSelect) setAnswers((current) => ({ ...current, [q.id]: [] }));
+  };
+  const boxOpen = !options.length || !!otherOpen[q.id];
+  const waiting = answered(state, q);
+  const chosen = answers[q.id] ?? [];
+  const count = chosen.length + (otherOpen[q.id] ? 1 : 0);
+  const finish = last === 0 ? "Submit answer" : "Submit answers";
+  // Skip for an optional question with nothing given; Next once a multiple choice or words wait.
+  // A required single choice answers itself, so it has no button.
+  const action =
+    q.required === false && !waiting
+      ? { label: "Skip", variant: "outline" as const }
+      : waiting && (q.multiSelect || !!typed(state, q).trim())
+        ? { label: page === last ? finish : "Next", variant: "default" as const }
+        : undefined;
+  const fade = !turned
+    ? ""
+    : "animate-in fade-in-0 duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none";
+  return (
+    <section
+      ref={section}
+      aria-label={heading}
+      // Sits below the timeline, outside its selectable area: what it asks is worth copying too.
+      data-pending-input
+      data-paged-questions=""
+      className="selectable flex min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (target.closest("input, textarea, select, [contenteditable='true']")) return;
+        const rows = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>("[data-choice-row]"),
+        );
+        if (/^[a-z]$/i.test(event.key)) {
+          const row = rows[event.key.toLowerCase().charCodeAt(0) - 97];
+          if (!row || row.matches(":disabled")) return;
+          event.preventDefault();
+          row.focus();
+          row.click();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          // Up and Down move between the rows; only a pick moves on.
+          if (!rows.length) return;
+          event.preventDefault();
+          const at = rows.findIndex((row) => row === target);
+          const next =
+            at < 0
+              ? event.key === "ArrowDown"
+                ? rows[0]
+                : rows.at(-1)
+              : rows[(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+          next?.focus();
+        }
+      }}
+    >
+      <div className="flex min-w-0 items-start gap-ds-2">
+        <h3
+          key={page}
+          className={`min-w-0 flex-1 text-ui leading-6 font-medium break-words text-fg-primary ${fade}`}
+        >
+          {q.question}
+          {q.required === false && (
+            <span className="ml-1.5 text-xs font-normal text-fg-secondary">Optional</span>
+          )}
+        </h3>
+        <div className="flex shrink-0 items-center gap-ds-1">
+          {last > 0 && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="mobile-hit-area"
+                aria-label="Previous question"
+                disabled={disabled || page === 0}
+                onClick={() => go(page - 1)}
+              >
+                <ChevronLeft aria-hidden />
+              </Button>
+              <span className="text-xs text-fg-secondary tabular-nums">
+                {page + 1} of {questions.length}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="mobile-hit-area"
+                aria-label="Next question"
+                disabled={disabled || page === last || (q.required !== false && !waiting)}
+                onClick={() => go(page + 1)}
+              >
+                <ChevronRight aria-hidden />
+              </Button>
+            </>
+          )}
+          {pending.decisions.includes("decline") && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="mobile-hit-area"
+              aria-label={declineLabel}
+              disabled={disabled}
+              onClick={() => {
+                stopBeat();
+                void onRespond({ decision: "decline" });
+              }}
+            >
+              <X aria-hidden />
+            </Button>
+          )}
+        </div>
+      </div>
+      <div key={page} className={`flex min-w-0 flex-col gap-ds-3 ${fade}`}>
+        {!!options.length && (
+          <div
+            role={q.multiSelect ? "group" : "radiogroup"}
+            aria-label={q.question}
+            className="flex flex-col gap-ds-2"
+          >
+            {options.map((option, index) => {
+              const selected = chosen.includes(option.label);
+              const recommended = /\(recommended\)\s*$/i.test(option.label);
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  role={q.multiSelect ? "checkbox" : "radio"}
+                  aria-checked={selected}
+                  data-choice-row=""
+                  tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
+                  disabled={disabled}
+                  className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
+                  onClick={() => pick(option.label)}
+                >
+                  <OptionLetter index={index} selected={selected} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-ui font-medium break-words text-fg-primary">
+                      {recommended ? withoutRecommended(option.label) : option.label}
+                      {recommended && (
+                        <span
+                          data-recommended=""
+                          className="ml-ds-2 text-xs font-normal text-fg-secondary"
+                        >
+                          {" Recommended"}
+                        </span>
+                      )}
+                    </span>
+                    {option.description && (
+                      <span className="block text-xs break-words text-fg-secondary">
+                        {option.description}
+                      </span>
+                    )}
+                  </span>
+                  <RowEnd multiple={!!q.multiSelect} selected={selected} />
+                </button>
+              );
+            })}
+            {q.allowOther !== false && (
+              <button
+                type="button"
+                role={q.multiSelect ? "checkbox" : "radio"}
+                aria-checked={!!otherOpen[q.id]}
+                data-choice-row=""
+                tabIndex={q.multiSelect || otherOpen[q.id] ? 0 : -1}
+                disabled={disabled}
+                className={`group/choice ${letteredOptionRow} ${optionCard(!!otherOpen[q.id])}`}
+                onClick={chooseOther}
+              >
+                <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
+                  Something else
+                </span>
+                <RowEnd multiple={!!q.multiSelect} selected={!!otherOpen[q.id]} />
+              </button>
+            )}
+          </div>
+        )}
+        {boxOpen && (
+          <div className="relative">
+            <AnswerBox
+              aria-label={options.length ? `Other answer: ${q.question}` : q.question}
+              value={other[q.id] ?? ""}
+              hintId={hintId}
+              placeholder={
+                q.placeholder ?? (options.length ? "Something else…" : "Type your answer…")
+              }
+              disabled={disabled}
+              maxLength={16000}
+              autoFocus={focusBox}
+              className="text-ui"
+              onChange={(event) => changeText(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter moves on; Shift+Enter starts a line.
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                if (waiting || q.required === false) advance();
+              }}
+            />
+          </div>
+        )}
+        {(q.multiSelect && !!options.length) || action ? (
+          <div className="flex min-w-0 items-center justify-end gap-ds-3">
+            {q.multiSelect && !!options.length && (
+              <span className="text-xs text-fg-secondary tabular-nums" aria-live="polite">
+                {count} selected
+              </span>
+            )}
+            {action && (
+              <Button
+                type="button"
+                variant={action.variant}
+                className="mobile-hit-area"
+                disabled={disabled}
+                onClick={() => advance()}
+              >
+                {action.label}
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+const NO_QUESTION: AgentPending["questions"][number] = {
+  id: "",
+  header: "",
+  question: "",
+  isSecret: false,
+  options: null,
+};
+
+interface State {
+  answers: Record<string, string[]>;
+  other: Record<string, string>;
+  otherOpen: Record<string, boolean>;
+}
+
+/**
+ * A paged row's right end: a multiple choice's checkbox, or, under a pointer that hovers, a
+ * single choice's arrow, which says a click moves on. Touch has no hover, so no arrow.
+ */
+function RowEnd({ multiple, selected }: { multiple: boolean; selected: boolean }) {
+  return multiple ? (
+    <ChoiceMark multiple selected={selected} />
+  ) : (
+    <ArrowRight
+      aria-hidden
+      className="mt-[3px] hidden size-ds-icon-sm shrink-0 text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/choice:opacity-100 [@media(hover:hover)]:block"
+    />
   );
 }
 
