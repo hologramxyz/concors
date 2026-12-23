@@ -8,15 +8,12 @@ import { chooseProvider } from "./support/agents.ts";
 
 /**
  * A workspace save under half a second changes nothing a person can see (see `steady-save.ts`).
- * Every message from the machine is held for `hold.ms`, in order, so a save lasts that long, and
- * a command's answer a tenth of a second more: what the save changed (a split's new pane) is then
- * always drawn while the save is still under way, as it can be when the answer comes a little
- * after the change. With `localQueue`, the machine says it keeps no queue, so the app keeps queued
- * messages itself. A test driving the browser clock can hold just the command reply until
- * it has sampled the pending state.
+ * Let the workspace changes through while holding the command reply. Advance the browser
+ * clock explicitly so both a new pane and search results get frames during the save even when
+ * a busy runner takes longer than the busy threshold. With `localQueue` the app keeps the queue.
  */
-async function holdMessages(page: Page, { localQueue = false } = {}) {
-  const hold: { ms: number; result?: Promise<void> } = { ms: 0 };
+async function prepareQuickSave(page: Page, { localQueue = false } = {}) {
+  let reply: Promise<undefined> | undefined;
   await page.routeWebSocket("ws://127.0.0.1:7429/ws", (socket) => {
     const server = socket.connectToServer();
     server.onMessage((raw) => {
@@ -26,16 +23,31 @@ async function holdMessages(page: Page, { localQueue = false } = {}) {
         parsed.capabilities = parsed.capabilities?.filter((name) => name !== "agent-queue");
         message = JSON.stringify(parsed);
       }
-      if (hold.result && parsed.type === "workspace.result") {
-        void hold.result.then(() => socket.send(message));
+      if (reply && parsed.type === "workspace.result") {
+        void reply.then(() => socket.send(message));
         return;
       }
-      const wait = hold.ms && (parsed.type === "workspace.result" ? hold.ms + 100 : hold.ms);
-      if (wait) setTimeout(() => socket.send(message), wait);
-      else socket.send(message);
+      socket.send(message);
     });
   });
-  return hold;
+  return async () => {
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1_000);
+    const gate = Promise.withResolvers<undefined>();
+    reply = gate.promise;
+    await startFrames(page);
+    await page.clock.runFor(32);
+    return async () => {
+      await page.clock.runFor(240);
+      gate.resolve(undefined);
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.dataset["quickSave"]))
+        .toBe(undefined);
+      await page.clock.runFor(200);
+      return stopFrames(page);
+    };
+  };
 }
 
 async function newChat(page: Page, name: string) {
@@ -131,7 +143,7 @@ test("a split slides its new pane in, the first one never drawn again, and nothi
   page,
 }) => {
   test.setTimeout(60_000);
-  const hold = await holdMessages(page);
+  const beginSave = await prepareQuickSave(page);
   const { directory, composer } = await newChat(page, "Steady split");
   try {
     await composer.fill("Write a haiku");
@@ -145,16 +157,13 @@ test("a split slides its new pane in, the first one never drawn again, and nothi
     await page.getByRole("button", { name: "Pane actions", exact: true }).click();
     const split = page.getByRole("menuitem", { name: "Split vertically", exact: true });
     await expect(split).toBeVisible();
-    hold.ms = 300;
-    await startFrames(page);
+    const finishSave = await beginSave();
     await split.click();
-    await expect(page.locator("[data-pane-id]")).toHaveCount(2);
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset["quickSave"]))
-      .toBe(undefined);
-    await page.waitForTimeout(200);
-    const frames = await stopFrames(page);
-    hold.ms = 0;
+    // Visited tabs stay mounted offscreen. Count only the panes being drawn, like startFrames.
+    const panes = page.locator("[data-pane-id]").filter({ visible: true });
+    await expect(panes).toHaveCount(2);
+    const frames = await finishSave();
+    await expect(panes).toHaveCount(2);
     const whole = frames[0]?.panes[0]?.height ?? 0;
     expect(frames.some((frame) => frame.saving && frame.panes.length === 2)).toBe(true);
     let height = whole;
@@ -184,7 +193,7 @@ for (const localQueue of [false, true])
     page,
   }) => {
     test.setTimeout(60_000);
-    const hold = await holdMessages(page, { localQueue });
+    const beginSave = await prepareQuickSave(page, { localQueue });
     const { directory, composer } = await newChat(
       page,
       localQueue ? "Steady local steer" : "Steady steer",
@@ -211,14 +220,7 @@ for (const localQueue of [false, true])
       });
       const box = await divider.boundingBox();
       if (!box) throw new Error("No divider");
-      // Give the search a fixed number of frames before acknowledging the resize.
-      // Wall time for the renders and socket round trip can exceed the 500 ms busy threshold.
-      const now = Date.now();
-      await page.clock.install({ time: now });
-      await page.clock.pauseAt(now + 1_000);
-      const reply = Promise.withResolvers<undefined>();
-      hold.result = reply.promise;
-      await startFrames(page);
+      const finishSave = await beginSave();
       // A resize saves; the search opened right after it shows during that save.
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
@@ -226,14 +228,9 @@ for (const localQueue of [false, true])
       await page.mouse.up();
       await page.clock.runFor(32);
       await page.keyboard.press("ControlOrMeta+k");
-      await page.clock.runFor(240);
+      await page.clock.runFor(32);
       await expect(page.locator("[data-search-result]").first()).toBeVisible();
-      reply.resolve(undefined);
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.dataset["quickSave"]))
-        .toBe(undefined);
-      await page.clock.runFor(200);
-      const frames = await stopFrames(page);
+      const frames = await finishSave();
       const saving = frames.filter((frame) => frame.saving);
       expect(saving.length).toBeGreaterThan(5);
       expect(saving.some((frame) => frame.results.length > 0)).toBe(true);
