@@ -179,6 +179,7 @@ export function StreamingReply({
   nearEnd,
   end,
   onText,
+  onTalking,
   avatar,
   arriveAfter,
 }: {
@@ -195,6 +196,8 @@ export function StreamingReply({
   end: RefObject<HTMLDivElement | null>;
   /** What it shows, so the settled reply that replaces it is known as the same words. */
   onText?: (prompt: string, text: string) => void;
+  /** Its first words have arrived: the bot is pleased once (`success`, on its kept avatar). */
+  onTalking?: (prompt: string) => void;
   /**
    * Its avatar in a bot conversation, when the conversation keeps it (useAvatarKeeper) so the
    * stored reply that replaces this row has the very same one.
@@ -206,6 +209,11 @@ export function StreamingReply({
   const text = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
   if (turn && text) onText?.(turn.messageId, text);
+  const talking = !!text;
+  const prompt = turn?.messageId;
+  useEffect(() => {
+    if (talking && prompt) onTalking?.(prompt);
+  }, [talking, prompt, onTalking]);
   useLayoutEffect(() => {
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);

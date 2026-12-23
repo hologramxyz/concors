@@ -327,6 +327,14 @@ export function TeamConversation({
   );
   // A bot reply's avatar, kept from the row that streams it to the row that stores it.
   const keeper = useAvatarKeeper();
+  // The replies whose first words have arrived while this conversation is open: their bot is
+  // pleased once, at those words (`success`, which settles to idle by itself).
+  const [talking, setTalking] = useState<ReadonlySet<string>>(() => new Set());
+  const startedTalking = useCallback(
+    (prompt: string) =>
+      setTalking((known) => (known.has(prompt) ? known : new Set(known).add(prompt))),
+    [],
+  );
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
   arrivals.follow(!local?.newer);
@@ -805,7 +813,10 @@ export function TeamConversation({
             return (
               <StreamingReply
                 key={bot ? prompt : (turn?.id ?? prompt)}
-                avatar={bot && keptAvatar(prompt, index === 0)}
+                avatar={
+                  bot &&
+                  keptAvatar(prompt, index === 0, talking.has(prompt) ? "success" : undefined)
+                }
                 arriveAfter={bot && arrivals.entranceLeft(prompt, duration("base"))}
                 team={teamId}
                 room={id}
@@ -818,6 +829,7 @@ export function TeamConversation({
                 nearEnd={inThread ? nearThreadEnd : nearEnd}
                 end={inThread ? threadEnd : end}
                 onText={(prompt, text) => arrivals.streamed(prompt, text)}
+                onTalking={startedTalking}
               />
             );
           })
@@ -1036,7 +1048,7 @@ export function TeamConversation({
                 ? // A personal bot's reply with its turn still working below it: the working row
                   // has the avatar.
                   null
-                : (last && replyTo && keptAvatar(replyTo, false, local ? "success" : undefined)) ||
+                : (last && replyTo && keptAvatar(replyTo, false, "success")) ||
                   (local && bot && m.botId && arriving ? (
                     // A personal bot's first words while you watch: it is pleased once (`success`
                     // settles to idle by itself).
