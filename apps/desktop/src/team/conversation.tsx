@@ -90,6 +90,7 @@ import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles"
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
 import { useDockRoom } from "./dock-room";
+import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
@@ -512,13 +513,12 @@ export function TeamConversation({
     if (!onMachine && !away) markSeen(id, lastAt);
   }, [id, lastAt, markSeen, away, onMachine]);
   useEffect(() => {
-    if (sending || nearEnd.current || latestAuthor === user)
-      end.current?.scrollIntoView({ block: "nearest" });
+    if (sending || nearEnd.current || latestAuthor === user) showEnd(end.current);
     else setNewBelow(true);
   }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
-    if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
+    if (activeThreadId) showEnd(threadEnd.current);
   }, [activeThreadId, activeReplyCount, threadWorking.length, sendingReply]);
 
   const roomActions = thread.data?.actions;
@@ -1539,7 +1539,7 @@ export function TeamConversation({
             room={bot ? undefined : TYPING_LINE}
             label={newBelow ? "New messages" : "Jump to latest"}
             fresh={newBelow}
-            onClick={() => end.current?.scrollIntoView({ block: "nearest" })}
+            onClick={() => showEnd(end.current)}
           />
         </div>
         <div ref={column} className="w-full px-ds-gutter pb-ds-group">
@@ -1691,7 +1691,7 @@ export function TeamConversation({
               <JumpToLatest
                 show={awayInThread === activeParent.id}
                 room={bot ? undefined : TYPING_LINE}
-                onClick={() => threadEnd.current?.scrollIntoView({ block: "nearest" })}
+                onClick={() => showEnd(threadEnd.current)}
               />
             </div>
             <div
