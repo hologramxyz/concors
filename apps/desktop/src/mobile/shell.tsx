@@ -179,11 +179,12 @@ function MobileWorkspaceContent({
   const [collapsed, setCollapsed] = useState(false);
   const docked = dockedWidth !== null && !collapsed;
   const [sidebarRequested, setSidebarOpen] = useState(false);
-  const sidebarOpen = sidebarRequested && !docked;
+  // The drawer is a phone's: where the sidebar can dock it never opens, collapsed or not.
+  const sidebarOpen = sidebarRequested && dockedWidth === null;
   // A request made on one side of the fold must not open the sidebar on the other.
-  const [wasDocked, setWasDocked] = useState(docked);
-  if (wasDocked !== docked) {
-    setWasDocked(docked);
+  const [wasDockable, setWasDockable] = useState(dockedWidth !== null);
+  if (wasDockable !== (dockedWidth !== null)) {
+    setWasDockable(dockedWidth !== null);
     setSidebarOpen(false);
   }
   const showSidebar = () => (dockedWidth === null ? setSidebarOpen(true) : setCollapsed(false));
