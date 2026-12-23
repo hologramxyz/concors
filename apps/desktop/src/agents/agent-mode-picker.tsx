@@ -31,6 +31,7 @@ export function AgentModePicker({
         )
       }
       disabled={disabled || !agent.controls}
+      dimWhenDisabled
       options={controls.modes}
       onSelect={onSelect}
     />

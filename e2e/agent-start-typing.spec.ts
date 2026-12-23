@@ -33,6 +33,7 @@ test("a new Claude chat shows its remembered permission mode before the CLI is r
     await expect(composer).toBeEnabled({ timeout: 1500 });
     await expect(mode).toHaveText("Bypass permissions", { timeout: 1000 });
     await expect(mode).toBeDisabled();
+    await expect(mode).toHaveCSS("opacity", "0.4");
     await composer.fill("Type before Claude is ready");
     await composer.press("Enter");
     await expect(
@@ -41,6 +42,7 @@ test("a new Claude chat shows its remembered permission mode before the CLI is r
     await expect(page.getByRole("log")).toContainText("Hello from");
     await expect(mode).toHaveText("Bypass permissions");
     await expect(mode).toBeEnabled();
+    await expect(mode).toHaveCSS("opacity", "1");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
