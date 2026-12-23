@@ -6,7 +6,8 @@ import { createContext, useEffect, useState } from "react";
  * again on a later render. A message arrives when it is new at the foot of a conversation already on
  * screen. These do not:
  *
- * - what the conversation opened with, all at once;
+ * - what the conversation opened with, all at once, and anything written before it opened that
+ *   comes in after (a refresh of a conversation reopened from what was cached);
  * - an earlier page, loaded above (older than anything already drawn);
  * - one already on screen in another form: your own message while it was sending (the same id),
  *   or a reply that was streaming (its text began as the stream's did).
@@ -24,7 +25,15 @@ export interface ArrivingMessage {
   fromBot: boolean;
 }
 
+/**
+ * How far a message's time (the server's clock) may be before the conversation opened (this
+ * device's clock) and still count as new: the two clocks are seldom exactly the same.
+ */
+const CLOCK_SKEW = 10_000;
+
 export class Arrivals {
+  /** When the conversation opened, on this device's clock. */
+  #opened: number;
   /** Set once the conversation has drawn what it opened with. */
   #ready = false;
   /** Whether the reader is at the live end, not paging through newer history. */
@@ -44,6 +53,10 @@ export class Arrivals {
   #waiting = new Set<string>();
   /** Messages whose answer has been seen, so a late render does not wait on them again. */
   #answered = new Set<string>();
+
+  constructor(opened = Date.now()) {
+    this.#opened = opened;
+  }
 
   /** What the conversation opened with has been drawn: from now on, new messages arrive. */
   open() {
@@ -109,6 +122,8 @@ export class Arrivals {
     const at = Date.parse(message.createdAt);
     let arriving = this.#ready && this.#live && !this.#shown.has(message.id);
     if (arriving && this.#newest && at < Date.parse(this.#newest)) arriving = false;
+    // Written before the conversation opened: history, whenever it is fetched.
+    if (arriving && at < this.#opened - CLOCK_SKEW) arriving = false;
     if (arriving && message.fromBot) {
       for (const [prompt, text] of this.#streamed) {
         const start = text.trim().slice(0, STREAM_PREFIX);

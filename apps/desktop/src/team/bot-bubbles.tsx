@@ -331,6 +331,9 @@ export function BubbleLive({
   const reduced = useReducedMotion();
   const statusRef = useRef<HTMLDivElement>(null);
   const talking = !!text;
+  // A reply already being written when the conversation opened is simply there; only one that
+  // takes over from this row's own dots arrives.
+  const [quietAtFirst] = useState(!talking);
   // The status stays a moment after the first words, to fade out under the arriving bubble.
   const [leaving, setLeaving] = useState(false);
   const [wasTalking, setWasTalking] = useState(talking);
@@ -377,7 +380,7 @@ export function BubbleLive({
             </div>
           )}
           {talking && (
-            <LiveBubble from={statusRef} text={text} arrive>
+            <LiveBubble from={statusRef} text={text} arrive={quietAtFirst}>
               {children}
             </LiveBubble>
           )}

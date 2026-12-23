@@ -699,3 +699,31 @@ export const WorkingArrives: Story = {
     await waitFor(() => expect(Number(getComputedStyle(row).opacity)).toBe(1), { timeout: 1500 });
   },
 };
+
+/**
+ * A conversation opened while a reply is being written: the words already there are simply
+ * there (no entrance, no fade); only what arrives from now on moves.
+ */
+export const OpenedMidReply: Story = {
+  render: () => (
+    <Column>
+      <Own first minutes={2}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive data-team-stream="turn" text={REPLY[1] ?? ""} avatar={avatar(true)}>
+        <AgentMarkdown>{REPLY[1] ?? ""}</AgentMarkdown>
+      </BubbleLive>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const bubble = canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!bubble) throw new Error("The reply's bubble");
+    await expect(bubble.getAnimations().length).toBe(0);
+    await expect(Number(getComputedStyle(bubble).opacity)).toBe(1);
+    const fresh = Array.from(
+      { length: 8 },
+      (_, level) => CSS.highlights.get(`fresh-text-${level}`)?.size ?? 0,
+    ).reduce((a, b) => a + b, 0);
+    await expect(fresh).toBe(0);
+  },
+};

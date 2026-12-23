@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Arrivals } from "./arrivals";
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 23, 12, 0, seconds)).toISOString();
+/** The conversation opened a moment before the first test message. */
+const OPENED = Date.parse(at(0));
 const message = (id: string, seconds: number, text = id, fromBot = false) => ({
   id,
   createdAt: at(seconds),
@@ -11,7 +13,7 @@ const message = (id: string, seconds: number, text = id, fromBot = false) => ({
 
 describe("Arrivals", () => {
   it("lets what a conversation opened with sit still, and new messages arrive", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     expect(arrivals.arrives(message("a", 1))).toBe(false);
     expect(arrivals.arrives(message("b", 2))).toBe(false);
     arrivals.open();
@@ -19,25 +21,36 @@ describe("Arrivals", () => {
   });
 
   it("decides once: a message never starts its arrival again", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     expect(arrivals.arrives(message("a", 1))).toBe(true);
     expect(arrivals.arrives(message("a", 1))).toBe(true);
-    const opening = new Arrivals();
+    const opening = new Arrivals(OPENED);
     expect(opening.arrives(message("b", 1))).toBe(false);
     opening.open();
     expect(opening.arrives(message("b", 1))).toBe(false);
   });
 
   it("does not bring in an earlier page loaded above", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.arrives(message("latest", 50));
     arrivals.open();
     expect(arrivals.arrives(message("older", 10))).toBe(false);
   });
 
+  it("does not bring in history that a refresh fetches after the conversation opened", () => {
+    // Reopened from what was cached: a reply written ten minutes before it opened comes in later.
+    const arrivals = new Arrivals(OPENED + 600_000);
+    arrivals.open();
+    expect(arrivals.arrives(message("while-away", 0, "Written while you were away.", true))).toBe(
+      false,
+    );
+    // A few seconds' difference between the server's clock and this one still counts as new.
+    expect(arrivals.arrives(message("new", 595, "Just now.", true))).toBe(true);
+  });
+
   it("does not bring in a page of newer history loaded below", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.follow(false);
     expect(arrivals.arrives(message("newer", 60))).toBe(false);
@@ -46,14 +59,14 @@ describe("Arrivals", () => {
   });
 
   it("does not bring in your message again once it has sent", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.shown("mine");
     expect(arrivals.arrives(message("mine", 5))).toBe(false);
   });
 
   it("lets your stored message carry on the arrival its sending bubble began", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.shown("mine", 1000);
     expect(arrivals.resume("mine", 200, 1080)).toBe(80);
@@ -65,7 +78,7 @@ describe("Arrivals", () => {
   });
 
   it("says how long your message's entrance has left, for the row that answers it", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.shown("mine", 1000);
     expect(arrivals.entranceLeft("mine", 200, 1000)).toBe(200);
@@ -75,7 +88,7 @@ describe("Arrivals", () => {
   });
 
   it("gives a reply that arrives whole the avatar of the row that waited for it", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.waiting("prompt");
     expect(arrivals.arrives(message("whole", 5, "Done.", true))).toBe(true);
@@ -87,7 +100,7 @@ describe("Arrivals", () => {
   });
 
   it("knows a settled reply as the stream it replaces, and only that one", () => {
-    const arrivals = new Arrivals();
+    const arrivals = new Arrivals(OPENED);
     arrivals.open();
     arrivals.streamed("prompt", "The project is on track");
     expect(arrivals.arrives(message("reply", 5, "The project is on track.", true))).toBe(false);
