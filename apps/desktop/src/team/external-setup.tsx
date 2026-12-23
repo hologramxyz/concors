@@ -1,12 +1,30 @@
+import { useState } from "react";
+import { Select, SelectOption } from "@/components/ui/select";
 import type { ExternalProvider } from "./external-provider";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 
-export function ExternalSetup({ provider }: { provider: ExternalProvider }) {
+export function ExternalSetup({
+  provider,
+  replies = false,
+}: {
+  provider: ExternalProvider;
+  replies?: boolean;
+}) {
+  const [mode, setMode] = useState("session");
   const devin = provider === "devin";
+  const session = devin && (!replies || mode === "session");
   return (
     <div key={provider} className={fieldStack}>
-      {devin ? (
+      {devin && replies && (
+        <Field label="Connection">
+          <Select aria-label="Connection" value={mode} onValueChange={setMode}>
+            <SelectOption value="session">New session</SelectOption>
+            <SelectOption value="automation">Existing automation</SelectOption>
+          </Select>
+        </Field>
+      )}
+      {session ? (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-ds-3">
           <Field label="Organization ID">
             <Input
@@ -30,7 +48,7 @@ export function ExternalSetup({ provider }: { provider: ExternalProvider }) {
           </Field>
         </div>
       ) : (
-        <Field label="Routine webhook">
+        <Field label={devin ? "Automation webhook" : "Routine webhook"}>
           <Input
             required
             type="url"
@@ -41,21 +59,24 @@ export function ExternalSetup({ provider }: { provider: ExternalProvider }) {
           />
         </Field>
       )}
-      <Field label={devin ? "Devin API key" : "Webhook key"}>
+      <Field label={session ? "Devin API key" : "Webhook key"}>
         <Input
           type="password"
           required
           name="providerKey"
           autoComplete="off"
           maxLength={2055}
-          placeholder={devin ? "Service user key" : "Key or Bearer header"}
+          key={session ? "session" : "webhook"}
+          placeholder={session ? "Service user key" : "Key or Bearer header"}
           spellCheck={false}
         />
       </Field>
       <p className="text-xs text-fg-secondary">
-        {devin
-          ? "Each bot uses one Devin session. Devin bills your organization up to the limit you set. Use a key with session access only to the repositories you need."
-          : "Each message goes to this Grok Bot routine. Set it to read the message field. Results and approvals stay in Grok Bot."}{" "}
+        {session
+          ? "Devin bills your organization up to the session limit. Use a dedicated key with UseDevinSessions. Follow-ups require ManageOrgSessions, which grants wider access to organization sessions."
+          : replies
+            ? "Each message triggers a separate run billed by your provider. After connecting, open Bot settings to set up replies via MCP."
+            : "Set the routine to read the message field. Check Grok Bot for results and approvals."}{" "}
         Only your messages are sent. Concors encrypts the key on the server.
       </p>
     </div>

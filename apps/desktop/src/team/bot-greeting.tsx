@@ -1,6 +1,6 @@
 import { createdHere, rememberGreeting } from "./greeting-memory";
 import { useEffect, useState } from "react";
-import type { TeamView } from "@concors/api-client";
+import type { TeamRoomView, TeamView } from "@concors/api-client";
 import { BotAvatar } from "./avatars";
 import { BotBubble, BubbleRow } from "./bot-bubbles";
 import { introduction } from "./external-provider";
@@ -28,9 +28,9 @@ const examples: Record<string, [string, string]> = {
     "What question are you trying to answer?",
   ],
 };
-function greeting(bot: Bot) {
+function greeting(bot: Bot, status: TeamRoomView["external"]) {
   const hello = "Hi, I’m " + bot.name + ".";
-  if (bot.externalProvider) return [hello, introduction(bot.externalProvider)];
+  if (bot.externalProvider) return [hello, introduction(bot.externalProvider, status)];
   return [
     hello,
     ...((Object.hasOwn(examples, bot.role) ? examples[bot.role] : undefined) ?? [
@@ -40,13 +40,21 @@ function greeting(bot: Bot) {
   ];
 }
 
-export function BotGreeting({ bot, empty }: { bot: Bot; empty: boolean }) {
+export function BotGreeting({
+  bot,
+  empty,
+  status,
+}: {
+  bot: Bot;
+  empty: boolean;
+  status?: TeamRoomView["external"];
+}) {
   const [show] = useState(() => empty || createdHere(bot.id));
   useEffect(() => {
     if (show) rememberGreeting(bot.id);
   }, [show, bot.id]);
   if (!show) return null;
-  const lines = greeting(bot);
+  const lines = greeting(bot, status);
   return (
     <article
       aria-label={bot.name + " introduction"}

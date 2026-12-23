@@ -2,10 +2,8 @@ import { Field, fieldHelp, fieldLabel, fieldStack } from "@/components/ui/form-f
 import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
-  Check,
   ChevronRight,
   Clock3,
-  Copy,
   Pause,
   Play,
   Plus,
@@ -24,7 +22,7 @@ import { Details } from "@/components/ui/details";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApiResource } from "@/data/api-resource";
-import { copyText } from "@/lib/clipboard";
+import { CopyField } from "./copy-field";
 import { Select, SelectOption } from "@/components/ui/select";
 
 interface Chat {
@@ -61,39 +59,6 @@ function scheduleLabel(trigger: Trigger): [string, string?] {
         ? "Every day"
         : trigger.days.map((d) => days[d - 1]).join(", ");
   return [label + " at " + trigger.time, trigger.timezone];
-}
-
-function CopyField({ label, value }: { label: string; value: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-  return (
-    <div className="grid gap-1.5 text-ui">
-      <span>{label}</span>
-      <div className="flex items-center gap-2">
-        <Input
-          readOnly
-          aria-label={label}
-          value={value}
-          onFocus={(e) => e.target.select()}
-          className="font-mono text-xs"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={"Copy " + label}
-          onClick={() =>
-            void copyText(value).then(
-              () => setStatus("copied"),
-              () => setStatus("failed"),
-            )
-          }
-        >
-          {status === "copied" ? <Check /> : <Copy />}
-        </Button>
-      </div>
-      {status === "failed" && <span role="alert">Select the text and copy it manually.</span>}
-    </div>
-  );
 }
 
 function AutomationForm({
