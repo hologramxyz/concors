@@ -99,13 +99,14 @@ export function WorkingRow({
    */
   face?: WorkingFace | undefined;
 }) {
-  const status = face.label;
+  // The row shows one short word; its accessible name says in full what the turn does.
+  const status = face.word;
   // In a bot conversation, the working avatar in the bubbles' avatar column, under the last one.
   if (direct)
     return (
       <BubbleWorking
         role="status"
-        aria-label={workingLabel(status)}
+        aria-label={workingLabel(face.label)}
         data-team-working=""
         status={status}
         loader={face.loader}

@@ -7,28 +7,31 @@ import { parseToolTitle } from "@/agents/tool-label";
 
 /**
  * What a personal bot's working row shows while its turn runs: the character's state, the loader
- * beside it and the words after it, all read from the turn's own status (the tool it is running,
- * its checklist, what it waits for). A team bot's reply streams only its text, so a team bot is
- * always thinking with the pulse, and says nothing.
+ * beside it and one short word after it, all read from the turn's own status (the tool it is
+ * running, its checklist, what it waits for). The row never names a file, path, command, query,
+ * link or tool: those are in its accessible name (`label`, read by workingLabel), so a screen
+ * reader still hears exactly what the turn does. A team bot's reply streams only its text, so a
+ * team bot is always thinking with the pulse, and says nothing.
  *
- * A personal bot's row always has words, so they never come and go within one turn: "Thinking"
- * before any tool, "Planning" while it writes its checklist, then what the tool does.
+ * A personal bot's row always has a word, so it never comes and goes within one turn:
  *
- * | The turn is…                             | State      | Loader   |
- * | ---------------------------------------- | ---------- | -------- |
- * | reading a file or fetching a page        | reading    | sweep    |
- * | searching files, code or the web         | searching  | orbit    |
- * | editing or creating files, running a command | working | leapfrog |
- * | writing its checklist                    | planning   | pulse    |
- * | waiting for your approval or input       | needsInput | still    |
- * | anything else, or no tool yet            | thinking   | pulse    |
+ * | The turn is…                                      | Word      | State      | Loader   |
+ * | ------------------------------------------------- | --------- | ---------- | -------- |
+ * | running no tool yet                               | Thinking  | thinking   | pulse    |
+ * | writing its checklist                             | Planning  | planning   | pulse    |
+ * | reading a file or fetching a page                 | Reading   | reading    | sweep    |
+ * | searching files, code or the web                  | Searching | searching  | orbit    |
+ * | editing or creating files, a command, other tools | Working   | working    | leapfrog |
+ * | waiting for your approval or input                | Waiting   | needsInput | still    |
  */
 export type WorkingLoaderKind = "pulse" | "sweep" | "orbit" | "leapfrog" | "still";
 
 export interface WorkingFace {
   state: CharacterState;
   loader: WorkingLoaderKind;
-  /** The words after the loader: what the bot is doing, when the turn says. */
+  /** The one short word after the loader, when the row has words. */
+  word?: string | undefined;
+  /** What the turn is doing in full, for the row's accessible name (workingLabel). */
   label?: string | undefined;
 }
 
@@ -36,16 +39,44 @@ export interface WorkingFace {
 export const THINKING: WorkingFace = { state: "thinking", loader: "pulse" };
 
 /** A personal bot with no tool running yet, including the moment between your send and its turn. */
-export const THINKING_ALOUD: WorkingFace = { ...THINKING, label: LIVE_VERBS.thinking };
+export const THINKING_ALOUD: WorkingFace = {
+  ...THINKING,
+  word: LIVE_VERBS.thinking,
+  label: LIVE_VERBS.thinking,
+};
 
 /**
  * Whether the turn is writing words rather than doing something: no tool running, no checklist,
  * nothing it waits for. A personal bot's reply at the foot of such a turn is the one being written.
  */
 export const writingWords = (face: WorkingFace) =>
-  face.state === "thinking" && face.label === THINKING_ALOUD.label;
+  face.state === "thinking" && face.word === THINKING_ALOUD.word;
 
-const PLANNING: WorkingFace = { state: "planning", loader: "pulse", label: "Planning" };
+const PLANNING: WorkingFace = {
+  state: "planning",
+  loader: "pulse",
+  word: "Planning",
+  label: "Planning",
+};
+
+const reading = (label: string | undefined): WorkingFace => ({
+  state: "reading",
+  loader: "sweep",
+  word: "Reading",
+  label,
+});
+const searching = (label: string | undefined): WorkingFace => ({
+  state: "searching",
+  loader: "orbit",
+  word: "Searching",
+  label,
+});
+const working = (label: string | undefined): WorkingFace => ({
+  state: "working",
+  loader: "leapfrog",
+  word: "Working",
+  label,
+});
 
 /** Tools that fetch one page rather than search for many: reading. */
 const PAGE_TOOLS = new Set(["webfetch", "web_fetch"]);
@@ -59,6 +90,7 @@ export function workingFace(
     return {
       state: "needsInput",
       loader: "still",
+      word: "Waiting",
       label: waiting === "approval" ? "Waiting for your approval" : "Waiting for your input",
     };
   const tool = currentTool(items, turnId);
@@ -66,19 +98,16 @@ export function workingFace(
   const label = currentToolLabel(items, turnId);
   switch (stepKind(tool)) {
     case "read":
-      return { state: "reading", loader: "sweep", label };
+      return reading(label);
     case "web":
       return PAGE_TOOLS.has(parseToolTitle(tool.title).tool.toLowerCase())
-        ? { state: "reading", loader: "sweep", label }
-        : { state: "searching", loader: "orbit", label };
+        ? reading(label)
+        : searching(label);
     case "search":
-      return { state: "searching", loader: "orbit", label };
-    case "edit":
-    case "create":
-    case "command":
-      return { state: "working", loader: "leapfrog", label };
+      return searching(label);
     default:
-      return { ...THINKING, label };
+      // Editing or creating files, a command, and every other tool (MCP and anything unlisted).
+      return working(label);
   }
 }
 
@@ -90,7 +119,13 @@ export function workingFace(
 export const THINKING_HOLD = 1000;
 
 const sameFace = (a: WorkingFace | undefined, b: WorkingFace | undefined) =>
-  a === b || (!!a && !!b && a.state === b.state && a.loader === b.loader && a.label === b.label);
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.state === b.state &&
+    a.loader === b.loader &&
+    a.word === b.word &&
+    a.label === b.label);
 
 /**
  * The face to show for `face`: the same, except that a tool's face gives way to thinking only once

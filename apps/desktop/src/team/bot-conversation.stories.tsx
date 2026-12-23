@@ -496,7 +496,7 @@ const REPLY = [
 ];
 
 /** A reply being written, a step of words at a time, as a team bot's stream sends them. */
-function Writing({ steps, label }: { steps: string[]; label?: string }) {
+function Writing({ steps, word, label }: { steps: string[]; word?: string; label?: string }) {
   const [step, setStep] = useState(-1);
   const text = steps[step] ?? "";
   return (
@@ -507,8 +507,8 @@ function Writing({ steps, label }: { steps: string[]; label?: string }) {
       <BubbleLive
         {...(text
           ? { "data-team-stream": "turn", "aria-busy": true }
-          : { role: "status", "aria-label": workingLabel(label) })}
-        status={label}
+          : { role: "status", "aria-label": workingLabel(label ?? word) })}
+        status={word}
         text={text}
         avatar={avatar(true)}
       >
@@ -624,16 +624,58 @@ export const StreamedReply: Story = {
   },
 };
 
-/** While the turn says what it is doing, the words follow the dots until the reply starts. */
+/**
+ * While the turn says what it is doing, one short word follows the dots until the reply starts. The
+ * row's accessible name says in full what it does; the row itself names no file.
+ */
 export const HandOverWithLabel: Story = {
-  render: () => <Writing steps={REPLY} label="Reading pulls/checklist.md" />,
+  render: () => <Writing steps={REPLY} word="Reading" label="Reading pulls/checklist.md" />,
   play: async ({ canvasElement }) => {
     const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
     if (!row) throw new Error("The working row");
     await expect(row).toHaveAccessibleName("Agent is working: Reading pulls/checklist.md");
-    await expect(row.querySelector("[data-status-words]")).toHaveTextContent(
-      "Reading pulls/checklist.md",
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Reading");
+  },
+};
+
+/**
+ * Two tools in a row that give the same word (two files read one after the other): the word stays
+ * as it is, without fading out and in again, while the row's accessible name follows the tool.
+ */
+export const SameWordHolds: Story = {
+  render: function Render() {
+    const labels = ["Reading src/team/composer.tsx", "Reading src/team/working-face.ts"];
+    const [step, setStep] = useState(0);
+    return (
+      <Column>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(labels[step])}
+          status="Reading"
+          loader="sweep"
+          avatar={avatar(true)}
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep(1)}>
+            Next file
+          </Button>
+        </div>
+      </Column>
     );
+  },
+  play: async ({ canvasElement }) => {
+    const status = canvasElement.querySelector<HTMLElement>('[role="status"]');
+    const words = status?.querySelector("[data-status-words]");
+    if (!status || !words) throw new Error("The word");
+    press(canvasElement, "Next file");
+    await waitFor(() =>
+      expect(status).toHaveAccessibleName("Agent is working: Reading src/team/working-face.ts"),
+    );
+    for (let i = 0; i < 10; i++) {
+      await frame();
+      await expect(status.querySelector("[data-status-leaving]")).toBeNull();
+      await expect(status.querySelector("[data-status-words]")).toBe(words);
+    }
   },
 };
 
@@ -739,22 +781,48 @@ export const OpenedMidReply: Story = {
 };
 
 const FACES: { face: WorkingFace; note: string }[] = [
-  { face: { state: "thinking", loader: "pulse", label: "Thinking" }, note: "No tool yet" },
   {
-    face: { state: "reading", loader: "sweep", label: "Reading src/team/composer.tsx" },
+    face: { state: "thinking", loader: "pulse", word: "Thinking", label: "Thinking" },
+    note: "No tool yet",
+  },
+  {
+    face: {
+      state: "reading",
+      loader: "sweep",
+      word: "Reading",
+      label: "Reading src/team/composer.tsx",
+    },
     note: "Read",
   },
   {
-    face: { state: "searching", loader: "orbit", label: "Searching for working-status" },
+    face: {
+      state: "searching",
+      loader: "orbit",
+      word: "Searching",
+      label: "Searching for working-status",
+    },
     note: "Grep",
   },
   {
-    face: { state: "working", loader: "leapfrog", label: "Editing src/team/composer.tsx" },
+    face: {
+      state: "working",
+      loader: "leapfrog",
+      word: "Working",
+      label: "Editing src/team/composer.tsx",
+    },
     note: "Edit",
   },
-  { face: { state: "planning", loader: "pulse", label: "Planning" }, note: "Checklist" },
   {
-    face: { state: "needsInput", loader: "still", label: "Waiting for your approval" },
+    face: { state: "planning", loader: "pulse", word: "Planning", label: "Planning" },
+    note: "Checklist",
+  },
+  {
+    face: {
+      state: "needsInput",
+      loader: "still",
+      word: "Waiting",
+      label: "Waiting for your approval",
+    },
     note: "Approval",
   },
 ];
@@ -789,7 +857,7 @@ export const WorkingFaces: Story = {
               />
             </span>
             <span data-face={face.state}>
-              <WorkingStatus label={face.label} loader={face.loader} />
+              <WorkingStatus label={face.word} loader={face.loader} />
             </span>
           </Fragment>
         ))}
@@ -845,7 +913,7 @@ export const WorkingFaces: Story = {
       // A personal bot's row always says what it is doing, thinking and planning included.
       await expect(
         canvasElement.querySelector(`[data-face="${face.state}"] [data-status-words]`)?.textContent,
-      ).toBe(face.label);
+      ).toBe(face.word);
     }
   },
 };
@@ -860,7 +928,7 @@ export const LoaderChanges: Story = {
         <BubbleWorking
           role="status"
           aria-label={workingLabel(face.label)}
-          status={face.label}
+          status={face.word}
           loader={face.loader}
           avatar={
             <BotAvatar
@@ -1059,7 +1127,7 @@ export const FullThreadSend: Story = {
 export const PersonalHandOver: Story = {
   render: () => (
     <div style={{ width: NARROW.width }}>
-      <Writing steps={REPLY.slice(0, 2)} label="Editing src/team/composer.tsx" />
+      <Writing steps={REPLY.slice(0, 2)} word="Working" label="Editing src/team/composer.tsx" />
     </div>
   ),
   play: async ({ canvasElement }) => {

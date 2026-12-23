@@ -855,7 +855,7 @@ export function TeamConversation({
                   "data-team-working": "",
                 })}
             className="selectable wrap-anywhere"
-            status={personalTurn.shown.label}
+            status={personalTurn.shown.word}
             loader={personalTurn.shown.loader}
             arriveAfter={
               outgoing ? arrivals.entranceLeft(outgoing.id, duration("base")) : undefined
