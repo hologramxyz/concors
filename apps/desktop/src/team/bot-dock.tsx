@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
+import { agentPreview, useLoadPreviews } from "./bot-previews";
 import { cn } from "cn";
 import { duration, reducedMotion } from "@/lib/motion";
 import { primitive } from "@/design-system/tokens";
@@ -260,7 +261,7 @@ function Dock(props: Props & { page: string }) {
           draft: { team: "machine:" + agent.id, room: bot.id },
           unread: !!agent.attention && !agent.attention.seen,
           lastActive: Date.parse(agent.updatedAt),
-          local: { connection, session: agent.id },
+          preview: { ...agentPreview(agent), local: { connection, session: agent.id } },
           settings:
             canEdit && connection
               ? (close: () => void) => (
@@ -325,6 +326,11 @@ function Dock(props: Props & { page: string }) {
           needsYou: false,
           starred: !!room && state.starred.includes(room.id),
           draft: room ? { team: team.id, room: room.id } : undefined,
+          preview: {
+            started: !!room?.lastAt,
+            version: room?.lastAt ?? "",
+            room: room && { team: team.id, room: room.id },
+          },
           unread: !!room && isUnread(room, seen, user),
           lastActive: Date.parse(room?.lastAt ?? "") || 0,
           ...(bot.externalProvider
@@ -438,6 +444,11 @@ function Dock(props: Props & { page: string }) {
       Number(b.unread) - Number(a.unread) ||
       Number(b.starred) - Number(a.starred) ||
       b.lastActive - a.lastActive,
+  );
+  // Read before the list is asked for, so each row has its last message as it opens.
+  useLoadPreviews(
+    entries.map((entry) => entry.preview),
+    open,
   );
   const available = !!entries.length || canCreatePersonal || canCreateTeam;
   useLayoutEffect(() => {

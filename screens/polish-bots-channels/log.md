@@ -764,3 +764,5 @@
 - No chat rests a few pixels past the edge. Chats that nearly fit (up to 8px over) are all there, over
   a little of the left margin; otherwise the oldest goes past by the fade's 48. A swipe ends the same
   way. The shadow under the chats fades out by the edge (`11-…-1440` whole, `11-…-1415` past it).
+- Each row in the Bots list has its last message as the list first opens (`12-…`): it is read when the
+  dock loads. One still on its way keeps its line and fades in; a bot with no messages has one line.
