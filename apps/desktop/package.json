@@ -48,6 +48,7 @@
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.2.6",
+    "dompurify": "^3.5.2",
     "lucide-react": "^1.41.0",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.4.299",
