@@ -649,7 +649,12 @@ function Dock(props: Props) {
     props.onTeams && (place.section === "room" || place.section === "agent-bot")
       ? place.room
       : undefined;
-  const stacked = fullChat ? entries.filter((entry) => entry.draft?.room !== fullChat) : entries;
+  // Nor is a bot whose floating chat is open: the rail and the panel are the bots not on screen.
+  const stacked = entries.filter(
+    (entry) =>
+      !(fullChat && entry.draft?.room === fullChat) &&
+      (compact || !windows.open.includes(entry.key)),
+  );
   const onlyOnPage = !!entries.length && !stacked.length;
   const showLauncher = !open && !visible.length && !shrinking && !onlyOnPage;
   const faces = clusterFaces(stacked, clusterLimitFor(compact, row));
@@ -769,7 +774,8 @@ function Dock(props: Props) {
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setGlance((count) => count + 1);
       }}
-      // A circle for one bot or none; with several, a pill of the same height that grows sideways.
+      // A circle for one bot or none; with several, on the phone a pill of the same height that grows
+      // sideways, on the desktop a rail of the same width that grows upward from the corner.
       className={cn(
         compact
           ? // 40 to look at, 44 to press.
@@ -780,7 +786,10 @@ function Dock(props: Props) {
             )
           : launcherClass,
         pill
-          ? "w-auto gap-ds-1 px-ds-2"
+          ? compact
+            ? "w-auto gap-ds-1 px-ds-2"
+            : // A rail: as narrow as the circle, as tall as its faces.
+              "h-auto w-(--ds-size-touch) py-ds-2"
           : compact
             ? "w-(--ds-size-control-xl)"
             : "w-(--ds-size-touch)",
@@ -1027,13 +1036,18 @@ function Dock(props: Props) {
 // One face fills the circle. Several, up to three (two on a narrow phone), in the Bots panel's
 // order, overlap a third, each on a solid circle that reads apart from the launcher in both themes
 // (sunken on the desktop's glass, raised on the phone's darker one), the face about three quarters
-// of it, each circle over the one to its left. The
-// bots past them are one more such circle on top, "+N", neutral (attention is only ever the dot).
-// Each circle but the last is cut 2px clear of the next, so the ring at an overlap is the pill
-// itself, whatever the glass shows and on hover too. Hover moves nothing: the pill takes the hover
-// fill and each face plays its expression once (BotAvatar's glance).
+// of it, each circle over the one before it: on the phone in a row, left to right; on the desktop
+// in the rail, top to bottom. The bots past them are one more such circle at the end, "+N",
+// neutral (attention is only ever the dot). Each circle but the last is cut 2px clear of the next,
+// so the ring at an overlap is the pill itself, whatever the glass shows and on hover too. Hover
+// moves nothing: the pill takes the hover fill and each face plays its expression once (BotAvatar's
+// glance).
 const stackCircle =
-  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
+  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full";
+const rowCircle =
+  "not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
+const railCircle =
+  "not-first:-mt-ds-2 not-last:[mask-image:radial-gradient(circle_at_50%_calc(1.5*var(--ds-size-control)-var(--ds-space-2)),transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
 // About 75% of the 28px circle.
 const STACK_FACE = 21;
 function BotCluster({
@@ -1048,9 +1062,15 @@ function BotCluster({
   compact: boolean;
 }) {
   const one = faces.length === 1 && !more;
-  const circle = cn(stackCircle, compact ? "bg-surface-raised" : "bg-surface-sunken");
+  const circle = cn(
+    stackCircle,
+    compact ? cn(rowCircle, "bg-surface-raised") : cn(railCircle, "bg-surface-sunken"),
+  );
   return (
-    <span aria-hidden="true" className="pointer-events-none flex items-center">
+    <span
+      aria-hidden="true"
+      className={cn("pointer-events-none flex items-center", !compact && "flex-col")}
+    >
       {one
         ? faces.map((entry) => (
             <span key={entry.key} className="flex">

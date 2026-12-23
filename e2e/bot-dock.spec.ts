@@ -114,13 +114,13 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(globalLauncher).toHaveAccessibleName("Bots: pm, scribe, research and 10 more");
   await expect(globalLauncher).toHaveAccessibleDescription("pm has unread messages");
   await expect(page.getByRole("button", { name: /^Open chat with / })).toHaveCount(0);
-  // Several bots make a pill as tall as the circle, wide enough for the row: 28px circles, each
-  // overlapping the last by about a third.
+  // Several bots make a rail as wide as the circle, tall enough for the stack: 28px circles, each
+  // overlapping the one above it by about a third.
   const pill = await globalLauncher.boundingBox();
-  expect(pill?.height).toBe(44);
-  expect(pill?.width).toBeGreaterThan(44);
+  expect(pill?.width).toBe(44);
+  expect(pill?.height).toBeGreaterThan(44);
   const stacked = await faces.evaluateAll((list) =>
-    list.map((face) => face.getBoundingClientRect().x),
+    list.map((face) => face.getBoundingClientRect().y),
   );
   const [one = 0, two = 0, three = 0] = stacked;
   expect(two - one).toBe(20);

@@ -74,13 +74,18 @@ function Example({
   );
 }
 
-// The launcher keeps the touch height (40 on the phone) whatever it holds. Several faces each sit
-// in a solid circle, each overlapping the last by about a third, each face about 75% of its circle,
-// every circle but the last cut clear of the next, and "+N" is one more circle the same size on
-// top, all inside the launcher.
-async function expectFits(launcher: HTMLElement, height: number) {
+// The launcher keeps the touch size (40 on the phone) across, whatever it holds: its height on the
+// phone, where several faces run in a row, and its width on the desktop, where they make a rail
+// that grows upward. Several faces each sit in a solid circle, each overlapping the one before it
+// by about a third, each face about 75% of its circle, every circle but the last cut clear of the
+// next, and "+N" is one more circle the same size at the end, all inside the launcher.
+async function expectFits(launcher: HTMLElement, across: number) {
   const outer = launcher.getBoundingClientRect();
-  await expect(outer.height).toBeCloseTo(height, 0);
+  const rail =
+    getComputedStyle(
+      launcher.querySelector("[data-bot-avatar]")?.parentElement?.parentElement ?? launcher,
+    ).flexDirection === "column";
+  await expect(rail ? outer.width : outer.height).toBeCloseTo(across, 0);
   const faces = [...launcher.querySelectorAll("[data-bot-avatar]")];
   const count = launcher.querySelector<HTMLElement>("[data-bot-count]");
   const circles = [
@@ -97,8 +102,8 @@ async function expectFits(launcher: HTMLElement, height: number) {
     const next = boxes[index + 1];
     if (next && circles.length > 1) {
       await expect(next.width).toBeCloseTo(box.width, 0);
-      // Each overlaps the last by about a third.
-      await expect(box.right - next.left).toBeCloseTo(8, 0);
+      // Each overlaps the one before it by about a third.
+      await expect(rail ? box.bottom - next.top : box.right - next.left).toBeCloseTo(8, 0);
     }
   }
   if (count) {
@@ -140,7 +145,8 @@ async function expectDot(launcher: HTMLElement, border = 0) {
   await expect(box.width).toBeCloseTo(6, 0);
   await expect(box.height).toBeCloseTo(6, 0);
   const outer = launcher.getBoundingClientRect();
-  const radius = outer.height / 2;
+  // A circle's, a pill's or a rail's rounded end.
+  const radius = Math.min(outer.height, outer.width) / 2;
   const off = Math.hypot(
     box.left + box.width / 2 - border - (outer.right - radius),
     box.top + box.height / 2 + border - (outer.top + radius),
@@ -216,7 +222,7 @@ async function expectSurface(surface: Element, corner: DOMRect, reduced = false)
   const [from, to] = resize?.getKeyframes() ?? [];
   await expect(parseFloat(String(from?.["width"]))).toBeCloseTo(corner.width, 0);
   await expect(parseFloat(String(from?.["height"]))).toBeCloseTo(corner.height, 0);
-  await expect(from?.["borderRadius"]).toBe(`${corner.height / 2}px`);
+  await expect(from?.["borderRadius"]).toBe(`${Math.min(corner.height, corner.width) / 2}px`);
   await expect(parseFloat(String(to?.["width"]))).toBeCloseTo(box.width, 0);
   await expect(parseFloat(String(to?.["height"]))).toBeCloseTo(box.height, 0);
   await expect(resize?.getTiming().duration).toBe(parseFloat(primitive.motion.duration.base));
