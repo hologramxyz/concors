@@ -159,7 +159,7 @@ for (const provider of ["devin", "grok-bot"] as const) {
       await expect(
         dock.getByText(devin ? /checklist is ready/ : /Grok Bot accepted/),
       ).toBeVisible();
-      await dock.getByRole("button", { name: "Open full chat" }).click();
+      await dock.getByRole("button", { name: "Expand", exact: true }).click();
       await expect(input).toBeVisible();
       await button("Bot settings").click();
       await button("Disconnect").click();

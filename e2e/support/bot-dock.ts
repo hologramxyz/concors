@@ -76,5 +76,5 @@ export async function createLocalBot(page: Page, template: Template) {
 
 export async function openFullBot(page: Page, name: string) {
   await openBotChat(page, name);
-  await dockButton(page, "Open full chat").click();
+  await dockButton(page, "Expand").click();
 }

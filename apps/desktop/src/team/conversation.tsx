@@ -17,7 +17,6 @@ import { EditMessage, MessageActions, type MessageAction } from "./message-actio
 import type { TeamRoomView, TeamMessage, TeamView } from "@concors/api-client";
 import type { WorkspaceSnapshot } from "@concors/protocol";
 import {
-  ArrowUpRight,
   Star,
   Bookmark,
   Pin,
@@ -89,6 +88,7 @@ import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
+import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
 import { botStartFor, connectedBotChatSource } from "./bot-start";
@@ -1715,21 +1715,10 @@ export function TeamConversation({
   );
 }
 
-// The inverse of the floating chat's "Open full chat": its arrow turned round.
+// The inverse of the floating chat's Expand. Set apart from Settings by a step, as a group.
 function FloatBack({ room }: { room: string }) {
   // Leaving this page by any other route drops the way back, so it is never reused later.
   useEffect(() => holdWayBack(room), [room]);
   if (!useCanFloat(room)) return null;
-  return (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      aria-label="Open as floating chat"
-      title="Open as floating chat"
-      className="pointer-coarse:size-(--ds-size-touch)"
-      onClick={() => float(room)}
-    >
-      <ArrowUpRight className="rotate-180" />
-    </Button>
-  );
+  return <ChatSizeButton to="floating" className="ml-ds-1" onClick={() => float(room)} />;
 }

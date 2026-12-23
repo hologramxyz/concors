@@ -116,7 +116,7 @@ test("a bot DM shows just the animated character while working and actions on th
   ).toBeVisible({ timeout: 15000 });
   await expect(avatar).toHaveCSS("width", "24px");
   await entry.click();
-  await page.getByRole("button", { name: "Open full chat" }).click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Messages|Threads|Pins|Saved)$/ })).toHaveCount(

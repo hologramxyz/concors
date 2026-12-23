@@ -169,7 +169,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await dock.getByPlaceholder("Message @writer").fill("Shorten this draft");
   await dock.getByPlaceholder("Message @writer").press("Enter");
   await expect(dock.getByRole("log")).toContainText("Shorten this draft");
-  await button("Open full chat").click();
+  await button("Expand").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
   await newBot(page);
   // The last runtime is remembered. Access always starts private.

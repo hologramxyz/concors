@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ArrowUpRight, Bot, ChevronLeft, Minus, X } from "lucide-react";
+import { Bot, ChevronLeft, Minus, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,7 @@ import { useAgentBots, workspaceBots } from "./agent-bots";
 import { ManagedBotRename, PersonalBotRename } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import { botRoom, ensureBotRoom } from "./bot-room";
+import { ChatSizeButton } from "./chat-size-button";
 import { arrive, boxOf, grow, shrink, type Box } from "./bot-morph";
 import { rememberWayBack, setFloatable, took, useFloatRequest } from "./bot-float";
 import { TeamConversation } from "./conversation";
@@ -638,11 +639,8 @@ function Dock(props: Props) {
               </button>
               {current.rename}
               <span className="flex-1" />
-              <Button
-                variant="ghost"
-                size="icon"
-                title="Open full chat"
-                aria-label="Open full chat"
+              <ChatSizeButton
+                to="full"
                 onClick={() => {
                   close();
                   const room = current.draft?.room;
@@ -654,9 +652,7 @@ function Dock(props: Props) {
                     );
                   current.expand();
                 }}
-              >
-                <ArrowUpRight />
-              </Button>
+              />
               <Button
                 variant="ghost"
                 size="icon"
