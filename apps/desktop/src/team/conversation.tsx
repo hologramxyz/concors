@@ -1206,7 +1206,6 @@ export function TeamConversation({
           )}
         </>
       )}
-      {bot && !compact && <FloatBack room={id} />}
     </TeamHeader>
   );
 
@@ -1362,6 +1361,7 @@ export function TeamConversation({
               />
             </FloatingAgentHeader>
           )}
+          {bot && !docked && !compact && <FloatBack room={id} />}
           {/* Messages fade out at the panel's top and above the composer. */}
           <EdgeFade scroller={log} size="large" className="flex-1 bg-surface">
             <div
@@ -1719,10 +1719,15 @@ export function TeamConversation({
   );
 }
 
-// The inverse of the floating chat's Expand. Set apart from Settings by a step, as a group.
+// The inverse of the floating chat's Expand, in the same place: the chat surface's top-right, in a
+// header-high row with the floating header's inset, over the log and its floating Agent header.
 function FloatBack({ room }: { room: string }) {
   // Leaving this page by any other route drops the way back, so it is never reused later.
   useEffect(() => holdWayBack(room), [room]);
   if (!useCanFloat(room)) return null;
-  return <ChatSizeButton to="floating" className="ml-ds-1" onClick={() => float(room)} />;
+  return (
+    <div className="absolute top-0 right-ds-2 z-30 flex h-ds-header items-center">
+      <ChatSizeButton to="floating" onClick={() => float(room)} />
+    </div>
+  );
 }
