@@ -181,7 +181,14 @@ test("an agent is renamed from the sidebar, and its pane title follows", async (
     await expect(title).toHaveText(original);
 
     await row.hover();
-    await row.getByRole("button", { name: /^Actions for / }).click();
+    const actions = row.getByRole("button", { name: /^Actions for / });
+    const [rowBox, triggerBox] = await Promise.all([
+      row.locator("[data-tab-row]").boundingBox(),
+      actions.boundingBox(),
+    ]);
+    if (!rowBox || !triggerBox) throw new Error("Expected the chat row and its actions");
+    expect(rowBox.x + rowBox.width - (triggerBox.x + triggerBox.width)).toBeGreaterThanOrEqual(4);
+    await actions.click();
     await page.getByRole("menuitem", { name: "Rename tab", exact: true }).click();
     await expect(editor).toBeFocused();
     await expect(editor).toHaveValue(original);

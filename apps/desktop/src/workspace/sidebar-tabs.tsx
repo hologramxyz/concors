@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Clock,
   Ellipsis,
+  Eye,
   GitFork,
   Pencil,
   Pin,
@@ -11,6 +12,10 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { useAudience } from "@/team/sharing";
+import { TeamBindingContext } from "@/team/state";
+import { useFleet } from "@/machines/fleet-context";
+import type { ProjectChatBot } from "./project-chat-bots";
 import { ProviderIcon } from "@/agents/provider-icon";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { agentProviderName, type AgentInfo } from "@concors/protocol";
@@ -69,10 +74,12 @@ function sessionColor(status: AgentStatus) {
  */
 function RowBadge({
   on,
+  quiet,
   children,
   ...props
 }: {
-  on: AgentStatus | null | undefined;
+  on: boolean;
+  quiet?: boolean;
   children: ReactNode;
   "data-row-working"?: string;
 }) {
@@ -82,6 +89,10 @@ function RowBadge({
       className={cn(
         "flex items-center justify-center",
         on &&
+          quiet &&
+          "group-focus-within/row:absolute group-focus-within/row:-right-[2px] group-focus-within/row:-bottom-[2px] group-hover/row:absolute group-hover/row:-right-[2px] group-hover/row:-bottom-[2px]",
+        on &&
+          !quiet &&
           "workspace-badge-surface absolute -right-[2px] -bottom-[2px] size-[10px] rounded-full",
       )}
       {...props}
@@ -91,7 +102,6 @@ function RowBadge({
   );
 }
 
-/** An expanded session keeps its status even after its unread marker has cleared. */
 function RowDot({
   state,
   status,
@@ -102,6 +112,9 @@ function RowDot({
   session?: boolean;
 }) {
   const background = status?.background ?? 0;
+  const phone = useContext(CompactLayoutContext);
+  const quiet = !phone && !session && state !== "working";
+  const hasIcon = !!status;
   return (
     <span
       role={status ? "img" : undefined}
@@ -109,19 +122,30 @@ function RowDot({
       data-provider={status?.provider}
       data-row-state={state}
       data-background-agents={background || undefined}
-      // The workspace icon is 20px, not a spacing step, so titles line up with workspace names.
       className="relative flex size-[20px] shrink-0 items-center justify-center"
     >
-      {status && <ProviderIcon provider={status.provider} />}
+      {status && (
+        <span
+          data-provider-icon=""
+          className={cn(
+            // A hidden provider must leave the center free for an unanswered question.
+            "absolute inset-0 flex items-center justify-center",
+            quiet &&
+              "group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:hover)]:opacity-0",
+          )}
+        >
+          <ProviderIcon provider={status.provider} />
+        </span>
+      )}
       {state === "working" ? (
-        <RowBadge on={status} data-row-working="">
-          <AgentLoadingIcon className={status ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
+        <RowBadge on={hasIcon} data-row-working="">
+          <AgentLoadingIcon className={hasIcon ? "size-ds-icon-xs shrink-0" : "size-ds-icon-sm"} />
         </RowBadge>
       ) : state === "running" ? (
         <span aria-hidden="true" className="size-[5px] rounded-full bg-muted-foreground" />
       ) : (
         (session || state === "attention" || state === "failed" || state === "done") && (
-          <RowBadge on={status}>
+          <RowBadge on={hasIcon} quiet={quiet}>
             <span
               className={cn(
                 "size-[6px] rounded-full",
@@ -151,6 +175,7 @@ export function SidebarDot({ dot }: { dot: AgentDot }) {
  */
 export function SidebarTabRow({
   row,
+  chatBots,
   now,
   selected,
   scheduled,
@@ -167,6 +192,7 @@ export function SidebarTabRow({
   onMoveDragEnd,
 }: {
   row: SidebarRow;
+  chatBots: ReadonlyMap<string, ProjectChatBot>;
   now: number;
   selected: boolean;
   /** A schedule runs prompts in this chat. */
@@ -202,8 +228,13 @@ export function SidebarTabRow({
   const closed = row.kind !== "tab";
   const title = row.kind === "closed" ? row.chat.title : row.title;
   const status = rowAgentStatus(row);
+  const chat = row.kind === "closed" ? row.chat.agent : row.kind === "tab" ? row.chat : undefined;
+  const bot = !split && chat ? chatBots.get(chat.id) : undefined;
   const background = useContext(BackgroundTerminalsContext);
   const phone = useContext(CompactLayoutContext);
+  const binding = useContext(TeamBindingContext);
+  const fleet = useFleet();
+  const shared = !!useAudience(binding?.machine ?? fleet?.focused, chat?.id)?.length;
   const terminal = row.kind === "terminal" && background ? row.terminal : undefined;
   // Mirrors the tab rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -242,7 +273,11 @@ export function SidebarTabRow({
       data-sidebar-tab-id={row.kind === "tab" ? row.tabId : undefined}
       data-background-terminal={row.kind === "terminal" ? row.terminal.id : undefined}
       onClick={onOpen}
-      className="flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) pl-ds-2 text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className={cn(
+        "flex h-(--ds-sidebar-row-height) min-w-0 flex-1 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) text-left text-ui outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        // The desktop disclosure sits under the project icon. Keep the title aligned with other chats.
+        split && !phone ? "pl-ds-3" : "pl-ds-2",
+      )}
     >
       {split ? (
         <span className="sr-only">
@@ -257,6 +292,7 @@ export function SidebarTabRow({
           content={
             <>
               <p className="font-medium break-words">{title}</p>
+              {bot && <p className="opacity-75">Started by {bot.name}</p>}
               {providerName && <p className="opacity-75">{providerName}</p>}
               {statusLabel && <p className="opacity-75">{statusLabel}</p>}
             </>
@@ -265,6 +301,9 @@ export function SidebarTabRow({
           <span>{title}</span>
         </SidebarTooltip>
       </span>
+      {shared && (
+        <Eye className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Shared chat" />
+      )}
       {pinned && <Pin className="size-ds-icon-xs shrink-0 text-fg-secondary" aria-label="Pinned" />}
       {scheduled && (
         <Clock
@@ -275,7 +314,7 @@ export function SidebarTabRow({
       {/* The time gives its place to the "…" button while that shows: hovered, focused, with its menu
           open or on a touch screen. An agent at work says so on its logo, where a time would only say
           "now". */}
-      {state !== "working" && (
+      {state !== "working" && (!selected || phone) && (
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums group-hover/row:hidden group-has-[[aria-haspopup]:focus-visible]/row:hidden group-has-[[aria-haspopup][aria-expanded=true]]/row:hidden [@media(hover:none)]:hidden">
           {shortAge(row.time, now)}
         </span>
@@ -288,11 +327,11 @@ export function SidebarTabRow({
       data-tab-row=""
       data-selected={selected || undefined}
       className={cn(
-        "group/row flex items-center rounded-(--ds-sidebar-row-radius)",
+        "group/row relative flex items-center gap-ds-1 rounded-(--ds-sidebar-row-radius)",
         selected
           ? "ds-row-selected"
           : "hover:bg-sidebar-row-hover has-[[aria-haspopup][aria-expanded=true]]:bg-sidebar-row-hover",
-        phone && "mobile-sidebar-tab",
+        phone ? "mobile-sidebar-tab pr-ds-1" : "pr-ds-2",
       )}
     >
       {split && renaming === null && (
@@ -301,7 +340,10 @@ export function SidebarTabRow({
           aria-expanded={expanded}
           aria-label={(expanded ? "Collapse" : "Expand") + " sessions in " + title}
           onClick={() => toggle(!expanded)}
-          className="group/disclosure ml-ds-2 grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto"
+          className={cn(
+            phone && "ml-ds-2",
+            "group/disclosure grid size-[20px] shrink-0 place-items-center rounded-ds-sm text-fg-secondary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus [@media(hover:none)]:flex [@media(hover:none)]:w-auto",
+          )}
         >
           {/* The tab summarizes all its agents. It has no single provider logo. */}
           {state && (
@@ -415,7 +457,9 @@ export function SidebarTabRow({
               aria-label={`Actions for ${title}`}
               disabled={!usable}
               className={cn(
-                // Shows when the time hides (the same states), so the two never share the row's end.
+                // Share the trailing space with the timestamp. Leave the entire width
+                // to the selected chat until its menu is revealed.
+                "absolute right-ds-2 group-hover/row:static focus-visible:static aria-expanded:static [@media(hover:none)]:static",
                 "mobile-tap-target flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-sidebar-foreground focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
                 // Kept mounted while renaming so closing the menu can hand focus to the input.
                 renaming !== null && "invisible",
@@ -494,13 +538,14 @@ export function SidebarTabRow({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
+        phone && <span aria-hidden="true" className="mobile-row-spacer size-6 shrink-0" />
       )}
     </div>
   );
   return (
     <li
       ref={item}
+      className={phone ? undefined : "ml-ds-2"}
       data-sidebar-row={row.key}
       // Where a dragged pane or chat row can join this tab.
       data-drop-tab={row.kind === "tab" ? row.tabId : undefined}
@@ -524,7 +569,14 @@ export function SidebarTabRow({
                   data-tab-row=""
                   data-sidebar-session={status.id}
                   data-provider={status.provider}
-                  title={[name, status.providerName, status.status].join("\n")}
+                  title={[
+                    name,
+                    status.providerName,
+                    status.status,
+                    chatBots.has(status.id) && "Started by " + chatBots.get(status.id)?.name,
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
                   className="flex h-(--ds-sidebar-row-height) w-full min-w-0 items-center gap-ds-2 rounded-(--ds-sidebar-row-radius) px-ds-2 text-left text-ui outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-ring"
                   onClick={() => onSession(status.id)}
                 >

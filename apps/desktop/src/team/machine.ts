@@ -7,6 +7,7 @@ import {
 } from "@concors/api-client";
 import {
   TEAM_DISCOVERY_CAPABILITY,
+  QUEUED_COMPLETION_CAPABILITY,
   isPersonalBotChat,
   type AgentOperation,
   type MergeMethod,
@@ -14,6 +15,7 @@ import {
 } from "@concors/protocol";
 import { api } from "@/auth/api";
 import { reportAction } from "./reports";
+import { trackSessionCompletion } from "./session-completions";
 
 /** Discovery is addressed to the exact daemon, even when several computers call themselves
  * "local". Only its directory, never the Supervisor conversation or credentials, goes back. */
@@ -138,16 +140,42 @@ export async function runPersonalAction(
   };
   const {
     operation: op,
+    bindSession,
+    jobId,
     teamId,
     userId,
+    botId,
+    roomId,
   } = await api.teamAction(action.id, machine, project.id, approval ? "manual" : "claimed");
   onClaim?.();
   let detail = "";
+  let boundSession: string | undefined;
   try {
     // The server returns the operation it actually claimed. Keep confirmation bound to its target.
     checkApproval(op, approval);
     if (op.kind === "concors_control") throw new Error("Unexpected discovery request.");
     const target = { projectId: project.id, expectedVersion: current().version };
+    const queue = async (sessionId: string, text: string) => {
+      if (bindSession) boundSession = sessionId;
+      current();
+      const track =
+        userId &&
+        c.state.status === "ready" &&
+        c.state.daemon.capabilities?.includes(QUEUED_COMPLETION_CAPABILITY);
+      if (!track || !userId) {
+        await agent({ kind: "queue-add", sessionId, text });
+        return;
+      }
+      const cancel = trackSessionCompletion(userId, action, workspace.machineId, sessionId);
+      const { outcome } = await c.requestAgent(
+        { kind: "queue-add", sessionId, text, trackCompletion: true },
+        action.id,
+      );
+      if (outcome.status === "error") {
+        cancel();
+        throw new Error(outcome.message);
+      }
+    };
     const createTab = async (name: string) => {
       const tabId = crypto.randomUUID(),
         paneId = crypto.randomUUID();
@@ -163,9 +191,21 @@ export async function runPersonalAction(
         expectedVersion: current().version,
         ...place,
         provider,
+        ...(op.kind === "start_session" && teamId && userId && botId
+          ? {
+              botStart: {
+                actionId: action.id,
+                ...(jobId ? { jobId } : {}),
+                teamId,
+                userId,
+                botId,
+                ...(roomId ? { roomId } : {}),
+              },
+            }
+          : {}),
       });
       if (teamId && userId) c.bindTeamBoard(started.agent.id, teamId, userId);
-      await agent({ kind: "queue-add", sessionId: started.agent.id, text });
+      await queue(started.agent.id, text);
       return "Started " + name + " in " + project.name;
     };
     if (op.kind === "create_tab") {
@@ -228,8 +268,7 @@ export async function runPersonalAction(
           !isPersonalBotChat(a),
       );
       if (!session) throw new Error("This chat does not belong to the selected project.");
-      if (op.kind === "follow_up")
-        await agent({ kind: "queue-add", sessionId: session.id, text: op.instruction });
+      if (op.kind === "follow_up") await queue(session.id, op.instruction);
       else if (op.kind === "read_session") {
         const transcript = await agent({ kind: "read", sessionId: session.id });
         detail =
@@ -248,7 +287,13 @@ export async function runPersonalAction(
     await reportAction(action, userId, "failed", reads(op) ? reason.slice(0, 8000) : undefined);
     throw error;
   }
-  await reportAction(action, userId, "done", reads(op) ? detail.slice(0, 8000) : undefined);
+  await reportAction(
+    action,
+    userId,
+    "done",
+    reads(op) ? detail.slice(0, 8000) : undefined,
+    boundSession,
+  );
   return detail || "Completed on " + project.name;
 }
 const reads = (op: TeamOperation) => op.kind === "read_session" || op.kind === "inspect_pr";

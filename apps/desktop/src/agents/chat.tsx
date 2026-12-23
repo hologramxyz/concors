@@ -1150,13 +1150,15 @@ export function Chat({
                * approval may take the timeline's room down to its least, so it shows whole.
                */}
               <div className="chat-prompts flex max-h-[max(calc(55cqh-8.5rem),3rem)] min-h-12 shrink overflow-y-auto px-[24px] not-has-[>div>:not(:empty)]:hidden has-data-moving:min-h-0 has-[[data-pending-input]]:max-h-[max(calc(100cqh-11.5rem),3rem)]">
-                <div className="mx-auto h-fit w-full max-w-chat">{prompts}</div>
+                <div className="dock-aware-composer mx-auto h-fit w-full max-w-chat min-w-0">
+                  {prompts}
+                </div>
               </div>
               <div
                 data-chat-footer
                 className="agent-composer-dock sticky bottom-0 z-10 shrink-0 bg-background px-[24px] pb-3"
               >
-                <div className="mx-auto w-full max-w-chat">
+                <div className="dock-aware-composer mx-auto max-w-chat">
                   {statusDock}
                   {composer}
                 </div>

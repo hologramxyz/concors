@@ -5,6 +5,10 @@ import { z } from "zod";
 import {
   sessionProjects,
   isPersonalBotChat,
+  SupervisorBriefNextStepsSchema,
+  type TaskProposal,
+  type WatchTarget,
+  WatchStepSchema,
   AgentAttachmentSchema,
   AgentInfoSchema,
   AgentItemSchema,
@@ -17,6 +21,7 @@ import {
   type AgentItem,
   type AgentRequest,
   type AgentConversation,
+  type QueuedCompletion,
   type RetiredAgent,
   AGENT_SESSION_LIMIT,
   MAX_LIVE_SUB_AGENTS,
@@ -114,6 +119,8 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS closed_projects (id TEXT PRIMARY KEY, directory TEXT NOT NULL, project TEXT NOT NULL, closed_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS project_setups (id TEXT PRIMARY KEY, request TEXT NOT NULL, setup TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_watch_grants (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, target TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_task_proposals (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, proposal TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_items (position INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, item_id TEXT NOT NULL, item TEXT NOT NULL, UNIQUE(session_id, item_id));
         CREATE INDEX IF NOT EXISTS agent_conversation_index ON agent_items (session_id, position);
         CREATE INDEX IF NOT EXISTS agent_message_index ON agent_items (session_id, position) WHERE json_extract(item, '$.kind') = 'user';
@@ -123,6 +130,8 @@ export class WorkspaceStore {
         CREATE TABLE IF NOT EXISTS agent_native_turns (session_id TEXT NOT NULL, native_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (session_id, native_id));
         CREATE TABLE IF NOT EXISTS agent_request_errors (id TEXT PRIMARY KEY, message TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_queue (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, request TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS agent_queue_completions (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, delivery_id TEXT NOT NULL, completion TEXT);
+        CREATE INDEX IF NOT EXISTS agent_queue_completions_pending ON agent_queue_completions (session_id) WHERE completion IS NULL;
         CREATE TABLE IF NOT EXISTS agent_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, session_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS agent_item_images (session_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, attachment TEXT NOT NULL, PRIMARY KEY (session_id, item_id, position));
         CREATE TABLE IF NOT EXISTS supervisor_records (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -940,6 +949,8 @@ export class WorkspaceStore {
         for (const table of [
           "agent_items",
           "agent_item_images",
+          "agent_task_proposals",
+          "agent_watch_grants",
           "agent_native_turns",
           "agent_queue",
           "agent_requests",
@@ -950,6 +961,21 @@ export class WorkspaceStore {
   }
   #deleteAgentFiles(id: string): void {
     rmSync(join(this.attachmentsDirectory, id), { recursive: true, force: true });
+  }
+  // Keep only the latest completed proposal per chat. Never store MCP credentials.
+  saveTaskProposal(sessionId: string, turnId: string, proposal: TaskProposal): void {
+    this.#db
+      .prepare(
+        "INSERT OR REPLACE INTO agent_task_proposals (session_id, turn_id, proposal) VALUES (?, ?, ?)",
+      )
+      .run(sessionId, turnId, JSON.stringify(SupervisorBriefNextStepsSchema.parse(proposal)));
+  }
+  taskProposal(sessionId: string, turnId: string): TaskProposal | undefined {
+    const row = this.#db
+      .prepare("SELECT proposal FROM agent_task_proposals WHERE session_id = ? AND turn_id = ?")
+      .get(sessionId, turnId);
+    if (!row) return;
+    return SupervisorBriefNextStepsSchema.parse(JSON.parse(String(row["proposal"])));
   }
   mapNativeTurn(sessionId: string, nativeId: string, turnId: string): void {
     this.#db
@@ -1080,6 +1106,49 @@ export class WorkspaceStore {
       .get(id, sessionId);
     return row ? (JSON.parse(String(row["request"])) as AgentRequest) : null;
   }
+  queuedCompletion(id: string, sessionId: string): QueuedCompletion | null | undefined {
+    const row = this.#db
+      .prepare("SELECT completion FROM agent_queue_completions WHERE id = ? AND session_id = ?")
+      .get(id, sessionId);
+    return row ? (row["completion"] ? JSON.parse(String(row["completion"])) : null) : undefined;
+  }
+  finishQueuedCompletion(id: string, sessionId: string, completion: QueuedCompletion): void {
+    this.#db
+      .prepare(
+        "UPDATE agent_queue_completions SET completion = ? WHERE id = ? AND session_id = ? AND completion IS NULL",
+      )
+      .run(JSON.stringify(completion), id, sessionId);
+  }
+  pendingDelegatedAction(sessionId: string, turnId: string): string | undefined {
+    const row = this.#db
+      .prepare(
+        `SELECT c.id FROM agent_queue_completions c
+        LEFT JOIN agent_items p ON p.session_id = c.session_id AND p.item_id = 'prompt:' || c.delivery_id
+        WHERE c.session_id = ? AND c.completion IS NULL
+          AND (json_extract(p.item, '$.turnId') = ? OR 'pending:' || c.delivery_id = ?)`,
+      )
+      .get(sessionId, turnId, turnId);
+    return row ? String(row["id"]) : undefined;
+  }
+  finishDelegatedTurn(
+    prior: AgentInfo,
+    status: QueuedCompletion["status"],
+    error: string | null,
+  ): void {
+    if (!prior.turnId || !ACTIVE_AGENT.includes(prior.status)) return;
+    const id = this.pendingDelegatedAction(prior.id, prior.turnId);
+    if (!id) return;
+    const reply =
+      status === "done"
+        ? this.agentTurnItems(prior.id, prior.turnId).findLast(
+            (item) => item.kind === "assistant" && item.status === "completed" && item.text.trim(),
+          )?.text
+        : error;
+    this.finishQueuedCompletion(id, prior.id, {
+      status,
+      ...(reply ? { result: reply.trim().slice(0, 7000) } : {}),
+    });
+  }
   rejectQueued(sessionId: string, id: string, message: string): AgentInfo {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
@@ -1102,6 +1171,18 @@ export class WorkspaceStore {
       throw error;
     }
   }
+  #checkBotName(name: string, workspaceId: string | undefined, exceptSession?: string) {
+    if (
+      this.agents().some(
+        (agent) =>
+          agent.id !== exceptSession &&
+          agent.personalBot?.name === name &&
+          agent.personalBot.workspaceId === workspaceId,
+      )
+    )
+      throw new Error("You already have a bot with this name on this machine.");
+  }
+
   reserveAgentAction(
     request: AgentRequest,
     info: AgentInfo,
@@ -1109,6 +1190,8 @@ export class WorkspaceStore {
   ): void {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      if (request.operation.kind === "edit-personal-bot" && info.personalBot)
+        this.#checkBotName(info.personalBot.name, info.personalBot.workspaceId, info.id);
       if (
         !isPersonalBotChat(info) &&
         this.agent(info.id).providerGroupId &&
@@ -1128,6 +1211,14 @@ export class WorkspaceStore {
         this.#db
           .prepare("INSERT INTO agent_queue (id, session_id, request) VALUES (?, ?, ?)")
           .run(request.requestId, info.id, JSON.stringify(queue.add));
+      if (queue?.add && request.operation.kind === "queue-add" && request.operation.trackCompletion)
+        this.#db
+          .prepare(
+            "INSERT INTO agent_queue_completions (id, session_id, delivery_id) VALUES (?, ?, ?)",
+          )
+          .run(request.requestId, info.id, queue.add.requestId);
+      if (queue?.remove && request.operation.kind === "queue-remove")
+        this.finishQueuedCompletion(queue.remove, info.id, { status: "interrupted" });
       if (queue?.remove)
         this.#db
           .prepare("DELETE FROM agent_queue WHERE id = ? AND session_id = ?")
@@ -1338,14 +1429,7 @@ export class WorkspaceStore {
       let restoring = false;
       if (op.kind === "create-personal-bot") {
         if (state.epoch !== op.epoch) throw new Error("Machine changed. Reconnect and try again.");
-        if (
-          this.agents().some(
-            (agent) =>
-              agent.personalBot?.name === op.profile.name &&
-              agent.personalBot.workspaceId === op.workspaceId,
-          )
-        )
-          throw new Error("You already have a bot with this name on this machine.");
+        this.#checkBotName(op.profile.name, op.workspaceId);
         // Each CLI needs a working directory. Give it private storage without creating
         // a project, selecting the current folder or changing another client's layout.
         mkdirSync(info.directory, { recursive: true, mode: 0o700 });
@@ -1638,6 +1722,71 @@ export class WorkspaceStore {
         "SELECT 1 FROM agent_items WHERE session_id = ? AND item_id LIKE 'steer:%' AND json_extract(item, '$.kind') = 'user' AND json_extract(item, '$.text') = ? LIMIT 1",
       )
       .get(sessionId, text);
+  }
+  // WatchTargetSchema parses keys in canonical order before requests reach the store.
+  addWatchGrant(id: string, target: WatchTarget, activity: boolean): void {
+    this.#db
+      .prepare("INSERT INTO agent_watch_grants (id, session_id, target) VALUES (?, ?, ?)")
+      .run(id, target.sessionId, JSON.stringify(activity ? { ...target, activity: true } : target));
+  }
+  // Existing grants cover messages only, including after a daemon upgrade.
+  watchScope(id: string, target: WatchTarget) {
+    const grant = this.#db.prepare("SELECT target FROM agent_watch_grants WHERE id = ?").get(id);
+    if (grant?.["target"] === JSON.stringify(target)) return "messages";
+    if (grant?.["target"] === JSON.stringify({ ...target, activity: true })) return "activity";
+    return null;
+  }
+  removeWatchGrant(id: string): void {
+    this.#db.prepare("DELETE FROM agent_watch_grants WHERE id = ?").run(id);
+  }
+  *watchMessages(sessionId: string, activity: boolean) {
+    // Project only the fields needed for a tool summary. In particular, never
+    // fetch its text, inputs, outputs, paths, diffs or attachment bodies.
+    const rows = this.#db
+      .prepare(
+        `SELECT json_extract(item, '$.kind') AS role,
+            CASE WHEN json_extract(item, '$.kind') != 'tool' THEN json_extract(item, '$.text') END AS text,
+            json_extract(item, '$.status') AS status,
+            json_extract(item, '$.presentation.type') AS tool,
+            json_extract(item, '$.presentation.fileOperation') AS operation,
+            json_array_length(item, '$.presentation.files') AS files,
+            json_extract(item, '$.presentation.exitCode') AS code,
+            substr(json_extract(item, '$.presentation.command'), 1, 64) AS prefix
+         FROM agent_items WHERE session_id = ?
+         AND json_type(item, '$.trigger') IS NULL
+         AND ((json_extract(item, '$.kind') IN ('user','assistant')
+           AND json_type(item, '$.presentation') IS NULL
+           AND json_extract(item, '$.status') != 'running'
+           AND json_extract(item, '$.text') != '')
+           OR (? AND json_extract(item, '$.kind') = 'tool'
+             AND json_extract(item, '$.presentation.type') IS NOT 'thinking'))
+         ORDER BY position`,
+      )
+      .iterate(sessionId, Number(activity));
+    for (const row of rows) {
+      const role = row["role"];
+      if (role === "user" || role === "assistant") {
+        yield { role: role as "user" | "assistant", text: String(row["text"]) };
+      } else if (role === "tool") {
+        const type = row["tool"];
+        const kind = type === "files" ? (row["operation"] ?? "files") : type;
+        const step = WatchStepSchema.shape.kind.safeParse(kind);
+        const program = WatchStepSchema.shape.program.safeParse(
+          String(row["prefix"]).trim().split(/\s+/)[0],
+        );
+        yield {
+          role: "tool" as const,
+          step: {
+            kind: step.success ? step.data : ("tool" as const),
+            status: WatchStepSchema.shape.status.parse(row["status"]),
+            ...(type === "shell" && program.success && program.data && { program: program.data }),
+            ...(type === "shell" && typeof row["code"] === "number" && { exitCode: row["code"] }),
+            ...(type === "files" &&
+              typeof row["files"] === "number" && { fileCount: row["files"] }),
+          },
+        };
+      }
+    }
   }
   /** A chat's latest messages, oldest first: what the user and agent said, no tool calls. */
   agentMessages(sessionId: string, limit = 400): Pick<AgentItem, "kind" | "text">[] {

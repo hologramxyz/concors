@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import type { AgentInfo, TerminalInfo, WorkspaceSnapshot } from "@concors/protocol";
+import { ids, storyTeam } from "@/team/story-fixtures";
+import { projectChatBots } from "./project-chat-bots";
 import { shortAge } from "@/lib/format-date";
 import {
   chatState,
@@ -553,4 +555,51 @@ it("marks a chat listed on its own as the tab showing only that chat is marked",
       expected,
     );
   }
+});
+
+it("keeps a single project row and resolves managed bot attribution only in the requester's space", () => {
+  const team = storyTeam();
+  const botStart = {
+    actionId: ids.actionDone,
+    userId: ids.you,
+    teamId: team.activeTeam!.id,
+    botId: ids.bot,
+  };
+  const chats = [agent("open", { botStart }), agent("unrelated")];
+  const rows = sidebarRows(workspace, chats, []).rows.get("p")!.filter(showInSidebar);
+  expect(rows.map((row) => row.key)).toEqual(["tab:chat-tab", "tab:split-tab", "tab:shell-tab"]);
+  expect(projectChatBots(chats, team)).toEqual(
+    new Map([["open", { name: "scout", appearance: null }]]),
+  );
+  expect(projectChatBots(chats, { ...team, user: ids.ana }).size).toBe(0);
+  expect(projectChatBots(chats, { ...team, activeTeam: undefined }).size).toBe(0);
+  const solo = {
+    ...team,
+    activeTeam: undefined,
+    solo: { id: botStart.teamId, name: "Personal", owner: ids.you },
+    soloData: team.data,
+  };
+  expect(projectChatBots(chats, solo).get("open")?.name).toBe("scout");
+  expect(projectChatBots(chats, { ...solo, soloData: team.soloData }).size).toBe(0);
+});
+
+it("resolves personal bots from the same machine and workspace only", () => {
+  const team = storyTeam();
+  const profile = agent("profile", {
+    personalBot: {
+      id: "bot",
+      name: "ada",
+      appearance: { seed: "editor" },
+      role: "",
+      instructions: "Review code",
+      workspaceId: team.activeTeam!.id,
+    },
+  });
+  const chat = agent("open", { personalBotStartId: "bot" });
+  expect(projectChatBots([profile, chat], team).get(chat.id)).toEqual({
+    name: "ada",
+    appearance: { seed: "editor" },
+  });
+  expect(projectChatBots([chat], team).size).toBe(0);
+  expect(projectChatBots([profile, chat], { ...team, activeTeam: undefined }).size).toBe(0);
 });

@@ -78,7 +78,9 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await first.getByLabel("Tab name", { exact: true }).fill("Build and review");
     await first.keyboard.press("Enter");
     await expect(
-      second.getByRole("button", { name: "Build and review", exact: true }),
+      second
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Build and review", exact: true }),
     ).toBeVisible();
     await second.reload();
     await expect(second.getByRole("region", { name: "Agent pane", exact: true })).toHaveCount(1);
@@ -105,9 +107,14 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       )
       // The new tab nobody named shows its terminal's title.
       .toEqual(["Terminal", "Build and review"]);
-    await second.getByRole("button", { name: "Build and review", exact: true }).click();
+    await second
+      .getByLabel("Project tabs", { exact: true })
+      .getByRole("button", { name: "Build and review", exact: true })
+      .click();
     await expect(
-      first.getByRole("button", { name: "Build and review", exact: true }),
+      first
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Build and review", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await second.getByRole("button", { name: "Close pane", exact: true }).last().click();
     await expect(first.getByRole("region", { name: "Agent pane", exact: true })).toHaveCount(0);
@@ -151,7 +158,9 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
       first.getByRole("heading", { name: "Concors acceptance", exact: true }),
     ).toBeVisible();
     await expect(
-      first.getByRole("button", { name: "Build and review", exact: true }),
+      first
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Build and review", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await first.getByRole("button", { name: "Actions for Concors acceptance" }).click();
     await first.getByRole("menuitem", { name: "Close project" }).click();
@@ -176,7 +185,9 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     await projectMenu(first, "This computer");
     await first.getByRole("menuitem", { name: "Concors acceptance" }).click();
     await expect(
-      second.getByRole("button", { name: "Build and review", exact: true }),
+      second
+        .getByLabel("Project tabs", { exact: true })
+        .getByRole("button", { name: "Build and review", exact: true }),
     ).toBeVisible();
     expect(errors).toEqual([]);
   } finally {

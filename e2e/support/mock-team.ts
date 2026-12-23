@@ -86,10 +86,18 @@ export async function openMockTeam(
   await page.getByRole("menuitem", { name: "Northwind", exact: true }).click();
 }
 
-/** A room of that team, from the sidebar. */
-export const openRoom = (page: Page, name: "design" | "scout") =>
-  page
+/** Channels stay in the sidebar. Bot conversations expand from the global dock. */
+export async function openRoom(page: Page, name: "design" | "scout") {
+  if (name === "scout") {
+    const dock = page.getByRole("complementary", { name: "Bot chats" });
+    await dock.getByRole("button", { name: "Open chat with scout", exact: true }).click();
+    await dock.getByRole("button", { name: "Open full chat" }).click();
+    await page.getByPlaceholder("Message @scout").waitFor();
+    return;
+  }
+  await page
     .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .getByRole("button", { name: /^design/ })
     .first()
     .click();
+}

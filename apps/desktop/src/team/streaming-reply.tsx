@@ -106,6 +106,7 @@ export function StreamingReply({
   turn,
   view,
   direct,
+  showWorking,
   resource,
   nearEnd,
   end,
@@ -115,6 +116,7 @@ export function StreamingReply({
   turn: Turn;
   view: TeamView;
   direct: boolean;
+  showWorking: boolean;
   resource: Resource<TeamRoomView>;
   nearEnd: RefObject<boolean>;
   end: RefObject<HTMLDivElement | null>;
@@ -125,7 +127,12 @@ export function StreamingReply({
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);
 
-  if (!text) return <WorkingRow bot={bot} direct={direct} />;
+  if (!text)
+    return showWorking ? (
+      <WorkingRow bot={bot} direct={direct} />
+    ) : (
+      <span role="status" aria-label="Agent is working" className="sr-only" />
+    );
   if (direct)
     return (
       <BubbleRow
@@ -137,7 +144,12 @@ export function StreamingReply({
         aria-live="off"
         className="selectable wrap-anywhere"
         avatar={
-          <BotAvatar name={bot?.name ?? "bot"} appearance={bot?.appearance} size={24} working />
+          <BotAvatar
+            name={bot?.name ?? "bot"}
+            appearance={bot?.appearance}
+            size={24}
+            working={showWorking}
+          />
         }
         bubble={
           <BotBubble>

@@ -1,0 +1,265 @@
+import { randomUUID } from "node:crypto";
+import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
+import { expect, signedIn, test } from "./signed-in";
+
+for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
+  const provider = mode === "devin-automation" ? "devin" : mode;
+  const session = mode === "devin";
+  test(
+    "personal " + mode + " bot sends text only at zero credit and can disconnect",
+    async ({ page }, testInfo) => {
+      test.setTimeout(60000);
+      await signedIn(page, "Morgan", undefined, { teamPilot: true });
+      const team = randomUUID(),
+        room = randomUUID(),
+        bot = randomUUID(),
+        actor = "e2e-user";
+      const devin = provider === "devin";
+      const name = devin ? "reviewer" : "writer";
+      const webhook = devin
+        ? "https://api.devin.ai/automations/demo"
+        : "https://api.grok.com/routines/test";
+      let issued = 0;
+      let created = false,
+        disconnected = false;
+      const messages: object[] = [];
+      const sent: unknown[] = [];
+      await page.route("**/api/v1/team/**", async (route) => {
+        const req = route.request();
+        if (req.method() === "OPTIONS") return route.fallback();
+        const path = new URL(req.url()).pathname;
+        if (path.endsWith("/team/"))
+          return route.fulfill({
+            json: {
+              personalSpaceId: team,
+              externalBots: true,
+              externalReplies: true,
+              privateBotWorkspaces: true,
+              teams: [],
+              invitations: [],
+              models: [],
+              micros: 0,
+              held: 0,
+              spent: 0,
+              turnReserve: 250000,
+              ledger: [],
+            },
+          });
+        if (path.endsWith("/bots/" + bot + "/replies")) {
+          expect(req.method()).toBe("POST");
+          issued++;
+          return route.fulfill({
+            json: {
+              url: "https://fixture.test/api/v1/team/bot-replies/mcp",
+              token: String(issued).repeat(43),
+            },
+          });
+        }
+        if (path.endsWith("/commands")) {
+          const op = req.postDataJSON() as { kind: string; name?: string; connection?: object };
+          if (op.kind === "connect_bot") {
+            expect(op.name).toBe(name);
+            expect(op.connection).toEqual(
+              session
+                ? { provider, organization: "org_sample", key: "test-fixture", maxAcu: 5 }
+                : { provider, webhook, key: "test-fixture" },
+            );
+            created = true;
+          }
+          if (op.kind === "disconnect_bot") disconnected = true;
+          return route.fulfill({ json: { id: op.kind === "room" ? room : bot } });
+        }
+        if (path.endsWith("/rooms/" + room)) {
+          if (req.method() === "POST") {
+            const body = req.postDataJSON() as { id: string; text: string };
+            expect(issued).toBe(session ? 0 : 1);
+            sent.push(body);
+            messages.push(
+              {
+                id: body.id,
+                userId: actor,
+                botId: null,
+                text: body.text,
+                createdAt: new Date(Date.now() - 1000).toISOString(),
+              },
+              {
+                id: randomUUID(),
+                userId: null,
+                botId: bot,
+                text:
+                  sent.length === 1
+                    ? "The release checklist is ready for review."
+                    : "The next step is testing.",
+                createdAt: new Date().toISOString(),
+              },
+            );
+            return route.fulfill({ json: { id: body.id } });
+          }
+          return route.fulfill({
+            json: {
+              messages,
+              actions: [],
+              turns: [],
+              external: {
+                state: disconnected ? "disconnected" : "ready",
+                replyState: session
+                  ? null
+                  : sent.length
+                    ? "verified"
+                    : issued
+                      ? "configured"
+                      : "off",
+                sessionUrl: session && sent.length ? "https://app.devin.ai/sessions/sample" : null,
+                detail: session && sent.length ? "finished" : null,
+              },
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            members: [{ id: actor, name: "Morgan" }],
+            bots: created
+              ? [
+                  {
+                    id: bot,
+                    name,
+                    owner: actor,
+                    model: "",
+                    canDm: true,
+                    sharedWith: [],
+                    externalProvider: provider,
+                  },
+                ]
+              : [],
+            rooms: created ? [{ id: room, name, kind: "dm", people: [actor], bots: [bot] }] : [],
+            tasks: [],
+            pulls: [],
+            artifacts: [],
+          },
+        });
+      });
+      await page.goto("/");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const dock = page.getByRole("complementary", { name: "Bot chats" });
+      await newBot(page);
+      await botSettings(page);
+      await botChoice(page, "Runs on", devin ? "Devin" : "Grok Bot");
+      if (devin && !session) {
+        await page.getByRole("combobox", { name: "Connection", exact: true }).click();
+        await page.getByRole("option", { name: "Existing automation" }).click();
+      }
+      if (session) await page.getByLabel("Organization ID").fill("org_sample");
+      else await page.getByLabel(devin ? "Automation webhook" : "Routine webhook").fill(webhook);
+      await page
+        .getByLabel(session ? "Devin API key" : "Webhook key")
+        .fill(devin ? "test-fixture" : "Bearer test-fixture");
+      await chooseTemplate(page, devin ? "Reviewer" : "Writer");
+      await page.screenshot({
+        path: testInfo.outputPath(provider + "-setup.png"),
+        animations: "disabled",
+      });
+      await button("Connect bot").click();
+      const input = page.getByPlaceholder("Message @" + name);
+      await expect(input).toBeVisible();
+      await expect(
+        page.getByText(
+          session
+            ? /Start a private Devin session/
+            : /Each message goes to your (Grok Bot routine|Devin automation)/,
+        ),
+      ).toBeVisible();
+      if (!session) {
+        await button("Bot settings").click();
+        await button("Create reply key").click();
+        await expect(page.getByLabel("MCP URL", { exact: true })).toHaveValue(
+          "https://fixture.test/api/v1/team/bot-replies/mcp",
+        );
+        const secret = page.getByLabel("Authorization header", { exact: true });
+        await expect(secret).toHaveAttribute("type", "password");
+        await expect(secret).toHaveValue("Bearer " + "1".repeat(43));
+        const instructions = page.getByLabel(
+          devin ? "Automation instructions" : "Routine instructions",
+          { exact: true },
+        );
+        await expect(instructions).toHaveValue(/concors_reply/);
+        await expect(instructions).not.toHaveValue(/Bearer/);
+        await page.screenshot({
+          path: testInfo.outputPath(mode + "-mcp.png"),
+          animations: "disabled",
+        });
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = async () => {
+            throw new DOMException("Clipboard access denied", "NotAllowedError");
+          };
+        });
+        await button("Copy Authorization header").click();
+        await expect(secret).toHaveAttribute("type", "password");
+        await button("Show key").click();
+        await expect(secret).toHaveAttribute("type", "text");
+        await secret.selectText();
+        await page.keyboard.press("ControlOrMeta+C");
+        await secret.evaluate((input) => {
+          const field = document.createElement("input");
+          field.id = "clipboard-probe";
+          input.after(field);
+          field.focus();
+        });
+        await page.keyboard.press("ControlOrMeta+V");
+        const pasted = page.locator("#clipboard-probe");
+        await expect(pasted).toHaveValue("Bearer " + "1".repeat(43));
+        await pasted.evaluate((field) => field.remove());
+        await button("Hide key").click();
+        await expect(secret).toHaveAttribute("type", "password");
+        await page.keyboard.press("Escape");
+        await expect(secret).toHaveCount(0);
+      }
+      await input.fill("Prepare the release checklist");
+      await input.press("Enter");
+      await expect(page.getByText(/checklist is ready/)).toBeVisible();
+      expect(sent).toEqual([
+        expect.objectContaining({
+          binding: null,
+          text: "Prepare the release checklist",
+          external: provider,
+        }),
+      ]);
+      if (session) await expect(button("Open in Devin")).toBeVisible();
+      else await expect(page.getByText(/Replies connected/)).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath(provider + "-chat.png"),
+        animations: "disabled",
+      });
+      // The dock and full chat open the same external session without resending the request.
+      await button("Tasks").click();
+      await button("Open bot chats").click();
+      await dock.getByRole("button", { name, exact: true }).click();
+      await expect(dock.getByText(/checklist is ready/)).toBeVisible();
+      await dock.getByRole("button", { name: "Open full chat" }).click();
+      await expect(input).toBeVisible();
+      await input.fill("What’s next?");
+      await input.press("Enter");
+      await expect(page.getByText(/next step is testing/)).toBeVisible();
+      await button("Bot settings").click();
+      await expect(page.getByLabel("Authorization header", { exact: true })).toHaveCount(0);
+      if (!session) {
+        await button("Replace reply key").click();
+        expect(issued).toBe(1);
+        await button("Confirm replacement").click();
+        await expect(page.getByLabel("Authorization header", { exact: true })).toHaveValue(
+          "Bearer " + "2".repeat(43),
+        );
+        await expect(page.getByLabel("Authorization header", { exact: true })).toHaveAttribute(
+          "type",
+          "password",
+        );
+      }
+      await button("Disconnect").click();
+      await button("Confirm disconnect").click();
+      await expect(page.getByRole("dialog").getByText(/Disconnected/)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await input.fill("Should stay local");
+      await input.press("Enter");
+      expect(sent).toHaveLength(2);
+    },
+  );
+}

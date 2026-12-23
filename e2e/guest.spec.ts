@@ -120,3 +120,18 @@ test("a saved session that cannot be checked is not treated as a guest", async (
   await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
 });
+
+test("a guest stuck opening this computer is offered sign-in, not connection settings", async ({
+  page,
+}) => {
+  // This computer's runtime never answers, as on a cold first launch that does not come up.
+  await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => socket.close());
+  await asGuest(page);
+  const splash = page.getByRole("status", { name: "Opening Concors" });
+  await expect(splash.getByText("This is taking longer than expected.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(splash.getByRole("button", { name: "Connection settings" })).toHaveCount(0);
+  await splash.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Concors" })).toBeVisible();
+});
