@@ -14,7 +14,6 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
-  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -1227,7 +1226,21 @@ function PagedQuestions({
                     data-other-row=""
                     className={`${letteredOptionRow} ${optionCard(true)}`}
                   >
-                    <OptionLetter index={options.length} selected />
+                    {q.multiSelect ? (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked
+                        aria-label="Something else"
+                        disabled={disabled}
+                        className="mobile-hit-area flex w-[18px] shrink-0 justify-center rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        onClick={chooseOther}
+                      >
+                        <ChoiceMark multiple selected />
+                      </button>
+                    ) : (
+                      <OptionLetter index={options.length} selected />
+                    )}
                     <OtherField
                       aria-label={`Other answer: ${q.question}`}
                       placeholder={q.placeholder ?? "Something else…"}
@@ -1240,19 +1253,6 @@ function PagedQuestions({
                         if (waiting || q.required === false) advance();
                       }}
                     />
-                    {q.multiSelect && (
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked
-                        aria-label="Something else"
-                        disabled={disabled}
-                        className="mobile-hit-area shrink-0 rounded-[4px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        onClick={chooseOther}
-                      >
-                        <ChoiceMark multiple selected />
-                      </button>
-                    )}
                   </div>
                 ) : (
                   <button
@@ -1266,11 +1266,11 @@ function PagedQuestions({
                     className={`group/choice ${letteredOptionRow} ${optionCard(false)}`}
                     onClick={chooseOther}
                   >
-                    <OptionLetter index={options.length} selected={false} />
+                    <RowMark index={options.length} multiple={!!q.multiSelect} selected={false} />
                     <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
                       Something else
                     </span>
-                    <RowEnd multiple={!!q.multiSelect} selected={false} />
+                    {!q.multiSelect && <RowEnd selected={false} />}
                   </button>
                 ))}
             </div>
@@ -1448,7 +1448,7 @@ function OptionRow({
         className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
         onClick={onPick}
       >
-        <OptionLetter index={index} selected={selected} />
+        <RowMark index={index} multiple={multiple} selected={selected} />
         <span ref={measure} className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-ds-2">
             <span
@@ -1472,7 +1472,7 @@ function OptionRow({
             </span>
           )}
         </span>
-        <RowEnd multiple={multiple} selected={selected} />
+        {!multiple && <RowEnd selected={selected} />}
       </button>
     </SidebarTooltip>
   );
@@ -1532,16 +1532,37 @@ function focusRow(row: HTMLElement) {
 }
 
 /**
- * A paged row's right end: a multiple choice's checkbox, or, under a pointer that hovers, a
- * single choice's arrow, which says a click moves on. Touch has no hover, so no arrow.
+ * A paged row's mark on its left: a multiple choice's checkbox, in the room a letter takes, so the
+ * rows' words line up either way; a single choice's letter key. Letter keys pick either.
  */
-function RowEnd({ multiple, selected }: { multiple: boolean; selected: boolean }) {
+function RowMark({
+  index,
+  multiple,
+  selected,
+}: {
+  index: number;
+  multiple: boolean;
+  selected: boolean;
+}) {
   return multiple ? (
-    <ChoiceMark multiple selected={selected} />
+    <span aria-hidden className="flex w-[18px] shrink-0 justify-center">
+      <ChoiceMark multiple selected={selected} />
+    </span>
   ) : (
-    <ArrowRight
+    <OptionLetter index={index} selected={selected} />
+  );
+}
+
+/**
+ * A single choice's right end: a tick on the chosen row, and under a pointer that hovers on the row
+ * it is over. Touch has no hover, so only the chosen row's.
+ */
+function RowEnd({ selected }: { selected: boolean }) {
+  return (
+    <Check
       aria-hidden
-      className="mt-[3px] hidden size-ds-icon-sm shrink-0 text-fg-secondary opacity-0 transition-opacity duration-(--ds-motion-duration-fast) group-hover/choice:opacity-100 [@media(hover:hover)]:block"
+      data-row-tick=""
+      className={`mt-[3px] size-ds-icon-sm shrink-0 text-fg-secondary transition-opacity duration-(--ds-motion-duration-fast) ${selected ? "" : "hidden opacity-0 group-hover/choice:opacity-100 [@media(hover:hover)]:block"}`}
     />
   );
 }

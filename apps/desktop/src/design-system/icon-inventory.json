@@ -73,7 +73,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 7
   },
   {
     "name": "ArrowRightLeft",
@@ -274,7 +274,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 48
+    "uses": 49
   },
   {
     "name": "CheckCircle2",

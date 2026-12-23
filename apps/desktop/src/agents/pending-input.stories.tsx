@@ -798,3 +798,36 @@ export const HeaderAboveQuestion: Story = {
     await expect(header()).toBeNull();
   },
 };
+
+/**
+ * A multiple choice's checkbox sits on the left, where a letter would, with nothing at the end; a
+ * single choice keeps its letter and shows a tick at the end on the chosen row and under the pointer.
+ */
+export const RowMarkers: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const first = region.getByRole("radio", { name: /In the project/ });
+    await expect(first.firstElementChild).toHaveTextContent("A");
+    const tick = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-row-tick]");
+    await expect(getComputedStyle(tick(first) as Element).opacity).toBe("0");
+    // The tick under the pointer is CSS :hover, which only a real pointer brings (browser specs).
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    const box = region.getByRole("checkbox", { name: /Unit tests/ });
+    await expect(box.firstElementChild).not.toHaveTextContent("A");
+    await expect(box.firstElementChild?.querySelector("[class*='rounded-[4px]']")).not.toBeNull();
+    await expect(box.lastElementChild?.querySelector("[class*='rounded-[4px]']")).toBeNull();
+    await expect(tick(box)).toBeNull();
+    // Letter keys still pick.
+    await userEvent.keyboard("a");
+    await expect(box).toBeChecked();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Previous question" }));
+    await waitFor(() => expect(region.getByText("1 of 3")).toBeVisible());
+    const chosen = region.getByRole("radio", { name: /On this computer/ });
+    await expect(chosen).toBeChecked();
+    await waitFor(() => expect(getComputedStyle(tick(chosen) as Element).opacity).toBe("1"));
+  },
+};
