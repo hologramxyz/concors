@@ -147,13 +147,12 @@ export const FirstOfThree: Story = {
     const region = within(card(canvasElement));
     await waitFor(() => expect(region.getByText("1 of 3")).toBeVisible());
     await expect(region.getByRole("button", { name: "Previous question" })).toBeDisabled();
-    // Required and unanswered: the next arrow waits, and there is no button.
+    // Required and unanswered: the next arrow waits, and Skip is the only button.
     await expect(region.getByRole("button", { name: "Next question" })).toBeDisabled();
     await expect(region.getByRole("button", { name: "Dismiss" })).toBeEnabled();
     await expect(region.queryByRole("button", { name: "Cancel turn" })).toBeNull();
-    await expect(
-      region.queryByRole("button", { name: /^(Next|Skip|Submit answers?)$/ }),
-    ).toBeNull();
+    await expect(region.getByRole("button", { name: "Skip" })).toBeEnabled();
+    await expect(region.queryByRole("button", { name: /^(Next|Submit answers?)$/ })).toBeNull();
     const recommended = region.getByRole("radio", { name: /In the project\s*Recommended/ });
     // Only marked, never chosen for the person.
     await expect(recommended).not.toBeChecked();
@@ -208,7 +207,6 @@ export const TypedAnswerSubmits: Story = {
     await settled(canvasElement);
     const box = region.getByRole("textbox", { name: "Anything else to keep in mind?" });
     await userEvent.type(box, "  Keep the API stable  ");
-    await expect(region.queryByRole("button", { name: "Skip" })).toBeNull();
     await userEvent.click(region.getByRole("button", { name: "Submit answers" }));
     await expect(args.onRespond).toHaveBeenCalledWith({
       answers: {
@@ -255,9 +253,8 @@ export const SingleQuestion: Story = {
     await expect(region.queryByText(/of 1/)).toBeNull();
     await expect(region.queryByRole("button", { name: "Next question" })).toBeNull();
     await expect(region.getByRole("button", { name: "Dismiss" })).toBeVisible();
-    await expect(
-      region.queryByRole("button", { name: /^(Next|Skip|Submit answers?)$/ }),
-    ).toBeNull();
+    await expect(region.getByRole("button", { name: "Skip" })).toBeVisible();
+    await expect(region.queryByRole("button", { name: /^(Next|Submit answers?)$/ })).toBeNull();
   },
 };
 
@@ -450,10 +447,8 @@ export const SteadyBottomRow: Story = {
     const section = card(canvasElement);
     const region = within(section);
     const row = () => section.querySelector<HTMLElement>("[data-question-actions]");
-    // A required single choice: no button, the room kept.
-    await expect(
-      region.queryByRole("button", { name: /^(Next|Skip|Submit answers?)$/ }),
-    ).toBeNull();
+    // A required single choice: no button of its own, the room kept.
+    await expect(region.queryByRole("button", { name: /^(Next|Submit answers?)$/ })).toBeNull();
     const empty = row()?.getBoundingClientRect().height ?? 0;
     await expect(empty).toBeGreaterThan(0);
     await userEvent.click(region.getByRole("textbox", { name: /^Other answer/ }));
@@ -667,8 +662,13 @@ export const ControlsInTheBottomRow: Story = {
     await expect(
       Array.from(title?.querySelectorAll("button") ?? []).map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Dismiss"]);
-    // A single choice: paging and Dismiss, no button of its own.
-    await expect(controls(section)).toEqual(["Previous question", "1 of 3", "Next question"]);
+    // A single choice: paging and Skip, no button of its own.
+    await expect(controls(section)).toEqual([
+      "Previous question",
+      "1 of 3",
+      "Next question",
+      "Skip",
+    ]);
     await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
     await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
     await expect(controls(section)).toEqual([
@@ -676,16 +676,17 @@ export const ControlsInTheBottomRow: Story = {
       "2 of 3",
       "Next question",
       "0 selected",
+      "Skip",
       "Next",
     ]);
   },
 };
 
 /**
- * In a card 342 wide the bottom row's widest case, a multiple choice last with its count and
- * "Submit answers", still keeps to one line.
+ * At a desktop's width the bottom row's widest case, a multiple choice last with its count, Skip
+ * and "Submit answers", keeps to one line.
  */
-export const BottomRowOneLineAtPhoneWidth: Story = {
+export const BottomRowOneLineAtDesktopWidth: Story = {
   args: {
     paged: true,
     pending: {
@@ -693,13 +694,6 @@ export const BottomRowOneLineAtPhoneWidth: Story = {
       questions: three.questions.slice(0, 2),
     },
   },
-  decorators: [
-    (Story) => (
-      <div className="w-[342px]">
-        <Story />
-      </div>
-    ),
-  ],
   play: async ({ canvasElement }) => {
     const section = card(canvasElement);
     const region = within(section);
@@ -758,7 +752,7 @@ export const SingleQuestionBottomRow: Story = {
   args: { paged: true, pending: single },
   play: async ({ canvasElement }) => {
     const section = card(canvasElement);
-    await expect(controls(section)).toEqual([]);
+    await expect(controls(section)).toEqual(["Skip"]);
     await expect(within(section).getByRole("button", { name: "Dismiss" })).toBeVisible();
   },
 };
@@ -896,5 +890,82 @@ export const CountNotSelectable: Story = {
     await waitFor(() => expect(region.getByText("0 selected")).toBeVisible());
     await expect(getComputedStyle(region.getByText("0 selected")).userSelect).toBe("none");
     await expect(getComputedStyle(region.getByText("2 of 3")).userSelect).toBe("none");
+  },
+};
+
+/**
+ * Skip passes a question over and moves on: a required one is sent as "Skipped", the others with
+ * their real answers. Paging back, the skipped question shows unanswered, and its next arrow is on.
+ */
+export const SkipSendsSkipped: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const region = within(card(canvasElement));
+    await userEvent.type(region.getByRole("textbox", { name: /^Other answer/ }), "Shared");
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    // A second click right after the change is held back, Skip's too.
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await expect(region.getByText("2 of 3")).toBeVisible();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("button", { name: "Previous question" }));
+    await waitFor(() => expect(region.getByText("1 of 3")).toBeVisible());
+    await expect(region.queryByRole("radio", { checked: true })).toBeNull();
+    await expect(region.getByRole("textbox", { name: /^Other answer/ })).toHaveValue("");
+    await expect(region.getByRole("button", { name: "Next question" })).toBeEnabled();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Next question" }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await userEvent.type(region.getByRole("textbox", { name: /Anything else/ }), "Keep it small");
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Submit answers" }));
+    await expect(args.onRespond).toHaveBeenCalledWith({
+      answers: { store: ["Skipped"], checks: ["Unit tests"], notes: ["Keep it small"] },
+    });
+  },
+};
+
+/** Skip clears what was chosen on its question, and with every question skipped, it dismisses. */
+export const SkipEveryQuestionDeclines: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const region = within(card(canvasElement));
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Previous question" }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await expect(region.getByRole("checkbox", { name: /Unit tests/ })).not.toBeChecked();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Next question" }));
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await expect(args.onRespond).toHaveBeenCalledTimes(1);
+    await expect(args.onRespond).toHaveBeenCalledWith({ decision: "decline" });
+  },
+};
+
+/** A required choice with nothing to type has no Skip: there would be no word to send for it. */
+export const NoSkipWithoutTypedAnswer: Story = {
+  args: {
+    paged: true,
+    pending: {
+      ...single,
+      questions: single.questions.map((q) => ({ ...q, allowOther: false })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const region = within(card(canvasElement));
+    await expect(region.queryByRole("button", { name: "Skip" })).toBeNull();
+    await expect(region.queryByRole("textbox")).toBeNull();
   },
 };

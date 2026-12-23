@@ -873,7 +873,9 @@ const SETTLE = Number.parseInt(primitive.motion.duration.slow, 10);
 /**
  * The chat's question card, one question at a time: the question as its title with the X that
  * dismisses it beside it, the Needs you dialog's lettered rows, and one row of controls under them:
- * arrows and a count to page on its left, the answer's buttons on its right. A single choice answers its question and
+ * arrows and a count to page on its left, Skip and the answer's button on its right. Skip passes a
+ * question over: a required one is sent as "Skipped", and with nothing answered at all the request
+ * is dismissed. A single choice answers its question and
  * moves on; a multiple choice or a typed answer waits for Next. The last one sends every answer
  * at once, as the stacked card does, built the same way. It has no Cancel turn: the composer
  * stops the turn. Secret questions, sign-in pages and approvals never come here (`pageable`).
@@ -917,7 +919,10 @@ function PagedQuestions({
       : "";
   const answered = (state: State, question: AgentPending["questions"][number]) =>
     !!state.answers[question.id]?.length || !!typed(state, question).trim();
-  const state: State = { answers, other, otherOpen };
+  const [skipped, setSkipped] = useState<Record<string, boolean>>({});
+  const state: State = { answers, other, otherOpen, skipped };
+  // Answering a question takes back its Skip.
+  const unskip = () => setSkipped((current) => ({ ...current, [q.id]: false }));
   const beat = useRef<number | undefined>(undefined);
   const stopBeat = () => window.clearTimeout(beat.current);
   // Whether a click from the pointer is ignored now; `settling` only marks it for tests, nothing
@@ -1005,15 +1010,24 @@ function PagedQuestions({
   // Sends every answer, as the stacked card builds them; a required question left unanswered is
   // shown instead.
   const submit = (current: State) => {
-    const missing = questions.findIndex((x) => x.required !== false && !answered(current, x));
+    const missing = questions.findIndex(
+      (x) => x.required !== false && !answered(current, x) && !current.skipped[x.id],
+    );
     if (missing >= 0) {
       go(missing);
+      return;
+    }
+    // Nothing answered at all, every question skipped: the request is dismissed.
+    if (!questions.some((x) => answered(current, x)) && pending.decisions.includes("decline")) {
+      void onRespond({ decision: "decline" });
       return;
     }
     void onRespond({
       answers: Object.fromEntries(
         questions.map((x) => {
           const words = typed(current, x);
+          if (!answered(current, x) && current.skipped[x.id] && x.required !== false)
+            return [x.id, [SKIPPED]];
           return [
             x.id,
             [
@@ -1025,12 +1039,30 @@ function PagedQuestions({
       ),
     });
   };
+  // Passes over the question, leaving it unanswered, and moves on; the last one sends.
+  const skip = () => {
+    if (disabled) return;
+    stopBeat();
+    const next: State = {
+      answers: { ...answers, [q.id]: [] },
+      other: { ...other, [q.id]: "" },
+      otherOpen: { ...otherOpen, [q.id]: false },
+      skipped: { ...skipped, [q.id]: true },
+    };
+    setAnswers(next.answers);
+    setOther(next.other);
+    setOtherOpen(next.otherOpen);
+    setSkipped(next.skipped);
+    if (page < last) go(page + 1);
+    else submit(next);
+  };
   const advance = (current: State = state) => {
     if (disabled) return;
     if (page < last) go(page + 1);
     else submit(current);
   };
   const pick = (label: string) => {
+    unskip();
     if (q.multiSelect) {
       setAnswers((current) => {
         const shown = current[q.id] ?? [];
@@ -1045,6 +1077,7 @@ function PagedQuestions({
       answers: { ...answers, [q.id]: [label] },
       other: { ...other, [q.id]: "" },
       otherOpen: { ...otherOpen, [q.id]: false },
+      skipped: { ...skipped, [q.id]: false },
     };
     setAnswers(next.answers);
     setOther(next.other);
@@ -1061,12 +1094,14 @@ function PagedQuestions({
   // when it has words; empty, it puts the caret in the field, where typing ticks it.
   const toggleOther = (row: HTMLElement | null) => {
     stopBeat();
+    unskip();
     if (otherOpen[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: false }));
     else if (other[q.id]) setOtherOpen((current) => ({ ...current, [q.id]: true }));
     else row?.querySelector("textarea")?.focus();
   };
   const changeText = (value: string) => {
     stopBeat();
+    unskip();
     setOther((current) => ({ ...current, [q.id]: value }));
     // Words in "Something else" choose it, in place of a single choice's pick.
     if (options.length) setOtherOpen((current) => ({ ...current, [q.id]: value !== "" }));
@@ -1080,15 +1115,13 @@ function PagedQuestions({
   const count = chosen.length + (otherOpen[q.id] && other[q.id]?.trim() ? 1 : 0);
   const finish = last === 0 ? "Submit answer" : "Submit answers";
   const multiple = !!q.multiSelect && !!options.length;
-  // Skip for an optional question with nothing given. A multiple choice always has Next, off until
-  // something is chosen; other questions get it once words are typed. A required single choice
-  // answers itself, so it has no button, though its row keeps the room one takes.
+  // A multiple choice always has Next, off until something is chosen; other questions get it once
+  // words are typed. A single choice answers itself, so it has none, though its row keeps the room
+  // one takes. Skip sits before it on every question it can pass over.
   const action =
-    q.required === false && !waiting
-      ? { label: "Skip", variant: "outline" as const, ready: true }
-      : multiple || (waiting && !!typed(state, q).trim())
-        ? { label: page === last ? finish : "Next", variant: "default" as const, ready: waiting }
-        : undefined;
+    multiple || (waiting && !!typed(state, q).trim())
+      ? { label: page === last ? finish : "Next", ready: waiting }
+      : undefined;
   // The agent's short label for the question, a line above it; not when it only numbers it.
   const header = q.header.trim();
   const shownHeader =
@@ -1335,7 +1368,11 @@ function PagedQuestions({
                     size="icon-sm"
                     className="mobile-hit-area"
                     aria-label="Next question"
-                    disabled={disabled || page === last || (q.required !== false && !waiting)}
+                    disabled={
+                      disabled ||
+                      page === last ||
+                      (q.required !== false && !waiting && !skipped[q.id])
+                    }
                     onClick={() => go(page + 1)}
                   >
                     <ChevronRight aria-hidden />
@@ -1353,10 +1390,20 @@ function PagedQuestions({
             </div>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-ds-2">
+            {skippable(q) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mobile-hit-area"
+                disabled={disabled}
+                onClick={skip}
+              >
+                Skip
+              </Button>
+            )}
             {action && (
               <Button
                 type="button"
-                variant={action.variant}
                 className="mobile-hit-area"
                 disabled={disabled || !action.ready}
                 onClick={() => advance()}
@@ -1383,6 +1430,22 @@ interface State {
   answers: Record<string, string[]>;
   other: Record<string, string>;
   otherOpen: Record<string, boolean>;
+  /** Questions passed over with Skip, and not answered since. */
+  skipped: Record<string, boolean>;
+}
+
+/**
+ * The answer a required question passed over with Skip is sent with: in words, as a typed answer
+ * would be, so the agent reads that it was skipped. Never shown in the card.
+ */
+const SKIPPED = "Skipped";
+
+/**
+ * Whether Skip can pass over a question: an optional one, or one that takes a typed answer, which
+ * then says it was skipped. A required choice with nothing to type has no word for that.
+ */
+function skippable(question: AgentPending["questions"][number]) {
+  return question.required === false || question.allowOther !== false || !question.options?.length;
 }
 
 /**
