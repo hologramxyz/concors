@@ -9,7 +9,8 @@ export interface SegmentedOption<T extends string> {
 
 /**
  * A choice between a few equal options (List / Board): a radio group whose thumb, ink with white
- * text (white with ink text in dark), slides between equal halves. Arrow keys move the choice, as in any radio
+ * text (white with ink text in dark), slides between equal segments, inset the same on every side;
+ * a taller track (a min-height) stretches the segments, so their labels stay centred. Arrow keys move the choice, as in any radio
  * group; the thumb slides on the design system's switch timing and jumps under reduced motion.
  * Disabled, the thumb turns neutral grey.
  */
@@ -64,7 +65,8 @@ function SegmentedControl<T extends string>({
           disabled ? "bg-(--ds-segmented-thumb-disabled)" : "bg-(--ds-segmented-thumb)",
         )}
         style={{
-          width: `calc((100% - 4px) / ${options.length})`,
+          // The track's padding (p-0.5) each side, so the thumb has the same inset all round.
+          width: `calc((100% - var(--spacing) * 1) / ${options.length})`,
           transform: `translateX(${index * 100}%)`,
         }}
       />
@@ -83,7 +85,7 @@ function SegmentedControl<T extends string>({
             disabled={disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "inline-flex h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-ds-icon-xs",
+              "inline-flex min-h-7 items-center justify-center gap-1.5 rounded-ds-pill px-ds-3 text-[length:var(--text-ui)] font-medium transition-colors duration-(--ds-motion-duration-fast) outline-none focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch) [&_svg:not([class*='size-'])]:size-ds-icon-xs",
               disabled
                 ? "cursor-default text-(--ds-segmented-thumb-ink-disabled)"
                 : checked

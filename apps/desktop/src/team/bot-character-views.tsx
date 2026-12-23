@@ -672,6 +672,8 @@ const LOOKS = (
   palette,
   face,
 }));
+/** What New bot opens on: the first tile, in its own colour. */
+const FIRST_LOOK = LOOKS[0] ?? null;
 
 function glyph(look: CharacterAppearance, size = 32) {
   return (
@@ -847,7 +849,12 @@ export function NewBotStudio({
   const { stacked } = useStacked();
   const summaryId = useId();
   const [template, setTemplate] = useState("");
-  const [chosen, setChosen] = useState<CharacterAppearance | null>(null);
+  // It opens on the first avatar, chosen, as the preview shows it; only the template is left to pick.
+  const [chosen, setChosen] = useState<CharacterAppearance | null>(() => FIRST_LOOK);
+  const announce = useRef(onAppearance);
+  useEffect(() => {
+    if (FIRST_LOOK) announce.current({ ...FIRST_LOOK });
+  }, []);
   const handle = freeBotName(template === "Custom" ? "bot" : template.toLowerCase(), taken);
   const ready = !!chosen && !!template && canCreate && !busy;
   const hint =
