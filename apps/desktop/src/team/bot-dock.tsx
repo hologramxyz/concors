@@ -78,6 +78,7 @@ import {
   floatMaxHeight,
   floatMin,
   floatRoom,
+  inGap,
   resizeSize,
   restoreRow,
   rowRight,
@@ -893,6 +894,50 @@ function Dock(props: Props & { page: string }) {
       for (const event of events) row.removeEventListener(event, taken);
     };
   }, [pages, props.page, available, compact]);
+  // The gap between two chats is the row's for a sideways swipe, though a press there still goes to
+  // the page behind. Listened for only while the pointer is over one, as a listener that may stop
+  // the page scrolling holds up every scroll. A swipe is the row's, or not, from where it began.
+  const several = windows.open.length > 1 && !compact;
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row || !several) return;
+    let on = false;
+    let last = 0;
+    let ours = false;
+    const over = (point: { clientX: number; clientY: number }) =>
+      inGap(
+        { x: point.clientX, y: point.clientY },
+        [...placesOf(chatRefs.current).values()].filter((box) => {
+          const edge = row.getBoundingClientRect();
+          return box.right > edge.left && box.left < edge.right;
+        }),
+      );
+    const wheel = (event: WheelEvent) => {
+      const by = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      if (event.timeStamp - last > 200)
+        ours =
+          Math.abs(by) > (event.shiftKey ? 0 : Math.abs(event.deltaY)) &&
+          over(event) &&
+          !!(event.target as Element).closest("[data-content-panel]");
+      last = event.timeStamp;
+      if (!ours) return;
+      event.preventDefault();
+      scrollTo.current = null;
+      row.scrollLeft += by * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
+    };
+    const listen = (next: boolean) => {
+      if (next === on) return;
+      on = next;
+      if (on) window.addEventListener("wheel", wheel, { capture: true, passive: false });
+      else window.removeEventListener("wheel", wheel, { capture: true });
+    };
+    const point = (event: PointerEvent) => listen(event.pointerType === "mouse" && over(event));
+    window.addEventListener("pointermove", point, { passive: true });
+    return () => {
+      listen(false);
+      window.removeEventListener("pointermove", point);
+    };
+  }, [several]);
   // Once the panel has opened (not while it does), the chats it lists render out of sight.
   // Not a bot whose chat opens full page, nor the one this page already is.
   const listed =

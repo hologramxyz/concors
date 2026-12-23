@@ -44,6 +44,24 @@ export function dockTakes(widths: number[], row: number, panelOpen: boolean) {
   return rowRight(panelOpen) + (chats > 0 ? chats + gap : 0);
 }
 
+/** Whether a point is in the gap between two chats of the row, over the height both have. */
+export function inGap(
+  point: { x: number; y: number },
+  boxes: { left: number; right: number; top: number; bottom: number }[],
+) {
+  const row = [...boxes].sort((a, b) => a.left - b.left);
+  return row.some((box, i) => {
+    const next = row[i + 1];
+    return (
+      !!next &&
+      point.x >= box.right &&
+      point.x <= next.left &&
+      point.y >= Math.max(box.top, next.top) &&
+      point.y <= Math.min(box.bottom, next.bottom)
+    );
+  });
+}
+
 // The parent is the workspace pane, which can resize independently of the app window. Too narrow
 // for one chat at its minimum beside the rail, the dock is as it always was there: one surface at a
 // time, a chat in the rail's place with its way back to the list.
