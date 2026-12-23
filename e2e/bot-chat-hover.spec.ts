@@ -311,9 +311,7 @@ test("the launcher's faces stay still when it comes back after a hover", async (
   }
 });
 
-test("the Bots panel's X and Esc close everything, even reached from a chat's back arrow", async ({
-  page,
-}) => {
+test("the Bots panel's X, Esc and a press outside close only the panel", async ({ page }) => {
   test.setTimeout(120_000);
   await team(page, ["pm", "scribe", "research"]);
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
@@ -321,18 +319,25 @@ test("the Bots panel's X and Esc close everything, even reached from a chat's ba
   const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
   const chat = dock.getByRole("region", { name: "pm", exact: true });
   const search = dock.getByRole("searchbox", { name: "Search bots" });
-  for (const how of ["X", "Escape"]) {
+  await launcher.click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await expect(chat).toBeVisible();
+  // A chat has no way back to the list: the rail beside it is.
+  await expect(dock.getByRole("button", { name: "All bots" })).toHaveCount(0);
+  for (const how of ["X", "Escape", "outside"]) {
     await launcher.click();
-    await dock.getByRole("button", { name: "pm", exact: true }).click();
-    await expect(chat).toBeVisible();
-    // The back arrow is the way from a chat to the list.
-    await dock.getByRole("button", { name: "All bots" }).click();
     await expect(search).toBeVisible();
-    if (how === "X") await dock.getByRole("button", { name: "Close bot chats" }).click();
-    else await page.keyboard.press("Escape");
+    if (how === "X")
+      await dock
+        .getByRole("button", { name: "Close bot chats" })
+        .filter({ visible: true })
+        .last()
+        .click();
+    else if (how === "Escape") await page.keyboard.press("Escape");
+    else await page.mouse.click(400, 300);
     await expect(launcher).toBeVisible();
     await expect(search).toHaveCount(0);
-    await expect(chat).toBeHidden();
+    await expect(chat).toBeVisible();
   }
 });
 
@@ -646,7 +651,7 @@ test("with two floating chats, resizing one leaves the other its room", async ({
   await dock.getByRole("button", { name: "pm", exact: true }).click();
   const pm = dock.getByRole("region", { name: "pm", exact: true });
   await expect(pm).toBeVisible();
-  await pm.getByRole("button", { name: "All bots" }).click();
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await dock.getByRole("button", { name: "scribe", exact: true }).click();
   const scribe = dock.getByRole("region", { name: "scribe", exact: true });
   await expect(pm).toBeVisible();

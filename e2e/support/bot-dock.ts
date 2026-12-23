@@ -18,8 +18,8 @@ function newBotDialog(page: Page) {
 }
 
 /**
- * The Bots list. With one bot the launcher is its face and opens its chat, so the list is that
- * chat's All bots.
+ * The Bots list: the launcher opens it. In a narrow pane, where a chat stands in for the launcher,
+ * it is that chat's All bots.
  */
 export async function openBotList(page: Page) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
@@ -31,7 +31,7 @@ export async function openBotList(page: Page) {
   return dock;
 }
 
-/** A bot's floating chat: straight from the launcher with one bot, from the list with more. */
+/** A bot's floating chat, picked from the list (or already open beside it). */
 export async function openBotChat(page: Page, name: string) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   await botLauncher(page).click();

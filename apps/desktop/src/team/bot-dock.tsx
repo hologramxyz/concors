@@ -520,24 +520,24 @@ function Dock(props: Props) {
   const handOver = (from: Element) => {
     if (dock.current && from instanceof HTMLElement) morphFrom.current = leave(from, dock.current);
   };
-  // A press outside puts the panel away: it shrinks into the launcher, or, with chats waiting
-  // behind it, turns back into them.
+  // A press outside puts the panel away: it shrinks back into the rail and the chats beside it
+  // stay as they are. In a narrow pane, where the panel stood in for the chat, it turns back into it.
   const dismiss = () => {
     opening.current = false;
     const panel = panelRef.current;
     if (!panel || compact) return setOpen(false);
-    if (windows.open.length) {
+    if (layout.narrow && windows.open.length) {
       handOver(panel);
       return setOpen(false);
     }
     shrinkInto(panel, () => setOpen(false));
   };
   const dismissOutside = useEffectEvent(dismiss);
-  // The panel's X and Esc close everything, whichever way the panel was reached: the chats waiting
-  // behind it go too, and the panel shrinks into the launcher. Only a chat's back arrow leads from
-  // a chat to the list.
+  // The panel's X and Esc close the panel, back into the rail, and leave the chats beside it open.
+  // In a narrow pane, where one surface shows at a time, they close everything, as there.
   const closeAll = () => {
     opening.current = false;
+    if (!layout.narrow) return dismiss();
     const put = () => {
       setWindows((prev) =>
         prev.open.reduce((next, key) => changeWindow(next, key, "minimize", layout.capacity), prev),
@@ -638,11 +638,11 @@ function Dock(props: Props) {
     keys.flatMap((key) => entries.find((e) => e.key === key) ?? []);
   const active = lookup(windows.open);
   const minimized = lookup(windows.minimized);
-  // One surface at a time: the panel puts the chats away for as long as it is open, leaving their
-  // drafts and scroll positions intact.
-  const visible = open ? [] : active;
-  // One surface at a time: the launcher hides while the panel or a floating chat is open.
-  const showRail = open || !visible.length;
+  // Every open chat stays on screen beside the rail, the panel open or not. A narrow pane has room
+  // for one surface at a time: the panel puts the chat away for as long as it is open, leaving its
+  // draft and scroll intact, and the chat takes the rail's place.
+  const visible = layout.narrow && open ? [] : active;
+  const showRail = !layout.narrow || open || !visible.length;
   // The bot whose full chat this page is (on Teams) is not in the launcher or the panel as well;
   // when it is the only bot, the launcher waits until the person leaves its chat.
   const fullChat =
@@ -655,8 +655,11 @@ function Dock(props: Props) {
       !(fullChat && entry.draft?.room === fullChat) &&
       (compact || !windows.open.includes(entry.key)),
   );
-  const onlyOnPage = !!entries.length && !stacked.length;
-  const showLauncher = !open && !visible.length && !shrinking && !onlyOnPage;
+  // Only when the page is that bot's full chat; with every other bot's chat open the launcher is
+  // the plain one, so the panel and New bot stay in reach.
+  const onlyOnPage =
+    !!fullChat && !!entries.length && entries.every((entry) => entry.draft?.room === fullChat);
+  const showLauncher = !open && (!layout.narrow || !visible.length) && !shrinking && !onlyOnPage;
   const faces = clusterFaces(stacked, clusterLimitFor(compact, row));
   // The dot is about the first bot in the list needing the person whose chat is not on screen:
   // on the launcher that is its front face (the list puts attention first, and no chat is on
@@ -685,12 +688,6 @@ function Dock(props: Props) {
   // `from` is what the panel grows out of: the launcher, or the chat that asked for all bots.
   const openList = (from?: Element | null) => {
     fail("");
-    // With one bot in it, the launcher is that bot's face, so it opens that bot's chat.
-    const [only] = stacked;
-    if (!compact && stacked.length === 1 && only && !only.indexed && from === launcherRef.current) {
-      void openChat(only);
-      return;
-    }
     if (from && !compact) {
       if (from === launcherRef.current) morphFrom.current = boxOf(from);
       else handOver(from);
@@ -701,12 +698,14 @@ function Dock(props: Props) {
     opening.current = false;
     setOpen(false);
   };
-  // The last chat on screen shrinks into the launcher before it goes.
+  // A chat goes only by its own X, and its bot is back in the rail. It stays mounted, hidden, so
+  // its draft and scroll are there next time. In a narrow pane it shrinks into the launcher.
   const hideChat = (entry: BotEntry) => {
     const change = () =>
       setWindows((prev) => changeWindow(prev, entry.key, "minimize", layout.capacity));
     const element = chatRefs.current.get(entry.key);
-    if (open || !element || visible.length !== 1 || visible[0] !== entry) return change();
+    if (!layout.narrow || open || !element || visible.length !== 1 || visible[0] !== entry)
+      return change();
     shrinkInto(element, change);
   };
   const openChat = async (entry: BotEntry) => {
@@ -733,13 +732,18 @@ function Dock(props: Props) {
         return;
       }
       const width = dock.current?.parentElement?.clientWidth ?? panelWidth;
-      // The panel turns into the chat in its place: the chat grows out of the panel's box as the
-      // panel's content fades.
+      const fit = dockLayout(width);
+      // The panel goes back into the rail as the chat grows out beside it. In a narrow pane the
+      // panel turns into the chat in its place.
       const panel = panelRef.current;
       const launcher = launcherRef.current;
-      if (panel) handOver(panel);
-      else if (launcher) morphFrom.current = boxOf(launcher);
-      setWindows((prev) => changeWindow(prev, entry.key, "open", dockLayout(width).capacity));
+      if (panel && fit.narrow) handOver(panel);
+      else {
+        if (panel) shrinkInto(panel, () => undefined);
+        morphFrom.current = launcherBox.current;
+        if (launcher) morphFrom.current = boxOf(launcher);
+      }
+      setWindows((prev) => changeWindow(prev, entry.key, "open", fit.capacity));
       setOpen(false);
     } catch (err) {
       if (!opening.current) return;
@@ -878,7 +882,7 @@ function Dock(props: Props) {
             tabIndex={-1}
             aria-label={scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name}
             onKeyDown={(e) => {
-              if (!open && e.key === "Escape" && !e.defaultPrevented) {
+              if (layout.narrow && !open && e.key === "Escape" && !e.defaultPrevented) {
                 e.stopPropagation();
                 hideChat(current);
               }
@@ -923,8 +927,8 @@ function Dock(props: Props) {
               }}
             >
               {!showRail && (
-                // With the launcher hidden, the way back to every bot carries its dot: another
-                // bot needing the person still shows while they are in this chat.
+                // A narrow pane's chat stands in for the rail, so it has the way back to every
+                // bot, with the rail's dot: another bot needing the person still shows there.
                 <Button
                   variant="ghost"
                   size="icon"

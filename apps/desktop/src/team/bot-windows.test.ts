@@ -6,6 +6,9 @@ import {
   clusterLimitFor,
   dismissesDirectory,
   dockLayout,
+  rowLayout,
+  rowRight,
+  rowWidth,
   emptyWindows,
   fitWindows,
   floatMaxHeight,
@@ -14,13 +17,33 @@ import {
   resizeSize,
 } from "./bot-windows";
 
-it("reserves the launcher, gaps and margins before showing another full chat", () => {
-  expect(dockLayout(471).withRail).toBe(false);
-  expect(dockLayout(472).withRail).toBe(true);
-  expect(dockLayout(787).withDirectory).toBe(false);
-  expect(dockLayout(788).withDirectory).toBe(true);
-  expect(dockLayout(867).capacity).toBe(1);
-  expect(dockLayout(868).capacity).toBe(2);
+it("ends the row of chats just left of the rail, or of the panel while it is open", () => {
+  // The 16 margin, the 44 rail or the 360 panel, and the 12 gap.
+  expect(rowRight(false)).toBe(72);
+  expect(rowRight(true)).toBe(388);
+  expect(rowWidth(1200, false)).toBe(1112);
+  expect(rowWidth(1200, true)).toBe(796);
+  // Narrower than one chat at its minimum beside the rail: one surface at a time, as before.
+  expect(dockLayout(407).narrow).toBe(true);
+  expect(dockLayout(408).narrow).toBe(false);
+  expect(dockLayout(407).capacity).toBe(1);
+  expect(dockLayout(408).capacity).toBe(Infinity);
+});
+
+it("puts the newest chat at the right end, and scrolls by exactly what does not fit", () => {
+  // Two fit: against the right end, oldest on the left.
+  expect(rowLayout([384, 384], 1112)).toEqual({ lefts: [332, 728], range: 0, total: 780 });
+  // Four do not: the row scrolls by what is over, and at rest the oldest starts that far off.
+  expect(rowLayout([384, 384, 384, 384], 1112)).toEqual({
+    lefts: [-460, -64, 332, 728],
+    range: 460,
+    total: 1572,
+  });
+  // The panel open narrows the row, so the same chats slide left.
+  expect(rowLayout([384, 384], 796).lefts).toEqual([16, 412]);
+  // Widening one pushes the chats before it left, never squeezing them.
+  expect(rowLayout([384, 600], 1112)).toEqual({ lefts: [116, 512], range: 0, total: 996 });
+  expect(rowLayout([], 1112)).toEqual({ lefts: [], range: 0, total: 0 });
 });
 
 it("keeps separate conversations with the same name and restores without duplicates", () => {

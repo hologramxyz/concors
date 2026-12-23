@@ -13,21 +13,49 @@ export function clusterLimitFor(compact: boolean, row: number) {
   return compact && row > 0 && row < narrowHeaderRow ? 2 : clusterLimit;
 }
 export const directoryWidth = 360;
-// Half the reading width, so a floating chat leaves most of the page behind it readable.
-const width = parseFloat(layout.reading) / 2;
 const gap = parseFloat(primitive.space[3]);
-const rail = parseFloat(primitive.size.touch) + gap;
-const margins = 2 * parseFloat(primitive.space[4]);
+const margin = parseFloat(primitive.space[4]);
+/** The launcher's rail: as wide as the circle it is with one bot. */
+export const railWidth = parseFloat(primitive.size.touch);
 
-// The parent is the workspace pane, which can resize independently of the app window.
-export function dockLayout(panel: number) {
-  const available = panel - margins - rail;
-  return {
-    capacity: available >= width * 2 + gap ? 2 : 1,
-    // The directory opens above the launcher, so it takes the launcher's column, not a new one.
-    withDirectory: panel - margins >= width + gap + directoryWidth,
-    withRail: available >= width,
-  };
+/**
+ * How far the row of floating chats stays from the pane's right edge: the margin, then the rail
+ * (or, while it is open, the Bots panel in its place), then the gap. Nothing in the row passes it.
+ */
+export function rowRight(panelOpen: boolean) {
+  return margin + (panelOpen ? directoryWidth : railWidth) + gap;
+}
+
+/** The row's width in a pane this wide: from the pane's left margin to its right edge. */
+export function rowWidth(pane: number, panelOpen: boolean) {
+  return Math.max(0, pane - margin - rowRight(panelOpen));
+}
+
+// The parent is the workspace pane, which can resize independently of the app window. Too narrow
+// for one chat at its minimum beside the rail, the dock is as it always was there: one surface at a
+// time, a chat in the rail's place with its way back to the list.
+export function dockLayout(pane: number) {
+  const narrow = rowWidth(pane, false) < floatMin.width;
+  return { narrow, capacity: narrow ? 1 : Infinity };
+}
+
+/**
+ * The row of floating chats, oldest first, `widths` across with the gap between, in a row `row`
+ * wide. They sit against its right end while they fit; past that the row scrolls, by exactly what
+ * does not fit, and rests at its right end with the newest beside the rail. `lefts` is where each
+ * starts, from the row's left edge, at rest.
+ */
+export function rowLayout(widths: number[], row: number) {
+  const total =
+    widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1);
+  const range = Math.max(0, total - row);
+  let left = row - total;
+  const lefts = widths.map((width) => {
+    const at = left;
+    left += width + gap;
+    return at;
+  });
+  return { lefts, range, total };
 }
 
 // The directory is a popover over the page, and may cover the composer while it is open, so it

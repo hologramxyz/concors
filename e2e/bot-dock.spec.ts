@@ -217,11 +217,16 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const pmWindow = dock.getByRole("region", { name: "pm", exact: true });
   // 60% of an 850-high window, so the page header and the first rows stay readable behind it.
   await expect(pmWindow).toHaveCSS("height", "510px");
-  // The panel turned into the chat in the launcher's corner, and the launcher stays hidden.
-  await expect(all).toBeHidden();
+  // The panel went back into the rail, which stays in the corner, and the chat opened just left
+  // of it, bottom-aligned with it.
+  await expect(all).toBeVisible();
+  const railBox = await all.boundingBox();
   const chatBox = await pmWindow.boundingBox();
-  expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
+  expect(Math.round((railBox?.x ?? 0) + (railBox?.width ?? 0))).toBe(
     Math.round(anchor.x + anchor.width),
+  );
+  expect(Math.round((chatBox?.x ?? 0) + (chatBox?.width ?? 0))).toBe(
+    Math.round((railBox?.x ?? 0) - 12),
   );
   expect(Math.round((chatBox?.y ?? 0) + (chatBox?.height ?? 0))).toBe(
     Math.round(anchor.y + anchor.height),
@@ -272,12 +277,10 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(draft).toHaveValue("Can you highlight the open items?");
   await page.screenshot({ path: testInfo.outputPath("two-bots-dark.png"), animations: "disabled" });
   await openAll();
-  // One surface at a time: the panel puts both chats away while it is open.
-  await expect(pmWindow).toBeHidden();
-  await expect(scribeWindow).toBeHidden();
-  await expect(dock.getByRole("button", { name: "pm", exact: true })).toContainText(
-    "Can you highlight the open items?",
-  );
+  // The panel opens beside the chats, which stay; their bots are not in it.
+  await expect(pmWindow).toBeVisible();
+  await expect(scribeWindow).toBeVisible();
+  await expect(dock.getByRole("button", { name: "pm", exact: true })).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("bots-directory.png"),
     animations: "disabled",
@@ -285,10 +288,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
   const third = dock.getByRole("region", { name: "bot-9", exact: true });
   await expect(third).toBeVisible();
-  await expect(pmWindow).toBeHidden();
+  await expect(pmWindow).toBeVisible();
+  await expect(scribeWindow).toBeVisible();
   await expect(secondDraft).toHaveValue("Draft a release note.");
-  await pick("pm");
-  await expect(scribeWindow).toBeHidden();
   await expect(draft).toHaveValue("Can you highlight the open items?");
 
   await page.setViewportSize({ width: 720, height: 600 });
