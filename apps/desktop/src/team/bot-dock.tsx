@@ -621,6 +621,8 @@ function Dock(props: Props & { page: string }) {
     element.setAttribute("data-sized", "");
     Object.assign(element.style, { width: `${next.width}px`, height: `${next.height}px` });
     clearPage(false);
+    // The row's edge is where the drag leaves it: nothing to move from when it ends.
+    if (pane && rowRef.current && edgeWas.current) edgeWas.current = edgeNow(pane, rowRef.current);
   };
   const endResize = () => {
     const current = gesture.current;
@@ -705,6 +707,11 @@ function Dock(props: Props & { page: string }) {
     [...chatRefs.current.values()]
       .filter((element) => element.isConnected && element.checkVisibility())
       .map((element) => element.offsetWidth);
+  const edgeNow = (pane: DOMRect, row: HTMLElement) => {
+    const { left, hidden } = rowEdge(openWidths(), pane.width, open, start);
+    // Scrolled, there is less past its left edge.
+    return { left, hidden: Math.max(0, hidden + row.scrollLeft) };
+  };
   const clearPage = (move: boolean) => {
     if (!pane || compact) return;
     const widths = openWidths();
@@ -868,9 +875,7 @@ function Dock(props: Props & { page: string }) {
     clearPage(settled);
     room.current = geometry;
     if (wide && fade && row && pane) {
-      const next = rowEdge(openWidths(), pane.width, open, start);
-      // Scrolled, there is less past its left edge.
-      const at = { left: next.left, hidden: Math.max(0, next.hidden + row.scrollLeft) };
+      const at = edgeNow(pane, row);
       const was = edgeWas.current;
       edgeWas.current = at;
       if (settled && was && (was.left !== at.left || was.hidden !== at.hidden))
