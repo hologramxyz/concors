@@ -532,16 +532,29 @@ function MobileWorkspaceContent({
     observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
     return () => observer.disconnect();
   }, [panesElement]);
+  // Which pane the keyboard was last in. Picking a tab moves focus to the tab's button, so the
+  // pane it left is remembered until focus goes somewhere that is neither a pane nor the tabs.
+  const typingIn = useRef<string | null>(null);
   useEffect(() => {
-    const root = panesElement;
-    const focused = document.activeElement?.closest<HTMLElement>(".mobile-pane-column");
-    if (!root || !selectedPaneId || !focused || focused.dataset.paneId === selectedPaneId) return;
-    root
+    const focus = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const column = target?.closest<HTMLElement>(".mobile-pane-column");
+      if (column) typingIn.current = column.dataset.paneId ?? null;
+      else if (!target?.closest(".mobile-tab-strip")) typingIn.current = null;
+    };
+    document.addEventListener("focusin", focus);
+    return () => document.removeEventListener("focusin", focus);
+  }, []);
+  const sideBySide = shown.length > 1;
+  useEffect(() => {
+    const from = typingIn.current;
+    if (!panesElement || !sideBySide || !selectedPaneId || !from || from === selectedPaneId) return;
+    panesElement
       .querySelector<HTMLElement>(
-        `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"] :is(textarea, [contenteditable="true"])`,
+        `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"] [data-composer-surface] textarea`,
       )
       ?.focus({ preventScroll: true });
-  }, [panesElement, selectedPaneId]);
+  }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
     const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
@@ -695,6 +708,13 @@ function MobileWorkspaceContent({
     const next = entries[(index + delta + entries.length) % entries.length];
     if (next) select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
   };
+  // Side by side, left and right mean the pane on that side; past the edge they turn to the tabs.
+  const focusSide = (delta: number) => {
+    const next = shown[shown.findIndex((item) => item.pane.id === pane?.id) + delta];
+    if (project && shown.length > 1 && next)
+      select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
+    else cycleTab(delta);
+  };
   const commandsAvailable = (unobscured && !page) || searchOpen;
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
@@ -747,9 +767,9 @@ function MobileWorkspaceContent({
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
   useCommand("next-tab", commandsAvailable && !!tab, () => cycleTab(1));
-  useCommand("focus-left", commandsAvailable && !!pane, () => cycleTab(-1));
+  useCommand("focus-left", commandsAvailable && !!pane, () => focusSide(-1));
   useCommand("focus-up", commandsAvailable && !!pane, () => cycleTab(-1));
-  useCommand("focus-right", commandsAvailable && !!pane, () => cycleTab(1));
+  useCommand("focus-right", commandsAvailable && !!pane, () => focusSide(1));
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
