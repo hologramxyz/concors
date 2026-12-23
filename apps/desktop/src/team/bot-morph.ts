@@ -493,16 +493,22 @@ export function unveil(element: HTMLElement, from: Box, content = 0, surface = 1
   const time = rowTime();
   // The edges that move stop at the surface's own, where its content does: beside a chat, the
   // left one would otherwise cover the one before it. Its shadow opens below and right with it (a
-  // small shape would otherwise start with a big one's), and above and left once it is open.
+  // small shape would otherwise start with a big one's), and above and left once it is open, from
+  // its edges out.
   const animations = [
     element.animate(
-      {
-        clipPath: [
-          `inset(${top}px 0px 0px ${left}px round ${round}px)`,
-          `inset(0px -${SHADOW}px -${SHADOW}px 0px round ${radius}px)`,
-        ],
-      },
-      { duration: time, easing: easing.move },
+      [
+        { clipPath: `inset(${top}px 0px 0px ${left}px round ${round}px)`, easing: easing.move },
+        {
+          clipPath: `inset(0px -${SHADOW}px -${SHADOW}px 0px round ${radius}px)`,
+          offset: time / (time + duration("fast")),
+          easing: easing.out,
+        },
+        {
+          clipPath: `inset(-${SHADOW}px -${SHADOW}px -${SHADOW}px -${SHADOW}px round ${radius}px)`,
+        },
+      ],
+      { duration: time + duration("fast") },
     ),
     ...[...element.children].map((child) =>
       child.animate(
