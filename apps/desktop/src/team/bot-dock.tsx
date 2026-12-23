@@ -56,7 +56,13 @@ type ChatEntry = BotEntry & {
 };
 
 // `returnHere` leads back to this page from a full bot chat; on Teams pages the dock knows the way.
-type Props = PersonalWorkspace & { machine: string; returnHere?: (() => void) | undefined };
+// `onTeams`: the dock is over the Teams page, where a bot's full chat may be what is showing (never
+// the phone's, which sits in a project's header).
+type Props = PersonalWorkspace & {
+  machine: string;
+  returnHere?: (() => void) | undefined;
+  onTeams?: boolean | undefined;
+};
 
 const launcherClass =
   "ds-glass pointer-events-auto relative flex h-(--ds-size-touch) shrink-0 items-center justify-center rounded-ds-pill text-fg-primary outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus disabled:opacity-(--ds-opacity-40)";
@@ -498,7 +504,7 @@ function Dock(props: Props) {
   // The bot whose full chat this page is (on Teams) is not in the launcher as well; when it is the
   // only bot, the launcher waits until the person leaves its chat.
   const fullChat =
-    !props.returnHere && (place.section === "room" || place.section === "agent-bot")
+    props.onTeams && (place.section === "room" || place.section === "agent-bot")
       ? place.room
       : undefined;
   const stacked = fullChat ? entries.filter((entry) => entry.draft?.room !== fullChat) : entries;

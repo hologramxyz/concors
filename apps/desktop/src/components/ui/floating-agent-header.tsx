@@ -82,12 +82,17 @@ export function FloatingAgentHeader({
       <div
         aria-hidden="true"
         data-agent-header-shield=""
-        className="absolute inset-x-0 top-0 z-30 h-(--edge-inset-start) pointer-coarse:pointer-events-none"
-        onWheel={(event) =>
-          root.current?.parentElement
-            ?.querySelector<HTMLElement>('[role="log"]')
-            ?.scrollBy({ left: event.deltaX, top: event.deltaY })
-        }
+        // Clear of the log's scrollbar; the column's own controls come after it, so they stay on top.
+        className="absolute top-0 right-ds-2 left-0 z-10 h-(--edge-inset-start) pointer-coarse:pointer-events-none"
+        onWheel={(event) => {
+          // Ctrl with the wheel is a zoom, not a scroll.
+          if (event.ctrlKey) return;
+          const log = root.current?.parentElement?.querySelector<HTMLElement>('[role="log"]');
+          if (!log) return;
+          // Lines or pages, as some mice report, in pixels.
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? log.clientHeight : 1;
+          log.scrollBy({ left: event.deltaX * unit, top: event.deltaY * unit });
+        }}
       />
       <div
         ref={root}

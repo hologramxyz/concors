@@ -109,6 +109,10 @@ test("headers over a conversation never let the pointer through to its messages"
   await dock.getByRole("button", { name: "Expand", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(log.getByText("Message number 29")).toBeVisible();
+  // pm's full chat is the page, so the launcher shows only the other bot.
+  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toHaveAccessibleName(
+    "Bots: scribe",
+  );
   // Messages scroll under the floating Agent header: from the log's top to its name pill, none of
   // them reacts to the pointer, and the wheel there still scrolls the log.
   const top = await log.boundingBox();
@@ -130,4 +134,30 @@ test("headers over a conversation never let the pointer through to its messages"
   });
   if (!header) throw new Error("No floating header");
   expect(await sweep(page, header)).toEqual([]);
+});
+
+test("on a narrow window a thread opens over the full chat's floating controls", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await team(page, ["pm", "scribe"]);
+  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await launcher.click();
+  await dock.getByRole("button", { name: "pm", exact: true }).click();
+  await dock.getByRole("button", { name: "Expand", exact: true }).click();
+  const log = page.getByRole("log", { name: "Conversation" });
+  const last = log.locator("[data-team-message]").last();
+  await last.hover();
+  await last.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Reply in thread" }).click();
+  const close = page.getByRole("button", { name: "Close thread" });
+  await expect(close).toBeVisible();
+  // Collapse and the header's shield stay under the thread, so its own controls take the press.
+  await close.click();
+  await expect(close).toHaveCount(0);
+  // Leaving the full chat brings pm back to the launcher.
+  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  await expect(launcher).toHaveAccessibleName("Bots: pm and scribe");
 });

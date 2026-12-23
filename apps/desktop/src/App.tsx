@@ -1175,6 +1175,7 @@ function AppContent() {
                                         returnHere={
                                           dockView === "teams" ? undefined : () => setView(dockView)
                                         }
+                                        onTeams={dockView === "teams"}
                                       />
                                     </Suspense>
                                   </Activity>

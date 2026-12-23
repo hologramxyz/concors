@@ -1331,7 +1331,9 @@ export function TeamConversation({
             </div>
           </div>
         )}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* Its own layer, so what floats over the log (the Agent header, Collapse) stays under a
+            side panel (a thread) that opens over the column on a narrow window. */}
+        <div className="relative isolate flex min-h-0 flex-1 flex-col">
           {bot && !docked && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
