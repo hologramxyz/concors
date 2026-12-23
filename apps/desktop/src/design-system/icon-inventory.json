@@ -335,20 +335,18 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "ChevronsUpDown",
     "sizes": [
       "12",
-      "14",
-      "inherits"
+      "14"
     ],
     "colors": [
-      "inherits",
       "text-fg-secondary"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "ChevronUp",
@@ -1153,6 +1151,16 @@
     "uses": 2
   },
   {
+    "name": "Maximize2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "Menu",
     "sizes": [
       "inherits"
@@ -1216,6 +1224,16 @@
       "inherits"
     ],
     "uses": 4
+  },
+  {
+    "name": "Minimize2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
   },
   {
     "name": "Minus",

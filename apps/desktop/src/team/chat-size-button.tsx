@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,7 +18,7 @@ export function ChatSizeButton({
   className?: string;
 }) {
   const label = to === "full" ? "Expand" : "Collapse";
-  const Icon = to === "full" ? ChevronsUpDown : ChevronsDownUp;
+  const Icon = to === "full" ? Maximize2 : Minimize2;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
