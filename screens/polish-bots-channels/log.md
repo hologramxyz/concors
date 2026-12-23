@@ -2,6 +2,28 @@
 
 ## Final report
 
+### Recovered after the crash, reviewed frame by frame (2026-12-23)
+
+- Steps 1 to 5 (`ce64ec36` to `17eb766b`) were already committed. The uncommitted changes were the
+  first review's fixes, finished and committed: the cover stays off the shadow's room under the
+  chats (`9aad851b`); the panel closes with its content, and the row's slide moves by offset so it
+  keeps step with its edge (`acc05186`); specs (`2c76bd85`).
+- A fresh reviewer stepped through every frame, light and dark, and found six defects, all fixed:
+  the rail's faces jumped 7px as the list opened (`86bac833`); a closing chat was an empty box
+  (`42d8d97c`); a list reopened while closing jumped to full opacity (`0ed20d57`); shadows came in
+  whole on the last frame; the rail lost its shadow and dot as it grew (`3f725cb5`); the rail was
+  empty circles for one frame on Expand (`36c18326`).
+- The fade: the page's surface laid over the row's 48 edge in nine steps, over a 1 to 8px blur, the
+  row's full height; the page behind never shows through.
+- The open: the surface is laid out at once and clipped from the rail's shape to its own on `slow`
+  (240ms), the move curve; its content scales with it and fades in on the out curve; its shadow
+  fades in after, `fast` (100ms). The row's edge and the other chats move on the same timeline.
+  Reduced motion: a `quick` (150ms) fade.
+- Checks: format, lint 0 errors (2 old warnings), typecheck, unit 358, Team stories 132 (four
+  workers; at full load some time out), specs 29.
+- `videos/bots-flow.mp4`, 64.7s, 11.6 MB, 2880x1800, 60 fps, light then dark. Local only. Stills:
+  `7-two-chats`, `7-chats-overflow` retaken, `9-*` new.
+
 ### Rail, panel and a row of chats (2026-12-23)
 
 - Step 1 (`cbeccb60`): the launcher is a vertical rail, 44 wide, in the corner: the same solid,
