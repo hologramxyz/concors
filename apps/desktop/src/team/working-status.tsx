@@ -21,10 +21,13 @@ import type { WorkingLoaderKind } from "./working-face";
 export function WorkingStatus({
   label,
   loader,
+  wordless = false,
   className,
 }: {
   label?: string | undefined;
   loader?: WorkingLoaderKind | undefined;
+  /** The dots alone, the words gone at once: the reply's own words are taking their place. */
+  wordless?: boolean;
   className?: string;
 }) {
   return (
@@ -34,7 +37,7 @@ export function WorkingStatus({
       className={cn("flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary", className)}
     >
       <StatusLoader kind={loader ?? "pulse"} />
-      <StatusWords text={label} />
+      {!wordless && <StatusWords text={label} />}
     </span>
   );
 }

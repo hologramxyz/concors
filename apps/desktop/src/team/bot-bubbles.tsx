@@ -380,14 +380,16 @@ export function BubbleLive({
                 "flex max-w-full min-w-0 items-center",
                 ONE_LINE_BUBBLE,
                 talking
-                  ? "pointer-events-none absolute bottom-0 left-0 animate-out duration-(--ds-motion-duration-base-out) ease-ds-in fade-out-0 fill-mode-forwards"
+                  ? "pointer-events-none absolute bottom-0 left-0 animate-out ease-ds-in animation-duration-(--ds-motion-duration-quick-out) fade-out-0 fill-mode-forwards"
                   : undefined,
               )}
               onAnimationEnd={(event) => {
                 if (talking && event.target === event.currentTarget) setLeaving(false);
               }}
             >
-              <WorkingStatus label={status} loader={loader} />
+              {/* The reply's first words take the status's place: its words go at once, so they
+                  are never drawn under the reply's, and only the dots fade out. */}
+              <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
           {talking && (

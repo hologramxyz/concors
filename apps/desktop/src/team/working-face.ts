@@ -83,10 +83,11 @@ export function workingFace(
 }
 
 /**
- * How long a tool's face holds when the turn says it is only thinking: between two tools a turn
- * runs none for a moment, and "Thinking" would flash between their words.
+ * How long a tool's face holds when the turn says it is only thinking: between two tools, or
+ * between its last tool and its reply, a turn runs none for a moment, and "Thinking" would flash
+ * between their words.
  */
-export const THINKING_HOLD = 500;
+export const THINKING_HOLD = 1000;
 
 const sameFace = (a: WorkingFace | undefined, b: WorkingFace | undefined) =>
   a === b || (!!a && !!b && a.state === b.state && a.loader === b.loader && a.label === b.label);
