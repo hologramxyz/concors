@@ -4,6 +4,7 @@ import {
   type ReactNode,
   Fragment,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -83,7 +84,8 @@ import {
   SidePanelTitle,
 } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
-import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
+import { useArrivals } from "./arrivals";
+import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
 import { useBotColor } from "./bot-color";
@@ -289,6 +291,21 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
+  // A bot conversation read at its foot stays there while what is at the foot grows (a reply
+  // arriving, a streaming bubble growing): every frame of the growth, before it is painted.
+  const followFoot = useCallback(
+    (column: HTMLDivElement) => {
+      const observer = new ResizeObserver(() => {
+        if (nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
+      });
+      observer.observe(column);
+      return () => observer.disconnect();
+    },
+    [nearEnd, end],
+  );
+  // Which messages fade and rise in as they arrive (team/arrivals.ts).
+  const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
+  arrivals.follow(!local?.newer);
   const log = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
@@ -680,11 +697,13 @@ export function TeamConversation({
   const renderWorking = (inThread: boolean) => {
     const turns = inThread ? threadWorking : mainWorking;
     const outgoing = inThread ? sendingReply : sending;
+    if (bot && outgoing) arrivals.shown(outgoing.id);
     return (
       <>
         {outgoing &&
           (bot ? (
-            // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves.
+            // Sending: your bubble. Its toolbar takes no room once it is sent, so nothing moves,
+            // and the message that replaces it does not arrive again.
             <BubbleRow
               side="own"
               first
@@ -705,7 +724,8 @@ export function TeamConversation({
           ))}
         {turns.map((turn, index) => (
           <StreamingReply
-            key={turn.id}
+            // Your message's id: the row that worked before the turn existed is this one.
+            key={bot ? turn.messageId : turn.id}
             team={teamId}
             room={id}
             turn={turn}
@@ -715,11 +735,28 @@ export function TeamConversation({
             resource={thread.resource}
             nearEnd={inThread ? nearThreadEnd : nearEnd}
             end={inThread ? threadEnd : end}
+            onText={(turn, text) => arrivals.streamed(turn, text)}
           />
         ))}
-        {turns.length === 0 && (outgoing || local?.working) && (
-          <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
-        )}
+        {turns.length === 0 &&
+          (outgoing || local?.working) &&
+          (bot && outgoing && !local ? (
+            <StreamingReply
+              key={outgoing.id}
+              team={teamId}
+              room={id}
+              turn={undefined}
+              bot={bot}
+              view={view}
+              direct
+              showWorking
+              resource={thread.resource}
+              nearEnd={inThread ? nearThreadEnd : nearEnd}
+              end={inThread ? threadEnd : end}
+            />
+          ) : (
+            <WorkingRow bot={bot} direct={!!bot} status={local?.status} />
+          ))}
       </>
     );
   };
@@ -845,6 +882,12 @@ export function TeamConversation({
           <MentionText text={m.text} view={view} />
           {edited}
         </OwnMessage>
+      ) : local?.working && m.botId && m.id === latestTopId ? (
+        // A personal bot's reply, still being written: it grows and fades its new words in.
+        <LiveBubble data-team-text="" text={m.text}>
+          <BotAnswer>{m.text}</BotAnswer>
+          {edited}
+        </LiveBubble>
       ) : (
         <BotBubble data-team-text="">
           {m.botId ? <BotAnswer>{m.text}</BotAnswer> : <MentionText text={m.text} view={view} />}
@@ -864,6 +907,14 @@ export function TeamConversation({
         >
           <BubbleRow
             side={mine ? "own" : "bot"}
+            still={
+              !arrivals.arrives({
+                id: m.id,
+                createdAt: m.createdAt,
+                text: m.text,
+                fromBot: !!m.botId,
+              })
+            }
             first={!grouped}
             last={!sameGroup(m, options.next)}
             avatar={<AuthorAvatar author={author} size={24} />}
@@ -1379,6 +1430,7 @@ export function TeamConversation({
                 </div>
               )}
               <div
+                ref={bot ? followFoot : undefined}
                 data-bubble-chat={bot ? "" : undefined}
                 className={cn(
                   "mx-auto w-full max-w-ds-reading",

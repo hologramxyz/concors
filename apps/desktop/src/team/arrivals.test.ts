@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { Arrivals } from "./arrivals";
+
+const at = (seconds: number) => new Date(Date.UTC(2026, 11, 23, 12, 0, seconds)).toISOString();
+const message = (id: string, seconds: number, text = id, fromBot = false) => ({
+  id,
+  createdAt: at(seconds),
+  text,
+  fromBot,
+});
+
+describe("Arrivals", () => {
+  it("lets what a conversation opened with sit still, and new messages arrive", () => {
+    const arrivals = new Arrivals();
+    expect(arrivals.arrives(message("a", 1))).toBe(false);
+    expect(arrivals.arrives(message("b", 2))).toBe(false);
+    arrivals.open();
+    expect(arrivals.arrives(message("c", 3, "Done.", true))).toBe(true);
+  });
+
+  it("decides once: a message never starts its arrival again", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    expect(arrivals.arrives(message("a", 1))).toBe(true);
+    expect(arrivals.arrives(message("a", 1))).toBe(true);
+    const opening = new Arrivals();
+    expect(opening.arrives(message("b", 1))).toBe(false);
+    opening.open();
+    expect(opening.arrives(message("b", 1))).toBe(false);
+  });
+
+  it("does not bring in an earlier page loaded above", () => {
+    const arrivals = new Arrivals();
+    arrivals.arrives(message("latest", 50));
+    arrivals.open();
+    expect(arrivals.arrives(message("older", 10))).toBe(false);
+  });
+
+  it("does not bring in a page of newer history loaded below", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.follow(false);
+    expect(arrivals.arrives(message("newer", 60))).toBe(false);
+    arrivals.follow(true);
+    expect(arrivals.arrives(message("live", 61))).toBe(true);
+  });
+
+  it("does not bring in your message again once it has sent", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.shown("mine");
+    expect(arrivals.arrives(message("mine", 5))).toBe(false);
+  });
+
+  it("knows a settled reply as the stream it replaces, and only that one", () => {
+    const arrivals = new Arrivals();
+    arrivals.open();
+    arrivals.streamed("turn", "The project is on track");
+    expect(arrivals.arrives(message("reply", 5, "The project is on track.", true))).toBe(false);
+    // Matched once: the next reply with the same opening is a new one.
+    expect(arrivals.arrives(message("again", 6, "The project is on track.", true))).toBe(true);
+    // Your own words are never a bot's stream.
+    arrivals.streamed("turn-2", "Hello");
+    expect(arrivals.arrives(message("echo", 7, "Hello there"))).toBe(true);
+  });
+});

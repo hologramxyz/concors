@@ -3,7 +3,8 @@ import { GitFork } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { Button } from "@/components/ui/button";
 import { OwnMessage } from "@/components/ui/own-message";
-import { BotBubble, BubbleArticle, BubbleRow, BubbleToolbar } from "@/team/bot-bubbles";
+import { ArrivalsContext } from "@/team/arrivals";
+import { BotBubble, BubbleArticle, BubbleRow, BubbleToolbar, LiveBubble } from "@/team/bot-bubbles";
 import { bubbleActions, ownBubbleClass } from "@/team/bubble-classes";
 import { MessageAttachments } from "./attachment-preview";
 import type { BubbleSpot } from "./bubble-groups";
@@ -58,16 +59,25 @@ export function BubbleMessage({
   forkDisabled: boolean;
 }) {
   const bot = useContext(ChatBotContext);
+  const arrivals = useContext(ArrivalsContext);
   const own = item.kind === "user";
   const source = promptSourceLabel(item);
+  // Only what arrives at the live foot fades and rises in: paging keeps the reader's place by
+  // measuring rows, so a row loaded with a page never slides.
+  const arriving =
+    arrivals?.arrives({
+      id: item.id,
+      createdAt: item.createdAt,
+      text: item.text,
+      fromBot: !own,
+    }) ?? false;
   return (
     <BubbleArticle>
       <BubbleRow
         side={own ? "own" : "bot"}
         first={spot.first}
         last={spot.last}
-        // Paging keeps the reader's place by measuring rows, so a row never slides in.
-        still
+        still={!arriving}
         avatar={bot?.avatar(working)}
         above={
           own &&
@@ -91,6 +101,11 @@ export function BubbleMessage({
                 <p className="whitespace-pre-wrap">{item.text}</p>
               </OwnMessage>
             )
+          ) : running ? (
+            // Still being written: it grows and fades its new words in.
+            <LiveBubble text={item.text}>
+              <AgentMarkdown item={item}>{item.text}</AgentMarkdown>
+            </LiveBubble>
           ) : (
             <BotBubble>
               <AgentMarkdown item={item}>{item.text}</AgentMarkdown>

@@ -4,7 +4,7 @@ import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
 import type { Resource } from "@/data/resource-cache";
 import { BotAvatar } from "./avatars";
-import { BotBubble, BubbleRow, BubbleWorking } from "./bot-bubbles";
+import { BubbleLive, BubbleWorking } from "./bot-bubbles";
 import { MentionText } from "./parts";
 import { workingLabel } from "./working-label";
 import { WorkingStatus } from "./working-status";
@@ -16,12 +16,18 @@ type Turn = TeamRoomView["turns"][number];
 export const canStreamReplies = "streamTeamReply" in api;
 
 /** Each run has its own cursor. Room polls and a reconnect can both be behind the live text. */
-function useReply(team: string, room: string, turn: Turn, resource: Resource<TeamRoomView>) {
-  const [live, setLive] = useState(turn.stream);
-  const enabled = turn.stream !== undefined && canStreamReplies;
-  const id = turn.id;
+function useReply(
+  team: string,
+  room: string,
+  turn: Turn | undefined,
+  resource: Resource<TeamRoomView>,
+) {
+  // The live frame belongs to its turn: a row that moves on to the next turn starts from that one's.
+  const [live, setLive] = useState(() => ({ id: turn?.id, frame: turn?.stream }));
+  const enabled = turn?.stream !== undefined && canStreamReplies;
+  const id = turn?.id;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !id) return;
     let connection: AbortController | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let wait = 400;
@@ -36,7 +42,11 @@ function useReply(team: string, room: string, turn: Turn, resource: Resource<Tea
       const { signal } = connection;
       try {
         const done = await api.streamTeamReply(team, room, id, signal, (frame) => {
-          setLive((previous) => (!previous || frame.seq > previous.seq ? frame : previous));
+          setLive((previous) =>
+            previous.id !== id || !previous.frame || frame.seq > previous.frame.seq
+              ? { id, frame }
+              : previous,
+          );
         });
         if (signal.aborted) return;
         if (done) {
@@ -67,7 +77,8 @@ function useReply(team: string, room: string, turn: Turn, resource: Resource<Tea
       window.removeEventListener("offline", disconnect);
     };
   }, [team, room, id, enabled, resource]);
-  const current = live && (!turn.stream || live.seq > turn.stream.seq) ? live : turn.stream;
+  const frame = live.id === id ? live.frame : undefined;
+  const current = frame && (!turn?.stream || frame.seq > turn.stream.seq) ? frame : turn?.stream;
   return current?.text ?? "";
 }
 
@@ -107,49 +118,54 @@ export function WorkingRow({
   );
 }
 
+/**
+ * A bot's reply while it is written. `turn` is missing between sending and the server reserving
+ * the turn: the row is the same one, keyed by your message (the turn's `messageId`), so the working
+ * avatar it shows then is the one the reply's bubble arrives beside.
+ */
 export function StreamingReply({
   team,
   room,
   turn,
+  bot: botOf,
   view,
   direct,
   showWorking,
   resource,
   nearEnd,
   end,
+  onText,
 }: {
   team: string;
   room: string;
-  turn: Turn;
+  turn: Turn | undefined;
+  /** Whose reply it is before the turn says. */
+  bot?: TeamView["bots"][number] | undefined;
   view: TeamView;
   direct: boolean;
   showWorking: boolean;
   resource: Resource<TeamRoomView>;
   nearEnd: RefObject<boolean>;
   end: RefObject<HTMLDivElement | null>;
+  /** What it shows, so the settled reply that replaces it is known as the same words. */
+  onText?: (turn: string, text: string) => void;
 }) {
   const text = useReply(team, room, turn, resource);
-  const bot = view.bots.find((b) => b.id === turn.botId);
+  const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
+  if (turn && text) onText?.(turn.id, text);
   useLayoutEffect(() => {
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);
 
-  if (!text)
-    return showWorking ? (
-      <WorkingRow bot={bot} direct={direct} />
-    ) : (
-      <span role="status" aria-label="Agent is working" className="sr-only" />
-    );
-  if (direct)
+  // A bot conversation: one row from working to the last word (BubbleLive).
+  if (direct && (text || showWorking))
     return (
-      <BubbleRow
-        side="bot"
-        first
-        last
-        data-team-stream={turn.id}
-        aria-busy="true"
-        aria-live="off"
+      <BubbleLive
+        {...(text
+          ? { "data-team-stream": turn?.id, "aria-busy": true, "aria-live": "off" as const }
+          : { role: "status", "aria-label": workingLabel(undefined), "data-team-working": "" })}
         className="selectable wrap-anywhere"
+        text={text}
         avatar={
           <BotAvatar
             name={bot?.name ?? "bot"}
@@ -158,16 +174,19 @@ export function StreamingReply({
             working={showWorking}
           />
         }
-        bubble={
-          <BotBubble>
-            <AgentMarkdown>{text}</AgentMarkdown>
-          </BotBubble>
-        }
-      />
+      >
+        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+      </BubbleLive>
+    );
+  if (!text)
+    return showWorking ? (
+      <WorkingRow bot={bot} direct={direct} />
+    ) : (
+      <span role="status" aria-label="Agent is working" className="sr-only" />
     );
   return (
     <div
-      data-team-stream={turn.id}
+      data-team-stream={turn?.id}
       aria-busy="true"
       aria-live="off"
       className="selectable mb-5 min-w-0 wrap-anywhere"

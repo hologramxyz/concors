@@ -1,0 +1,105 @@
+import { createContext, useEffect, useState } from "react";
+
+/**
+ * Which messages of a bubble chat arrive with the short fade and rise (BubbleRow), decided once per
+ * message, the first time it is drawn, and never changed after, so a row never starts its arrival
+ * again on a later render. A message arrives when it is new at the foot of a conversation already on
+ * screen. These do not:
+ *
+ * - what the conversation opened with, all at once;
+ * - an earlier page, loaded above (older than anything already drawn);
+ * - one already on screen in another form: your own message while it was sending (the same id),
+ *   or a reply that was streaming (its text began as the stream's did).
+ *
+ * The decision needs no page (`Arrivals`), so it is tested on its own; `useArrivals` keeps one for
+ * each conversation.
+ */
+/** How much of a stream's text a reply must begin with to be that stream, settled. */
+const STREAM_PREFIX = 80;
+
+export interface ArrivingMessage {
+  id: string;
+  createdAt: string;
+  text: string;
+  fromBot: boolean;
+}
+
+export class Arrivals {
+  /** Set once the conversation has drawn what it opened with. */
+  #ready = false;
+  /** Whether the reader is at the live end, not paging through newer history. */
+  #live = true;
+  #decided = new Map<string, boolean>();
+  /** The newest message drawn so far. */
+  #newest = "";
+  /** Ids already on screen as something else (a sending bubble). */
+  #shown = new Set<string>();
+  /** What each live stream showed last, by turn. */
+  #streamed = new Map<string, string>();
+
+  /** What the conversation opened with has been drawn: from now on, new messages arrive. */
+  open() {
+    this.#ready = true;
+  }
+
+  /**
+   * Whether what is drawn now is the live end. A page of newer history loaded below is not news,
+   * so nothing in it arrives.
+   */
+  follow(live: boolean) {
+    this.#live = live;
+  }
+
+  /** `id` is already on screen as something else, such as your message while it sends. */
+  shown(id: string) {
+    this.#shown.add(id);
+  }
+
+  /** A live stream for `turn` shows `text`. */
+  streamed(turn: string, text: string) {
+    this.#streamed.set(turn, text);
+  }
+
+  /** Whether `message` arrives with the fade and rise, decided the first time it is asked. */
+  arrives(message: ArrivingMessage) {
+    const known = this.#decided.get(message.id);
+    if (known !== undefined) return known;
+    const at = Date.parse(message.createdAt);
+    let arriving = this.#ready && this.#live && !this.#shown.has(message.id);
+    if (arriving && this.#newest && at < Date.parse(this.#newest)) arriving = false;
+    if (arriving && message.fromBot) {
+      for (const [turn, text] of this.#streamed) {
+        const start = text.trim().slice(0, STREAM_PREFIX);
+        if (start && message.text.trim().startsWith(start)) {
+          this.#streamed.delete(turn);
+          arriving = false;
+          break;
+        }
+      }
+    }
+    this.#decided.set(message.id, arriving);
+    if (!this.#newest || at > Date.parse(this.#newest)) this.#newest = message.createdAt;
+    return arriving;
+  }
+}
+
+/**
+ * The arrivals of one conversation (`key`), started again when it changes. `opened` is whether what
+ * it opened with is here to draw: everything drawn up to the first commit after that is its opening.
+ */
+export function useArrivals(key: string, opened: boolean) {
+  const [held, setHeld] = useState(() => ({ key, arrivals: new Arrivals() }));
+  let current = held;
+  if (held.key !== key) {
+    current = { key, arrivals: new Arrivals() };
+    setHeld(current);
+  }
+  const { arrivals } = current;
+  useEffect(() => {
+    if (opened) arrivals.open();
+  });
+  return arrivals;
+}
+
+/** A personal bot's conversation (agents/chat.tsx) hands its arrivals to its bubbles. */
+export const ArrivalsContext = createContext<Arrivals | null>(null);

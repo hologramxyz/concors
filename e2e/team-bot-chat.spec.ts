@@ -152,7 +152,9 @@ test("a bot DM shows just the animated character while working and actions on th
   await expect(thinking).toHaveAttribute("data-character-state", "thinking");
   await expect(working).toHaveAccessibleName("Agent is working");
   await expect(working).toHaveText("");
-  await expect(working.locator(".team-typing")).toHaveCount(0);
+  // Three dots beside the avatar, and no words: a team reply streams only its text.
+  await expect(working.locator(".team-typing > span")).toHaveCount(3);
+  await expect(working.locator("[data-status-words]")).toHaveCount(0);
   await expect(working.locator(":scope > *")).toHaveCount(1);
   await expect(log.getByText(prompt)).toHaveCount(1);
   expect(await gap()).toBe(16);

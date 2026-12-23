@@ -10,6 +10,7 @@ import { BotAvatar } from "./avatars";
 import {
   BotBubble,
   BubbleArticle,
+  BubbleLive,
   BubbleRow,
   BubbleToolbar,
   BubbleWorking,
@@ -473,5 +474,193 @@ export const LiveStatusWithLabel: Story = {
     );
     // The old words fade out where they were, then go.
     await waitFor(() => expect(status.querySelector("[data-status-leaving]")).toBeNull());
+  },
+};
+
+const REPLY = [
+  "The checklist pull request",
+  "The checklist pull request is in review with Ana.",
+  "The checklist pull request is in review with Ana. Two comments are open, both about the empty state copy.",
+  "The checklist pull request is in review with Ana. Two comments are open, both about the empty state copy.\n\nCI is green on the latest push, so it can merge once Ana approves.",
+];
+
+/** A reply being written, a step of words at a time, as a team bot's stream sends them. */
+function Writing({ steps, label }: { steps: string[]; label?: string }) {
+  const [step, setStep] = useState(-1);
+  const text = steps[step] ?? "";
+  return (
+    <Column>
+      <Own first minutes={1}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive
+        {...(text
+          ? { "data-team-stream": "turn", "aria-busy": true }
+          : { role: "status", "aria-label": workingLabel(label) })}
+        status={label}
+        text={text}
+        avatar={avatar(true)}
+      >
+        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+      </BubbleLive>
+      <div className="mt-ds-6 flex justify-center gap-ds-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={step >= steps.length - 1}
+          onClick={() => setStep((n) => n + 1)}
+        >
+          More words
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep(-1)}>
+          Start again
+        </Button>
+      </div>
+    </Column>
+  );
+}
+
+const press = (root: HTMLElement, name: string) => {
+  const button = [...root.querySelectorAll("button")].find((b) => b.textContent === name);
+  if (!button) throw new Error("A " + name + " button");
+  fireEvent.click(button);
+};
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** A reply to write by hand: press More words to hand over, then to stream. */
+export const WritingAReply: Story = { render: () => <Writing steps={REPLY} /> };
+
+/**
+ * The hand-over: the working row turns into the reply's bubble in place. The avatar is the same
+ * element throughout (it never mounts again), the dots fade out where they were as the bubble fades
+ * and rises in from the same spot, growing out of the dots' size.
+ */
+export const HandOver: Story = {
+  render: () => <Writing steps={REPLY} />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const mark = row?.querySelector("[data-bot-avatar]");
+    if (!row || !mark) throw new Error("The working row and its avatar");
+    await expect(row).toHaveAccessibleName("Agent is working");
+    const dots = row.querySelector("[data-live-status]")?.getBoundingClientRect();
+    if (!dots) throw new Error("The dots");
+    press(canvasElement, "More words");
+    const bubble = row.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!bubble) throw new Error("The reply's bubble");
+    // The same row and the same avatar, now beside the bubble.
+    await expect(canvasElement.querySelector("[data-bubble-row='bot']")).toBe(row);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+    await expect(row.getAttribute("role")).toBeNull();
+    // The dots leave from where they were, over the bubble's corner.
+    const leaving = row.querySelector<HTMLElement>("[data-live-status='leaving']");
+    if (!leaving) throw new Error("The dots, leaving");
+    await expect(getComputedStyle(leaving).position).toBe("absolute");
+    await expect(Math.abs(leaving.getBoundingClientRect().left - dots.left)).toBeLessThan(1);
+    // The bubble starts at the dots' size and grows to its own.
+    await frame();
+    await expect(bubble.getBoundingClientRect().height).toBeLessThan(40);
+    await waitFor(() => expect(row.querySelector("[data-live-status]")).toBeNull());
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(40);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+  },
+};
+
+/**
+ * A streamed reply: each new run of words fades in from dim (a highlight over just those words),
+ * what was already shown is never dimmed again, and the bubble grows to fit from one size to the
+ * next rather than jumping.
+ */
+export const StreamedReply: Story = {
+  render: () => <Writing steps={REPLY} />,
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "More words");
+    const bubble = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+      if (!found) throw new Error("The reply's bubble");
+      return found;
+    });
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    const fresh = () =>
+      Array.from({ length: 8 }, (_, level) => [
+        ...(CSS.highlights.get(`fresh-text-${level}`) ?? []),
+      ])
+        .flat()
+        .map((range) => (range as Range).toString())
+        .join("");
+    const before = bubble.getBoundingClientRect();
+    press(canvasElement, "More words");
+    // Only the new words are dim, at once, before the frame paints.
+    await expect(fresh()).toBe(" is in review with Ana.");
+    await expect(bubble.textContent).toContain(REPLY[1]);
+    await frame();
+    const moving = bubble.getBoundingClientRect();
+    await expect(moving.width).toBeGreaterThanOrEqual(before.width);
+    await waitFor(() => expect(fresh()).toBe(""));
+    press(canvasElement, "More words");
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    press(canvasElement, "More words");
+    // A paragraph more: the height moves rather than jumps.
+    await frame();
+    const next = bubble.getBoundingClientRect().height;
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(next);
+    await expect(fresh()).toBe("");
+  },
+};
+
+/** While the turn says what it is doing, the words follow the dots until the reply starts. */
+export const HandOverWithLabel: Story = {
+  render: () => <Writing steps={REPLY} label="Reading pulls/checklist.md" />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row).toHaveAccessibleName("Agent is working: Reading pulls/checklist.md");
+    await expect(row.querySelector("[data-status-words]")).toHaveTextContent(
+      "Reading pulls/checklist.md",
+    );
+  },
+};
+
+/**
+ * Reduced motion: the bubble takes the dots' place at once and at its size, and the words simply
+ * appear (no highlight). The dots hold still (styles.css).
+ */
+export const ReducedMotion: Story = {
+  render: () => <Writing steps={REPLY} />,
+  beforeEach: () => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) => {
+      const list = real(query);
+      if (!query.includes("prefers-reduced-motion")) return list;
+      const reduced: MediaQueryList = {
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      };
+      return reduced;
+    };
+    return () => {
+      window.matchMedia = real;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "More words");
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const bubble = row?.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!row || !bubble) throw new Error("The reply's bubble");
+    await expect(row.querySelector("[data-live-status]")).toBeNull();
+    press(canvasElement, "More words");
+    await expect(bubble.style.height).toBe("");
+    const fresh = Array.from(
+      { length: 8 },
+      (_, level) => CSS.highlights.get(`fresh-text-${level}`)?.size ?? 0,
+    ).reduce((a, b) => a + b, 0);
+    await expect(fresh).toBe(0);
   },
 };
