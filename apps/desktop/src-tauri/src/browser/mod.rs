@@ -3,6 +3,8 @@
 //! This limits document navigation. It is not a firewall for subresources or DNS.
 
 use tauri::Url;
+#[cfg(target_os = "macos")]
+pub mod macos;
 
 #[derive(Debug, PartialEq)]
 enum Scope {
@@ -51,6 +53,31 @@ impl Scope {
     fn permits(&self, input: &str) -> bool {
         address(input).is_ok_and(|(_, scope)| *self == scope)
     }
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn browser_tab(
+    window: tauri::WebviewWindow,
+    id: String,
+    action: macos::Action,
+) -> Result<macos::Status, &'static str> {
+    const UNAVAILABLE: &str = "Browser is unavailable in this window.";
+    if window.label() != "main" {
+        return Err(UNAVAILABLE);
+    }
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    let owner = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let result = owner.ns_view().map_err(|_| UNAVAILABLE).and_then(|parent| {
+                // SAFETY: owner holds the window alive on AppKit's main thread.
+                unsafe { macos::handle(parent, id, action) }
+            });
+            let _ = tx.try_send(result);
+        })
+        .map_err(|_| UNAVAILABLE)?;
+    rx.recv().await.ok_or(UNAVAILABLE)?
 }
 
 #[cfg(test)]

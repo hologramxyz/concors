@@ -55,6 +55,15 @@ pub fn run() {
         .register_uri_scheme_protocol(mcp_apps::SCHEME, |ctx, request| {
             mcp_apps::serve(ctx.app_handle(), request.uri().path())
         })
+        .on_page_load(|_view, _payload| {
+            // A hard reload bypasses React's normal tab cleanup.
+            #[cfg(target_os = "macos")]
+            if _view.label() == "main"
+                && matches!(_payload.event(), tauri::webview::PageLoadEvent::Started)
+            {
+                let _ = _view.run_on_main_thread(browser::macos::clear);
+            }
+        })
         .setup(|app| {
             for window in app.webview_windows().values() {
                 microphone::allow(window);
@@ -70,6 +79,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            browser::browser_tab,
             notifications::show_agent_notification,
             notifications::dismiss_agent_notification,
             notifications::notification_access,
