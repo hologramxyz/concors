@@ -1061,13 +1061,15 @@ function PagedQuestions({
   // "Something else" counts once it has words: ticked and empty, it is no answer yet.
   const count = chosen.length + (otherOpen[q.id] && other[q.id]?.trim() ? 1 : 0);
   const finish = last === 0 ? "Submit answer" : "Submit answers";
-  // Skip for an optional question with nothing given; Next once a multiple choice or words wait.
-  // A required single choice answers itself, so it has no button.
+  const multiple = !!q.multiSelect && !!options.length;
+  // Skip for an optional question with nothing given. A multiple choice always has Next, off until
+  // something is chosen; other questions get it once words are typed. A required single choice
+  // answers itself, so it has no button, though its row keeps the room one takes.
   const action =
     q.required === false && !waiting
-      ? { label: "Skip", variant: "outline" as const }
-      : waiting && (q.multiSelect || !!typed(state, q).trim())
-        ? { label: page === last ? finish : "Next", variant: "default" as const }
+      ? { label: "Skip", variant: "outline" as const, ready: true }
+      : multiple || (waiting && !!typed(state, q).trim())
+        ? { label: page === last ? finish : "Next", variant: "default" as const, ready: waiting }
         : undefined;
   const fade = !turned
     ? ""
@@ -1269,26 +1271,28 @@ function PagedQuestions({
             </div>
           )}
         </OverlayScroll>
-        {(q.multiSelect && !!options.length) || action ? (
-          <div className="flex min-w-0 shrink-0 items-center justify-end gap-ds-3">
-            {q.multiSelect && !!options.length && (
-              <span className="text-xs text-fg-secondary tabular-nums" aria-live="polite">
-                {count} selected
-              </span>
-            )}
-            {action && (
-              <Button
-                type="button"
-                variant={action.variant}
-                className="mobile-hit-area"
-                disabled={disabled}
-                onClick={() => advance()}
-              >
-                {action.label}
-              </Button>
-            )}
-          </div>
-        ) : null}
+        {/* Always there, a button's height, so the card keeps its height as a button comes. */}
+        <div
+          data-question-actions=""
+          className="flex min-h-(--ds-size-control) min-w-0 shrink-0 items-center justify-end gap-ds-3"
+        >
+          {multiple && (
+            <span className="text-xs text-fg-secondary tabular-nums" aria-live="polite">
+              {count} selected
+            </span>
+          )}
+          {action && (
+            <Button
+              type="button"
+              variant={action.variant}
+              className="mobile-hit-area"
+              disabled={disabled || !action.ready}
+              onClick={() => advance()}
+            >
+              {action.label}
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   );

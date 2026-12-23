@@ -419,13 +419,50 @@ export const EmptySomethingElseNotCounted: Story = {
     await settled(canvasElement);
     await userEvent.click(region.getByRole("checkbox", { name: /Something else/ }));
     await expect(region.getByText("0 selected")).toBeVisible();
-    const next = () => region.queryByRole("button", { name: "Next" });
-    await expect(next()?.matches(":disabled") ?? true).toBe(true);
+    const next = () => region.getByRole("button", { name: "Next" });
+    await expect(next()).toBeDisabled();
     await expect(region.getByRole("button", { name: "Next question" })).toBeDisabled();
     await userEvent.keyboard("   ");
     await expect(region.getByText("0 selected")).toBeVisible();
     await userEvent.keyboard("Snapshot tests");
     await expect(region.getByText("1 selected")).toBeVisible();
     await expect(next()).toBeEnabled();
+  },
+};
+
+/**
+ * The bottom row keeps a button's room on every question, so the card's height never jumps as one
+ * comes. A multiple choice shows Next from the start, off until something is ticked.
+ */
+export const SteadyBottomRow: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const row = () => section.querySelector<HTMLElement>("[data-question-actions]");
+    // A required single choice: no button, the room kept.
+    await expect(
+      region.queryByRole("button", { name: /^(Next|Skip|Submit answers?)$/ }),
+    ).toBeNull();
+    const empty = row()?.getBoundingClientRect().height ?? 0;
+    await expect(empty).toBeGreaterThan(0);
+    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    const before = section.getBoundingClientRect().height;
+    await userEvent.keyboard("Shared");
+    await expect(region.getByRole("button", { name: "Next" })).toBeEnabled();
+    await expect(section.getBoundingClientRect().height).toBe(before);
+    await expect(row()?.getBoundingClientRect().height).toBe(empty);
+    await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await settled(canvasElement);
+    const next = region.getByRole("button", { name: "Next" });
+    await expect(next).toBeDisabled();
+    await expect(region.getByText("0 selected")).toBeVisible();
+    const height = section.getBoundingClientRect().height;
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("checkbox", { name: /Lint/ }));
+    await expect(region.getByText("2 selected")).toBeVisible();
+    await expect(next).toBeEnabled();
+    await expect(section.getBoundingClientRect().height).toBe(height);
   },
 };
