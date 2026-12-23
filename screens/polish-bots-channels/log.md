@@ -2,6 +2,25 @@
 
 ## Final report
 
+### Movable floating chat (2026-12-23)
+
+- Step 1 (`ad5f6af2`): drag a floating chat by its header (its buttons stay buttons, the existing
+  grab cursors) and resize it from any edge or corner, at least 320 by 360 and at most the
+  workspace pane less its 16 margins, under the page header. Kept until the app quits; a
+  double-click on the header puts it back in its corner at its own size. A smaller window brings it
+  back inside, shrinking it down to the minimum. Opening and closing travel from and to the
+  launcher wherever it is; the panel stays on the launcher, the phone is unchanged.
+- Step 2: reviewer fixes `79cbd709`: presses in the header's dialogs never drag or reset; a moved
+  chat closes to where the launcher is now; a morph caught halfway keeps its place; the chat last
+  used is in front of another; resizing selects no text; a gesture ends with its pointer; a drag
+  moves the chat alone and is kept on release. Bounds unit tests; spec for drag, resize, close and
+  reopen, a window that shrinks, and the double-click reset. Format clean, lint 0 errors (2 old
+  warnings), typecheck clean, unit 22, Team stories 88, specs 22.
+- Step 3: Concors Tong rebuilt from `79cbd709` and relaunched.
+- Step 4: `7-*` stills retaken (`61ff05dd`; only the hover pair changed). `videos/bots-flow.mp4`,
+  137.8s, 3.14 MB, adds dragging, a corner resize, close and reopen, and the reset; light, then
+  dark. Local only.
+
 ### Solid stack, no avatar flicker (2026-12-23)
 
 - Step 1 (`4848bc33`): the faces overlap a third (8 of 28) in the panel's order, 3 + "+N" (2 + "+N"
