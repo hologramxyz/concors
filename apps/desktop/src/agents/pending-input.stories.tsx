@@ -126,6 +126,14 @@ const shortRoom: Meta["decorators"] = [
   ),
 ];
 
+const NONE: AgentPending["questions"][number] = {
+  id: "none",
+  header: "",
+  question: "",
+  isSecret: false,
+  options: null,
+};
+
 const card = (canvas: HTMLElement) =>
   within(canvas).getByRole("region", { name: "Codex needs your input" });
 
@@ -755,5 +763,38 @@ export const BottomRowHoldsStill: Story = {
     await expect(section.getBoundingClientRect().height).toBeLessThan(height);
     await expect(row()?.bottom).toBe(before?.bottom);
     await expect(row()?.top).toBe(before?.top);
+  },
+};
+
+/** The agent's short header for a question sits a line above it; a mere "Question 2" does not. */
+export const HeaderAboveQuestion: Story = {
+  args: {
+    paged: true,
+    pending: {
+      ...three,
+      questions: [
+        three.questions[0] ?? NONE,
+        { ...(three.questions[1] ?? NONE), header: "Question 2" },
+        { ...(three.questions[2] ?? NONE), header: "" },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const header = () => section.querySelector<HTMLElement>("[data-question-header]");
+    await expect(header()).toHaveTextContent("Storage");
+    const title = region.getByRole("heading", { level: 3 });
+    await expect(
+      header()?.compareDocumentPosition(title) === Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(true);
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    await expect(header()).toBeNull();
+    await settled(canvasElement);
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await userEvent.click(region.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await expect(header()).toBeNull();
   },
 };

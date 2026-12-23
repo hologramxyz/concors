@@ -1090,6 +1090,12 @@ function PagedQuestions({
       : multiple || (waiting && !!typed(state, q).trim())
         ? { label: page === last ? finish : "Next", variant: "default" as const, ready: waiting }
         : undefined;
+  // The agent's short label for the question, a line above it; not when it only numbers it.
+  const header = q.header.trim();
+  const shownHeader =
+    !!header && !/^question\s*\d*$/i.test(header) && header !== q.question.trim()
+      ? header
+      : undefined;
   const fade = !turned
     ? ""
     : "animate-in fade-in-0 duration-(--ds-motion-duration-quick) ease-ds-out motion-reduce:animate-none";
@@ -1148,9 +1154,18 @@ function PagedQuestions({
         }
       }}
     >
-      {/* The question alone, and at its right end the X that dismisses the request. */}
+      {/* The question, its header above it, and at its right end the X that dismisses it. */}
       <div className="flex min-w-0 shrink-0 items-start gap-ds-2">
         <div className="flex min-w-0 flex-1 flex-col">
+          {shownHeader && (
+            <p
+              key={`header-${page}`}
+              data-question-header=""
+              className={`truncate text-xs text-fg-secondary ${fade}`}
+            >
+              {shownHeader}
+            </p>
+          )}
           <h3
             key={page}
             // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
