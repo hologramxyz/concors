@@ -664,49 +664,60 @@ export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePl
 }
 
 // Each bot's face as last drawn, by name, from one page's dock to the next one's.
-const looks = new Map<string, HTMLCanvasElement>();
+const looks = new Map<string, HTMLElement>();
 const FACE = "[data-bot-character]";
 
-/** Keeps the faces in a dock about to go. */
+/** A face as it is drawn now: its body (a canvas, which a copy leaves blank) and its eyes over it. */
+const copyFace = (drawn: Element) => {
+  const copy = drawn.cloneNode(true) as HTMLElement;
+  const from = drawn.querySelector("canvas");
+  if (from) copy.querySelector("canvas")?.getContext("2d")?.drawImage(from, 0, 0);
+  return copy;
+};
+
+/** Keeps the faces in a dock about to go: the largest drawn of each bot. */
 export function keepLooks(dock: HTMLElement | null) {
-  looks.clear();
+  const largest = new Map<string, { width: number; drawn: Element }>();
   for (const face of dock?.querySelectorAll<HTMLElement>(FACE) ?? []) {
-    const drawn = face.querySelector("canvas");
+    const drawn = face.firstElementChild;
+    const canvas = drawn?.querySelector("canvas");
     const name = face.dataset["botCharacter"];
-    if (!drawn?.width || !drawn.height || !name || looks.has(name)) continue;
-    const copy = document.createElement("canvas");
-    copy.width = drawn.width;
-    copy.height = drawn.height;
-    copy.getContext("2d")?.drawImage(drawn, 0, 0);
-    looks.set(name, copy);
+    if (!drawn || !canvas?.width || !canvas.height || !name) continue;
+    // One in a chat put away may never have been drawn.
+    if (!face.checkVisibility()) continue;
+    if (canvas.width > (largest.get(name)?.width ?? 0))
+      largest.set(name, { width: canvas.width, drawn });
   }
+  for (const [name, { drawn }] of largest) looks.set(name, copyFace(drawn));
 }
 
 /**
  * A new page brings a new dock, whose faces draw themselves a frame after it shows: until then each
- * is the one the last dock had (`keepLooks`), so the rail is never a stack of empty circles.
+ * is the one an earlier dock had (`keepLooks`), in the rail, in the chats' headers and beside their
+ * messages, so none is ever an empty circle.
  */
 export function showLooks(dock: HTMLElement | null) {
-  const stills: HTMLElement[] = [];
-  for (const face of dock?.querySelectorAll<HTMLElement>(FACE) ?? []) {
+  const places = [...(dock?.querySelectorAll<HTMLElement>(FACE) ?? [])].flatMap((face) => {
     const look = looks.get(face.dataset["botCharacter"] ?? "");
-    const canvas = face.querySelector("canvas");
-    if (!look || !canvas) continue;
-    const box = canvas.getBoundingClientRect();
-    const around = face.getBoundingClientRect();
-    if (!box.width) continue;
+    const drawn = face.firstElementChild;
+    const box = drawn?.querySelector("canvas") && drawn.getBoundingClientRect();
+    // Only those on screen: a long chat has a face beside many of its messages.
+    if (!look || !box?.width || box.bottom < 0 || box.top > innerHeight) return [];
+    return [{ face, look, box, around: face.getBoundingClientRect() }];
+  });
+  const stills = places.map(({ face, look, box, around }) => {
+    const still = copyFace(look);
     face.style.position = "relative";
-    Object.assign(look.style, {
+    // At this face's size, whatever size it was drawn at.
+    still.style.setProperty("--supervisor-size", `${box.width}px`);
+    Object.assign(still.style, {
       position: "absolute",
       left: `${box.left - around.left}px`,
       top: `${box.top - around.top}px`,
-      width: `${box.width}px`,
-      height: `${box.height}px`,
     });
-    looks.delete(face.dataset["botCharacter"] ?? "");
-    face.append(look);
-    stills.push(look);
-  }
+    face.append(still);
+    return still;
+  });
   const clear = () => {
     for (const still of stills) still.remove();
   };
@@ -718,6 +729,44 @@ export function showLooks(dock: HTMLElement | null) {
     cancelAnimationFrame(frame);
     clear();
   };
+}
+
+const covers = new WeakMap<HTMLElement, Animation[]>();
+
+/**
+ * The row's left edge moves with its chats and the page's composer, on their timeline, from where
+ * it was to `to` (its own place after that), and what covers the chats going past it grows or goes
+ * with it: a chat opening or closing where they do not all fit never jumps under the page's edge,
+ * or over its composer. `from.hidden` and `to.hidden` are how much is past the edge.
+ */
+export function moveEdge(
+  fade: HTMLElement,
+  from: { left: number; hidden: number },
+  to: { left: number; hidden: number },
+  cover: number,
+) {
+  const blur = fade.querySelector<HTMLElement>(':scope > [data-edge-blur="start"]');
+  const running = covers.get(fade)?.some((animation) => animation.playState === "running");
+  // Everything fits before and after: nothing is clipped, and the chats keep their shadow.
+  if (!running && !from.hidden && !to.hidden) return;
+  const length = (hidden: number) => (hidden > 1 ? Math.min(cover, Math.round(hidden)) : 0);
+  const left = running ? parseFloat(getComputedStyle(fade).left) : from.left;
+  const width = running && blur ? parseFloat(getComputedStyle(blur).width) : length(from.hidden);
+  for (const animation of covers.get(fade) ?? []) animation.cancel();
+  covers.delete(fade);
+  if (!fade.animate || reducedMotion()) return;
+  const timing = { duration: rowTime(), easing: easing.move };
+  const animations = [fade.animate({ left: [`${left}px`, `${to.left}px`] }, timing)];
+  if (blur) {
+    // There until it has gone, though nothing is past the edge any more.
+    blur.style.display = "block";
+    animations.push(blur.animate({ width: [`${width}px`, `${length(to.hidden)}px`] }, timing));
+    const done = () => {
+      if (!covers.has(fade) || covers.get(fade) === animations) blur.style.display = "";
+    };
+    for (const event of ["finish", "cancel"]) animations[1]?.addEventListener(event, done);
+  }
+  covers.set(fade, animations);
 }
 
 /** A chat back with its page is there as it was: its messages do not rise into it again. */

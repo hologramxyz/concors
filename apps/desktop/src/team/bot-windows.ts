@@ -26,12 +26,33 @@ export function rowRight(panelOpen: boolean) {
   return margin + (panelOpen ? directoryWidth : railWidth) + gap;
 }
 
+/** Under this a strip of a chat beside the panel is no use, only its edge's fade: none is shown. */
+const rowSliver = 96;
+
 /**
  * The row's width in a pane this wide: from the pane's left margin, or from where the page's own
  * composer beside it ends (`start`), to its right edge.
  */
 export function rowWidth(pane: number, panelOpen: boolean, start = margin) {
-  return Math.max(0, pane - start - rowRight(panelOpen));
+  const width = pane - start - rowRight(panelOpen);
+  return width < rowSliver ? 0 : width;
+}
+
+/** Where the row begins, from the pane's left edge. */
+export function rowLeft(pane: number, panelOpen: boolean, start = margin) {
+  return pane - rowRight(panelOpen) - rowWidth(pane, panelOpen, start);
+}
+
+/**
+ * The row's left edge as something in it opens or closes: where its chats begin, and how much of
+ * them is past it. `left` is the edge from the pane's, the gap before the chats included, so it is
+ * where the page's composer ends; `hidden` is what does not fit.
+ */
+export function rowEdge(widths: number[], pane: number, panelOpen: boolean, start = margin) {
+  const row = rowWidth(pane, panelOpen, start);
+  const { total, range } = rowLayout(widths, row);
+  const left = rowLeft(pane, panelOpen, start);
+  return { left: left + Math.max(0, row - total - gap), hidden: range };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { columnClear, composerMin, rowStart } from "./dock-room";
-import { dockTakes, floatMin, inGap, rowRight, rowWidth } from "./bot-windows";
+import { columnClear, composerMin, restRight, rowStart } from "./dock-room";
+import { dockTakes, floatMin, inGap, rowEdge, rowLeft, rowRight, rowWidth } from "./bot-windows";
 
 const pane = (width: number) => [width - rowRight(false), floatMin.width] as const;
 
@@ -53,4 +53,25 @@ it("finds the gap between two chats, over the height both have", () => {
   expect(inGap({ x: 406, y: 810 }, boxes)).toBe(false);
   expect(inGap({ x: 200, y: 500 }, boxes)).toBe(false);
   expect(inGap({ x: 802, y: 500 }, boxes)).toBe(false);
+});
+
+it("knows where a composer rests without moving it there", () => {
+  // Centred at the reading width, clear of the launcher, or at the gutter beside a panel.
+  expect(restRight(1184, 24, 76)).toBe(208);
+  expect(restRight(800, 24, 76)).toBe(76);
+  expect(restRight(800, 24, 0)).toBe(24);
+});
+
+it("moves the row's left edge from where its chats begin to beside the composer", () => {
+  const start = 356;
+  // One chat: the edge is the gap before it. Two that do not fit: the row's own, the rest hidden.
+  expect(rowEdge([384], 1184, false, start)).toEqual({ left: 1184 - 72 - 384 - 12, hidden: 0 });
+  expect(rowEdge([384, 384], 1184, false, start)).toEqual({ left: start, hidden: 780 - 756 });
+});
+
+it("shows no sliver of the row beside the list", () => {
+  expect(rowWidth(744, true, 352)).toBe(0);
+  expect(rowLeft(744, true, 352)).toBe(744 - rowRight(true));
+  expect(rowWidth(744, false, 352)).toBe(320);
+  expect(dockTakes([320], rowWidth(744, true, 352), true)).toBe(rowRight(true));
 });

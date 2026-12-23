@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { duration, reducedMotion } from "@/lib/motion";
-import { primitive } from "@/design-system/tokens";
+import { layout, primitive } from "@/design-system/tokens";
 
 /**
  * The room a page's own conversation gives what floats over its right side: the bot dock's open
@@ -19,6 +19,7 @@ const property = "--bot-dock-clear";
 const gap = parseFloat(primitive.space[3]);
 const margin = parseFloat(primitive.space[4]);
 const gutter = parseFloat(primitive.space[6]);
+const reading = parseFloat(layout.reading);
 /** The narrowest a page's composer is made for a row of chats: its controls on one line. */
 export const composerMin = 320;
 /** Under this a composer cannot show its send button: the column is under the dock, not beside it. */
@@ -53,12 +54,27 @@ export function columnClear(clear: number, inset: number, width: number) {
   return own > gutter && width - own - gutter >= composerLeast ? own : 0;
 }
 
-/** Where the composer's right edge is with nothing open, from its column's. */
-function restOf(column: HTMLElement) {
+/**
+ * How far the composer's right edge is from its column's with nothing open, in a column this wide
+ * with this gutter: as .dock-aware-composer has it, centred at reading width or clear of the
+ * launcher (`launcher`, 0 where a panel stands between them).
+ */
+export function restRight(width: number, gutter: number, launcher: number) {
+  return Math.max(gutter + (width - 2 * gutter - reading) / 2, launcher, gutter);
+}
+
+/** `restRight` for a column on the page. Worked out rather than measured: putting it back to
+    measure it would wrap the messages again, and move them, for a frame. */
+function restOf(column: HTMLElement, width: number) {
   const composer = [...column.querySelectorAll(".dock-aware-composer")].at(-1);
-  return composer
-    ? column.getBoundingClientRect().right - composer.getBoundingClientRect().right
-    : 0;
+  if (!composer) return 0;
+  const now = getComputedStyle(composer);
+  // Lengths added together (App.tsx): a custom property is not worked out for us.
+  const launcher = (now.getPropertyValue("--bot-dock-gutter").match(/[\d.]+(?=px)/g) ?? [])
+    .map(Number)
+    .reduce((sum, length) => sum + length, 0);
+  const own = parseFloat(now.getPropertyValue("--ds-layout-gutter")) || gutter;
+  return restRight(width, own, launcher);
 }
 
 function apply(column: HTMLElement, move: boolean) {
@@ -78,8 +94,7 @@ function apply(column: HTMLElement, move: boolean) {
       : column.style.removeProperty(property);
   if (!move || reducedMotion()) return change(to);
   // Between where the composer is seen to be: a wide pane's centred column has some room already.
-  change(0);
-  const rest = restOf(column);
+  const rest = restOf(column, box.width);
   change(to);
   const [from, end] = [Math.max(at, rest), Math.max(to, rest)];
   if (from === end) return;
