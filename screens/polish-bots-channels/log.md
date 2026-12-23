@@ -2,6 +2,32 @@
 
 ## Final report
 
+### Icons, title bar, hover, panel, #443 (2026-12-23)
+
+- Step 1 (`fc294ba5`): Expand and Collapse are lucide `Maximize2` / `Minimize2`, approved by dekid,
+  in the Icons page's Navigation group and the inventory.
+- Step 2 (`e36b3503`): Collapse is the full chat's title bar's last control, after Settings, at the
+  row's `icon-sm`. Checked at 1280, 800 and 640 with search and a thread open: it covers neither.
+  The header's shield stays (it was the hover-leak fix, not for Collapse).
+- Step 3 (`2d280b24`, `11bf4d9e`): hovering the launcher moves nothing (the stack's hover scale is
+  gone). A mouse arriving over it makes every face play the character's Attentive entrance once
+  (eyes pop open and look towards the pointer, body still), ease back to idle and stop. Reduced
+  motion: nothing. A face back on screen does not replay it.
+- Step 4 (`6880f9a9`): with a bot's full chat open, the Bots panel and its search leave it out, as
+  the stack does, so faces + "+N" equal the list.
+- Step 5: #443 picked with `-x`: `c859b1a0` (227a33b0, conflict resolved by keeping both: this
+  branch's open-on-General state and #443's shared `avatar`), `23faaf04` (93f2a680; its #443 run log
+  `screens/polish-0-20-21/log.md` is not on this branch and was left out), `c665ea83` (c6f1bf69; the
+  same cost note on both sides, #443's pinned version taken with its `empty`/`cost` constants),
+  `dc6f8d59` (96d81331). Inventory `b1324e8e`. One Edit bot button; the settings avatar is
+  Customize character with the palette badge, clear of the name.
+- Step 6: reviewer: a face remounting after the panel or a chat closed replayed its expression, and
+  Collapse grew to touch size on coarse pointers; both fixed in `11bf4d9e`. Format clean, lint 0
+  errors (2 old warnings), typecheck clean, unit 19, Team stories 88, specs 21.
+- Step 7: Concors Tong rebuilt from `11bf4d9e` and relaunched.
+- Step 8: `8-video-morph.mp4` 96.9s 3.42 MB (Before is `0c6cd16f`), joined video 273.1s 7.68 MB;
+  `7-*` stills retaken into `videos/stills/`. Local only, not committed.
+
 ### Avatar stack, full chat, hover (2026-12-22)
 
 - Step 1 (`48772a89`): each face sits in a 28px circle (`--ds-size-control`, `bg-surface-raised`)
