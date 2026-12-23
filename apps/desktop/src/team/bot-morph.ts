@@ -642,8 +642,18 @@ export function moveFaces(faces: HTMLElement, before: FacePlaces | null): FacePl
     else {
       if (Math.abs(now.up - was.up) >= 0.5)
         circle.animate({ transform: [`translateY(${now.up - was.up}px)`, "none"] }, timing);
-      if (face && now.size !== was.size)
+      if (face && now.size !== was.size) {
         face.animate({ transform: [`scale(${was.size / now.size})`, "none"] }, timing);
+        // Alone it was whole: the cut its neighbour makes in it comes up from below with it.
+        circle.animate(
+          {
+            // Tall enough that the tile repeated above it has no cut in what shows.
+            maskSize: ["100% 400%", "100% 400%"],
+            maskPosition: [`0px ${now.up - was.up}px`, "0px 0px"],
+          },
+          timing,
+        );
+      }
     }
   }
   return places;
