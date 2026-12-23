@@ -64,10 +64,14 @@ for (const provider of ["Claude Code", "Codex", "OpenCode", "Antigravity"]) {
       await chooseProvider(page, provider);
       await page.getByRole("textbox", { name: `Message ${provider}`, exact: true }).fill(prompt);
       await page.getByRole("button", { name: "Send message", exact: true }).click();
+      // A new agent may still be starting. The board can already contain an identically
+      // titled proposal from another provider on the shared test machine.
+      await expect.poll(() => sent).toHaveLength(1);
       await page.getByRole("button", { name: "Tasks", exact: true }).click();
       const card = page
         .getByRole("region", { name: /^(Ready for review|Done)$/ })
         .locator("[data-session-card]")
+        .filter({ has: page.locator("[data-task-owner]").getByText(provider, { exact: true }) })
         .filter({ hasText: /Review the sample checkout|Checkout palette review/ });
       await expect(card).toContainText("Checkout palette review");
       await expect(card).toContainText(
