@@ -2,6 +2,29 @@
 
 ## Final report
 
+### Side by side, one close, one order, switching (2026-12-23)
+
+- Step 1 (`e654eb55`): launcher faces side by side, `gap-ds-1` apart, no overlap; each face 21 in
+  its 28 circle (75%). The circle fill (`bg-surface-raised`) measured 245 vs the pill's 251 in
+  light and 34 vs 33 in dark, so it was dropped and the faces sit on the pill; "+N" keeps the
+  circle's size.
+- Step 2 (`1fd1aea9`): the Bots panel's X and Esc put every chat away and shrink into the launcher,
+  however the panel was reached; a press outside still returns to the chat behind it.
+- Step 3 (`537a58f3`): the floating chat header has Expand and Close only. Close keeps the chat's
+  draft and scroll, as Minimise did; the name is no longer a minimise button. Inventory `e632d8ee`.
+- Step 4 (`81fc64d3`): the stack is the panel list's first faces in its order (needs you, unread,
+  starred, recent); nothing put away jumps to the front.
+- Step 5 (`cc42bf92`): over a full chat, picking a bot switches the full chat to it; its way back
+  passes on, so Collapse returns to the page the person came from.
+- Step 6: reviewer fixes `e3b76215`: the back arrow's dot skips chats on screen; with the wider
+  row, phones under a 390 header row (so a 390pt iPhone too) show 2 faces + "+N", a 430pt keeps 3;
+  a bot on another machine takes no way back. Format clean, lint 0 errors (2 old warnings),
+  typecheck clean, unit 19, Team stories 88, specs 19 (bot-dock, task-bot, personal-agent-bot,
+  team-bot-chat, bot-chat-hover with new specs for steps 2, 4, 5).
+- Step 7: Concors Tong rebuilt from `e3b76215` and relaunched.
+- Step 8: `7-*` stills retaken (`c6c564d1`). `videos/bots-flow.mp4`, 86.8s, 2.09 MB: one walkthrough
+  in light, then dark; the older videos were removed. Local only.
+
 ### Icons, title bar, hover, panel, #443 (2026-12-23)
 
 - Step 1 (`fc294ba5`): Expand and Collapse are lucide `Maximize2` / `Minimize2`, approved by dekid,
