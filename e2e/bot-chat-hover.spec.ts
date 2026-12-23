@@ -644,43 +644,45 @@ test("pressing and double-clicking in a dialog the chat's header opened leaves t
   expect(await chat.boundingBox()).toEqual(before);
 });
 
-test("with two floating chats, resizing one leaves the other its room", async ({ page }) => {
+test("widening a floating chat pushes the one before it left, never squeezing it", async ({
+  page,
+}) => {
   await team(page, ["pm", "scribe"]);
   const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
+  await launcher.click();
   await dock.getByRole("button", { name: "pm", exact: true }).click();
   const pm = dock.getByRole("region", { name: "pm", exact: true });
   await expect(pm).toBeVisible();
-  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
+  await launcher.click();
   await dock.getByRole("button", { name: "scribe", exact: true }).click();
   const scribe = dock.getByRole("region", { name: "scribe", exact: true });
-  await expect(pm).toBeVisible();
   await expect(scribe).toBeVisible();
   await page.waitForTimeout(800);
-  const [left, right] = (await Promise.all([pm.boundingBox(), scribe.boundingBox()])).sort(
-    (a, b) => (a?.x ?? 0) - (b?.x ?? 0),
-  );
-  if (!left || !right) throw new Error("No chats");
-  const rightChat = right.x === (await scribe.boundingBox())?.x ? scribe : pm;
-  const leftChat = rightChat === scribe ? pm : scribe;
-  const grip = await rightChat.locator('[data-resize="w"]').boundingBox();
+  const box = async (chat: typeof pm) => {
+    const value = await chat.boundingBox();
+    if (!value) throw new Error("No chat");
+    return value;
+  };
+  // The newer chat is on the right, beside the rail.
+  const [before, newest] = [await box(pm), await box(scribe)];
+  expect(before.x + before.width + 12).toBeCloseTo(newest.x, 0);
+  const grip = await scribe.locator('[data-resize="w"]').boundingBox();
   if (!grip) throw new Error("No edge");
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();
   await page.mouse.move(grip.x - 3000, grip.y, { steps: 10 });
   await page.mouse.up();
-  // It grows until the chat beside it reaches the pane's margin; that one keeps its size.
-  const after = await rightChat.boundingBox();
-  const still = await leftChat.boundingBox();
-  if (!after || !still) throw new Error("No chats");
-  const pane = await dock.evaluate((element) =>
-    (element.parentElement as HTMLElement).getBoundingClientRect().toJSON(),
-  );
-  expect({ width: still.width, height: still.height }).toEqual({
-    width: left.width,
-    height: left.height,
+  // It grows left to the row's width, its right edge where it was; pm keeps its size and is
+  // pushed left, past the row's edge, which now scrolls.
+  const [after, pushed] = [await box(scribe), await box(pm)];
+  const row = await dock.locator("[data-bot-row]").boundingBox();
+  if (!row) throw new Error("No row");
+  expect(after.x + after.width).toBeCloseTo(newest.x + newest.width, 0);
+  expect(after.width).toBeCloseTo(row.width, 0);
+  expect({ width: pushed.width, height: pushed.height }).toEqual({
+    width: before.width,
+    height: before.height,
   });
-  expect(still.x).toBeCloseTo(pane.left + 16, 0);
-  expect(after.x).toBeGreaterThanOrEqual(still.x + still.width + 11.5);
-  expect(after.x + after.width).toBeCloseTo(right.x + right.width, 0);
+  expect(pushed.x + pushed.width + 12).toBeCloseTo(after.x, 0);
 });

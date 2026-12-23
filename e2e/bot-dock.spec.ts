@@ -294,20 +294,36 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await expect(draft).toHaveValue("Can you highlight the open items?");
 
   await page.setViewportSize({ width: 720, height: 600 });
-  await expect(draft).toBeVisible();
-  await expect(third).toBeHidden();
+  // A narrow window: the three chats no longer fit, so the row scrolls, at rest with the newest at
+  // its right end beside the rail and the older ones past its left edge.
+  await expect(third).toBeVisible();
+  const row = dock.locator("[data-bot-row]");
+  await expect
+    .poll(() => row.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      row.evaluate(
+        (element) => Math.abs(element.scrollWidth - element.clientWidth - element.scrollLeft) < 1,
+      ),
+    )
+    .toBe(true);
   const panel = await page.locator('[data-content-panel=""]').boundingBox();
-  expect((await dock.boundingBox())?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
-  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const bounds = await dock.boundingBox();
-  expect(bounds?.height).toBeLessThanOrEqual(540);
-  expect(bounds?.y).toBeGreaterThanOrEqual(0);
+  const rowBox = await row.boundingBox();
+  expect(rowBox?.x).toBeGreaterThanOrEqual(panel?.x ?? Infinity);
+  expect(rowBox?.height).toBeLessThanOrEqual(540);
+  expect(rowBox?.y).toBeGreaterThanOrEqual(0);
+  const narrowRail = await all.boundingBox();
+  const thirdBox = await third.boundingBox();
+  expect(Math.round((thirdBox?.x ?? 0) + (thirdBox?.width ?? 0))).toBe(
+    Math.round((narrowRail?.x ?? 0) - 12),
+  );
 
-  await dock.getByRole("button", { name: "Close bot chats" }).click();
+  await third.getByRole("button", { name: "Close bot chats" }).click();
   await page.setViewportSize({ width: 1360, height: 850 });
-  await pick("scribe");
   await expect(secondDraft).toHaveValue("Draft a release note.");
-  await secondDraft.press("Escape");
+  await scribeWindow.getByRole("button", { name: "Close bot chats" }).click();
+  await pmWindow.getByRole("button", { name: "Close bot chats" }).click();
   // The stack keeps the panel's order whichever chat was put away last.
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
   await page.screenshot({ path: testInfo.outputPath("launcher-dark.png"), animations: "disabled" });
@@ -318,6 +334,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   await dock.getByRole("button", { name: "Close bot chats" }).click();
   await expect.poll(faceNames).toEqual(["pm", "scribe", "research"]);
 
+  // The dock takes no press of its own: the page under its empty parts stays usable.
   expect(
     await dock.evaluate((element) => {
       const { left, top } = element.getBoundingClientRect();
@@ -325,7 +342,7 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     }),
   ).toBe(false);
   const board = await done.boundingBox();
-  const launcher = await dock.boundingBox();
+  const launcher = await all.boundingBox();
   expect((board?.x ?? Infinity) + (board?.width ?? 0)).toBeLessThanOrEqual(launcher?.x ?? 0);
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
@@ -343,10 +360,9 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
     dock.getByRole("button", { name: "pm", exact: true }),
   ).not.toHaveAccessibleDescription("Unread");
   await dock.getByRole("button", { name: "bot-9", exact: true }).click();
-  // With the launcher hidden behind the chat, its All bots carries the other bots' dot.
-  const allBots = dock.getByRole("button", { name: "All bots" });
-  await expect(allBots).toHaveAccessibleDescription("bot-0 has unread messages");
-  await expect(allBots.locator('[title="Unread"]')).toBeVisible();
+  // The rail stays beside the chat, with the other bots' dot.
+  await expect(all).toHaveAccessibleDescription("bot-0 has unread messages");
+  await expect(all.locator('[title="Unread"]')).toBeVisible();
   const overflowDraft = dock.getByPlaceholder("Message @bot-9");
   await overflowDraft.fill("Keep this draft while other bots are unread.");
   await dock.getByRole("button", { name: "Close bot chats" }).click();

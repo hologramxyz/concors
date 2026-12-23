@@ -13,6 +13,8 @@ import { Bot, ChevronLeft, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { EdgeFade } from "@/components/ui/edge-fade";
+import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
 import { primitive } from "@/design-system/tokens";
@@ -45,6 +47,8 @@ import {
   floatMaxHeight,
   floatRoom,
   resizeSize,
+  rowRight,
+  rowWidth,
   type Edge,
   type FloatSize,
 } from "./bot-windows";
@@ -87,16 +91,19 @@ const resizeEdges: [Edge, string][] = [
   ["nw", "top-0 left-0 size-ds-3 cursor-nwse-resize"],
 ];
 
-// Between two floating chats, as in the dock's row.
-const chatGap = parseFloat(primitive.space[3]);
+// A floating chat's size: the person's, if they resized it. Never wider than the row beside the
+// rail, nor taller than the pane under its header; the row does not narrow it while the panel is
+// open (it scrolls instead), so nothing in it wraps again as it slides.
+const sizeStyle = (size: FloatSize | undefined, pane: DOMRect | null) => ({
+  ...(size && { width: size.width, height: size.height }),
+  ...(pane && {
+    maxWidth: rowWidth(pane.width, false),
+    maxHeight: floatMaxHeight(pane.height),
+  }),
+});
 
-// A resized chat's own size, and room for it however tall it is.
-const sizeStyle = (size: FloatSize | undefined) =>
-  size && {
-    width: size.width,
-    height: size.height,
-    maxHeight: "none",
-  };
+// In a narrow pane the chat takes the rail's place, at the corner's margin.
+const railRight = parseFloat(primitive.space[4]);
 
 export function BotDock(props: Props) {
   const { activeTeam, user, place } = useTeam();
@@ -122,6 +129,10 @@ function Dock(props: Props) {
     null,
   );
   const dock = useRef<HTMLElement>(null);
+  // The row of floating chats, and whether it goes back to its right end after the next render
+  // (a chat or the panel opening).
+  const rowRef = useRef<HTMLDivElement>(null);
+  const toEnd = useRef(false);
   const [panelWidth, setPanelWidth] = useState(0);
   // The workspace pane on the page, which a resized chat stays inside.
   const [pane, setPane] = useState<DOMRect | null>(null);
@@ -354,6 +365,28 @@ function Dock(props: Props) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  // Resting at its right end, the row stays there as it or its chats change size.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const track = row?.firstElementChild;
+    if (!row || !track || compact) return;
+    let atEnd = true;
+    const read = () => {
+      atEnd = row.scrollWidth - row.clientWidth - row.scrollLeft < 1;
+    };
+    const keep = () => {
+      if (atEnd) row.scrollLeft = row.scrollWidth;
+      read();
+    };
+    const observer = new ResizeObserver(keep);
+    observer.observe(row);
+    observer.observe(track);
+    row.addEventListener("scroll", read, { passive: true });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener("scroll", read);
+    };
+  }, [compact, available]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
   const [row, setRow] = useState(0);
   useLayoutEffect(() => {
@@ -401,6 +434,7 @@ function Dock(props: Props) {
   useEffect(() => {
     if (!request || !requested) return;
     took(request);
+    toEnd.current = true;
     const width = dock.current?.parentElement?.clientWidth ?? 0;
     setWindows((prev) => changeWindow(prev, requested, "open", dockLayout(width).capacity));
     setOpen(false);
@@ -445,6 +479,9 @@ function Dock(props: Props) {
     y: number;
     start: FloatSize;
     room: FloatSize;
+    // Its right edge and the row's scroll when the pull began, which hold it there.
+    right: number;
+    scroll: number;
     next: FloatSize | null;
   } | null>(null);
   const beginResize = (event: ReactPointerEvent<HTMLElement>, key: string, edge: Edge) => {
@@ -452,12 +489,12 @@ function Dock(props: Props) {
     const element = chatRefs.current.get(key);
     if (!element) return;
     const rect = element.getBoundingClientRect();
-    // The room left of its corner, less any other chat open beside it (and the gap between).
-    const beside = [...chatRefs.current.values()]
-      .filter((other) => other !== element && other.isConnected && other.checkVisibility())
-      .reduce((sum, other) => sum + other.getBoundingClientRect().width + chatGap, 0);
-    const room = floatRoom(rect, pane);
-    room.width = Math.max(0, room.width - beside);
+    // As wide as the row beside the rail (the chats before it move left, and the row scrolls), as
+    // tall as the pane under its header.
+    const room = {
+      width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false),
+      height: floatRoom(rect, pane).height,
+    };
     // The axis not pulled keeps the size chosen, even while a small window shows less of it.
     const chosen = sized.get(key);
     const limit = {
@@ -479,6 +516,8 @@ function Dock(props: Props) {
         limit,
       ),
       room: limit,
+      right: rect.right,
+      scroll: rowRef.current?.scrollLeft ?? 0,
       next: null,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -501,12 +540,15 @@ function Dock(props: Props) {
     current.next = next;
     const element = chatRefs.current.get(current.key);
     if (!element) return;
+    // Its right edge stays where it is: in a row that scrolls, a wider chat would otherwise push
+    // the ones after it right instead of growing left under the pointer.
     element.setAttribute("data-sized", "");
-    Object.assign(element.style, {
-      width: `${next.width}px`,
-      height: `${next.height}px`,
-      maxHeight: "none",
-    });
+    Object.assign(element.style, { width: `${next.width}px`, height: `${next.height}px` });
+    const row = rowRef.current;
+    if (row) {
+      row.scrollLeft = current.scroll;
+      row.scrollLeft = current.scroll + element.getBoundingClientRect().right - current.right;
+    }
   };
   const endResize = () => {
     const current = gesture.current;
@@ -565,6 +607,10 @@ function Dock(props: Props) {
   // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
   // page, since chats put away stay mounted (hidden) to keep their drafts.
   useLayoutEffect(() => {
+    // Back to the row's right end, the newest chat beside the rail, before anything is measured.
+    const row = rowRef.current;
+    if (row && toEnd.current) row.scrollLeft = row.scrollWidth;
+    toEnd.current = false;
     const appeared: HTMLElement[] = [];
     const panel = panelRef.current;
     if (panel && !panelShown.current) appeared.push(panel);
@@ -692,6 +738,7 @@ function Dock(props: Props) {
       if (from === launcherRef.current) morphFrom.current = boxOf(from);
       else handOver(from);
     }
+    toEnd.current = true;
     setOpen(true);
   };
   const close = () => {
@@ -743,6 +790,7 @@ function Dock(props: Props) {
         morphFrom.current = launcherBox.current;
         if (launcher) morphFrom.current = boxOf(launcher);
       }
+      toEnd.current = true;
       setWindows((prev) => changeWindow(prev, entry.key, "open", fit.capacity));
       setOpen(false);
     } catch (err) {
@@ -849,17 +897,14 @@ function Dock(props: Props) {
     );
   const paneClass =
     "pointer-events-auto flex max-h-[min(720px,90dvh)] min-h-0 max-w-full flex-col overflow-hidden rounded-t-ds-lg border border-b-0 border-border-default bg-surface shadow-(--ds-shadow-floating) outline-none";
+  // The dock covers the pane under its header without taking a press: the row of chats along its
+  // foot, ending just left of the rail (or the panel, while it is open), and the rail or the panel
+  // in the bottom-right corner, over everything. In a narrow pane the chat takes the rail's place.
   return (
     <aside
       ref={dock}
       data-bot-dock=""
-      className={cn(
-        "pointer-events-none absolute right-ds-4 bottom-0 z-20 flex max-w-[calc(100%-2*var(--ds-space-4))] items-end gap-ds-3",
-        // Open, the dock spans the pane below its header so the directory can shrink to fit.
-        open
-          ? "h-[calc(100%-var(--ds-layout-header))]"
-          : "max-h-[calc(100%-var(--ds-layout-header))]",
-      )}
+      className="pointer-events-none absolute inset-x-0 top-(--ds-layout-header) bottom-0 z-20"
       aria-label="Bot chats"
       onKeyDown={(e) => {
         if (
@@ -871,144 +916,165 @@ function Dock(props: Props) {
         }
       }}
     >
-      {[...active, ...minimized].map((current) => (
-        <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
-          <div
-            ref={(element) => {
-              if (element) chatRefs.current.set(current.key, element);
-              else chatRefs.current.delete(current.key);
-            }}
-            role="region"
-            tabIndex={-1}
-            aria-label={scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name}
-            onKeyDown={(e) => {
-              if (layout.narrow && !open && e.key === "Escape" && !e.defaultPrevented) {
-                e.stopPropagation();
-                hideChat(current);
-              }
-            }}
-            // Floats like the bot list, its corners and gap matching the launcher's, at a size that
-            // keeps the page header and the first rows behind it readable.
-            // Resized, it keeps the person's size in its corner, as much of it as the pane has
-            // room for (narrower, the dock's row shrinks it, down to the minimum).
-            data-sized={sizeOf(current.key) ? "" : undefined}
-            style={sizeStyle(sizeOf(current.key))}
-            className={cn(
-              paneClass,
-              // However the row is shared, each chat keeps at least the minimum width.
-              "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] min-w-[min(320px,100%)] rounded-b-ds-lg border-b",
-            )}
-          >
-            {/* Pointer only: the chat works the same at its own size. */}
-            {!compact &&
-              resizeEdges.map(([edge, place]) => (
-                <div
-                  key={edge}
-                  aria-hidden="true"
-                  data-resize={edge}
-                  className={cn("absolute z-10 touch-none select-none", place)}
-                  onPointerDown={(event) => beginResize(event, current.key, edge)}
-                  onPointerMove={moveResize}
-                  onPointerUp={endResize}
-                  onPointerCancel={endResize}
-                  onLostPointerCapture={endResize}
-                />
-              ))}
-            {/* A double-click on the header (not its buttons) puts the chat back to its own size. */}
-            <div
-              data-chat-header=""
-              className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui"
-              onDoubleClick={(event) => {
-                const target = event.target as Element;
-                // Not the dialogs its buttons open, whose events reach it through React.
-                if (!event.currentTarget.contains(target)) return;
-                if (target.closest("button, a, input, textarea, [contenteditable]")) return;
-                sizeChat(current.key, null);
-              }}
-            >
-              {!showRail && (
-                // A narrow pane's chat stands in for the rail, so it has the way back to every
-                // bot, with the rail's dot: another bot needing the person still shows there.
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="All bots"
-                  aria-description={attention || undefined}
-                  className="relative"
-                  onClick={() => openList(chatRefs.current.get(current.key))}
-                >
-                  <ChevronLeft />
-                  {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
-                </Button>
-              )}
-              {current.settings && (
-                <BotAvatarButton
-                  small
-                  name={current.name}
-                  onClick={() => setEditing({ key: current.key, what: "settings" })}
-                >
-                  {current.avatar}
-                </BotAvatarButton>
-              )}
-              <span className="flex min-w-0 items-center gap-ds-2 p-ds-1">
-                {!current.settings && current.avatar}
-                <span className="truncate font-medium">{current.name}</span>
-                {scopeOf(current) && (
-                  <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
-                )}
-              </span>
-              {current.rename ??
-                (current.settings && (
-                  <EditBotButton
-                    onClick={() => setEditing({ key: current.key, what: "settings" })}
-                  />
-                ))}
-              {editing?.key === current.key &&
-                (editing.what === "settings"
-                  ? current.settings?.(
-                      () => setEditing(null),
-                      () => setEditing({ key: current.key, what: "character" }),
-                    )
-                  : current.character?.(() => setEditing(null)))}
-              <span className="flex-1" />
-              <ChatSizeButton
-                to="full"
-                onClick={() => {
-                  close();
-                  const room = current.draft?.room;
-                  if (room && !current.away)
-                    rememberWayBack(
-                      room,
-                      props.returnHere ??
-                        (() => (place.solo ? goSolo : go)(place.section, place.room, place.item)),
-                    );
-                  current.expand();
-                }}
-              />
-              {/* One way to put the chat away: it keeps its draft and scroll for next time. */}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close bot chats"
-                onClick={() => hideChat(current)}
-              >
-                <X />
-              </Button>
-            </div>
-            <div className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full">
-              {current.chat()}
-            </div>
-          </div>
-        </Activity>
-      ))}
-      {showRail && (
+      {/* Its right end is a hard edge; past its left one it scrolls (a swipe, shift and the wheel,
+          or focus moving into a chat), by exactly the chats, with no bounce past either end. It
+          fades at an edge only while chats go on past it. */}
+      <EdgeFade
+        scroller={rowRef}
+        axis="x"
+        size="large"
+        className="absolute bottom-0 left-ds-4 max-h-full"
+        style={{ right: layout.narrow ? railRight : rowRight(open) }}
+      >
         <div
+          ref={rowRef}
+          data-bot-row=""
           className={cn(
-            "flex min-h-0 flex-col items-end pb-ds-4",
-            // Open, the column may narrow with a narrow pane so the whole list stays in view.
-            open ? "max-h-full min-w-0 gap-ds-4" : "shrink-0 gap-ds-3",
+            "flex max-h-full min-w-0 flex-1 items-end overflow-x-auto overflow-y-hidden overscroll-x-contain",
+            HIDE_NATIVE_SCROLLBAR,
           )}
         >
+          {/* Against the right end while they fit; oldest on the left, the newest beside the rail. */}
+          <div className="ml-auto flex shrink-0 items-end gap-ds-3">
+            {[...active, ...minimized].map((current) => (
+              <Activity key={current.key} mode={visible.includes(current) ? "visible" : "hidden"}>
+                <div
+                  ref={(element) => {
+                    if (element) chatRefs.current.set(current.key, element);
+                    else chatRefs.current.delete(current.key);
+                  }}
+                  role="region"
+                  tabIndex={-1}
+                  aria-label={
+                    scopeOf(current) ? current.name + " (" + current.scope + ")" : current.name
+                  }
+                  onKeyDown={(e) => {
+                    if (layout.narrow && !open && e.key === "Escape" && !e.defaultPrevented) {
+                      e.stopPropagation();
+                      hideChat(current);
+                    }
+                  }}
+                  // Floats like the bot list, its corners and gap matching the launcher's, at a size that
+                  // keeps the page header and the first rows behind it readable.
+                  // Resized, it keeps the person's size in its corner, as much of it as the pane has
+                  // room for (narrower, the dock's row shrinks it, down to the minimum).
+                  data-sized={sizeOf(current.key) ? "" : undefined}
+                  style={sizeStyle(sizeOf(current.key), pane)}
+                  className={cn(
+                    paneClass,
+                    "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",
+                  )}
+                >
+                  {/* Pointer only: the chat works the same at its own size. */}
+                  {!compact &&
+                    resizeEdges.map(([edge, place]) => (
+                      <div
+                        key={edge}
+                        aria-hidden="true"
+                        data-resize={edge}
+                        className={cn("absolute z-10 touch-none select-none", place)}
+                        onPointerDown={(event) => beginResize(event, current.key, edge)}
+                        onPointerMove={moveResize}
+                        onPointerUp={endResize}
+                        onPointerCancel={endResize}
+                        onLostPointerCapture={endResize}
+                      />
+                    ))}
+                  {/* A double-click on the header (not its buttons) puts the chat back to its own size. */}
+                  <div
+                    data-chat-header=""
+                    className="flex h-ds-header shrink-0 items-center gap-ds-1 px-ds-2 text-ui"
+                    onDoubleClick={(event) => {
+                      const target = event.target as Element;
+                      // Not the dialogs its buttons open, whose events reach it through React.
+                      if (!event.currentTarget.contains(target)) return;
+                      if (target.closest("button, a, input, textarea, [contenteditable]")) return;
+                      sizeChat(current.key, null);
+                    }}
+                  >
+                    {!showRail && (
+                      // A narrow pane's chat stands in for the rail, so it has the way back to every
+                      // bot, with the rail's dot: another bot needing the person still shows there.
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="All bots"
+                        aria-description={attention || undefined}
+                        className="relative"
+                        onClick={() => openList(chatRefs.current.get(current.key))}
+                      >
+                        <ChevronLeft />
+                        {overflow && (
+                          <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />
+                        )}
+                      </Button>
+                    )}
+                    {current.settings && (
+                      <BotAvatarButton
+                        small
+                        name={current.name}
+                        onClick={() => setEditing({ key: current.key, what: "settings" })}
+                      >
+                        {current.avatar}
+                      </BotAvatarButton>
+                    )}
+                    <span className="flex min-w-0 items-center gap-ds-2 p-ds-1">
+                      {!current.settings && current.avatar}
+                      <span className="truncate font-medium">{current.name}</span>
+                      {scopeOf(current) && (
+                        <span className="truncate text-xs text-fg-secondary">{current.scope}</span>
+                      )}
+                    </span>
+                    {current.rename ??
+                      (current.settings && (
+                        <EditBotButton
+                          onClick={() => setEditing({ key: current.key, what: "settings" })}
+                        />
+                      ))}
+                    {editing?.key === current.key &&
+                      (editing.what === "settings"
+                        ? current.settings?.(
+                            () => setEditing(null),
+                            () => setEditing({ key: current.key, what: "character" }),
+                          )
+                        : current.character?.(() => setEditing(null)))}
+                    <span className="flex-1" />
+                    <ChatSizeButton
+                      to="full"
+                      onClick={() => {
+                        close();
+                        const room = current.draft?.room;
+                        if (room && !current.away)
+                          rememberWayBack(
+                            room,
+                            props.returnHere ??
+                              (() =>
+                                (place.solo ? goSolo : go)(place.section, place.room, place.item)),
+                          );
+                        current.expand();
+                      }}
+                    />
+                    {/* One way to put the chat away: it keeps its draft and scroll for next time. */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Close bot chats"
+                      onClick={() => hideChat(current)}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                  <div className="min-h-0 flex-1 [--ds-layout-gutter:var(--ds-layout-gutter-compact)] [&_[data-message-box]]:max-w-full">
+                    {current.chat()}
+                  </div>
+                </div>
+              </Activity>
+            ))}
+          </div>
+        </div>
+      </EdgeFade>
+      {showRail && (
+        <div className="absolute inset-y-0 right-ds-4 flex min-w-0 flex-col items-end justify-end pt-ds-4 pb-ds-4">
           {open && (
             // Anchored to the launcher like a popover: right-aligned, just above it.
             <div
