@@ -85,6 +85,7 @@ import {
 } from "@/components/ui/side-panel";
 import { OwnMessage } from "@/components/ui/own-message";
 import { useArrivals } from "./arrivals";
+import { useAvatarKeeper } from "./avatar-keeper";
 import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
@@ -303,6 +304,8 @@ export function TeamConversation({
     },
     [nearEnd, end],
   );
+  // A bot reply's avatar, kept from the row that streams it to the row that stores it.
+  const keeper = useAvatarKeeper();
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
   arrivals.follow(!local?.newer);
@@ -694,6 +697,14 @@ export function TeamConversation({
 
   const botWorking = local?.working ?? mainWorking.length > 0;
 
+  // The avatar of the reply to `prompt`, the same one while it is written and once it is stored.
+  const keptAvatar = (prompt: string, working: boolean) =>
+    bot &&
+    keeper.keep(
+      "reply:" + prompt,
+      <BotAvatar name={bot.name} appearance={bot.appearance} size={24} working={working} />,
+    );
+
   const renderWorking = (inThread: boolean) => {
     const turns = inThread ? threadWorking : mainWorking;
     const outgoing = inThread ? sendingReply : sending;
@@ -724,6 +735,7 @@ export function TeamConversation({
           ))}
         {turns.map((turn, index) => (
           <StreamingReply
+            avatar={bot && keptAvatar(turn.messageId, index === 0)}
             // Your message's id: the row that worked before the turn existed is this one.
             key={bot ? turn.messageId : turn.id}
             team={teamId}
@@ -743,6 +755,7 @@ export function TeamConversation({
           (bot && outgoing && !local ? (
             <StreamingReply
               key={outgoing.id}
+              avatar={keptAvatar(outgoing.id, true)}
               team={teamId}
               room={id}
               turn={undefined}
@@ -895,6 +908,15 @@ export function TeamConversation({
         </BotBubble>
       );
       const files = mine && !m.deletedAt && local?.attachments(m.id);
+      const arriving = arrivals.arrives({
+        id: m.id,
+        createdAt: m.createdAt,
+        text: m.text,
+        fromBot: !!m.botId,
+      });
+      const last = !sameGroup(m, options.next);
+      // A reply that was streaming keeps the avatar it streamed beside.
+      const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
       return (
         <BubbleArticle
           key={m.id}
@@ -907,17 +929,14 @@ export function TeamConversation({
         >
           <BubbleRow
             side={mine ? "own" : "bot"}
-            still={
-              !arrivals.arrives({
-                id: m.id,
-                createdAt: m.createdAt,
-                text: m.text,
-                fromBot: !!m.botId,
-              })
-            }
+            still={!arriving}
             first={!grouped}
-            last={!sameGroup(m, options.next)}
-            avatar={<AuthorAvatar author={author} size={24} />}
+            last={last}
+            avatar={
+              (last && replyTo && keptAvatar(replyTo, false)) || (
+                <AuthorAvatar author={author} size={24} />
+              )
+            }
             above={
               (m.pinnedAt || saved || files) && (
                 <>
@@ -1745,6 +1764,8 @@ export function TeamConversation({
           onClose={() => setChannelSettings(null)}
         />
       )}
+      {/* After every row has asked for its avatar. */}
+      {keeper.portals()}
     </section>
   );
 }

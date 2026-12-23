@@ -55,12 +55,13 @@ describe("Arrivals", () => {
   it("knows a settled reply as the stream it replaces, and only that one", () => {
     const arrivals = new Arrivals();
     arrivals.open();
-    arrivals.streamed("turn", "The project is on track");
+    arrivals.streamed("prompt", "The project is on track");
     expect(arrivals.arrives(message("reply", 5, "The project is on track.", true))).toBe(false);
+    expect(arrivals.replyTo("reply")).toBe("prompt");
     // Matched once: the next reply with the same opening is a new one.
     expect(arrivals.arrives(message("again", 6, "The project is on track.", true))).toBe(true);
     // Your own words are never a bot's stream.
-    arrivals.streamed("turn-2", "Hello");
+    arrivals.streamed("prompt-2", "Hello");
     expect(arrivals.arrives(message("echo", 7, "Hello there"))).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type TeamRoomView, type TeamView } from "@concors/api-client";
 import { AgentMarkdown } from "@/agents/markdown";
 import { api } from "@/auth/api";
@@ -135,6 +135,7 @@ export function StreamingReply({
   nearEnd,
   end,
   onText,
+  avatar,
 }: {
   team: string;
   room: string;
@@ -148,11 +149,16 @@ export function StreamingReply({
   nearEnd: RefObject<boolean>;
   end: RefObject<HTMLDivElement | null>;
   /** What it shows, so the settled reply that replaces it is known as the same words. */
-  onText?: (turn: string, text: string) => void;
+  onText?: (prompt: string, text: string) => void;
+  /**
+   * Its avatar in a bot conversation, when the conversation keeps it (useAvatarKeeper) so the
+   * stored reply that replaces this row has the very same one.
+   */
+  avatar?: ReactNode;
 }) {
   const text = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
-  if (turn && text) onText?.(turn.id, text);
+  if (turn && text) onText?.(turn.messageId, text);
   useLayoutEffect(() => {
     if (text && nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
   }, [text, nearEnd, end]);
@@ -167,12 +173,14 @@ export function StreamingReply({
         className="selectable wrap-anywhere"
         text={text}
         avatar={
-          <BotAvatar
-            name={bot?.name ?? "bot"}
-            appearance={bot?.appearance}
-            size={24}
-            working={showWorking}
-          />
+          avatar ?? (
+            <BotAvatar
+              name={bot?.name ?? "bot"}
+              appearance={bot?.appearance}
+              size={24}
+              working={showWorking}
+            />
+          )
         }
       >
         {text && <AgentMarkdown>{text}</AgentMarkdown>}

@@ -34,8 +34,10 @@ export class Arrivals {
   #newest = "";
   /** Ids already on screen as something else (a sending bubble). */
   #shown = new Set<string>();
-  /** What each live stream showed last, by turn. */
+  /** What each live stream showed last, by the message it answers. */
   #streamed = new Map<string, string>();
+  /** Which stream each settled reply was, by the reply's id. */
+  #replies = new Map<string, string>();
 
   /** What the conversation opened with has been drawn: from now on, new messages arrive. */
   open() {
@@ -55,9 +57,14 @@ export class Arrivals {
     this.#shown.add(id);
   }
 
-  /** A live stream for `turn` shows `text`. */
-  streamed(turn: string, text: string) {
-    this.#streamed.set(turn, text);
+  /** The live stream answering message `prompt` shows `text`. */
+  streamed(prompt: string, text: string) {
+    this.#streamed.set(prompt, text);
+  }
+
+  /** The message a settled reply answered, when it was seen streaming. */
+  replyTo(id: string) {
+    return this.#replies.get(id);
   }
 
   /** Whether `message` arrives with the fade and rise, decided the first time it is asked. */
@@ -68,10 +75,11 @@ export class Arrivals {
     let arriving = this.#ready && this.#live && !this.#shown.has(message.id);
     if (arriving && this.#newest && at < Date.parse(this.#newest)) arriving = false;
     if (arriving && message.fromBot) {
-      for (const [turn, text] of this.#streamed) {
+      for (const [prompt, text] of this.#streamed) {
         const start = text.trim().slice(0, STREAM_PREFIX);
         if (start && message.text.trim().startsWith(start)) {
-          this.#streamed.delete(turn);
+          this.#streamed.delete(prompt);
+          this.#replies.set(message.id, prompt);
           arriving = false;
           break;
         }
