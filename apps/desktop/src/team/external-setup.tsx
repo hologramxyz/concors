@@ -30,7 +30,7 @@ export function ExternalSetup({
             <Input
               required
               name="organization"
-              placeholder="org-…"
+              placeholder="org_… or org-…"
               autoComplete="off"
               spellCheck={false}
             />

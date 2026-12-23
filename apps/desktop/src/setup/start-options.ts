@@ -5,19 +5,20 @@ import botsPoster from "@/assets/setup/bots.jpg";
 import channelVideo from "@/assets/setup/channels.mp4";
 import channelPoster from "@/assets/setup/channels.jpg";
 
-/** The ways setup's last step can start, each with a clip recorded from the real app
- * and the steps it shows, each marked from its second in the clip on. */
+/** The ways setup's last step can start: what each is for, a clip recorded from the real app, and
+ * the steps the clip shows, each marked from its second in the clip on. */
 export const START_OPTIONS = [
   {
     id: "machine",
     label: "Your machine",
     video: machineVideo,
     poster: machinePoster,
-    useCase: "An agent does the work, on this computer or your Concors cloud machine.",
+    headline: "One agent, one job",
+    useCase: "It works in your project, on this computer or your Concors cloud machine.",
     steps: [
       { at: 0, title: "Ask", text: "Say what you want done" },
-      { at: 5.6, title: "Work", text: "It works in your project" },
-      { at: 10.3, title: "Done", text: "Review it or ask for more" },
+      { at: 5.1, title: "Work", text: "It works in your project" },
+      { at: 9.4, title: "Review", text: "Open the change it made" },
     ],
   },
   {
@@ -25,23 +26,28 @@ export const START_OPTIONS = [
     label: "Bots",
     video: botsVideo,
     poster: botsPoster,
-    useCase: "Got a bigger job? A bot runs the agents for you.",
+    headline: "A bot runs the agents for you",
+    useCase: "For bigger jobs: it splits the work between agents and brings back one answer.",
     steps: [
       { at: 0, title: "Ask", text: "Give your bot a goal" },
-      { at: 6.2, title: "Delegate", text: "It puts agents on each part" },
-      { at: 12.9, title: "Report", text: "Get one answer back" },
+      { at: 4.9, title: "Delegate", text: "It puts agents on each part" },
+      { at: 11.4, title: "Report", text: "Get one answer back" },
     ],
   },
   {
     id: "channels",
     label: "Channels",
+    // Only accounts on the Teams pilot can make a channel or add people.
+    note: "Pilot only",
     video: channelVideo,
     poster: channelPoster,
-    useCase: "Running several agents? A channel puts their chats in one feed.",
+    headline: "Bring your team in",
+    useCase:
+      "Anyone in the channel can ask its bot to put an agent on a job, and everyone sees the result.",
     steps: [
-      { at: 0, title: "Create", text: "Pick the chats to follow" },
-      { at: 7.3, title: "Watch", text: "See who is working or stuck" },
-      { at: 12, title: "Answer", text: "Reply without leaving it" },
+      { at: 0, title: "Add", text: "Pick who joins the channel" },
+      { at: 5.5, title: "Ask", text: "The bot starts an agent" },
+      { at: 17, title: "Follow up", text: "Anyone can ask for more" },
     ],
   },
 ] as const;
@@ -57,12 +63,19 @@ export function startOptionAfter(id: StartOptionId, step: number): StartOption {
   );
 }
 
-/** First requests for an agent in the new project. */
+/** First requests for an agent in the new project: a short label, and the request it fills in. */
 export const AGENT_TEMPLATES = [
-  "Explain how this project is organised",
-  "Find and fix a failing test",
-  "Review my last commit",
-  "Write a README for this project",
+  { label: "Explain it", text: "Explain how this project is organised" },
+  { label: "Fix a test", text: "Find and fix a failing test" },
+  { label: "Review a commit", text: "Review my last commit" },
+  { label: "Write a README", text: "Write a README for this project" },
+] as const;
+
+/** How people get into a channel, in the order it is done. */
+export const ADD_PEOPLE_STEPS = [
+  { title: "Invite your team", text: "By email, from Settings, Team." },
+  { title: "Make a channel", text: "Press + next to Channels." },
+  { title: "Add anyone later", text: "From the top of the channel." },
 ] as const;
 
 /** Bots a new user can make in one click; the name and responsibilities stay editable. */

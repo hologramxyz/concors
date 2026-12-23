@@ -29,7 +29,12 @@ test("notifications deduplicate across windows, open chat, and sync unread witho
       static records: TestNotification[] = [];
       onclick: (() => void) | null = null;
       closed = false;
-      constructor(public title: string) {
+      body: string;
+      constructor(
+        public title: string,
+        options?: { body?: string },
+      ) {
+        this.body = options?.body ?? "";
         TestNotification.records.push(this);
       }
       close() {
@@ -87,6 +92,17 @@ test("notifications deduplicate across windows, open chat, and sync unread witho
     await expect(second.getByLabel("Desktop notifications", { exact: true })).toBeChecked();
     await control.requestAgent({ kind: "send", sessionId: id, text: "hello" }, randomUUID());
     await expect.poll(count).toBe(1);
+    // A finished agent's notification says what it answered, not only which chat it was.
+    const bodies = await Promise.all(
+      context
+        .pages()
+        .map((p) =>
+          p.evaluate(() =>
+            (Notification as unknown as { records: { body: string }[] }).records.map((r) => r.body),
+          ),
+        ),
+    );
+    expect(bodies.flat().join()).toContain(": Hello from Codex");
     // Settings deliberately replaces the app sidebar, so verify the shared unread state directly.
     await expect
       .poll(() => control.agents.find((agent) => agent.id === id)?.attention?.seen)

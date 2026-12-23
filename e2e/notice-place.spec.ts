@@ -84,7 +84,9 @@ test("an agent's banner names its workspace and tab, and opens its chat", async 
       );
     await expect
       .poll(banners)
-      .toEqual([{ title: "Agent finished in Marketing", body: "hello in Launch" }]);
+      .toEqual([
+        { title: "Agent finished in Marketing", body: "hello in Launch: Hello from Codex" },
+      ]);
     // Agent events show no card in the app; the banner, the sound and the unread dot say them.
     await expect(page.getByRole("complementary", { name: "Agent notifications" })).toHaveCount(0);
     await page.evaluate(() =>
