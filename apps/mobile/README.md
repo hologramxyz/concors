@@ -67,6 +67,10 @@ phone-size mode. Select **Explore demo**; it opens straight into the agent chat.
    desktop app's width, with no sidebar button or swipe. The chat keeps its readable column and
    sheets rise at a centered 600pt width instead of spanning a landscape screen. A narrow Split
    View and a folded Duo keep the phone's one pane.
+   Where two panes of at least 320pt fit beside the sidebar (iPad and an unfolded Duo on its side),
+   the project's panes show side by side in tab order instead of one at a time. Touching a pane
+   selects its tab; picking a tab that is off screen moves the row just far enough to show it.
+   An unfolded Duo upright has room for one pane beside the sidebar.
 
    The in-memory demo has no filesystem; **Files** opens an explanation. Use a current desktop
    daemon to test actual files, as described below.
@@ -299,7 +303,7 @@ Upgrade/restart that daemon when it is safe for your sessions, or test with a se
    Chat/file drafts survive navigation and connection replacement. Another client's edit triggers
    conflict review instead of silently replacing its work. Dirty file close/disconnect asks in-app.
 5. Open **Tabs** from chat to manage sessions in one flat list.
-   Mobile displays one selected view; desktop may show the same panes side by side.
+   A phone displays one selected view; a wide screen shows as many as fit, side by side.
    File documents are separate client-local editor tabs, not new daemon panes or processes.
 
 Unsaved file drafts are memory-only: save before reloading or closing the app. Browser navigation

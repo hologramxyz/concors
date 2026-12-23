@@ -19,10 +19,15 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
   const composer = await ui.locator(".mobile-pane form").last().boundingBox();
   if (!composer) throw new Error("Missing composer");
   expect(composer.width).toBeLessThanOrEqual(768);
-  // The sidebar stays beside the chat, so the column is centered in what is left of the screen.
+  // The sidebar stays beside the panes, which share what is left of the screen; the chat is
+  // centered in its own.
   const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
   expect(sidebar).toMatchObject({ x: 0, width: 256, height: 820 });
-  expect(Math.abs(composer.x + composer.width / 2 - (256 + 1180) / 2)).toBeLessThanOrEqual(1);
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(2);
+  const pane = await ui.locator(".mobile-pane-column").first().boundingBox();
+  expect(pane?.x).toBe(256);
+  expect(Math.abs((pane?.width ?? 0) - (1180 - 256) / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(composer.x + composer.width / 2 - (256 + 462 / 2))).toBeLessThanOrEqual(1);
 
   await ui.locator(".mobile-header .mobile-picker").click();
   const sheet = ui.locator("[data-mobile-drawer]");
@@ -101,10 +106,44 @@ for (const [name, pose, sidebarWidth] of [
     await page.screenshot({ path: test.info().outputPath("duo-pull-requests.png") });
   });
 
+test("an unfolded iPhone Duo on its side shows the project's panes side by side", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const columns = ui.locator(".mobile-pane-column");
+  await expect(columns).toHaveCount(2);
+  const [left, right] = await Promise.all([
+    columns.nth(0).boundingBox(),
+    columns.nth(1).boundingBox(),
+  ]);
+  if (!left || !right) throw new Error("Missing panes");
+  // Both are whole panes, a phone's width or close to it, between the sidebar and the safe area.
+  expect(left.x).toBe(256);
+  expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(1);
+  expect(left.width).toBeGreaterThanOrEqual(300);
+  expect(Math.round(right.x + right.width)).toBe(951 - duo.unfoldedLandscape.safe.right);
+  await expect(columns.nth(0).locator("form")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("duo-side-by-side.png") });
+
+  // Touching the other pane makes it the selected tab without moving either.
+  const tabs = ui.locator(".mobile-tab-strip [data-pane-choice]");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await columns.nth(1).click({ position: { x: 40, y: 300 } });
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(columns).toHaveCount(2);
+  expect((await columns.nth(0).boundingBox())?.x).toBe(256);
+});
+
+test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
+});
+
 test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
   const ui = await openDuo(page, duo.foldedLandscape);
   await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
   expect(await ui.locator(".mobile-workspace").boundingBox()).toMatchObject({ x: 0, width: 678 });
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
   await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
   await expect(ui.locator(".mobile-scrim")).toBeVisible();
 });
