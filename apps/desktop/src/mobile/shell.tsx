@@ -28,7 +28,14 @@ import {
   type CSSProperties,
 } from "react";
 import { holdLookForSave, useSteadyLook } from "@/workspace/steady-save";
-import { FolderOpen, LoaderCircle, Menu, Search } from "lucide-react";
+import {
+  FolderOpen,
+  LoaderCircle,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+} from "lucide-react";
 import type { DaemonConnection } from "@concors/daemon-client";
 import type { MobileState, MobileTarget } from "@concors/client-core";
 import type {
@@ -166,9 +173,11 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
-  // Docked, the sidebar stays beside the chat and is never opened over it.
+  // Docked, the sidebar stays beside the chat and is never opened over it. Collapsed, it leaves
+  // the chat the whole screen until its toggle brings it back: it does not open as a drawer.
   const dockedWidth = useDockedSidebarWidth();
-  const docked = dockedWidth !== null;
+  const [collapsed, setCollapsed] = useState(false);
+  const docked = dockedWidth !== null && !collapsed;
   const [sidebarRequested, setSidebarOpen] = useState(false);
   const sidebarOpen = sidebarRequested && !docked;
   // A request made on one side of the fold must not open the sidebar on the other.
@@ -177,6 +186,7 @@ function MobileWorkspaceContent({
     setWasDocked(docked);
     setSidebarOpen(false);
   }
+  const showSidebar = () => (dockedWidth === null ? setSidebarOpen(true) : setCollapsed(false));
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [route, setPage] = useState<
@@ -332,7 +342,7 @@ function MobileWorkspaceContent({
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
     direction: 1,
-    enabled: !files.sidebar.open && !docked,
+    enabled: !files.sidebar.open && dockedWidth === null,
   });
   const filesGesture = useSidebarGesture(files.sidebar.open, files.sidebar.setOpen, viewportWidth, {
     direction: -1,
@@ -346,12 +356,14 @@ function MobileWorkspaceContent({
         if (right) files.sidebar.setOpen(false);
       } else if (sidebarOpen) {
         if (!right) setSidebarOpen(false);
-      } else if (right) setSidebarOpen(true);
-      else files.sidebar.setOpen(true);
+      } else if (right) {
+        if (dockedWidth === null) setSidebarOpen(true);
+        else setCollapsed(false);
+      } else files.sidebar.setOpen(true);
     };
     document.addEventListener("concors-native-swipe", swipe);
     return () => document.removeEventListener("concors-native-swipe", swipe);
-  }, [files.sidebar, sidebarOpen]);
+  }, [files.sidebar, sidebarOpen, dockedWidth]);
   useEffect(() => {
     const resize = () => {
       setWidth(Math.min(320, window.innerWidth * 0.84));
@@ -956,19 +968,29 @@ function MobileWorkspaceContent({
                         >
                           <header className="mobile-header">
                             <div className="mobile-header-row">
-                              {!docked && (
-                                <NativeHeaderButton
-                                  icon="menu"
-                                  id="mobile-sidebar-toggle"
-                                  className="mobile-icon mobile-glass"
-                                  aria-label="Open sidebar"
-                                  aria-controls="mobile-sidebar"
-                                  aria-expanded={sidebarOpen}
-                                  onClick={() => setSidebarOpen(true)}
-                                >
+                              <NativeHeaderButton
+                                icon="menu"
+                                id="mobile-sidebar-toggle"
+                                className="mobile-icon mobile-glass"
+                                aria-label={
+                                  dockedWidth === null
+                                    ? "Open sidebar"
+                                    : docked
+                                      ? "Collapse sidebar"
+                                      : "Expand sidebar"
+                                }
+                                aria-controls="mobile-sidebar"
+                                aria-expanded={sidebarOpen || docked}
+                                onClick={() => (docked ? setCollapsed(true) : showSidebar())}
+                              >
+                                {dockedWidth === null ? (
                                   <Menu />
-                                </NativeHeaderButton>
-                              )}
+                                ) : docked ? (
+                                  <PanelLeftClose />
+                                ) : (
+                                  <PanelLeftOpen />
+                                )}
+                              </NativeHeaderButton>
                               {page ? (
                                 <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                   {page.kind === "teams" ? (
@@ -1206,7 +1228,7 @@ function MobileWorkspaceContent({
                                         </Button>
                                       ) : (
                                         !docked && (
-                                          <Button size="xl" onClick={() => setSidebarOpen(true)}>
+                                          <Button size="xl" onClick={showSidebar}>
                                             Open project sidebar
                                           </Button>
                                         )
@@ -1222,7 +1244,7 @@ function MobileWorkspaceContent({
                                           onClick={() =>
                                             !host.direct && !host.machines.length
                                               ? openSettings("machines")
-                                              : setSidebarOpen(true)
+                                              : showSidebar()
                                           }
                                         >
                                           {!host.direct && !host.machines.length
@@ -1356,7 +1378,7 @@ function MobileWorkspaceContent({
                           sidebar.current
                             ?.querySelector<HTMLElement>("button")
                             ?.focus({ preventScroll: true });
-                        else setSidebarOpen(true);
+                        else showSidebar();
                       }}
                       onManageMachines={() => openSettings("machines")}
                       onReconnect={() => runHost({ kind: "retry" })}

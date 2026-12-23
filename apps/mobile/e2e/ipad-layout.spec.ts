@@ -88,7 +88,6 @@ for (const [name, pose, sidebarWidth] of [
       width: pose.width - sidebarWidth,
     });
     // Nothing opens the sidebar over the chat, and both panes work at once.
-    await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
     await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
     const composer = await ui.locator(".mobile-pane form").last().boundingBox();
     if (!composer) throw new Error("Missing composer");
@@ -99,6 +98,32 @@ for (const [name, pose, sidebarWidth] of [
     await expect(ui.getByRole("heading", { name: "Pull requests" })).toBeVisible();
     await expect(sidebar).toHaveAttribute("aria-hidden", "false");
     await page.screenshot({ path: test.info().outputPath("duo-pull-requests.png") });
+  });
+
+for (const [name, pose] of [
+  ["on its side", duo.unfoldedLandscape],
+  ["upright", duo.unfoldedPortrait],
+] as const)
+  test(`the sidebar of an unfolded iPhone Duo ${name} collapses and comes back`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    const sidebar = ui.locator(".mobile-sidebar");
+    const workspace = ui.locator(".mobile-workspace");
+    await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    // Collapsed, the chat has the whole screen and the sidebar is not a drawer over it.
+    await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+    await expect.poll(async () => (await workspace.boundingBox())?.x).toBe(0);
+    expect((await workspace.boundingBox())?.width).toBe(pose.width);
+    const composer = await ui.locator(".mobile-pane form").last().boundingBox();
+    if (!composer) throw new Error("Missing composer");
+    expect(composer.x + composer.width).toBeLessThanOrEqual(pose.width - pose.safe.right);
+    await page.screenshot({ path: test.info().outputPath("duo-collapsed.png") });
+    await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    expect(await workspace.boundingBox()).toMatchObject({ x: 256 });
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
   });
 
 test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
@@ -139,7 +164,7 @@ test("the keyboard does not fold an unfolded iPhone Duo's panes away", async ({ 
   const ui = await openDuo(page, duo.unfoldedLandscape);
   await page.setViewportSize({ width: 951, height: 369 });
   await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
-  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
+  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveAccessibleName("Collapse sidebar");
 });
 
 test("a swipe across the docked sidebar does not open Files", async ({ page }) => {
