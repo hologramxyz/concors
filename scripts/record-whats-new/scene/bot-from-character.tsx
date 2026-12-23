@@ -24,8 +24,15 @@ import { mix, ms, progress } from "./motion";
  * same body and colour as "designer", with only another face.
  */
 const NAMES = ["designer", "reviewer", "writer"] as const;
-/** One letter every this many milliseconds, a steady typist: three frames each. */
-const LETTER = 100;
+/** One frame of the clip, 30 a second. */
+const FRAME = 1000 / 30;
+/** One letter every two frames, quick but read one by one. */
+const LETTER = 2 * FRAME;
+/**
+ * Half a frame after the nearest frame: where a letter starts, so no frame falls on the moment a
+ * letter changes, and each shows for exactly two (the clip's frames are on this grid: see `result`).
+ */
+const betweenFrames = (t: number) => Math.round(t / FRAME) * FRAME + FRAME / 2;
 /** The settings card's character. */
 const SIZE = 72;
 /**
@@ -38,8 +45,8 @@ const SEED = 1;
 const { size, weight } = primitive.font;
 const [FIELD_SIZE, NAME_SIZE] = [parseFloat(size[14]), parseFloat(size[16])];
 /** How long each result stays, and the three bots together. */
-const HOLD = 1000;
-const FINALE_HOLD = 1500;
+const HOLD = 600;
+const FINALE_HOLD = 1100;
 /** From one bot's middle to the next when they stand side by side, in the bots' CSS pixels. */
 const APART = 112;
 /** The bots, as large as three side by side allow with room around them. */
@@ -52,14 +59,16 @@ const ease = (t: number, start: number, token: Token, curve: Curve) =>
 
 /** One change from a shown name to the next: its moments, from `start`. */
 function change(from: string, to: string, start: number) {
-  const deleting = start + ms("slow");
+  const deleting = betweenFrames(start + ms("base"));
   const typing = deleting + from.length * LETTER;
   const typed = typing + (to.length - 1) * LETTER;
-  const squash = typed + ms("quick");
-  const changed = squash + ms("quick");
-  const settled = changed + ms("slow");
-  const role = changed + ms("quick");
-  const shown = role + ms("slow");
+  // The whole name shows for a letter's time before the character takes its look.
+  const squash = typed + LETTER;
+  // Off the frames too, so which look a frame shows never rests on the last digit of a sum.
+  const changed = betweenFrames(squash + ms("quick"));
+  const settled = changed + ms("base");
+  const role = changed + LETTER;
+  const shown = role + ms("base");
   return { from, to, start, deleting, typing, squash, changed, settled, role, shown };
 }
 type Change = ReturnType<typeof change>;
@@ -72,14 +81,16 @@ const CHANGES = NAMES.slice(1).reduce<Change[]>((changes, to, i) => {
 const lastChange = CHANGES.at(-1);
 if (!lastChange) throw new Error("No changes");
 // The finale: the last bot moves aside, the other two arrive, they hold, the two leave, and the
-// first returns to the middle. One thing moves at a time, so no two bots ever overlap.
+// first returns to the middle. The two arrive only once the last is clear of the middle, and the
+// first moves only once the two have gone, so no two bots ever overlap.
 const aside = lastChange.shown + HOLD;
 // The other two start arriving as the last nears its place, far enough off that none overlap.
 const arriving = aside + ms("base");
-const together = arriving + ms("slow");
+const together = arriving + ms("base");
 const leaving = together + FINALE_HOLD;
 const returning = leaving + ms("slow-out");
-const end = returning + ms("slow");
+// A whole number of frames to the loop, so every letter shows for exactly two of them.
+const end = Math.ceil((returning + ms("slow")) / FRAME) * FRAME;
 
 interface Shown {
   /** The name whose look the character has. */
@@ -113,12 +124,12 @@ function live(t: number): Shown {
   const squash =
     t >= now.squash && t < now.settled
       ? t < now.changed
-        ? ease(t, now.squash, "quick", "in")
-        : 1 - ease(t, now.changed, "slow", "out")
+        ? ease(t, now.squash, "quick", "move")
+        : 1 - ease(t, now.changed, "base", "move")
       : 0;
   const look = t < now.changed ? from : to;
   if (t < now.deleting) {
-    const morph = 1 - ease(t, now.start, "slow", "move");
+    const morph = 1 - ease(t, now.start, "base", "move");
     return { look, label: from, morph, text: from, role: from, roleIn: 1, squash };
   }
   if (t < now.typing) {
@@ -130,8 +141,8 @@ function live(t: number): Shown {
     const letters = Math.min(to.length, Math.floor((t - now.typing) / LETTER) + 1);
     return { look, label: to, morph: 0, text: to.slice(0, letters), role: to, roleIn: 0, squash };
   }
-  const morph = ease(t, now.changed, "slow", "move");
-  const roleIn = ease(t, now.role, "slow", "out");
+  const morph = ease(t, now.changed, "base", "move");
+  const roleIn = ease(t, now.role, "base", "out");
   return { look, label: to, morph, text: to, role: to, roleIn, squash };
 }
 
@@ -150,7 +161,7 @@ interface Placed extends Shown {
  */
 function bots(t: number, shift = 0): Placed[] {
   if (t < aside) return [{ key: "live", ...live(t), x: 0, opacity: 1, rise: 1 }];
-  const rise = ease(t, arriving, "slow", "out");
+  const rise = ease(t, arriving, "base", "out");
   const away = 1 - ease(t, leaving, "slow-out", "in");
   const [first, second, last] = NAMES;
   return [
@@ -175,7 +186,7 @@ function bots(t: number, shift = 0): Placed[] {
 export const botFromCharacter: SceneTiming = {
   duration: end,
   // Halfway through the three bots' hold.
-  result: (together + leaving) / 2,
+  result: Math.round((together + leaving) / 2 / FRAME) * FRAME,
   look: (t) =>
     bots(t)
       .map((bot) => `${bot.key}:${bot.look}`)
@@ -225,7 +236,6 @@ function Bot({
       }}
     >
       <div
-        data-ink=""
         style={{
           transform: `scale(${mix(1, 1.06, squash)}, ${mix(1, 0.92, squash)})`,
           transformOrigin: "50% 80%",
@@ -309,7 +319,8 @@ export const BotFromCharacter: SceneView = ({ t, drawn }) => {
   useLayoutEffect(() => {
     const columns = [...(group.current?.querySelectorAll<HTMLElement>("[data-bot]") ?? [])];
     if (shift !== undefined || columns.length !== NAMES.length) return;
-    // Each bot's drawing either side of its middle, in the bots' own pixels, where they will stand.
+    // Each bot's name and role either side of its middle, in the bots' own pixels: they are wider
+    // than any character's drawing, which its box (a square round the drawing) would overstate.
     const sides = columns.map((column) => {
       const box = column.getBoundingClientRect();
       const middle = box.left + box.width / 2;
