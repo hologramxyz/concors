@@ -67,3 +67,28 @@ export function glideToEnd(log: HTMLElement) {
   request = requestAnimationFrame(step);
   return stop;
 }
+
+/**
+ * Keeps the log around `column` (its parent) at its end while `atEnd()` says the reader is there:
+ * as the column grows (followEnd), and as the log itself gets shorter or taller, when the composer
+ * under it changes height with a longer draft: its last line stays in view in the same frame.
+ * Returns what stops it.
+ */
+export function observeFoot(column: HTMLElement, atEnd: () => boolean) {
+  const log = column.parentElement;
+  if (!log) return () => undefined;
+  // The log's height when last seen: only a change in it is the composer's, and only that much is
+  // followed at once. An observer reports the log with the column on their first look, and with
+  // the column growing when the log's height has not changed at all.
+  let height = log.clientHeight;
+  const observer = new ResizeObserver(() => {
+    const shorter = height - log.clientHeight;
+    height = log.clientHeight;
+    if (!atEnd()) return;
+    if (shorter && !gliding(log)) log.scrollTop += shorter;
+    followEnd(log);
+  });
+  observer.observe(column);
+  observer.observe(log);
+  return () => observer.disconnect();
+}

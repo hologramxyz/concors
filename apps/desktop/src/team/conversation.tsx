@@ -100,7 +100,7 @@ import {
 } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
-import { followEnd, gliding } from "./glide-end";
+import { followEnd, gliding, observeFoot } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -318,18 +318,7 @@ export function TeamConversation({
   // when a longer draft makes the composer taller, the log is shorter by as much, and it keeps its
   // last line in view in the same frame rather than leaving it under the composer.
   const followFoot = useCallback(
-    (column: HTMLDivElement) => {
-      const scroller = column.parentElement;
-      const observer = new ResizeObserver((entries) => {
-        if (!nearEnd.current || !scroller) return;
-        if (entries.some((entry) => entry.target === scroller) && !gliding(scroller))
-          scroller.scrollTop = scroller.scrollHeight;
-        else followEnd(scroller);
-      });
-      observer.observe(column);
-      if (scroller) observer.observe(scroller);
-      return () => observer.disconnect();
-    },
+    (column: HTMLDivElement) => observeFoot(column, () => nearEnd.current),
     [nearEnd],
   );
   // A bot reply's avatar, kept from the row that streams it to the row that stores it.
