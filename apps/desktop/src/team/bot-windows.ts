@@ -4,10 +4,10 @@ export const quickChatLimit = 3;
 // Faces in the launcher's stack; the bots that do not fit are one "+N" circle after them.
 export const clusterLimit = 3;
 // A phone's header row holds the menu, the project switcher, the launcher and Files (118 with
-// their gaps). Side by side, three faces and the count make a 139 launcher, which needs a row of
-// about 390 for the switcher to keep its room; narrower (a 390pt iPhone's row is 366, a mini's or
-// SE's 351) the stack shows two. A 430pt iPhone's row is 406 and keeps three.
-export const narrowHeaderRow = 390;
+// their gaps). Overlapping a third, three faces and the count make a 104 launcher, which needs a
+// row of about 360 for the switcher to keep its room; narrower (an iPhone mini's or SE's row is
+// 351) the stack shows two. A 390pt iPhone's row is 366 and keeps three.
+export const narrowHeaderRow = 360;
 
 export function clusterLimitFor(compact: boolean, row: number) {
   return compact && row > 0 && row < narrowHeaderRow ? 2 : clusterLimit;

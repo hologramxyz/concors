@@ -96,8 +96,8 @@ async function expectFits(launcher: HTMLElement, height: number) {
     const next = boxes[index + 1];
     if (next && circles.length > 1) {
       await expect(next.width).toBeCloseTo(box.width, 0);
-      // No overlap: a 4px step between circles.
-      await expect(next.left - box.right).toBeCloseTo(4, 0);
+      // Each overlaps the last by about a third.
+      await expect(box.right - next.left).toBeCloseTo(8, 0);
     }
   }
   if (count) {
@@ -108,6 +108,16 @@ async function expectFits(launcher: HTMLElement, height: number) {
   if (!stack) throw new Error("No faces to measure");
   // Unread and needs-you are only ever the dot: the launcher writes no text of its own.
   await expect(launcher.textContent?.trim()).toBe("");
+  if (circles.length > 1) {
+    for (const [index, circle] of circles.entries()) {
+      // Solid, so the circle on top hides what it covers; every circle but the last is cut clear of
+      // the next, so the pill shows as the ring between them.
+      await expect(getComputedStyle(circle).backgroundColor).toMatch(/^rgb\(/);
+      const mask = getComputedStyle(circle).maskImage;
+      if (index < circles.length - 1) await expect(mask).toContain("radial-gradient");
+      else await expect(mask).toBe("none");
+    }
+  }
   if (circles.length > 1)
     for (const face of faces) {
       const circle = (face.parentElement as HTMLElement).getBoundingClientRect();
@@ -346,7 +356,7 @@ export const Compact: StoryObj = {
 };
 
 export const CompactNarrow: StoryObj = {
-  // An iPhone mini's or SE's header row (a 390pt iPhone's too): two faces and the count, so the
+  // An iPhone mini's or SE's header row: two faces and the count, so the
   // project switcher keeps room.
   render: () => <Example compact row={351} />,
   play: async ({ canvas }) => {

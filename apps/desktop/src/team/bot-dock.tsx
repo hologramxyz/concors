@@ -868,20 +868,21 @@ function Dock(props: Props) {
   );
 }
 
-// One face fills the circle. Several, up to three (two on a narrow phone), needs-you first, each
-// sit in a circle of their own, side by side a spacing step apart, never overlapping, the face
-// about three quarters of it. The circles are unfilled: no surface token reads apart from the
-// launcher's glass in both themes, so the faces sit on the pill. The bots past them are one more
-// such circle, "+N", neutral (attention is only ever the dot). Hover moves nothing: the pill takes
-// the hover fill and each face plays its expression once (BotAvatar's glance).
+// One face fills the circle. Several, up to three (two on a narrow phone), in the Bots panel's
+// order, overlap a third, each on a solid sunken circle (it reads apart from the launcher's glass
+// in both themes), the face about three quarters of it, each circle over the one to its left. The
+// bots past them are one more such circle on top, "+N", neutral (attention is only ever the dot).
+// Each circle but the last is cut 2px clear of the next, so the ring at an overlap is the pill
+// itself, whatever the glass shows and on hover too. Hover moves nothing: the pill takes the hover
+// fill and each face plays its expression once (BotAvatar's glance).
 const stackCircle =
-  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full";
+  "flex size-(--ds-size-control) shrink-0 items-center justify-center rounded-full bg-surface-sunken not-first:-ml-ds-2 not-last:[mask-image:radial-gradient(circle_at_calc(1.5*var(--ds-size-control)-var(--ds-space-2))_50%,transparent_calc(var(--ds-size-control)/2+2px),#000_calc(var(--ds-size-control)/2+2.5px))]";
 // About 75% of the 28px circle.
 const STACK_FACE = 21;
 function BotCluster({ faces, more, glance }: { faces: ChatEntry[]; more: number; glance: number }) {
   const one = faces.length === 1 && !more;
   return (
-    <span aria-hidden="true" className="pointer-events-none flex items-center gap-ds-1">
+    <span aria-hidden="true" className="pointer-events-none flex items-center">
       {one
         ? faces.map((entry) => (
             <span key={entry.key} className="flex">

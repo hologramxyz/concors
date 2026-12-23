@@ -61,13 +61,13 @@ it("shows the first faces of the panel's list, in its order", () => {
   expect(clusterFaces([])).toEqual([]);
 });
 
-it("shows two faces on a phone header row under 390 and three everywhere else", () => {
+it("shows two faces on a phone header row under 360 and three everywhere else", () => {
   const entries = ["b", "waiting", "c", "d"].map((key) => ({ key }));
   expect(clusterFaces(entries, clusterLimitFor(true, 351)).map((e) => e.key)).toEqual([
     "b",
     "waiting",
   ]);
-  expect(clusterFaces(entries, clusterLimitFor(true, 366))).toHaveLength(2);
+  expect(clusterFaces(entries, clusterLimitFor(true, 366))).toHaveLength(3);
   expect(clusterFaces(entries, clusterLimitFor(true, 406))).toHaveLength(3);
   // Not measured yet, and desktop whatever its width.
   expect(clusterLimitFor(true, 0)).toBe(3);
