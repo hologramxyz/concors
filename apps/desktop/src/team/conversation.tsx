@@ -314,13 +314,20 @@ export function TeamConversation({
   const log = useRef<HTMLDivElement>(null);
   // A bot conversation read at its foot stays there while what is at the foot grows: a streaming
   // bubble's growth on every frame, before it is painted, and a row that arrives (your message, a
-  // reply) by gliding up with its entrance (glide-end.ts).
+  // reply) by gliding up with its entrance (glide-end.ts). Its bottom follows the composer too:
+  // when a longer draft makes the composer taller, the log is shorter by as much, and it keeps its
+  // last line in view in the same frame rather than leaving it under the composer.
   const followFoot = useCallback(
     (column: HTMLDivElement) => {
-      const observer = new ResizeObserver(() => {
-        if (nearEnd.current && log.current) followEnd(log.current);
+      const scroller = column.parentElement;
+      const observer = new ResizeObserver((entries) => {
+        if (!nearEnd.current || !scroller) return;
+        if (entries.some((entry) => entry.target === scroller) && !gliding(scroller))
+          scroller.scrollTop = scroller.scrollHeight;
+        else followEnd(scroller);
       });
       observer.observe(column);
+      if (scroller) observer.observe(scroller);
       return () => observer.disconnect();
     },
     [nearEnd],
