@@ -6,8 +6,12 @@ import {
   clusterLimitFor,
   dismissesDirectory,
   dockLayout,
+  inGap,
   rowLayout,
+  rowPast,
+  rowRest,
   rowRight,
+  rowStop,
   rowWidth,
   emptyWindows,
   fitWindows,
@@ -153,4 +157,41 @@ it("puts the floating row back as it was when a chat expanded, the collapsing ch
     minimized: ["b", "a", "d"],
     recent: [],
   });
+});
+
+it("finds the gap between two chats, over the height both have", () => {
+  const boxes = [
+    { left: 412, right: 796, top: 300, bottom: 800 },
+    { left: 0, right: 400, top: 200, bottom: 800 },
+  ];
+  expect(inGap({ x: 406, y: 500 }, boxes)).toBe(true);
+  expect(inGap({ x: 406, y: 250 }, boxes)).toBe(false);
+  expect(inGap({ x: 406, y: 810 }, boxes)).toBe(false);
+  expect(inGap({ x: 200, y: 500 }, boxes)).toBe(false);
+  expect(inGap({ x: 802, y: 500 }, boxes)).toBe(false);
+});
+
+it("knows how far the row's chats go past its left edge, or how much room is left", () => {
+  // Two on a normal window fit; a third goes past.
+  expect(rowPast([384, 384], rowWidth(1100, false))).toBe(780 - 1012);
+  expect(rowPast([384, 384, 384], rowWidth(1100, false))).toBe(1176 - 1012);
+});
+
+it("never rests with a chat cut a few pixels past the row's left edge", () => {
+  expect(rowRest(-40)).toEqual({ whole: true, push: 0 });
+  // They nearly fit: they take that much of the margin, and are all there.
+  expect(rowRest(7)).toEqual({ whole: true, push: 0 });
+  // Too much for that: the oldest goes past by the fade's length.
+  expect(rowRest(9)).toEqual({ whole: false, push: 39 });
+  expect(rowRest(40)).toEqual({ whole: false, push: 8 });
+  // Enough goes past for the whole fade as it is.
+  expect(rowRest(48)).toEqual({ whole: false, push: 0 });
+  expect(rowRest(300)).toEqual({ whole: false, push: 0 });
+});
+
+it("ends a swipe with the oldest chat whole or clear of the edge, whichever is nearer", () => {
+  expect(rowStop(0)).toBe(0);
+  expect(rowStop(10)).toBe(0);
+  expect(rowStop(30)).toBe(48);
+  expect(rowStop(120)).toBe(120);
 });

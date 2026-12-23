@@ -731,42 +731,45 @@ export function showLooks(dock: HTMLElement | null) {
   };
 }
 
-const covers = new WeakMap<HTMLElement, Animation[]>();
+const covers = new WeakMap<HTMLElement, { animation: Animation; from: number; to: number }>();
 
 /**
- * The row's left edge moves with its chats and the page's composer, on their timeline, from where
- * it was to `to` (its own place after that), and what covers the chats going past it grows or goes
- * with it: a chat opening or closing where they do not all fit never jumps under the page's edge,
- * or over its composer. `from.hidden` and `to.hidden` are how much is past the edge.
+ * What covers the chats going past the row's left edge, as a chat or the panel opens or closes: it
+ * is as long as what is past the edge at each moment, on the chats' own timeline, so it comes only
+ * once the first of them gets there. `from` and `to` are how far past it they are; below 0, how
+ * far short of it.
  */
-export function moveEdge(
-  fade: HTMLElement,
-  from: { left: number; hidden: number },
-  to: { left: number; hidden: number },
-  cover: number,
-) {
+export function moveCover(fade: HTMLElement, from: number, to: number, cover: number) {
   const blur = fade.querySelector<HTMLElement>(':scope > [data-edge-blur="start"]');
-  const running = covers.get(fade)?.some((animation) => animation.playState === "running");
-  // Everything fits before and after: nothing is clipped, and the chats keep their shadow.
-  if (!running && !from.hidden && !to.hidden) return;
-  const length = (hidden: number) => (hidden > 1 ? Math.min(cover, Math.round(hidden)) : 0);
-  const left = running ? parseFloat(getComputedStyle(fade).left) : from.left;
-  const width = running && blur ? parseFloat(getComputedStyle(blur).width) : length(from.hidden);
-  for (const animation of covers.get(fade) ?? []) animation.cancel();
+  if (!blur?.animate) return;
+  const last = covers.get(fade);
+  // Caught on the way, it goes on from where the chats had got to.
+  const progress =
+    last?.animation.playState === "running"
+      ? last.animation.effect?.getComputedTiming().progress
+      : null;
+  const at = last && progress != null ? last.from + (last.to - last.from) * progress : from;
   covers.delete(fade);
-  if (!fade.animate || reducedMotion()) return;
-  const timing = { duration: rowTime(), easing: easing.move };
-  const animations = [fade.animate({ left: [`${left}px`, `${to.left}px`] }, timing)];
-  if (blur) {
-    // There until it has gone, though nothing is past the edge any more.
-    blur.style.display = "block";
-    animations.push(blur.animate({ width: [`${width}px`, `${length(to.hidden)}px`] }, timing));
-    const done = () => {
-      if (!covers.has(fade) || covers.get(fade) === animations) blur.style.display = "";
-    };
-    for (const event of ["finish", "cancel"]) animations[1]?.addEventListener(event, done);
-  }
-  covers.set(fade, animations);
+  last?.animation.cancel();
+  if (reducedMotion() || at === to || (at <= 0 && to <= 0)) return;
+  const length = (past: number) => `${Math.min(cover, Math.max(0, past))}px`;
+  // The easing is the whole move's, so between these it is straight: nothing, then growing with
+  // what is past the edge, then its full length.
+  const offsets = [0, cover]
+    .map((past) => (past - at) / (to - at))
+    .filter((offset) => offset > 0 && offset < 1)
+    .sort((a, b) => a - b);
+  const animation = blur.animate(
+    [0, ...offsets, 1].map((offset) => ({ offset, width: length(at + (to - at) * offset) })),
+    { duration: rowTime(), easing: easing.move },
+  );
+  // There until it has gone, though nothing is past the edge any more.
+  blur.style.display = "block";
+  covers.set(fade, { animation, from: at, to });
+  const done = () => {
+    if ((covers.get(fade)?.animation ?? animation) === animation) blur.style.display = "";
+  };
+  for (const event of ["finish", "cancel"]) animation.addEventListener(event, done);
 }
 
 /** A chat back with its page is there as it was: its messages do not rise into it again. */

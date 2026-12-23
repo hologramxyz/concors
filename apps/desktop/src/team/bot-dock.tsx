@@ -14,7 +14,7 @@ import { Bot, ChevronLeft, X } from "lucide-react";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { EDGE_FADE, EdgeFade } from "@/components/ui/edge-fade";
+import { EdgeFade } from "@/components/ui/edge-fade";
 import { HIDE_NATIVE_SCROLLBAR } from "@/agents/overlay-scrollbar";
 import { BotDirectory, NewBot, BotDot, type BotEntry } from "./bot-directory";
 import { cn } from "cn";
@@ -42,7 +42,7 @@ import {
   hold,
   keepLooks,
   leave,
-  moveEdge,
+  moveCover,
   moveFaces,
   placesOf,
   reveal,
@@ -74,23 +74,22 @@ import {
   directoryWidth,
   dismissesDirectory,
   dockLayout,
-  dockTakes,
   emptyWindows,
   fitWindows,
   floatMaxHeight,
-  floatMin,
   floatRoom,
   inGap,
   resizeSize,
   restoreRow,
-  rowEdge,
-  rowLeft,
+  rowFade,
+  rowPast,
+  rowRest,
   rowRight,
+  rowStop,
   rowWidth,
   type Edge,
   type FloatSize,
 } from "./bot-windows";
-import { columnsIn, rowStart, takeRoom, watchColumns } from "./dock-room";
 import { isUnread, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
@@ -135,16 +134,11 @@ const resizeEdges: [Edge, string][] = [
 // A floating chat's size: the person's, if they resized it. Never wider than the row beside the
 // rail, nor taller than the pane under its header; the row does not narrow it while the panel is
 // open (it scrolls instead), so nothing in it wraps again as it slides.
-const sizeStyle = (
-  size: FloatSize | undefined,
-  pane: DOMRect | null,
-  narrow: boolean,
-  start: number,
-) => ({
+const sizeStyle = (size: FloatSize | undefined, pane: DOMRect | null, narrow: boolean) => ({
   ...(size && { width: size.width, height: size.height }),
   ...(pane && {
     // In a narrow pane it has the rail's place too.
-    maxWidth: narrow ? Math.max(0, pane.width - 2 * railRight) : rowWidth(pane.width, false, start),
+    maxWidth: narrow ? Math.max(0, pane.width - 2 * railRight) : rowWidth(pane.width, false),
     maxHeight: floatMaxHeight(pane.height),
   }),
 });
@@ -209,8 +203,12 @@ function Dock(props: Props & { page: string }) {
   // Until when the row stays where it was just put: a chat laying itself out as it opens may bring
   // something of its own into view, which moves the row under it by a few pixels.
   const pinned = useRef({ at: 0, until: 0 });
-  // Its left edge as last drawn, which the next change moves from.
-  const edgeWas = useRef<{ left: number; hidden: number } | null>(null);
+  // How far its chats went past its left edge as last drawn, which the next change moves from: at
+  // rest, less where it is scrolled to, in a pane this wide.
+  const pastWas = useRef<{ rest: number; scroll: number; pane: number } | null>(null);
+  // What the row does at rest so no chat is cut a few pixels past that edge (`rowRest`).
+  const resting = useRef({ whole: false, push: 0 });
+  const leftMove = useRef<Animation | null>(null);
   // The motion of the next render: where each chat on screen was, to slide from.
   const before = useRef<Map<string, DOMRect> | null>(null);
   // The panel's shell as it closes onto the rail (set as it goes, settled once the rail is back),
@@ -229,9 +227,6 @@ function Dock(props: Props & { page: string }) {
   const inside = useRef(false);
   // Not measured yet, it is as it mostly is: wide.
   const layout = dockLayout(panelWidth || Infinity);
-  // Where the row may reach on the left: the pane's margin, or beside the page's own composer.
-  const [start, setStart] = useState(() => rowStart([], 0, 0));
-  const room = useRef("");
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   // Creating a DM may finish after the person has closed the dock or changed space.
@@ -452,18 +447,12 @@ function Dock(props: Props & { page: string }) {
       const width = panel.clientWidth;
       setPanelWidth(width);
       setPane(panel.getBoundingClientRect());
-      setStart(rowStart(columnsIn(panel), width - rowRight(false), floatMin.width));
       setWindows((prev) => fitWindows(prev, dockLayout(width).capacity));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
-    // A page's conversation may come after its dock, or change width beside a panel.
-    const unwatch = watchColumns(measure);
-    return () => {
-      observer.disconnect();
-      unwatch();
-    };
+    return () => observer.disconnect();
   }, [compact, available]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
   const [row, setRow] = useState(0);
@@ -575,7 +564,7 @@ function Dock(props: Props & { page: string }) {
     // As wide as the row beside the rail (the chats before it move left, and the row scrolls), as
     // tall as the pane under its header.
     const room = {
-      width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false, start),
+      width: layout.narrow ? floatRoom(rect, pane).width : rowWidth(pane.width, false),
       height: floatRoom(rect, pane).height,
     };
     // The axis not pulled keeps the size chosen, even while a small window shows less of it.
@@ -625,14 +614,18 @@ function Dock(props: Props & { page: string }) {
     // the pointer, pushing the chats before it.
     element.setAttribute("data-sized", "");
     Object.assign(element.style, { width: `${next.width}px`, height: `${next.height}px` });
-    clearPage(false);
-    // The row's edge is where the drag leaves it: nothing to move from when it ends.
-    if (pane && rowRef.current && edgeWas.current) edgeWas.current = edgeNow(pane, rowRef.current);
+    // The row's chats are where the drag leaves them: nothing to move from when it ends.
+    if (pane && rowRef.current && pastWas.current) {
+      restRow(rowRef.current);
+      pastWas.current = pastNow(pane, rowRef.current);
+    }
   };
   const endResize = () => {
     const current = gesture.current;
     gesture.current = null;
-    if (current?.next) sizeChat(current.key, current.next);
+    if (!current?.next) return;
+    capture();
+    sizeChat(current.key, current.next);
   };
   // Before anything that moves the row: the chats slide from where they are now.
   const capture = () => {
@@ -673,6 +666,7 @@ function Dock(props: Props & { page: string }) {
       return setOpen(false);
     }
     if (layout.narrow) return shrinkInto(panel, () => setOpen(false));
+    capture();
     // Back onto the rail, which is there under it at once, as the row's edge goes back right.
     closePanel(panel);
     setOpen(false);
@@ -706,24 +700,72 @@ function Dock(props: Props & { page: string }) {
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
   }, [open, compact]);
-  // Tells the page how much of its right side the chats and the panel take. Read from the page, so a
-  // chat being resized counts as it is drawn.
-  const openWidths = () =>
-    [...chatRefs.current.values()]
-      .filter((element) => element.isConnected && element.checkVisibility())
-      .map((element) => element.offsetWidth);
-  const edgeNow = (pane: DOMRect, row: HTMLElement) => {
-    const { left, hidden } = rowEdge(openWidths(), pane.width, open, start);
-    // Scrolled, there is less past its left edge.
-    return { left, hidden: Math.max(0, hidden + row.scrollLeft) };
+  // How far the row's chats are too wide for it. Read from the page, so a chat being resized counts
+  // as it is drawn.
+  const overNow = (pane: DOMRect) =>
+    rowPast(
+      [...chatRefs.current.values()]
+        .filter((element) => element.isConnected && element.checkVisibility())
+        .map((element) => element.offsetWidth),
+      rowWidth(pane.width, open),
+    );
+  // How far they go past its left edge.
+  const pastNow = (pane: DOMRect, row: HTMLElement) => {
+    const { whole, push } = resting.current;
+    // Whole, the row has its left margin too.
+    const rest = overNow(pane) + (whole ? -railRight : push);
+    return { rest, scroll: row.scrollLeft, pane: pane.width };
   };
-  const clearPage = (move: boolean) => {
-    if (!pane || compact) return;
-    const widths = openWidths();
-    // In a narrow pane a chat has the pane to itself, as before.
-    const clear = layout.narrow ? 0 : dockTakes(widths, rowWidth(pane.width, open, start), open);
-    takeRoom(pane.right, clear, move);
+  // Drawn straight on the page, as it depends on how wide the chats came out. One being resized
+  // holds its right edge still, so nothing is pushed until the pointer lets go.
+  const restRow = (row: HTMLElement) => {
+    const [fade, chats] = [row.parentElement, row.firstElementChild];
+    if (!fade || !(chats instanceof HTMLElement)) return;
+    const last = resting.current;
+    const next = pane && !layout.narrow ? rowRest(overNow(pane)) : { whole: false, push: 0 };
+    if (gesture.current) next.push = last.push;
+    const moves = !!pastWas.current;
+    // The window changed size, and the row goes from one to the other: the chats slide there.
+    if (moves && wasPanel.current === open && Math.abs(next.push - last.push) > rowFade / 2)
+      before.current ??= placesOf(chatRefs.current);
+    resting.current = next;
+    chats.style.paddingRight = next.push ? `${next.push}px` : "";
+    if (next.whole === last.whole) return;
+    // Its left edge goes with the chats too, and with it the fade there.
+    const from = getComputedStyle(fade).left;
+    leftMove.current?.cancel();
+    fade.style.left = next.whole ? "0px" : "";
+    // Their shadow is left alone once they are there, not while one may still be at the edge.
+    delete fade.dataset.whole;
+    const there = () => {
+      if (resting.current.whole) fade.dataset.whole = "";
+    };
+    if (!moves || !fade.animate || reducedMotion()) return there();
+    const move = fade.animate(
+      { left: [from, getComputedStyle(fade).left] },
+      { duration: rowTime(), easing: primitive.motion.easing.move },
+    );
+    move.onfinish = there;
+    leftMove.current = move;
   };
+  // A swipe that stops with the oldest chat cut a few pixels goes on to the nearer of the two.
+  const stopping = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(stopping.current), []);
+  const stopRow = useEffectEvent(() => {
+    const row = rowRef.current;
+    if (!row || !pane || compact || layout.narrow || gesture.current) return;
+    // Its page's chats still coming in.
+    if (scrollTo.current !== null && shown.current.length < windows.open.length) return;
+    const { rest, scroll } = pastNow(pane, row);
+    const stop = rowStop(rest + scroll);
+    if (rest <= 0 || stop === rest + scroll) return;
+    scrollTo.current = null;
+    row.scrollTo({ left: stop - rest, behavior: reducedMotion() ? "auto" : "smooth" });
+  });
+  const stopSoon = useEffectEvent(() => {
+    clearTimeout(stopping.current);
+    stopping.current = setTimeout(() => stopRow(), duration("base"));
+  });
   // After each render: what has just appeared grows out of `morphFrom` and takes focus; the
   // launcher, back after a surface shrank into it, fades in and takes focus back. Read from the
   // page, since chats put away stay mounted (hidden) to keep their drafts.
@@ -731,6 +773,7 @@ function Dock(props: Props & { page: string }) {
     // Back to the row's right end, the newest chat beside the rail, before anything is measured;
     // or, coming back to a page, to where its row was.
     const row = rowRef.current;
+    if (row) restRow(row);
     if (toEnd.current) scrollTo.current = null;
     if (row && toEnd.current) {
       row.scrollLeft = 0;
@@ -873,19 +916,17 @@ function Dock(props: Props & { page: string }) {
         (field ?? element).focus({ preventScroll: true });
       });
     }
-    // The page's own composer and messages move clear of what is open, on the row's timeline; on
-    // the way in, or as the pane changes size, they are just there.
-    const geometry = pane && !compact ? `${pane.right} ${pane.width} ${start}` : "";
-    const settled = geometry === room.current;
-    clearPage(settled);
-    room.current = geometry;
+    // What covers the chats past the row's left edge moves with them; as the pane changes size, it
+    // is just there.
     if (wide && fade && row && pane) {
-      const at = edgeNow(pane, row);
-      const was = edgeWas.current;
-      edgeWas.current = at;
-      if (settled && was && (was.left !== at.left || was.hidden !== at.hidden))
-        moveEdge(fade, was, at, EDGE_FADE.large);
-    } else edgeWas.current = null;
+      const past = pastNow(pane, row);
+      const was = pastWas.current;
+      pastWas.current = past;
+      if (was?.pane === past.pane && was.rest + was.scroll !== past.rest + past.scroll)
+        moveCover(fade, was.rest + was.scroll, past.rest + past.scroll, rowFade);
+      // A pane that changed size may leave a row scrolled to its other end cut there.
+      if (was?.pane !== past.pane) stopSoon();
+    } else pastWas.current = null;
     // A box or shell is for the render right after it was set, never a later one.
     if (source instanceof HTMLElement && !heir && !(wide && !reducedMotion())) dissolve(source);
     morphFrom.current = null;
@@ -897,16 +938,13 @@ function Dock(props: Props & { page: string }) {
       if (!focused || focused === document.body) launcher.focus({ preventScroll: true });
     }
   });
-  // Another page's dock takes this one's place: its faces go over to it, and the room it took of
-  // its page is given back.
+  // Another page's dock takes this one's place: its faces go over to it.
   useLayoutEffect(() => {
     const clear = showLooks(dock.current);
     const keep = () => keepLooks(dock.current);
     return () => {
       clear();
       keep();
-      takeRoom(0, 0, false);
-      room.current = "";
     };
   }, []);
   // The row's place is kept with its page, but not where the browser puts it while it is put back.
@@ -919,8 +957,10 @@ function Dock(props: Props & { page: string }) {
         row.scrollLeft = at;
         return;
       }
+      if (pastWas.current) pastWas.current.scroll = row.scrollLeft;
       const page = pages.get(props.page);
       if (page && scrollTo.current === null) page.scroll = row.scrollLeft;
+      stopSoon();
     };
     const taken = () => {
       scrollTo.current = null;
@@ -1089,11 +1129,13 @@ function Dock(props: Props & { page: string }) {
       else if (from === launcherRef.current) morphFrom.current = leaveRail();
       else handOver(from);
     }
+    capture();
     toEnd.current = true;
     setOpen(true);
   };
   const close = () => {
     opening.current = false;
+    if (open) capture();
     setOpen(false);
   };
   // A chat goes only by its own X, and its bot is back in the rail. It stays mounted, hidden, so
@@ -1304,11 +1346,10 @@ function Dock(props: Props & { page: string }) {
         size="large"
         cover
         // What is on its way out of the row (a chat closing) stops at its edges too.
-        className="absolute bottom-0 max-h-full overflow-x-clip"
+        className="absolute bottom-0 left-ds-4 max-h-full overflow-x-clip"
         // The cover stays off the room under the chats for their shadow, where nothing floats.
         style={
           {
-            left: layout.narrow || !pane ? railRight : rowLeft(pane.width, open, start),
             right: layout.narrow ? railRight : rowRight(open),
             "--edge-cover-end": primitive.space[4],
           } as CSSProperties
@@ -1348,7 +1389,7 @@ function Dock(props: Props & { page: string }) {
                   // Resized, it keeps the person's size in its corner, as much of it as the pane has
                   // room for (narrower, the dock's row shrinks it, down to the minimum).
                   data-sized={sizeOf(current.key) ? "" : undefined}
-                  style={sizeStyle(sizeOf(current.key), pane, layout.narrow, start)}
+                  style={sizeStyle(sizeOf(current.key), pane, layout.narrow)}
                   className={cn(
                     paneClass,
                     "relative mb-ds-4 h-[min(720px,60dvh)] w-[calc(var(--ds-layout-reading)/2)] shrink-0 rounded-b-ds-lg border-b",

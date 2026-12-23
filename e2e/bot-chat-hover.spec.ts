@@ -704,6 +704,9 @@ test("widening a floating chat pushes the one before it left, never squeezing it
   await page.mouse.up();
   // It grows left to the row's width, its right edge where it was; pm keeps its size and is
   // pushed left, past the row's edge, which now scrolls.
+  await expect
+    .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
+    .toBe(0);
   const [after, pushed] = [await box(scribe), await box(pm)];
   const row = await dock.locator("[data-bot-row]").boundingBox();
   if (!row) throw new Error("No row");
@@ -1106,7 +1109,7 @@ function dockOf(page: Page) {
   const dock = page.getByRole("complementary", { name: "Bot chats" });
   const launcher = page.getByRole("button", { name: /^Bots(: |$)/ });
   const chat = (name: string) => dock.getByRole("region", { name, exact: true });
-  // Nothing moving: neither the dock nor the page making room for it.
+  // Nothing moving.
   const settled = () =>
     expect
       .poll(() =>
@@ -1237,71 +1240,93 @@ test("each page keeps its own floating chats, back in order, size and place", as
   await expect(dock.getByRole("region")).toHaveCount(0);
 });
 
-test("the page's own composer and messages stay clear of the chats and the list", async ({
-  page,
-}) => {
+test("the page never moves for floating chats or the Bots list", async ({ page }) => {
   test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await team(page, ["pm", "scribe", "research"], "Studio", "pilot", messages, ["launch"]);
-  const { dock, launcher, chat, open, settled, go } = dockOf(page);
+  const { dock, launcher, chat, settled, go } = dockOf(page);
   const row = dock.locator("[data-bot-row]");
-  // Its messages, composer and send button end where what floats begins, or before.
-  const clear = async (send: Locator, composer: Locator, right: Locator) => {
+  // Every box in the page's content, but not the dock's, on every frame until `stop`: any that is
+  // ever anywhere else than it was at first.
+  const watch = () =>
+    page.evaluate(() => {
+      const boxes = new Map<Element, string>();
+      const moved = new Set<string>();
+      const read = (element: Element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height].join(" ");
+      };
+      const all = [...document.querySelectorAll("[data-content-panel]:not([role=log]) *")];
+      for (const element of all)
+        if (!element.closest("[data-bot-dock]") && element.checkVisibility())
+          boxes.set(element, read(element));
+      let on = true;
+      const tick = () => {
+        for (const [element, box] of boxes)
+          if (element.isConnected && read(element) !== box)
+            moved.add(`${element.outerHTML.slice(0, 120)}: ${box} to ${read(element)}`);
+        if (on) requestAnimationFrame(tick);
+      };
+      tick();
+      Object.assign(window, {
+        stop: () => {
+          on = false;
+          return { watched: boxes.size, moved: [...moved] };
+        },
+      });
+    });
+  const stop = () =>
+    page.evaluate(() =>
+      (window as unknown as { stop: () => { watched: number; moved: string[] } }).stop(),
+    );
+  const still = async (composer: Locator, column: Locator) => {
+    await expect(launcher).toBeVisible();
     await settled();
-    const [button, form, edge] = await Promise.all([
-      send.boundingBox(),
-      composer.boundingBox(),
-      right.boundingBox(),
-    ]);
-    if (!button || !form || !edge) throw new Error("Nothing to measure");
-    expect(button.x + button.width).toBeLessThanOrEqual(edge.x);
-    expect(form.x + form.width).toBeLessThanOrEqual(edge.x);
-    await send.click({ trial: true });
+    // Nothing of its own still arriving (its composer's controls, its last message).
+    await page.waitForTimeout(500);
+    const at = async () => [await composer.boundingBox(), await column.boundingBox()];
+    const rest = await at();
+    expect(rest.every((box) => box && box.width > 300)).toBe(true);
+    await watch();
+    for (const name of ["pm", "scribe", "research"]) {
+      await launcher.click();
+      await expect(dock.getByRole("searchbox", { name: "Search bots" })).toBeVisible();
+      await settled();
+      expect(await at()).toEqual(rest);
+      await dock.getByRole("button", { name, exact: true }).click();
+      await expect(chat(name)).toBeVisible();
+      await settled();
+      expect(await at()).toEqual(rest);
+      // Two are there in full, with no fade; a third goes past the page's left edge.
+      await expect(row.locator("..")).toHaveAttribute(
+        "data-fade-start",
+        String(name === "research"),
+      );
+    }
+    for (const name of ["scribe", "pm", "research"]) {
+      await chat(name).getByRole("button", { name: "Close bot chats" }).click();
+      await settled();
+      expect(await at()).toEqual(rest);
+    }
+    const { watched, moved } = await stop();
+    expect(watched).toBeGreaterThan(20);
+    expect(moved).toEqual([]);
   };
   await go(/launch/);
-  const field = page.getByPlaceholder("Message #launch");
-  await field.fill("Shipping today");
-  const main = page.locator("[data-team-conversation]").first();
-  const send = main.getByRole("button", { name: /^Send/ }).first();
-  const rest = await field.boundingBox();
-  await launcher.click();
-  await clear(send, field, dock.getByRole("searchbox", { name: "Search bots" }));
-  await dock.getByRole("button", { name: "pm", exact: true }).click();
-  await clear(send, field, chat("pm"));
-  const message = main.getByText("Message number 29").first();
-  const text = await message.boundingBox();
-  const pm = await chat("pm").boundingBox();
-  expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThanOrEqual(pm?.x ?? 0);
-  // More than fit: the composer keeps its room, and the row scrolls beside it.
-  await open("scribe");
-  await open("research");
-  await clear(send, field, row);
-  expect((await field.boundingBox())?.width).toBeGreaterThan(280);
-  expect(
-    await row.evaluate((element) => element.scrollWidth - element.clientWidth),
-  ).toBeGreaterThan(0);
-  for (const name of ["pm", "scribe", "research"])
-    await chat(name).getByRole("button", { name: "Close bot chats" }).click();
-  await settled();
-  expect(await field.boundingBox()).toEqual(rest);
+  const channel = page.locator("[data-team-conversation]").first();
+  await expect(channel.getByText("Message number 29").first()).toBeVisible();
+  await still(page.getByPlaceholder("Message #launch"), channel.getByRole("log").locator("> div"));
 
   await seedProject(page, "Website", tmpdir());
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
-  const agent = page.getByRole("textbox", { name: "Message Codex" });
-  const sendAgent = page
-    .getByLabel("Agent conversation")
-    .getByRole("button", { name: "Send message", exact: true });
-  await agent.fill("Draft the release notes");
-  await sendAgent.click();
-  await expect(page.getByLabel("Agent conversation").getByRole("log")).toContainText(
-    "Hello from Codex",
-  );
-  await open("pm");
-  await agent.fill("And the changelog");
-  await clear(sendAgent, page.locator(".agent-composer-form"), chat("pm"));
-  await launcher.click();
-  await clear(sendAgent, page.locator(".agent-composer-form"), row);
+  await page.getByRole("textbox", { name: "Message Codex" }).fill("Draft the release notes");
+  const agent = page.getByLabel("Agent conversation");
+  await agent.getByRole("button", { name: "Send message", exact: true }).click();
+  const log = agent.getByRole("log");
+  await expect(log).toContainText("Hello from Codex");
+  await still(page.locator(".agent-composer-form"), log);
 });
 
 test("a swipe that starts between two chats scrolls the row, a press there the page's", async ({
@@ -1353,4 +1378,87 @@ test("the Bots list's search takes focus with the app's own field focus", async 
   expect(style.outlineStyle).toBe("none");
   expect(style.borderTopWidth).toBe("1px");
   expect(style.boxShadow).toBe("none");
+});
+
+test("no chat rests cut a few pixels past the row's left edge, nor its shadow", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await team(page, ["pm", "scribe", "research"]);
+  const { dock, launcher, chat, settled, open, go } = dockOf(page);
+  await go("Tasks");
+  for (const name of ["pm", "scribe"]) await open(name);
+  const row = dock.locator("[data-bot-row]");
+  const fade = row.locator("xpath=..");
+  // How far the oldest chat is past the edge, and what is left between the newest and the end.
+  const at = async () => {
+    const [first, last, edge] = [
+      await chat("pm").boundingBox(),
+      await chat("scribe").boundingBox(),
+      await row.boundingBox(),
+    ];
+    if (!first || !last || !edge) throw new Error("No row");
+    return {
+      past: edge.x - first.x,
+      spare: edge.x + edge.width - last.x - last.width,
+      apart: last.x - first.x - first.width,
+    };
+  };
+  const pane = await dock.boundingBox();
+  if (!pane) throw new Error("No pane");
+  const aside = 1440 - pane.width;
+  const width = async () => (await chat("pm").boundingBox())?.width ?? 0;
+  // The pane both chats fit in beside the panel, to the pixel: margin, row, gap, panel, margin.
+  const fits = Math.ceil(aside + 2 * (await width()) + 12 + 16 + 12 + 360 + 16);
+  await launcher.click();
+  await settled();
+  for (const [over, past] of [
+    [-20, 0],
+    [0, 0],
+    [4, 0],
+    [7, 0],
+    [12, 48],
+    [30, 48],
+    [47, 48],
+    [70, 70],
+  ] as const) {
+    await page.setViewportSize({ width: fits - over, height: 900 });
+    await expect
+      .poll(async () => {
+        const now = await at();
+        return past ? Math.abs(now.past - past) <= 1.5 : now.past <= 1;
+      })
+      .toBe(true);
+    await settled();
+    const now = await at();
+    // The newest is all there, and the two are as far apart as ever.
+    expect(now.spare).toBeGreaterThanOrEqual(-1);
+    expect(Math.abs(now.apart - 12)).toBeLessThanOrEqual(1);
+    await expect(fade).toHaveAttribute("data-fade-start", String(past > 0));
+    if (past)
+      expect(await fade.evaluate((element) => element.style.getPropertyValue("--edge-start"))).toBe(
+        "48px",
+      );
+  }
+  // A swipe that stops with a few pixels cut goes on until the oldest is whole, or clear.
+  const box = await chat("scribe").boundingBox();
+  if (!box) throw new Error("No chat");
+  await page.mouse.move(box.x + box.width / 2, box.y + 20);
+  await page.mouse.wheel(-60, 0);
+  await expect.poll(async () => Math.abs((await at()).past)).toBeLessThanOrEqual(1);
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(32, 0);
+  await expect.poll(async () => Math.abs((await at()).past - 48)).toBeLessThanOrEqual(1);
+  // The shadow under the chats is gone by the edge: the strip there is the page's own.
+  const edge = await row.boundingBox();
+  if (!edge) throw new Error("No row");
+  const strip = () =>
+    page.screenshot({
+      clip: { x: edge.x, y: edge.y + edge.height - 14, width: 1, height: 12 },
+    });
+  const shadowed = await strip();
+  await dock.evaluate((element) => (element.style.visibility = "hidden"));
+  const bare = await strip();
+  expect(shadowed.equals(bare)).toBe(true);
 });
