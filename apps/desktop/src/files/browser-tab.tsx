@@ -18,6 +18,7 @@ const failed = (error: unknown) =>
 /** A new tab starts blank. Only submitting this form can create a native browser. */
 export function BrowserTab({ command }: { command: BrowserCommand }) {
   const active = useTabVisible();
+  const address = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const [send] = useState(() => browserSession(crypto.randomUUID(), command));
   const [draft, setDraft] = useState<string | null>(null);
@@ -34,6 +35,13 @@ export function BrowserTab({ command }: { command: BrowserCommand }) {
       (cause: unknown) => setError(failed(cause)),
     );
   };
+
+  useLayoutEffect(() => {
+    if (!active || started) return;
+    // The menu's focus trap releases the field after the selection commits.
+    const frame = requestAnimationFrame(() => address.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [active, started]);
 
   useLayoutEffect(() => {
     const element = surface.current;
@@ -148,7 +156,7 @@ export function BrowserTab({ command }: { command: BrowserCommand }) {
           placeholder="https://example.com or http://localhost:5173"
           autoComplete="off"
           spellCheck={false}
-          autoFocus
+          ref={address}
           dir="ltr"
           value={draft ?? status?.url ?? ""}
           onChange={(event) => setDraft(event.target.value)}
