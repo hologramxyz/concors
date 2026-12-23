@@ -85,6 +85,46 @@ const single: AgentPending = {
   ],
 };
 
+const long = (n: number) =>
+  `${["Keep", "Move", "Split", "Merge"][n]} the drafts ${"with every revision and its history, ".repeat(2)}so nothing is lost`;
+
+/** Four long choices, more than fit above the composer at 1280 by 800. */
+const tall: AgentPending = {
+  ...base,
+  questions: [
+    {
+      id: "plan",
+      header: "Plan",
+      question: "How should the drafts be handled when the project moves?",
+      isSecret: false,
+      options: [0, 1, 2, 3].map((n) => ({
+        label: n === 0 ? `${long(n)} (Recommended)` : long(n),
+        description: `${"Each step is written down first, then checked against the last saved copy before anything is changed, ".repeat(2)}and nothing is removed.`,
+      })),
+    },
+    {
+      id: "checks",
+      header: "Checks",
+      question: "Which checks should run?",
+      isSecret: false,
+      multiSelect: true,
+      options: [
+        { label: "Unit tests", description: "Run the focused suite" },
+        { label: "Type check", description: "Verify types" },
+      ],
+    },
+  ],
+};
+
+/** The chat's room, as a size container: the card caps itself to its height, as above the composer. */
+const shortRoom: Meta["decorators"] = [
+  (Story) => (
+    <div className="[container-type:size] h-[420px] w-[640px] max-w-[calc(100vw-32px)]">
+      <Story />
+    </div>
+  ),
+];
+
 const card = (canvas: HTMLElement) =>
   within(canvas).getByRole("region", { name: "Codex needs your input" });
 
@@ -270,5 +310,62 @@ export const SecretStaysStacked: Story = {
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector("[data-paged-questions]")).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Cancel turn" })).toBeVisible();
+  },
+};
+
+/**
+ * In a dock that also holds a notice and has less room than the cap allows, the card gives up the
+ * difference, so the dock never scrolls and only the rows do.
+ */
+export const FitsTheDock: Story = {
+  args: { paged: true, pending: tall },
+  decorators: [
+    (Story) => (
+      <div className="chat-prompts flex max-h-[360px] w-[640px] max-w-[calc(100vw-32px)] overflow-y-auto">
+        <div className="h-fit w-full">
+          <Story />
+          <p className="py-ds-3 text-xs text-fg-secondary">A notice under the card</p>
+        </div>
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    const dock = canvasElement.querySelector<HTMLElement>(".chat-prompts");
+    await waitFor(() =>
+      expect((dock?.scrollHeight ?? 0) - (dock?.clientHeight ?? 0)).toBeLessThanOrEqual(1),
+    );
+    const rows = section.querySelector<HTMLElement>(".overflow-y-auto");
+    await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
+    const box = section.getBoundingClientRect();
+    const next = region.getByRole("button", { name: "Next question" }).getBoundingClientRect();
+    await expect(next.top).toBeGreaterThanOrEqual(box.top);
+  },
+};
+
+/** Taller than the room: the title row and the bottom row stay, only the rows scroll. */
+export const TallQuestionScrollsRows: Story = {
+  args: { paged: true, pending: tall },
+  decorators: shortRoom,
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /Something else/ }));
+    const room = canvasElement.querySelector<HTMLElement>("[class*='container-type']");
+    const box = section.getBoundingClientRect();
+    await expect(box.height).toBeLessThanOrEqual((room?.clientHeight ?? 0) + 1);
+    const inside = (element: Element) => {
+      const r = element.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    };
+    await expect(inside(region.getByRole("button", { name: "Next question" }))).toBe(true);
+    await expect(inside(region.getByRole("heading", { level: 3 }))).toBe(true);
+    const field = region.getByRole("textbox", { name: /Other answer/ });
+    await userEvent.type(field, "Keep them where they are");
+    await expect(inside(region.getByRole("button", { name: "Next" }))).toBe(true);
+    const rows = field.closest<HTMLElement>(".overflow-y-auto");
+    await expect(rows && rows.scrollHeight > rows.clientHeight).toBe(true);
   },
 };

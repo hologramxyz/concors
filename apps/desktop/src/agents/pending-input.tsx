@@ -908,6 +908,39 @@ function PagedQuestions({
     const frame = requestAnimationFrame(() => section.current && revealIn(section.current));
     return () => cancelAnimationFrame(frame);
   }, [revealOnce]);
+  // The cap above leaves the dock the room it is given at most, but the dock also holds the turn's
+  // status and notices, and gives up room as the composer grows: whatever still overflows it, the
+  // card takes off its own height, so only its rows scroll. Measured afresh each time, uncapped
+  // first, so it grows back when room comes.
+  useEffect(() => {
+    const card = section.current;
+    const dock = card?.closest<HTMLElement>(".chat-prompts");
+    if (!card || !dock) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      card.style.maxHeight = "";
+      const over = dock.scrollHeight - dock.clientHeight;
+      if (over <= 1) return;
+      const floor = 12 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      card.style.maxHeight = `${Math.max(floor, card.offsetHeight - over)}px`;
+      // Its rows grew smaller: the row being answered stays in view.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && card.contains(focused))
+        (focused.closest<HTMLElement>("[data-choice-row]") ?? focused).scrollIntoView({
+          block: "nearest",
+        });
+    };
+    const observer = new ResizeObserver(() => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    });
+    observer.observe(dock);
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   // Paged by a row or a button that goes with the page: focus moves to the new page's rows, so
   // the keyboard carries on from there. An arrow keeps focus while it can still be pressed.
   const moved = useRef(false);
@@ -1021,7 +1054,9 @@ function PagedQuestions({
       // Sits below the timeline, outside its selectable area: what it asks is worth copying too.
       data-pending-input
       data-paged-questions=""
-      className="selectable flex min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
+      // Capped, as the approval card is, to the room the chat can give it: a tall question keeps its
+      // title row and its bottom row in view, only its rows scroll, and never the dock around it.
+      className="selectable flex max-h-[max(calc(100cqh-12rem),12rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target as HTMLElement;
@@ -1050,7 +1085,7 @@ function PagedQuestions({
         }
       }}
     >
-      <div className="flex min-w-0 items-start gap-ds-2">
+      <div className="flex min-w-0 shrink-0 items-start gap-ds-2">
         <h3
           key={page}
           // A wrapping row, so the gap before "Optional" sits only beside the question: wrapped to
@@ -1110,97 +1145,99 @@ function PagedQuestions({
           )}
         </div>
       </div>
-      <div key={page} className={`flex min-w-0 flex-col gap-ds-3 ${fade}`}>
-        {!!options.length && (
-          <div
-            role={q.multiSelect ? "group" : "radiogroup"}
-            aria-label={q.question}
-            className="flex flex-col gap-ds-2"
-          >
-            {options.map((option, index) => {
-              const selected = chosen.includes(option.label);
-              const recommended = /\(recommended\)\s*$/i.test(option.label);
-              return (
-                <button
-                  key={option.label}
-                  type="button"
-                  role={q.multiSelect ? "checkbox" : "radio"}
-                  aria-checked={selected}
-                  data-choice-row=""
-                  tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
-                  disabled={disabled}
-                  className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
-                  onClick={() => pick(option.label)}
-                >
-                  <OptionLetter index={index} selected={selected} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-ui font-medium break-words text-fg-primary">
-                      {recommended ? withoutRecommended(option.label) : option.label}
-                      {recommended && (
-                        <span
-                          data-recommended=""
-                          className="ml-ds-2 text-xs font-normal text-fg-secondary"
-                        >
-                          {" Recommended"}
+      <div key={page} className={`flex min-h-0 min-w-0 flex-col gap-ds-3 ${fade}`}>
+        <OverlayScroll className="flex min-h-0 min-w-0 flex-col gap-ds-3 overflow-y-auto">
+          {!!options.length && (
+            <div
+              role={q.multiSelect ? "group" : "radiogroup"}
+              aria-label={q.question}
+              className="flex flex-col gap-ds-2"
+            >
+              {options.map((option, index) => {
+                const selected = chosen.includes(option.label);
+                const recommended = /\(recommended\)\s*$/i.test(option.label);
+                return (
+                  <button
+                    key={option.label}
+                    type="button"
+                    role={q.multiSelect ? "checkbox" : "radio"}
+                    aria-checked={selected}
+                    data-choice-row=""
+                    tabIndex={q.multiSelect || selected || (!chosen.length && index === 0) ? 0 : -1}
+                    disabled={disabled}
+                    className={`group/choice ${letteredOptionRow} ${optionCard(selected)}`}
+                    onClick={() => pick(option.label)}
+                  >
+                    <OptionLetter index={index} selected={selected} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-ui font-medium break-words text-fg-primary">
+                        {recommended ? withoutRecommended(option.label) : option.label}
+                        {recommended && (
+                          <span
+                            data-recommended=""
+                            className="ml-ds-2 text-xs font-normal text-fg-secondary"
+                          >
+                            {" Recommended"}
+                          </span>
+                        )}
+                      </span>
+                      {option.description && (
+                        <span className="block text-xs break-words text-fg-secondary">
+                          {option.description}
                         </span>
                       )}
                     </span>
-                    {option.description && (
-                      <span className="block text-xs break-words text-fg-secondary">
-                        {option.description}
-                      </span>
-                    )}
+                    <RowEnd multiple={!!q.multiSelect} selected={selected} />
+                  </button>
+                );
+              })}
+              {q.allowOther !== false && (
+                <button
+                  type="button"
+                  role={q.multiSelect ? "checkbox" : "radio"}
+                  aria-checked={!!otherOpen[q.id]}
+                  data-choice-row=""
+                  tabIndex={q.multiSelect || otherOpen[q.id] ? 0 : -1}
+                  disabled={disabled}
+                  className={`group/choice ${letteredOptionRow} ${optionCard(!!otherOpen[q.id])}`}
+                  onClick={chooseOther}
+                >
+                  <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
+                  <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
+                    Something else
                   </span>
-                  <RowEnd multiple={!!q.multiSelect} selected={selected} />
+                  <RowEnd multiple={!!q.multiSelect} selected={!!otherOpen[q.id]} />
                 </button>
-              );
-            })}
-            {q.allowOther !== false && (
-              <button
-                type="button"
-                role={q.multiSelect ? "checkbox" : "radio"}
-                aria-checked={!!otherOpen[q.id]}
-                data-choice-row=""
-                tabIndex={q.multiSelect || otherOpen[q.id] ? 0 : -1}
+              )}
+            </div>
+          )}
+          {boxOpen && (
+            <div className="relative">
+              <AnswerBox
+                aria-label={options.length ? `Other answer: ${q.question}` : q.question}
+                value={other[q.id] ?? ""}
+                hintId={hintId}
+                placeholder={
+                  q.placeholder ?? (options.length ? "Something else…" : "Type your answer…")
+                }
                 disabled={disabled}
-                className={`group/choice ${letteredOptionRow} ${optionCard(!!otherOpen[q.id])}`}
-                onClick={chooseOther}
-              >
-                <OptionLetter index={options.length} selected={!!otherOpen[q.id]} />
-                <span className="min-w-0 flex-1 text-ui font-medium text-fg-primary">
-                  Something else
-                </span>
-                <RowEnd multiple={!!q.multiSelect} selected={!!otherOpen[q.id]} />
-              </button>
-            )}
-          </div>
-        )}
-        {boxOpen && (
-          <div className="relative">
-            <AnswerBox
-              aria-label={options.length ? `Other answer: ${q.question}` : q.question}
-              value={other[q.id] ?? ""}
-              hintId={hintId}
-              placeholder={
-                q.placeholder ?? (options.length ? "Something else…" : "Type your answer…")
-              }
-              disabled={disabled}
-              maxLength={16000}
-              autoFocus={focusBox}
-              className="text-ui"
-              onChange={(event) => changeText(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter moves on; Shift+Enter starts a line.
-                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
-                  return;
-                event.preventDefault();
-                if (waiting || q.required === false) advance();
-              }}
-            />
-          </div>
-        )}
+                maxLength={16000}
+                autoFocus={focusBox}
+                className="text-ui"
+                onChange={(event) => changeText(event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter moves on; Shift+Enter starts a line.
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+                    return;
+                  event.preventDefault();
+                  if (waiting || q.required === false) advance();
+                }}
+              />
+            </div>
+          )}
+        </OverlayScroll>
         {(q.multiSelect && !!options.length) || action ? (
-          <div className="flex min-w-0 items-center justify-end gap-ds-3">
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-ds-3">
             {q.multiSelect && !!options.length && (
               <span className="text-xs text-fg-secondary tabular-nums" aria-live="polite">
                 {count} selected
