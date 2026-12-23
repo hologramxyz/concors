@@ -16,13 +16,15 @@ type Edge = "start" | "end";
  * Near either end of the scroll the fade shortens with what is left, so the first and last item are
  * always clear. `axis="x"` fades the left and right edges instead. Something that floats over an end
  * sets `--edge-inset-start` or `--edge-inset-end` on a parent: the content is gone from there on, and
- * the fade comes before it.
+ * the fade comes before it. `cover` lays the page's surface over the edge instead of fading the
+ * content, for content floating over a page that must not show the page through it.
  */
 export function EdgeFade({
   scroller,
   size = "small",
   axis = "y",
   edges = "both",
+  cover = false,
   className,
   children,
   ...props
@@ -31,6 +33,7 @@ export function EdgeFade({
   size?: keyof typeof EDGE_FADE;
   axis?: "x" | "y";
   edges?: "both" | Edge;
+  cover?: boolean;
 }) {
   const root = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
@@ -96,6 +99,7 @@ export function EdgeFade({
       ref={root}
       data-edge-fade={size}
       data-axis={axis}
+      data-cover={cover || undefined}
       className={cn(
         "ds-edge-fade relative flex min-h-0 min-w-0",
         axis === "y" && "flex-col",

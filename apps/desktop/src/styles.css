@@ -1511,9 +1511,33 @@ html[data-pane-resizing="row"] * {
 :where(.ds-edge-fade[data-edge-fade="large"] > :first-child) {
   scroll-padding-block: var(--ds-size-edge-fade-large);
 }
+/* Covered rather than faded (`cover`), for content that floats over a page: the page's surface
+   is laid over the edge, along the same steps, so the content dissolves into the page and nothing
+   behind it shows through, however tall the zone. The blur goes under it. */
+.ds-edge-fade[data-cover] {
+  mask-image: none;
+}
+.ds-edge-fade[data-cover] > [data-edge-blur]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    var(--edge-blur-to),
+    var(--color-surface),
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-1)) 12.5%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-2)) 25%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-3)) 37.5%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-4)) 50%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-5)) 62.5%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-6)) 75%,
+    color-mix(in srgb, var(--color-surface), transparent var(--ds-opacity-edge-7)) 87.5%,
+    transparent
+  );
+}
 /* The fade alone, as it is. */
 @media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
-  .ds-edge-fade > [data-edge-blur] {
+  .ds-edge-fade:not([data-cover]) > [data-edge-blur],
+  .ds-edge-fade[data-cover] > [data-edge-blur] > span {
     display: none;
   }
 }

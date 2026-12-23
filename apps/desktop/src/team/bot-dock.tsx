@@ -1066,12 +1066,14 @@ function Dock(props: Props) {
       }}
     >
       {/* Its right end is a hard edge; past its left one it scrolls (a swipe, shift and the wheel,
-          or focus moving into a chat), by exactly the chats, with no bounce past either end. It
-          fades at an edge only while chats go on past it. */}
+          or focus moving into a chat), by exactly the chats, with no bounce past either end. At an
+          edge where chats go on past it, they dissolve into the page, which does not show through
+          them there (over the row's full height, its tallest chat's). */}
       <EdgeFade
         scroller={rowRef}
         axis="x"
         size="large"
+        cover
         className="absolute bottom-0 left-ds-4 max-h-full"
         style={{ right: layout.narrow ? railRight : rowRight(open) }}
       >
