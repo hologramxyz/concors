@@ -1,5 +1,38 @@
 # Polish round after 0.20.21
 
+## Final report (round 16)
+
+Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged). Code commits: `626e0d12` (media frame without a border) and `dc3e449e` (faster bot clip with easing). Then this log and the refreshed stills.
+
+| Clip                 | Light           | Dark            |
+| -------------------- | --------------- | --------------- |
+| `bot-from-character` | 7.0 s, 123.8 KB | 7.0 s, 126.3 KB |
+| `faster-file-open`   | 3.5 s, 53.2 KB  | 3.5 s, 52.9 KB  |
+| `plugins-settings`   | 3.8 s, 48.3 KB  | 3.7 s, 47.6 KB  |
+
+**No frame border.** The What's new frame (`ClipFrame`) draws no border of its own. The edge that read as one was in the pictures: a strip of the window's background between the app's content panel and the window's edge. It was round all four sides of the bot scene, left of the editor in Faster first file open, and right of and below the page in Faster Plugins settings. The bot scene now fills its panel colour to the edges. The other two are re-filmed up to the panel's edge on those sides (`toPanel` in scenarios.ts), from this branch's code as before. The frame's fill, radius and padding are unchanged, and the review found no strip at any edge of the six clips.
+
+**Faster, with easing.** The same scene and order.
+
+- Typing and deleting: one letter every 2 frames (67 ms), a third faster than 100 ms. That is exactly even: 60 ms (40%) would show letters for 1 or 2 frames by turns. The loop is a whole number of frames, and each letter starts between two frames.
+- Holds: 0.6 s for each result, 1.1 s for the finale (about 1.2 s with its arrival).
+- Easing, all from the motion tokens:
+  - Squash and settle: `quick` then `base`, both `move`.
+  - Field to "@name" and back: `base`, `move`.
+  - Role fading up: `base`, `out`. Fading out: `slow-out`, `in`.
+  - Finale: writer moving aside and designer returning use `slow`, `move`. The two arriving use `base`, `out`, and the two leaving use `slow-out`, `in`.
+- Total: 7.0 s (210 frames). The seam is pixel-identical, and the first frame and still are the finale.
+
+**Checks.** Format, lint (the two old warnings in `release-highlights.ts`), type-check, What's new unit tests (21) and stories (10) pass. The fresh review found no must-fix: even 2-frame letters, eased motion everywhere, no ghosting or overlap and no edge strips. Its two should-fixes are fixed: the finale is centred on its names and roles (it measured 8 px left, now within 1 px), and the finale's moves are slower (`slow` rather than `base`). So is its nit about the look change landing on a frame exactly.
+
+**Video and test app.** `whats-new-clips.mp4` plays the bot page for one full loop (53.5 s in all). Concors Polish is rebuilt from `dc3e449e` and relaunched with its data in `~/.concors-polish`, as before.
+
+**For dekid**
+
+1. The border was the window's background inside the clips, not a style of the frame, so removing it meant re-filming the other two clips' edges.
+2. Typing is a third faster rather than 40%, to keep every letter on screen for the same two frames.
+3. The loop is 7.0 s, at the top of the 6 to 7 s asked for.
+
 ## Final report (round 15)
 
 Branch `polish/after-0-20-21`, draft PR #443 (not marked ready, description unchanged), after pulling #444. Code commit: `8c3da923` (bot clip framed, continuous, with a finale). Then this log and the refreshed stills.
