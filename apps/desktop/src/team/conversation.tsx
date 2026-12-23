@@ -91,6 +91,7 @@ import { useAvatarKeeper } from "./avatar-keeper";
 import { BotBubble, BubbleArticle, BubbleRow, LiveBubble, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { ownBubbleClass } from "./bubble-classes";
+import { followEnd, gliding } from "./glide-end";
 import { useBotColor } from "./bot-color";
 import { useSharing } from "./sharing";
 import { channelChoices } from "./share-choices";
@@ -253,6 +254,8 @@ export function TeamConversation({
     ? { chats: channelChoices(sharing, id), selected, choose: setSelected }
     : undefined;
   const bot = room?.kind === "dm" ? view.bots.find((b) => room.bots.includes(b.id)) : undefined;
+  /** A bot conversation: bubbles, followed at its foot (glide-end.ts). */
+  const bubbleChat = !!bot;
   // Your messages to a bot sit in its colour (the colour of its avatar).
   const botColor = useBotColor(bot?.name, bot?.appearance);
   const remote = useApiResource("team-room:" + teamId + ":" + id, () => api.teamRoom(teamId, id), {
@@ -299,24 +302,25 @@ export function TeamConversation({
   const nearEnd = useRef(true);
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
-  // A bot conversation read at its foot stays there while what is at the foot grows (a reply
-  // arriving, a streaming bubble growing): every frame of the growth, before it is painted.
+  const log = useRef<HTMLDivElement>(null);
+  // A bot conversation read at its foot stays there while what is at the foot grows: a streaming
+  // bubble's growth on every frame, before it is painted, and a row that arrives (your message, a
+  // reply) by gliding up with its entrance (glide-end.ts).
   const followFoot = useCallback(
     (column: HTMLDivElement) => {
       const observer = new ResizeObserver(() => {
-        if (nearEnd.current) end.current?.scrollIntoView({ block: "nearest" });
+        if (nearEnd.current && log.current) followEnd(log.current);
       });
       observer.observe(column);
       return () => observer.disconnect();
     },
-    [nearEnd, end],
+    [nearEnd],
   );
   // A bot reply's avatar, kept from the row that streams it to the row that stores it.
   const keeper = useAvatarKeeper();
   // Which messages fade and rise in as they arrive (team/arrivals.ts).
   const arrivals = useArrivals(teamId + ":" + id, !!thread.data);
   arrivals.follow(!local?.newer);
-  const log = useRef<HTMLDivElement>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
   const threadLog = useRef<HTMLDivElement>(null);
 
@@ -497,10 +501,11 @@ export function TeamConversation({
     if (!onMachine && !away) markSeen(id, lastAt);
   }, [id, lastAt, markSeen, away, onMachine]);
   useEffect(() => {
-    if (sending || nearEnd.current || latestAuthor === user)
-      end.current?.scrollIntoView({ block: "nearest" });
-    else setNewBelow(true);
-  }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision]);
+    if (sending || nearEnd.current || latestAuthor === user) {
+      if (bubbleChat && log.current) followEnd(log.current);
+      else end.current?.scrollIntoView({ block: "nearest" });
+    } else setNewBelow(true);
+  }, [latestTopId, latestAuthor, user, mainWorking.length, sending, local?.revision, bubbleChat]);
   const activeReplyCount = activeThreadId ? (repliesByThread.get(activeThreadId)?.length ?? 0) : 0;
   useEffect(() => {
     if (activeThreadId) threadEnd.current?.scrollIntoView({ block: "nearest" });
@@ -1462,6 +1467,8 @@ export function TeamConversation({
               )}
               onScroll={(e) => {
                 const log = e.currentTarget;
+                // The glide's own steps: it is on its way to the end.
+                if (gliding(log)) return;
                 nearEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 56;
                 setAway(!nearEnd.current);
                 if (nearEnd.current) setNewBelow(false);
