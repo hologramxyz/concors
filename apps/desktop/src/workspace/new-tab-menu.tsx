@@ -6,7 +6,7 @@ import { paneProfiles } from "./tab-profiles";
 import { useTerminalProfiles } from "@/terminal/profiles-context";
 import { Fragment, useContext, useRef, useState, type ReactNode } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { ChevronDown, History, Plus } from "lucide-react";
+import { ChevronDown, Globe, History, Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaneProfile } from "@concors/protocol";
 import {
@@ -36,6 +36,7 @@ const steady = "disabled:bg-action! disabled:text-on-action! disabled:opacity-40
 export function NewTabMenu({
   disabled,
   onCreate,
+  onBrowser,
   onResume,
   empty = false,
   keyboard = false,
@@ -44,6 +45,7 @@ export function NewTabMenu({
 }: {
   disabled: boolean;
   onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
+  onBrowser?: (() => void) | undefined;
   /** Offers the closed chats of this workspace next to the new ones. */
   onResume?: () => void;
   empty?: boolean;
@@ -141,6 +143,22 @@ export function NewTabMenu({
                       ))}
                   </RowMenuGroup>
                 ))}
+                {onBrowser && (
+                  <button
+                    type="button"
+                    className="mobile-select-option"
+                    disabled={disabled}
+                    onClick={() => {
+                      setOpen(false);
+                      onBrowser();
+                    }}
+                  >
+                    <span className="mobile-select-icon">
+                      <Globe aria-hidden="true" />
+                    </span>
+                    <span>Browser</span>
+                  </button>
+                )}
                 {onResume && (
                   <>
                     <RowMenuSeparator />
@@ -246,6 +264,18 @@ export function NewTabMenu({
                     {profile === "chat" && <DropdownMenuSeparator />}
                   </Fragment>
                 ),
+              )}
+              {onBrowser && (
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onSelect={() => {
+                    menuTransfersFocus.current = true;
+                    onBrowser();
+                  }}
+                >
+                  <Globe className="size-ds-icon-md shrink-0" aria-hidden="true" />
+                  <span>Browser</span>
+                </DropdownMenuItem>
               )}
               {onResume && (
                 <>
