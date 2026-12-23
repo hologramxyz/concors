@@ -1260,13 +1260,12 @@
   {
     "name": "Palette",
     "sizes": [
-      "12",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 4
+    "uses": 3
   },
   {
     "name": "PanelLeftClose",
