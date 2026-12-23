@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dockedSidebarWidth, paneColumnCount, paneWindowStart } from "./docked";
+import { dockedSidebarWidth, paneColumnCount, shownPanes } from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
   // iPhone Duo unfolded, on its side and upright.
@@ -23,16 +23,36 @@ test("an unfolded phone on its side and a tablet show two panes, everything else
   expect(paneColumnCount(678, null)).toBe(1);
 });
 
-test("the shown panes move only as far as the selected one needs", () => {
-  // Selecting a pane already shown leaves the row alone.
-  expect(paneWindowStart(5, 1, 0, 2)).toBe(0);
-  expect(paneWindowStart(5, 2, 1, 2)).toBe(1);
-  // One past either end moves it by one.
-  expect(paneWindowStart(5, 2, 0, 2)).toBe(1);
-  expect(paneWindowStart(5, 0, 1, 2)).toBe(0);
-  expect(paneWindowStart(5, 4, 0, 2)).toBe(3);
-  // A closed pane or a smaller project pulls the row back in range.
-  expect(paneWindowStart(3, 2, 3, 2)).toBe(1);
-  expect(paneWindowStart(1, 0, 4, 2)).toBe(0);
-  expect(paneWindowStart(0, -1, 2, 2)).toBe(0);
+const chat = (id: string) => ({ id, chat: true });
+const terminal = (id: string) => ({ id, chat: false });
+
+test("each side shows a chat while the project has one to put there", () => {
+  // A terminal between two chats is skipped: both sides are chats.
+  const panes = [chat("a"), terminal("t"), chat("b"), chat("c")];
+  expect(shownPanes(panes, "a", { shown: [] }, 2)).toEqual(["a", "b"]);
+  // Opened on a terminal, it shows beside a chat.
+  expect(shownPanes(panes, "t", { shown: [] }, 2)).toEqual(["a", "t"]);
+  // One chat: the other side is the next pane. One pane: it has the screen.
+  expect(shownPanes([chat("a"), terminal("t")], "a", { shown: [] }, 2)).toEqual(["a", "t"]);
+  expect(shownPanes([chat("a")], "a", { shown: [] }, 2)).toEqual(["a"]);
+  expect(shownPanes([], undefined, { shown: ["a"] }, 2)).toEqual([]);
+  // Not docked: the selected pane alone, whatever it is.
+  expect(shownPanes(panes, "t", { shown: ["a", "b"], selected: "a" }, 1)).toEqual(["t"]);
+});
+
+test("selecting a pane replaces the last selected one and leaves the rest in place", () => {
+  const panes = [chat("a"), terminal("t"), chat("b"), chat("c")];
+  // Touching a shown pane moves nothing.
+  expect(shownPanes(panes, "b", { shown: ["a", "b"], selected: "a" }, 2)).toEqual(["a", "b"]);
+  // A tab that is not shown takes the selected pane's place.
+  expect(shownPanes(panes, "c", { shown: ["a", "b"], selected: "a" }, 2)).toEqual(["c", "b"]);
+  expect(shownPanes(panes, "c", { shown: ["a", "b"], selected: "b" }, 2)).toEqual(["a", "c"]);
+  expect(shownPanes(panes, "t", { shown: ["a", "b"], selected: "b" }, 2)).toEqual(["a", "t"]);
+  // Leaving a terminal for the pane beside it brings a chat back to its side.
+  expect(shownPanes(panes, "a", { shown: ["a", "t"], selected: "t" }, 2)).toEqual(["a", "b"]);
+  // A closed pane's side is filled, by a chat first.
+  expect(shownPanes([chat("a"), terminal("t"), chat("c")], "a", { shown: ["a", "b"] }, 2)).toEqual([
+    "a",
+    "c",
+  ]);
 });
