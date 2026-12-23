@@ -1411,7 +1411,10 @@ export function TeamConversation({
                       type="button"
                       aria-label={`Customize @${bot.name} character`}
                       onClick={() => setCustomizingBot(true)}
-                      className="-m-ds-1 rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-fast) ease-ds-out outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
+                      // A flex box the avatar's own size (with the -4 margin taking back its
+                      // padding), so the header is as tall as with the plain avatar after the
+                      // first send, and the thread does not move up when this goes.
+                      className="-m-ds-1 flex rounded-ds-lg p-ds-1 transition-transform duration-(--ds-motion-duration-fast) ease-ds-out outline-none hover:scale-105 focus-visible:ring-1 focus-visible:ring-focus motion-reduce:hover:scale-100"
                     >
                       <BotAvatar name={bot.name} appearance={bot.appearance} size={56} animate />
                     </button>
