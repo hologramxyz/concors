@@ -60,7 +60,7 @@ import { canStreamReplies, StreamingReply, WorkingRow } from "./streaming-reply"
 import { TYPING_LINE, TypingIndicator } from "./typing-indicator";
 import { addressedBots } from "./credits";
 import { EditBotButton, ManagedBotRename } from "./rename-bot";
-import { CustomizeAvatar } from "./bot-customize";
+import { BotAvatarButton } from "./bot-customize";
 import { TeamComposer } from "./composer";
 
 import { ConversationDialog } from "./forms";
@@ -194,6 +194,8 @@ export interface MachineChat {
   disabled: boolean;
   rename: ReactNode;
   settings: ReactNode;
+  /** Opens `settings`, for whoever may change them: the large avatar's press. */
+  edit?: (() => void) | undefined;
   model: ReactNode;
   feedback: ReactNode;
   stop: (() => void) | undefined;
@@ -1337,9 +1339,12 @@ export function TeamConversation({
               <AgentHeader
                 name={name}
                 avatar={
-                  // The owner customizes the character from it, as from the floating chat's.
-                  !local && !external && bot.owner === user ? (
-                    <CustomizeAvatar onClick={() => setCustomizingBot(true)}>
+                  // The owner opens the bot's settings from it, as from the floating chat's.
+                  (local ? local.edit : !external && bot.owner === user) ? (
+                    <BotAvatarButton
+                      name={bot.name}
+                      onClick={() => (local?.edit ? local.edit() : setBotSettingsOpen(true))}
+                    >
                       <BotAvatar
                         name={bot.name}
                         appearance={bot.appearance}
@@ -1347,7 +1352,7 @@ export function TeamConversation({
                         working={botWorking}
                         animate
                       />
-                    </CustomizeAvatar>
+                    </BotAvatarButton>
                   ) : (
                     <BotAvatar
                       name={bot.name}

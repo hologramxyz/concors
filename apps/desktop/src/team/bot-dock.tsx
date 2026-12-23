@@ -23,7 +23,7 @@ import { useAgentBots, workspaceBots } from "./agent-bots";
 import { EditBotButton, ManagedBotRename } from "./rename-bot";
 import { BotAvatar, CustomizeBotDialog } from "./avatars";
 import { BotSettings } from "./bot-settings";
-import { CustomizeAvatar } from "./bot-customize";
+import { BotAvatarButton } from "./bot-customize";
 import { api } from "@/auth/api";
 import { botRoom, ensureBotRoom } from "./bot-room";
 import { ChatSizeButton } from "./chat-size-button";
@@ -44,8 +44,9 @@ import { isUnread, TeamContext, useTeam } from "./state";
 
 // `away`: a bot on another machine, whose full chat opens over there, so there is no way back.
 // `face`: the bot's avatar at a given size, for the launcher's cluster.
-// `settings` and `character`: the bot's settings and Customize character, for whoever may change
-// them, opened from the header's pencil and avatar. `rename` is an external bot's pencil instead.
+// `settings`: the bot's settings, for whoever may change them, opened from the header's pencil and
+// avatar; `character`: Customize character, opened from inside them. `rename` is an external bot's
+// pencil instead.
 type ChatEntry = BotEntry & {
   rename?: ReactNode;
   settings?: ((close: () => void, customize: () => void) => ReactNode) | undefined;
@@ -735,13 +736,14 @@ function Dock(props: Props) {
                   {overflow && <BotDot needsYou={overflow.needsYou} place="top-0.5 right-0.5" />}
                 </Button>
               )}
-              {current.character && (
-                <CustomizeAvatar
+              {current.settings && (
+                <BotAvatarButton
                   small
-                  onClick={() => setEditing({ key: current.key, what: "character" })}
+                  name={current.name}
+                  onClick={() => setEditing({ key: current.key, what: "settings" })}
                 >
                   {current.avatar}
-                </CustomizeAvatar>
+                </BotAvatarButton>
               )}
               <button
                 type="button"
@@ -750,7 +752,7 @@ function Dock(props: Props) {
                 className="flex min-w-0 items-center gap-ds-2 rounded-ds-sm p-ds-1 hover:bg-fill-hover"
                 onClick={() => hideChat(current, "minimize")}
               >
-                {!current.character && current.avatar}
+                {!current.settings && current.avatar}
                 <span className="truncate font-medium">{current.name}</span>
                 {scopeOf(current) && (
                   <span className="truncate text-xs text-fg-secondary">{current.scope}</span>

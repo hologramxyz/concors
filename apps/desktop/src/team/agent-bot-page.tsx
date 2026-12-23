@@ -290,6 +290,7 @@ function MachineConversation({
           </AgentStartedContext>
         ),
         rename: !disabled && <EditBotButton onClick={() => setEditing(true)} />,
+        edit: disabled ? undefined : () => setEditing(true),
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
             <BotSettingsPanel name={bot.name} disabled={disabled}>

@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
-import { Palette } from "lucide-react";
 import { cn } from "cn";
 
 /**
- * A bot's avatar as the way into Customize character, for its owner only, as in bot settings on
- * main: the palette badge on its edge says so, drawn at full contrast because it is the only sign.
- * `small` is the chat header's 24px avatar; otherwise the large avatar at the top of the chat.
+ * A bot's avatar as the way into its settings, for its owner only: the pointer and the task card's
+ * hover ring say it can be pressed. `small` is the floating chat header's 24px avatar; otherwise
+ * the large avatar at the top of the full chat.
  */
-export function CustomizeAvatar({
+export function BotAvatarButton({
+  name,
   small = false,
   onClick,
   children,
 }: {
+  name: string;
   small?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -19,23 +20,15 @@ export function CustomizeAvatar({
   return (
     <button
       type="button"
-      aria-label="Customize character"
+      aria-label={`@${name} settings`}
+      title="Bot settings"
       onClick={onClick}
       className={cn(
-        "relative shrink-0 rounded-ds-lg outline-none focus-visible:ring-1 focus-visible:ring-focus",
-        small ? "rounded-ds-sm p-ds-1 hover:bg-fill-hover" : "-m-ds-1 p-ds-1",
+        "relative shrink-0 cursor-pointer p-ds-1 outline-none hover:ring-1 hover:ring-border-default focus-visible:ring-1 focus-visible:ring-focus",
+        small ? "rounded-ds-sm" : "-m-ds-1 rounded-ds-lg",
       )}
     >
       {children}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute flex items-center justify-center rounded-full border border-border-default bg-surface-raised text-fg-primary shadow-(--ds-shadow-floating)",
-          small ? "right-0 bottom-0 size-ds-4" : "right-ds-1 bottom-ds-1 size-ds-5",
-        )}
-      >
-        <Palette className={small ? "size-ds-icon-xs" : "size-ds-icon-sm"} />
-      </span>
     </button>
   );
 }
