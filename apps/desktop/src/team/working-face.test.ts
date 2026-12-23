@@ -147,8 +147,8 @@ describe("workingFace", () => {
     });
   });
 
-  it("leaves a team bot's thinking wordless", () => {
-    expect(THINKING.word).toBeUndefined();
-    expect(THINKING.label).toBeUndefined();
+  it("gives a team bot one word only, the one a personal bot thinks with", () => {
+    expect(THINKING).toEqual(workingFace([], "turn"));
+    expect(THINKING.word).toBe("Thinking");
   });
 });

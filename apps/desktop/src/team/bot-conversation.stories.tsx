@@ -20,7 +20,7 @@ import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
-import type { WorkingFace } from "./working-face";
+import { THINKING, type WorkingFace } from "./working-face";
 import { workingLabel } from "./working-label";
 import { WorkingStatus } from "./working-status";
 import { gliding, observeFoot } from "./glide-end";
@@ -399,7 +399,12 @@ export const LiveStatus: Story = {
       <Own first minutes={1}>
         Summarize the latest team notes
       </Own>
-      <BubbleWorking role="status" aria-label={workingLabel(undefined)} avatar={avatar(true)} />
+      <BubbleWorking
+        role="status"
+        aria-label={workingLabel(THINKING.label)}
+        status={THINKING.word}
+        avatar={avatar(true)}
+      />
     </Column>
   ),
   play: async ({ canvasElement }) => {
@@ -410,7 +415,7 @@ export const LiveStatus: Story = {
       own.getBoundingClientRect().bottom,
     );
     await expect(status.querySelector("[data-bot-avatar]")).not.toBeNull();
-    // Three dots beside the avatar, centred on it, and no words: a team reply streams only text.
+    // Three dots beside the avatar, centred on it, then "Thinking": the only word a team bot has.
     const mark = status.querySelector("[data-bot-avatar]");
     const dots = status.querySelector<HTMLElement>("[data-working-dots]");
     if (!mark || !dots) throw new Error("The working dots");
@@ -422,18 +427,22 @@ export const LiveStatus: Story = {
     const rowBox = status.getBoundingClientRect();
     await expect(Math.abs(rowBox.bottom - avatarBox.bottom)).toBeLessThan(1);
     await expect(Math.abs(dotsBox.top + dotsBox.height / 2 - (rowBox.bottom - 24))).toBeLessThan(1);
-    await expect(status.querySelector("[data-status-words]")).toBeNull();
-    await expect(status).toHaveAccessibleName("Agent is working");
+    await expect(status.querySelector("[data-status-words]")?.textContent).toBe("Thinking");
+    await expect(status).toHaveAccessibleName("Agent is working: Thinking");
   },
 };
 
 /**
- * A personal bot's turn says what it is doing (its running tool): the words follow the dots, small
- * and secondary, and cross-fade when they change. The row's name carries them for a screen reader.
+ * A personal bot's turn says what it is doing in one short word after the dots, small and
+ * secondary; the old word fades out before the new one fades in. The row's name says in full what
+ * the turn does, for a screen reader.
  */
 export const LiveStatusWithLabel: Story = {
   render: function Render() {
-    const steps = ["Reading src/team/composer.tsx", "Searching for working-status"];
+    const steps = [
+      { word: "Reading", label: "Reading src/team/composer.tsx" },
+      { word: "Searching", label: "Searching for working-status" },
+    ];
     const [step, setStep] = useState(0);
     return (
       <Column>
@@ -442,8 +451,8 @@ export const LiveStatusWithLabel: Story = {
         </Own>
         <BubbleWorking
           role="status"
-          aria-label={workingLabel(steps[step])}
-          status={steps[step]}
+          aria-label={workingLabel(steps[step]?.label)}
+          status={steps[step]?.word}
           avatar={avatar(true)}
         />
         <div className="mt-ds-6 flex justify-center">
@@ -474,15 +483,11 @@ export const LiveStatusWithLabel: Story = {
       expect(status).toHaveAccessibleName("Agent is working: Searching for working-status"),
     );
     // The old words fade out where they were first, alone: never two sets of words at once.
-    await expect(status.querySelector("[data-status-leaving]")).toHaveTextContent(
-      "Reading src/team/composer.tsx",
-    );
+    await expect(status.querySelector("[data-status-leaving]")?.textContent).toBe("Reading");
     await expect(status.querySelector("[data-status-words]")).toBeNull();
     // Then the new ones fade in in their place.
     await waitFor(() =>
-      expect(status.querySelector("[data-status-words]")).toHaveTextContent(
-        "Searching for working-status",
-      ),
+      expect(status.querySelector("[data-status-words]")?.textContent).toBe("Searching"),
     );
     await expect(status.querySelector("[data-status-leaving]")).toBeNull();
   },
@@ -496,7 +501,16 @@ const REPLY = [
 ];
 
 /** A reply being written, a step of words at a time, as a team bot's stream sends them. */
-function Writing({ steps, word, label }: { steps: string[]; word?: string; label?: string }) {
+/** A reply being written; with no `word`, a team bot's (Thinking). */
+function Writing({
+  steps,
+  word = THINKING.word,
+  label,
+}: {
+  steps: string[];
+  word?: string | undefined;
+  label?: string;
+}) {
   const [step, setStep] = useState(-1);
   const text = steps[step] ?? "";
   return (
@@ -552,7 +566,8 @@ export const HandOver: Story = {
     const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
     const mark = row?.querySelector("[data-bot-avatar]");
     if (!row || !mark) throw new Error("The working row and its avatar");
-    await expect(row).toHaveAccessibleName("Agent is working");
+    await expect(row).toHaveAccessibleName("Agent is working: Thinking");
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Thinking");
     const dots = row.querySelector("[data-live-status]")?.getBoundingClientRect();
     if (!dots) throw new Error("The dots");
     const before = mark.getBoundingClientRect().top;
@@ -566,6 +581,8 @@ export const HandOver: Story = {
     // The dots leave from where they were, over the bubble's corner.
     const leaving = row.querySelector<HTMLElement>("[data-live-status='leaving']");
     if (!leaving) throw new Error("The dots, leaving");
+    // Its word left at once, as the reply's words arrived: only the dots fade.
+    await expect(leaving.querySelector("[data-status-words], [data-status-leaving]")).toBeNull();
     await expect(getComputedStyle(leaving).position).toBe("absolute");
     await expect(Math.abs(leaving.getBoundingClientRect().left - dots.left)).toBeLessThan(1);
     // The working row is a one-line bubble tall, so the avatar holds its place as the first line
@@ -734,7 +751,8 @@ export const WorkingArrives: Story = {
       </Own>
       <BubbleLive
         role="status"
-        aria-label={workingLabel(undefined)}
+        aria-label={workingLabel(THINKING.label)}
+        status={THINKING.word}
         text=""
         arriveAfter={200}
         avatar={avatar(true)}
@@ -1065,7 +1083,8 @@ function FullThread() {
                 </Own>
                 <BubbleWorking
                   role="status"
-                  aria-label={workingLabel(undefined)}
+                  aria-label={workingLabel(THINKING.label)}
+                  status={THINKING.word}
                   avatar={avatar(true)}
                   arriveAfter={200}
                 />

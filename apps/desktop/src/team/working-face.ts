@@ -11,7 +11,7 @@ import { parseToolTitle } from "@/agents/tool-label";
  * running, its checklist, what it waits for). The row never names a file, path, command, query,
  * link or tool: those are in its accessible name (`label`, read by workingLabel), so a screen
  * reader still hears exactly what the turn does. A team bot's reply streams only its text, so a
- * team bot is always thinking with the pulse, and says nothing.
+ * team bot's row only ever says "Thinking", with the pulse.
  *
  * A personal bot's row always has a word, so it never comes and goes within one turn:
  *
@@ -35,15 +35,20 @@ export interface WorkingFace {
   label?: string | undefined;
 }
 
-/** A team bot: its turn says nothing about what it does, so its row has no words. */
-export const THINKING: WorkingFace = { state: "thinking", loader: "pulse" };
-
-/** A personal bot with no tool running yet, including the moment between your send and its turn. */
-export const THINKING_ALOUD: WorkingFace = {
-  ...THINKING,
+/**
+ * Thinking: a team bot's row whenever it works (its turn says nothing more, so no other word is made
+ * up for it), and a personal bot's with no tool running yet, including the moment between your send
+ * and its turn.
+ */
+export const THINKING: WorkingFace = {
+  state: "thinking",
+  loader: "pulse",
   word: LIVE_VERBS.thinking,
   label: LIVE_VERBS.thinking,
 };
+
+/** A personal bot thinking: the same face as a team bot's. */
+export const THINKING_ALOUD = THINKING;
 
 /**
  * Whether the turn is writing words rather than doing something: no tool running, no checklist,
