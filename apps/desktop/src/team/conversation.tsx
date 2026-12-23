@@ -89,7 +89,6 @@ import { OwnMessage } from "@/components/ui/own-message";
 import { BotBubble, BubbleArticle, BubbleRow, TimeDivider } from "./bot-bubbles";
 import { startsStretch } from "./bubble-time";
 import { float, holdWayBack, useCanFloat } from "./bot-float";
-import { useDockRoom } from "./dock-room";
 import { showEnd } from "./show-end";
 import { ChatSizeButton } from "./chat-size-button";
 import { ownBubbleClass } from "./bubble-classes";
@@ -313,7 +312,6 @@ export function TeamConversation({
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
-  const column = useDockRoom(!docked && !compact && !bot, true);
   // The width the log was last seen at: a scroll at another one is it wrapping, not the person.
   const wrapped = useRef<number | null>(null);
   // A column that narrows wraps its messages again: it stays at its end while it does.
@@ -712,9 +710,6 @@ export function TeamConversation({
   const peer = people.find((p) => p.id !== user);
   const bots = view.bots.filter((b) => room.bots.includes(b.id));
   const activeParent = activeThreadId ? messageById.get(activeThreadId) : undefined;
-  // A channel or a person's messages, which bots' chats and their list float over the side of.
-  const besideDock = !docked && !compact && !bot;
-  const besidePanel = !!(activeParent || botChat || activeShare);
   const activeReplies = activeThreadId ? (repliesByThread.get(activeThreadId) ?? []) : [];
 
   const updateBotModel = async (botId: string, model: string) => {
@@ -1357,14 +1352,7 @@ export function TeamConversation({
         )}
         {/* Its own layer, so what floats over the log (the Agent header and its band) stays under a
             side panel (a thread) that opens over the column on a narrow window. */}
-        <div
-          className={cn(
-            "relative isolate flex min-h-0 flex-1 flex-col",
-            besideDock && "dock-aware-log",
-            // A side panel stands between it and the launcher, though not what floats further in.
-            besideDock && besidePanel && "[--bot-dock-gutter:0px]",
-          )}
-        >
+        <div className="relative isolate flex min-h-0 flex-1 flex-col">
           {bot && !docked && (
             // Floats over the top of the log like an identity, as the Supervisor's page keeps its
             // avatar and name; messages scroll under it through the edge blur.
@@ -1542,12 +1530,11 @@ export function TeamConversation({
             onClick={() => showEnd(end.current)}
           />
         </div>
-        <div ref={column} className="w-full px-ds-gutter pb-ds-group">
+        <div className="w-full px-ds-gutter pb-ds-group">
           <div
             className={cn(
               "mx-auto max-w-ds-reading",
-              !docked && (besideDock || !besidePanel) && "dock-aware-composer",
-              besidePanel && "[--bot-dock-gutter:0px]",
+              !docked && !activeParent && !botChat && !activeShare && "dock-aware-composer",
             )}
           >
             {!!(error || thread.error) && (

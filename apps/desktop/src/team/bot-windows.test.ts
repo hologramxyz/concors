@@ -6,7 +6,9 @@ import {
   clusterLimitFor,
   dismissesDirectory,
   dockLayout,
+  inGap,
   rowLayout,
+  rowPast,
   rowRight,
   rowWidth,
   emptyWindows,
@@ -153,4 +155,22 @@ it("puts the floating row back as it was when a chat expanded, the collapsing ch
     minimized: ["b", "a", "d"],
     closed: [],
   });
+});
+
+it("finds the gap between two chats, over the height both have", () => {
+  const boxes = [
+    { left: 412, right: 796, top: 300, bottom: 800 },
+    { left: 0, right: 400, top: 200, bottom: 800 },
+  ];
+  expect(inGap({ x: 406, y: 500 }, boxes)).toBe(true);
+  expect(inGap({ x: 406, y: 250 }, boxes)).toBe(false);
+  expect(inGap({ x: 406, y: 810 }, boxes)).toBe(false);
+  expect(inGap({ x: 200, y: 500 }, boxes)).toBe(false);
+  expect(inGap({ x: 802, y: 500 }, boxes)).toBe(false);
+});
+
+it("knows how far the row's chats go past its left edge, or how much room is left", () => {
+  // Two on a normal window fit; a third goes past.
+  expect(rowPast([384, 384], rowWidth(1100, false))).toBe(780 - 1012);
+  expect(rowPast([384, 384, 384], rowWidth(1100, false))).toBe(1176 - 1012);
 });

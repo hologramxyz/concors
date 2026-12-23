@@ -26,43 +26,17 @@ export function rowRight(panelOpen: boolean) {
   return margin + (panelOpen ? directoryWidth : railWidth) + gap;
 }
 
-/** Under this a strip of a chat beside the panel is no use, only its edge's fade: none is shown. */
-const rowSliver = 96;
-
-/**
- * The row's width in a pane this wide: from the pane's left margin, or from where the page's own
- * composer beside it ends (`start`), to its right edge.
- */
-export function rowWidth(pane: number, panelOpen: boolean, start = margin) {
-  const width = pane - start - rowRight(panelOpen);
-  return width < rowSliver ? 0 : width;
-}
-
-/** Where the row begins, from the pane's left edge. */
-export function rowLeft(pane: number, panelOpen: boolean, start = margin) {
-  return pane - rowRight(panelOpen) - rowWidth(pane, panelOpen, start);
+/** The row's width in a pane this wide: from the pane's left margin to its right edge. */
+export function rowWidth(pane: number, panelOpen: boolean) {
+  return Math.max(0, pane - margin - rowRight(panelOpen));
 }
 
 /**
- * The row's left edge as something in it opens or closes: where its chats begin, and how much of
- * them is past it. `left` is the edge from the pane's, the gap before the chats included, so it is
- * where the page's composer ends; `hidden` is what does not fit.
+ * How far the row's chats go past its left edge, at rest: what does not fit. Below 0 they all fit,
+ * with that much room to spare.
  */
-export function rowEdge(widths: number[], pane: number, panelOpen: boolean, start = margin) {
-  const row = rowWidth(pane, panelOpen, start);
-  const { total, range } = rowLayout(widths, row);
-  const left = rowLeft(pane, panelOpen, start);
-  return { left: left + Math.max(0, row - total - gap), hidden: range };
-}
-
-/**
- * How much of the pane's right side what is open takes, the gap beside it included: the chats, as
- * much of them as the row shows, and the rail or the panel. 0 with nothing open.
- */
-export function dockTakes(widths: number[], row: number, panelOpen: boolean) {
-  if (!widths.length && !panelOpen) return 0;
-  const chats = Math.min(rowLayout(widths, row).total, row);
-  return rowRight(panelOpen) + (chats > 0 ? chats + gap : 0);
+export function rowPast(widths: number[], row: number) {
+  return rowLayout(widths, row).total - row;
 }
 
 /** Whether a point is in the gap between two chats of the row, over the height both have. */

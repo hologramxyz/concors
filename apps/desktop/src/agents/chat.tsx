@@ -14,7 +14,6 @@ import { SendingBubble } from "./bubble-message";
 import { ChatBotContext, type ChatBot } from "./chat-bot";
 import { BubbleWorking, TimeDivider } from "@/team/bot-bubbles";
 import { AVATAR_COLUMN } from "@/team/bubble-classes";
-import { useDockRoom } from "@/team/dock-room";
 import { cn } from "cn";
 import { TurnActivity } from "./turn-activity";
 import { activeTurnPlan, currentToolLabel } from "./turn-status";
@@ -369,7 +368,7 @@ function StartHeading({
     <div
       ref={heading}
       inert={leaving}
-      className={`${leaving ? "pointer-events-none absolute inset-x-0 z-10" : ""} start-heading dock-aware-log flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground`}
+      className={`${leaving ? "pointer-events-none absolute inset-x-0 z-10" : ""} start-heading flex shrink-0 flex-col items-center gap-3 px-[24px] pt-2 pb-[calc(48px-0.5rem)] text-center text-muted-foreground`}
     >
       <span className="start-heading-icon flex">
         {provider ? (
@@ -567,7 +566,7 @@ function StartSpace({
   return (
     <div
       ref={space}
-      className={`start-space dock-aware-log min-h-0 basis-0 overflow-hidden px-[24px] ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
+      className={`start-space min-h-0 basis-0 overflow-hidden px-[24px] ${open ? "grow-[1.5]" : "grow-0"} ${room ? "" : "hidden"}`}
     >
       <div className="mx-auto h-full max-w-chat">{children}</div>
     </div>
@@ -620,8 +619,6 @@ export function Chat({
   const [error, setError] = useState<string | null>(null);
   const [subAgent, setSubAgent] = useState<SubAgentTarget | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  // Bots' chats and their list float over its right side; a bot's own full chat has none beside it.
-  const column = useDockRoom(!compact && !bot);
   const { scroll, onScroll, atBottom, latest, jumpToMessage, manualPaging } = useConversationScroll(
     conversation,
     visible,
@@ -1023,14 +1020,13 @@ export function Chat({
     <SubAgentViewContext value={agent?.controls?.childHistory ? setSubAgent : null}>
       <div ref={root} className="chat-with-sub-agent relative flex min-h-0 min-w-0 flex-1">
         <div
-          ref={column}
           // A size container, so the composer can size its text box to the pane, not the window.
           className={`relative flex min-h-0 min-w-0 flex-1 flex-col ${compact ? "" : "agent-conversation"}`}
           aria-label="Agent conversation"
         >
           <div
             // Beside a composer that fills a very short pane, the messages keep a window to scroll.
-            className={`chat-timeline-shell relative flex flex-1 ${compact || bot ? "" : "dock-aware-log"} ${compact || fresh ? "min-h-0" : "min-h-12"}`}
+            className={`chat-timeline-shell relative flex flex-1 ${compact || fresh ? "min-h-0" : "min-h-12"}`}
           >
             {agentHeader && <FloatingAgentHeader>{agentHeader}</FloatingAgentHeader>}
             {/* Messages fade out at the pane's top and above the composer. */}
