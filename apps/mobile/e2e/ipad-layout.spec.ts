@@ -109,6 +109,23 @@ test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
   await expect(ui.locator(".mobile-scrim")).toBeVisible();
 });
 
+for (const [name, pose] of [
+  ["a folded", duo.foldedLandscape],
+  ["an unfolded", duo.unfoldedLandscape],
+] as const)
+  test(`a sheet on ${name} iPhone Duo keeps Close clear of the side strip`, async ({ page }) => {
+    const ui = await openDuo(page, pose);
+    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    const sheet = ui.getByRole("dialog");
+    const close = await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox();
+    const box = await sheet.boundingBox();
+    if (!close || !box) throw new Error("Missing sheet");
+    const edge = Math.min(box.x + box.width, pose.width - pose.safe.right);
+    expect(close.x + close.width).toBeLessThanOrEqual(edge);
+    // A centered sheet that stops short of the strip does not pad for it.
+    expect(close.x + close.width).toBeGreaterThanOrEqual(edge - 12);
+  });
+
 test("turning a folded iPhone Duo on its side keeps one pane", async ({ page }) => {
   const ui = await openDuo(page, { ...duo.foldedLandscape, width: 466, height: 678 });
   // The turn passes through a size it does not keep, wide and still tall.
