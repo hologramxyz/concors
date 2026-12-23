@@ -67,6 +67,10 @@ within each category; otherwise it uses the newest PR numbers first.
 
 Leave **highlights** blank to use those picks, or supply a JSON array of up to three
 `{"title":"…","body":"…","demo":"…" }` cards. The demo is optional; `[]` opts out for the release.
+A card can also name a `"clip"` (a short recording of the real app, made by
+[scripts/record-whats-new](../scripts/record-whats-new/README.md)) or a `"still"`, shown at the top
+of its page and kept in `apps/desktop/src/assets/whats-new`. Pictures show only when every card in
+the walkthrough has one, so give each card a clip or a still, or none of them.
 Read the final picks in the run summary. The same tagged bundle is used in every build, and the
 current version's cards are included in `release.json`.
 

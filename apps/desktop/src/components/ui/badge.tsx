@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Slot } from "radix-ui";
 
 const badgeVariants = cva(
-  "group/badge inline-flex h-[22px] w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-ds-pill border border-transparent px-2 text-xs font-medium whitespace-nowrap transition-colors duration-(--ds-motion-duration-fast) focus-visible:ring-1 focus-visible:ring-focus has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-ds-icon-xs!",
+  "group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-ds-pill border border-transparent text-xs font-medium whitespace-nowrap transition-colors duration-(--ds-motion-duration-fast) focus-visible:ring-1 focus-visible:ring-focus has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-ds-icon-xs!",
   {
     variants: {
       variant: {
@@ -17,9 +17,15 @@ const badgeVariants = cva(
         ghost: "text-fg-secondary hover:bg-fill-hover",
         link: "text-fg-primary underline underline-offset-4",
       },
+      size: {
+        default: "h-[22px] px-2",
+        // Inside a menu or picker row, whose content is 20 tall: the row keeps its 32.
+        sm: "h-ds-5 px-ds-2",
+      },
     },
     defaultVariants: {
       variant: "default",
+      size: "default",
     },
   },
 );
@@ -27,6 +33,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = "default",
+  size = "default",
   asChild = false,
   ...props
 }: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
@@ -36,7 +43,8 @@ function Badge({
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      data-size={size}
+      className={cn(badgeVariants({ variant, size }), className)}
       {...props}
     />
   );
