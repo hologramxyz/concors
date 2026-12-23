@@ -65,6 +65,7 @@ import { useTextareaAutosize } from "./use-textarea-autosize";
 import { FastModeToggle } from "./fast-mode-toggle";
 import { codexPermissionModes, effortName, hasComposerOptions } from "./composer-options";
 import { isNewChatStarting } from "./context";
+import { AgentModePicker } from "./agent-mode-picker";
 import { findAgentModel } from "@concors/protocol";
 import { useAgentModelSelection } from "./use-model-selection";
 import { useDictation } from "./dictation";
@@ -791,6 +792,7 @@ export function AgentComposer({
         settings,
         effortModel,
         disabled: controlsDisabled,
+        modeDisabled: agentStarting,
         modelDisabled: controlsDisabled || agent.status === "starting" || nativeModels.switching,
         providers: nativeModels.providers,
         page: nativeProvider,
@@ -906,7 +908,11 @@ export function AgentComposer({
             ["default", "auto-review", "full-access"].includes(value)
           )
             void configure({ ...settings, mode: value as AgentSettings["mode"] });
-          else if (event.control === "mode" && agent.controls?.modes.some((m) => m.id === value))
+          else if (
+            event.control === "mode" &&
+            !agentStarting &&
+            agent.controls?.modes.some((m) => m.id === value)
+          )
             void configure({ ...settings, nativeMode: value });
           else if (
             event.control === "options" ||
@@ -999,23 +1005,11 @@ export function AgentComposer({
           onSelect={(effort) => void configure({ ...settings, effort: effort || null })}
         />
       )}
-      {!!agent.controls?.modes.length && (agent.engine ?? agent.provider) !== "codex" && (
-        <ControlPicker
-          label="Agent mode"
-          showValue
-          value={settings.nativeMode ?? agent.controls.currentMode ?? ""}
-          icon={
-            (settings.nativeMode ?? agent.controls.currentMode) === "bypassPermissions" ? (
-              <ShieldOff className="size-ds-icon-sm text-status-warning-mark" />
-            ) : (
-              <Shield className="size-ds-icon-sm" />
-            )
-          }
-          disabled={controlsDisabled}
-          options={agent.controls.modes}
-          onSelect={(nativeMode) => void configure({ ...settings, nativeMode })}
-        />
-      )}
+      <AgentModePicker
+        agent={agent}
+        disabled={controlsDisabled || agentStarting}
+        onSelect={(nativeMode) => void configure({ ...settings, nativeMode })}
+      />
       {(agent.controls?.features ?? []).map((feature) =>
         feature.id === "fast_mode" ? (
           <FastModeToggle
