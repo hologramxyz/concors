@@ -1749,6 +1749,11 @@ html[data-pane-resizing="row"] * {
 html[data-pane-resizing] .chat-timeline-shell > .ds-edge-fade > .chat-scroll {
   transition: none;
 }
+/* Beside floating chats and the Bots list its width moves with them, and its edges stay as the
+   whole pane has them: changing on the way, they would move the messages a second time. */
+.chat-timeline-shell.dock-aware-log {
+  container-type: normal;
+}
 @container (min-width: 640px) {
   .message-rail {
     display: flex;
