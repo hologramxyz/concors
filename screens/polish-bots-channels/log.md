@@ -754,13 +754,10 @@
 - In a channel a picked bot floats, as on any page. Only a bot's own full chat is swapped.
 - Each page keeps its own chats, in memory until the app quits (`TeamContext`, page to chats and
   scroll). They come back at once, with nothing played again.
-- The page's composer and messages move left by one length, `--bot-dock-clear`, on the row's 240ms.
-  The composer keeps 320 where the pane allows it, and the row scrolls. In a pane too narrow for both,
-  the chat keeps its 320 and the composer has the rest.
-- The row's left edge and its cover move with them, so a chat that does not fit goes under the edge,
-  never over the composer. Beside the list, a strip of the row under 96 is not shown.
+- Chats, the list and the rail are a plain overlay: the page's messages and composer keep their size
+  and place, and a chat may cover the composer. (An earlier version moved the page aside. With two
+  chats it squeezed a channel into its left third, so it was removed.)
+- The row runs from the page's left margin to the rail. Two chats show in full on a normal window;
+  the left fade comes only as a chat reaches that edge.
 - The Bots list's search field already had the design system's focus style (1px ink, the same as the
   channel search), so its code is unchanged. A spec now holds it.
-- Left as is: in a split, or beside a thread, too narrow for both, a chat can still be over that
-  pane's composer. A bot's full page keeps its composer where it was, and the open list covers part
-  of it.
