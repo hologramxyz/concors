@@ -37,13 +37,13 @@ export function browserSession(id: string, command: BrowserCommand) {
 
 /** AppKit views sit above the DOM, including above our dialogs and menus. */
 export function browserBounds(element: HTMLElement): BrowserBounds | null {
-  if (
-    document.hidden ||
-    document.querySelector(
-      '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
-    )
-  )
-    return null;
+  if (document.hidden) return null;
+  const overlays = document.querySelectorAll(
+    '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
+  );
+  for (const overlay of overlays) {
+    if (overlay.getClientRects().length) return null;
+  }
   const { x, y, width, height } = element.getBoundingClientRect();
   if (!width || !height || document.elementFromPoint(x + width / 2, y + height / 2) !== element)
     return null;

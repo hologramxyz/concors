@@ -59,8 +59,11 @@ export function BrowserTab({ command }: { command: BrowserCommand }) {
       });
     };
     const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(place);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
     };
     const resizes = new ResizeObserver(schedule);
     resizes.observe(element);
