@@ -27,6 +27,24 @@ interface DropZone {
   height: number;
 }
 
+/**
+ * The menu a held finger opens can reach up under that finger, where the click the lift ends with
+ * would pick whatever item is there. That one click is dropped; the next touch is a new one.
+ */
+function swallowLiftClick() {
+  const stop = () => {
+    window.removeEventListener("click", swallow, true);
+    window.removeEventListener("pointerdown", stop, true);
+  };
+  const swallow = (event: MouseEvent) => {
+    stop();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerdown", stop, true);
+}
+
 const paneKey = (tabId: string, paneId: string) => `${tabId}:${paneId}`;
 
 /**
@@ -131,6 +149,7 @@ export function MobileTabStrip({
         press.current = null;
         held.current = true;
         openMenu(tabId, paneId);
+        swallowLiftClick();
       }, LONG_PRESS_MS),
     };
   };

@@ -244,13 +244,10 @@ test("an unfolded iPhone Duo on its side takes a dragged tab on either side and 
 
   // Holding a tab still opens its menu, which offers the same.
   const menu = ui.getByRole("dialog");
-  // The strip may still be scrolling the tab just placed into view.
-  await expect(async () => {
-    await hold(page, await center(tabs.nth(2)));
-    await expect(menu.getByRole("menuitem", { name: "Show on left" })).toBeVisible({
-      timeout: 1000,
-    });
-  }).toPass();
+  // The menu reaches up under the finger: lifting it, however late, picks nothing there.
+  await hold(page, await center(tabs.nth(2)), 1500);
+  await page.waitForTimeout(500);
+  await expect(menu.getByRole("menuitem", { name: "Show on left" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Show on right" }).click();
   await expect.poll(ids).toEqual([terminal, second]);
   await page.screenshot({ path: test.info().outputPath("duo-placed.png") });
