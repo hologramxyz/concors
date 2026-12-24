@@ -105,5 +105,19 @@
       "body": "The Plugins settings page loads in one round trip instead of two.",
       "clip": "plugins-settings"
     }
+  ],
+  "0.20.22": [
+    {
+      "title": "Clearer empty Channels section",
+      "body": "An empty Channels section now shows one \"New channel\" row."
+    },
+    {
+      "title": "Show Claude permission mode on new chat",
+      "body": "New Claude chats now display their permission mode immediately on first render instead of hiding the picker until the CLI finishes starting."
+    },
+    {
+      "title": "Fix Windows local runtime launch",
+      "body": "Strip the Windows verbatim path prefix before starting the bundled daemon so Concors launches cleanly on Windows."
+    }
   ]
 }
