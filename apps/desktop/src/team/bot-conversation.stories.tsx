@@ -585,6 +585,15 @@ export const HandOver: Story = {
     await expect(leaving.querySelector("[data-status-words], [data-status-leaving]")).toBeNull();
     await expect(getComputedStyle(leaving).position).toBe("absolute");
     await expect(Math.abs(leaving.getBoundingClientRect().left - dots.left)).toBeLessThan(1);
+    // The dots and the reply's letters never share a frame: while the dots show at all, the bubble
+    // has not begun to.
+    const opacity = (element: Element) => Number(getComputedStyle(element).opacity);
+    const shared: number[] = [];
+    while (leaving.isConnected) {
+      if (opacity(leaving) > 0.01 && opacity(bubble) > 0.01) shared.push(opacity(bubble));
+      await frame();
+    }
+    await expect(shared).toEqual([]);
     // The working row is a one-line bubble tall, so the avatar holds its place as the first line
     // arrives: on every frame of the hand-over, and once it has settled.
     const place = before;
@@ -632,9 +641,12 @@ export const StreamedReply: Story = {
     press(canvasElement, "More words");
     await waitFor(() => expect(bubble.style.height).toBe(""));
     press(canvasElement, "More words");
-    // A paragraph more: the height moves rather than jumps.
+    // A paragraph more: the height moves rather than jumps, and what is drawn is the height held
+    // on that frame (nothing delays it).
     await frame();
     const next = bubble.getBoundingClientRect().height;
+    if (bubble.style.height)
+      await expect(Math.abs(next - Number.parseFloat(bubble.style.height))).toBeLessThan(1);
     await waitFor(() => expect(bubble.style.height).toBe(""));
     await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(next);
     await expect(fresh()).toBe("");

@@ -35,7 +35,9 @@ export function followEnd(log: HTMLElement) {
   if (glides.has(log)) return;
   const left = gap(log);
   if (left <= 0) return;
-  if (left <= STEP || reducedMotion()) {
+  // A bubble growing (useBubbleGrow's data-growing) eases its own height: the log keeps to its edge
+  // on every frame, in the bubble's own steps, rather than gliding behind it.
+  if (left <= STEP || reducedMotion() || log.querySelector("[data-growing]")) {
     log.scrollTop = log.scrollHeight;
     return;
   }
