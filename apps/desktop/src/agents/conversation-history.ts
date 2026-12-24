@@ -323,8 +323,13 @@ export class ConversationHistory {
         page.items,
       );
       const hasEarlier = direction === "earlier" || replace ? page.hasMore : live.hasEarlier;
+      // A reread from an earlier row can fill its page before reaching the rows already held.
+      // That says nothing about what follows them, so it is read next, from the last row.
+      const short =
+        from !== undefined &&
+        (page.items.at(-1)?.position ?? Infinity) < (live.items.at(-1)?.position ?? -1);
       const hasNewer =
-        direction === "earlier"
+        direction === "earlier" || short
           ? live.hasNewer
           : !!page.hasNewer || (items.at(-1)?.position ?? -1) < this.newest;
       this.update({
@@ -350,6 +355,7 @@ export class ConversationHistory {
         error: null,
         reset: live.reset + (replace ? 1 : 0),
       });
+      if (short) return await this.fetch(direction, resuming, stillWanted);
     } catch (cause) {
       if (generation === this.generation)
         this.update({
