@@ -119,5 +119,6 @@
       "title": "Fix Windows local runtime launch",
       "body": "Strip the Windows verbatim path prefix before starting the bundled daemon so Concors launches cleanly on Windows."
     }
-  ]
+  ],
+  "0.20.23": []
 }
