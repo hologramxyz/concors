@@ -39,6 +39,49 @@ import { WorkingStatus } from "./working-status";
 export const ARRIVE =
   "motion-safe:animate-in motion-safe:animation-duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
+/** At most this long, the dots wait for their avatar: a character that never draws holds nothing. */
+const AVATAR_WAIT = 1000;
+
+/**
+ * The working row's dots wait for its avatar. A bot's 3D character is blank until its material has
+ * loaded, a moment after the row mounts, and dots beside an empty space read as arriving first: so
+ * the dots stay hidden (keeping their room) until the avatar in their row has something to show, its
+ * character ready or its still glyph drawn. A ref callback for the dots' box.
+ */
+function holdForAvatar(status: HTMLElement | null) {
+  const row = status?.closest<HTMLElement>("[data-bubble-row]") ?? status?.parentElement;
+  const avatar = row?.querySelector<HTMLElement>("[data-bot-avatar]");
+  if (!status || !avatar) return;
+  // A character says whether its material is ready; without one, the still glyph is drawn at once.
+  const blank = () => {
+    const status = avatar
+      .querySelector("[data-material-status]")
+      ?.getAttribute("data-material-status");
+    return status ? status === "loading" : !avatar.querySelector("svg");
+  };
+  if (!blank()) return;
+  status.style.visibility = "hidden";
+  const show = () => {
+    status.style.visibility = "";
+    observer.disconnect();
+    window.clearTimeout(timer);
+  };
+  const observer = new MutationObserver(() => {
+    if (!blank()) show();
+  });
+  observer.observe(avatar, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["data-material-status"],
+  });
+  const timer = window.setTimeout(show, AVATAR_WAIT);
+  return () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+  };
+}
+
 /**
  * A reply's bubble taking the working row's place: the same fade and rise, but only once the dots
  * have faded out (`quick-out`), in the rest of the entrance's `base` (`fast`), so the dots and the
@@ -306,7 +349,7 @@ export function BubbleWorking({
       {...props}
     >
       <div className="flex w-ds-6 shrink-0 justify-center">{avatar}</div>
-      <div className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
+      <div ref={holdForAvatar} className={cn("flex min-w-0 items-center", ONE_LINE_BUBBLE)}>
         <WorkingStatus label={status} loader={loader} />
       </div>
     </div>
@@ -393,7 +436,10 @@ export function BubbleLive({
           {/* First, and the bubble positioned: it covers the dots as they fade out under it. */}
           {showStatus && (
             <div
-              ref={statusRef}
+              ref={(element) => {
+                statusRef.current = element;
+                return holdForAvatar(element);
+              }}
               data-live-status={talking ? "leaving" : ""}
               className={cn(
                 "flex max-w-full min-w-0 items-center",
