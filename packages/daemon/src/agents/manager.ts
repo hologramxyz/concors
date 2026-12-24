@@ -49,6 +49,7 @@ import type { WorkspaceStore } from "../workspace/store.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
 import { elicitationQuestions, elicitationContent } from "./elicitation.ts";
 import { preapprovedTool } from "./preapproved.ts";
+import { PROJECT_FOLDER_TOOL } from "../projects/anchor.ts";
 import { mapCodexItem } from "./codex/items.ts";
 
 import {
@@ -2544,17 +2545,18 @@ export class AgentManager {
       : [];
     const command = parseAgentCommand(text);
     const context = this.tools?.(info);
-    const tools =
+    const inPrompt =
       info.supervisor ||
       info.personalBot ||
-      ["pi", "omp", "acp"].includes(info.engine ?? info.provider)
-        ? context?.instructions
-        : undefined;
+      ["pi", "omp", "acp"].includes(info.engine ?? info.provider);
+    const tools = inPrompt ? context?.instructions : undefined;
+    const projectFolder = !command ? context?.projectFolder?.() : undefined;
     // The role is the owner's own standing instruction, scoped to this chat. No extra
     // provider call, privileged tools or server-side bot turn is involved.
     const bot = info.personalBot;
     const instructions = [
       tools,
+      inPrompt && projectFolder,
       bot && "You are @" + bot.name + (bot.role ? ", " + bot.role : "") + ".\n" + bot.instructions,
     ]
       .filter(Boolean)
@@ -2566,7 +2568,12 @@ export class AgentManager {
       instructions && !command
         ? `<concors-tools>\n${instructions}\n</concors-tools>\n\n${prompt}`
         : prompt;
-    const proposalInstruction = !command ? context?.nextSteps?.begin() : undefined;
+    const proposalInstruction = [
+      !inPrompt && projectFolder,
+      !command && context?.nextSteps?.begin(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     const response = z.object({ turn: Turn }).parse(
       await provider.request(command ? "command/execute" : "turn/start", {
         threadId: info.threadId,
@@ -3094,7 +3101,11 @@ export class AgentManager {
         tools.mcp &&
         preapprovedTool(engine, tools.mcp.name, method, params)) ||
       (tools?.nextSteps &&
-        preapprovedTool(engine, tools.nextSteps.mcp.name, method, params, "propose_next_steps"))
+        preapprovedTool(engine, tools.nextSteps.mcp.name, method, params, "propose_next_steps")) ||
+      // It only sets which folder Concors shows, and only while the project has none.
+      (tools?.projectFolder &&
+        tools.mcp &&
+        preapprovedTool(engine, tools.mcp.name, method, params, PROJECT_FOLDER_TOOL))
     ) {
       if (elicitation) return Promise.resolve({ action: "accept", content: {} });
       const { actions, values } = approvalActions(params);

@@ -1,7 +1,9 @@
 import {
   folderName,
   WorkspaceSnapshotSchema,
+  type PaneProfile,
   type WorkspaceOperation,
+  type WorkspaceProject,
   type WorkspaceSnapshot,
   type WorkspaceTab,
 } from "./workspace.ts";
@@ -61,6 +63,23 @@ export function validateLayout(tab: WorkspaceTab): void {
       "INVALID_OPERATION",
       "Layout contains duplicate or unreachable nodes",
     );
+}
+
+/**
+ * The folder a new pane opens in beside `source`: the source's own. Except beside a chat begun
+ * above the project's folder, as one in the home folder is when its project is given the folder it
+ * made: its CLI stays where it started, but what opens next belongs in the project.
+ */
+function inheritedDirectory(
+  project: Pick<WorkspaceProject, "directory">,
+  source: { profile: PaneProfile; directory?: string | undefined },
+): string {
+  const folder = source.directory;
+  if (!folder) return project.directory;
+  const above = /[\\/]$/.test(folder)
+    ? project.directory.startsWith(folder)
+    : project.directory.startsWith(folder + "/") || project.directory.startsWith(folder + "\\");
+  return source.profile === "chat" && above ? project.directory : folder;
 }
 
 /** Pure commands; neither rendering nor process creation belongs in this reducer. */
@@ -173,7 +192,7 @@ export function applyWorkspaceOperation(
             )
           : undefined;
         const directory =
-          source?.kind === "pane" ? (source.directory ?? project.directory) : project.directory;
+          source?.kind === "pane" ? inheritedDirectory(project, source) : project.directory;
         if (
           project.directoryMode === "follow" &&
           !project.followPaneId &&
@@ -470,7 +489,7 @@ export function applyWorkspaceOperation(
                         }
                       : {}),
                   sessionId: null,
-                  directory: pane.directory ?? project.directory,
+                  directory: inheritedDirectory(project, pane),
                 },
               );
             } else if (tab.root === pane.id) closeTab(state, project.id, tab.id);

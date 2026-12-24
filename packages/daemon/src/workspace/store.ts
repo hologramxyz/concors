@@ -26,6 +26,7 @@ import {
   AGENT_SESSION_LIMIT,
   MAX_LIVE_SUB_AGENTS,
 } from "@concors/protocol";
+import { needsFolder } from "../projects/anchor.ts";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -641,6 +642,34 @@ export class WorkspaceStore {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /**
+   * Gives a one-click project still in the home folder the folder its work is in, for good: from
+   * here on neither its first terminal nor another chat moves it. Returns whether it changed.
+   */
+  anchorProject(projectId: string, directory: string): boolean {
+    const state = this.snapshot();
+    const project = state.projects.find((item) => item.id === projectId);
+    if (!project) throw new Error("This chat's project is not open.");
+    if (project.directory === directory) return false;
+    if (!needsFolder(project, this.home))
+      throw new Error(`This project already has its folder: ${project.directory}`);
+    this.transaction(() => {
+      project.directory = directory;
+      project.directoryMode = "pinned";
+      delete project.followPaneId;
+      if (!project.renamed) project.name = folderName(directory);
+      // A chat not yet started would otherwise start in home. One under way stays where its CLI is.
+      for (const node of project.tabs.flatMap((tab) => tab.nodes))
+        if (node.kind === "pane" && !node.sessionId && node.directory === this.home)
+          node.directory = directory;
+      state.revision++;
+      WorkspaceSnapshotSchema.parse(state);
+      this.rememberDirectories(state);
+      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+    });
+    return true;
   }
 
   projectSetups(): ProjectSetup[] {
