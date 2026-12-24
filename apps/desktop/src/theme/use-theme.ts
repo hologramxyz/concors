@@ -26,6 +26,15 @@ function systemPrefersDark(): boolean {
 }
 
 /**
+ * What the native window is told. Only Light and Dark force it; System must leave it to macOS,
+ * because a forced window answers prefers-color-scheme with the forced value, so System would
+ * keep reading back whatever was last forced (Dark, then System, stayed dark).
+ */
+export function nativeTheme(preference: ThemePreference): ResolvedTheme | null {
+  return preference === "system" ? null : preference;
+}
+
+/**
  * Light / dark / follow-system theme. Applies a `.dark` class on <html>, which is what the
  * Tailwind `dark:` variant and the shadcn tokens key off.
  */
@@ -52,8 +61,16 @@ export function useTheme(): {
     const root = document.documentElement;
     root.classList.toggle("dark", resolved === "dark");
     root.style.colorScheme = resolved;
-    void nativeWindow.setTheme(resolved).catch(console.error);
   }, [resolved]);
+
+  // Released to macOS, the window's appearance changes and the query with it. Read the query
+  // again once that is done, rather than rely only on its change event.
+  useEffect(() => {
+    void nativeWindow
+      .setTheme(nativeTheme(preference))
+      .then(() => setSystemDark(systemPrefersDark()))
+      .catch(console.error);
+  }, [preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);

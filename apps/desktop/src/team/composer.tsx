@@ -2,6 +2,7 @@ import { AttachedChat, AttachChat, type ChatAttachment } from "./share-controls"
 import type { MachineChat } from "./conversation";
 import { Square } from "lucide-react";
 import { useContext, useId, useRef, useLayoutEffect, useState, type RefObject } from "react";
+import { duration, move, moveCurve } from "@/lib/motion";
 import type { TeamView } from "@concors/api-client";
 import {
   ArrowUp,
@@ -191,12 +192,42 @@ export function TeamComposer({
     recording.current = dictation.active;
   }, [dictation.active, input]);
   // A suggested or reused prompt can span several lines without an input event.
+  // In a bot chat a line more or less eases the field's height (`base`, the move curve), so the
+  // conversation above, which keeps its last line in view as the composer grows (glide-end.ts),
+  // glides with it rather than moving a line at once. Elsewhere it simply fits.
+  const sized = useRef<{ height: number; stop?: (() => void) | undefined } | null>(null);
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
+    const held = field.style.height;
+    const from = field.getBoundingClientRect().height;
     field.style.setProperty("height", "auto");
-    field.style.setProperty("height", Math.min(field.scrollHeight, 200) + "px");
-  }, [draft, input, dictation.active]);
+    const to = Math.min(field.scrollHeight, 200);
+    const before = sized.current;
+    // Typing on the same line: a move already on its way there carries on as it was.
+    if (before?.stop && before.height === to) {
+      field.style.setProperty("height", held);
+      return;
+    }
+    before?.stop?.();
+    field.style.setProperty("height", to + "px");
+    sized.current = { height: to };
+    if (mode !== "agent" || !before || Math.abs(to - from) < 1) return;
+    const top = field.scrollTop;
+    const moving = { height: to, stop: undefined as (() => void) | undefined };
+    sized.current = moving;
+    moving.stop = move(
+      duration("base"),
+      (progress) => {
+        field.style.setProperty("height", Math.round(from + (to - from) * progress) + "px");
+        field.scrollTop = top;
+      },
+      () => {
+        moving.stop = undefined;
+      },
+      moveCurve,
+    );
+  }, [draft, input, dictation.active, mode]);
   const roomMembers = view.members.filter(
     (m) => (room.kind === "channel" && room.visibility === "public") || room.people.includes(m.id),
   );

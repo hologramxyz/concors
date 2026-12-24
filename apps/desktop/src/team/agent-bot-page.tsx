@@ -1,4 +1,4 @@
-import { machineHistory } from "./machine-history";
+import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
@@ -6,13 +6,15 @@ import { Bot } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AgentStartedContext } from "@/agents/context";
 import { BotSettingsPanel } from "./bot-settings-panel";
-import { PersonalBotRename } from "./rename-bot";
+import { EditBotButton } from "./rename-bot";
 import { BotAvatar } from "./avatars";
 import type { AgentOperation, WorkspaceSnapshot } from "@concors/protocol";
 import type { TeamView } from "@concors/api-client";
 import { useConversation } from "@/agents/conversation";
+import { THINKING_ALOUD, workingFace } from "./working-face";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
+import { RevealList } from "@/components/ui/reveal";
 import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
 import { taskOperation } from "@/personal/task-operation";
@@ -27,6 +29,17 @@ import { botProfile } from "./bot-profile";
 import { TeamHeader } from "./parts";
 import { useTeam } from "./state";
 import { useSubmit } from "./use-submit";
+
+/** A personal bot's settings opened from outside its page: the floating chat's pencil. */
+export function PersonalBotSettings({ agent, close }: { agent: AgentBot; close: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <BotSettingsPanel name={agent.personalBot.name} trigger={false}>
+        <BotSettings agent={agent} onClose={close} />
+      </BotSettingsPanel>
+    </Dialog>
+  );
+}
 
 function BotSettings({ agent, onClose }: { agent: AgentBot; onClose: () => void }) {
   const { connection } = useAgentBots();
@@ -165,6 +178,13 @@ function MachineConversation({
   const [busy, setBusy] = useState(false);
   const { personalBot: bot, id: sessionId } = agent;
   const working = agent.status === "working" || agent.status === "starting";
+  // What it waits for, when it waits for you: its working row holds still and says so.
+  const waiting =
+    agent.status !== "needs_input"
+      ? undefined
+      : agent.pending.some((pending) => pending.kind === "approval")
+        ? ("approval" as const)
+        : ("input" as const);
   const disabled = !canEdit || !connection;
   useViewedAgent(sessionId);
   const history = useConversation(sessionId);
@@ -237,6 +257,15 @@ function MachineConversation({
           return item ? <MessageAttachments item={item} className="mt-1" /> : null;
         },
         working,
+        face: waiting
+          ? workingFace(history.turnStatus, agent.turnId, waiting)
+          : working
+            ? workingFace(history.turnStatus, agent.turnId)
+            : // Shown only between your send and the turn starting: thinking, in words.
+              THINKING_ALOUD,
+        writing: working
+          ? writingReply(history.items, history.turnStatus, agent.turnId)
+          : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,
@@ -278,7 +307,8 @@ function MachineConversation({
             />
           </AgentStartedContext>
         ),
-        rename: <PersonalBotRename agent={agent} connection={connection} canEdit={canEdit} />,
+        rename: !disabled && <EditBotButton onClick={() => setEditing(true)} />,
+        edit: disabled ? undefined : () => setEditing(true),
         settings: (
           <Dialog open={editing} onOpenChange={setEditing}>
             <BotSettingsPanel name={bot.name} disabled={disabled}>
@@ -321,18 +351,23 @@ function MachineConversation({
                 ))}
               </div>
             )}
-            {agent.pending.map((pending) => (
-              <PendingInput
-                key={pending.id}
-                pending={pending}
-                item={history.items.find((item) => item.id === approvalItemId(pending))}
-                disabled={disabled || busy}
-                reveal
-                onRespond={(value) =>
-                  control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
-                }
-              />
-            ))}
+            {/* An approval or question opens its room above the composer as it arrives and closes
+                it as it goes, and the thread above keeps its last line in view on every frame of
+                both (glide-end.ts), rather than all moving in one. */}
+            <RevealList>
+              {agent.pending.map((pending) => (
+                <PendingInput
+                  key={pending.id}
+                  pending={pending}
+                  item={history.items.find((item) => item.id === approvalItemId(pending))}
+                  disabled={disabled || busy}
+                  reveal
+                  onRespond={(value) =>
+                    control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                  }
+                />
+              ))}
+            </RevealList>
             {problem && (
               <p role="alert" className="mb-ds-2 text-xs text-status-danger">
                 {problem}

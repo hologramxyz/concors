@@ -2,6 +2,7 @@
 // customization). Loaded only when a 3D character is drawn or customized so initial startup stays
 // light without three.js.
 import "@concors/supervisor-character/styles.css";
+import type { CharacterState } from "@concors/supervisor-character";
 import {
   useContext,
   useEffect,
@@ -92,9 +93,22 @@ const REST_FRAME: RigFrame = {
 };
 
 /**
+ * How long a character keeps its clock running after it stops working, or after a one-shot such as
+ * `success` lands, so the pose it moves to (a state's pose takes about half a second,
+ * docs/states.md) is reached before it pauses rather than frozen halfway.
+ */
+const LANDING_MS = 800;
+
+/**
  * Renders a Team Bot as a live 3D character via `@concors/supervisor-character`.
  * When `working` is true, the character acts the `thinking` state with body motion; otherwise it
  * sits still (for compact sidebar/message marks) or gently idles (for large hero/details avatars).
+ * Each new `glance` makes a still mark play Attentive's entrance once (the eyes pop open and look
+ * towards the pointer, the body still), ease back to idle and stop again; reduced motion skips it.
+ *
+ * A still character is paused, but only once it has finished what it was doing: when its work
+ * ends, and while a `success` plays (a reply's first words), it runs on until the face has played
+ * and settled to idle (`onSettle`), then a moment more for the pose to land.
  */
 export function TeamBotCharacterMark({
   name,
@@ -102,15 +116,49 @@ export function TeamBotCharacterMark({
   size,
   working = false,
   animate = false,
+  glance = 0,
+  state,
 }: {
   name: string;
   appearance?: Record<string, unknown> | null | undefined;
   size: number;
   working?: boolean;
   animate?: boolean;
+  glance?: number | undefined;
+  /** What it acts, when there is more to say than working or not (a personal bot's turn). */
+  state?: CharacterState | undefined;
 }) {
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
+  const glancing = useGlance(glance, !reduced && !working && !animate);
+  const running = working || animate;
+  // Each request for the clock to run on a moment (work ending, a one-shot landing), and the last
+  // one that has run out.
+  const [landing, setLanding] = useState(0);
+  const [landed, setLanded] = useState(0);
+  const [wasRunning, setWasRunning] = useState(running);
+  if (wasRunning !== running) {
+    setWasRunning(running);
+    if (!running) setLanding((n) => n + 1);
+  }
+  // A success that has not played yet holds the clock until it settles.
+  const [shownState, setShownState] = useState(state);
+  const [played, setPlayed] = useState(false);
+  if (shownState !== state) {
+    setShownState(state);
+    setPlayed(false);
+  }
+  useEffect(() => {
+    if (landing === landed) return;
+    const timer = window.setTimeout(() => setLanded(landing), LANDING_MS);
+    return () => window.clearTimeout(timer);
+  }, [landing, landed]);
+  const finishing = landing !== landed || (state === "success" && !played);
+  // Once it has worked, its body keeps moving until the clock stops: turned off, it would snap to
+  // rest in one frame (a drop of a pixel or two at 24, mid-hop when a short reply is stored), while
+  // the pause that follows its landing holds whatever pose it is in.
+  const [moved, setMoved] = useState(working);
+  if (working && !moved) setMoved(true);
 
   // Retain the saved body, face and palette even on machines without WebGL.
   const still = () => (
@@ -128,17 +176,48 @@ export function TeamBotCharacterMark({
   return (
     <SupervisorCharacter
       appearance={appearance}
-      state={working ? "thinking" : "idle"}
+      state={state ?? (working ? "thinking" : glancing === "look" ? "attentive" : "idle")}
       size={size}
       label=""
-      bodyMotion={working && !reduced}
+      bodyMotion={moved && !reduced}
       furMotion={false}
       brushing={false}
-      cursorTracking={animate && !working && !reduced}
-      paused={reduced || (!working && !animate)}
+      cursorTracking={(animate || !!glancing) && !working && !reduced}
+      paused={reduced || (!running && !finishing && !glancing)}
+      onSettle={() => {
+        setPlayed(true);
+        setLanding((n) => n + 1);
+      }}
       renderUnavailable={still}
     />
   );
+}
+
+// Attentive's entrance, then idle's ease back to rest (the character's own timings, states.md).
+const GLANCE_LOOK = 1140;
+const GLANCE_SETTLE = 400;
+
+/** "look", then "settle", then null again, once for each new `glance` while `allowed`. */
+function useGlance(glance: number, allowed: boolean) {
+  // How far the latest glance has got; a glance it has not reached yet is still looking. A face
+  // that mounts after a glance (the launcher back, a bot new to the stack) starts past it.
+  const [reached, setReached] = useState<{ glance: number; at: "settle" | "done" }>(() => ({
+    glance,
+    at: "done",
+  }));
+  const born = useRef(glance);
+  useEffect(() => {
+    if (!glance || glance === born.current) return;
+    const settle = setTimeout(() => setReached({ glance, at: "settle" }), GLANCE_LOOK);
+    const done = setTimeout(() => setReached({ glance, at: "done" }), GLANCE_LOOK + GLANCE_SETTLE);
+    return () => {
+      clearTimeout(settle);
+      clearTimeout(done);
+    };
+  }, [glance]);
+  if (!allowed || !glance) return null;
+  if (reached.glance !== glance) return "look";
+  return reached.at === "settle" ? "settle" : null;
 }
 
 function BodyGlyph({
@@ -672,6 +751,8 @@ const LOOKS = (
   palette,
   face,
 }));
+/** What New bot opens on: the first tile, in its own colour. */
+const FIRST_LOOK = LOOKS[0] ?? null;
 
 function glyph(look: CharacterAppearance, size = 32) {
   return (
@@ -847,7 +928,12 @@ export function NewBotStudio({
   const { stacked } = useStacked();
   const summaryId = useId();
   const [template, setTemplate] = useState("");
-  const [chosen, setChosen] = useState<CharacterAppearance | null>(null);
+  // It opens on the first avatar, chosen, as the preview shows it; only the template is left to pick.
+  const [chosen, setChosen] = useState<CharacterAppearance | null>(() => FIRST_LOOK);
+  const announce = useRef(onAppearance);
+  useEffect(() => {
+    if (FIRST_LOOK) announce.current({ ...FIRST_LOOK });
+  }, []);
   const handle = freeBotName(template === "Custom" ? "bot" : template.toLowerCase(), taken);
   const ready = !!chosen && !!template && canCreate && !busy;
   const hint =

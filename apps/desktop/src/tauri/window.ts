@@ -35,9 +35,10 @@ export const nativeWindow = {
   resize: (direction: ResizeDirection) => getCurrentWindow().startResizeDragging(direction),
   /**
    * Gives the native frame the app's appearance. Otherwise a dark app under a light system theme
-   * keeps a light frame, whose bright top rim shows above the unified title bar.
+   * keeps a light frame, whose bright top rim shows above the unified title bar. Null hands the
+   * window back to macOS: a forced appearance also decides what prefers-color-scheme reports.
    */
-  setTheme: (theme: "light" | "dark") =>
+  setTheme: (theme: "light" | "dark" | null) =>
     isTauri() && PLATFORM === "macos" ? getCurrentWindow().setTheme(theme) : Promise.resolve(),
 };
 export type { ResizeDirection };

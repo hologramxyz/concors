@@ -49,7 +49,8 @@ export function move(
   return () => cancelAnimationFrame(request);
 }
 
-const outCurve = curveOf(primitive.motion.easing.out);
+/** Appearing: fast at first, settling at the end. */
+export const outCurve = curveOf(primitive.motion.easing.out);
 
 /**
  * How visible what is inside a moving size is: it fades in over the last two thirds of an opening,

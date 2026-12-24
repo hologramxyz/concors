@@ -110,7 +110,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 8
+    "uses": 7
   },
   {
     "name": "AtSign",
@@ -1148,6 +1148,16 @@
     "uses": 2
   },
   {
+    "name": "Maximize2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "Menu",
     "sizes": [
       "inherits"
@@ -1203,6 +1213,16 @@
     "uses": 4
   },
   {
+    "name": "Minimize2",
+    "sizes": [
+      "inherits"
+    ],
+    "colors": [
+      "inherits"
+    ],
+    "uses": 1
+  },
+  {
     "name": "Minus",
     "sizes": [
       "inherits"
@@ -1210,7 +1230,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 2
+    "uses": 1
   },
   {
     "name": "Monitor",
@@ -1331,7 +1351,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 26
+    "uses": 27
   },
   {
     "name": "Pin",
@@ -1384,13 +1404,12 @@
       "12",
       "14",
       "16",
-      "20",
       "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 42
+    "uses": 41
   },
   {
     "name": "Puzzle",

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { signedIn } from "../signed-in.ts";
+import { openFullBot } from "./bot-dock.ts";
 
 const user = "e2e-user";
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -89,9 +90,7 @@ export async function openMockTeam(
 /** Channels stay in the sidebar. Bot conversations expand from the global dock. */
 export async function openRoom(page: Page, name: "design" | "scout") {
   if (name === "scout") {
-    const dock = page.getByRole("complementary", { name: "Bot chats" });
-    await dock.getByRole("button", { name: "Open chat with scout", exact: true }).click();
-    await dock.getByRole("button", { name: "Open full chat" }).click();
+    await openFullBot(page, "scout");
     await page.getByPlaceholder("Message @scout").waitFor();
     return;
   }

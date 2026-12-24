@@ -109,7 +109,7 @@ test("the phone provisions a private space once for a first bot and its channel"
   await page.goto("http://localhost:8088/?view=workspaces");
   const ui = page.frameLocator('iframe[title="Concors project"]');
   const button = (name: string) => ui.getByRole("button", { name, exact: true });
-  await button("Open bot chats").click();
+  await ui.getByRole("button", { name: /^Bots(: |$)/ }).click();
   await button("New bot").click();
   const dialog = ui.getByRole("dialog", { name: "New bot" });
   await dialog.getByLabel("Bot settings", { exact: true }).click();

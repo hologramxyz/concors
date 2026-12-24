@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { botChoice, botSettings, chooseTemplate, newBot } from "./support/bot-dock";
+import { botChoice, botSettings, chooseTemplate, newBot, openBotChat } from "./support/bot-dock";
 import { expect, signedIn, test } from "./signed-in";
 
 for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
@@ -231,10 +231,9 @@ for (const mode of ["devin", "grok-bot", "devin-automation"] as const) {
       });
       // The dock and full chat open the same external session without resending the request.
       await button("Tasks").click();
-      await button("Open bot chats").click();
-      await dock.getByRole("button", { name, exact: true }).click();
-      await expect(dock.getByText(/checklist is ready/)).toBeVisible();
-      await dock.getByRole("button", { name: "Open full chat" }).click();
+      await openBotChat(page, name);
+      await expect(dock.getByRole("log").getByText(/checklist is ready/)).toBeVisible();
+      await dock.getByRole("button", { name: "Expand", exact: true }).click();
       await expect(input).toBeVisible();
       await input.fill("What’s next?");
       await input.press("Enter");

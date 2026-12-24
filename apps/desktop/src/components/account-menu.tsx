@@ -93,8 +93,11 @@ export function AccountMenu({
             <>
               <span className="min-w-0 flex-1 truncate text-ui font-medium">
                 {auth ? auth.user.name : "This computer"}
-                {auth && team?.team && (
-                  <span className="ml-ds-1 font-normal text-fg-secondary">{team.team.name}</span>
+                {/* The workspace the switcher shows: none in Personal. */}
+                {auth && team?.activeTeam && (
+                  <span className="ml-ds-1 font-normal text-fg-secondary">
+                    {team.activeTeam.name}
+                  </span>
                 )}
               </span>
               <ChevronsUpDown

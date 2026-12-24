@@ -413,7 +413,39 @@ export const semantic = {
   selection: { light: "{color.lilac.500}", dark: "{color.dark.600}" },
 } as const satisfies Record<string, Pair>;
 
+/**
+ * The page as the glass's blur shows it: every channel lifted in colour and light as the filter does
+ * (the saturate matrix of Filter Effects, then the brightness), from whatever surface the theme has.
+ */
+const throughGlass = (mode: "light" | "dark") => {
+  const colour = parseFloat(primitive.saturate.glass) / 100;
+  const light = parseFloat(primitive.brightness[`glass-${mode}`]) / 100;
+  const share = [0.213, 0.715, 0.072];
+  const channel = (own: number) => {
+    const parts = share.map((of, i) =>
+      (light * (of * (1 - colour) + (i === own ? colour : 0))).toFixed(4),
+    );
+    return `calc(r * ${parts[0]} + g * ${parts[1]} + b * ${parts[2]})`;
+  };
+  // Broken as Prettier breaks it, so tokens.css stays format-clean.
+  return `color(
+    from var(--ds-surface) srgb ${channel(0)}
+      ${channel(1)} ${channel(2)}
+  )`;
+};
+/** The glass over the page as one solid colour. */
+const glassOnSurface = (mode: "light" | "dark") => {
+  const [, tint, share] = /^rgb\((.+) \/ (.+)\)$/.exec(semantic.glass[mode]) ?? [];
+  return `color-mix(in srgb, rgb(${tint}) ${Number(share) * 100}%, var(--ds-glass-page))`;
+};
+
 export const component = {
+  // What glass looks like over the plain page, as a solid colour, at rest and under the pointer: for
+  // something solid on glass that must read as the glass itself (the ring between the Bots rail's
+  // faces). Worked out from the glass's own tokens, so it follows them and the theme.
+  "glass-page": { light: throughGlass("light"), dark: throughGlass("dark") },
+  "glass-on-surface": { light: glassOnSurface("light"), dark: glassOnSurface("dark") },
+  "glass-on-surface-hover": both("color-mix(in srgb, var(--ds-text-ink) 6%, var(--ds-glass-page))"),
   // Page and dialog titles: 16 on a 24px line, medium weight. Empty-state headings stay 20.
   "page-title-size": both("{font.size.16}"),
   "page-title-leading": both("{font.leading.16}"),

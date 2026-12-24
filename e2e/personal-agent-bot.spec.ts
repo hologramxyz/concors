@@ -7,15 +7,14 @@ import {
   createLocalBot,
   newBot,
   openFullBot,
+  openBotList,
 } from "./support/bot-dock";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
 import { expect, signedIn, test } from "./signed-in";
 
 async function botDirectory(page: Page) {
-  const dock = page.getByRole("complementary", { name: "Bot chats" });
-  await dock.getByRole("button", { name: "Open bot chats", exact: true }).click();
-  return dock;
+  return openBotList(page);
 }
 
 async function expectBotAbsent(page: Page, name: string) {
@@ -112,6 +111,12 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await expect(button("Bot model")).toBeVisible();
   await expect(page.locator("[data-bot-greeting]")).toContainText("Hi, I’m writer.");
   await expect(page.locator("[data-bot-greeting]")).toContainText("What are we writing");
+  // Its lines are one sender's bubbles in a row: the small space between each.
+  const spaces = await page
+    .locator("[data-bot-greeting] [data-bubble-row]")
+    .evaluateAll((rows) => rows.slice(1).map((row) => getComputedStyle(row).marginTop));
+  expect(spaces.length).toBeGreaterThan(0);
+  expect(new Set(spaces)).toEqual(new Set(["4px"]));
   await expect(prompt).toHaveValue("");
   await expect(page.getByText("Only me", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Uses your Codex account/)).toHaveCount(0);
@@ -154,11 +159,23 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Cancel").click();
   // A task is a separate coding chat. The bot never opens a project tab of its own.
   await button("Website").click();
-  // Opening the bot here leaves the selected project in place.
+  // Its chat still floats here, so the bot is not in the list as well, and comes back once the chat
+  // is closed. Opening it here leaves the selected project in place.
   const projectDock = await botDirectory(page);
-  await projectDock.getByRole("button", { name: "writer", exact: true }).click();
-  await expect(projectDock.getByRole("log")).toContainText("Draft the announcement.");
-  await projectDock.getByRole("button", { name: "Close bot chats" }).click();
+  const floating = projectDock.getByRole("region", { name: "writer", exact: true });
+  const listed = projectDock.getByRole("button", { name: "writer", exact: true });
+  await expect(floating).toBeVisible();
+  await expect(projectDock.getByText("All bots are open", { exact: true })).toBeVisible();
+  await expect(listed).toHaveCount(0);
+  await floating.getByRole("button", { name: "Close bot chats" }).click();
+  await expect(floating).toBeHidden();
+  // The press on the chat put the list away.
+  await botDirectory(page);
+  await expect(listed).toBeVisible();
+  await listed.click();
+  await expect(floating.getByRole("log")).toContainText("Draft the announcement.");
+  await floating.getByRole("button", { name: "Close bot chats" }).click();
+  await expect(floating).toBeHidden();
   await button("New tab options").click();
   await item("New chat").click();
   await chooseProvider(page);
@@ -168,8 +185,7 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await button("Tasks").click();
   const done = page.getByRole("region", { name: "Done", exact: true });
   await expect(done).toContainText("Website");
-  await button("Open bot chats").click();
-  const dock = page.getByRole("complementary", { name: "Bot chats" });
+  const dock = await openBotList(page);
   await expect(
     dock.getByRole("button", { name: "writer", exact: true }),
   ).toHaveAccessibleDescription(/Private bot/);
@@ -178,8 +194,10 @@ test("a personal bot runs independently of coding projects while team bots stay 
   await dock.getByPlaceholder("Message @writer").fill("Shorten this draft");
   await dock.getByPlaceholder("Message @writer").press("Enter");
   await expect(dock.getByRole("log")).toContainText("Shorten this draft");
-  await button("Open full chat").click();
+  await button("Expand").click();
   await expect(page.getByRole("log")).toContainText("Shorten this draft");
+  // Keep New bot within reach when the first bot is full screen.
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await newBot(page);
   // The last runtime is remembered. Access always starts private.
   await expect(summary).toContainText("Your computer");
@@ -225,11 +243,12 @@ test("a user outside Teams can create a bot on a machine with no projects", asyn
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await createLocalBot(page, "Custom");
   await expect(page.getByPlaceholder("Message @bot")).toBeInViewport();
-  await button("Rename bot").click();
-  const rename = page.getByRole("dialog", { name: "Rename bot" });
+  // The pencil opens the bot's settings, where its name sits with the rest.
+  await button("Edit bot").click();
+  const rename = page.getByRole("dialog", { name: "Bot settings" });
   await expect(rename.getByLabel("Bot name")).toHaveValue("bot");
   await rename.getByLabel("Bot name").fill("Solo");
-  await button("Save name").click();
+  await button("Save changes").click();
   await expect(page.getByPlaceholder("Message @solo")).toBeInViewport();
   await button("Bot settings").click();
   await page

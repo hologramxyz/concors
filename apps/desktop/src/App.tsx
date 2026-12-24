@@ -39,6 +39,7 @@ import { DEFAULT_TERMINAL_PROFILES, nextWorkspaceTabName } from "@concors/protoc
 import type { DaemonEndpoint } from "@concors/daemon-client";
 import type { WorkspaceOperation } from "@concors/protocol";
 import {
+  Activity,
   startTransition,
   Suspense,
   useCallback,
@@ -177,6 +178,10 @@ function AppContent() {
   const lastPanes = useRef(new Map<string, string>());
   const [paneFocus, setPaneFocus] = useState<PaneFocusRequest | null>(null);
   const [view, setActiveView] = useState(initialView);
+  // The page the bot dock belongs to. Settings hides the dock rather than replacing it, so its
+  // launcher and any floating chats come back as they were.
+  const [dockView, setDockView] = useState(view);
+  if (view !== "settings" && view !== dockView) setDockView(view);
   useEffect(() => {
     const route = initialView();
     preloadRoute(route);
@@ -972,7 +977,8 @@ function AppContent() {
                                 data-content-panel=""
                                 className={cn(
                                   "workspace-surface relative mr-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-background shadow-xs last:mb-2",
-                                  "has-[>[data-bot-dock]]:[--bot-dock-gutter:calc(var(--ds-space-8)+var(--ds-size-touch))]",
+                                  // The launcher's own width: a circle, or a pill when it shows several bots.
+                                  "has-[>[data-bot-dock]]:[--bot-dock-gutter:calc(var(--ds-space-8)+var(--bot-launcher-width,var(--ds-size-touch)))]",
                                   // Only Resources has the machine status under it, so the others are
                                   // that much taller: the status's one line of 11px text, its
                                   // padding being the margin here (empty-position.ts).
@@ -1165,10 +1171,27 @@ function AppContent() {
                                     <ResourcesView />
                                   )}
                                 </main>
-                                {(signedIn || guest) && (dockReady || view === "teams") && (
-                                  <Suspense fallback={null}>
-                                    <workspaceBotDock.Component key={view} {...teamProps} />
-                                  </Suspense>
+                                {(signedIn || guest) && (dockReady || dockView === "teams") && (
+                                  <Activity mode={view === "settings" ? "hidden" : "visible"}>
+                                    <Suspense fallback={null}>
+                                      <workspaceBotDock.Component
+                                        key={dockView}
+                                        {...teamProps}
+                                        // A full bot chat opens on Teams; its way back to this page.
+                                        returnHere={
+                                          dockView === "teams" ? undefined : () => setView(dockView)
+                                        }
+                                        onTeams={dockView === "teams"}
+                                        // Each keeps its own floating chats: a project chat is one
+                                        // page, and Teams knows its own (Tasks, each channel).
+                                        page={
+                                          dockView === "projects"
+                                            ? `chat:${selection?.tabId ?? selection?.projectId ?? ""}`
+                                            : dockView
+                                        }
+                                      />
+                                    </Suspense>
+                                  </Activity>
                                 )}
                               </div>
                               {view === "resources" && (

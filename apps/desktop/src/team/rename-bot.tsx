@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Pencil } from "lucide-react";
 import type { TeamView } from "@concors/api-client";
-import type { DaemonConnection } from "@concors/daemon-client";
 import { api } from "@/auth/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, fieldStack } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import type { AgentBot } from "./agent-bots";
 import { useSubmit } from "./use-submit";
 
 export function ManagedBotRename({
@@ -42,33 +40,20 @@ export function ManagedBotRename({
   );
 }
 
-export function PersonalBotRename({
-  agent,
-  connection,
-  canEdit,
-}: {
-  agent: AgentBot;
-  connection: DaemonConnection | null;
-  canEdit: boolean;
-}) {
-  if (!canEdit || !connection) return null;
-  const { name, role, instructions } = agent.personalBot;
+/** The header's pencil: opens the bot's settings, where its name sits with the rest. */
+export function EditBotButton({ onClick }: { onClick: () => void }) {
   return (
-    <RenameBot
-      name={name}
-      save={async (next) => {
-        const { outcome } = await connection.requestAgent(
-          {
-            kind: "edit-personal-bot",
-            sessionId: agent.id,
-            expectedRevision: agent.revision,
-            profile: { name: next, role, instructions },
-          },
-          crypto.randomUUID(),
-        );
-        if (outcome.status === "error") throw new Error(outcome.message);
-      }}
-    />
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      title="Edit bot"
+      aria-label="Edit bot"
+      className="text-fg-secondary"
+      onClick={onClick}
+    >
+      <Pencil className="size-ds-icon-xs" />
+    </Button>
   );
 }
 

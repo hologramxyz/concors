@@ -83,6 +83,7 @@ test("a new bot gets its name and instructions from a template and its look from
     sent.push(body);
     return route.fulfill({ status: 400, json: { message: "Stopped here" } });
   });
+  // New bot is also available from the only bot’s full chat.
   const dialog = await newBot(page);
   const create = dialog.getByRole("button", { name: "Create bot" });
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
@@ -91,7 +92,9 @@ test("a new bot gets its name and instructions from a template and its look from
   const designer = dialog.getByRole("button", { name: "Designer", exact: true });
   await designer.click();
   await expect(designer).toHaveAttribute("aria-pressed", "true");
-  await expect(create).toBeDisabled();
+  // It opened on the first avatar, already chosen: the template is all Create bot waited for.
+  await expect(dialog.getByLabel("Avatar selected")).toBeVisible();
+  await expect(create).toBeEnabled();
   await dialog.getByRole("button", { name: "Use this avatar" }).click();
   await expect(create).toBeEnabled();
   await dialog.getByRole("button", { name: "Reviewer", exact: true }).click();

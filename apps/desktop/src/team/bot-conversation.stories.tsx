@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { Fragment, useCallback, useState, type ReactNode } from "react";
 import { Bookmark, Copy, Ellipsis, ThumbsUp } from "lucide-react";
 import { expect, fireEvent, waitFor } from "storybook/test";
 
@@ -10,6 +10,7 @@ import { BotAvatar } from "./avatars";
 import {
   BotBubble,
   BubbleArticle,
+  BubbleLive,
   BubbleRow,
   BubbleToolbar,
   BubbleWorking,
@@ -19,6 +20,10 @@ import { ownBubbleClass } from "./bubble-classes";
 import { MessageCards } from "./cards";
 import { TeamContext } from "./state";
 import { actions, ids, storyTeam, view } from "./story-fixtures";
+import { THINKING, useSteadyFace, workingFace, type WorkingFace } from "./working-face";
+import { workingLabel } from "./working-label";
+import { WorkingStatus } from "./working-status";
+import { gliding, observeFoot } from "./glide-end";
 
 const meta: Meta = { title: "Team/Bot conversation", parameters: { layout: "fullscreen" } };
 export default meta;
@@ -387,14 +392,19 @@ export const WithCardsAndWorkLines: Story = {
   },
 };
 
-/** The live status: the bot working, its avatar in the avatar column under the last bubble. */
+/** The live status: the bot working, its avatar in the avatar column with the dots beside it. */
 export const LiveStatus: Story = {
   render: () => (
     <Column>
       <Own first minutes={1}>
         Summarize the latest team notes
       </Own>
-      <BubbleWorking role="status" aria-label="Agent is working" avatar={avatar(true)} />
+      <BubbleWorking
+        role="status"
+        aria-label={workingLabel(THINKING.label)}
+        status={THINKING.word}
+        avatar={avatar(true)}
+      />
     </Column>
   ),
   play: async ({ canvasElement }) => {
@@ -405,5 +415,881 @@ export const LiveStatus: Story = {
       own.getBoundingClientRect().bottom,
     );
     await expect(status.querySelector("[data-bot-avatar]")).not.toBeNull();
+    // Three dots beside the avatar, centred on it, then "Thinking": the only word a team bot has.
+    const mark = status.querySelector("[data-bot-avatar]");
+    const dots = status.querySelector<HTMLElement>("[data-working-dots]");
+    if (!mark || !dots) throw new Error("The working dots");
+    const avatarBox = mark.getBoundingClientRect();
+    await expect(dots.children).toHaveLength(3);
+    const dotsBox = dots.getBoundingClientRect();
+    await expect(dotsBox.left).toBeGreaterThan(avatarBox.right);
+    // The row is a one-line reply tall (48): the avatar at its foot, the dots on its line.
+    const rowBox = status.getBoundingClientRect();
+    await expect(Math.abs(rowBox.bottom - avatarBox.bottom)).toBeLessThan(1);
+    await expect(Math.abs(dotsBox.top + dotsBox.height / 2 - (rowBox.bottom - 24))).toBeLessThan(1);
+    await expect(status.querySelector("[data-status-words]")?.textContent).toBe("Thinking");
+    await expect(status).toHaveAccessibleName("Agent is working: Thinking");
+  },
+};
+
+/**
+ * A personal bot's turn says what it is doing in one short word after the dots, small and
+ * secondary; the old word fades out before the new one fades in. The row's name says in full what
+ * the turn does, for a screen reader.
+ */
+export const LiveStatusWithLabel: Story = {
+  render: function Render() {
+    const steps = [
+      { word: "Reading", label: "Reading src/team/composer.tsx" },
+      { word: "Searching", label: "Searching for working-status" },
+    ];
+    const [step, setStep] = useState(0);
+    return (
+      <Column>
+        <Own first minutes={1}>
+          Where is the working row drawn?
+        </Own>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(steps[step]?.label)}
+          status={steps[step]?.word}
+          avatar={avatar(true)}
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep((n) => (n + 1) % 2)}>
+            Next step
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const status = canvasElement.querySelector<HTMLElement>('[role="status"]');
+    if (!status) throw new Error("A working status");
+    await expect(status).toHaveAccessibleName("Agent is working: Reading src/team/composer.tsx");
+    const words = status.querySelector<HTMLElement>("[data-status-words]");
+    const dots = status.querySelector<HTMLElement>("[data-working-dots]");
+    if (!words || !dots) throw new Error("Dots, then words");
+    await expect(words.getBoundingClientRect().left).toBeGreaterThan(
+      dots.getBoundingClientRect().right,
+    );
+    await expect(getComputedStyle(words).fontSize).toBe("12px");
+    const next = [...canvasElement.querySelectorAll("button")].find(
+      (b) => b.textContent === "Next step",
+    );
+    if (!next) throw new Error("The Next step button");
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(status).toHaveAccessibleName("Agent is working: Searching for working-status"),
+    );
+    // The old words fade out where they were first, alone: never two sets of words at once.
+    await expect(status.querySelector("[data-status-leaving]")?.textContent).toBe("Reading");
+    await expect(status.querySelector("[data-status-words]")).toBeNull();
+    // Then the new ones fade in in their place.
+    await waitFor(() =>
+      expect(status.querySelector("[data-status-words]")?.textContent).toBe("Searching"),
+    );
+    await expect(status.querySelector("[data-status-leaving]")).toBeNull();
+  },
+};
+
+const REPLY = [
+  "The checklist pull request",
+  "The checklist pull request is in review with Ana.",
+  "The checklist pull request is in review with Ana. Two comments are open, both about the empty state copy.",
+  "The checklist pull request is in review with Ana. Two comments are open, both about the empty state copy.\n\nCI is green on the latest push, so it can merge once Ana approves.",
+];
+
+/** A reply being written, a step of words at a time, as a team bot's stream sends them. */
+/** A reply being written; with no `word`, a team bot's (Thinking). */
+function Writing({
+  steps,
+  word = THINKING.word,
+  label,
+}: {
+  steps: string[];
+  word?: string | undefined;
+  label?: string;
+}) {
+  const [step, setStep] = useState(-1);
+  const text = steps[step] ?? "";
+  return (
+    <Column>
+      <Own first minutes={1}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive
+        {...(text
+          ? { "data-team-stream": "turn", "aria-busy": true }
+          : { role: "status", "aria-label": workingLabel(label ?? word) })}
+        status={word}
+        text={text}
+        avatar={avatar(true)}
+      >
+        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+      </BubbleLive>
+      <div className="mt-ds-6 flex justify-center gap-ds-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={step >= steps.length - 1}
+          onClick={() => setStep((n) => n + 1)}
+        >
+          More words
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setStep(-1)}>
+          Start again
+        </Button>
+      </div>
+    </Column>
+  );
+}
+
+const press = (root: HTMLElement, name: string) => {
+  const button = [...root.querySelectorAll("button")].find((b) => b.textContent === name);
+  if (!button) throw new Error("A " + name + " button");
+  fireEvent.click(button);
+};
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** A reply to write by hand: press More words to hand over, then to stream. */
+export const WritingAReply: Story = { render: () => <Writing steps={REPLY} /> };
+
+/**
+ * The hand-over: the working row turns into the reply's bubble in place. The avatar is the same
+ * element throughout (it never mounts again), the dots fade out where they were as the bubble fades
+ * and rises in from the same spot, growing out of the dots' size.
+ */
+export const HandOver: Story = {
+  render: () => <Writing steps={REPLY} />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const mark = row?.querySelector("[data-bot-avatar]");
+    if (!row || !mark) throw new Error("The working row and its avatar");
+    await expect(row).toHaveAccessibleName("Agent is working: Thinking");
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Thinking");
+    const dots = row.querySelector("[data-live-status]")?.getBoundingClientRect();
+    if (!dots) throw new Error("The dots");
+    const before = mark.getBoundingClientRect().top;
+    press(canvasElement, "More words");
+    const bubble = row.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!bubble) throw new Error("The reply's bubble");
+    // The same row and the same avatar, now beside the bubble.
+    await expect(canvasElement.querySelector("[data-bubble-row='bot']")).toBe(row);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+    await expect(row.getAttribute("role")).toBeNull();
+    // The dots leave from where they were, over the bubble's corner.
+    const leaving = row.querySelector<HTMLElement>("[data-live-status='leaving']");
+    if (!leaving) throw new Error("The dots, leaving");
+    // Its word left at once, as the reply's words arrived: only the dots fade.
+    await expect(leaving.querySelector("[data-status-words], [data-status-leaving]")).toBeNull();
+    await expect(getComputedStyle(leaving).position).toBe("absolute");
+    await expect(Math.abs(leaving.getBoundingClientRect().left - dots.left)).toBeLessThan(1);
+    // The dots and the reply's letters never share a frame: while the dots show at all, the bubble
+    // has not begun to.
+    const opacity = (element: Element) => Number(getComputedStyle(element).opacity);
+    const shared: number[] = [];
+    while (leaving.isConnected) {
+      if (opacity(leaving) > 0.01 && opacity(bubble) > 0.01) shared.push(opacity(bubble));
+      await frame();
+    }
+    await expect(shared).toEqual([]);
+    // The working row is a one-line bubble tall, so the avatar holds its place as the first line
+    // arrives: on every frame of the hand-over, and once it has settled.
+    const place = before;
+    await frame();
+    await expect(Math.abs(mark.getBoundingClientRect().top - place)).toBeLessThan(0.5);
+    await waitFor(() => expect(row.querySelector("[data-live-status]")).toBeNull());
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    await expect(Math.abs(mark.getBoundingClientRect().top - place)).toBeLessThan(0.5);
+    await expect(Math.abs(bubble.getBoundingClientRect().height - 48)).toBeLessThan(0.5);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+  },
+};
+
+/**
+ * A streamed reply: each new run of words fades in from dim (a highlight over just those words),
+ * what was already shown is never dimmed again, and the bubble grows to fit from one size to the
+ * next rather than jumping.
+ */
+export const StreamedReply: Story = {
+  render: () => <Writing steps={REPLY} />,
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "More words");
+    const bubble = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+      if (!found) throw new Error("The reply's bubble");
+      return found;
+    });
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    const fresh = () =>
+      Array.from({ length: 8 }, (_, level) => [
+        ...(CSS.highlights.get(`fresh-text-${level}`) ?? []),
+      ])
+        .flat()
+        .map((range) => (range as Range).toString())
+        .join("");
+    const before = bubble.getBoundingClientRect();
+    press(canvasElement, "More words");
+    // Only the new words are dim, at once, before the frame paints.
+    await expect(fresh()).toBe(" is in review with Ana.");
+    await expect(bubble.textContent).toContain(REPLY[1]);
+    await frame();
+    const moving = bubble.getBoundingClientRect();
+    await expect(moving.width).toBeGreaterThanOrEqual(before.width);
+    await waitFor(() => expect(fresh()).toBe(""));
+    press(canvasElement, "More words");
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    press(canvasElement, "More words");
+    // A paragraph more: the height moves rather than jumps, and what is drawn is the height held
+    // on that frame (nothing delays it).
+    await frame();
+    const next = bubble.getBoundingClientRect().height;
+    if (bubble.style.height)
+      await expect(Math.abs(next - Number.parseFloat(bubble.style.height))).toBeLessThan(1);
+    await waitFor(() => expect(bubble.style.height).toBe(""));
+    await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(next);
+    await expect(fresh()).toBe("");
+  },
+};
+
+export const ShortFirstParagraph: Story = {
+  render: () => (
+    <Writing steps={["Yes.", "Yes.\n\nOne", "Yes.\n\nOne more detail about that change."]} />
+  ),
+  play: async ({ canvasElement }) => {
+    const width = () => canvasElement.querySelector<HTMLElement>("[data-live-bubble]")?.offsetWidth;
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(0));
+    const first = width();
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(first ?? 0));
+    const settled = width();
+    press(canvasElement, "More words");
+    await frame();
+    await expect(width()).toBe(settled);
+  },
+};
+
+/**
+ * While the turn says what it is doing, one short word follows the dots until the reply starts. The
+ * row's accessible name says in full what it does; the row itself names no file.
+ */
+export const HandOverWithLabel: Story = {
+  render: () => <Writing steps={REPLY} word="Reading" label="Reading pulls/checklist.md" />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row).toHaveAccessibleName("Agent is working: Reading pulls/checklist.md");
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Reading");
+  },
+};
+
+/**
+ * Two tools in a row that give the same word (two files read one after the other): the word stays
+ * as it is, without fading out and in again, while the row's accessible name follows the tool.
+ */
+export const SameWordHolds: Story = {
+  render: function Render() {
+    const labels = ["Reading src/team/composer.tsx", "Reading src/team/working-face.ts"];
+    const [step, setStep] = useState(0);
+    return (
+      <Column>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(labels[step])}
+          status="Reading"
+          loader="sweep"
+          avatar={avatar(true)}
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep(1)}>
+            Next file
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const status = canvasElement.querySelector<HTMLElement>('[role="status"]');
+    const words = status?.querySelector("[data-status-words]");
+    if (!status || !words) throw new Error("The word");
+    press(canvasElement, "Next file");
+    await waitFor(() =>
+      expect(status).toHaveAccessibleName("Agent is working: Reading src/team/working-face.ts"),
+    );
+    for (let i = 0; i < 10; i++) {
+      await frame();
+      await expect(status.querySelector("[data-status-leaving]")).toBeNull();
+      await expect(status.querySelector("[data-status-words]")).toBe(words);
+    }
+  },
+};
+
+/**
+ * Reduced motion: the bubble takes the dots' place at once and at its size, and the words simply
+ * appear (no highlight). The dots hold still (styles.css).
+ */
+export const ReducedMotion: Story = {
+  render: () => <Writing steps={REPLY} />,
+  beforeEach: () => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) => {
+      const list = real(query);
+      if (!query.includes("prefers-reduced-motion")) return list;
+      const reduced: MediaQueryList = {
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      };
+      return reduced;
+    };
+    return () => {
+      window.matchMedia = real;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    press(canvasElement, "More words");
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const bubble = row?.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!row || !bubble) throw new Error("The reply's bubble");
+    await expect(row.querySelector("[data-live-status]")).toBeNull();
+    press(canvasElement, "More words");
+    await expect(bubble.style.height).toBe("");
+    const fresh = Array.from(
+      { length: 8 },
+      (_, level) => CSS.highlights.get(`fresh-text-${level}`)?.size ?? 0,
+    ).reduce((a, b) => a + b, 0);
+    await expect(fresh).toBe(0);
+  },
+};
+
+/**
+ * Right after you send, the working row arrives like a message (fade and rise), starting once
+ * your message's own entrance has finished, rather than appearing at full in one frame.
+ */
+export const WorkingArrives: Story = {
+  render: () => (
+    <Column>
+      <Own first minutes={0}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive
+        role="status"
+        aria-label={workingLabel(THINKING.label)}
+        status={THINKING.word}
+        text=""
+        arriveAfter={200}
+        avatar={avatar(true)}
+      />
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row.style.animationDelay).toBe("200ms");
+    await expect(row.style.animationFillMode).toBe("backwards");
+    // Held back: still clear while your message comes in.
+    await expect(Number(getComputedStyle(row).opacity)).toBeLessThan(0.05);
+    await waitFor(() => expect(Number(getComputedStyle(row).opacity)).toBe(1), { timeout: 1500 });
+  },
+};
+
+/**
+ * A conversation opened while a reply is being written: the words already there are simply
+ * there (no entrance, no fade); only what arrives from now on moves.
+ */
+export const OpenedMidReply: Story = {
+  render: () => (
+    <Column>
+      <Own first minutes={2}>
+        Where is the checklist pull request?
+      </Own>
+      <BubbleLive data-team-stream="turn" text={REPLY[1] ?? ""} avatar={avatar(true)}>
+        <AgentMarkdown>{REPLY[1] ?? ""}</AgentMarkdown>
+      </BubbleLive>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const bubble = canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+    if (!bubble) throw new Error("The reply's bubble");
+    await expect(bubble.getAnimations().length).toBe(0);
+    await expect(Number(getComputedStyle(bubble).opacity)).toBe(1);
+    const fresh = Array.from(
+      { length: 8 },
+      (_, level) => CSS.highlights.get(`fresh-text-${level}`)?.size ?? 0,
+    ).reduce((a, b) => a + b, 0);
+    await expect(fresh).toBe(0);
+  },
+};
+
+const FACES: { face: WorkingFace; note: string }[] = [
+  {
+    face: { state: "thinking", loader: "pulse", word: "Thinking", label: "Thinking" },
+    note: "No tool yet",
+  },
+  {
+    face: {
+      state: "reading",
+      loader: "sweep",
+      word: "Reading",
+      label: "Reading src/team/composer.tsx",
+    },
+    note: "Read",
+  },
+  {
+    face: {
+      state: "searching",
+      loader: "orbit",
+      word: "Searching",
+      label: "Searching for working-status",
+    },
+    note: "Grep",
+  },
+  {
+    face: {
+      state: "working",
+      loader: "leapfrog",
+      word: "Working",
+      label: "Editing src/team/composer.tsx",
+    },
+    note: "Edit",
+  },
+  {
+    face: { state: "planning", loader: "pulse", word: "Planning", label: "Planning" },
+    note: "Checklist",
+  },
+  {
+    face: {
+      state: "needsInput",
+      loader: "still",
+      word: "Waiting",
+      label: "Waiting for your approval",
+    },
+    note: "Approval",
+  },
+];
+
+/**
+ * A personal bot's working row says what its turn is doing (working-face.ts): the character's
+ * state and the dots' motion, at the bubble chat's 24 and a channel's 36. Every loader is the same
+ * three round dots in the same box; only how they move differs. `success` plays once when the
+ * reply's first words arrive, then settles to idle.
+ */
+export const WorkingFaces: Story = {
+  render: () => (
+    <Column>
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-ds-6 gap-y-ds-4">
+        {FACES.map(({ face, note }) => (
+          <Fragment key={face.state}>
+            <span className="text-xs text-fg-secondary">{note}</span>
+            <span className="flex items-center gap-ds-3">
+              <BotAvatar
+                name={bot?.name ?? "scout"}
+                appearance={bot?.appearance}
+                size={24}
+                working
+                state={face.state}
+              />
+              <BotAvatar
+                name={bot?.name ?? "scout"}
+                appearance={bot?.appearance}
+                size={36}
+                working
+                state={face.state}
+              />
+            </span>
+            <span data-face={face.state}>
+              <WorkingStatus label={face.word} loader={face.loader} />
+            </span>
+          </Fragment>
+        ))}
+        <span className="text-xs text-fg-secondary">First words</span>
+        <span className="flex items-center gap-ds-3">
+          <BotAvatar
+            name={bot?.name ?? "scout"}
+            appearance={bot?.appearance}
+            size={24}
+            state="success"
+          />
+          <BotAvatar
+            name={bot?.name ?? "scout"}
+            appearance={bot?.appearance}
+            size={36}
+            state="success"
+          />
+        </span>
+        <span />
+      </div>
+    </Column>
+  ),
+  play: async ({ canvasElement }) => {
+    const loaders = [...canvasElement.querySelectorAll<HTMLElement>("[data-face] [data-loader]")];
+    await expect(loaders.map((l) => l.dataset["loader"])).toEqual([
+      "pulse",
+      "sweep",
+      "orbit",
+      "leapfrog",
+      "pulse",
+      "still",
+    ]);
+    // The same box for every loader, so one takes another's place with nothing moving.
+    const [first] = loaders;
+    if (!first) throw new Error("The loaders");
+    const box = first.getBoundingClientRect();
+    // Read all frames together so Storybook's instrumentation cannot advance the
+    // animation between measuring the dots and checking their alignment.
+    const shapes = loaders.map((loader) => {
+      const r = loader.getBoundingClientRect();
+      return {
+        sameSize: Math.abs(r.width - box.width) < 0.5 && Math.abs(r.height - box.height) < 0.5,
+        dots: [...loader.children].map((dot) => {
+          const style = getComputedStyle(dot);
+          return [style.width, style.borderRadius];
+        }),
+      };
+    });
+    await expect(shapes).toEqual(
+      FACES.map(() => ({ sameSize: true, dots: Array(3).fill(["4px", "50%"]) })),
+    );
+    const states = FACES.map(({ face }) => ({
+      avatar: !!canvasElement.querySelector(`[data-character-state="${face.state}"]`),
+      word: canvasElement.querySelector(`[data-face="${face.state}"] [data-status-words]`)
+        ?.textContent,
+    }));
+    await expect(states).toEqual(FACES.map(({ face }) => ({ avatar: true, word: face.word })));
+  },
+};
+
+/** A change of what the bot does cross-fades the loaders in the dots' own box, as the words do. */
+export const LoaderChanges: Story = {
+  render: function Render() {
+    const [step, setStep] = useState(0);
+    const face = FACES[step % FACES.length]?.face ?? { state: "thinking", loader: "pulse" };
+    return (
+      <Column>
+        <BubbleWorking
+          role="status"
+          aria-label={workingLabel(face.label)}
+          status={face.word}
+          loader={face.loader}
+          avatar={
+            <BotAvatar
+              name={bot?.name ?? "scout"}
+              appearance={bot?.appearance}
+              size={24}
+              working
+              state={face.state}
+            />
+          }
+        />
+        <div className="mt-ds-6 flex justify-center">
+          <Button size="sm" variant="secondary" onClick={() => setStep((n) => n + 1)}>
+            Next step
+          </Button>
+        </div>
+      </Column>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const next = [...canvasElement.querySelectorAll("button")].find(
+      (b) => b.textContent === "Next step",
+    );
+    if (!next) throw new Error("The Next step button");
+    // The outgoing label is absent from data-status-words during the fade.
+    // Compare the positions of the actual new words once each has arrived.
+    const advance = async (kind: string, label: string) => {
+      fireEvent.click(next);
+      return waitFor(
+        () => {
+          const words = canvasElement.querySelector("[data-status-words]");
+          if (words?.textContent !== label || canvasElement.querySelector("[data-loader-leaving]"))
+            throw new Error("Waiting for " + label);
+          expect(canvasElement.querySelector("[data-loader]")).toHaveAttribute("data-loader", kind);
+          return words.getBoundingClientRect().left;
+        },
+        { timeout: 4000 },
+      );
+    };
+    const left = await advance("sweep", "Reading");
+    await expect(await advance("orbit", "Searching")).toBe(left);
+  },
+};
+
+/** A floating bot chat's size: 360 wide, 560 tall. */
+const NARROW = { width: 360, height: 560 };
+
+/** Each frame's box of `element` for `ms`, from the next frame. */
+async function frames(element: () => HTMLElement | null, ms: number) {
+  const boxes: DOMRect[] = [];
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    await frame();
+    const found = element();
+    if (found) boxes.push(found.getBoundingClientRect());
+  }
+  return boxes;
+}
+
+/**
+ * A reply streaming in a floating chat's 360 column: the bubble is as wide as its words at once,
+ * with nothing easing its width, and from its first wrapped line on it keeps its full width and only
+ * grows downward, a whole pixel at a time.
+ */
+export const StreamingNarrow: Story = {
+  render: () => (
+    <div style={{ width: NARROW.width }}>
+      <Writing steps={REPLY} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const bubble = () => canvasElement.querySelector<HTMLElement>("[data-live-bubble]");
+    const seen: DOMRect[] = [];
+    for (const _ of REPLY) {
+      press(canvasElement, "More words");
+      seen.push(...(await frames(bubble, 400)));
+    }
+    const wrapped = seen.findIndex((box) => box.height > 48.5);
+    await expect(wrapped).toBeGreaterThan(-1);
+    const full = seen[wrapped]?.width ?? 0;
+    for (const box of seen.slice(wrapped)) {
+      await expect(Math.abs(box.width - full)).toBeLessThan(0.5);
+      await expect(Math.abs(box.height - Math.round(box.height))).toBeLessThan(0.01);
+    }
+    // Nothing holds its width: it is its natural one on every frame.
+    await expect(bubble()?.style.width).toBe("");
+  },
+};
+
+const THREAD = [
+  "Where are we on the release?",
+  "On track: Ana is reviewing the pull request now.",
+  "Is the Linux build green?",
+  "Yes. The last three runs passed, and the AUR package published.",
+  "And the Mac build?",
+  "Green too. Notarization took four minutes, which is normal.",
+  "Any open bugs for this release?",
+  "One: the empty state copy in the composer. Ana has a fix ready for review.",
+  "When is the cut-off?",
+  "Thursday at noon. Anything merged after that goes in the next release.",
+];
+
+/** A full floating chat, kept at its end as the conversation keeps it (glide-end.ts). */
+function FullThread() {
+  const [sent, setSent] = useState(false);
+  const foot = useCallback((column: HTMLDivElement) => observeFoot(column, () => true), []);
+  // Opened at its end, once.
+  const opened = useCallback((log: HTMLDivElement | null) => {
+    if (log) log.scrollTop = log.scrollHeight;
+  }, []);
+  return (
+    <TeamContext.Provider value={storyTeam()}>
+      <div className="bg-canvas p-ds-6">
+        <div
+          role="log"
+          aria-label="Messages"
+          className="overflow-y-auto bg-surface px-ds-4"
+          style={NARROW}
+          ref={opened}
+        >
+          <div ref={foot} className="py-ds-group">
+            {THREAD.map((text, index) =>
+              index % 2 ? (
+                <Bot key={text} first last minutes={30 - index}>
+                  {text}
+                </Bot>
+              ) : (
+                <Own key={text} first minutes={30 - index}>
+                  {text}
+                </Own>
+              ),
+            )}
+            {sent && (
+              <>
+                <Own first minutes={0}>
+                  Then let us keep Thursday.
+                </Own>
+                <BubbleWorking
+                  role="status"
+                  aria-label={workingLabel(THINKING.label)}
+                  status={THINKING.word}
+                  avatar={avatar(true)}
+                  arriveAfter={200}
+                />
+              </>
+            )}
+          </div>
+        </div>
+        <Button size="sm" variant="secondary" className="mt-ds-4" onClick={() => setSent(true)}>
+          Send
+        </Button>
+      </div>
+    </TeamContext.Provider>
+  );
+}
+
+/**
+ * Sending in a full chat: the thread glides up by what was added on the entrance's own length and
+ * curve, over many frames, instead of jumping in one.
+ */
+export const FullThreadSend: Story = {
+  render: () => <FullThread />,
+  play: async ({ canvasElement }) => {
+    const log = canvasElement.querySelector<HTMLElement>('[role="log"]');
+    const first = log?.querySelector<HTMLElement>("[data-bubble-row]");
+    if (!log || !first) throw new Error("The thread");
+    await waitFor(() =>
+      expect(log.scrollHeight - log.clientHeight - log.scrollTop).toBeLessThan(1),
+    );
+    const from = log.scrollTop;
+    // Each frame, before the glide's own step in it: whether it is gliding, and where the log is.
+    const seen: { gliding: boolean; top: number }[] = [];
+    let polling = true;
+    const poll = () => {
+      seen.push({ gliding: gliding(log), top: log.scrollTop });
+      if (polling) requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+    press(canvasElement, "Send");
+    await waitFor(() =>
+      expect(log.scrollHeight - log.clientHeight - log.scrollTop).toBeLessThan(1),
+    );
+    await waitFor(() => expect(gliding(log)).toBe(false));
+    polling = false;
+    const to = log.scrollTop;
+    await expect(to - from).toBeGreaterThan(80);
+    // The first frame painted after sending still shows the thread where it was: it then glides up
+    // to its end rather than being there at once.
+    const started = seen.findIndex((frame) => frame.gliding);
+    await expect(started).toBeGreaterThan(-1);
+    await expect(seen[started]?.top).toBe(from);
+  },
+};
+
+/**
+ * A personal bot's hand-over: one avatar from the working row to its reply, the same element, and
+ * neither the avatar nor the row moves when the first words take the status's place or when the
+ * status leaves.
+ */
+export const PersonalHandOver: Story = {
+  render: () => (
+    <div style={{ width: NARROW.width }}>
+      <Writing steps={REPLY.slice(0, 2)} word="Working" label="Editing src/team/composer.tsx" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    const mark = row?.querySelector<HTMLElement>("[data-bot-avatar]");
+    if (!row || !mark) throw new Error("The working row and its avatar");
+    const place = mark.getBoundingClientRect().top;
+    const height = row.getBoundingClientRect().height;
+    press(canvasElement, "More words");
+    const boxes = await frames(() => mark, 400);
+    for (const box of boxes) await expect(Math.abs(box.top - place)).toBeLessThan(0.5);
+    await waitFor(() => expect(row.querySelector("[data-live-status]")).toBeNull());
+    await expect(Math.abs(row.getBoundingClientRect().height - height)).toBeLessThan(0.5);
+    await expect(canvasElement.querySelectorAll("[data-bot-avatar]")).toHaveLength(1);
+    await expect(row.querySelector("[data-bot-avatar]")).toBe(mark);
+  },
+};
+
+const WAITING = workingFace([], "turn", "approval");
+const WORKING: WorkingFace = {
+  state: "working",
+  loader: "leapfrog",
+  word: "Working",
+  label: "Running pnpm test",
+};
+
+/** A personal bot's row through an approval: buttons stand in for the turn's next steps. */
+function AfterApproval() {
+  const [face, setFace] = useState<WorkingFace>(WAITING);
+  const [text, setText] = useState("");
+  const shown = useSteadyFace(face) ?? face;
+  return (
+    <Column>
+      <Own first minutes={0}>
+        Commit the composer copy
+      </Own>
+      <BubbleLive
+        {...(text
+          ? { "aria-busy": true }
+          : { role: "status", "aria-label": workingLabel(shown.label) })}
+        status={shown.word}
+        loader={shown.loader}
+        text={text}
+        avatar={avatar(true)}
+      >
+        {text && <AgentMarkdown>{text}</AgentMarkdown>}
+      </BubbleLive>
+      <div className="mt-ds-6 flex justify-center gap-ds-2">
+        <Button size="sm" variant="secondary" onClick={() => setFace(THINKING)}>
+          Approve
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setFace(WORKING)}>
+          Run a tool
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setText(REPLY[1] ?? "")}>
+          Reply
+        </Button>
+      </div>
+    </Column>
+  );
+}
+
+/** Every frame's words in the row for `ms`. */
+async function wordsFor(root: HTMLElement, ms: number) {
+  const seen = new Set<string>();
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    await frame();
+    for (const words of root.querySelectorAll("[data-status-words], [data-status-leaving]"))
+      seen.add(words.textContent ?? "");
+  }
+  return seen;
+}
+
+/**
+ * You approve and the reply follows: the row keeps "Waiting" and its still dots while the turn
+ * only thinks, and Waiting leaves at once when the reply's first words arrive. Thinking never
+ * flickers between them.
+ */
+export const ApproveThenReply: Story = {
+  render: () => <AfterApproval />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    await expect(row.querySelector("[data-status-words]")?.textContent).toBe("Waiting");
+    press(canvasElement, "Approve");
+    const held = await wordsFor(row, 300);
+    await expect([...held]).toEqual(["Waiting"]);
+    await expect(row.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("still");
+    press(canvasElement, "Reply");
+    await frame();
+    await expect(row.querySelector("[data-status-words], [data-status-leaving]")).toBeNull();
+    await expect(row.querySelector("[data-live-bubble]")).not.toBeNull();
+  },
+};
+
+/** You approve and a tool runs next: its word takes Waiting's place, with no Thinking between. */
+export const ApproveThenTool: Story = {
+  render: () => <AfterApproval />,
+  play: async ({ canvasElement }) => {
+    const row = canvasElement.querySelector<HTMLElement>("[data-bubble-row='bot']");
+    if (!row) throw new Error("The working row");
+    press(canvasElement, "Approve");
+    const before = await wordsFor(row, 200);
+    press(canvasElement, "Run a tool");
+    const after = await wordsFor(row, 500);
+    await expect([...before, ...after].includes("Thinking")).toBe(false);
+    await waitFor(
+      () => expect(row.querySelector("[data-status-words]")?.textContent).toBe("Working"),
+      { timeout: 4000 },
+    );
   },
 };

@@ -11,27 +11,32 @@ import {
 export function BotSettingsPanel({
   name,
   disabled,
+  trigger = true,
   children,
 }: {
   name: string;
   disabled?: boolean;
+  /** Its Settings button. Without it the settings open from elsewhere: the header's pencil. */
+  trigger?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          disabled={disabled}
-          size="md"
-          aria-label="Bot settings"
-          title="Bot settings"
-          className="max-sm:px-1.5"
-        >
-          <Settings />
-          <span className="max-sm:hidden">Settings</span>
-        </Button>
-      </DialogTrigger>
+      {trigger && (
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            disabled={disabled}
+            size="md"
+            aria-label="Bot settings"
+            title="Bot settings"
+            className="max-sm:px-1.5"
+          >
+            <Settings />
+            <span className="max-sm:hidden">Settings</span>
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         closeLabel="Close bot settings"
         className="group/settings right-0 left-auto h-dvh max-h-dvh w-full max-w-[420px] translate-x-0 gap-0 overflow-hidden rounded-none p-0 sm:right-2 sm:h-[calc(100dvh-1rem)] sm:rounded-ds-xl"

@@ -16,13 +16,15 @@ type Edge = "start" | "end";
  * Near either end of the scroll the fade shortens with what is left, so the first and last item are
  * always clear. `axis="x"` fades the left and right edges instead. Something that floats over an end
  * sets `--edge-inset-start` or `--edge-inset-end` on a parent: the content is gone from there on, and
- * the fade comes before it.
+ * the fade comes before it. `cover` lays the page's surface over the edge instead of fading the
+ * content, for content floating over a page that must not show the page through it.
  */
 export function EdgeFade({
   scroller,
   size = "small",
   axis = "y",
   edges = "both",
+  cover = false,
   className,
   children,
   ...props
@@ -31,6 +33,7 @@ export function EdgeFade({
   size?: keyof typeof EDGE_FADE;
   axis?: "x" | "y";
   edges?: "both" | Edge;
+  cover?: boolean;
 }) {
   const root = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
@@ -49,11 +52,15 @@ export function EdgeFade({
       const blur = box.querySelector<HTMLElement>(`:scope > [data-edge-blur="${edge}"]`);
       blur?.style.setProperty("--edge-length", `${length}px`);
     };
+    // A right-to-left scroller rests at its right end, where `scrollLeft` is 0, and goes negative.
+    let rtl = false;
     const update = () => {
-      const past = horizontal ? list.scrollLeft : list.scrollTop;
-      const left = horizontal
-        ? list.scrollWidth - list.clientWidth - past
-        : list.scrollHeight - list.clientHeight - past;
+      const range = horizontal
+        ? list.scrollWidth - list.clientWidth
+        : list.scrollHeight - list.clientHeight;
+      const at = horizontal ? list.scrollLeft : list.scrollTop;
+      const past = horizontal && rtl ? range + at : at;
+      const left = range - past;
       const length = (edge: Edge, hidden: number) =>
         (edges === "both" || edges === edge) && hidden > 1
           ? Math.min(EDGE_FADE[size], Math.round(hidden + blank[edge]))
@@ -63,6 +70,7 @@ export function EdgeFade({
     };
     const measure = () => {
       const [own, around] = [getComputedStyle(list), getComputedStyle(box)];
+      rtl = own.direction === "rtl";
       const inset = (edge: Edge) =>
         parseFloat(around.getPropertyValue(`--edge-inset-${edge}`)) || 0;
       const [start, end] = horizontal
@@ -96,6 +104,7 @@ export function EdgeFade({
       ref={root}
       data-edge-fade={size}
       data-axis={axis}
+      data-cover={cover || undefined}
       className={cn(
         "ds-edge-fade relative flex min-h-0 min-w-0",
         axis === "y" && "flex-col",

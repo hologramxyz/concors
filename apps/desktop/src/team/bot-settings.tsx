@@ -30,6 +30,9 @@ export function BotSettings({
   working,
   onCustomize,
   onModel,
+  open,
+  onOpenChange,
+  trigger = true,
 }: {
   teamId: string;
   room: string;
@@ -38,21 +41,32 @@ export function BotSettings({
   working: boolean;
   onCustomize: () => void;
   onModel: (id: string) => Promise<void>;
+  /** Opened from outside (the header's pencil), it starts on General, as its button does. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: boolean;
 }) {
   const { user, home, place } = useTeam();
   const owner = user === bot.owner;
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState("general");
+  const [shown, setShown] = useState(open);
+  if (open !== shown) {
+    setShown(open);
+    if (open) setTab("general");
+  }
   const avatar = (
     <BotAvatar name={bot.name} appearance={bot.appearance} size={72} animate working={working} />
   );
   return (
     <Dialog
-      onOpenChange={(open) => {
-        if (open) setTab("general");
+      {...(open === undefined ? {} : { open })}
+      onOpenChange={(next) => {
+        if (next) setTab("general");
+        onOpenChange?.(next);
       }}
     >
-      <BotSettingsPanel name={bot.name}>
+      <BotSettingsPanel name={bot.name} trigger={trigger}>
         <Tabs.Root
           value={tab}
           onValueChange={setTab}

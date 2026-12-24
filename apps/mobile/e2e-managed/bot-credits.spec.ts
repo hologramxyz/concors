@@ -80,7 +80,7 @@ test("the phone shows bot costs before sending and leaves room to choose a model
   await button("Open sidebar").tap();
   await ui.getByRole("combobox", { name: "Workspace", exact: true }).click();
   await ui.getByRole("option", { name: "Studio", exact: true }).click();
-  const dock = button("Open bot chats");
+  const dock = ui.getByRole("button", { name: /^Bots(: |$)/ });
   await expect(dock).toBeVisible();
   expect((await dock.boundingBox())?.width).toBeGreaterThanOrEqual(44);
   await dock.tap();

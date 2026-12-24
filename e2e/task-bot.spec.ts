@@ -1,3 +1,4 @@
+import { openBotChat } from "./support/bot-dock";
 import { mockDictation } from "./support/dictation";
 import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in";
@@ -111,10 +112,16 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   const sends = await setup(page);
   await page.goto("/?view=teams");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Open bot chats").click();
+  // One bot: the launcher is its face, and opens the Bots panel like any other.
+  await page.getByRole("button", { name: /^Bots(: |$)/ }).click();
   const dock = page.getByRole("complementary", { name: "Bot chats" });
+  await dock.getByRole("button", { name: "editor", exact: true }).click();
+  await expect(dock.getByRole("region", { name: "editor", exact: true })).toBeVisible();
+  await expect(dock.getByRole("searchbox", { name: "Search bots" })).toHaveCount(0);
+  // Its chat open, no bot is left to show, so the launcher is the plain one, for the panel and
+  // New bot.
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await expect(dock).not.toContainText("channel-only");
-  await dock.getByRole("button", { name: /editor/ }).click();
   const input = dock.getByPlaceholder("Message @editor");
   await input.fill("Continue this");
   const mic = dock.getByRole("button", { name: "Start dictation" });
@@ -122,9 +129,9 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   await mic.click();
   await expect(recorder).toBeVisible();
   await page.evaluate(() => window.testDictation.result("work"));
-  await button("Minimize bot chats").click();
+  await button("Close bot chats").click();
   await expect(input).toBeHidden();
-  await button("Open chat with editor").click();
+  await openBotChat(page, "editor");
   await expect(input).toHaveValue("Continue this work");
   await mic.click();
   await expect(recorder).toBeVisible();
@@ -136,7 +143,7 @@ test("the dock preserves a draft across minimize and never attaches a coding tra
   expect(sends).toHaveLength(1);
   expect(sends[0].text).toEqual("Continue this work");
   await button("Close bot chats").click();
-  await expect(button("Open bot chats")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toBeVisible();
 });
 
 test("a pilot with existing private and shared work sees only coding sessions in Tasks", async ({
@@ -145,7 +152,7 @@ test("a pilot with existing private and shared work sees only coding sessions in
   const sends = await setup(page);
   await page.goto("/?view=teams");
   await expect(
-    page.getByRole("button", { name: "Open chat with editor", exact: true }),
+    page.getByRole("button", { name: /^Bots(: |$)/ }).locator('[data-bot-character="editor"]'),
   ).toHaveCount(1);
   await expect(page.getByRole("group", { name: "Personal task view" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Task board:|New task|Bot tasks)/ })).toHaveCount(
@@ -194,13 +201,12 @@ test("minimizing the bot dock leaves an incoming reply unread until reopened", a
     page.evaluate(
       () => JSON.parse(localStorage.getItem("concors:team-seen:e2e-user") ?? "{}").room,
     );
-  await button("Open bot chats").click();
   const requested = page.waitForRequest(
     (r) => r.method() === "GET" && r.url().endsWith("/mine/rooms/room"),
   );
-  await dock.getByRole("button", { name: /editor/ }).click();
+  await openBotChat(page, "editor");
   await requested;
-  await button("Minimize bot chats").click();
+  await button("Close bot chats").click();
   const loaded = page.waitForResponse(
     (r) => r.request().method() === "GET" && r.url().endsWith("/mine/rooms/room"),
   );
@@ -213,7 +219,7 @@ test("minimizing the bot dock leaves an incoming reply unread until reopened", a
       ),
   );
   expect(await seen()).toBeUndefined();
-  await button("Open chat with editor").click();
+  await openBotChat(page, "editor");
   await expect(dock.getByRole("log")).toContainText("Your update");
   await expect.poll(seen).toBe(stamp);
 });

@@ -1,3 +1,4 @@
+import { openBotList } from "./support/bot-dock";
 import { mockDictation } from "./support/dictation";
 import { expect, signedIn, test } from "./signed-in";
 
@@ -104,7 +105,7 @@ test("a bot DM shows just the animated character while working and actions on th
   await page.goto("/?view=teams");
   await page.getByRole("button", { name: "Workspace: Personal", exact: true }).click();
   await page.getByRole("menuitem", { name: "Engineering", exact: true }).click();
-  await page.getByRole("button", { name: "Open bot chats" }).click();
+  await openBotList(page);
   const entry = page.getByRole("button", { name: bot, exact: true });
   const avatar = entry.locator("[data-bot-avatar]");
   await expect(avatar).toHaveCSS("width", "24px");
@@ -115,8 +116,11 @@ test("a bot DM shows just the animated character while working and actions on th
   ).toBeVisible({ timeout: 15000 });
   await expect(avatar).toHaveCSS("width", "24px");
   await entry.click();
-  await page.getByRole("button", { name: "Open full chat" }).click();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
   const log = page.getByRole("log", { name: "Conversation" });
+  // Its full chat is the page: the launcher does not show the only bot a second time.
+  await expect(log).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Messages|Threads|Pins|Saved)$/ })).toHaveCount(
     0,
@@ -150,9 +154,11 @@ test("a bot DM shows just the animated character while working and actions on th
     });
   await expect(thinking).toBeVisible();
   await expect(thinking).toHaveAttribute("data-character-state", "thinking");
-  await expect(working).toHaveAccessibleName("Agent is working");
-  await expect(working).toHaveText("");
-  await expect(working.locator(".team-typing")).toHaveCount(0);
+  await expect(working).toHaveAccessibleName("Agent is working: Thinking");
+  // Three dots beside the avatar, then "Thinking": the only word a team bot has.
+  await expect(working.locator(".team-typing > span")).toHaveCount(3);
+  await expect(working.locator("[data-status-words]")).toHaveText("Thinking");
+  await expect(working).toHaveText("Thinking");
   await expect(working.locator(":scope > *")).toHaveCount(1);
   await expect(log.getByText(prompt)).toHaveCount(1);
   expect(await gap()).toBe(16);

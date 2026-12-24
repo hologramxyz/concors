@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DaemonConnection, describeDaemonEndpoint } from "../packages/daemon-client/src/index.ts";
 import { expect, signedIn, test } from "./signed-in";
+import { openFullBot } from "./support/bot-dock";
 import { seedProject } from "./support/projects";
 
 const LOCAL = "ws://127.0.0.1:7429/ws";
@@ -107,10 +108,8 @@ test("a bot's report links to the chat it ran, and only where that chat is", asy
     reports.push(report("Fix retry", await firstChat()), report("Theirs", crypto.randomUUID()));
 
     for (const name of ["shipping", "scout"]) {
-      if (name === "scout") {
-        await room("Open chat with scout").click();
-        await room("Open full chat").click();
-      } else await room(name).click();
+      if (name === "scout") await openFullBot(page, "scout");
+      else await room(name).click();
       const log = page.getByRole("log", { name: "Conversation" });
       await expect(log).toContainText("“Theirs” finished.");
       await expect(log).not.toContainText("concors://");
@@ -120,7 +119,12 @@ test("a bot's report links to the chat it ran, and only where that chat is", asy
       await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
       await open.click();
       await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeVisible();
-      await expect(log).toHaveCount(0);
+      // The full page gives way to the chat it opened. The bot's own chat was opened over that same
+      // page, so it goes back to floating there.
+      if (name === "scout") {
+        await expect(page.getByRole("button", { name: "Collapse", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("region", { name: "scout", exact: true })).toBeVisible();
+      } else await expect(log).toHaveCount(0);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
