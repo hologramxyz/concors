@@ -250,3 +250,38 @@ it("opens tabs and splits in a project outside home without moving the running c
   expect(tabs[1]?.nodes[0]).toMatchObject({ directory: folder });
   expect(tabs[0]?.nodes.find((node) => node.id === split)).toMatchObject({ directory: folder });
 });
+
+it("rejects an oversized folder update without pinning the project", async () => {
+  const f = await setup("follow");
+  // One valid path can take the workspace above its byte limit when copied to every idle pane.
+  for (let i = 0; i < 6; i++) {
+    const tabId = randomUUID();
+    const paneId = randomUUID();
+    f.run({
+      kind: "tab.create",
+      projectId: f.projectId,
+      expectedVersion: f.project().version,
+      tabId,
+      paneId,
+      name: "Pending",
+      profile: "chat",
+    });
+    for (let n = 1; n < 24; n++)
+      f.run({
+        kind: "pane.split",
+        projectId: f.projectId,
+        expectedVersion: f.project().version,
+        tabId,
+        paneId,
+        newPaneId: randomUUID(),
+        splitId: randomUUID(),
+        axis: "horizontal",
+        profile: "chat",
+      });
+  }
+  const before = f.store.snapshot();
+  const deep = join(f.home, ...Array.from({ length: 19 }, () => "x".repeat(200)));
+  expect(() => f.store.anchorProject(f.projectId, deep)).toThrow("512 KiB");
+  expect(f.store.snapshot()).toEqual(before);
+  expect(f.store.anchorProject(f.projectId, join(f.home, "app"))).toBe(true);
+});
