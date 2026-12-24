@@ -1172,15 +1172,13 @@ body {
   flex-direction: row;
   padding-top: 0;
 }
-/* The divider starts under the header, whose controls and tabs span the panes. */
+/* The divider starts under the header, whose controls and tabs span the panes: the border keeps
+   its 1px and the line is painted under it, from the header down. */
 .mobile-pane[data-pane-columns] > .mobile-pane-column + .mobile-pane-column {
-  border-left: 1px solid var(--ds-border-default);
-  border-image: linear-gradient(
-      to bottom,
-      transparent calc(var(--mobile-header-height) + var(--mobile-strip-height)),
-      var(--ds-border-default) calc(var(--mobile-header-height) + var(--mobile-strip-height))
-    )
-    1;
+  --mobile-divider-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+  border-left: 1px solid transparent;
+  background: linear-gradient(var(--ds-border-default), var(--ds-border-default)) border-box
+    no-repeat left var(--mobile-divider-top) / 1px calc(100% - var(--mobile-divider-top));
 }
 .mobile-pane[data-pane-columns] > .mobile-pane-column:not([data-pane-profile="chat"]) {
   padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
