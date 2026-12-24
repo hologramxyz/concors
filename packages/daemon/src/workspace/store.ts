@@ -86,7 +86,8 @@ export class WorkspaceStore {
   /** The home folder, where every one-click workspace starts, so no workspace opened there adopts chats. */
   home = (() => {
     try {
-      return realpathSync(homedir());
+      // Match fs.promises.realpath in project setup, including expanded Windows short names.
+      return realpathSync.native(homedir());
     } catch {
       return homedir();
     }

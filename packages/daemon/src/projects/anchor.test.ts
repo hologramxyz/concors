@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -24,7 +24,7 @@ const ignore = () => undefined;
 
 /** A project in the home folder with a chat in it, and the tools that chat is given. */
 async function setup(directoryMode?: "follow") {
-  const data = realpathSync(mkdtempSync(join(tmpdir(), "concors-anchor-")));
+  const data = realpathSync.native(mkdtempSync(join(tmpdir(), "concors-anchor-")));
   const home = join(data, "home");
   mkdirSync(home);
   const store = new WorkspaceStore(join(data, "workspace.sqlite"));
@@ -199,7 +199,16 @@ it("refuses home, anything above it and folders that do not exist", async () => 
   const f = await setup("follow");
   // Home kept in a repository of its own does not make every folder in it home.
   execFileSync("git", ["init", f.home], { stdio: "ignore" });
-  for (const directory of [f.home, join(f.home, ".."), "/", join(f.home, "missing"), "relative"])
+  const alias = join(f.home, "..", "alias");
+  symlinkSync(f.home, alias, "junction");
+  for (const directory of [
+    f.home,
+    alias,
+    join(f.home, ".."),
+    "/",
+    join(f.home, "missing"),
+    "relative",
+  ])
     expect((await f.anchor(directory)).failed, directory).toBe(true);
   expect(f.project().directory).toBe(f.home);
   const folder = join(f.home, "notes");
