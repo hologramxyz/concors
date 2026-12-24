@@ -47,6 +47,7 @@ import {
 } from "@concors/protocol";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { ProviderRegistry } from "./providers/registry.ts";
+import { claudePermissionModes } from "./providers/claude.ts";
 import { elicitationQuestions, elicitationContent } from "./elicitation.ts";
 import { preapprovedTool } from "./preapproved.ts";
 import { mapCodexItem } from "./codex/items.ts";
@@ -524,6 +525,7 @@ export class AgentManager {
     const activity = ["working", "needs_input"].includes(current.status);
     this.update(id, {
       status: "failed",
+      ...(!current.threadId && current.status === "starting" ? { controls: undefined } : {}),
       backgroundAgents: 0,
       queuePaused: true,
       pending: current.pending.filter((p) => p.asynchronous),
@@ -1786,6 +1788,7 @@ export class AgentManager {
         }
         const remembered = this.#store.agentDefaults(providerId);
         const settings = initialSettings(remembered, op.model ?? null);
+        const config = this.registry.config(providerId);
         const info: AgentInfo = {
           id: randomUUID(),
           projectId,
@@ -1804,8 +1807,11 @@ export class AgentManager {
             ? { supervisor: true as const, supervisorSharing: request.sharing }
             : {}),
           name: UNTITLED_CHAT_NAME,
-          engine: this.registry.config(providerId).engine,
-          providerLabel: this.registry.config(providerId).label,
+          engine: config.engine,
+          providerLabel: config.label,
+          ...(config.engine === "claude" && config.enabled && this.registry.installed(config)
+            ? { controls: AgentControlsSchema.parse(claudePermissionModes()) }
+            : {}),
           directory,
           provider: providerId,
           model: op.model ?? null,
@@ -2085,7 +2091,8 @@ export class AgentManager {
           throw new Error("Agent settings changed. Try again.");
         if (
           op.settings.nativeMode &&
-          !info.controls?.modes.some((m) => m.id === op.settings.nativeMode)
+          ((!info.threadId && info.status === "starting") ||
+            !info.controls?.modes.some((m) => m.id === op.settings.nativeMode))
         )
           throw new Error("That mode is not available for this provider.");
         for (const [key, value] of Object.entries(op.settings.features ?? {})) {

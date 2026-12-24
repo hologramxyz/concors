@@ -211,6 +211,7 @@ export function nativeComposerControls({
   settings,
   effortModel,
   disabled,
+  modeDisabled = false,
   modelDisabled,
   providers,
   page,
@@ -221,6 +222,7 @@ export function nativeComposerControls({
   settings: AgentSettings;
   effortModel: EffortModel | null | undefined;
   disabled: boolean;
+  modeDisabled?: boolean;
   modelDisabled: boolean;
   providers: readonly Provider[];
   page: Provider | undefined;
@@ -228,10 +230,18 @@ export function nativeComposerControls({
   footer: readonly Option[];
 }): NativeControl[] {
   const codex = (agent.engine ?? agent.provider) === "codex";
-  const nativeMode = settings.nativeMode ?? agent.controls?.currentMode;
+  const nativeMode =
+    agent.controls?.modes.find((mode) => mode.id === settings.nativeMode)?.id ??
+    agent.controls?.currentMode;
   const pages: NativeControl[] = [];
-  const addPage = (id: string, label: string, icon: NativeControl["icon"], options: Option[]) => {
-    const control = { id, label, title: label, icon, disabled, options };
+  const addPage = (
+    id: string,
+    label: string,
+    icon: NativeControl["icon"],
+    options: Option[],
+    unavailable = disabled,
+  ) => {
+    const control = { id, label, title: label, icon, disabled: unavailable, options };
     pages.push(control);
     return control;
   };
@@ -275,6 +285,7 @@ export function nativeComposerControls({
             selected: nativeMode === mode.id,
             ...(mode.description ? { description: mode.description } : {}),
           })),
+          disabled || modeDisabled,
         ),
       ),
     );

@@ -1189,11 +1189,11 @@ html[data-pane-resizing="row"] * {
   height: var(--ds-size-icon-xs);
 }
 .agent-control:disabled {
-  opacity: 0.4;
+  opacity: var(--ds-opacity-40);
   cursor: default;
 }
-/* A new chat's controls wait for its agent, without looking any different from when it is ready. */
-[data-new-chat-starting] .agent-control:disabled {
+/* A new chat's controls keep their ready look unless they need to show they are waiting. */
+[data-new-chat-starting] .agent-control:disabled:not([data-dim-when-disabled]) {
   opacity: 1;
 }
 /* These are disabled only for the moment a new tab takes to be confirmed: too short to dim. */
