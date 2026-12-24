@@ -641,9 +641,12 @@ export const StreamedReply: Story = {
     press(canvasElement, "More words");
     await waitFor(() => expect(bubble.style.height).toBe(""));
     press(canvasElement, "More words");
-    // A paragraph more: the height moves rather than jumps.
+    // A paragraph more: the height moves rather than jumps, and what is drawn is the height held
+    // on that frame (nothing delays it).
     await frame();
     const next = bubble.getBoundingClientRect().height;
+    if (bubble.style.height)
+      await expect(Math.abs(next - Number.parseFloat(bubble.style.height))).toBeLessThan(1);
     await waitFor(() => expect(bubble.style.height).toBe(""));
     await expect(bubble.getBoundingClientRect().height).toBeGreaterThan(next);
     await expect(fresh()).toBe("");

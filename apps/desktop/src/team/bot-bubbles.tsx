@@ -86,9 +86,12 @@ function holdForAvatar(status: HTMLElement | null) {
  * A reply's bubble taking the working row's place: the same fade and rise, but only once the dots
  * have faded out (`quick-out`), in the rest of the entrance's `base` (`fast`), so the dots and the
  * reply's first letters never share a frame and the hand-over is no longer than an entrance.
+ *
+ * The delay is the animation's own (`--tw-animation-delay`), not `delay-*`, which would also delay
+ * every change of the bubble's size by as much: its height would no longer ease as its words come.
  */
 const HAND_OVER =
-  "motion-safe:animate-in motion-safe:delay-(--ds-motion-duration-quick-out) motion-safe:animation-duration-(--ds-motion-duration-fast) motion-safe:fill-mode-backwards motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+  "motion-safe:animate-in motion-safe:[--tw-animation-delay:var(--ds-motion-duration-quick-out)] motion-safe:animation-duration-(--ds-motion-duration-fast) motion-safe:fill-mode-backwards motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
 /**
  * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
