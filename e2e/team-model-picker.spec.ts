@@ -83,8 +83,7 @@ test("a new bot gets its name and instructions from a template and its look from
     sent.push(body);
     return route.fulfill({ status: 400, json: { message: "Stopped here" } });
   });
-  // The only bot's full chat is the page, so the list waits until the person leaves it.
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  // New bot is also available from the only bot’s full chat.
   const dialog = await newBot(page);
   const create = dialog.getByRole("button", { name: "Create bot" });
   await expect(dialog.getByRole("textbox")).toHaveCount(0);

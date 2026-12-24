@@ -1086,10 +1086,13 @@ function Dock(props: Props & { page: string }) {
       !(fullChat && entry.draft?.room === fullChat) &&
       (compact || !windows.open.includes(entry.key)),
   );
-  // Only when the page is that bot's full chat; with every other bot's chat open the launcher is
-  // the plain one, so the panel and New bot stay in reach.
+  // Even on the only bot's full page, the plain launcher still offers New bot.
   const onlyOnPage =
-    !!fullChat && !!entries.length && entries.every((entry) => entry.draft?.room === fullChat);
+    !canCreatePersonal &&
+    !canCreateTeam &&
+    !!fullChat &&
+    !!entries.length &&
+    entries.every((entry) => entry.draft?.room === fullChat);
   // Beside chats the rail is always there (under the panel's shell as it closes, and pressable);
   // in a narrow pane it waits for whatever shrinks into it.
   const showLauncher = !open && !onlyOnPage && (!layout.narrow || (!visible.length && !shrinking));
@@ -1503,6 +1506,7 @@ function Dock(props: Props & { page: string }) {
                       variant="ghost"
                       size="icon"
                       aria-label="Close bot chats"
+                      title="Hide chat and reopen it from Bots"
                       onClick={() => hideChat(current)}
                     >
                       <X />

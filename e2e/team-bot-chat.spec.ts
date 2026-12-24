@@ -120,7 +120,7 @@ test("a bot DM shows just the animated character while working and actions on th
   const log = page.getByRole("log", { name: "Conversation" });
   // Its full chat is the page: the launcher does not show the only bot a second time.
   await expect(log).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Bots(: |$)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Bots", exact: true })).toBeVisible();
   await expect(page.getByText("Your bot", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Messages|Threads|Pins|Saved)$/ })).toHaveCount(
     0,
