@@ -653,6 +653,24 @@ export const StreamedReply: Story = {
   },
 };
 
+export const ShortFirstParagraph: Story = {
+  render: () => (
+    <Writing steps={["Yes.", "Yes.\n\nOne", "Yes.\n\nOne more detail about that change."]} />
+  ),
+  play: async ({ canvasElement }) => {
+    const width = () => canvasElement.querySelector<HTMLElement>("[data-live-bubble]")?.offsetWidth;
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(0));
+    const first = width();
+    press(canvasElement, "More words");
+    await waitFor(() => expect(width()).toBeGreaterThan(first ?? 0));
+    const settled = width();
+    press(canvasElement, "More words");
+    await frame();
+    await expect(width()).toBe(settled);
+  },
+};
+
 /**
  * While the turn says what it is doing, one short word follows the dots until the reply starts. The
  * row's accessible name says in full what it does; the row itself names no file.
