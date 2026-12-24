@@ -7,6 +7,7 @@ import { completedTurnFooters } from "./duration";
 import { canFork, forkReplies, useForkChat } from "./fork";
 import { useShownThroughQuickSave } from "@/workspace/steady-save";
 import { AgentComposer } from "./composer";
+import { AgentModePicker } from "./agent-mode-picker";
 import { AgentDraftScopeContext, usePendingPrompt } from "./draft";
 import { TimelineItem } from "./timeline-item";
 import { bubbleSpots, foldKey } from "./bubble-groups";
@@ -413,7 +414,17 @@ function StartToolbar({ provider, directory }: { provider: string | null; direct
         <button type="button" aria-label="Attach files" className="agent-control">
           <Plus className="size-ds-icon-sm" />
         </button>
-        {like && <StartModelControls agent={like} />}
+        {like && (
+          <>
+            <StartModelControls agent={like} />
+            <AgentModePicker
+              agent={like}
+              fallback={latest?.controls}
+              disabled
+              onSelect={ignoreSelection}
+            />
+          </>
+        )}
       </div>
       <div className="mobile-composer-primary ml-auto flex shrink-0 items-center gap-1">
         <div className="agent-composer-utilities">

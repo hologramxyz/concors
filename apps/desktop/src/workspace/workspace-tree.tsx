@@ -14,6 +14,7 @@ import {
   SCHEDULE_FOLLOWS_CHAT_CAPABILITY,
   PROJECT_CLOSE_CAPABILITY,
   type AgentInfo,
+  type PaneProfile,
   type WorkspaceOperation,
   type WorkspaceProject,
   type WorkspaceSnapshot,
@@ -25,6 +26,7 @@ import { useAgents } from "@/agents/context";
 import { Collapse } from "@/components/ui/collapse";
 import { RevealItemContext, RevealItems } from "@/components/ui/reveal";
 import { DeleteChatDialog, type ChatToDelete } from "@/agents/chat-limit";
+import { ResumeChatDialog } from "@/agents/resume-chat";
 import { chatName } from "@/agents/chat-actions";
 import { useChatRowActions } from "@/agents/chat-row-actions";
 import { useTerminalSessions } from "@/terminal/use-terminal-sessions";
@@ -74,6 +76,13 @@ export interface WorkspaceTreeProps {
   /** Starts a tab in a workspace from its row's menu, which only a phone offers. */
   onNewTab?: ((projectId: string) => void) | undefined;
   /**
+   * Creates a tab in a project and shows it, from the New tab options in its desktop menu. A phone
+   * has its own sheet for that, `onNewTab`.
+   */
+  onCreateTab?:
+    | ((project: WorkspaceProject, profile: PaneProfile, terminalProfileId?: string) => void)
+    | undefined;
+  /**
    * Chat row actions shared with the app's other menus, so one undo and one toast serve them all;
    * without them the tree keeps its own.
    */
@@ -104,6 +113,8 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
   const background = useContext(BackgroundTerminalsContext);
   // The chat stays set while its dialog closes, so it can ease out under the same name.
   const [deleting, setDeleting] = useState<{ chat: ChatToDelete; open: boolean } | null>(null);
+  // Kept while its dialog closes, as `deleting` is.
+  const [resuming, setResuming] = useState<{ projectId: string; open: boolean } | null>(null);
   const now = useMinuteClock();
   const chats = useAgents();
   const chatBots = projectChatBots(chats, useContext(TeamContext));
@@ -341,6 +352,16 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
           )
         }
       />
+      {props.onCreateTab && (
+        <ResumeChatDialog
+          open={!!resuming?.open && props.canEdit}
+          onOpenChange={(open) => setResuming((now) => now && { ...now, open })}
+          workspace={props.workspace}
+          projectId={resuming?.projectId}
+          execute={props.execute}
+          onTabCreated={({ projectId, tabId }) => props.onSelectTab(projectId, tabId)}
+        />
+      )}
       {props.workspace?.projects.length ? (
         <ul
           ref={list}
@@ -460,6 +481,16 @@ export function WorkspaceTree(props: WorkspaceTreeProps) {
                     onSelect={selectWorkspace}
                     toggles={props.workspaceTap === "toggle"}
                     onNewTab={props.onNewTab}
+                    newTab={
+                      props.onCreateTab && {
+                        create: (profile, terminalProfileId) => {
+                          setWorkspaceExpanded(project.id, true);
+                          props.onCreateTab?.(project, profile, terminalProfileId);
+                        },
+                        resume: () => setResuming({ projectId: project.id, open: true }),
+                        shortcuts: current,
+                      }
+                    }
                     onToggleExpanded={() => setWorkspaceExpanded(project.id, !expanded)}
                     onOpenPullRequests={props.onOpenPullRequests}
                     execute={props.execute}

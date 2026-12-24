@@ -24,6 +24,11 @@ export interface RepositoryPullRequests {
   readonly openCount: number;
   readonly pullRequests: PullRequest[];
   readonly nextCursor?: string;
+  /**
+   * Pull requests whose branch name means something in a local checkout. Not the default branch,
+   * which every clone has, nor a branch of someone else's fork, which only shares its name.
+   */
+  readonly traceable?: readonly number[];
   readonly error: string | null;
   readonly permission?: PullRequestRepository["permission"];
 }
@@ -54,14 +59,14 @@ export function pullRequestsQuery(
   });
   const query = `query(${parameters.join(", ")}) { viewer { login } ${fields.join(" ")} }
 fragment PullRequestPage on Repository {
-  nameWithOwner url viewerPermission
+  nameWithOwner url viewerPermission${state === "open" ? " defaultBranchRef { name }" : ""}
   pullRequests(states: ${state.toUpperCase()}, first: ${pageSize(state)}${after === undefined ? "" : ", after: $after"}, orderBy: {field: UPDATED_AT, direction: DESC}) {
     totalCount${state === "open" ? "" : "\n    pageInfo { hasNextPage endCursor }"}
     nodes {
       number title url state isDraft createdAt updatedAt headRefName viewerDidAuthor
       author { login }${
         state === "open"
-          ? "\n      reviewDecision\n      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }"
+          ? "\n      reviewDecision isCrossRepository\n      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }"
           : ""
       }
     }
@@ -81,6 +86,7 @@ const PullRequestNode = z.object({
   headRefName: z.string(),
   reviewDecision: z.string().nullish(),
   viewerDidAuthor: z.boolean(),
+  isCrossRepository: z.boolean().optional(),
   author: z.object({ login: z.string() }).nullish(),
   commits: z
     .object({
@@ -102,6 +108,7 @@ const RepositoryNode = z.object({
   nameWithOwner: z.string(),
   url: z.string(),
   viewerPermission: z.string().nullish(),
+  defaultBranchRef: z.object({ name: z.string() }).nullish(),
   pullRequests: z.object({
     totalCount: z.number().int().nonnegative(),
     pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }).optional(),
@@ -191,6 +198,7 @@ export function readPullRequests(
         };
       }
       const pageInfo = node.data.pullRequests.pageInfo;
+      const defaultBranch = node.data.defaultBranchRef?.name;
       return {
         ...(pageInfo?.hasNextPage && pageInfo.endCursor ? { nextCursor: pageInfo.endCursor } : {}),
         name: clip(node.data.nameWithOwner, 200),
@@ -201,6 +209,17 @@ export function readPullRequests(
           .flatMap((item) => (item ? [readPullRequest(item)] : []))
           .filter((item): item is PullRequest => !!item)
           .slice(0, pageSize(state)),
+        ...(state === "open"
+          ? {
+              traceable: (node.data.pullRequests.nodes ?? []).flatMap((item) =>
+                item &&
+                item.headRefName !== defaultBranch &&
+                (!item.isCrossRepository || item.viewerDidAuthor)
+                  ? [item.number]
+                  : [],
+              ),
+            }
+          : {}),
         error: null,
       };
     }),

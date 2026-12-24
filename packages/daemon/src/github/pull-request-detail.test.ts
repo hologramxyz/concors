@@ -44,6 +44,7 @@ const pullRequest = (overrides: Record<string, unknown> = {}) => ({
                   name: "e2e",
                   status: "COMPLETED",
                   conclusion: "TIMED_OUT",
+                  detailsUrl: "https://github.com/hologramxyz/concors/actions/runs/1/job/2",
                 },
                 {
                   __typename: "CheckRun",
@@ -51,7 +52,12 @@ const pullRequest = (overrides: Record<string, unknown> = {}) => ({
                   status: "COMPLETED",
                   conclusion: "SKIPPED",
                 },
-                { __typename: "StatusContext", context: "vercel", state: "SUCCESS" },
+                {
+                  __typename: "StatusContext",
+                  context: "vercel",
+                  state: "SUCCESS",
+                  targetUrl: "javascript:alert(1)",
+                },
               ],
             },
           },
@@ -136,11 +142,16 @@ it("maps a pull request into the bounded detail clients render", () => {
     commentCount: 1,
   });
   expect(detail.checks).toEqual([
-    { name: "test", state: "passing" },
+    // Failures first, each with its log; a link that is not a web address is dropped.
+    {
+      name: "e2e",
+      state: "failing",
+      url: "https://github.com/hologramxyz/concors/actions/runs/1/job/2",
+    },
     { name: "lint", state: "pending" },
-    { name: "e2e", state: "failing" },
-    { name: "docs", state: "skipped" },
+    { name: "test", state: "passing" },
     { name: "vercel", state: "passing" },
+    { name: "docs", state: "skipped" },
   ]);
   // Oldest first; pending reviews and empty comment-only reviews are left out.
   expect(detail.timeline.map((entry) => [entry.id, entry.kind, entry.review])).toEqual([

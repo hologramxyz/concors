@@ -5,6 +5,8 @@ import { cn } from "cn";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { WindowBandContext } from "@/window/band";
 import { useWindowChrome } from "@/window/context";
+import { linkedSession } from "@/agents/linked-session";
+import { SessionLink } from "@/agents/session-link";
 import { BotAvatar, PersonAvatar } from "./avatars";
 
 /** The icon system's 1.5px stroke on the 24 grid, at 14px. */
@@ -194,7 +196,7 @@ function renderMentions(text: string, names: Set<string>, keyPrefix: string): Re
 /** Inline markdown (links, inline code, bold, italic, strike, bare URLs) plus @mentions. */
 function renderInline(line: string, names: Set<string>, keyPrefix: string): ReactNode[] {
   const token =
-    /(`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|\*([^*\n]+)\*|(https?:\/\/[^\s<>()]+))/g;
+    /(`[^`\n]+`|\[([^\]]+)\]\(((?:https?|concors):\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|\*([^*\n]+)\*|(https?:\/\/[^\s<>()]+))/g;
   const out: ReactNode[] = [];
   let cursor = 0;
   let match: RegExpExecArray | null;
@@ -217,7 +219,14 @@ function renderInline(line: string, names: Set<string>, keyPrefix: string): Reac
       );
     } else if (match[2] !== undefined && match[3] !== undefined) {
       const href = safeHttpUrl(match[3]);
-      if (href) {
+      const session = linkedSession(match[3]);
+      if (session) {
+        out.push(
+          <SessionLink key={`${keyPrefix}-o-${idx++}`} id={session}>
+            {match[2]}
+          </SessionLink>,
+        );
+      } else if (href) {
         out.push(
           <a
             key={`${keyPrefix}-a-${idx++}`}

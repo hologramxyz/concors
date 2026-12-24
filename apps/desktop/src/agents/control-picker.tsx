@@ -38,6 +38,7 @@ export function ControlPicker({
   options,
   icon,
   disabled,
+  dimWhenDisabled = false,
   onSelect,
   groups,
   selectedGroupId,
@@ -58,6 +59,7 @@ export function ControlPicker({
   options: ControlOption[];
   icon: ReactNode;
   disabled?: boolean;
+  dimWhenDisabled?: boolean;
   onSelect: (id: string, groupId?: string) => void;
   groups?: ControlGroup[];
   selectedGroupId?: string;
@@ -140,6 +142,7 @@ export function ControlPicker({
       aria-label={label}
       aria-description={notice}
       data-value={value}
+      data-dim-when-disabled={dimWhenDisabled || undefined}
       disabled={disabled}
       className={
         bot

@@ -29,14 +29,16 @@ async function openChats(page: Page, control: DaemonConnection, directory: strin
     await page.getByRole("button", { name: "New tab", exact: true }).click();
     await chooseProvider(page);
     await expect(page.getByRole("textbox", { name: "Message Codex" })).toBeEnabled();
-    await expect
-      .poll(
-        () =>
-          control.agents.filter((a) => a.projectId === project()?.id && !known.has(a.id)).length,
-      )
-      .toBe(1);
-    const agent = control.agents.find((a) => a.projectId === project()?.id && !known.has(a.id));
+    // Switching from the fixture machine's previous provider can leave a second session
+    // in the project. Follow the one attached to this tab, just as the sidebar does.
+    const attached = () => {
+      const pane = project()?.tabs[n + 1]?.nodes.find((node) => node.kind === "pane");
+      return control.agents.find((agent) => agent.id === pane?.sessionId);
+    };
+    await expect.poll(() => attached()?.provider).toBe("codex");
+    const agent = attached();
     assert(agent);
+    expect(known.has(agent.id)).toBe(false);
     known.add(agent.id);
   }
   return [...known];
@@ -184,12 +186,17 @@ test("idle chats leave the sidebar and a new question brings just its chat back"
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await expect(closed).toHaveCount(1);
 
-    // Opening it and closing it again leaves the question unanswered, so the dot stays.
+    // The button has its full dimensions while the arriving row still clips it.
+    await expect(surfaced).toBeInViewport({ ratio: 1 });
     await surfaced.click();
+    await expect(surfaced).toHaveAttribute("aria-current", "true");
     await expect
       .poll(() => control.agents.find((a) => a.id === oldest)?.attention?.seen)
       .toBe(true);
-    await closeTab(page, 1).click();
+    // Close the chat that actually reopened. Its unanswered question must resurface.
+    const active = tabs(page).filter({ has: page.locator('button[aria-pressed="true"]') });
+    await active.getByRole("button", { name: /^Close .* tab$/ }).click();
+    await expect(surfaced).toHaveAttribute("data-agent-closed", "true");
     await expect(surfaced.locator('[data-row-state="attention"]')).toBeVisible();
     await answer(control, oldest);
     await expect(list.locator('[data-row-state="attention"]')).toHaveCount(0);
