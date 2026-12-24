@@ -273,6 +273,33 @@ export const SinglePickSubmits: Story = {
   },
 };
 
+export const HeldKeysCannotAnswerTheNextQuestion: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const region = within(card(canvasElement));
+    region.getByRole("radio", { name: /In the project/ }).focus();
+    await userEvent.keyboard("a");
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    const choice = region.getByRole("checkbox", { name: /Unit tests/ });
+    // The OS can repeat a held key after focus has moved to another question.
+    choice.focus();
+    for (const key of ["a", "Enter"]) {
+      const repeat = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      });
+      choice.dispatchEvent(repeat);
+      await expect(repeat.defaultPrevented).toBe(true);
+      await expect(choice).not.toBeChecked();
+    }
+    await expect(args.onRespond).not.toHaveBeenCalled();
+    await userEvent.keyboard("a");
+    await expect(choice).toBeChecked();
+  },
+};
+
 export const KeysAndDismiss: Story = {
   args: { paged: true, pending: three },
   play: async ({ canvasElement, args }) => {
