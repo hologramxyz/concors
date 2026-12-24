@@ -54,6 +54,7 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
     stop.current?.();
     const settle = () => {
       held.current = null;
+      delete element.dataset["growing"];
       element.style.height = "";
       element.style.overflow = "";
       drawn.current = element.getBoundingClientRect().height;
@@ -66,6 +67,8 @@ export function useBubbleGrow(change: unknown, from?: RefObject<HTMLElement | nu
       return;
     }
     element.style.overflow = "clip";
+    // While it grows, the log follows its edge exactly rather than gliding (glide-end.ts).
+    element.dataset["growing"] = "";
     stop.current = move(
       duration("base"),
       (progress) => {
