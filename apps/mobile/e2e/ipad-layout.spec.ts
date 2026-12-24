@@ -173,6 +173,42 @@ test("an unfolded iPhone Duo on its side shows the project's panes side by side"
   expect((await ids())[1 - at]).toBe(before[1 - at]);
 });
 
+test("an unfolded iPhone Duo on its side keeps the tabs in the header's one row", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(2);
+  const box = async (selector: string) => {
+    const found = await ui.locator(selector).boundingBox();
+    if (!found) throw new Error(`Missing ${selector}`);
+    return found;
+  };
+  const [header, picker, strip, files] = await Promise.all([
+    box(".mobile-header"),
+    box(".mobile-header .mobile-picker"),
+    box(".mobile-header .mobile-tab-strip"),
+    box("#mobile-files-toggle"),
+  ]);
+  // One 44px row and its padding, with the tabs between the project and the files button.
+  expect(header.height).toBe(68);
+  expect(strip.y).toBe(picker.y);
+  expect(strip.x).toBeGreaterThanOrEqual(picker.x + picker.width);
+  expect(strip.x + strip.width).toBeLessThanOrEqual(files.x);
+  expect(strip.width).toBeGreaterThanOrEqual(240);
+  await ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1).click();
+  await expect(ui.locator(".mobile-tab-strip [data-pane-choice]").nth(1)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The line between the panes starts under the header instead of crossing its tabs.
+  const divider = await ui
+    .locator(".mobile-pane-column")
+    .nth(1)
+    .evaluate((column) => getComputedStyle(column).borderImageSource);
+  expect(divider).toContain("rgba(0, 0, 0, 0) 68px");
+  await page.screenshot({ path: test.info().outputPath("duo-one-row-header.png") });
+});
+
 test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
   const ui = await openDuo(page, duo.unfoldedPortrait);
   await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
