@@ -841,13 +841,17 @@ function MobileWorkspaceContent({
                       data-files-open={files.sidebar.open}
                       onPointerDownCapture={(event) => {
                         gesture.handlers.onPointerDown(event);
-                        // Files opens from the chat. A swipe across the docked sidebar is not one.
-                        if (
-                          !docked ||
-                          files.sidebar.open ||
-                          !sidebar.current?.contains(event.target as Node)
-                        )
-                          filesGesture.handlers.onPointerDown(event);
+                        // Touch hit testing can target the chat for a press just inside the
+                        // sidebar. Respect the physical edge too, unless Files is already open.
+                        if (docked && !files.sidebar.open && sidebar.current) {
+                          const panel = sidebar.current;
+                          if (
+                            panel.contains(event.target as Node) ||
+                            event.clientX < panel.getBoundingClientRect().right
+                          )
+                            return;
+                        }
+                        filesGesture.handlers.onPointerDown(event);
                       }}
                       onPointerMoveCapture={(event) => {
                         gesture.handlers.onPointerMove(event);

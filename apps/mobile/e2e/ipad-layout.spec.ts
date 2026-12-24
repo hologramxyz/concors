@@ -231,14 +231,21 @@ test("a swipe across the docked sidebar does not open Files", async ({ page }) =
       type,
       touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + 500 }],
     });
+  // Commit by distance even on a slow runner. A shorter gesture depends on velocity
+  // and could pass the sidebar check without exercising the guard.
+  const distance = Math.floor(duo.unfoldedLandscape.width / 4) + 4;
   const swipeLeft = async (from: number) => {
     await touch("touchStart", from);
-    for (const x of [40, 100, 160, 200]) await touch("touchMove", from - x);
-    await touch("touchEnd", from - 200);
+    for (const x of [40, 100, 160, distance]) await touch("touchMove", from - x);
+    await touch("touchEnd", from - distance);
   };
-  await swipeLeft(220);
+  const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
+  if (!sidebar) throw new Error("Missing sidebar");
+  await swipeLeft(sidebar.width - 6);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
   // The same swipe across the chat still opens it.
-  await swipeLeft(700);
+  const chat = await ui.locator(".chat-scroll").first().boundingBox();
+  if (!chat) throw new Error("Missing chat");
+  await swipeLeft(chat.x - frame.x + chat.width - 32);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
 });
