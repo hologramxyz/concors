@@ -603,14 +603,14 @@ test("filter sessions, step through requests and review an unread result once", 
     await button("Previous item").click();
     await expect(dialog).toContainText("1 of 2");
     await button("Close review").click();
-    await button("Projects shown: All projects").click();
-    await page.getByRole("menuitemradio", { name: "Website" }).click();
+    await button("Tasks shown: All tasks").click();
+    await page.getByRole("option", { name: /^Website/ }).click();
     await expect(waiting).not.toContainText("Desktop");
     await button("List").click();
     await page.reload();
     await button("Tasks").click();
     await expect(button("List")).toHaveAttribute("aria-pressed", "true");
-    await expect(button("Projects shown: Website")).toBeVisible();
+    await expect(button("Tasks shown: Website")).toBeVisible();
     await expect(cards).toHaveCount(1);
     await expect(waiting.locator("[data-task-project]")).toHaveText("Website");
     await expect(waiting.locator("[data-task-project]")).toBeVisible();
@@ -621,8 +621,8 @@ test("filter sessions, step through requests and review an unread result once", 
     await waiting.getByRole("button", { name: "Blue", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(review).toContainText("Website");
-    await button("Projects shown: Website").click();
-    await page.getByRole("menuitemradio", { name: "All projects" }).click();
+    await button("Tasks shown: Website").click();
+    await page.getByRole("option", { name: "All tasks" }).click();
     await button("Board").click();
     await expect(review).toContainText("Website");
     await waiting.getByRole("button", { name: "Allow once" }).click();
@@ -704,9 +704,21 @@ test("the Tasks filter keeps the project legible alongside its machine", async (
     await expect(page.locator("[data-pending-input]:visible")).toBeVisible();
   }
   await button("Tasks").click();
-  const selected = button(`Projects shown: ${project} Second machine`);
-  const option = page.getByRole("menuitemradio", { name: `${project} Second machine` });
-  await button("Projects shown: All projects").click();
+  const selected = button(`Tasks shown: ${project} Second machine`);
+  const option = page.getByRole("option", { name: new RegExp(`^${project}\\s*Second machine`) });
+  await button("Tasks shown: All tasks").click();
+  await page.screenshot({ path: info.outputPath("filter-menu.png"), animations: "disabled" });
+  // A machine is one choice in the same menu, and survives a reload. Other specs leave chats on
+  // these machines, so this compares counts instead of expecting its own alone.
+  const cards = page.locator("[data-session-card]");
+  const everything = await cards.count();
+  await page.getByRole("option", { name: /^Second machine/ }).click();
+  await expect(button("Tasks shown: Second machine")).toBeVisible();
+  await expect.poll(() => cards.count()).toBeLessThan(everything);
+  await expect(cards).not.toHaveCount(0);
+  await page.reload();
+  await button("Tasks").click();
+  await button("Tasks shown: Second machine").click();
   await option.click();
   await expect(selected).toBeVisible();
   const projectText = selected.getByText(project, { exact: true });

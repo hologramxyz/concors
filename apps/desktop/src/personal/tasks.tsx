@@ -33,7 +33,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { WorkspaceFilter, ALL_WORKSPACES } from "./workspace-filter";
+import { useInventory } from "@/pull-requests/inventory";
+import { TaskFilterMenu } from "./task-filter-menu";
+import { ALL_TASKS, filterOptions, matchesFilter, taskRepositories } from "./task-filter";
 import { useMinuteClock } from "@/workspace/sidebar-rows";
 import { inactiveReminder, earlierCount, personalTasks, stages, type Stage } from "./work";
 import { TaskDialog } from "./task-dialog";
@@ -165,6 +167,14 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
   const pendingDeletes = usePendingDeletions();
   const sources: (Source | undefined)[] = fleet?.sources ?? [undefined];
   const multiple = sources.length > 1;
+  // Which repositories each project has, as the Pull requests page knows them.
+  const { projects: listed } = useInventory(props.workspace);
+  const listings = new Map(
+    listed.map(({ source, project, listing }) => [
+      resourceKey(source?.host.machineId ?? props.machine, project.id),
+      listing,
+    ]),
+  );
   const all = sources
     .flatMap((source) => {
       const machine = source?.host.machineId ?? props.machine;
@@ -180,6 +190,10 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
           machine,
           key: resourceKey(machine, task.agent.id),
           projectKey: resourceKey(machine, task.agent.projectId),
+          repositories: taskRepositories(
+            task.agent.directory,
+            listings.get(resourceKey(machine, task.agent.projectId)),
+          ),
           origin:
             multiple && source
               ? {
@@ -208,11 +222,6 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     machines.add(machine);
     projectMachines.set(name, machines);
   }
-  const [filter, setFilter] = usePref(
-    "concors.tasks.project." + (user ?? "offline"),
-    [ALL_WORKSPACES, ...workspaces.map((w) => w.id)],
-    ALL_WORKSPACES,
-  );
   const [view, setView] = usePref("concors.tasks.view", ["board", "list"] as const, "list");
   const list = view === "list";
   const [seen, setSeen] = usePref(
@@ -237,10 +246,22 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
     setDismissed(next);
     setUndo(activity === null ? null : key);
   };
-  const scoped = filter === ALL_WORKSPACES ? all : all.filter((row) => row.projectKey === filter);
-  const hidden = scoped.filter(
-    (row) => dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row),
+  const isDismissed = (row: (typeof all)[number]) =>
+    dismissed.has(row.key) && dismissed.get(row.key) === activityKey(row);
+  const machineLabel = (machine: string) =>
+    sources.find((source) => source?.host.machineId === machine)?.host.label ?? machine;
+  // Counts what choosing it shows; a project whose tasks are all dismissed can still be chosen.
+  const options = filterOptions(all, machineLabel).map((option) => ({
+    ...option,
+    count: all.filter((row) => !isDismissed(row) && matchesFilter(row, option.value)).length,
+  }));
+  const [filter, setFilter] = usePref(
+    "concors.tasks.project." + (user ?? "offline"),
+    [ALL_TASKS, ...options.map((option) => option.value)],
+    ALL_TASKS,
   );
+  const scoped = all.filter((row) => matchesFilter(row, filter));
+  const hidden = scoped.filter(isDismissed);
   const hiddenKeys = new Set(hidden.map((row) => row.key));
   const rows = scoped.filter((row) => !hiddenKeys.has(row.key));
   const [previews, record] = useState(new Map<string, TaskPreviews>());
@@ -271,7 +292,7 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
               rows={rows.filter((row) => row.machine === machine)}
               machine={machine}
               workspace={
-                (list && filter === ALL_WORKSPACES) ||
+                (list && filter === ALL_TASKS) ||
                 active?.machine === machine ||
                 inspected?.machine === machine
                   ? source
@@ -318,8 +339,15 @@ function TaskBoard(props: PersonalWorkspace & { machine: string }) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {workspaces.length > 1 && (
-          <WorkspaceFilter workspaces={workspaces} filter={filter} onFilter={setFilter} />
+        {options.length > 1 && (
+          <TaskFilterMenu
+            options={options}
+            filter={filter}
+            onFilter={setFilter}
+            machineIcon={(machine) =>
+              sources.find((source) => source?.host.machineId === machine)?.icon
+            }
+          />
         )}
         <div
           role="group"

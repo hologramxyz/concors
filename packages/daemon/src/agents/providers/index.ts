@@ -16,6 +16,8 @@ export interface AgentToolContext {
   nextSteps?: { mcp: McpServer; begin: () => string };
   env?: NodeJS.ProcessEnv;
   instructions?: string;
+  /** For this message only: asks the agent to give its project a folder, while it has none. */
+  projectFolder?: () => string | undefined;
   /** Calls to `mcp` need no approval: see preapprovedTool. */
   preapproved?: boolean;
 }

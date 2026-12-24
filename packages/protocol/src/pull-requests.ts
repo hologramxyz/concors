@@ -51,6 +51,11 @@ export const PullRequestRepositorySchema = z.object({
   pullRequests: z.array(PullRequestSchema).max(MAX_PULL_REQUESTS_PER_REPOSITORY),
   /** Returned for merged or closed history when GitHub has another page. */
   nextCursor: PullRequestCursor.optional(),
+  /**
+   * The numbers of the listed open pull requests whose branch is in this project's folder. Absent
+   * from older daemons and for merged or closed ones.
+   */
+  held: z.array(z.number().int().positive()).max(MAX_PULL_REQUESTS_PER_REPOSITORY).optional(),
   error: z.string().max(500).nullable(),
   /** The machine's GitHub access, which decides whether rows offer Merge and Close. */
   permission: z.enum(["admin", "maintain", "write", "triage", "read"]).nullable().optional(),
@@ -75,6 +80,8 @@ const Review = z.enum(["approved", "changes-requested", "review-required"]).null
 export const PullRequestCheckSchema = z.object({
   name: z.string().max(200),
   state: z.enum(["passing", "failing", "pending", "skipped"]),
+  /** Its log or report, on GitHub or the service that ran it. Absent from older daemons. */
+  url: z.string().startsWith("https://").max(2000).optional(),
 });
 export type PullRequestCheck = z.infer<typeof PullRequestCheckSchema>;
 

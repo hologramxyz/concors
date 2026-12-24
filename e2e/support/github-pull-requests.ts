@@ -58,6 +58,14 @@ export const fixturePullRequests: Record<string, PullRequest[]> = {
       checks: "failing",
     }),
   ],
+  // Shared by several projects, each with the branches of its own.
+  "hologram/shared": Array.from({ length: 9 }, (_, index) =>
+    pullRequest("hologram/shared", 69 - index),
+  ),
+  // Someone else's repository: read access only.
+  "hologram/readonly": [
+    pullRequest("hologram/readonly", 5, { title: "Look but do not merge", checks: "failing" }),
+  ],
   "hologram/actions": [
     pullRequest("hologram/actions", 12, {
       title: "Merge me",
@@ -96,7 +104,7 @@ function detail(repository: string, item: PullRequest): PullRequestDetail {
     number: item.number,
     title: item.title,
     url: item.url,
-    body: `## Summary\n\n${item.title}, described for review.`,
+    body: `## Summary\n\n${item.title}, described for review.\n\n- The first change, explained at enough length that it wraps onto a second line in the page and shows how items are told apart\n- The second change\n- The third change`,
     bodyTruncated: false,
     state: states.get(key(repository, item.number)) ?? "open",
     draft: item.draft,
@@ -122,10 +130,22 @@ function detail(repository: string, item: PullRequest): PullRequestDetail {
           : "clean",
     mergeMethods: ["squash", "merge", "rebase"],
     defaultMergeMethod: "squash",
-    canMerge: true,
-    canClose: true,
-    checks: item.checks ? [{ name: "Unit tests", state: item.checks }] : [],
-    checkCount: item.checks ? 1 : 0,
+    canMerge: repository !== "hologram/readonly",
+    canClose: repository !== "hologram/readonly",
+    checks: !item.checks
+      ? []
+      : item.checks === "failing"
+        ? [
+            {
+              name: "Browser acceptance (3/4)",
+              state: "failing",
+              url: `https://github.com/${repository}/actions/runs/1/job/3`,
+            },
+            { name: "Unit tests", state: "passing" },
+            { name: "Lint", state: "passing" },
+          ]
+        : [{ name: "Unit tests", state: item.checks }],
+    checkCount: item.checks === "failing" ? 3 : item.checks ? 1 : 0,
     labels: [{ name: "feature", color: "0e8a16" }],
     timeline,
     commentCount: timeline.length,

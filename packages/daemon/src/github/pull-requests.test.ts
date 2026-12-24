@@ -63,6 +63,7 @@ it("maps pull requests, reviews and checks, keeping the exact open count", () =>
       name: "hologramxyz/concors",
       url: "https://github.com/hologramxyz/concors",
       openCount: 40,
+      traceable: [2, 1, 3],
       error: null,
       permission: "write",
       pullRequests: [
@@ -201,4 +202,44 @@ it("requests a bounded history page with a cursor and without open-row metadata"
     "merged",
   );
   expect(last.repositories[0]?.nextCursor).toBeUndefined();
+});
+
+it("traces open pull requests to a branch, except the default one and other people's forks", () => {
+  const node = (number: number, headRefName: string, fork = false, mine = false) => ({
+    number,
+    title: headRefName,
+    url: `https://github.com/hologram/app/pull/${number}`,
+    isDraft: false,
+    createdAt: "",
+    updatedAt: "",
+    headRefName,
+    viewerDidAuthor: mine,
+    isCrossRepository: fork,
+  });
+  const repositories = [{ owner: "hologram", name: "app" }];
+  const body = {
+    data: {
+      viewer: { login: "octocat" },
+      r0: {
+        nameWithOwner: "hologram/app",
+        url: "https://github.com/hologram/app",
+        defaultBranchRef: { name: "main" },
+        pullRequests: {
+          totalCount: 4,
+          nodes: [
+            node(1, "fix/one"),
+            node(2, "main"),
+            node(3, "patch-1", true),
+            node(4, "from-my-fork", true, true),
+          ],
+        },
+      },
+    },
+  };
+  expect(readPullRequests(repositories, body).repositories[0]?.traceable).toEqual([1, 4]);
+  expect(readPullRequests(repositories, body, "merged").repositories[0]).not.toHaveProperty(
+    "traceable",
+  );
+  expect(pullRequestsQuery(repositories).query).toContain("isCrossRepository");
+  expect(pullRequestsQuery(repositories, "merged").query).not.toContain("isCrossRepository");
 });
