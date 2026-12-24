@@ -71,10 +71,15 @@ for (const native of [false, true]) {
       await chooseProvider(ui);
       const timeline = ui.getByRole("log", { name: "Chat timeline" });
       const scrollToEdge = (edge: "top" | "bottom") =>
-        timeline.evaluate((viewport, edge) => {
-          // Only user input may leave the bottom; a bare scrollTop write reads as layout churn.
-          viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: edge === "top" ? -1 : 1 }));
+        timeline.evaluate(async (viewport, edge) => {
+          // Keep the touch down through the scroll event. A synthetic wheel can expire on
+          // a busy renderer before it delivers the scroll, which then looks like a resize.
+          viewport.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
           viewport.scrollTop = edge === "top" ? 1 : viewport.scrollHeight;
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+          viewport.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
         }, edge);
       await expect(timeline.getByText("History 0 message 639", { exact: true })).toBeVisible();
       await expect(ui.getByRole("heading", { name: "Choose an agent" })).toHaveCount(0);
@@ -122,6 +127,7 @@ for (const native of [false, true]) {
             exact: true,
           })
           .click();
+        await expect(dialog).toHaveCount(0);
         await expect(
           timeline.getByText(`History 0 message ${position}`, { exact: true }),
         ).toBeInViewport();
