@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { NewBotDialog } from "./avatars";
 
 const meta: Meta = { title: "Team/New bot studio", parameters: { layout: "fullscreen" } };
@@ -123,11 +123,15 @@ export const FirstOpen: StoryObj = {
     await expect(Math.abs(bottom - left)).toBeLessThan(0.5);
     // At the last segment the thumb's right inset matches its left one.
     await userEvent.click(dialog.getByRole("radio", { name: "Material" }));
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    // The dialog has re-centred for the taller Material tiles: measure the track again.
+    // The material tiles re-centre the dialog. Check the track and thumb on the same frame.
+    await waitFor(
+      () => {
+        const gap = track.getBoundingClientRect().right - thumb.getBoundingClientRect().right;
+        expect(Math.abs(gap - left)).toBeLessThan(0.5);
+      },
+      { timeout: 4000 },
+    );
     const moved = track.getBoundingClientRect();
-    const end = thumb.getBoundingClientRect();
-    await expect(Math.abs(moved.right - end.right - left)).toBeLessThan(0.5);
     // Each label sits in the middle of its segment.
     for (const button of track.querySelectorAll("button")) {
       const r = button.getBoundingClientRect();
