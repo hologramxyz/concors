@@ -216,3 +216,37 @@ it("leaves alone a project the person opened on home themselves", async () => {
   expect((await f.anchor(folder)).failed).toBe(true);
   expect(f.project().directory).toBe(f.home);
 });
+
+it("opens tabs and splits in a project outside home without moving the running chat", async () => {
+  const f = await setup("follow");
+  const folder = join(f.home, "..", "external-drive");
+  mkdirSync(folder);
+  expect(await f.anchor(folder)).toMatchObject({ failed: false });
+  const original = f.project().tabs[0]!;
+  f.run({
+    kind: "tab.create",
+    projectId: f.projectId,
+    expectedVersion: f.project().version,
+    sourcePaneId: f.paneId,
+    tabId: randomUUID(),
+    paneId: randomUUID(),
+    name: "Tab 2",
+    profile: "shell",
+  });
+  const split = randomUUID();
+  f.run({
+    kind: "pane.split",
+    projectId: f.projectId,
+    expectedVersion: f.project().version,
+    tabId: original.id,
+    paneId: f.paneId,
+    newPaneId: split,
+    splitId: randomUUID(),
+    axis: "horizontal",
+    profile: "chat",
+  });
+  const tabs = f.project().tabs;
+  expect(f.store.agents()[0]?.directory).toBe(f.home);
+  expect(tabs[1]?.nodes[0]).toMatchObject({ directory: folder });
+  expect(tabs[0]?.nodes.find((node) => node.id === split)).toMatchObject({ directory: folder });
+});

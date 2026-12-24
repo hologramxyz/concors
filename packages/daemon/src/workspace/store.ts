@@ -308,7 +308,7 @@ export class WorkspaceStore {
         snapshot =
           op.kind === "project.reopen"
             ? this.#reopenProject(current, op.projectId)
-            : applyWorkspaceOperation(current, op);
+            : applyWorkspaceOperation(current, op, this.home);
         if (
           options.preserveSelection &&
           current.selection &&
