@@ -142,9 +142,13 @@ test("two devices share workspace edits, reconnect, and switch isolated machines
     });
     await first.getByRole("button", { name: "New tab options", exact: true }).click();
     await first.getByRole("menuitem", { name: "Terminal", exact: true }).click();
+    // The seeded project already has a visible terminal. Type into the newly selected shell.
+    await expect(tab(first, 1)).toHaveAttribute("aria-pressed", "true");
     const remoteTerminal = first.getByLabel("Terminal output").filter({ visible: true });
-    await expect(remoteTerminal).toBeVisible();
+    await expect(remoteTerminal).toHaveAttribute("aria-busy", "false");
+    await expect(remoteTerminal.locator(".xterm-rows")).toContainText("$");
     await remoteTerminal.click();
+    await expect(remoteTerminal.locator(".xterm-helper-textarea")).toBeFocused();
     await first.keyboard.type("printf 'managed-%s\\n' terminal");
     await first.keyboard.press("Enter");
     await expect(remoteTerminal).toContainText("managed-terminal");

@@ -70,6 +70,22 @@ it("counts each workspace's repositories, and shared repositories once overall",
   expect(totalOpenCount([folder, checkout])).toBe(5);
 });
 
+it("counts what a project holds where the machine says, and everything where it does not", () => {
+  const held = (name: string, openCount: number, numbers: number[]) => ({
+    ...repository(name, openCount),
+    held: numbers,
+  });
+  const mine = listing([held("hologram/app", 13, [4, 9]), held("hologram/site", 6, [])]);
+  expect(workspaceOpenCount(mine)).toBe(2);
+  expect(workspaceOpenCount(listing([held("hologram/app", 13, [])]))).toBe(0);
+  // An older daemon beside it: that repository keeps its whole count.
+  expect(workspaceOpenCount(listing([held("hologram/app", 13, [4]), repository("b/c", 3)]))).toBe(
+    4,
+  );
+  // The page's own total is of the repositories, whoever holds what.
+  expect(totalOpenCount([mine])).toBe(19);
+});
+
 it("lists every workspace in one request and reuses it for a minute", async () => {
   const { store, connection } = setup();
   store.refresh(workspace);

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { PullRequestDetail } from "@concors/protocol";
 import {
   ageLabel,
-  byOpenCount,
   foldersLabel,
   mergeReadiness,
+  splitChecks,
   repositoryLabel,
   rowActions,
 } from "./labels";
@@ -27,16 +27,6 @@ it("drops the owner from repository names unless that makes two look alike", () 
   expect(repositoryLabel("hologramxyz/studio", names)).toBe("studio");
   expect(repositoryLabel("hologramxyz/app", names)).toBe("hologramxyz/app");
   expect(repositoryLabel("fork/App", ["fork/App", "hologramxyz/app"])).toBe("fork/App");
-});
-
-it("orders repositories by open pull requests, then name", () => {
-  expect(
-    byOpenCount([
-      { name: "b", openCount: 0 },
-      { name: "c", openCount: 4 },
-      { name: "a", openCount: 0 },
-    ]).map((repository) => repository.name),
-  ).toEqual(["c", "a", "b"]);
 });
 
 it("names the child folders holding a repository", () => {
@@ -134,4 +124,18 @@ it("offers row actions only where the daemon and the GitHub account allow them",
   expect(row({ permission: "read" })).toBeNull();
   // Older daemons do not report access, so GitHub decides.
   expect(row({ permission: undefined })).toEqual({ merge: "enabled", close: true });
+});
+
+it("lists failing checks apart and counts the rest, even those not sent", () => {
+  const check = (name: string, state: PullRequestDetail["checks"][number]["state"]) => ({
+    name,
+    state,
+  });
+  const checks = [check("e2e", "failing"), check("lint", "pending"), check("test", "passing")];
+  expect(splitChecks({ checks, checkCount: 20 })).toEqual({
+    failing: [checks[0]],
+    others: [checks[1], checks[2]],
+    summary: "19 other checks, 1 running",
+  });
+  expect(splitChecks({ checks: [checks[2]!], checkCount: 1 }).summary).toBe("1 check");
 });

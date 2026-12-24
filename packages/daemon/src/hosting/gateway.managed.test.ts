@@ -846,6 +846,11 @@ it.each([false, true])(
         .poll(async () => (await fetch(`http://127.0.0.1:${port}`).catch(() => null))?.status)
         .toBe(200);
       await expect.poll(() => readFile(checkedPath, "utf8").catch(() => "")).toBe("checked");
+      // The listener sees the probe before the gateway finishes recording readiness. Join
+      // that launch before killing its child so the next POST really tests a restart.
+      const ready = await fetch(url + "?wait=1", { method: "POST", headers: { authorization } });
+      expect(ready.status).toBe(204);
+      expect(await pairs()).toHaveLength(1);
     } else {
       expect((await launched).status).toBe(204);
     }

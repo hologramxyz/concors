@@ -92,3 +92,35 @@ it("inherits the source pane directory without retargeting other panes", () => {
   });
   expect(f.state().projects[0]?.directory).toBe("/home/dev");
 });
+it("opens new panes in the project's folder beside a chat begun above it", () => {
+  const f = fixture(false, "chat");
+  const state = WorkspaceSnapshotSchema.parse(f.state());
+  const project = state.projects[0];
+  if (!project) throw new Error("No project");
+  // As after the project is given its folder: the chat's CLI is still in home.
+  project.directory = "/home/dev/app";
+  const open = (from: string, profile: "chat" | "shell") => {
+    const source = project.tabs[0]?.nodes[0];
+    if (source?.kind !== "pane") throw new Error("No pane");
+    Object.assign(source, { directory: from, profile });
+    const paneId = id();
+    const next = applyWorkspaceOperation(state, {
+      kind: "tab.create",
+      projectId: f.projectId,
+      expectedVersion: project.version,
+      tabId: id(),
+      paneId,
+      sourcePaneId: f.paneId,
+      name: "Next",
+      profile: "shell",
+    });
+    const pane = next.projects[0]?.tabs.at(-1)?.nodes[0];
+    return pane?.kind === "pane" ? pane.directory : undefined;
+  };
+  expect(open("/home/dev", "chat")).toBe("/home/dev/app");
+  expect(open("/", "chat")).toBe("/home/dev/app");
+  // A worktree, a sibling whose name only starts the same, and a shell keep their own folder.
+  expect(open("/home/dev/app-worktree", "chat")).toBe("/home/dev/app-worktree");
+  expect(open("/home/dev/ap", "chat")).toBe("/home/dev/ap");
+  expect(open("/home/dev", "shell")).toBe("/home/dev");
+});

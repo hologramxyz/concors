@@ -1,8 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Ellipsis, FolderX, Pencil, Plus, SquareTerminal, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import {
   PROJECT_CLOSE_CAPABILITY,
+  type PaneProfile,
   type WorkspaceOperation,
   type WorkspaceProject,
 } from "@concors/protocol";
@@ -14,6 +15,10 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Dialog,
@@ -23,10 +28,18 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { NewTabItems } from "./new-tab-menu";
 import { Button } from "@/components/ui/button";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { RowMenuItem, RowMenuSheet } from "@/components/row-menu-sheet";
+
+export interface ProjectNewTab {
+  create: (profile: PaneProfile, terminalProfileId?: string) => void;
+  resume: () => void;
+  /** The project is on screen, so the shortcuts shown beside the options act on it. */
+  shortcuts: boolean;
+}
 
 export function ProjectActions({
   project,
@@ -35,6 +48,9 @@ export function ProjectActions({
   renaming,
   onRename,
   onNewTab,
+  newTab,
+  menuAt = null,
+  onMenuClose,
   onCloseAutoFocus,
 }: {
   project: WorkspaceProject;
@@ -46,8 +62,17 @@ export function ProjectActions({
   onRename: (() => void) | undefined;
   /** Opens the phone's New tab sheet in this workspace; only a phone's sheet offers it. */
   onNewTab?: (() => void) | undefined;
+  /** Desktop's New tab submenu, with the options "+" has; absent where it is not offered. */
+  newTab?: ProjectNewTab | undefined;
+  /** Where in the row it was right-clicked, while that menu is open. */
+  menuAt?: { x: number; y: number } | null;
+  onMenuClose?: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
+  const menuTransfersFocus = useRef(false);
+  // Kept while the menu eases out, so it does not jump to the row's corner on its way.
+  const [anchor, setAnchor] = useState(menuAt);
+  if (menuAt && menuAt !== anchor) setAnchor(menuAt);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +105,58 @@ export function ProjectActions({
     setError(null);
     setConfirming(true);
   };
+  const closeAutoFocus = (event: Event) => {
+    // The new tab, or the dialog that resumes one, takes the focus.
+    if (menuTransfersFocus.current) event.preventDefault();
+    menuTransfersFocus.current = false;
+    onCloseAutoFocus(event);
+  };
+  // The same menu from the "…" and from a right-click on the row.
+  const items = (
+    <>
+      {newTab && (
+        <>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger
+              disabled={!canEdit || project.tabs.length >= 32}
+              className="data-disabled:pointer-events-none data-disabled:opacity-50"
+            >
+              <Plus /> New tab
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) max-w-72 min-w-56 overflow-y-auto">
+              <NewTabItems
+                shortcuts={newTab.shortcuts}
+                onCreate={(profile, terminalProfileId) => {
+                  menuTransfersFocus.current = true;
+                  newTab.create(profile, terminalProfileId);
+                }}
+                onResume={() => {
+                  menuTransfersFocus.current = true;
+                  newTab.resume();
+                }}
+              />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {manage && (
+        <DropdownMenuItem disabled={!canEdit} onSelect={manage}>
+          <SquareTerminal /> Background terminals
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem disabled={!onRename} onSelect={() => onRename?.()}>
+        <Pencil /> Rename project
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!canEdit}
+        variant={keeps ? "default" : "destructive"}
+        onSelect={confirm}
+      >
+        {keeps ? <FolderX /> : <Trash2 />} Close project
+      </DropdownMenuItem>
+    </>
+  );
   return (
     <>
       {phone ? (
@@ -113,33 +190,43 @@ export function ProjectActions({
           </RowMenuItem>
         </RowMenuSheet>
       ) : (
-        <DropdownMenu>
-          <SidebarTooltip content="Project options">
-            <DropdownMenuTrigger
-              aria-label={`Actions for ${project.name}`}
-              className={triggerClass}
-            >
-              <Ellipsis className="size-ds-icon-sm" />
+        <>
+          <DropdownMenu>
+            <SidebarTooltip content="Project options">
+              <DropdownMenuTrigger
+                aria-label={`Actions for ${project.name}`}
+                className={triggerClass}
+              >
+                <Ellipsis className="size-ds-icon-sm" />
+              </DropdownMenuTrigger>
+            </SidebarTooltip>
+            <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={closeAutoFocus}>
+              {items}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu open={!!menuAt} onOpenChange={(open) => !open && onMenuClose?.()}>
+            {/* Nothing to see or press: it holds the right-click menu to where the pointer was. */}
+            <DropdownMenuTrigger asChild>
+              <span
+                aria-hidden="true"
+                tabIndex={-1}
+                className="pointer-events-none absolute size-0"
+                style={anchor ? { left: anchor.x, top: anchor.y } : undefined}
+              />
             </DropdownMenuTrigger>
-          </SidebarTooltip>
-          <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={onCloseAutoFocus}>
-            {manage && (
-              <DropdownMenuItem disabled={!canEdit} onSelect={manage}>
-                <SquareTerminal /> Background terminals
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem disabled={!onRename} onSelect={() => onRename?.()}>
-              <Pencil /> Rename project
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!canEdit}
-              variant={keeps ? "default" : "destructive"}
-              onSelect={confirm}
+            {/* Beside the pointer, not under it, so letting the button go does not choose an item. */}
+            <DropdownMenuContent
+              aria-label={`Actions for ${project.name}`}
+              side="right"
+              align="start"
+              sideOffset={2}
+              className="w-56"
+              onCloseAutoFocus={closeAutoFocus}
             >
-              {keeps ? <FolderX /> : <Trash2 />} Close project
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {items}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
       )}
       <Dialog
         open={confirming}

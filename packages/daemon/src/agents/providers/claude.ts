@@ -88,6 +88,22 @@ export function canBypassPermissions(
   return uid !== 0 || sandboxed === "1";
 }
 
+export function claudePermissionModes(bypassable = canBypassPermissions()) {
+  return {
+    modes: [
+      { id: "default", label: "Always ask" },
+      { id: "plan", label: "Plan", description: "Analyze before making changes" },
+      {
+        id: "acceptEdits",
+        label: "Accept edits",
+        description: "Approve edits automatically; other tools still follow Claude permissions",
+      },
+      ...(bypassable ? [BYPASS_MODE] : []),
+    ],
+    currentMode: "default",
+  };
+}
+
 /**
  * Claude Code's MCP sign-in calls, which its SDK has but does not declare yet (0.3.246); optional, so
  * an SDK without them reports that rather than failing on a missing method.
@@ -395,17 +411,7 @@ export class ClaudeProvider extends EventProvider {
       mcp: true,
       mcpStatus: true,
       mcpSignIn: true,
-      modes: [
-        { id: "default", label: "Always ask" },
-        { id: "plan", label: "Plan", description: "Analyze before making changes" },
-        {
-          id: "acceptEdits",
-          label: "Accept edits",
-          description: "Approve edits automatically; other tools still follow Claude permissions",
-        },
-        ...(bypassable ? [BYPASS_MODE] : []),
-      ],
-      currentMode: "default",
+      ...claudePermissionModes(bypassable),
       commands: [
         {
           name: "compact",

@@ -30,12 +30,12 @@ export const PULL_REQUEST_DETAIL_QUERY = `query($owner: String!, $name: String!,
       author { login }
       commits(last: 1) {
         totalCount
-        nodes { commit { statusCheckRollup { contexts(first: 50) {
+        nodes { commit { statusCheckRollup { contexts(first: 100) {
           totalCount
           nodes {
             __typename
-            ... on CheckRun { name status conclusion }
-            ... on StatusContext { context state }
+            ... on CheckRun { name status conclusion detailsUrl }
+            ... on StatusContext { context state targetUrl }
           }
         } } } }
       }
@@ -53,8 +53,14 @@ const Context = z.union([
     name: z.string(),
     status: z.string(),
     conclusion: z.string().nullish(),
+    detailsUrl: z.string().nullish(),
   }),
-  z.object({ __typename: z.literal("StatusContext"), context: z.string(), state: z.string() }),
+  z.object({
+    __typename: z.literal("StatusContext"),
+    context: z.string(),
+    state: z.string(),
+    targetUrl: z.string().nullish(),
+  }),
   z.object({ __typename: z.string() }),
 ]);
 const PullRequestNode = z.object({
@@ -216,8 +222,19 @@ export function readPullRequestDetail(body: unknown): PullRequestRecord {
     const state = context ? checkState(context) : null;
     if (!context || !state) return [];
     const name = "name" in context ? context.name : "context" in context ? context.context : "";
-    return [{ name: clip(name, 200), state }];
+    const url =
+      "detailsUrl" in context
+        ? context.detailsUrl
+        : "targetUrl" in context
+          ? context.targetUrl
+          : null;
+    // A service sets its own link, so only an ordinary web address is passed on.
+    const link = url && url.length <= 2000 && url.startsWith("https://") ? { url } : {};
+    return [{ name: clip(name, 200), state, ...link }];
   });
+  // Failures first, so the limit on how many are sent never drops one.
+  const rank = { failing: 0, pending: 1, passing: 2, skipped: 3 };
+  checks.sort((a, b) => rank[a.state] - rank[b.state]);
   const described = text(node.body);
   const timeline: PullRequestTimelineEntry[] = [
     ...(node.comments.nodes ?? []).flatMap((comment) => {

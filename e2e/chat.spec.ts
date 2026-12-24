@@ -233,6 +233,7 @@ test("a quoted prompt in a reply copies as the Markdown the agent wrote", async 
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     const quote = page.getByRole("log").locator(".chat-quote");
     await expect(quote.getByText("Part 1: Railway")).toBeVisible();
+    await expect(quote).not.toContainText("browser-complete");
     // A complete block, and no wider than the message it sits in.
     await expect(quote).toHaveCSS("border-right-style", "solid");
     await expect(quote).toHaveCSS("border-bottom-style", "solid");

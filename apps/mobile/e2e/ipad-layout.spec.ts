@@ -93,7 +93,6 @@ for (const [name, pose, sidebarWidth] of [
       width: pose.width - sidebarWidth,
     });
     // Nothing opens the sidebar over the chat, and both panes work at once.
-    await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
     await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
     const composer = await ui.locator(".mobile-pane form").last().boundingBox();
     if (!composer) throw new Error("Missing composer");
@@ -179,6 +178,46 @@ test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async (
   await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
 });
 
+for (const [name, pose] of [
+  ["on its side", duo.unfoldedLandscape],
+  ["upright", duo.unfoldedPortrait],
+] as const)
+  test(`the sidebar of an unfolded iPhone Duo ${name} collapses and comes back`, async ({
+    page,
+  }) => {
+    const ui = await openDuo(page, pose);
+    const sidebar = ui.locator(".mobile-sidebar");
+    const workspace = ui.locator(".mobile-workspace");
+    await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    // Collapsed, the chat has the whole screen and the sidebar is not a drawer over it.
+    await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+    await expect.poll(async () => (await workspace.boundingBox())?.x).toBe(0);
+    expect((await workspace.boundingBox())?.width).toBe(pose.width);
+    const composer = await ui.locator(".mobile-pane form").last().boundingBox();
+    if (!composer) throw new Error("Missing composer");
+    expect(composer.x + composer.width).toBeLessThanOrEqual(pose.width - pose.safe.right);
+    await page.screenshot({ path: test.info().outputPath("duo-collapsed.png") });
+    await ui.getByRole("button", { name: "Expand sidebar", exact: true }).click();
+    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    expect(await workspace.boundingBox()).toMatchObject({ x: 256 });
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+  });
+
+test("a drawer opened folded does not cover the chat of a collapsed sidebar unfolded", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  await ui.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await page.setViewportSize({ width: 466, height: 678 });
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(ui.locator(".mobile-scrim")).toHaveCount(1);
+  await page.setViewportSize({ width: 951, height: 669 });
+  await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+  await expect(ui.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+});
+
 test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
   const ui = await openDuo(page, duo.foldedLandscape);
   await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
@@ -218,7 +257,7 @@ test("the keyboard does not fold an unfolded iPhone Duo's panes away", async ({ 
   const ui = await openDuo(page, duo.unfoldedLandscape);
   await page.setViewportSize({ width: 951, height: 369 });
   await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
-  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
+  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveAccessibleName("Collapse sidebar");
 });
 
 test("a swipe across the docked sidebar does not open Files", async ({ page }) => {
@@ -231,14 +270,21 @@ test("a swipe across the docked sidebar does not open Files", async ({ page }) =
       type,
       touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + 500 }],
     });
+  // Commit by distance even on a slow runner. A shorter gesture depends on velocity
+  // and could pass the sidebar check without exercising the guard.
+  const distance = Math.floor(duo.unfoldedLandscape.width / 4) + 4;
   const swipeLeft = async (from: number) => {
     await touch("touchStart", from);
-    for (const x of [40, 100, 160, 200]) await touch("touchMove", from - x);
-    await touch("touchEnd", from - 200);
+    for (const x of [40, 100, 160, distance]) await touch("touchMove", from - x);
+    await touch("touchEnd", from - distance);
   };
-  await swipeLeft(220);
+  const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
+  if (!sidebar) throw new Error("Missing sidebar");
+  await swipeLeft(sidebar.width - 6);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
   // The same swipe across the chat still opens it.
-  await swipeLeft(700);
+  const chat = await ui.locator(".chat-scroll").first().boundingBox();
+  if (!chat) throw new Error("Missing chat");
+  await swipeLeft(chat.x - frame.x + chat.width - 32);
   await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
 });
