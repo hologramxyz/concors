@@ -149,6 +149,11 @@ export function TeamBotCharacterMark({
     return () => window.clearTimeout(timer);
   }, [landing, landed]);
   const finishing = landing !== landed || (state === "success" && !played);
+  // Once it has worked, its body keeps moving until the clock stops: turned off, it would snap to
+  // rest in one frame (a drop of a pixel or two at 24, mid-hop when a short reply is stored), while
+  // the pause that follows its landing holds whatever pose it is in.
+  const [moved, setMoved] = useState(working);
+  if (working && !moved) setMoved(true);
 
   // Retain the saved body, face and palette even on machines without WebGL.
   const still = () => (
@@ -169,7 +174,7 @@ export function TeamBotCharacterMark({
       state={state ?? (working ? "thinking" : "idle")}
       size={size}
       label=""
-      bodyMotion={working && !reduced}
+      bodyMotion={moved && !reduced}
       furMotion={false}
       brushing={false}
       cursorTracking={animate && !working && !reduced}
