@@ -373,6 +373,20 @@ it("keeps a contiguous tail when jumping on a backward-only daemon", async () =>
   expect(history.getSnapshot().hasEarlier).toBe(false);
   expect(read.mock.calls.every(([cursor]) => cursor.after === undefined)).toBe(true);
 });
+it("rereads rows that were unsettled when it stopped listening", async () => {
+  const { all, history, read } = fixture(100);
+  all[98] = { ...item(98), kind: "user", turnId: "pending:request" };
+  await history.load("latest");
+  history.cancel();
+  // The turn started and failed while no chat or task showed this conversation.
+  all[98] = { ...item(98), kind: "user", turnId: "turn", revision: 1 };
+  all.push({ ...item(100), turnId: "turn" });
+  await history.resume();
+  expect(read).toHaveBeenLastCalledWith({ after: 97 });
+  const { items } = history.getSnapshot();
+  expect(items.map((row) => row.position)).toEqual(all.slice(20).map((row) => row.position));
+  expect(items.find((row) => row.position === 98)?.turnId).toBe("turn");
+});
 it("resumes after a reconnect with only the missed tail, keeping the reader's place", async () => {
   const { all, history, read } = fixture(300);
   await history.load("latest");

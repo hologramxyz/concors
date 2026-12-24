@@ -261,12 +261,17 @@ export class ConversationHistory {
     if (!current.ready || !current.items.length || this.stale) return this.load("latest");
     // A reader paged away from the tail keeps paging forward from where they are.
     if (this.bidirectional && current.hasNewer) return;
-    return this.fetch(this.bidirectional ? "newer" : "latest", true);
+    // The daemon restamps a prompt from its `pending:` turn to the real one once the turn starts.
+    // That changes the row in place, so if nothing was listening, read again from that row and
+    // not only past the last one. Otherwise the prompt never matches its agent's turn.
+    const open = current.items.find((item) => item.turnId?.startsWith("pending:"));
+    return this.fetch(this.bidirectional ? "newer" : "latest", true, undefined, open?.position);
   };
   private fetch = async (
     direction: HistoryDirection,
     resuming = false,
     stillWanted?: () => boolean,
+    from?: number,
   ): Promise<void> => {
     const current = this.snapshot;
     const generation = ++this.generation;
@@ -276,7 +281,7 @@ export class ConversationHistory {
       direction === "earlier" && first
         ? { before: first.position }
         : direction === "newer" && last
-          ? { after: last.position }
+          ? { after: (from ?? last.position + 1) - 1 }
           : {};
     this.update({ loading: direction, error: null });
     try {
