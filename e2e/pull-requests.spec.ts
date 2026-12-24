@@ -2,9 +2,17 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { test, expect, signedIn } from "./signed-in.ts";
 import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
+
+async function showPhoneLayout(page: Page) {
+  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  // During the slide the rail still takes up part of the phone's width.
+  await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "0px");
+  await page.setViewportSize({ width: 390, height: 844 });
+}
 
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0047ab"/></svg>';
@@ -176,8 +184,7 @@ test("on a phone the pull request filters stay in reach", async ({ page }) => {
       .getByRole("button", { name: "Pull requests", exact: true })
       .click();
     // The page alone, full width, as the phone app shows it.
-    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await showPhoneLayout(page);
     const workspace = page.getByRole("button", { name: "Project: All projects" });
     await expect(workspace).toBeInViewport({ ratio: 1 });
     await workspace.click();
@@ -583,8 +590,7 @@ test("projects on two machines that share a repository list it once, by what eac
     await header.click();
     await expect(row(65)).toBeVisible();
 
-    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await showPhoneLayout(page);
     await expect(row(65)).toContainText("Shared studio");
     expect(await card.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("shared-phone.png"), animations: "disabled" });
@@ -686,8 +692,7 @@ test("without write access a pull request offers only its link, and still names 
       "https://github.com/hologram/readonly/pull/5",
     ]);
     await page.screenshot({ path: info.outputPath("readonly-dark.png"), animations: "disabled" });
-    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-    await page.setViewportSize({ width: 390, height: 844 });
+    await showPhoneLayout(page);
     expect(await view.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   } finally {
     await rm(root, { recursive: true, force: true });
