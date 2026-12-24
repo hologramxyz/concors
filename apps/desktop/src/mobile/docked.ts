@@ -22,15 +22,16 @@ export function dockedSidebarWidth(width: number, height: number): number | null
 const SETTLE_MS = 250;
 
 /**
- * The window's docked sidebar width. The keyboard shortens the window without the screen having
+ * The window's size once settled. The keyboard shortens the window without the screen having
  * changed, so typing must not fold the panes away: once the window has settled at a width, the
  * height is the tallest seen there. A turn or a fold changes the width and passes through sizes it
  * does not keep, so until it settles the window is taken as it is.
  */
-export function useDockedSidebarWidth() {
-  const [width, setWidth] = useState(() =>
-    dockedSidebarWidth(window.innerWidth, window.innerHeight),
-  );
+function useSettledWindow() {
+  const [size, setSize] = useState(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
   useEffect(() => {
     const seen = { width: window.innerWidth, height: window.innerHeight };
     let settling: number | undefined;
@@ -41,7 +42,9 @@ export function useDockedSidebarWidth() {
         seen.width = window.innerWidth;
         seen.height = window.innerHeight;
       } else seen.height = Math.max(seen.height, window.innerHeight);
-      setWidth(dockedSidebarWidth(seen.width, seen.height));
+      setSize((size) =>
+        size.width === seen.width && size.height === seen.height ? size : { ...seen },
+      );
     };
     window.addEventListener("resize", resize);
     return () => {
@@ -49,7 +52,29 @@ export function useDockedSidebarWidth() {
       window.clearTimeout(settling);
     };
   }, []);
-  return width;
+  return size;
+}
+
+/** The window's docked sidebar width, which the keyboard never changes. */
+export function useDockedSidebarWidth() {
+  const { width, height } = useSettledWindow();
+  return dockedSidebarWidth(width, height);
+}
+
+/** An unfolded phone on its side is under this tall; the smallest tablet on its side is over it. */
+const SHORT_HEIGHT = 700;
+
+/**
+ * Whether the screen is too short to give the tabs a row of their own above panes side by side.
+ * A tablet has the height, and keeps the strip under its header.
+ */
+export function shortScreen(height: number): boolean {
+  return height < SHORT_HEIGHT;
+}
+
+/** Whether the window is a short screen, which the keyboard never changes. */
+export function useShortScreen() {
+  return shortScreen(useSettledWindow().height);
 }
 
 /** A column narrower than a phone has no room for a chat. */

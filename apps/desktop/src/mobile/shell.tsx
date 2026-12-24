@@ -75,7 +75,13 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
-import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
+import {
+  shownPanes,
+  useDockedSidebarWidth,
+  usePaneColumns,
+  useShortScreen,
+  type PaneRow,
+} from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -306,6 +312,7 @@ function MobileWorkspaceContent({
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
   // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
   const columns = usePaneColumns(dockedWidth);
+  const short = useShortScreen();
   const paneEntries = project ? projectPanes(project) : [];
   const [row, setRow] = useState<PaneRow>({ shown: [] });
   const shownIds = shownPanes(
@@ -1178,6 +1185,8 @@ function MobileWorkspaceContent({
                                 data-pane-columns={
                                   !page && shown.length > 1 ? shown.length : undefined
                                 }
+                                // Too short for the tabs to keep a row of their own.
+                                data-short-screen={short ? "true" : undefined}
                                 // A page shows instead of the pane, so it must not get a chat's layout.
                                 data-pane-profile={page ? undefined : pane?.profile}
                               >
