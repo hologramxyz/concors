@@ -96,17 +96,18 @@ export function WorkingRow({
   arriveAfter?: number | undefined;
   /**
    * What the turn says it is doing (a personal bot's: working-face.ts): the character's state, the
-   * loader and the words. A team bot's turn says nothing, so it thinks with the pulse.
+   * loader and the word. A team bot's turn says nothing more, so it is thinking (THINKING).
    */
   face?: WorkingFace | undefined;
 }) {
-  const status = face.label;
+  // The row shows one short word; its accessible name says in full what the turn does.
+  const status = face.word;
   // In a bot conversation, the working avatar in the bubbles' avatar column, under the last one.
   if (direct)
     return (
       <BubbleWorking
         role="status"
-        aria-label={workingLabel(status)}
+        aria-label={workingLabel(face.label)}
         data-team-working=""
         status={status}
         loader={face.loader}
@@ -122,7 +123,7 @@ export function WorkingRow({
         }
       />
     );
-  return <ChannelReply bot={bot} status={status} text="" />;
+  return <ChannelReply bot={bot} status={status} label={face.label} text="" />;
 }
 
 /**
@@ -132,13 +133,17 @@ export function WorkingRow({
  */
 function ChannelReply({
   bot,
-  status,
+  status = THINKING.word,
+  label = THINKING.label,
   text,
   view,
   turn,
 }: {
   bot: TeamView["bots"][number] | undefined;
+  /** The word on its first line while it works: a team bot's is always Thinking. */
   status?: string | undefined;
+  /** What it is doing in full, for the row's accessible name. */
+  label?: string | undefined;
   text: string;
   view?: TeamView;
   turn?: string | undefined;
@@ -147,7 +152,7 @@ function ChannelReply({
     <div
       {...(text
         ? { "data-team-stream": turn, "aria-busy": true, "aria-live": "off" as const }
-        : { role: "status", "aria-label": workingLabel(status), "data-team-working": "" })}
+        : { role: "status", "aria-label": workingLabel(label), "data-team-working": "" })}
       className="selectable mb-5 min-w-0 wrap-anywhere"
     >
       <div className="mt-3 flex items-start gap-ds-2 py-1">
@@ -180,6 +185,7 @@ export function StreamingReply({
   nearEnd,
   end,
   onText,
+  onTalking,
   avatar,
   arriveAfter,
 }: {
@@ -196,6 +202,8 @@ export function StreamingReply({
   end: RefObject<HTMLDivElement | null>;
   /** What it shows, so the settled reply that replaces it is known as the same words. */
   onText?: (prompt: string, text: string) => void;
+  /** Its first words have arrived: the bot is pleased once (`success`, on its kept avatar). */
+  onTalking?: (prompt: string) => void;
   /**
    * Its avatar in a bot conversation, when the conversation keeps it (useAvatarKeeper) so the
    * stored reply that replaces this row has the very same one.
@@ -207,6 +215,11 @@ export function StreamingReply({
   const text = useReply(team, room, turn, resource);
   const bot = (turn && view.bots.find((b) => b.id === turn.botId)) ?? botOf;
   if (turn && text) onText?.(turn.messageId, text);
+  const talking = !!text;
+  const prompt = turn?.messageId;
+  useEffect(() => {
+    if (talking && prompt) onTalking?.(prompt);
+  }, [talking, prompt, onTalking]);
   useLayoutEffect(() => {
     if (text && nearEnd.current) showEnd(end.current);
   }, [text, nearEnd, end]);
@@ -217,9 +230,14 @@ export function StreamingReply({
       <BubbleLive
         {...(text
           ? { "data-team-stream": turn?.id, "aria-busy": true, "aria-live": "off" as const }
-          : { role: "status", "aria-label": workingLabel(undefined), "data-team-working": "" })}
+          : {
+              role: "status",
+              "aria-label": workingLabel(THINKING.label),
+              "data-team-working": "",
+            })}
         className="selectable wrap-anywhere"
         arriveAfter={arriveAfter}
+        status={THINKING.word}
         text={text}
         avatar={
           avatar ?? (

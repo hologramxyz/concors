@@ -21,10 +21,13 @@ import type { WorkingLoaderKind } from "./working-face";
 export function WorkingStatus({
   label,
   loader,
+  wordless = false,
   className,
 }: {
   label?: string | undefined;
   loader?: WorkingLoaderKind | undefined;
+  /** The dots alone, the words gone at once: the reply's own words are taking their place. */
+  wordless?: boolean;
   className?: string;
 }) {
   return (
@@ -34,7 +37,7 @@ export function WorkingStatus({
       className={cn("flex min-w-0 items-center gap-ds-2 text-xs text-fg-secondary", className)}
     >
       <StatusLoader kind={loader ?? "pulse"} />
-      <StatusWords text={label} />
+      {!wordless && <StatusWords text={label} />}
     </span>
   );
 }
@@ -66,7 +69,7 @@ export function WorkingLoader({ kind }: { kind: WorkingLoaderKind }) {
   );
 }
 
-/** A change of loader cross-fades in the dots' own box, as the words do (StatusWords). */
+/** A change of loader cross-fades in the dots' own box: the dots are never words to read twice. */
 function StatusLoader({ kind }: { kind: WorkingLoaderKind }) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(kind);
@@ -105,42 +108,41 @@ function StatusLoader({ kind }: { kind: WorkingLoaderKind }) {
 }
 
 /**
- * The words cross-fade when they change: the new ones fade in over the old as those fade out, in
- * the same place. Reduced motion swaps them at once.
+ * The words change in turn, never on top of each other: the old ones fade out where they are, then
+ * the new ones fade in in the same place, so no frame shows two sets of words. A change that comes
+ * while the old words are leaving waits for them, and the latest words are the ones that arrive.
+ * They keep to one line, cut short with an ellipsis in a narrow chat. Reduced motion swaps them at
+ * once.
  */
 function StatusWords({ text }: { text: string | undefined }) {
   const reduced = useReducedMotion();
-  const [words, setWords] = useState(text);
-  const [leaving, setLeaving] = useState<{ text: string; key: number }[]>([]);
-  const count = useRef(0);
-  if (text !== words) {
-    if (words && !reduced) setLeaving((rows) => [...rows, { text: words, key: ++count.current }]);
-    setWords(text);
+  const [shown, setShown] = useState(text);
+  const [leaving, setLeaving] = useState(false);
+  if (text !== shown && !leaving) {
+    if (shown && !reduced) setLeaving(true);
+    else setShown(text);
   }
-  if (!words && !leaving.length) return null;
+  if (!shown) return null;
   return (
-    // One cell: the words leaving and arriving sit on top of each other.
-    <span className="agent-shimmer grid min-w-0 *:col-start-1 *:row-start-1">
-      {leaving.map((row) => (
-        <span
-          key={row.key}
-          data-status-leaving=""
-          className="animate-out truncate duration-(--ds-motion-duration-quick-out) ease-ds-in fade-out-0 fill-mode-forwards"
-          onAnimationEnd={() => setLeaving((rows) => rows.filter((r) => r.key !== row.key))}
-        >
-          {row.text}
-        </span>
-      ))}
-      {words && (
-        <span
-          key={words}
-          data-status-words=""
-          title={words}
-          className="truncate motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-quick) motion-safe:ease-ds-out motion-safe:fade-in-0"
-        >
-          {words}
-        </span>
-      )}
+    <span className="agent-shimmer grid min-w-0 grid-cols-1">
+      <span
+        key={shown}
+        {...(leaving ? { "data-status-leaving": "" } : { "data-status-words": "" })}
+        title={shown}
+        className={cn(
+          "truncate",
+          leaving
+            ? "animate-out ease-ds-in animation-duration-(--ds-motion-duration-quick-out) fade-out-0 fill-mode-forwards"
+            : "motion-safe:animate-in motion-safe:ease-ds-out motion-safe:animation-duration-(--ds-motion-duration-quick) motion-safe:fade-in-0",
+        )}
+        onAnimationEnd={(event) => {
+          if (!leaving || event.target !== event.currentTarget) return;
+          setLeaving(false);
+          setShown(text);
+        }}
+      >
+        {shown}
+      </span>
     </span>
   );
 }

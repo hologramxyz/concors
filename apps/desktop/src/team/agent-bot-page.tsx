@@ -1,4 +1,4 @@
-import { machineHistory } from "./machine-history";
+import { machineHistory, writingReply } from "./machine-history";
 import { MessageAttachments } from "@/agents/attachment-preview";
 import { useFollowUpMode } from "@/agents/follow-ups";
 import { useMemo, useState } from "react";
@@ -14,6 +14,7 @@ import { useConversation } from "@/agents/conversation";
 import { THINKING_ALOUD, workingFace } from "./working-face";
 import { useViewedAgent } from "@/notifications/context";
 import { PendingInput } from "@/agents/pending-input";
+import { RevealList } from "@/components/ui/reveal";
 import { approvalItemId } from "@/agents/approval-details";
 import { AgentModelPicker } from "@/agents/model-picker";
 import { taskOperation } from "@/personal/task-operation";
@@ -262,6 +263,9 @@ function MachineConversation({
             ? workingFace(history.turnStatus, agent.turnId)
             : // Shown only between your send and the turn starting: thinking, in words.
               THINKING_ALOUD,
+        writing: working
+          ? writingReply(history.items, history.turnStatus, agent.turnId)
+          : undefined,
         disabled,
         revision: history.items.at(-1)?.revision ?? 0,
         loading: !!history.loading,
@@ -347,18 +351,23 @@ function MachineConversation({
                 ))}
               </div>
             )}
-            {agent.pending.map((pending) => (
-              <PendingInput
-                key={pending.id}
-                pending={pending}
-                item={history.items.find((item) => item.id === approvalItemId(pending))}
-                disabled={disabled || busy}
-                reveal
-                onRespond={(value) =>
-                  control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
-                }
-              />
-            ))}
+            {/* An approval or question opens its room above the composer as it arrives and closes
+                it as it goes, and the thread above keeps its last line in view on every frame of
+                both (glide-end.ts), rather than all moving in one. */}
+            <RevealList>
+              {agent.pending.map((pending) => (
+                <PendingInput
+                  key={pending.id}
+                  pending={pending}
+                  item={history.items.find((item) => item.id === approvalItemId(pending))}
+                  disabled={disabled || busy}
+                  reveal
+                  onRespond={(value) =>
+                    control({ kind: "respond", sessionId, pendingId: pending.id, ...value })
+                  }
+                />
+              ))}
+            </RevealList>
             {problem && (
               <p role="alert" className="mb-ds-2 text-xs text-status-danger">
                 {problem}

@@ -31,9 +31,13 @@ import { WorkingStatus } from "./working-status";
 /**
  * A row arriving at the foot of the chat: a short fade as it rises from just below its place
  * (`base`, `out`). Reduced motion: it is simply there.
+ *
+ * The length is the animation's own (`animation-duration-*`), not `duration-*`, which would also give
+ * the element a transition of that length on every property: a streaming bubble's size would then
+ * lag behind its words.
  */
 export const ARRIVE =
-  "motion-safe:animate-in motion-safe:duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+  "motion-safe:animate-in motion-safe:animation-duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
 /**
  * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
@@ -320,14 +324,23 @@ export function BubbleWorking({
 export function BubbleLive({
   avatar,
   status,
+  loader,
   text,
   arriveAfter,
+  grouped = false,
   children,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children"> & {
   avatar: ReactNode;
   status?: string | undefined;
+  /**
+   * It follows the bot's own message in one group (a personal bot's checklist): 4 above it, not 16,
+   * as the reply will have once it is stored with that group, so nothing moves when it is.
+   */
+  grouped?: boolean;
+  /** How the dots move while it works (working-face.ts): a personal bot's turn says. */
+  loader?: WorkingLoaderKind | undefined;
   /** The row arrives like a message, this many ms from now (useArrival). */
   arriveAfter?: number | undefined;
   /** The reply's words so far; empty while it works. */
@@ -353,9 +366,14 @@ export function BubbleLive({
   return (
     <div
       data-bubble-row="bot"
-      data-first=""
+      data-first={grouped ? undefined : ""}
       data-last=""
-      className={cn("mt-ds-4 flex min-w-0 flex-col", arrival.className, className)}
+      className={cn(
+        "flex min-w-0 flex-col",
+        grouped ? "mt-ds-1" : "mt-ds-4",
+        arrival.className,
+        className,
+      )}
       style={arrival.style}
       {...props}
     >
@@ -376,14 +394,16 @@ export function BubbleLive({
                 "flex max-w-full min-w-0 items-center",
                 ONE_LINE_BUBBLE,
                 talking
-                  ? "pointer-events-none absolute bottom-0 left-0 animate-out duration-(--ds-motion-duration-base-out) ease-ds-in fade-out-0 fill-mode-forwards"
+                  ? "pointer-events-none absolute bottom-0 left-0 animate-out ease-ds-in animation-duration-(--ds-motion-duration-quick-out) fade-out-0 fill-mode-forwards"
                   : undefined,
               )}
               onAnimationEnd={(event) => {
                 if (talking && event.target === event.currentTarget) setLeaving(false);
               }}
             >
-              <WorkingStatus label={status} />
+              {/* The reply's first words take the status's place: its words go at once, so they
+                  are never drawn under the reply's, and only the dots fade out. */}
+              <WorkingStatus label={status} loader={loader} wordless={talking} />
             </div>
           )}
           {talking && (

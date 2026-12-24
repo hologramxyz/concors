@@ -93,11 +93,22 @@ const REST_FRAME: RigFrame = {
 };
 
 /**
+ * How long a character keeps its clock running after it stops working, or after a one-shot such as
+ * `success` lands, so the pose it moves to (a state's pose takes about half a second,
+ * docs/states.md) is reached before it pauses rather than frozen halfway.
+ */
+const LANDING_MS = 800;
+
+/**
  * Renders a Team Bot as a live 3D character via `@concors/supervisor-character`.
  * When `working` is true, the character acts the `thinking` state with body motion; otherwise it
  * sits still (for compact sidebar/message marks) or gently idles (for large hero/details avatars).
  * Each new `glance` makes a still mark play Attentive's entrance once (the eyes pop open and look
  * towards the pointer, the body still), ease back to idle and stop again; reduced motion skips it.
+ *
+ * A still character is paused, but only once it has finished what it was doing: when its work
+ * ends, and while a `success` plays (a reply's first words), it runs on until the face has played
+ * and settled to idle (`onSettle`), then a moment more for the pose to land.
  */
 export function TeamBotCharacterMark({
   name,
@@ -120,6 +131,29 @@ export function TeamBotCharacterMark({
   const reduced = useReducedMotion();
   const appearance = useMemo(() => resolveBotAppearance(name, stored), [name, stored]);
   const glancing = useGlance(glance, !reduced && !working && !animate);
+  const running = working || animate;
+  // Each request for the clock to run on a moment (work ending, a one-shot landing), and the last
+  // one that has run out.
+  const [landing, setLanding] = useState(0);
+  const [landed, setLanded] = useState(0);
+  const [wasRunning, setWasRunning] = useState(running);
+  if (wasRunning !== running) {
+    setWasRunning(running);
+    if (!running) setLanding((n) => n + 1);
+  }
+  // A success that has not played yet holds the clock until it settles.
+  const [shownState, setShownState] = useState(state);
+  const [played, setPlayed] = useState(false);
+  if (shownState !== state) {
+    setShownState(state);
+    setPlayed(false);
+  }
+  useEffect(() => {
+    if (landing === landed) return;
+    const timer = window.setTimeout(() => setLanded(landing), LANDING_MS);
+    return () => window.clearTimeout(timer);
+  }, [landing, landed]);
+  const finishing = landing !== landed || (state === "success" && !played);
 
   // Retain the saved body, face and palette even on machines without WebGL.
   const still = () => (
@@ -144,7 +178,11 @@ export function TeamBotCharacterMark({
       furMotion={false}
       brushing={false}
       cursorTracking={(animate || !!glancing) && !working && !reduced}
-      paused={reduced || (!working && !animate && !glancing)}
+      paused={reduced || (!running && !finishing && !glancing)}
+      onSettle={() => {
+        setPlayed(true);
+        setLanding((n) => n + 1);
+      }}
       renderUnavailable={still}
     />
   );
