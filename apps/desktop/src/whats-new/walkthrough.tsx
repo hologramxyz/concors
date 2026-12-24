@@ -3,19 +3,27 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ClipFrame } from "./clip";
+import { walkthroughMedia, type MediaLibrary } from "./clips";
 import type { Highlight } from "./model";
 import { HighlightPreview } from "./previews";
+
+const cardTitle = "mb-1 text-[24px] leading-tight font-semibold tracking-tight";
+const cardBody = "text-sm leading-relaxed";
 
 export function Walkthrough({
   version,
   cards,
   onClose,
   returnFocus,
+  media: library,
 }: {
   version: string;
   cards: readonly Highlight[];
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
+  /** The clips and stills to look cards up in; the bundled ones unless a story says otherwise. */
+  media?: MediaLibrary;
 }) {
   const [step, setStep] = useState(0);
   const primary = useRef<HTMLButtonElement>(null);
@@ -23,6 +31,8 @@ export function Walkthrough({
   const index = Math.min(step, last);
   const card = cards[index];
   if (!card) return null;
+  // Pictures on every page or none, so the dialog keeps its height and no page shows an empty band.
+  const media = walkthroughMedia(cards, library)?.[index];
   const move = (next: number) => {
     const to = Math.min(last, Math.max(0, next));
     if (to === 0 && index > 0 && document.activeElement?.hasAttribute("data-walkthrough-back"))
@@ -35,8 +45,9 @@ export function Walkthrough({
         className="max-w-[560px] gap-5 p-6 sm:gap-[20px] sm:p-[24px]"
         closeLabel="Close What’s new"
         onOpenAutoFocus={(event) => {
+          // The dialog itself, not a button: opening it is not a reason to draw a focus ring.
           event.preventDefault();
-          primary.current?.focus();
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
         }}
         onCloseAutoFocus={(event) => {
           const target = returnFocus();
@@ -57,22 +68,28 @@ export function Walkthrough({
           <Sparkles className="size-ds-icon-lg shrink-0 text-fg-primary" aria-hidden="true" />
           What’s new in v{version}
         </DialogTitle>
+        {media && <ClipFrame key={`clip-${index}`} media={media} />}
         <HighlightPreview key={index} demo={card.demo} />
-        <div aria-live="polite" aria-atomic="true">
-          <span className="sr-only">
-            Step {index + 1} of {cards.length}
-          </span>
-          <h2 className="mb-1 text-[24px] leading-tight font-semibold tracking-tight">
-            {card.title}
-          </h2>
-          <DialogDescription className="text-sm leading-relaxed">{card.body}</DialogDescription>
-        </div>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 border-t pt-3">
-          <div>
-            <Button variant="ghost" className="text-muted-foreground" onClick={onClose}>
-              Skip
-            </Button>
+        {/* Every card takes the same grid cell, so the tallest sets the height on every page. */}
+        <div className="grid">
+          <div aria-live="polite" aria-atomic="true" className="[grid-area:1/1]">
+            <span className="sr-only">
+              Step {index + 1} of {cards.length}
+            </span>
+            <h2 className={cardTitle}>{card.title}</h2>
+            <DialogDescription className={cardBody}>{card.body}</DialogDescription>
           </div>
+          {cards.map((other, i) => (
+            <div key={i} aria-hidden="true" className="invisible [grid-area:1/1]">
+              <p className={cardTitle}>{other.title}</p>
+              <p className={cardBody}>{other.body}</p>
+            </div>
+          ))}
+        </div>
+        {/* The close button is the only way out before the end, so the footer is pages and moves:
+            dots on the left, Back and Next on the right. Next keeps its place, and Back appears
+            beside it from the second page. */}
+        <div className="flex items-center justify-between gap-ds-2 border-t pt-3">
           <div className="flex" role="group" aria-label="Walkthrough steps">
             {cards.length > 1 &&
               cards.map((highlight, i) => (
@@ -97,7 +114,7 @@ export function Walkthrough({
           </div>
           <div className="flex justify-end gap-2">
             {index > 0 && (
-              <Button data-walkthrough-back="" variant="outline" onClick={() => move(index - 1)}>
+              <Button data-walkthrough-back="" variant="ghost" onClick={() => move(index - 1)}>
                 Back
               </Button>
             )}

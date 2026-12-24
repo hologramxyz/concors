@@ -92,15 +92,18 @@
   "0.20.21": [
     {
       "title": "Make a bot from its character",
-      "body": "New bot opens the character board, and a name is all it needs: its role comes from the name."
+      "body": "New bot opens the character board, and a name is all it needs: its role comes from the name.",
+      "clip": "bot-from-character"
     },
     {
       "title": "Faster first file open",
-      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash."
+      "body": "The first source file you open in Files now shows the editor right away instead of a brief plain-text flash.",
+      "clip": "faster-file-open"
     },
     {
       "title": "Faster Plugins settings",
-      "body": "The Plugins settings page loads in one round trip instead of two."
+      "body": "The Plugins settings page loads in one round trip instead of two.",
+      "clip": "plugins-settings"
     }
   ]
 }

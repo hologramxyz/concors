@@ -1,4 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { useSave } from "./use-save";
+import type { FileToSave } from "@/tauri";
 import {
   Dialog,
   DialogContent,
@@ -9,65 +11,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { Check, Download, File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
+import { File, ImageOff, LoaderCircle, ZoomIn, ZoomOut } from "lucide-react";
 import type { AgentAttachment, AgentItem } from "@concors/protocol";
 import { Button } from "@/components/ui/button";
 import { TerminalConnectionContext } from "@/terminal/connection-context";
-import { canSaveFiles, saveAttachment, type FileToSave } from "@/tauri";
-import { openDemo } from "@/tauri/open-page";
+import { openDemo, pageTabs } from "@/tauri/open-page";
+import { PageTabContext } from "@/files/context";
 import { cachedAttachment, isPreviewableImage, loadAttachment } from "./attachment-cache";
-import { downloadName } from "./download-name";
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from "@/files/zoom";
 import { ZoomableImage } from "@/files/zoomable-image";
 import { CompactLayoutContext } from "@/components/compact-layout";
-import { staticDemo } from "./static-demo";
 const PdfView = lazy(() => import("@/files/pdf-view"));
-
-/** Saving a file from a preview, with its progress for the button and any error for the dialog. */
-function useSave(file: FileToSave | null) {
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (state !== "saved") return;
-    const timer = setTimeout(() => setState("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [state]);
-  const save = async () => {
-    if (!file || state === "saving") return;
-    setState("saving");
-    setError(null);
-    try {
-      await saveAttachment({ ...file, name: downloadName(file.name, file.mime) });
-      setState("saved");
-    } catch (cause) {
-      setState("idle");
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
-  const button = file ? (
-    <SidebarTooltip
-      place="title-bar"
-      content={state === "saved" ? (canSaveFiles ? "Saved to Downloads" : "Saved") : "Download"}
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`Download ${file.name}`}
-        disabled={state === "saving"}
-        onClick={() => void save()}
-      >
-        {state === "saving" ? (
-          <LoaderCircle className="size-ds-icon-sm animate-spin" />
-        ) : state === "saved" ? (
-          <Check className="size-ds-icon-sm" />
-        ) : (
-          <Download className="size-ds-icon-sm" />
-        )}
-      </Button>
-    </SidebarTooltip>
-  ) : null;
-  return { button, error };
-}
 
 /** A message's attachments: images as square thumbnails side by side, other files after them. */
 export function MessageAttachments({
@@ -312,39 +266,95 @@ export function ImageThumbnail({
   );
 }
 
+/** HTML deliverables open directly. User uploads and other files keep the attachment dialog. */
 export function AttachmentPreview({
   item,
   attachment,
   index,
   label,
-  interactive = false,
 }: {
   item: AgentItem;
   attachment: { name: string; mime: string };
   index: number;
   label?: ReactNode;
-  interactive?: boolean;
 }) {
+  const htmlPreview = item.kind === "assistant" && attachment.mime === "text/html";
   const connection = useContext(TerminalConnectionContext);
+  // In a project's chat, a page opens in a tab there; anywhere else, in the browser.
+  const openTab = useContext(PageTabContext);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<AgentAttachment | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [demoError, setDemoError] = useState<string | null>(null);
-  const save = useSave(value);
+  const [opening, setOpening] = useState(false);
+  const load = async () => {
+    if (!connection) throw new Error("Reconnect to preview this attachment.");
+    return loadAttachment(connection, item.sessionId, item.id, index);
+  };
+  // A demo opens on click, so its download sits beside it in the message rather than in a dialog.
+  const save = useSave(
+    value,
+    htmlPreview
+      ? {
+          name: attachment.name,
+          // Not kept: only an opened demo is, once it could be read.
+          load,
+          className: "mobile-copy-button ml-ds-1 inline-flex align-middle",
+          // What went wrong shows in the dialog, as a demo's other errors do.
+          onError: () => {
+            setError(null);
+            setOpen(true);
+          },
+        }
+      : undefined,
+  );
+  const loadPage = async () => {
+    if (value) return value;
+    const page = await load();
+    // Validate the bytes before caching them so a failed read can be retried.
+    atob(page.data);
+    setValue(page);
+    return page;
+  };
+  const showDemo = async () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
+    try {
+      if (pageTabs && openTab) {
+        const page = await loadPage();
+        openTab({
+          id: `page:${item.sessionId}:${item.id}:${index}`,
+          name: attachment.name,
+          mime: page.mime,
+          data: page.data,
+        });
+        return;
+      }
+      // Called from the click itself, before anything is awaited: a browser only opens a tab then.
+      await openDemo(
+        attachment.name,
+        loadPage().then((page) => page.data),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open demo.");
+      setOpen(true);
+    } finally {
+      setOpening(false);
+    }
+  };
   const show = async () => {
     setError(null);
     if (value) return;
     try {
-      if (!connection) throw new Error("Reconnect to preview this attachment.");
-      const attachment = await loadAttachment(connection, item.sessionId, item.id, index);
+      const attachment = await load();
       if (attachment.mime === "application/pdf" || /\.pdf$/i.test(attachment.name))
         setPdf(Uint8Array.from(atob(attachment.data), (char) => char.charCodeAt(0)));
       let previewText: string | null = null;
       if (
-        (attachment.mime.startsWith("text/") && !interactive) ||
+        attachment.mime.startsWith("text/") ||
         ["application/json", "application/xml"].includes(attachment.mime)
       ) {
         try {
@@ -366,11 +376,22 @@ export function AttachmentPreview({
       <DialogTrigger asChild>
         <button
           type="button"
-          onClick={() => void show()}
+          // A demo opens in its own view: its button must not open, or announce, the dialog.
+          {...(htmlPreview && {
+            "aria-haspopup": undefined,
+            "aria-expanded": undefined,
+            "aria-controls": undefined,
+            "aria-busy": opening || undefined,
+          })}
+          onClick={(event) => {
+            if (!htmlPreview) return void show();
+            event.preventDefault();
+            void showDemo();
+          }}
           className={
             label === undefined
               ? "flex max-w-full items-center gap-2 rounded-md border px-2.5 py-2 text-sm hover:bg-muted"
-              : "inline cursor-pointer text-primary underline underline-offset-2"
+              : "inline cursor-pointer text-primary underline underline-offset-2 aria-busy:cursor-progress"
           }
         >
           {label ?? (
@@ -379,39 +400,34 @@ export function AttachmentPreview({
               <span className="truncate">{attachment.name}</span>
             </>
           )}
+          {opening && (
+            <LoaderCircle
+              className="ml-ds-1 inline size-ds-icon-xs shrink-0 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
         </button>
       </DialogTrigger>
+      {htmlPreview && save.button}
       <DialogContent
         size="wide"
         closeLabel="Close attachment"
         className="max-w-5xl overflow-hidden"
-        headerActions={save.button}
+        headerActions={htmlPreview ? undefined : save.button}
       >
-        <DialogHeader className={save.button ? "pr-20" : undefined}>
+        <DialogHeader className={save.button && !htmlPreview ? "pr-20" : undefined}>
           <DialogTitle className="truncate">{attachment.name}</DialogTitle>
           <DialogDescription className="sr-only">
             Attachment sent with this message.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {error ? (
+          {htmlPreview ? (
+            <p role="alert">{error ?? save.error}</p>
+          ) : error ? (
             <p role="alert">{error}</p>
           ) : !value ? (
             <p role="status">Loading attachment…</p>
-          ) : interactive ? (
-            <Button
-              onClick={() => {
-                setDemoError(null);
-                void openDemo(
-                  value.name,
-                  Promise.resolve().then(() => staticDemo(value.data)),
-                ).catch((cause) =>
-                  setDemoError(cause instanceof Error ? cause.message : "Could not open demo."),
-                );
-              }}
-            >
-              Open interactive demo
-            </Button>
           ) : pdf ? (
             <div className="flex min-h-0 flex-col gap-2">
               <div
@@ -456,9 +472,9 @@ export function AttachmentPreview({
           ) : (
             <p className="text-sm">Download this attachment to open it.</p>
           )}
-          {(demoError || save.error) && (
+          {save.error && !htmlPreview && (
             <p role="alert" className="mt-3 text-sm text-destructive">
-              {demoError || save.error}
+              {save.error}
             </p>
           )}
         </DialogBody>

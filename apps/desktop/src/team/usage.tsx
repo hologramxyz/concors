@@ -83,7 +83,7 @@ export function UsageSettings() {
                           {new Date(row.at).toLocaleString([], {
                             month: "short",
                             day: "numeric",
-                            hour: "2-digit",
+                            hour: "numeric",
                             minute: "2-digit",
                           })}
                         </span>

@@ -283,7 +283,7 @@ export const STAGES = [
   { id: "done", name: "Done" },
 ] as const;
 export function shortTime(at: string) {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 export type ChannelNotif = "all" | "mentions" | "muted";

@@ -68,6 +68,7 @@ import { MobileAccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./bridge";
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
+import { shownPanes, useDockedSidebarWidth, usePaneColumns, type PaneRow } from "./docked";
 import { useSidebarGesture } from "./sidebar-gesture";
 import { SettingsDrawer } from "./settings-drawer";
 import { MobileTabStrip } from "./tab-strip";
@@ -165,7 +166,17 @@ function MobileWorkspaceContent({
   connection: DaemonConnection | null;
 }) {
   const files = useFiles();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Docked, the sidebar stays beside the chat and is never opened over it.
+  const dockedWidth = useDockedSidebarWidth();
+  const docked = dockedWidth !== null;
+  const [sidebarRequested, setSidebarOpen] = useState(false);
+  const sidebarOpen = sidebarRequested && !docked;
+  // A request made on one side of the fold must not open the sidebar on the other.
+  const [wasDocked, setWasDocked] = useState(docked);
+  if (wasDocked !== docked) {
+    setWasDocked(docked);
+    setSidebarOpen(false);
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** A full-height page over the workspace; Pull requests may show one workspace. */
   const [route, setPage] = useState<
@@ -217,7 +228,8 @@ function MobileWorkspaceContent({
     [host.machineId],
   );
   const newWorkspace = useNewWorkspace(connection, onWorkspaceCreated);
-  const [width, setWidth] = useState(() => Math.min(320, window.innerWidth * 0.84));
+  const [drawerWidth, setWidth] = useState(() => Math.min(320, window.innerWidth * 0.84));
+  const width = dockedWidth ?? drawerWidth;
   const sidebar = useRef<HTMLElement>(null);
   const pullRequestsScroll = useRef<HTMLDivElement>(null);
   const workspace = replica?.machineId === host.machineId ? replica.workspace : null;
@@ -281,6 +293,19 @@ function MobileWorkspaceContent({
       ? resolveMobileSelection(workspace, picked ? local.target : (host.lastTarget ?? {}))
       : null);
   const { project, tab, pane } = selected ?? { project: null, tab: null, pane: null };
+  // Unfolded, the project's panes sit side by side instead of one at a time behind their tabs.
+  const columns = usePaneColumns(dockedWidth);
+  const paneEntries = project ? projectPanes(project) : [];
+  const [row, setRow] = useState<PaneRow>({ shown: [] });
+  const shownIds = shownPanes(
+    paneEntries.map((item) => ({ id: item.pane.id, chat: item.pane.profile === "chat" })),
+    pane?.id,
+    row,
+    columns,
+  );
+  if (shownIds.join() !== row.shown.join() || pane?.id !== row.selected)
+    setRow({ shown: shownIds, selected: pane?.id });
+  const shown = shownIds.flatMap((id) => paneEntries.find((item) => item.pane.id === id) ?? []);
   const remembered = useRef<string | null>(null);
   useEffect(() => {
     if (!picked || local.target.sessionId || !host.machineId || !project || !tab || !pane) return;
@@ -320,7 +345,7 @@ function MobileWorkspaceContent({
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const gesture = useSidebarGesture(sidebarOpen, setSidebarOpen, width, {
     direction: 1,
-    enabled: !files.sidebar.open,
+    enabled: !files.sidebar.open && !docked,
   });
   const filesGesture = useSidebarGesture(files.sidebar.open, files.sidebar.setOpen, viewportWidth, {
     direction: -1,
@@ -480,6 +505,59 @@ function MobileWorkspaceContent({
     setSidebarOpen(false);
     setError(null);
   };
+  // The selected pane is the one being typed in. A touch selects it below; these cover what a touch
+  // on the web page does not: the native composer, which takes its taps itself and only marks its
+  // form expanded, and a shortcut that selects a shown pane while the keyboard is in another.
+  const [panesElement, setPanesElement] = useState<HTMLElement | null>(null);
+  const projectId = project?.id;
+  const selectedPaneId = pane?.id;
+  const selectPane = useEffectEvent((paneId: string) => {
+    const item = paneEntries.find((entry) => entry.pane.id === paneId);
+    if (projectId && item && paneId !== selectedPaneId)
+      select({ projectId, tabId: item.tab.id, paneId });
+  });
+  useEffect(() => {
+    const root = panesElement;
+    if (!root) return;
+    const typedIn = (target: Node | null) => {
+      const column =
+        target instanceof Element ? target.closest<HTMLElement>(".mobile-pane-column") : null;
+      if (column?.dataset.paneId) selectPane(column.dataset.paneId);
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        if ((record.target as Element).getAttribute("data-expanded") === "true")
+          typedIn(record.target);
+    });
+    observer.observe(root, { subtree: true, attributeFilter: ["data-expanded"] });
+    return () => observer.disconnect();
+  }, [panesElement]);
+  // Which pane the keyboard was last in. Picking a tab moves focus to the tab's button, so the
+  // pane it left is remembered until focus goes somewhere that is neither a pane nor the tabs.
+  const typingIn = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const column = target?.closest<HTMLElement>(".mobile-pane-column");
+      if (column) typingIn.current = column.dataset.paneId ?? null;
+      else if (!target?.closest(".mobile-tab-strip")) typingIn.current = null;
+    };
+    document.addEventListener("focusin", focus);
+    return () => document.removeEventListener("focusin", focus);
+  }, []);
+  const sideBySide = shown.length > 1;
+  useEffect(() => {
+    const from = typingIn.current;
+    if (!panesElement || !sideBySide || !selectedPaneId || !from || from === selectedPaneId) return;
+    const column = panesElement.querySelector<HTMLElement>(
+      `.mobile-pane-column[data-pane-id="${CSS.escape(selectedPaneId)}"]`,
+    );
+    // A chat's composer rather than an agent question's field; a terminal's own input.
+    (
+      column?.querySelector<HTMLElement>("[data-composer-surface] textarea") ??
+      column?.querySelector<HTMLElement>(".xterm-helper-textarea")
+    )?.focus({ preventScroll: true });
+  }, [panesElement, sideBySide, selectedPaneId]);
   const selectProject = (projectId: string) => {
     const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
@@ -633,6 +711,13 @@ function MobileWorkspaceContent({
     const next = entries[(index + delta + entries.length) % entries.length];
     if (next) select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
   };
+  // Side by side, left and right mean the pane on that side; past the edge they turn to the tabs.
+  const focusSide = (delta: number) => {
+    const next = shown[shown.findIndex((item) => item.pane.id === pane?.id) + delta];
+    if (project && shown.length > 1 && next)
+      select({ projectId: project.id, tabId: next.tab.id, paneId: next.pane.id });
+    else cycleTab(delta);
+  };
   const commandsAvailable = (unobscured && !page) || searchOpen;
   useCommand("search", commandsAvailable, () => setSearchOpen((open) => !open));
   useCommand("settings", commandsAvailable, () => openSettings());
@@ -685,9 +770,9 @@ function MobileWorkspaceContent({
   useCommand("resume-chat", commandsAvailable && canEdit && !!project, () => setResumeOpen(true));
   useCommand("previous-tab", commandsAvailable && !!tab, () => cycleTab(-1));
   useCommand("next-tab", commandsAvailable && !!tab, () => cycleTab(1));
-  useCommand("focus-left", commandsAvailable && !!pane, () => cycleTab(-1));
+  useCommand("focus-left", commandsAvailable && !!pane, () => focusSide(-1));
   useCommand("focus-up", commandsAvailable && !!pane, () => cycleTab(-1));
-  useCommand("focus-right", commandsAvailable && !!pane, () => cycleTab(1));
+  useCommand("focus-right", commandsAvailable && !!pane, () => focusSide(1));
   useCommand("focus-down", commandsAvailable && !!pane, () => cycleTab(1));
   return (
     <TeamProvider
@@ -752,10 +837,17 @@ function MobileWorkspaceContent({
                     <div
                       className="mobile-shell"
                       data-sidebar-open={sidebarOpen}
+                      data-sidebar-docked={docked}
                       data-files-open={files.sidebar.open}
                       onPointerDownCapture={(event) => {
                         gesture.handlers.onPointerDown(event);
-                        filesGesture.handlers.onPointerDown(event);
+                        // Files opens from the chat. A swipe across the docked sidebar is not one.
+                        if (
+                          !docked ||
+                          files.sidebar.open ||
+                          !sidebar.current?.contains(event.target as Node)
+                        )
+                          filesGesture.handlers.onPointerDown(event);
                       }}
                       onPointerMoveCapture={(event) => {
                         gesture.handlers.onPointerMove(event);
@@ -784,8 +876,8 @@ function MobileWorkspaceContent({
                         role={sidebarOpen ? "dialog" : undefined}
                         aria-label="Workspace sidebar"
                         aria-modal={sidebarOpen || undefined}
-                        aria-hidden={!sidebarOpen}
-                        inert={!sidebarOpen}
+                        aria-hidden={!(sidebarOpen || (docked && !files.sidebar.open))}
+                        inert={!(sidebarOpen || (docked && !files.sidebar.open))}
                         className="mobile-sidebar"
                         style={{ width }}
                       >
@@ -920,9 +1012,12 @@ function MobileWorkspaceContent({
                         style={
                           {
                             "--mobile-settle": gesture.settle,
-                            "--mobile-workspace-reveal": Math.min(1, gesture.offset / 32),
-                            transform: `translateX(${gesture.offset}px)`,
-                            transition: gesture.dragging ? "none" : undefined,
+                            "--mobile-workspace-reveal": docked
+                              ? 1
+                              : Math.min(1, gesture.offset / 32),
+                            left: docked ? width : undefined,
+                            transform: docked ? undefined : `translateX(${gesture.offset}px)`,
+                            transition: gesture.dragging || docked ? "none" : undefined,
                           } as CSSProperties
                         }
                       >
@@ -934,17 +1029,19 @@ function MobileWorkspaceContent({
                         >
                           <header className="mobile-header">
                             <div className="mobile-header-row">
-                              <NativeHeaderButton
-                                icon="menu"
-                                id="mobile-sidebar-toggle"
-                                className="mobile-icon mobile-glass"
-                                aria-label="Open sidebar"
-                                aria-controls="mobile-sidebar"
-                                aria-expanded={sidebarOpen}
-                                onClick={() => setSidebarOpen(true)}
-                              >
-                                <Menu />
-                              </NativeHeaderButton>
+                              {!docked && (
+                                <NativeHeaderButton
+                                  icon="menu"
+                                  id="mobile-sidebar-toggle"
+                                  className="mobile-icon mobile-glass"
+                                  aria-label="Open sidebar"
+                                  aria-controls="mobile-sidebar"
+                                  aria-expanded={sidebarOpen}
+                                  onClick={() => setSidebarOpen(true)}
+                                >
+                                  <Menu />
+                                </NativeHeaderButton>
+                              )}
                               {page ? (
                                 <h1 className="min-w-0 flex-1 truncate text-base font-medium">
                                   {page.kind === "teams" ? (
@@ -1049,7 +1146,11 @@ function MobileWorkspaceContent({
                             <PaneVisibilityContext value={unobscured}>
                               <main
                                 className="mobile-pane"
-                                data-pane-id={pane?.id}
+                                ref={setPanesElement}
+                                data-pane-id={page ? undefined : pane?.id}
+                                data-pane-columns={
+                                  !page && shown.length > 1 ? shown.length : undefined
+                                }
                                 // A page shows instead of the pane, so it must not get a chat's layout.
                                 data-pane-profile={page ? undefined : pane?.profile}
                               >
@@ -1107,32 +1208,53 @@ function MobileWorkspaceContent({
                                     />
                                   </div>
                                 ) : project && tab && pane ? (
-                                  <ProjectFileLinks
-                                    // A chat stays where it started; the workspace may follow a terminal.
-                                    project={
-                                      pane.profile === "chat" && pane.directory
-                                        ? { ...project, directory: pane.directory }
-                                        : project
-                                    }
-                                  >
-                                    {pane.profile === "chat" ? (
-                                      <ChatPane
-                                        key={`${host.machineId}:${pane.id}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    ) : (
-                                      <TerminalPane
-                                        key={`${host.machineId}:${pane.id}:${pane.profile}:${pane.terminalProfile?.id}:${pane.terminalProfile?.version}`}
-                                        project={project}
-                                        tab={tab}
-                                        node={pane}
-                                        canEdit={canEdit}
-                                      />
-                                    )}
-                                  </ProjectFileLinks>
+                                  shown.map((item) => (
+                                    <section
+                                      key={item.pane.id}
+                                      className="mobile-pane-column"
+                                      data-pane-id={item.pane.id}
+                                      data-pane-profile={item.pane.profile}
+                                      // Touching a pane makes it the one the tabs and shortcuts act on.
+                                      onPointerDownCapture={() => {
+                                        // A touch while typing puts the keyboard where it lands;
+                                        // moving it first shifts the composer from under the finger.
+                                        if (typingIn.current) typingIn.current = item.pane.id;
+                                        if (item.pane.id !== pane.id)
+                                          select({
+                                            projectId: project.id,
+                                            tabId: item.tab.id,
+                                            paneId: item.pane.id,
+                                          });
+                                      }}
+                                    >
+                                      <ProjectFileLinks
+                                        // A chat stays where it started; the workspace may follow a terminal.
+                                        project={
+                                          item.pane.profile === "chat" && item.pane.directory
+                                            ? { ...project, directory: item.pane.directory }
+                                            : project
+                                        }
+                                      >
+                                        {item.pane.profile === "chat" ? (
+                                          <ChatPane
+                                            key={`${host.machineId}:${item.pane.id}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        ) : (
+                                          <TerminalPane
+                                            key={`${host.machineId}:${item.pane.id}:${item.pane.profile}:${item.pane.terminalProfile?.id}:${item.pane.terminalProfile?.version}`}
+                                            project={project}
+                                            tab={item.tab}
+                                            node={item.pane}
+                                            canEdit={canEdit}
+                                          />
+                                        )}
+                                      </ProjectFileLinks>
+                                    </section>
+                                  ))
                                 ) : host.capabilities.remoteAccess &&
                                   host.machineId &&
                                   !workspace ? (
@@ -1181,14 +1303,17 @@ function MobileWorkspaceContent({
                                           Manage machines
                                         </Button>
                                       ) : (
-                                        <Button size="xl" onClick={() => setSidebarOpen(true)}>
-                                          Open project sidebar
-                                        </Button>
+                                        !docked && (
+                                          <Button size="xl" onClick={() => setSidebarOpen(true)}>
+                                            Open project sidebar
+                                          </Button>
+                                        )
                                       )
                                     }
                                     secondary={
                                       !project &&
-                                      ready && (
+                                      ready &&
+                                      !(docked && (host.direct || host.machines.length > 0)) && (
                                         <Button
                                           size="xl"
                                           variant="ghost"
@@ -1324,7 +1449,12 @@ function MobileWorkspaceContent({
                         else if (view === "resources") {
                           setSidebarOpen(false);
                           setResourcesOpen(true);
-                        } else setSidebarOpen(true);
+                        } else if (docked)
+                          // Projects is already on screen: go to it instead of opening it.
+                          sidebar.current
+                            ?.querySelector<HTMLElement>("button")
+                            ?.focus({ preventScroll: true });
+                        else setSidebarOpen(true);
                       }}
                       onManageMachines={() => openSettings("machines")}
                       onReconnect={() => runHost({ kind: "retry" })}

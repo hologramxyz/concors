@@ -19,7 +19,15 @@ test("iPad keeps the chat and its sheets at a readable width", async ({ page }) 
   const composer = await ui.locator(".mobile-pane form").last().boundingBox();
   if (!composer) throw new Error("Missing composer");
   expect(composer.width).toBeLessThanOrEqual(768);
-  expect(Math.abs(composer.x + composer.width / 2 - 590)).toBeLessThanOrEqual(1);
+  // The sidebar stays beside the panes, which share what is left of the screen; the chat is
+  // centered in its own.
+  const sidebar = await ui.locator(".mobile-sidebar").boundingBox();
+  expect(sidebar).toMatchObject({ x: 0, width: 256, height: 820 });
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(2);
+  const pane = await ui.locator(".mobile-pane-column").first().boundingBox();
+  expect(pane?.x).toBe(256);
+  expect(Math.abs((pane?.width ?? 0) - (1180 - 256) / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(composer.x + composer.width / 2 - (256 + 462 / 2))).toBeLessThanOrEqual(1);
 
   await ui.locator(".mobile-header .mobile-picker").click();
   const sheet = ui.locator("[data-mobile-drawer]");
@@ -49,4 +57,188 @@ test("a phone's sheets still span the screen", async ({ page }) => {
   await expect
     .poll(async () => (await ui.locator("[data-mobile-drawer]").boundingBox())?.width)
     .toBe(390);
+});
+
+// iPhone Duo window sizes and safe areas, in points.
+const duo = {
+  unfoldedLandscape: { width: 951, height: 669, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
+  unfoldedPortrait: { width: 669, height: 951, safe: { top: 82, bottom: 34, left: 0, right: 0 } },
+  foldedLandscape: { width: 678, height: 466, safe: { top: 0, bottom: 34, left: 0, right: 84 } },
+};
+
+async function openDuo(page: Page, pose: (typeof duo)[keyof typeof duo]) {
+  await page.setViewportSize({ width: pose.width, height: pose.height });
+  await page.addInitScript((safeArea) => {
+    window.addEventListener("message", (event) => {
+      const message = event.data?.concorsMobile;
+      if (window.parent !== window && message?.type === "state") message.state.safeArea = safeArea;
+    });
+  }, pose.safe);
+  const ui = await openDemoProject(page);
+  await expect(ui.locator(".mobile-shell")).toBeVisible();
+  return ui;
+}
+
+for (const [name, pose, sidebarWidth] of [
+  ["on its side", duo.unfoldedLandscape, 256],
+  ["upright", duo.unfoldedPortrait, 256],
+] as const)
+  test(`an unfolded iPhone Duo ${name} keeps the sidebar beside the chat`, async ({ page }) => {
+    const ui = await openDuo(page, pose);
+    const sidebar = ui.locator(".mobile-sidebar");
+    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    expect(await sidebar.boundingBox()).toMatchObject({ x: 0, width: sidebarWidth });
+    expect(await ui.locator(".mobile-workspace").boundingBox()).toMatchObject({
+      x: sidebarWidth,
+      width: pose.width - sidebarWidth,
+    });
+    // Nothing opens the sidebar over the chat, and both panes work at once.
+    await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
+    await expect(ui.locator(".mobile-scrim")).toHaveCount(0);
+    const composer = await ui.locator(".mobile-pane form").last().boundingBox();
+    if (!composer) throw new Error("Missing composer");
+    expect(composer.x).toBeGreaterThanOrEqual(sidebarWidth);
+    expect(composer.x + composer.width).toBeLessThanOrEqual(pose.width - pose.safe.right);
+    await page.screenshot({ path: test.info().outputPath("duo-chat.png") });
+    await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+    await expect(ui.getByRole("heading", { name: "Pull requests" })).toBeVisible();
+    await expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    await page.screenshot({ path: test.info().outputPath("duo-pull-requests.png") });
+  });
+
+test("an unfolded iPhone Duo on its side shows the project's panes side by side", async ({
+  page,
+}) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const columns = ui.locator(".mobile-pane-column");
+  await expect(columns).toHaveCount(2);
+  const [left, right] = await Promise.all([
+    columns.nth(0).boundingBox(),
+    columns.nth(1).boundingBox(),
+  ]);
+  if (!left || !right) throw new Error("Missing panes");
+  // Both are whole panes, a phone's width or close to it, between the sidebar and the safe area.
+  expect(left.x).toBe(256);
+  expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(1);
+  expect(left.width).toBeGreaterThanOrEqual(300);
+  expect(Math.round(right.x + right.width)).toBe(951 - duo.unfoldedLandscape.safe.right);
+  await expect(columns.nth(0).locator("form")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("duo-side-by-side.png") });
+
+  // The demo has one chat, so the other side is its terminal. Touching it makes it the selected
+  // tab without moving either.
+  const profiles = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneProfile));
+  expect(await profiles()).toEqual(["chat", "shell"]);
+  const tabs = ui.locator(".mobile-tab-strip [data-pane-choice]");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await columns.nth(1).click({ position: { x: 40, y: 300 } });
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(columns).toHaveCount(2);
+  expect((await columns.nth(0).boundingBox())?.x).toBe(256);
+  await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toHaveAttribute("aria-pressed", "true");
+  expect(await profiles()).toEqual(["chat", "shell"]);
+
+  // With a second chat each side holds a chat, and the terminal waits behind its tab.
+  await ui
+    .locator(".mobile-tab-strip")
+    .getByRole("button", { name: "New tab", exact: true })
+    .click();
+  await ui
+    .getByRole("dialog", { name: "New tab", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
+    .click();
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(profiles).toEqual(["chat", "chat"]);
+  await expect(columns.nth(0).locator("form")).toBeVisible();
+  await expect(columns.nth(1).locator("form")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("duo-chat-per-side.png") });
+
+  // Its tab shows the terminal in the selected chat's place, beside the other chat, and going
+  // back to a chat puts a chat on both sides again.
+  const ids = () =>
+    columns.evaluateAll((panes) => panes.map((pane) => (pane as HTMLElement).dataset.paneId));
+  const selected = await ui.locator(".mobile-pane").getAttribute("data-pane-id");
+  const before = await ids();
+  const at = before.indexOf(selected ?? "");
+  expect(at).toBeGreaterThanOrEqual(0);
+  await tabs.nth(1).click();
+  await expect.poll(async () => (await profiles())[at]).toBe("shell");
+  expect((await ids())[1 - at]).toBe(before[1 - at]);
+  expect((await profiles())[1 - at]).toBe("chat");
+  await columns.nth(1 - at).click({ position: { x: 40, y: 300 } });
+  await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(profiles).toEqual(["chat", "chat"]);
+  expect((await ids())[1 - at]).toBe(before[1 - at]);
+});
+
+test("an unfolded iPhone Duo upright shows one pane beside the sidebar", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedPortrait);
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
+});
+
+test("a folded iPhone Duo on its side stays one pane", async ({ page }) => {
+  const ui = await openDuo(page, duo.foldedLandscape);
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+  expect(await ui.locator(".mobile-workspace").boundingBox()).toMatchObject({ x: 0, width: 678 });
+  await expect(ui.locator(".mobile-pane-column")).toHaveCount(1);
+  await ui.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await expect(ui.locator(".mobile-scrim")).toBeVisible();
+});
+
+for (const [name, pose] of [
+  ["a folded", duo.foldedLandscape],
+  ["an unfolded", duo.unfoldedLandscape],
+] as const)
+  test(`a sheet on ${name} iPhone Duo keeps Close clear of the side strip`, async ({ page }) => {
+    const ui = await openDuo(page, pose);
+    await ui.getByRole("button", { name: "New tab", exact: true }).click();
+    const sheet = ui.getByRole("dialog");
+    const close = await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox();
+    const box = await sheet.boundingBox();
+    if (!close || !box) throw new Error("Missing sheet");
+    const edge = Math.min(box.x + box.width, pose.width - pose.safe.right);
+    expect(close.x + close.width).toBeLessThanOrEqual(edge);
+    // A centered sheet that stops short of the strip does not pad for it.
+    expect(close.x + close.width).toBeGreaterThanOrEqual(edge - 12);
+  });
+
+test("turning a folded iPhone Duo on its side keeps one pane", async ({ page }) => {
+  const ui = await openDuo(page, { ...duo.foldedLandscape, width: 466, height: 678 });
+  // The turn passes through a size it does not keep, wide and still tall.
+  await page.setViewportSize({ width: 678, height: 678 });
+  await page.setViewportSize({ width: 678, height: 466 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "true");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toBeVisible();
+});
+
+test("the keyboard does not fold an unfolded iPhone Duo's panes away", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  await page.setViewportSize({ width: 951, height: 369 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  await expect(ui.locator("#mobile-sidebar-toggle")).toHaveCount(0);
+});
+
+test("a swipe across the docked sidebar does not open Files", async ({ page }) => {
+  const ui = await openDuo(page, duo.unfoldedLandscape);
+  const frame = await page.locator('iframe[title="Concors project"]').boundingBox();
+  if (!frame) throw new Error("Missing project frame");
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: frame.x + x, y: frame.y + 500 }],
+    });
+  const swipeLeft = async (from: number) => {
+    await touch("touchStart", from);
+    for (const x of [40, 100, 160, 200]) await touch("touchMove", from - x);
+    await touch("touchEnd", from - 200);
+  };
+  await swipeLeft(220);
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "false");
+  // The same swipe across the chat still opens it.
+  await swipeLeft(700);
+  await expect(ui.locator(".mobile-shell")).toHaveAttribute("data-files-open", "true");
 });

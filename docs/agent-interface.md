@@ -82,6 +82,12 @@ Source provenance, adaptation notes, and license locations are recorded in
   large for a provider, become machine-local paths. Attachment bytes stay in
   private daemon storage and are excluded from queue broadcasts. Messages
   include image/text attachment previews retrieved on demand, up to 20 MB.
+  An agent's HTML attachment opens in a project tab on desktop and web, or a
+  separate view on mobile. These previews keep inline styling and embedded
+  images but disable scripts, forms, links, and remote resources. **Open in
+  browser** runs the interactive demo in a sandbox in the external browser.
+  Desktop chats outside a project open that browser view directly. **Download**
+  saves the original file.
 - Dictation uses the browser's SpeechRecognition API when available, with
   microphone permission. Native iOS directs users to keyboard dictation. There
   is no portable transcription backend in this change.

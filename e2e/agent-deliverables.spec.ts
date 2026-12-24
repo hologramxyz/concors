@@ -5,18 +5,36 @@ import { test, expect, signedIn } from "./signed-in.ts";
 import { seedProject } from "./support/projects.ts";
 import { chooseProvider } from "./support/agents.ts";
 
-test("saved agent links download and open an isolated interactive demo after source removal", async ({
+test("saved agent links download, and open a read-only HTML preview in a tab, after source removal", async ({
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "concors-deliverables-"));
   const archive = Buffer.from("Prototype archive fixture");
-  const demo = `<!doctype html><h1>Pricing prototype</h1><form><button>Try the demo</button></form><output></output>
+  const demo = `<!doctype html><html><head>
+    <meta http-equiv="refresh" content="3600">
+    <style>h1 {
+      color: rgb(12, 34, 56);
+      background-image: url("https://preview-assets.example/background.png");
+    }</style>
+    </head>
+    <body><h1>Pricing prototype ✓</h1>
+    <a href="https://preview-assets.example/next">Details</a>
+    <iframe src="https://preview-assets.example/embed"></iframe>
+    <img alt="External image" src="https://preview-assets.example/logo.png">
+    <img alt="Embedded image" width="10" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+    <form><input aria-label="Example field"><button>Try the demo</button></form><output></output>
     <script>
+      document.body.append("Script ran");
       document.querySelector('form').onsubmit = (event) => {
         event.preventDefault();
         try { parent.document.body; } catch { document.querySelector('output').value = 'Demo worked in isolation'; }
       };
-    </script>`;
+    </script></body></html>`;
+  const requests: string[] = [];
+  await page.context().route("https://preview-assets.example/**", async (route) => {
+    requests.push(route.request().url());
+    await route.abort();
+  });
   try {
     await writeFile(join(directory, "prototype.zip"), archive);
     await writeFile(join(directory, "demo.html"), demo);
@@ -46,16 +64,109 @@ test("saved agent links download and open an isolated interactive demo after sou
     expect(await readFile(await download.path())).toEqual(archive);
     await dialog.getByRole("button", { name: "Close attachment" }).click();
 
+    // The demo's own download sits beside it, and downloads without opening the demo.
+    let popups = 0;
+    page.on("popup", () => popups++);
+    const [demoDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      log.getByRole("button", { name: "Download demo.html" }).click(),
+    ]);
+    expect(demoDownload.suggestedFilename()).toBe("demo.html");
+    expect(await readFile(await demoDownload.path(), "utf8")).toBe(demo);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(popups).toBe(0);
+
+    // One click opens the demo in a tab of the project, with no dialog and no browser window.
     await log.getByRole("button", { name: "Try the demo" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(popups).toBe(0);
+    const tab = page.getByRole("region", { name: "Page demo.html" });
+    await expect(page.getByRole("button", { name: "demo.html", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(tab.getByRole("button", { name: "Open in browser" })).toBeVisible();
+    await expect(tab.getByRole("button", { name: "Download demo.html" })).toBeVisible();
+    const verifyPreview = async () => {
+      await expect(tab.getByText("Static preview")).toBeVisible();
+      await expect(tab.locator("iframe")).toHaveAttribute("sandbox", "");
+      await expect(tab.locator("iframe")).toHaveAttribute("referrerpolicy", "no-referrer");
+      const frame = tab.frameLocator('iframe[title="demo.html"]');
+      const heading = frame.getByRole("heading", { name: "Pricing prototype ✓" });
+      await expect(heading).toHaveCSS("color", "rgb(12, 34, 56)");
+      await frame.getByText("Details").click();
+      await expect(heading).toBeVisible();
+      await expect(frame.getByRole("link")).toHaveCount(0);
+      await expect(
+        frame.locator('script, form, input, iframe, meta[http-equiv="refresh"]'),
+      ).toHaveCount(0);
+      const image = frame.getByRole("img", { name: "Embedded image" });
+      await expect(image).toHaveJSProperty("naturalWidth", 1);
+      await expect(image).toHaveAttribute("width", "10");
+      await expect(frame.locator('[src^="http"]')).toHaveCount(0);
+      await expect(frame.getByText("Script ran")).toHaveCount(0);
+      expect(requests).toEqual([]);
+      expect(popups).toBe(0);
+    };
+    await verifyPreview();
+
+    // Running the demo requires an explicit browser action and stays in a separate sandbox.
     const [popup] = await Promise.all([
       page.waitForEvent("popup"),
-      page.getByRole("button", { name: "Open interactive demo" }).click(),
+      tab.getByRole("button", { name: "Open in browser" }).click(),
     ]);
-    const frame = popup.frameLocator('iframe[title="Interactive demo"]');
-    await expect(frame.getByRole("heading", { name: "Pricing prototype" })).toBeVisible();
-    await frame.getByRole("button", { name: "Try the demo" }).click();
-    await expect(frame.getByText("Demo worked in isolation")).toBeVisible();
-    await popup.screenshot({ path: test.info().outputPath("interactive-demo.png") });
+    const browserFrame = popup.frameLocator('iframe[title="Interactive demo"]');
+    await expect(browserFrame.getByRole("heading", { name: "Pricing prototype ✓" })).toBeVisible();
+    await browserFrame.getByRole("button", { name: "Try the demo" }).click();
+    await expect(browserFrame.getByText("Demo worked in isolation")).toBeVisible();
+    expect(requests).toEqual([]);
+    await popup.close();
+
+    // The tab's Download saves the page, and closing the tab returns to the chat.
+    const [tabDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      tab.getByRole("button", { name: "Download demo.html" }).click(),
+    ]);
+    expect(await readFile(await tabDownload.path(), "utf8")).toBe(demo);
+    await page.getByRole("button", { name: "Close demo.html page" }).click();
+    await expect(tab).toHaveCount(0);
+    await expect(log.getByRole("button", { name: "Try the demo" })).toBeVisible();
+
+    // Exercise the desktop delivery path too. Stand in for the native host, returning
+    // exactly the document and policy the app hands to mcp_app_open.
+    popups = 0;
+    let served: { html: string; csp: string } | undefined;
+    await page.exposeFunction("holdPreview", (document: { html: string; csp: string }) => {
+      served = document;
+      return "preview";
+    });
+    await page.route("http://mcpapp.localhost/preview", (route) => {
+      if (!served) return route.abort();
+      return route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        headers: { "Content-Security-Policy": served.csp },
+        body: served.html,
+      });
+    });
+    await page.evaluate(() => {
+      const host = window as unknown as Record<string, unknown>;
+      const hold = host["holdPreview"] as (args: unknown) => Promise<string>;
+      host["isTauri"] = true;
+      host["__TAURI_INTERNALS__"] = {
+        invoke: async (command: string, args: unknown) => {
+          if (command === "mcp_app_open") return hold(args);
+          if (command === "mcp_app_close") host["previewClosed"] = true;
+        },
+        convertFileSrc: (id: string, scheme: string) => `http://${scheme}.localhost/${id}`,
+      };
+    });
+    await log.getByRole("button", { name: "Try the demo" }).click();
+    await expect(tab.locator("iframe")).toHaveAttribute("src", "http://mcpapp.localhost/preview");
+    await verifyPreview();
+    expect(served?.csp).toContain("default-src 'none'");
+    expect(served?.csp).not.toContain("script-src 'unsafe-inline'");
+    await page.getByRole("button", { name: "Close demo.html page" }).click();
+    await page.waitForFunction(() => Reflect.get(window, "previewClosed") === true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

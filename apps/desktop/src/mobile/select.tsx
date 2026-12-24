@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Popover } from "radix-ui";
@@ -19,7 +20,7 @@ export interface MobileSelectOption {
   /** Plain text for typeahead and native controls when the visible label contains markup. */
   textValue?: string;
   icon?: ReactNode;
-  /** A short muted word right after the label. */
+  /** A short tag right after the label, as a neutral badge: "Personal". */
   tag?: string;
   description?: string;
   /** A status dot or short muted label at the end of the row, before the check mark. */
@@ -202,7 +203,9 @@ export function MobileSelect({
           <span className="min-w-0 flex-1">
             {option.label}
             {option.tag && (
-              <span className="ml-2 text-xs font-normal text-muted-foreground">{option.tag}</span>
+              <Badge variant="secondary" className="ml-2 align-middle">
+                {option.tag}
+              </Badge>
             )}
             {option.description && (
               <span className="mobile-select-description">{option.description}</span>
