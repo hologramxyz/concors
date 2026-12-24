@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dockedSidebarWidth, paneColumnCount, shownPanes } from "./docked";
+import { dockedSidebarWidth, headerSharesStatusBar, paneColumnCount, shownPanes } from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
   // iPhone Duo unfolded, on its side and upright.
@@ -66,4 +66,14 @@ test("selecting a pane replaces the last selected one and leaves the rest in pla
     "x",
     "y",
   ]);
+});
+
+test("the header's controls sit beside the clock only on an unfolded phone held upright", () => {
+  expect(headerSharesStatusBar(669, 82)).toBe(true);
+  // On its side and folded the clock is at the right edge, not above.
+  expect(headerSharesStatusBar(951, 0)).toBe(false);
+  expect(headerSharesStatusBar(466, 0)).toBe(false);
+  // A phone's camera is in the middle of its status bar; a tablet's bar is too short.
+  expect(headerSharesStatusBar(430, 62)).toBe(false);
+  expect(headerSharesStatusBar(820, 24)).toBe(false);
 });
