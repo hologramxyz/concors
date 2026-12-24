@@ -170,9 +170,12 @@ test("mobile connects without cloud login and shares real daemon chat, panes and
     await scrollTimelineUp(page, ui.getByRole("log", { name: "Chat timeline" }));
     await ui.getByRole("checkbox", { name: "Unit tests Run the focused suite" }).click();
     await ui.getByRole("checkbox", { name: "Type check Verify types" }).click();
+    await ui.getByRole("button", { name: "Next", exact: true }).click();
     await ui
       .getByRole("textbox", { name: "Additional notes", exact: true })
       .fill("  Keep indentation.\n");
+    // Right after a change of question the card ignores a pointer's click for a moment.
+    await expect(ui.locator("[data-paged-questions]")).not.toHaveAttribute("data-settling");
     await ui.getByRole("button", { name: "Submit answers", exact: true }).click();
     await expect.poll(() => agents()[0]?.status).toBe("done");
     await input.fill("primitive-form");

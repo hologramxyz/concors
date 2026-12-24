@@ -277,7 +277,7 @@
       "text-on-action",
       "text-status-success-mark"
     ],
-    "uses": 48
+    "uses": 49
   },
   {
     "name": "CheckCircle2",
@@ -310,7 +310,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ChevronRight",
@@ -324,7 +324,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 28
+    "uses": 29
   },
   {
     "name": "ChevronsDownUp",
@@ -1875,7 +1875,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 40
+    "uses": 41
   },
   {
     "name": "Zap",

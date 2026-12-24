@@ -783,6 +783,7 @@ export function Chat({
   const pendingInputs = (agent?.pending ?? []).map((pending) => (
     <div key={pending.id} className="pb-2">
       <PendingInput
+        paged
         pending={pending}
         item={conversation.items.find((item) => item.id === approvalItemId(pending))}
         disabled={!connected || busy}
