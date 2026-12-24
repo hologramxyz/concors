@@ -1055,20 +1055,41 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
     expect
       .poll(() => dock.evaluate((element) => element.getAnimations({ subtree: true }).length))
       .toBe(0);
+  // Pause each closing animation as soon as its copy is mounted. That lets
+  // Playwright click the visible control normally, even on a slow runner.
+  const holdClose = async (target: "panel" | "chat", at: number) => {
+    await dock.evaluate(
+      (element, { target, at }) => {
+        const layer =
+          target === "panel" ? element : element.querySelector("[data-bot-row]")?.parentElement;
+        if (!layer) throw new Error("No chat row");
+        // React appends the copy in the click handler and starts its motion in
+        // a layout effect. Wait for both before seeking the animation.
+        const hold = () => {
+          const shell = layer.querySelector(":scope > [aria-hidden][inert]");
+          const animations = shell?.getAnimations({ subtree: true }) ?? [];
+          if (!animations.length) return requestAnimationFrame(hold);
+          for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+          shell?.setAttribute("data-test-held", "");
+        };
+        requestAnimationFrame(hold);
+      },
+      { target, at },
+    );
+    await dock.getByRole("button", { name: "Close bot chats", exact: true }).click();
+    await expect(dock.locator("[data-test-held]")).toHaveCount(1);
+  };
   await launcher.click();
+  await expect(dock.getByRole("searchbox")).toBeVisible();
   await settled();
   // Closing, held at 160ms, then opened again: the panel starts as faded as its shell had got.
+  await holdClose("panel", 160);
   const faded = await dock.evaluate(async (element) => {
-    // Grab the closing panel in the same browser task. A round trip to the
-    // runner can outlast the entire animation on a busy machine.
-    element.querySelector<HTMLElement>('button[aria-label="Close bot chats"]')?.click();
-    await Promise.resolve();
     const shell = element.querySelector<HTMLElement>(":scope > [aria-hidden][inert]");
     if (!shell) throw new Error("No closing panel");
-    for (const animation of shell.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 160;
-    }
     const before = Number(getComputedStyle(shell).opacity);
     element.querySelector<HTMLElement>('button[title="Bots"]')?.click();
     await new Promise(requestAnimationFrame);
@@ -1084,16 +1105,11 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
   const pm = dock.getByRole("region", { name: "pm", exact: true });
   await expect(pm).toBeVisible();
   await settled();
-  const content = await pm.evaluate(async (element) => {
-    const row = element.closest("[data-bot-row]")?.parentElement;
-    element.querySelector<HTMLElement>('button[aria-label="Close bot chats"]')?.click();
-    await new Promise(requestAnimationFrame);
+  await holdClose("chat", 150);
+  const content = await dock.evaluate((element) => {
+    const row = element.querySelector("[data-bot-row]")?.parentElement;
     const shell = row?.querySelector(":scope > [aria-hidden][inert]");
     if (!shell) throw new Error("No closing chat");
-    for (const animation of shell.getAnimations({ subtree: true })) {
-      animation.pause();
-      animation.currentTime = 150;
-    }
     return [...shell.children].map((child) => Number(getComputedStyle(child).opacity));
   });
   expect(content.length).toBeGreaterThan(0);
