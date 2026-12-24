@@ -1167,6 +1167,25 @@ function PagedQuestions({
         event.preventDefault();
         event.stopPropagation();
       }}
+      onKeyDownCapture={(event) => {
+        // A held shortcut can follow focus onto the next question. Only a fresh press can
+        // choose or submit an answer. Leave typing, line breaks and arrow navigation alone.
+        if (
+          !event.repeat ||
+          event.nativeEvent.isComposing ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.altKey
+        )
+          return;
+        const typing = (event.target as HTMLElement).closest(
+          "input, textarea, select, [contenteditable='true']",
+        );
+        if ((event.key === "Enter" && !event.shiftKey) || (!typing && /^[a-z]$/i.test(event.key))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target as HTMLElement;
