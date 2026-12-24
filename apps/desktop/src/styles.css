@@ -1240,6 +1240,20 @@ html[data-pane-resizing="row"] * {
   font-size: var(--ds-font-size-14);
   line-height: var(--ds-font-leading-14);
 }
+/* A pull request's text is a short summary to scan, not a reply to read at length: lines and blocks
+   sit closer, with list items still apart enough to tell from a wrapped line. */
+.pull-request-text .chat-markdown {
+  line-height: var(--ds-font-leading-14);
+}
+.pull-request-text .chat-markdown > * + * {
+  margin-top: var(--ds-space-2);
+}
+.pull-request-text .chat-markdown > * + :is(h1, h2, h3) {
+  margin-top: var(--ds-space-4);
+}
+.pull-request-text .chat-markdown li + li {
+  margin-top: var(--ds-space-1);
+}
 /* Reasoning reads as an aside to the reply, so it sits a step smaller and in the muted color. */
 .agent-thinking .chat-markdown {
   font-size: var(--ds-font-size-12);

@@ -16,12 +16,18 @@ test("mobile shows project pull request counts and opens a project's pull reques
   });
   desktop.subscribeWorkspace(() => undefined);
   try {
-    for (const [name, remote] of [
-      ["app", "git@github.com:hologram/app.git"],
-      ["site", "https://github.com/hologram/site.git"],
+    for (const [name, remote, branches] of [
+      ["app", "git@github.com:hologram/app.git", [41, 42]],
+      ["site", "https://github.com/hologram/site.git", [7]],
     ] as const) {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", join(directory, name), ...args]);
       execFileSync("git", ["init", "--quiet", join(directory, name)]);
-      execFileSync("git", ["-C", join(directory, name), "remote", "add", "origin", remote]);
+      git("remote", "add", "origin", remote);
+      // A project counts the pull requests whose branch it has.
+      const author = ["-c", "user.name=e2e", "-c", "user.email=e2e@example.test"];
+      git(...author, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "First");
+      for (const number of branches) git("branch", `change-${number}`);
     }
     await desktop.connect();
     await expect.poll(() => desktop.workspace).not.toBeNull();
@@ -69,7 +75,7 @@ test("mobile shows project pull request counts and opens a project's pull reques
     await expect(view.getByRole("region", { name: "Merge status" })).toContainText(
       "Ready to merge",
     );
-    await expect(view.getByRole("button", { name: "Merge" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Merge", exact: true })).toBeVisible();
     await expect(view.getByRole("button", { name: "Close", exact: true })).toBeVisible();
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
@@ -77,7 +83,7 @@ test("mobile shows project pull request counts and opens a project's pull reques
       expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     }
     await page.screenshot({ path: test.info().outputPath("pull-request-mobile-detail.png") });
-    await view.getByRole("button", { name: "Merge" }).click();
+    await view.getByRole("button", { name: "Merge", exact: true }).click();
     await expect(ui.getByRole("dialog", { name: "Merge pull request #42?" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("pull-request-mobile-merge.png") });
   } finally {

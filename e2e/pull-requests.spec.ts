@@ -3,13 +3,20 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, signedIn } from "./signed-in.ts";
+import { managedHost } from "./support/managed-host.ts";
 import { seedProject } from "./support/projects.ts";
 
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0047ab"/></svg>';
-const repository = (directory: string, remote: string) => {
+/** A clone of `remote`, holding the branches of these pull requests. */
+const repository = (directory: string, remote: string, pullRequests: number[] = []) => {
+  const git = (...args: string[]) => execFileSync("git", ["-C", directory, ...args]);
   execFileSync("git", ["init", "--quiet", directory]);
-  execFileSync("git", ["-C", directory, "remote", "add", "origin", remote]);
+  git("remote", "add", "origin", remote);
+  if (!pullRequests.length) return;
+  const author = ["-c", "user.name=e2e", "-c", "user.email=e2e@example.test"];
+  git(...author, "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "First");
+  for (const number of pullRequests) git("branch", `change-${number}`);
 };
 
 test("a folder of repositories shows a child favicon, its pull request count and breakdown", async ({
@@ -21,8 +28,8 @@ test("a folder of repositories shows a child favicon, its pull request count and
   const opened: string[] = [];
   try {
     // app sorts first and has the favicon; the grandchild is not one of hologram's repositories.
-    repository(join(hologram, "app"), "git@github.com:hologram/app.git");
-    repository(join(hologram, "site"), "https://github.com/hologram/site.git");
+    repository(join(hologram, "app"), "git@github.com:hologram/app.git", [41, 42]);
+    repository(join(hologram, "site"), "https://github.com/hologram/site.git", [7]);
     repository(join(hologram, "archive", "old"), "https://github.com/hologram/old.git");
     await mkdir(join(hologram, "app", "public"), { recursive: true });
     await writeFile(join(hologram, "app", "public", "favicon.svg"), svg);
@@ -98,10 +105,9 @@ test("a folder of repositories shows a child favicon, its pull request count and
     await expect(breakdown).toHaveCount(0);
     const workspace = page.getByRole("button", { name: "Project: hologram" });
     await expect(workspace.locator('[data-project-icon="favicon"]')).toBeVisible();
-    // One workspace still gets its heading and logo.
-    await expect(
-      page.getByRole("heading", { name: /^hologram/, level: 3 }).locator("[data-project-icon]"),
-    ).toBeVisible();
+    // One project needs no tags.
+    await expect(page.getByRole("heading", { name: /^hologram\/app/, level: 3 })).toBeVisible();
+    await expect(page.locator("[data-pull-request-project]")).toHaveCount(0);
     const app = page.getByRole("article", { name: "hologram/app" });
     await expect(app).toContainText("Show pull requests in workspaces");
     await expect(app).toContainText(/#42\s*e2e-user\s*change-42\s*2h/);
@@ -239,7 +245,7 @@ test("pull requests are read, commented on, merged and closed without leaving Co
   test.setTimeout(90000);
   const root = await mkdtemp(join(tmpdir(), "concors-pull-request-actions-"));
   try {
-    repository(join(root, "actions"), "https://github.com/hologram/actions.git");
+    repository(join(root, "actions"), "https://github.com/hologram/actions.git", [11, 12]);
     await signedIn(page);
     await page.addInitScript(() => {
       window.open = (url) => {
@@ -271,9 +277,12 @@ test("pull requests are read, commented on, merged and closed without leaving Co
     await expect(view.getByRole("region", { name: "Conversation" })).toContainText(
       "Looks good to me",
     );
+    await expect(view.getByRole("region", { name: "Conversation" })).toContainText(
+      "e2e-user commented just now",
+    );
     await expect(view.getByRole("textbox", { name: "Comment" })).toHaveValue("");
 
-    await view.getByRole("button", { name: "Merge" }).click();
+    await view.getByRole("button", { name: "Merge", exact: true }).click();
     const merge = page.getByRole("dialog", { name: "Merge pull request #12?" });
     await expect(merge.getByRole("radio", { name: /Squash and merge/ })).toBeChecked();
     await page.screenshot({ path: test.info().outputPath("pull-request-merge-dialog.png") });
@@ -282,7 +291,7 @@ test("pull requests are read, commented on, merged and closed without leaving Co
     await expect(merge).toHaveCount(0);
     await expect(view.locator('[data-pull-request-state="merged"]')).toHaveText("Merged");
     await expect(view.getByRole("status")).toHaveText("Merged into main.");
-    await expect(view.getByRole("button", { name: "Merge" })).toHaveCount(0);
+    await expect(view.getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
     await expect(count).toHaveCount(0);
     await expect(
       sidebar.getByRole("button", { name: "1 open pull request in Actions" }),
@@ -319,7 +328,7 @@ test("rows merge and close in place, and tabs show merged and closed pull reques
   test.setTimeout(90000);
   const root = await mkdtemp(join(tmpdir(), "concors-pull-request-rows-"));
   try {
-    repository(join(root, "rows"), "https://github.com/hologram/rows.git");
+    repository(join(root, "rows"), "https://github.com/hologram/rows.git", [31, 32, 33]);
     await signedIn(page);
     await page.goto("/");
     await seedProject(page, "Rows", root);
@@ -489,6 +498,197 @@ test("back returns to the filtered pull request list at the same scroll position
     await more.click();
     await expect(rows).toHaveCount(23);
     await expect(more).toHaveCount(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("projects on two machines that share a repository list it once, by what each holds", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-shared-"));
+  try {
+    const remote = "https://github.com/hologram/shared.git";
+    repository(join(root, "local"), remote, [62, 65]);
+    repository(join(root, "studio"), remote, [65]);
+    repository(join(root, "empty"), remote);
+    await signedIn(page);
+    await managedHost(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    const second = { url: "ws://127.0.0.1:7430/ws" };
+    await seedProject(page, "Shared local", join(root, "local"), {
+      url: "ws://127.0.0.1:7429/ws",
+    });
+    await seedProject(page, "Shared studio", join(root, "studio"), second);
+    await seedProject(page, "Shared empty", join(root, "empty"), second);
+
+    // Each project counts its own, not the repository's nine.
+    const sidebar = page.getByRole("navigation", { name: "Primary" });
+    await expect(
+      sidebar.getByRole("button", { name: "2 open pull requests in Shared local" }),
+    ).toHaveText("2");
+    await expect(
+      sidebar.getByRole("button", { name: "1 open pull request in Shared studio" }),
+    ).toHaveText("1");
+    await expect(
+      sidebar.getByRole("button", { name: /open pull requests? in Shared empty/ }),
+    ).toHaveCount(0);
+
+    await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+    const card = page.getByRole("article", { name: "hologram/shared" });
+    const row = (number: number) => card.locator(`[data-pull-request="${number}"]`);
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("9 open");
+    await expect(row(65)).toBeVisible();
+    await expect(row(62)).toBeVisible();
+    await expect(row(69)).toBeHidden();
+    await expect(row(62)).toContainText("Shared local");
+    // Both projects have this one's branch.
+    const both = row(65).locator("[data-pull-request-project]");
+    await expect(both).toContainText("+1");
+    await expect(both).toHaveAttribute("title", /Shared local/);
+    await expect(both).toHaveAttribute("title", /Shared studio/);
+    await page.screenshot({ path: info.outputPath("shared-dark.png"), animations: "disabled" });
+
+    // The rest say nothing about projects at all.
+    await card.getByRole("button", { name: "Show 7 more" }).click();
+    await expect(row(69)).toBeVisible();
+    await expect(card.locator("[data-pull-request]")).toHaveCount(9);
+    await expect(card.locator("[data-pull-request-project]")).toHaveCount(2);
+    await expect(card).not.toContainText(/not in a project/i);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.screenshot({ path: info.outputPath("shared-light.png"), animations: "disabled" });
+
+    // Opening one and going back keeps the rest shown.
+    await row(69).click();
+    await expect(page.getByRole("article", { name: "Pull request #69" })).toBeVisible();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    await expect(row(69)).toBeVisible();
+    await card.getByRole("button", { name: "Show fewer" }).click();
+    await expect(row(69)).toBeHidden();
+
+    // A folded repository stays folded after a reload.
+    const header = card.getByRole("button", { name: /^hologram\/shared/ });
+    await header.click();
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(row(65)).toBeHidden();
+    await page.reload();
+    await sidebar.getByRole("button", { name: "Pull requests", exact: true }).click();
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await header.click();
+    await expect(row(65)).toBeVisible();
+
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(row(65)).toContainText("Shared studio");
+    expect(await card.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath("shared-phone.png"), animations: "disabled" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a failing check is named on the pull request and opens its log", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-checks-"));
+  try {
+    repository(join(root, "site"), "https://github.com/hologram/site.git", [7]);
+    await signedIn(page);
+    await page.addInitScript(() => {
+      window.open = (url) => {
+        (window as unknown as { opened: string[] }).opened ??= [];
+        (window as unknown as { opened: string[] }).opened.push(String(url));
+        return null;
+      };
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await seedProject(page, "Checks", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    const row = page.locator('[data-pull-request="7"]');
+    await expect(row).toContainText("Failing");
+    await row.click();
+    const status = page.getByRole("region", { name: "Merge status" });
+    const failing = status.getByRole("list", { name: "Failing checks" });
+    const view = page.getByRole("article", { name: "Pull request #7" });
+    await expect(view.locator("header")).toContainText(/Open\s*change-7\s*into\s*main/);
+    await expect(view.locator("header")).toContainText(
+      /octocat\s*2 commits\s*3 files\s*\+48 −6\s*Updated 2h ago/,
+    );
+    await expect(view.getByRole("region", { name: "Description" })).toContainText(
+      /^octocat opened this \S/,
+    );
+    // Seen without opening anything, while the rest wait behind their count.
+    await expect(failing.getByRole("listitem")).toHaveText(/Browser acceptance \(3\/4\)\s*Failing/);
+    await expect(status.getByText("Unit tests")).toBeHidden();
+    // The review is said once.
+    await expect(status.getByText(/changes (were )?requested/i)).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath("checks-dark.png"), animations: "disabled" });
+    await failing.getByRole("button").click();
+    expect(await page.evaluate(() => (window as unknown as { opened?: string[] }).opened)).toEqual([
+      "https://github.com/hologram/site/actions/runs/1/job/3",
+    ]);
+    await status.getByRole("button", { name: "2 other checks" }).click();
+    await expect(status.getByText("Unit tests")).toBeVisible();
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.screenshot({ path: info.outputPath("checks-light.png"), animations: "disabled" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("without write access a pull request offers only its link, and still names what failed", async ({
+  page,
+}, info) => {
+  const root = await mkdtemp(join(tmpdir(), "concors-pull-request-readonly-"));
+  try {
+    repository(join(root, "readonly"), "https://github.com/hologram/readonly.git", [5]);
+    await signedIn(page);
+    await page.addInitScript(() => {
+      window.open = (url) => {
+        (window as unknown as { opened: string[] }).opened ??= [];
+        (window as unknown as { opened: string[] }).opened.push(String(url));
+        return null;
+      };
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await seedProject(page, "Read only", root);
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Pull requests", exact: true })
+      .click();
+    await page.locator('[data-pull-request="5"]').click();
+    const view = page.getByRole("article", { name: "Pull request #5" });
+    const header = view.locator("header");
+    await expect(view.getByRole("region", { name: "Merge status" })).toContainText(
+      "You can't merge this pull request",
+    );
+    await expect(view.getByRole("list", { name: "Failing checks" })).toBeVisible();
+    await expect(header.getByRole("button")).toHaveCount(1);
+    // The title itself is the link: it lights up under the pointer and opens GitHub.
+    const title = header.getByRole("heading").getByRole("button", { name: /open on GitHub/ });
+    await expect(title).toContainText("Look but do not merge");
+    const resting = await title.evaluate((node) => getComputedStyle(node).backgroundColor);
+    await title.hover();
+    await expect(title).not.toHaveCSS("background-color", resting);
+    await expect(page.getByRole("tooltip")).toContainText("Open on GitHub");
+    await title.click();
+    expect(await page.evaluate(() => (window as unknown as { opened?: string[] }).opened)).toEqual([
+      "https://github.com/hologram/readonly/pull/5",
+    ]);
+    await page.screenshot({ path: info.outputPath("readonly-dark.png"), animations: "disabled" });
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await view.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

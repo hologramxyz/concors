@@ -102,12 +102,15 @@
     "name": "ArrowUpRight",
     "sizes": [
       "12",
+      "14",
+      "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 7
+    "uses": 8
   },
   {
     "name": "AtSign",
@@ -297,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 32
   },
   {
     "name": "ChevronLeft",
@@ -789,6 +792,7 @@
   {
     "name": "GitBranch",
     "sizes": [
+      "14",
       "16",
       "20",
       "inherits"
@@ -797,7 +801,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 8
   },
   {
     "name": "GitFork",
@@ -1020,7 +1024,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ListOrdered",
