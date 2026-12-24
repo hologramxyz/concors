@@ -109,6 +109,8 @@ export interface ShownPane {
 export interface PaneRow {
   shown: string[];
   selected?: string | undefined;
+  /** Panes the person put on a side themselves. A terminal among them keeps its side. */
+  placed?: string[] | undefined;
 }
 
 /**
@@ -116,7 +118,8 @@ export interface PaneRow {
  * holds a chat while the project has one to put there: a terminal shows only when it is the
  * selected pane or the chats have run out. Selecting a pane that is not shown puts it where the
  * last selected one was and leaves the others in place, so picking a tab never reshuffles the
- * screen. A row that gains a side is in tab order.
+ * screen. A row that gains a side is in tab order, unless the person placed a pane in it: then the
+ * sides are theirs.
  */
 export function shownPanes(
   panes: ShownPane[],
@@ -134,17 +137,21 @@ export function shownPanes(
   while (sides.length < count) sides.push(undefined);
   // A row with a side to add (a phone unfolding) or nothing carried over (the first one, another
   // project) is laid out again.
-  const fresh = left.length === 0 || previous.shown.length < count;
+  const placed = new Set(previous.placed);
+  const fresh =
+    left.length === 0 || (previous.shown.length < count && !left.some((id) => placed.has(id)));
   if (selected !== undefined && chat.has(selected) && !sides.includes(selected)) {
     const open = sides.indexOf(undefined);
     const last = previous.selected === undefined ? -1 : sides.indexOf(previous.selected);
-    sides[open >= 0 ? open : last >= 0 ? last : count - 1] = selected;
+    // With no last side to take (the phone was folded meanwhile), one the person filled stays.
+    const free = sides.findLastIndex((id) => id === undefined || !placed.has(id));
+    sides[open >= 0 ? open : last >= 0 ? last : free >= 0 ? free : count - 1] = selected;
   }
   const next = (wanted: boolean) =>
     panes.find((pane) => pane.chat === wanted && !sides.includes(pane.id))?.id;
   for (const [index, id] of sides.entries()) {
     if (id === undefined) sides[index] = next(true) ?? next(false);
-    else if (id !== selected && !chat.get(id)) sides[index] = next(true) ?? id;
+    else if (id !== selected && !chat.get(id) && !placed.has(id)) sides[index] = next(true) ?? id;
   }
   const shown = sides.filter((id) => id !== undefined);
   if (fresh) {
@@ -152,6 +159,37 @@ export function shownPanes(
     shown.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
   }
   return shown;
+}
+
+/**
+ * The row once the person puts a pane on a side: it takes that side, and the pane it replaces there
+ * takes the side it came from when it was showing on another, so the two swap and both stay. Null when the pane is
+ * already there or there is no such side.
+ */
+export function placePane(row: PaneRow, id: string, side: number): PaneRow | null {
+  if (side < 0 || side >= row.shown.length || row.shown[side] === id) return null;
+  const from = row.shown.indexOf(id);
+  const shown = row.shown.map((item, index) =>
+    index === side ? id : index === from ? (row.shown[side] ?? item) : item,
+  );
+  return {
+    shown,
+    selected: id,
+    // The pane it swapped with was put on its side by the same gesture.
+    placed: [
+      ...(row.placed ?? []).filter((item) => item !== id && shown.includes(item)),
+      ...(from >= 0 ? [row.shown[side]].filter((item) => item !== undefined) : []),
+      id,
+    ].filter((item, index, all) => all.indexOf(item) === index),
+  };
+}
+
+/** What each side of a row is called, left to right; none for a single pane. */
+export function sideNames(count: number): string[] {
+  if (count < 2) return [];
+  if (count === 2) return ["left", "right"];
+  if (count === 3) return ["left", "middle", "right"];
+  return Array.from({ length: count }, (_, index) => `side ${index + 1}`);
 }
 
 /** The window's pane column count, which the keyboard never changes: it only shortens the window. */

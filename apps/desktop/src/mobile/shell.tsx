@@ -77,7 +77,9 @@ import { embeddedConnection, getHostState, hostAction, subscribeHost } from "./b
 import { rememberedChat, resolveMobileSelection, projectPanes } from "./selection";
 import {
   headerSharesStatusBar,
+  placePane,
   shownPanes,
+  sideNames,
   useDockedSidebarWidth,
   usePaneColumns,
   useShortScreen,
@@ -180,6 +182,9 @@ function MobileWorkspace({ host }: { host: MobileState }) {
     </TerminalConnectionContext>
   );
 }
+/** How many projects keep their sides; the preferences are sent whole on every change. */
+const MAX_SAVED_SIDES = 50;
+
 function MobileWorkspaceContent({
   host,
   connection,
@@ -323,15 +328,55 @@ function MobileWorkspaceContent({
   const columns = usePaneColumns(dockedWidth);
   const short = useShortScreen();
   const paneEntries = project ? projectPanes(project) : [];
-  const [row, setRow] = useState<PaneRow>({ shown: [] });
+  const [row, setRow] = useState<PaneRow & { projectId?: string | undefined }>({ shown: [] });
+  // The sides are kept with the phone's preferences, a project at a time, so they come back after
+  // another project, a fold or a restart. A row that is narrower than the screen now (folded, or
+  // another project's) says nothing about them.
+  const savedSides = project ? host.preferences.paneSides?.[project.id] : undefined;
+  const ownRow = row.projectId === project?.id;
+  const previousRow: PaneRow =
+    ownRow && row.shown.length >= Math.min(columns, paneEntries.length)
+      ? row
+      : {
+          shown: savedSides?.shown ?? [],
+          placed: savedSides?.placed,
+          selected: ownRow ? row.selected : undefined,
+        };
   const shownIds = shownPanes(
     paneEntries.map((item) => ({ id: item.pane.id, chat: item.pane.profile === "chat" })),
     pane?.id,
-    row,
+    previousRow,
     columns,
   );
-  if (shownIds.join() !== row.shown.join() || pane?.id !== row.selected)
-    setRow({ shown: shownIds, selected: pane?.id });
+  const placedIds = (previousRow.placed ?? []).filter((id) => shownIds.includes(id));
+  if (
+    shownIds.join() !== row.shown.join() ||
+    pane?.id !== row.selected ||
+    project?.id !== row.projectId
+  )
+    setRow({ shown: shownIds, selected: pane?.id, placed: placedIds, projectId: project?.id });
+  const sidesProject = shownIds.length > 1 ? project?.id : undefined;
+  const sidesKey = `${shownIds.join()}|${placedIds.join()}`;
+  useEffect(() => {
+    const preferences = getHostState()?.preferences;
+    if (!sidesProject || !preferences) return;
+    const [shown = "", placed = ""] = sidesKey.split("|");
+    const saved = preferences.paneSides?.[sidesProject];
+    if (saved && saved.shown.join() === shown && saved.placed.join() === placed) return;
+    // The project just used goes last, and the ones used longest ago make room.
+    const { [sidesProject]: _, ...others } = preferences.paneSides ?? {};
+    const kept = Object.entries(others).slice(-(MAX_SAVED_SIDES - 1));
+    hostAction({
+      kind: "preferences",
+      preferences: {
+        ...preferences,
+        paneSides: {
+          ...Object.fromEntries(kept),
+          [sidesProject]: { shown: shown.split(","), placed: placed ? placed.split(",") : [] },
+        },
+      },
+    });
+  }, [sidesProject, sidesKey]);
   const shown = shownIds.flatMap((id) => paneEntries.find((item) => item.pane.id === id) ?? []);
   const remembered = useRef<string | null>(null);
   useEffect(() => {
@@ -587,6 +632,17 @@ function MobileWorkspaceContent({
       column?.querySelector<HTMLElement>(".xterm-helper-textarea")
     )?.focus({ preventScroll: true });
   }, [panesElement, sideBySide, selectedPaneId]);
+  /** Puts a tab on a side the person chose, by dragging it there or from its menu. */
+  const placeTab = (target: MobileTarget, side: number) => {
+    if (!projectId || !target.paneId) return;
+    const next = placePane(
+      { shown: shownIds, selected: selectedPaneId, placed: placedIds },
+      target.paneId,
+      side,
+    );
+    if (next) setRow({ ...next, projectId });
+    select(target);
+  };
   const selectProject = (projectId: string) => {
     const target =
       memories.current.get(`${host.machineId}:${projectId}`) ??
@@ -1156,6 +1212,9 @@ function MobileWorkspaceContent({
                                       execute={execute}
                                       command={command}
                                       onSelect={select}
+                                      sides={page ? [] : sideNames(shown.length)}
+                                      shownPaneIds={shownIds}
+                                      onPlace={placeTab}
                                       onNewTab={open}
                                     />
                                   );

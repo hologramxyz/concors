@@ -139,6 +139,13 @@ export const MobilePreferencesSchema = z.object({
    * webview does not have. Preferences saved before it existed load with none folded.
    */
   collapsedWorkspaces: z.array(id).max(200).default([]),
+  /**
+   * Which panes an unfolded phone shows side by side in each project, left to right, and the ones
+   * the person put there themselves. Only this device's: desktop's layout is its own.
+   */
+  paneSides: z
+    .record(id, z.object({ shown: z.array(id).max(8), placed: z.array(id).max(8).default([]) }))
+    .optional(),
 });
 export type MobilePreferences = z.infer<typeof MobilePreferencesSchema>;
 export const MobileStateSchema = z.object({

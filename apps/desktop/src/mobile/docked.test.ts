@@ -3,8 +3,10 @@ import {
   dockedSidebarWidth,
   headerSharesStatusBar,
   paneColumnCount,
+  placePane,
   shortScreen,
   shownPanes,
+  sideNames,
 } from "./docked";
 
 test("the sidebar docks on an unfolded phone and a tablet, not on a phone", () => {
@@ -89,4 +91,45 @@ test("the header's controls sit beside the clock only on an unfolded phone held 
   // A phone's camera is in the middle of its status bar; a tablet's bar is too short.
   expect(headerSharesStatusBar(430, 62)).toBe(false);
   expect(headerSharesStatusBar(820, 24)).toBe(false);
+});
+
+test("a pane put on a side takes it, and swaps with the one there when it was already showing", () => {
+  const row = { shown: ["a", "b"], selected: "b" };
+  expect(placePane(row, "c", 0)).toEqual({ shown: ["c", "b"], selected: "c", placed: ["c"] });
+  expect(placePane(row, "c", 1)).toEqual({ shown: ["a", "c"], selected: "c", placed: ["c"] });
+  expect(placePane(row, "b", 0)).toEqual({ shown: ["b", "a"], selected: "b", placed: ["a", "b"] });
+  // Already there, or no such side: nothing changes.
+  expect(placePane(row, "a", 0)).toBeNull();
+  expect(placePane(row, "c", 2)).toBeNull();
+  expect(placePane({ shown: ["a"] }, "c", 1)).toBeNull();
+  // A placed pane that left the row is forgotten.
+  expect(placePane({ shown: ["c", "b"], placed: ["c"] }, "a", 0)?.placed).toEqual(["a"]);
+});
+
+test("a placed pane keeps its side", () => {
+  const panes = [chat("a"), terminal("t"), chat("b"), chat("c")];
+  // A terminal the person placed stays when another pane is selected; one they did not gives way.
+  const placed = placePane({ shown: ["a", "b"], selected: "a" }, "t", 0)!;
+  expect(shownPanes(panes, "b", placed, 2)).toEqual(["t", "b"]);
+  expect(shownPanes(panes, "b", { shown: ["t", "b"], selected: "t" }, 2)).toEqual(["a", "b"]);
+  // A tap still takes the side last used and leaves the other.
+  expect(shownPanes(panes, "c", { ...placed, selected: "b" }, 2)).toEqual(["t", "c"]);
+  // Sides saved from before come back as they were, not in tab order.
+  expect(shownPanes(panes, "a", { shown: ["c", "a"], placed: ["c"] }, 2)).toEqual(["c", "a"]);
+  // A chat dragged across a terminal swaps with it, though another chat could take its place.
+  const swapped = placePane({ shown: ["a", "t"], selected: "a" }, "a", 1)!;
+  expect(shownPanes(panes, "a", swapped, 2)).toEqual(["t", "a"]);
+  // A tab picked while folded takes the side nobody filled, not the placed one.
+  expect(shownPanes(panes, "b", { shown: ["a", "t"], placed: ["t"], selected: "c" }, 2)).toEqual([
+    "b",
+    "t",
+  ]);
+  // Unfolding with one of them selected brings the other back to its side.
+  expect(shownPanes(panes, "c", { shown: ["c"], selected: "c" }, 2)).toEqual(["a", "c"]);
+});
+
+test("sides are named by where they are", () => {
+  expect(sideNames(1)).toEqual([]);
+  expect(sideNames(2)).toEqual(["left", "right"]);
+  expect(sideNames(3)).toEqual(["left", "middle", "right"]);
 });

@@ -1190,6 +1190,59 @@ body {
 .mobile-main:has(.mobile-notice) .mobile-pane-column:not([data-pane-profile="chat"]) {
   padding-top: 0;
 }
+/* A tab being carried to a side: each side shows where it would land, and the one under the finger
+   is marked as desktop marks the place a dragged pane would take. Nothing here takes a touch. */
+.mobile-tab-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.mobile-tab-drop-side {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px dashed var(--ds-border-hover);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in oklab, var(--background) 72%, transparent);
+  scale: 0.97;
+}
+.mobile-tab-drop-side > span {
+  padding: 6px 12px;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--mobile-round-radius);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: var(--ds-font-size-14);
+  text-transform: capitalize;
+}
+.mobile-tab-drop-side[data-over] {
+  border: 1px solid var(--link);
+  background: color-mix(in oklab, var(--link) 14%, var(--background) 60%);
+}
+.mobile-tab-drop-side[data-over] > span {
+  border-color: var(--link);
+  color: var(--foreground);
+}
+.mobile-tab-drop-ghost {
+  position: absolute;
+  top: -56px;
+  left: 0;
+  max-width: 220px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--mobile-round-radius);
+  background: var(--background);
+  box-shadow: var(--ds-shadow-floating);
+  color: var(--foreground);
+  font-size: var(--ds-font-size-14);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);
 }
