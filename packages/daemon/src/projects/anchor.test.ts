@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentInfo, WorkspaceOperation } from "@concors/protocol";
 import { WorkspaceStore } from "../workspace/store.ts";
@@ -195,7 +195,7 @@ it("keeps a name the person chose, and works once the first tab is gone", async 
   expect(f.project()).toMatchObject({ name: "Job Application", directory: folder });
 });
 
-it("refuses home, anything above it and folders that do not exist", async () => {
+it("refuses drive roots, home, its ancestors and folders that do not exist", async () => {
   const f = await setup("follow");
   // Home kept in a repository of its own does not make every folder in it home.
   execFileSync("git", ["init", f.home], { stdio: "ignore" });
@@ -205,7 +205,8 @@ it("refuses home, anything above it and folders that do not exist", async () => 
     f.home,
     alias,
     join(f.home, ".."),
-    "/",
+    parse(f.home).root,
+    "/", // The working drive can differ from the home drive on Windows.
     join(f.home, "missing"),
     "relative",
   ])
