@@ -192,6 +192,16 @@ test("shows the bot launcher across project chats, Artifacts and Tasks", async (
   const launcherBox = await globalLauncher.boundingBox();
   if (!button || !launcherBox) throw new Error("Missing chat controls");
   expect(button.x + button.width).toBeLessThan(launcherBox.x);
+  // On a smaller split, the send button sits above even the tallest stack.
+  await page.setViewportSize({ width: 520, height: 850 });
+  await expect
+    .poll(async () => {
+      const input = await send.boundingBox();
+      const rail = await globalLauncher.boundingBox();
+      return input && rail && input.y + input.height <= rail.y;
+    })
+    .toBe(true);
+  await page.setViewportSize({ width: 760, height: 640 });
   const notice = page.getByRole("button", { name: "Dismiss account connection" });
   await expect(notice).toBeVisible();
   await notice.click({ trial: true });

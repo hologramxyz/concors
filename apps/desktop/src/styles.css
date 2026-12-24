@@ -1089,6 +1089,16 @@ html[data-pane-resizing="row"] * {
     0px
   );
 }
+/* Narrow project panes need the whole row for dictation and send controls.
+   Keep the launcher below them, including when there is more than one face. */
+@container agent-conversation (max-width: 360px) {
+  .agent-conversation .dock-aware-composer {
+    margin-right: auto;
+  }
+  .agent-conversation .agent-composer-dock {
+    padding-bottom: var(--bot-rail-clearance, var(--ds-space-3));
+  }
+}
 /* The smallest pane a window allows leaves just enough for the send button and the box around it. */
 @container agent-composer (max-width: 60px) {
   .agent-composer-toolbar.agent-composer-toolbar {

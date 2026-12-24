@@ -7,6 +7,7 @@ import {
   dismissesDirectory,
   dockLayout,
   inGap,
+  railClearance,
   rowLayout,
   rowPast,
   rowRest,
@@ -21,6 +22,10 @@ import {
   resizeSize,
   restoreRow,
 } from "./bot-windows";
+
+it("leaves room below a narrow composer for the rail, including the extra count", () => {
+  expect([0, 1, 2, 3, 4, 13].map(railClearance)).toEqual([76, 76, 96, 116, 136, 136]);
+});
 
 it("ends the row of chats just left of the rail, or of the panel while it is open", () => {
   // The 16 margin, the 44 rail or the 360 panel, and the 12 gap.

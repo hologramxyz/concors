@@ -82,6 +82,7 @@ import {
   floatRoom,
   inGap,
   resizeSize,
+  railClearance,
   restoreRow,
   rowFade,
   rowPast,
@@ -466,6 +467,14 @@ function Dock(props: Props & { page: string }) {
     observer.observe(panel);
     return () => observer.disconnect();
   }, [compact, available]);
+  useLayoutEffect(() => {
+    const panel = dock.current?.parentElement;
+    if (!panel || compact || !available) return;
+    panel.style.setProperty("--bot-rail-clearance", railClearance(entries.length) + "px");
+    return () => {
+      panel.style.removeProperty("--bot-rail-clearance");
+    };
+  }, [available, compact, entries.length]);
   // On the phone the dock sits in the header row, and how wide that row is decides one face or two.
   const [row, setRow] = useState(0);
   useLayoutEffect(() => {
