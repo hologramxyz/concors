@@ -1,4 +1,4 @@
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, parse, relative, sep } from "node:path";
 import type { AgentInfo, WorkspaceProject } from "@concors/protocol";
 import { directoryIdentity } from "../terminal/working-directory.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
@@ -47,11 +47,14 @@ export class ProjectAnchor {
     const found = await directoryIdentity(input).catch(() => {
       throw new Error(`There is no folder at ${input}. Create it first, then call this again.`);
     });
-    const home = this.#store.home;
-    if (holds(found.directory, home))
-      throw new Error("That is the home folder or one above it. Give the folder of the project.");
-    // The repository's root, as a terminal's `cd` gives; but not when home itself is a repository.
-    const directory = holds(found.root, home) ? found.directory : found.root;
+    // A volume root on another drive is just as broad, even though it does not contain home.
+    const usable = (path: string) => path !== parse(path).root && !holds(path, this.#store.home);
+    if (!usable(found.directory))
+      throw new Error(
+        "Choose a project folder. A drive root, home or a parent of home is too broad.",
+      );
+    // Prefer the repository root unless home or a volume root is itself a repository.
+    const directory = usable(found.root) ? found.root : found.directory;
     // Read only now: the chat may have moved to another project while its folder was looked up.
     const { projectId } = this.#store.agent(sessionId);
     if (this.#store.anchorProject(projectId, directory)) this.#changed();

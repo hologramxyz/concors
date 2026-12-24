@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentInfo, WorkspaceOperation } from "@concors/protocol";
 import { WorkspaceStore } from "../workspace/store.ts";
@@ -24,7 +24,7 @@ const ignore = () => undefined;
 
 /** A project in the home folder with a chat in it, and the tools that chat is given. */
 async function setup(directoryMode?: "follow") {
-  const data = realpathSync(mkdtempSync(join(tmpdir(), "concors-anchor-")));
+  const data = realpathSync.native(mkdtempSync(join(tmpdir(), "concors-anchor-")));
   const home = join(data, "home");
   mkdirSync(home);
   const store = new WorkspaceStore(join(data, "workspace.sqlite"));
@@ -195,11 +195,21 @@ it("keeps a name the person chose, and works once the first tab is gone", async 
   expect(f.project()).toMatchObject({ name: "Job Application", directory: folder });
 });
 
-it("refuses home, anything above it and folders that do not exist", async () => {
+it("refuses drive roots, home, its ancestors and folders that do not exist", async () => {
   const f = await setup("follow");
   // Home kept in a repository of its own does not make every folder in it home.
   execFileSync("git", ["init", f.home], { stdio: "ignore" });
-  for (const directory of [f.home, join(f.home, ".."), "/", join(f.home, "missing"), "relative"])
+  const alias = join(f.home, "..", "alias");
+  symlinkSync(f.home, alias, "junction");
+  for (const directory of [
+    f.home,
+    alias,
+    join(f.home, ".."),
+    parse(f.home).root,
+    "/", // The working drive can differ from the home drive on Windows.
+    join(f.home, "missing"),
+    "relative",
+  ])
     expect((await f.anchor(directory)).failed, directory).toBe(true);
   expect(f.project().directory).toBe(f.home);
   const folder = join(f.home, "notes");
@@ -215,4 +225,73 @@ it("leaves alone a project the person opened on home themselves", async () => {
   mkdirSync(folder);
   expect((await f.anchor(folder)).failed).toBe(true);
   expect(f.project().directory).toBe(f.home);
+});
+
+it("opens tabs and splits in a project outside home without moving the running chat", async () => {
+  const f = await setup("follow");
+  const folder = join(f.home, "..", "external-drive");
+  mkdirSync(folder);
+  expect(await f.anchor(folder)).toMatchObject({ failed: false });
+  const original = f.project().tabs[0]!;
+  f.run({
+    kind: "tab.create",
+    projectId: f.projectId,
+    expectedVersion: f.project().version,
+    sourcePaneId: f.paneId,
+    tabId: randomUUID(),
+    paneId: randomUUID(),
+    name: "Tab 2",
+    profile: "shell",
+  });
+  const split = randomUUID();
+  f.run({
+    kind: "pane.split",
+    projectId: f.projectId,
+    expectedVersion: f.project().version,
+    tabId: original.id,
+    paneId: f.paneId,
+    newPaneId: split,
+    splitId: randomUUID(),
+    axis: "horizontal",
+    profile: "chat",
+  });
+  const tabs = f.project().tabs;
+  expect(f.store.agents()[0]?.directory).toBe(f.home);
+  expect(tabs[1]?.nodes[0]).toMatchObject({ directory: folder });
+  expect(tabs[0]?.nodes.find((node) => node.id === split)).toMatchObject({ directory: folder });
+});
+
+it("rejects an oversized folder update without pinning the project", async () => {
+  const f = await setup("follow");
+  // One valid path can take the workspace above its byte limit when copied to every idle pane.
+  for (let i = 0; i < 6; i++) {
+    const tabId = randomUUID();
+    const paneId = randomUUID();
+    f.run({
+      kind: "tab.create",
+      projectId: f.projectId,
+      expectedVersion: f.project().version,
+      tabId,
+      paneId,
+      name: "Pending",
+      profile: "chat",
+    });
+    for (let n = 1; n < 24; n++)
+      f.run({
+        kind: "pane.split",
+        projectId: f.projectId,
+        expectedVersion: f.project().version,
+        tabId,
+        paneId,
+        newPaneId: randomUUID(),
+        splitId: randomUUID(),
+        axis: "horizontal",
+        profile: "chat",
+      });
+  }
+  const before = f.store.snapshot();
+  const deep = join(f.home, ...Array.from({ length: 19 }, () => "x".repeat(200)));
+  expect(() => f.store.anchorProject(f.projectId, deep)).toThrow("512 KiB");
+  expect(f.store.snapshot()).toEqual(before);
+  expect(f.store.anchorProject(f.projectId, join(f.home, "app"))).toBe(true);
 });

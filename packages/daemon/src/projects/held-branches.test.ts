@@ -13,7 +13,7 @@ import { WorkspacePullRequests } from "./pull-requests.ts";
 
 let directory: string, store: WorkspaceStore;
 beforeEach(() => {
-  directory = realpathSync(mkdtempSync(join(tmpdir(), "concors-held-")));
+  directory = realpathSync.native(mkdtempSync(join(tmpdir(), "concors-held-")));
   store = new WorkspaceStore();
 });
 afterEach(() => {

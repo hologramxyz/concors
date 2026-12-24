@@ -86,7 +86,8 @@ export class WorkspaceStore {
   /** The home folder, where every one-click workspace starts, so no workspace opened there adopts chats. */
   home = (() => {
     try {
-      return realpathSync(homedir());
+      // Match fs.promises.realpath in project setup, including expanded Windows short names.
+      return realpathSync.native(homedir());
     } catch {
       return homedir();
     }
@@ -308,7 +309,7 @@ export class WorkspaceStore {
         snapshot =
           op.kind === "project.reopen"
             ? this.#reopenProject(current, op.projectId)
-            : applyWorkspaceOperation(current, op);
+            : applyWorkspaceOperation(current, op, this.home);
         if (
           options.preserveSelection &&
           current.selection &&
@@ -609,6 +610,17 @@ export class WorkspaceStore {
     return directory;
   }
 
+  /** Both terminal and chat folder updates must fit in a workspace snapshot sent to clients. */
+  #saveDirectoryChange(state: WorkspaceSnapshot): void {
+    state.revision++;
+    WorkspaceSnapshotSchema.parse(state);
+    const snapshot = JSON.stringify(state);
+    if (Buffer.byteLength(snapshot) > 512 * 1024)
+      throw new Error("Workspace metadata exceeds 512 KiB");
+    this.rememberDirectories(state);
+    this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(snapshot);
+  }
+
   /** Observations change the snapshot revision, not the user's layout edit version. */
   observeDirectory(sessionId: string, directory: string, root: string): boolean {
     const state = this.snapshot();
@@ -630,12 +642,7 @@ export class WorkspaceStore {
         // A name the user chose outlives the move; the icon still follows `directory`.
         if (!project.renamed) project.name = folderName(root);
       }
-      state.revision++;
-      WorkspaceSnapshotSchema.parse(state);
-      if (Buffer.byteLength(JSON.stringify(state)) > 512 * 1024)
-        throw new Error("Workspace metadata exceeds 512 KiB");
-      this.rememberDirectories(state);
-      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      this.#saveDirectoryChange(state);
       this.#db.exec("COMMIT");
       return true;
     } catch (error) {
@@ -664,10 +671,7 @@ export class WorkspaceStore {
       for (const node of project.tabs.flatMap((tab) => tab.nodes))
         if (node.kind === "pane" && !node.sessionId && node.directory === this.home)
           node.directory = directory;
-      state.revision++;
-      WorkspaceSnapshotSchema.parse(state);
-      this.rememberDirectories(state);
-      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      this.#saveDirectoryChange(state);
     });
     return true;
   }

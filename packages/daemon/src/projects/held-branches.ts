@@ -1,3 +1,4 @@
+import { normalize } from "node:path";
 import { git } from "./repositories.ts";
 
 /**
@@ -27,14 +28,14 @@ export async function readCheckout(directory: string): Promise<Checkout | null> 
         4 * 1024 * 1024,
       ),
     ]);
-    const [root = "", gitDirectory = ""] = paths.split("\n");
+    const [root = "", gitDirectory = ""] = paths.split(/\r?\n/);
     return {
-      root,
+      root: normalize(root),
       // A submodule's Git directory is elsewhere too, under modules rather than worktrees.
       linked: /[\\/]worktrees[\\/][^\\/]+$/.test(gitDirectory.trim()),
-      branches: refs.split("\n").flatMap((line) => {
+      branches: refs.split(/\r?\n/).flatMap((line) => {
         const [name, worktree = ""] = line.split("\0");
-        return name ? [{ name, worktree }] : [];
+        return name ? [{ name, worktree: worktree ? normalize(worktree) : "" }] : [];
       }),
     };
   } catch {
