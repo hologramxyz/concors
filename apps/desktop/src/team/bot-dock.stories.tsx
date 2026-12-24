@@ -297,18 +297,42 @@ const reduceMotion = () => {
   };
 };
 
+// The reduced-motion fade can finish before Storybook returns from a click.
+// Hold the first frame while checking the actual timings, then let it finish.
+async function checkOpening(launcher: HTMLElement, click: () => Promise<void>, reduced = false) {
+  const dock = launcher.closest<HTMLElement>("[data-bot-dock]");
+  if (!dock) throw new Error("No dock");
+  const corner = launcher.getBoundingClientRect();
+  const held: Animation[] = [];
+  const observer = new MutationObserver(() => {
+    if (!dock.querySelector("input[type=search]")) return;
+    observer.disconnect();
+    for (const animation of dock.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSTransition || animation instanceof CSSAnimation) continue;
+      animation.pause();
+      held.push(animation);
+    }
+  });
+  observer.observe(dock, { childList: true, subtree: true });
+  try {
+    await click();
+    const search = await within(dock).findByRole("searchbox", { name: "Search bots" });
+    const panel = search.closest('[style*="width"]');
+    if (!panel) throw new Error("No panel");
+    await expectSurface(panel, corner, reduced);
+    return search;
+  } finally {
+    observer.disconnect();
+    for (const animation of held) animation.play();
+  }
+}
+
 export const Morph: StoryObj = {
   render: () => <Example />,
   play: async ({ canvas, userEvent }) => {
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
-    const corner = launcher.getBoundingClientRect();
-    await userEvent.click(launcher);
-    // The launcher becomes the panel, and focus goes into it.
-    const search = await canvas.findByRole("searchbox", { name: "Search bots" });
+    const search = await checkOpening(launcher, () => userEvent.click(launcher));
     await expect(canvas.queryByRole("button", { name: /^Bots(: |$)/ })).toBeNull();
-    const panel = search.closest('[style*="width"]');
-    if (!panel) throw new Error("No panel");
-    await expectSurface(panel, corner);
     await waitFor(() => expect(search).toHaveFocus());
     // Esc shrinks it back into the launcher, which takes focus back.
     await userEvent.keyboard("{Escape}");
@@ -330,12 +354,7 @@ export const MorphReducedMotion: StoryObj = {
   play: async ({ canvas, userEvent }) => {
     // Reduced motion: no shape, only a fade at `quick`, both ways.
     const launcher = canvas.getByRole("button", { name: /^Bots(: |$)/ });
-    const corner = launcher.getBoundingClientRect();
-    await userEvent.click(launcher);
-    const search = await canvas.findByRole("searchbox", { name: "Search bots" });
-    const panel = search.closest('[style*="width"]');
-    if (!panel) throw new Error("No panel");
-    await expectSurface(panel, corner, true);
+    const search = await checkOpening(launcher, () => userEvent.click(launcher), true);
     await waitFor(() => expect(search).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("button", { name: /^Bots(: |$)/ })).toHaveFocus());
