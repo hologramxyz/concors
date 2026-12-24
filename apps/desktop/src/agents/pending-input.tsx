@@ -24,7 +24,7 @@ import {
 import { primitive } from "@/design-system/tokens";
 import { Collapse } from "@/components/ui/collapse";
 import { HIDE_NATIVE_SCROLLBAR, OverlayScroll, OverlayScrollbar } from "./overlay-scrollbar";
-import { EdgeFade } from "@/components/ui/edge-fade";
+import { EDGE_FADE, EdgeFade } from "@/components/ui/edge-fade";
 import type { AgentItem, AgentPending } from "@concors/protocol";
 import { AgentMarkdown } from "./markdown";
 import { Button } from "@/components/ui/button";
@@ -973,10 +973,7 @@ function PagedQuestions({
       card.style.maxHeight = `${Math.max(floor, card.offsetHeight - over)}px`;
       // Its rows grew smaller: the row being answered stays in view.
       const focused = document.activeElement;
-      if (focused instanceof HTMLElement && card.contains(focused))
-        (focused.closest<HTMLElement>("[data-choice-row]") ?? focused).scrollIntoView({
-          block: "nearest",
-        });
+      if (focused instanceof HTMLElement && card.contains(focused)) revealFocused(focused);
     };
     const observer = new ResizeObserver(() => {
       if (!frame) frame = requestAnimationFrame(fit);
@@ -1589,10 +1586,7 @@ function OtherField({
     const field = box.current;
     if (!field) return;
     const reveal = () => {
-      if (document.activeElement === field)
-        (field.closest<HTMLElement>("[data-choice-row]") ?? field).scrollIntoView({
-          block: "nearest",
-        });
+      if (document.activeElement === field) revealFocused(field);
     };
     const observer = new ResizeObserver(reveal);
     observer.observe(field);
@@ -1618,6 +1612,27 @@ function OtherField({
       }}
     />
   );
+}
+
+/**
+ * Keeps what has focus among the rows in view. A row comes into view whole, clear of the fading
+ * edges. A field being typed in brings its row's end into view, and with it the last line: a row
+ * taller than the room would otherwise line up by its top, leaving that line under the bottom fade.
+ * The field's row is the last, so reaching its end reaches the end of the rows, where nothing fades.
+ */
+function revealFocused(focused: HTMLElement) {
+  const row = focused.closest<HTMLElement>("[data-choice-row]") ?? focused;
+  const scroller = row.closest<HTMLElement>("[data-question-rows]");
+  if (!(focused instanceof HTMLTextAreaElement) || !scroller) {
+    row.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const below = row.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+  if (below <= 0) return;
+  const end = scroller.scrollHeight - scroller.clientHeight;
+  const top = scroller.scrollTop + below;
+  // Rows still past it would fade the line: past the fade's length too.
+  scroller.scrollTop = top < end - 1 ? Math.min(end, top + EDGE_FADE.small) : end;
 }
 
 /** Puts focus on a paged row, or on the field "Something else" is typed in. */

@@ -1004,3 +1004,37 @@ export const SkipWaitsLonger: Story = {
     });
   },
 };
+
+/**
+ * In a tall card the focused "Something else" field keeps its last typed line clear of the rows'
+ * bottom fade, while typing and as lines are added.
+ */
+export const TypedTextClearOfFade: Story = {
+  args: { paged: true, pending: tall },
+  decorators: shortRoom,
+  play: async ({ canvasElement }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    const scroller = section.querySelector<HTMLElement>("[data-question-rows]");
+    const fade = scroller?.parentElement;
+    const field = region.getByRole("textbox", { name: /^Other answer/ });
+    // Where the field's last line ends, and where the bottom fade starts.
+    const clear = () => {
+      const style = getComputedStyle(field);
+      const lineEnd = field.getBoundingClientRect().bottom - parseFloat(style.paddingBottom);
+      const edge = parseFloat(fade?.style.getPropertyValue("--edge-end") ?? "") || 0;
+      return { lineEnd, fadeStart: (scroller?.getBoundingClientRect().bottom ?? 0) - edge };
+    };
+    await userEvent.click(field);
+    for (const [index, line] of ["One", "Two", "Three", "Four", "Five"].entries()) {
+      if (index) await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      await userEvent.keyboard(line);
+      await waitFor(() => {
+        const { lineEnd, fadeStart } = clear();
+        expect(lineEnd).toBeLessThanOrEqual(fadeStart + 1);
+      });
+    }
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("One\nTwo\nThree\nFour\nFive");
+  },
+};
