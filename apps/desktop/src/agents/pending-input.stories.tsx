@@ -137,9 +137,12 @@ const NONE: AgentPending["questions"][number] = {
 const card = (canvas: HTMLElement) =>
   within(canvas).getByRole("region", { name: "Codex needs your input" });
 
-/** Past the moment after a change of question in which a pointer's click is ignored. */
+/** Past the moments after a change of question in which a pointer's click is ignored, Skip's too. */
 const settled = (canvas: HTMLElement) =>
-  waitFor(() => expect(card(canvas)).not.toHaveAttribute("data-settling"));
+  waitFor(() => {
+    expect(card(canvas)).not.toHaveAttribute("data-settling");
+    expect(card(canvas)).not.toHaveAttribute("data-skip-settling");
+  });
 
 export const FirstOfThree: Story = {
   args: { paged: true, pending: three },
@@ -967,5 +970,37 @@ export const NoSkipWithoutTypedAnswer: Story = {
     const region = within(card(canvasElement));
     await expect(region.queryByRole("button", { name: "Skip" })).toBeNull();
     await expect(region.queryByRole("textbox")).toBeNull();
+  },
+};
+
+/**
+ * After a change of question Skip holds a pointer's click back twice as long as the other controls:
+ * it can sit where Next was. Keys are never held back, and nothing looks disabled.
+ */
+export const SkipWaitsLonger: Story = {
+  args: { paged: true, pending: three },
+  play: async ({ canvasElement, args }) => {
+    const section = card(canvasElement);
+    const region = within(section);
+    await userEvent.click(region.getByRole("radio", { name: /On this computer/ }));
+    await waitFor(() => expect(region.getByText("2 of 3")).toBeVisible());
+    // The other controls' wait is over; Skip's is not.
+    await waitFor(() => expect(section).not.toHaveAttribute("data-settling"));
+    await expect(section).toHaveAttribute("data-skip-settling");
+    const skip = region.getByRole("button", { name: "Skip" });
+    await expect(skip).toBeEnabled();
+    await userEvent.click(skip);
+    await expect(region.getByText("2 of 3")).toBeVisible();
+    await userEvent.click(region.getByRole("checkbox", { name: /Unit tests/ }));
+    await expect(region.getByRole("checkbox", { name: /Unit tests/ })).toBeChecked();
+    // From the keyboard, Skip acts at once.
+    region.getByRole("button", { name: "Skip" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(region.getByText("3 of 3")).toBeVisible());
+    await waitFor(() => expect(section).not.toHaveAttribute("data-skip-settling"));
+    await userEvent.click(region.getByRole("button", { name: "Skip" }));
+    await expect(args.onRespond).toHaveBeenCalledWith({
+      answers: { store: ["On this computer"], checks: ["Skipped"], notes: [] },
+    });
   },
 };

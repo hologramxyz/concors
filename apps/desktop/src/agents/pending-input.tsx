@@ -871,6 +871,12 @@ const PICK_BEAT = Number.parseInt(primitive.motion.duration.base, 10);
 const SETTLE = Number.parseInt(primitive.motion.duration.slow, 10);
 
 /**
+ * Skip waits twice as long: on consecutive questions it can take the place Next or Submit had, so
+ * a second click after either would pass over the next question, or send the last one.
+ */
+const SKIP_SETTLE = 2 * SETTLE;
+
+/**
  * The chat's question card, one question at a time: the question as its title with the X that
  * dismisses it beside it, the Needs you dialog's lettered rows, and one row of controls under them:
  * arrows and a count to page on its left, Skip and the answer's button on its right. Skip passes a
@@ -930,10 +936,15 @@ function PagedQuestions({
   const settleNow = useRef(false);
   const settleTimer = useRef<number | undefined>(undefined);
   const [settling, setSettling] = useState(false);
+  // Skip's own, longer wait, marked apart for tests the same way.
+  const skipSettleNow = useRef(false);
+  const skipSettleTimer = useRef<number | undefined>(undefined);
+  const [skipSettling, setSkipSettling] = useState(false);
   useEffect(
     () => () => {
       window.clearTimeout(beat.current);
       window.clearTimeout(settleTimer.current);
+      window.clearTimeout(skipSettleTimer.current);
     },
     [],
   );
@@ -1004,6 +1015,13 @@ function PagedQuestions({
       settleNow.current = false;
       setSettling(false);
     }, SETTLE);
+    skipSettleNow.current = true;
+    window.clearTimeout(skipSettleTimer.current);
+    setSkipSettling(true);
+    skipSettleTimer.current = window.setTimeout(() => {
+      skipSettleNow.current = false;
+      setSkipSettling(false);
+    }, SKIP_SETTLE);
     setTurned(true);
     setPage(Math.max(0, Math.min(last, to)));
   };
@@ -1139,13 +1157,16 @@ function PagedQuestions({
       data-pending-input
       data-paged-questions=""
       data-settling={settling ? "" : undefined}
+      data-skip-settling={skipSettling ? "" : undefined}
       // Capped, as the approval card is, to the room the chat can give it: a tall question keeps its
       // title row and its bottom row in view, only its rows scroll, and never the dock around it.
       className="selectable flex max-h-[max(calc(100cqh-12rem),12rem)] min-w-0 flex-col gap-ds-3 overflow-hidden rounded-xl border bg-card p-ds-4 shadow-sm"
       onClickCapture={(event) => {
         // A pointer's click has a count; one from the keyboard has none and is never held back.
-        if (event.detail === 0 || !settleNow.current) return;
-        if (!(event.target as HTMLElement).closest("button")) return;
+        if (event.detail === 0) return;
+        const button = (event.target as HTMLElement).closest("button");
+        if (!button) return;
+        if (!(button.hasAttribute("data-skip") ? skipSettleNow : settleNow).current) return;
         event.preventDefault();
         event.stopPropagation();
       }}
@@ -1395,6 +1416,7 @@ function PagedQuestions({
                 type="button"
                 variant="outline"
                 className="mobile-hit-area"
+                data-skip=""
                 disabled={disabled}
                 onClick={skip}
               >
