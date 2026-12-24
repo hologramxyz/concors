@@ -322,6 +322,14 @@ export function TeamConversation({
   const nearThreadEnd = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  // Existing history is already there when a bot opens. Show the latest
+  // message before paint so a glide cannot pull an older one out from under
+  // the pointer. Messages arriving after that still glide into view.
+  const historyReady = bubbleChat && !!thread.data;
+  useLayoutEffect(() => {
+    const list = log.current;
+    if (list && historyReady && nearEnd.current) list.scrollTop = list.scrollHeight;
+  }, [historyReady, teamId, id]);
   // A bot conversation read at its foot stays there while what is at the foot grows: a streaming
   // bubble's growth on every frame, before it is painted, and a row that arrives (your message, a
   // reply) by gliding up with its entrance (glide-end.ts). Its bottom follows the composer too:

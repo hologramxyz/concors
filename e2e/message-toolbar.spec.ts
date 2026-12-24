@@ -141,3 +141,32 @@ test("a message whose top has scrolled away keeps its toolbar in view, clear of 
     expect(await hovered(page, second), String(past)).toMatchObject({ name: [], inView: true });
   }
 });
+
+test("opening a bot starts at the latest message without scrolling through history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1040, height: 800 });
+  await openMockTeam(page, {
+    design: [],
+    scout: Array.from({ length: 10 }, (_, i) =>
+      mockMessage("history-" + i, i % 2 ? scout : me, long.repeat(3), 20 - i),
+    ),
+  });
+  // A glide from the top can move the hovered message out from under the
+  // pointer. Read the first frame of the expanded chat, before a glide can finish.
+  const [firstFrame] = await Promise.all([
+    page.waitForFunction(() => {
+      const log = document.querySelector<HTMLElement>('main [role="log"][data-agent-log]');
+      if (
+        !log?.querySelector('[data-team-message="history-9"]') ||
+        !log.clientHeight ||
+        log.scrollHeight <= log.clientHeight
+      )
+        return false;
+      return { gap: log.scrollHeight - log.clientHeight - log.scrollTop };
+    }),
+    openRoom(page, "scout"),
+  ]);
+  const position = await firstFrame.jsonValue();
+  expect(position && position.gap).toBeLessThanOrEqual(1);
+});
