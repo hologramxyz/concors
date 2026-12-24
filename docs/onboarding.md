@@ -25,14 +25,16 @@ nothing in setup works differently from Settings or the menus.
    folder, Clone a repository and New empty workspace.
 4. **Take your agents with you.** The App Store QR code for the iPhone app.
 5. **Start from a chat.** Three tabs, one per way to start, each with a short clip of the real app,
-   what it is for, and three steps that light up as the clip reaches them:
+   what it is for, and three steps that fill as the clip plays; choosing a step plays from it:
    - **Your machine.** A request already written, templates to swap in, and the chat's own Agent and
      model picker. The new workspace's first chat starts its agent behind setup; **Start agent**
      sends the request there, ends setup and shows the chat.
    - **Bots.** A name and responsibilities, filled in from templates. **Create bot** makes a
      personal bot on this machine, ends setup and shows its chat.
-   - **Channels.** The same request as Your machine: a channel follows chats that already exist, and
-     a new user has none yet.
+   - **Channels**, marked **Pilot only**. Bringing the team in: the clip adds two teammates to a
+     channel, has its bot start an agent, and a teammate gives the next job once the result is
+     posted. An account with Teams also gets the steps for adding people; the others cannot make a
+     channel, so they are not told how. Below is the same request as Your machine.
 
    Tabs change only when chosen, and what was typed stays. With reduced motion, a clip plays only
    when asked.

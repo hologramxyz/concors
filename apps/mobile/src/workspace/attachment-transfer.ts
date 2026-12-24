@@ -2,7 +2,7 @@ import type { MobileAction } from "@concors/client-core";
 import { MAX_ATTACHMENT_READ_BYTES } from "@concors/protocol";
 
 type Part = Extract<MobileAction, { kind: "attachment-part" }>;
-// Include the static demo's small wrapper around the base64 document.
+// Leave room for the preview policy in addition to a base64 attachment.
 const limit = 4 * Math.ceil(MAX_ATTACHMENT_READ_BYTES / 3) + 4096;
 
 export function downloadName(name: string) {

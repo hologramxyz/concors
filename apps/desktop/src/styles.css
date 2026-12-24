@@ -1186,11 +1186,11 @@ html[data-pane-resizing="row"] * {
   height: var(--ds-size-icon-xs);
 }
 .agent-control:disabled {
-  opacity: 0.4;
+  opacity: var(--ds-opacity-40);
   cursor: default;
 }
-/* A new chat's controls wait for its agent, without looking any different from when it is ready. */
-[data-new-chat-starting] .agent-control:disabled {
+/* A new chat's controls keep their ready look unless they need to show they are waiting. */
+[data-new-chat-starting] .agent-control:disabled:not([data-dim-when-disabled]) {
   opacity: 1;
 }
 /* These are disabled only for the moment a new tab takes to be confirmed: too short to dim. */
@@ -1236,6 +1236,20 @@ html[data-pane-resizing="row"] * {
 .chat-markdown h3 {
   font-size: var(--ds-font-size-14);
   line-height: var(--ds-font-leading-14);
+}
+/* A pull request's text is a short summary to scan, not a reply to read at length: lines and blocks
+   sit closer, with list items still apart enough to tell from a wrapped line. */
+.pull-request-text .chat-markdown {
+  line-height: var(--ds-font-leading-14);
+}
+.pull-request-text .chat-markdown > * + * {
+  margin-top: var(--ds-space-2);
+}
+.pull-request-text .chat-markdown > * + :is(h1, h2, h3) {
+  margin-top: var(--ds-space-4);
+}
+.pull-request-text .chat-markdown li + li {
+  margin-top: var(--ds-space-1);
 }
 /* Reasoning reads as an aside to the reply, so it sits a step smaller and in the muted color. */
 .agent-thinking .chat-markdown {

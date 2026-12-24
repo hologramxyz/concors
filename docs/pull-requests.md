@@ -1,9 +1,17 @@
 # Workspace pull requests
 
-Each workspace shows how many GitHub pull requests are open in its repositories, at the far
-right of its sidebar row. Hovering the count lists each repository's share; a repository opens
-the Pull requests page filtered to it, and **View all** opens it for the whole workspace. The
-**Pull requests** sidebar entry opens every workspace's pull requests and shows the total.
+Each project shows how many open GitHub pull requests it holds, at the far right of its sidebar
+row: those whose branch is in its folder. A worktree holds only the branch checked out in it, and
+its clone holds the rest. The default branch and branches of other people's forks are never matched.
+A machine whose daemon is too old to say shows each repository's whole count instead. Hovering the
+count lists each repository's share; a repository opens the Pull requests page filtered to it, and
+**View all** opens it for the whole project. The **Pull requests** sidebar entry opens every
+project's pull requests and shows the total, each repository counted once.
+
+The page lists each repository once, however many projects and machines share it. Pull requests a
+project holds come first, tagged with that project; the others are behind **Show more**, with no
+tag. When no project holds any, the latest five are shown. A repository folds from its header, and
+stays folded.
 Open **All workspaces** beside the page title to choose a workspace by name, logo or pull request
 count. Type the first letters of a workspace name to jump to it. Changing the workspace keeps your
 status and author filters. The phone sidebar shows the same counts. Tap one to open that workspace.
@@ -19,16 +27,16 @@ Open rows can be merged or closed in place: **Merge** confirms the method, and i
 may do, and drafts cannot be merged. Clicking a row opens its details.
 
 Pull requests are managed without leaving Concors. Opening one shows its state, branches, size,
-labels, merge readiness with its checks, description and recent conversation, with:
+labels, merge readiness, every failing check with a link to its log, the other checks folded, description and recent conversation, with:
 
 - **Merge** confirms the method (the repository's allowed ones, defaulting to the account's
   usual choice). The merge carries the head that was shown, so GitHub refuses it if newer commits
-  arrived. Merging is disabled when GitHub would always refuse: no write access, a draft, or
-  conflicts. Out-of-date branches, branch protection and failing checks are explained and left to
+  arrived. Without write access there is no Merge button, and it is disabled for a draft or
+  conflicts, which GitHub always refuses. Out-of-date branches, branch protection and failing checks are explained and left to
   GitHub, which lets administrators merge anyway.
 - **Close** closes without merging, optionally posting a comment first.
 - **Comment** posts to the conversation (⌘/Ctrl+Enter).
-- **Open on GitHub** is the only link out.
+- **Its title** opens it on GitHub.
 
 GitHub's reason is shown as written when it refuses. After a change, the workspace's counts
 refresh at once.

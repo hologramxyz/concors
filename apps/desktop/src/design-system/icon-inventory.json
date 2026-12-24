@@ -102,12 +102,15 @@
     "name": "ArrowUpRight",
     "sizes": [
       "12",
+      "14",
+      "16",
       "inherits"
     ],
     "colors": [
-      "inherits"
+      "inherits",
+      "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 7
   },
   {
     "name": "AtSign",
@@ -297,7 +300,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 29
+    "uses": 32
   },
   {
     "name": "ChevronLeft",
@@ -789,6 +792,7 @@
   {
     "name": "GitBranch",
     "sizes": [
+      "14",
       "16",
       "20",
       "inherits"
@@ -797,7 +801,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 6
+    "uses": 8
   },
   {
     "name": "GitFork",
@@ -868,7 +872,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 10
+    "uses": 11
   },
   {
     "name": "Hash",
@@ -1020,7 +1024,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "ListOrdered",
@@ -1064,7 +1068,7 @@
       "inherits",
       "text-fg-secondary"
     ],
-    "uses": 31
+    "uses": 32
   },
   {
     "name": "LocateFixed",
@@ -1272,22 +1276,24 @@
   {
     "name": "PanelLeftClose",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "PanelLeftOpen",
     "sizes": [
-      "16"
+      "16",
+      "inherits"
     ],
     "colors": [
       "inherits"
     ],
-    "uses": 1
+    "uses": 2
   },
   {
     "name": "PanelRightOpen",
@@ -1403,7 +1409,7 @@
     "colors": [
       "inherits"
     ],
-    "uses": 39
+    "uses": 41
   },
   {
     "name": "Puzzle",
@@ -1888,7 +1894,7 @@
       "text-fg-secondary",
       "text-status-danger-mark"
     ],
-    "uses": 39
+    "uses": 40
   },
   {
     "name": "Zap",

@@ -10,7 +10,7 @@ import { AgentLoadingIcon } from "@/agents/activity";
 import { ChevronRight } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 import { useRevealItem } from "@/components/ui/reveal";
-import { ProjectActions } from "./project-actions";
+import { ProjectActions, type ProjectNewTab } from "./project-actions";
 import { ProjectImage } from "./project-image";
 import { useContext, useRef, useState } from "react";
 import { CompactLayoutContext } from "@/components/compact-layout";
@@ -40,6 +40,7 @@ export function WorkspaceSidebarItem({
   onSelect,
   toggles = false,
   onNewTab,
+  newTab,
   onToggleExpanded,
   onOpenPullRequests,
   execute,
@@ -70,6 +71,8 @@ export function WorkspaceSidebarItem({
   toggles?: boolean;
   /** Offers New tab in the workspace's phone menu. */
   onNewTab?: ((projectId: string) => void) | undefined;
+  /** Offers New tab, with every way to start one, in the project's desktop menu. */
+  newTab?: ProjectNewTab | undefined;
   /** Folds the workspace independently of the selected chat. */
   onToggleExpanded?: () => void;
   onOpenPullRequests?: (projectId: string, repository?: string) => void;
@@ -89,6 +92,7 @@ export function WorkspaceSidebarItem({
     !!connection.state.daemon.capabilities?.includes(PROJECT_RENAME_CAPABILITY);
   // Mirrors the agent rename: the ref stops blur after Enter/Escape from committing a second time.
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const item = useRef<HTMLLIElement>(null);
   useRevealItem(item);
   const renameRef = useRef<string | null>(null);
@@ -209,6 +213,15 @@ export function WorkspaceSidebarItem({
       data-drop-workspace={project.id}
       data-workspace-row={project.id}
       data-drop-target={dropTarget || undefined}
+      onContextMenu={(event) => {
+        // The name field keeps its own menu. An open menu's events pass through here too, though it
+        // is drawn outside the row.
+        if (mobile || compact || renaming !== null) return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        const row = event.currentTarget.getBoundingClientRect();
+        setMenuAt({ x: event.clientX - row.left, y: event.clientY - row.top });
+      }}
       // Read by the icon's attention badge, which matches the row's fill (styles.css).
       data-selected={selected || undefined}
       className={cn(
@@ -264,6 +277,9 @@ export function WorkspaceSidebarItem({
           renaming={renaming !== null}
           onRename={canRename ? () => setRename(project.name) : undefined}
           onNewTab={onNewTab && (() => onNewTab(project.id))}
+          newTab={newTab}
+          menuAt={menuAt}
+          onMenuClose={() => setMenuAt(null)}
           onCloseAutoFocus={(event) => {
             // The menu's focus trap outlives the input's autoFocus, so hand focus over here
             // instead of returning it to the trigger.

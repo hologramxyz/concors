@@ -19,6 +19,8 @@ inside the existing agent JSON record.
   and desktop delivery.
 - Completion is silent while viewing that conversation. Requests for input use their distinct
   sound even in the focused conversation; neither produces a redundant desktop banner there.
+- A finished agent's banner names the chat and gives its reply in one line, read when the banner is
+  about to show. If the reply cannot be read within two seconds, the banner shows without it.
 - Background events wait briefly, then recheck authoritative attention and focus. Reading on
   another device or resumed work cancels queued alerts.
 - Initial snapshots and reconnects restore unread badges without replaying alerts. Notifications

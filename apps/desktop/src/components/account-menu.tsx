@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { initialOf, type SignedInAuth } from "@/auth/auth-state";
+import { Badge } from "@/components/ui/badge";
 import { PersonAvatar } from "@/team/avatars";
 import { TeamContext } from "@/team/state";
 import { MenuShortcutKeys } from "@/shortcuts/shortcut-keys";
@@ -142,13 +143,21 @@ export function AccountMenu({
                   className="flex min-h-(--ds-size-menu-item) items-center gap-ds-2 px-ds-2 text-sm"
                 >
                   <PersonAvatar id={m.id} name={m.name} image={m.image} size={20} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {m.name}
-                    {m.id === auth.user.id && <span className="text-fg-secondary"> (you)</span>}
+                  {/* The name truncates; tags never do. Only the exceptions are tagged: your own row
+                      says You (your role is in Team settings), and the owner says Owner. */}
+                  <span className="flex min-w-0 flex-1 items-center gap-ds-2">
+                    <span className="truncate">{m.name}</span>
+                    {m.id === auth.user.id && (
+                      <Badge variant="secondary" size="sm">
+                        You
+                      </Badge>
+                    )}
                   </span>
-                  <span className="text-xs text-fg-secondary">
-                    {m.id === owner ? "Owner" : "Member"}
-                  </span>
+                  {m.id !== auth.user.id && m.id === owner && (
+                    <Badge variant="secondary" size="sm">
+                      Owner
+                    </Badge>
+                  )}
                 </div>
               ))}
               <DropdownMenuSeparator />

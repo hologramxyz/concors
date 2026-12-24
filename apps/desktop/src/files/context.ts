@@ -17,10 +17,26 @@ export interface OpenFile {
   location: FileLocation;
   navigation: number;
 }
+/**
+ * A web page an agent attached, opened in a tab beside the project's files. It is held whole in
+ * memory, since an attachment has no path in the project to read it back from.
+ */
+export interface OpenPage {
+  id: string;
+  scope: string;
+  name: string;
+  mime: string;
+  /** The page, base64. */
+  data: string;
+}
+export type PageToOpen = Omit<OpenPage, "scope">;
 interface FilesState {
   directories: DirectoryCache;
   sidebar: FileSidebarState;
   files: OpenFile[];
+  pages: OpenPage[];
+  openPage(scope: string, page: PageToOpen): void;
+  closePage(page: OpenPage): void;
   active: Record<string, string | null>;
   open(project: WorkspaceProject, location: FileLocation): void;
   select(scope: string, id: string | null): void;
@@ -51,6 +67,8 @@ export interface FileLinkTarget {
 export const FileLinkTargetContext = createContext<
   ((href: string, sourcePath?: string) => FileLinkTarget | null) | null
 >(null);
+/** Opens an attached page in a tab of the project it was sent in; null where there is none. */
+export const PageTabContext = createContext<((page: PageToOpen) => void) | null>(null);
 export function useFiles() {
   const state = useContext(FilesContext);
   if (!state) throw new Error("File provider is missing");

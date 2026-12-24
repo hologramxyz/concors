@@ -25,6 +25,7 @@ import {
 } from "../github/pull-request-actions.ts";
 import type { WorkspaceStore } from "../workspace/store.ts";
 import { childRepositories, workTreeRoot } from "./repositories.ts";
+import { heldBranches, readCheckout, type Checkout } from "./held-branches.ts";
 
 /**
  * Open pull requests for the GitHub repositories in each workspace.
@@ -210,11 +211,13 @@ export class WorkspacePullRequests {
         projects.map(async ({ projectId, directory }) => {
           try {
             const requested = this.#workspace.fileDirectory(projectId, directory);
+            const root = await realpath(requested);
             return [
               {
                 projectId,
                 directory: requested,
-                checkouts: (await workspaceCheckouts(await realpath(requested))).filter(
+                root,
+                checkouts: (await workspaceCheckouts(root)).filter(
                   ({ repository }) => !target || repositoryKey(repository) === target,
                 ),
               },
@@ -231,41 +234,73 @@ export class WorkspacePullRequests {
       for (const { repository } of checkouts) unique.set(repositoryKey(repository), repository);
     if (target && !unique.has(target))
       throw new Error("This repository is no longer part of the workspace.");
-    const results = await this.#load(
-      [...unique].slice(0, MAX_REPOSITORIES),
-      token,
-      refresh,
-      state,
-      page?.after,
-    );
+    const [results, held] = await Promise.all([
+      this.#load([...unique].slice(0, MAX_REPOSITORIES), token, refresh, state, page?.after),
+      state === "open" ? this.#held(workspaces) : null,
+    ]);
     const pageError = target && results.get(target)?.error;
     if (pageError) throw new Error(pageError);
     let viewer: string | null = null;
-    const listings: WorkspaceListing[] = workspaces.map(({ projectId, directory, checkouts }) => {
-      const repositories = new Map<string, PullRequestRepository>();
-      for (const { folder, repository } of checkouts) {
-        const key = repositoryKey(repository);
-        const existing = repositories.get(key);
-        if (existing) {
-          existing.folders.push(folder);
-          continue;
+    const listings: WorkspaceListing[] = workspaces.map(
+      ({ projectId, directory, root, checkouts }) => {
+        const repositories = new Map<string, PullRequestRepository>();
+        for (const { folder, repository } of checkouts) {
+          const key = repositoryKey(repository);
+          const existing = repositories.get(key);
+          const result = results.get(key);
+          const branches = held?.(root, folder);
+          const numbers = (result?.pullRequests ?? [])
+            .filter(
+              ({ number, branch }) =>
+                branches?.has(branch) && (result?.traceable?.includes(number) ?? true),
+            )
+            .map(({ number }) => number);
+          if (existing) {
+            existing.folders.push(folder);
+            // Two checkouts of one repository in a folder hold what either does.
+            if (existing.held) existing.held = [...new Set([...existing.held, ...numbers])];
+            continue;
+          }
+          viewer ??= result?.viewer ?? null;
+          repositories.set(key, {
+            name: result?.name ?? `${repository.owner}/${repository.name}`,
+            url: result?.url ?? `https://github.com/${repository.owner}/${repository.name}`,
+            folders: [folder],
+            openCount: result?.openCount ?? 0,
+            pullRequests: result?.pullRequests ?? [],
+            error: result ? result.error : "Not loaded: too many repositories in open workspaces.",
+            permission: result?.permission ?? null,
+            nextCursor: result?.nextCursor,
+            ...(held ? { held: numbers } : {}),
+          });
         }
-        const result = results.get(key);
-        viewer ??= result?.viewer ?? null;
-        repositories.set(key, {
-          name: result?.name ?? `${repository.owner}/${repository.name}`,
-          url: result?.url ?? `https://github.com/${repository.owner}/${repository.name}`,
-          folders: [folder],
-          openCount: result?.openCount ?? 0,
-          pullRequests: result?.pullRequests ?? [],
-          error: result ? result.error : "Not loaded: too many repositories in open workspaces.",
-          permission: result?.permission ?? null,
-          nextCursor: result?.nextCursor,
-        });
-      }
-      return { projectId, directory, repositories: [...repositories.values()] };
-    });
+        return { projectId, directory, repositories: [...repositories.values()] };
+      },
+    );
     return { status: "listed", viewer, fetchedAt: Date.now(), state, workspaces: listings };
+  }
+
+  /** Reads the local branches of every checkout, once each, and says which a project's folder holds. */
+  async #held(workspaces: readonly { root: string; checkouts: readonly WorkspaceCheckout[] }[]) {
+    const reads = new Map<string, Promise<Checkout | null>>();
+    for (const { root, checkouts } of workspaces)
+      for (const { folder } of checkouts) {
+        const path = join(root, folder);
+        if (!reads.has(path)) reads.set(path, readCheckout(path));
+      }
+    const read = new Map<string, Checkout | null>();
+    for (const [path, checkout] of reads) read.set(path, await checkout);
+    const projects = new Set(
+      workspaces.flatMap(({ root, checkouts }) =>
+        checkouts.flatMap(({ folder }) => (folder ? [] : [read.get(root)?.root ?? root])),
+      ),
+    );
+    return (root: string, folder: string): ReadonlySet<string> => {
+      const checkout = read.get(join(root, folder));
+      // A repository opened as a project is that project's, not also the folder's around it.
+      if (!checkout || (folder && projects.has(checkout.root))) return new Set();
+      return heldBranches(checkout, projects);
+    };
   }
 
   /** Cached per state and repository, so each listing of a repository costs GitHub one lookup. */

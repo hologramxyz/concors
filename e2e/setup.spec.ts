@@ -16,6 +16,9 @@ async function recentFolders(folders: Record<string, { directory: string; update
   expect(response.ok).toBe(true);
 }
 
+/** Where the Channels clip's third step starts (`start-options.ts`), less a frame's rounding. */
+const CHANNEL_FOLLOW_UP = 16.8;
+
 const setup = (page: Page) => page.getByRole("dialog", { name: "Set up Concors" });
 const step = (page: Page, title: string) =>
   expect(setup(page).getByRole("heading", { level: 2, name: title })).toBeVisible();
@@ -94,9 +97,7 @@ test("a new user is walked from nothing to a first agent at work", async ({ page
     await expect(setup(page).getByRole("button", { name: "Agent and model" })).toBeVisible({
       timeout: 15_000,
     });
-    await setup(page)
-      .getByRole("button", { name: "Explain how this project is organised" })
-      .click();
+    await setup(page).getByRole("button", { name: "Explain it" }).click();
     await expect(setup(page).getByRole("textbox", { name: "First request" })).toHaveValue(
       "Explain how this project is organised",
     );
@@ -154,18 +155,28 @@ test("the last step can make a bot instead, and setup closes on its chat", async
     .getByRole("tab", { name: "Bots" })
     .click();
   await expect(setup(page).getByRole("tabpanel")).toContainText("A bot runs the agents for you");
-  // Channels says what it is for, and marks the step its clip is on.
+  // Channels says it is only for the pilot before it is chosen.
+  await expect(setup(page).getByRole("tab", { name: "Channels Pilot only" })).toBeVisible();
+  // It also says what it is for, and marks the step its clip is on; choosing a step plays from it.
   await setup(page).getByRole("tab", { name: "Channels" }).click();
   await expect(setup(page).getByRole("tabpanel").getByRole("listitem")).toHaveCount(3);
+  await expect(setup(page).getByRole("tabpanel")).toContainText("Bring your team in");
+  // This account has no Teams, so it is not told how to add people.
+  await expect(setup(page).getByRole("list", { name: "Add people" })).toHaveCount(0);
   await setup(page)
-    .getByRole("tabpanel")
-    .locator("video:visible")
-    .evaluate((video: HTMLVideoElement) => {
-      video.currentTime = 9;
-    });
+    .getByRole("button", { name: /^Follow up/ })
+    .click();
   await expect(setup(page).locator('[role="tabpanel"] li[aria-current="step"]')).toContainText(
-    "Watch",
+    "Follow up",
   );
+  await expect
+    .poll(() =>
+      setup(page)
+        .getByRole("tabpanel")
+        .locator("video:visible")
+        .evaluate((video: HTMLVideoElement) => video.currentTime),
+    )
+    .toBeGreaterThan(CHANNEL_FOLLOW_UP);
   await page.screenshot({ path: testInfo.outputPath("5-channels.png") });
   await setup(page).getByRole("tab", { name: "Bots" }).click();
   await setup(page).getByRole("button", { name: "Review follow-up" }).click();
@@ -326,4 +337,55 @@ test("a guest who picks the cloud signs in, and setup waits for them", async ({ 
     .getByRole("radio", { name: /This computer/ })
     .click();
   await expect(primary(page)).toHaveText("Continue");
+});
+
+test("someone with Teams is shown how to add people to a channel", async ({ page }, testInfo) => {
+  await signedIn(page, undefined, undefined, { freshSetup: true, teamPilot: true });
+  await page.route("**/api/v1/team/", (route) =>
+    route.fulfill({
+      json: {
+        teams: [],
+        invitations: [],
+        models: [],
+        turnReserve: 250000,
+        micros: 0,
+        spent: 0,
+        held: 0,
+        ledger: [],
+      },
+    }),
+  );
+  const stand = (record: object) =>
+    page.evaluate(
+      (saved) => localStorage.setItem("concors.setup.v1", JSON.stringify(saved)),
+      record,
+    );
+  // A project is added first, with setup out of the way, so the last step has a chat to start.
+  await page.goto("/");
+  await stand({ status: "done", outcome: "skipped" });
+  await page.goto("/?view=workspaces");
+  await seedProject(page, "Hologram", tmpdir(), { initialPane: "default" });
+  await stand({ status: "open", step: 4, where: "local" });
+  await page.reload();
+  await step(page, "Start from a chat");
+  await setup(page).getByRole("tab", { name: "Channels" }).click();
+  const people = setup(page).getByRole("list", { name: "Add people" });
+  await expect(people.getByRole("listitem")).toHaveCount(3);
+  await expect(people).toContainText("By email, from Settings, Team");
+  // The steps leave room for the first request, without scrolling.
+  await expect(setup(page).getByRole("textbox", { name: "First request" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(primary(page)).toHaveText("Start agent");
+  // The title of the step being played keeps its size, so nothing under the clip moves.
+  const titles = setup(page)
+    .getByRole("tabpanel")
+    .getByRole("button")
+    .getByText(/^(Add|Ask)$/);
+  await expect(titles).toHaveCount(2);
+  const sizes = await titles.evaluateAll((all) =>
+    all.map((title) => getComputedStyle(title).fontSize),
+  );
+  expect(new Set(sizes).size).toBe(1);
+  await page.screenshot({ path: testInfo.outputPath("5-channels-team.png") });
 });
