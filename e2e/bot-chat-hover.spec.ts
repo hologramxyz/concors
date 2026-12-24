@@ -574,7 +574,12 @@ test("hovering bubbles never re-renders, moves or repaints a bot's avatar", asyn
             for (let c = 0; c < 3; c++)
               changed = Math.max(changed, Math.abs((base[p + c] ?? 0) - (now[p + c] ?? 0)));
         }
-        expect(changed, `${where}: bubble ${index} over face ${last + face}`).toBe(0);
+        // A composited layer can round an antialiased edge by one 8-bit step.
+        // Keep geometry exact above and check every colour channel independently.
+        expect(now).toHaveLength(base.length);
+        expect(changed, `${where}: bubble ${index} over face ${last + face}`).toBeLessThanOrEqual(
+          1,
+        );
       }
       hovered++;
     }
@@ -1053,8 +1058,11 @@ test("a list reopened while it closes keeps its opacity, and a closing chat its 
   await launcher.click();
   await settled();
   // Closing, held at 160ms, then opened again: the panel starts as faded as its shell had got.
-  await dock.getByRole("button", { name: "Close bot chats" }).click();
   const faded = await dock.evaluate(async (element) => {
+    // Grab the closing panel in the same browser task. A round trip to the
+    // runner can outlast the entire animation on a busy machine.
+    element.querySelector<HTMLElement>('button[aria-label="Close bot chats"]')?.click();
+    await Promise.resolve();
     const shell = element.querySelector<HTMLElement>(":scope > [aria-hidden][inert]");
     if (!shell) throw new Error("No closing panel");
     for (const animation of shell.getAnimations({ subtree: true })) {
