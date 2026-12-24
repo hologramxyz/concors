@@ -1056,6 +1056,45 @@ test("a phone tab that shares its desktop tab renames itself, leaving its siblin
   await page.screenshot({ path: test.info().outputPath("mobile-pane-renamed.png") });
 });
 
+test("a tab that grows wider keeps the selected tab after it in view", async ({ page }) => {
+  const ui = await enter(page);
+  const strip = tabStrip(ui);
+  for (let count = 3; count <= 5; count++) {
+    await newTab(ui);
+    await ui
+      .getByRole("dialog", { name: "New tab", exact: true })
+      .getByRole("button", { name: "New chat", exact: true })
+      .click();
+    await expect(strip.locator("[data-pane-choice]")).toHaveCount(count);
+  }
+  // How far the selected tab reaches past either end of the part of the strip that scrolls.
+  const hidden = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip")?.getBoundingClientRect();
+      const active = node.querySelector("[data-active-tab]")?.getBoundingClientRect();
+      if (!list || !active) return Infinity;
+      return Math.max(list.left - active.left, active.right - list.right, 0);
+    });
+  await expect(strip.locator("[data-pane-choice]").last()).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  // Another chat naming itself is not the person scrolling the selected tab away.
+  await strip
+    .locator("[data-tab-id]")
+    .nth(2)
+    .getByRole("button", { name: /^More actions for / })
+    .press("Enter");
+  await ui.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const dialog = ui.getByRole("dialog", { name: "Rename", exact: true });
+  await dialog
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Fix tab switching on the Duo");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(strip.locator("[data-pane-choice]").nth(2)).toContainText("Fix tab switching");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: test.info().outputPath("mobile-tab-pushed.png") });
+});
+
 test("tab menus pin, fork and delete chats with desktop's actions, and undo a delete", async ({
   page,
 }) => {
