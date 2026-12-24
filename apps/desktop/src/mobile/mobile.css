@@ -597,6 +597,13 @@ body {
     border-radius var(--ds-motion-duration-slow) var(--mobile-settle, var(--ds-motion-easing-move));
   box-shadow: -4px 0 18px #00000010;
 }
+/* Docked beside the chat, each pane keeps only the screen edge it touches. */
+.mobile-shell[data-sidebar-docked="true"] .mobile-sidebar {
+  --mobile-safe-right: 0px;
+}
+.mobile-shell[data-sidebar-docked="true"] .mobile-workspace {
+  --mobile-safe-left: 0px;
+}
 /* Only the rounded rim reveals the backdrop. Inset the opaque content with a
    clip, not padding: navigation must never resize/reflow chat or a terminal. */
 .mobile-workspace::before {
@@ -1094,6 +1101,28 @@ body {
   padding-left: var(--mobile-safe-left);
   padding-right: var(--mobile-safe-right);
 }
+/* One pane of the project. Unfolded there are several, side by side, each a whole pane. */
+.mobile-pane-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.mobile-pane[data-pane-columns] {
+  flex-direction: row;
+  padding-top: 0;
+}
+.mobile-pane[data-pane-columns] > .mobile-pane-column + .mobile-pane-column {
+  border-left: 1px solid var(--ds-border-default);
+}
+.mobile-pane[data-pane-columns] > .mobile-pane-column:not([data-pane-profile="chat"]) {
+  padding-top: calc(var(--mobile-header-height) + var(--mobile-strip-height));
+}
+.mobile-main:has(.mobile-notice) .mobile-pane-column:not([data-pane-profile="chat"]) {
+  padding-top: 0;
+}
 .mobile-pane [aria-label="Agent conversation"] {
   background: var(--background);
 }
@@ -1263,6 +1292,8 @@ body {
 /* CompactLayout opts into the shared Radix dialog's mobile presentation.
    Keep Radix focus trapping, dismissal and presence/exit animations intact. */
 [data-mobile-drawer] {
+  --mobile-drawer-safe-left: var(--mobile-safe-left);
+  --mobile-drawer-safe-right: var(--mobile-safe-right);
   --tw-translate-x: 0px !important;
   --tw-translate-y: 0px !important;
   top: auto !important;
@@ -1274,8 +1305,8 @@ body {
   max-height: min(calc(100dvh - var(--mobile-safe-top) - 8px), 960px) !important;
   border-radius: var(--ds-radius-xl) var(--ds-radius-xl) 0 0 !important;
   gap: 20px;
-  padding: 34px max(20px, var(--mobile-safe-right)) max(20px, var(--mobile-safe-bottom))
-    max(20px, var(--mobile-safe-left)) !important;
+  padding: 34px max(20px, var(--mobile-drawer-safe-right)) max(20px, var(--mobile-safe-bottom))
+    max(20px, var(--mobile-drawer-safe-left)) !important;
   overflow-x: hidden;
   overscroll-behavior: contain;
   box-shadow: 0 -12px 48px #00000018;
@@ -1294,6 +1325,9 @@ body {
    rather than stretched across a landscape screen. */
 @media (min-width: 700px) {
   [data-mobile-drawer] {
+    /* Centered, the sheet only needs the part of a side inset its own edge reaches. */
+    --mobile-drawer-safe-left: max(0px, calc(var(--mobile-safe-left) - (100vw - 600px) / 2));
+    --mobile-drawer-safe-right: max(0px, calc(var(--mobile-safe-right) - (100vw - 600px) / 2));
     right: 0 !important;
     width: min(100%, 600px) !important;
     margin-inline: auto;
@@ -1304,7 +1338,8 @@ body {
 [data-mobile-drawer][data-team-model-picker] {
   height: min(94dvh, 800px);
   gap: 0;
-  padding-inline: max(12px, var(--mobile-safe-left)) max(12px, var(--mobile-safe-right)) !important;
+  padding-inline: max(12px, var(--mobile-drawer-safe-left))
+    max(12px, var(--mobile-drawer-safe-right)) !important;
 }
 [data-team-model-picker] [data-model-search] {
   padding: 2px 4px 10px;
@@ -1416,7 +1451,7 @@ body {
 }
 [data-mobile-drawer] [data-slot="dialog-actions"] {
   top: 12px;
-  right: 12px;
+  right: max(12px, var(--mobile-drawer-safe-right));
 }
 [data-mobile-drawer] [data-slot="dialog-close"] {
   border-radius: var(--mobile-round-radius);

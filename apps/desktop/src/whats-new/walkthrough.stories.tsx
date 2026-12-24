@@ -67,6 +67,8 @@ export const Pages: Story = {
     // No card names a picture, so there is no frame and the modal is as it was before pictures.
     await expect(dialog.querySelector("[data-whats-new-clip]")).toBeNull();
     // Its own size, which the opening zoom does not change.
+    // The fallback font can wrap the longest card onto an extra line.
+    await document.fonts.ready;
     const height = dialog.offsetHeight;
     await expect(within(dialog).queryByRole("button", { name: "Skip" })).toBeNull();
     await expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
@@ -136,6 +138,8 @@ export const AllMedia: Story = {
     await expect(video.autoplay).toBe(true);
     await expect(video.controls).toBe(false);
     await expect(frame().offsetWidth / frame().offsetHeight).toBeCloseTo(1.6, 1);
+    // The fallback font can wrap the longest card onto an extra line.
+    await document.fonts.ready;
     const height = dialog.offsetHeight;
     const button = (name: string) => within(dialog).getByRole("button", { name });
 

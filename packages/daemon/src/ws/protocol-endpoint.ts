@@ -6,6 +6,7 @@ import { SUPERVISOR_CAPABILITY } from "@concors/protocol";
 import { ScheduleManager } from "../schedules/manager.ts";
 import { ScheduleStore } from "../schedules/store.ts";
 import { ScheduleTools } from "../schedules/tools.ts";
+import { ProjectAnchor } from "../projects/anchor.ts";
 import { TriggerManager } from "../triggers/manager.ts";
 import { TriggerStore } from "../triggers/store.ts";
 import { registerTriggerHttp } from "../triggers/http.ts";
@@ -342,10 +343,14 @@ export function registerProtocolEndpoint(
       );
     dictation?.start();
     uploads.start();
-    await scheduleTools.start(schedules, {
-      manager: triggers,
-      agent: (id) => options.workspace.agent(id),
-    });
+    await scheduleTools.start(
+      schedules,
+      { manager: triggers, agent: (id) => options.workspace.agent(id) },
+      new ProjectAnchor(options.workspace, () => {
+        const snapshot = options.workspace.snapshot();
+        for (const target of subscribers) send(target, { type: "workspace.snapshot", snapshot });
+      }),
+    );
     if (supervisor) await supervisorTools.start(supervisor);
     await nextSteps.start();
     schedules.start();

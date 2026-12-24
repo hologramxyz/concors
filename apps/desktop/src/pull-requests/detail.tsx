@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
+  ChevronDown,
   CircleAlert,
   CircleCheck,
   CircleDot,
@@ -23,14 +24,15 @@ import type {
 } from "@concors/protocol";
 import { AgentMarkdown } from "@/agents/markdown";
 import { Button } from "@/components/ui/button";
+import { Collapse } from "@/components/ui/collapse";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { openExternal } from "@/tauri";
 import { ProjectImage } from "@/workspace/project-image";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
 import { CloseDialog, MergeDialog } from "./actions";
-import { shortAge } from "@/lib/format-date";
-import { ageLabel, checksLabel, mergeReadiness, reviewLabel } from "./labels";
+import { ageLabel, mergeReadiness, reviewLabel, splitChecks } from "./labels";
 import { usePullRequest } from "./use-pull-request";
 import type { PullRequestTarget } from "./view";
 
@@ -113,22 +115,70 @@ export function PullRequestView({
                 {detail.repository} #{detail.number}
               </span>
             </p>
-            <h2 className="mt-1.5 text-xl font-semibold break-words">{detail.title}</h2>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-ui text-muted-foreground">
-              <StateBadge detail={detail} />
-              <span className="min-w-0 break-words">
-                {detail.author ?? "Someone"} wants to merge {detail.commits} commit
-                {detail.commits === 1 ? "" : "s"} into <Branch>{detail.baseBranch}</Branch> from{" "}
-                <Branch>{detail.headBranch}</Branch>
-              </span>
+            <div className="mt-ds-1 flex flex-col gap-ds-3 sm:flex-row sm:items-start sm:justify-between sm:gap-ds-6">
+              <h2 className="min-w-0 text-xl font-semibold break-words">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => void openExternal(detail.url)}
+                      className="group/title -mx-ds-2 max-w-[calc(100%+var(--ds-space-4))] rounded-ds-sm px-ds-2 text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+                    >
+                      {detail.title}
+                      <span className="sr-only">, open on GitHub</span>
+                      {/* After the last word, and never alone on a line of its own. */}
+                      <span aria-hidden="true" className="whitespace-nowrap">
+                        &nbsp;
+                        <ArrowUpRight className="inline size-ds-icon-md align-baseline text-fg-secondary group-hover/title:text-fg-primary" />
+                      </span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Open on GitHub</TooltipContent>
+                </Tooltip>
+              </h2>
+              {detail.state === "open" && (detail.canClose || detail.canMerge) && (
+                <div className="flex shrink-0 items-center gap-ds-2">
+                  {detail.canClose && (
+                    <Button variant="outline" onClick={() => setDialog("close")}>
+                      <GitPullRequestClosed />
+                      Close
+                    </Button>
+                  )}
+                  {/* Without write access there is nothing to press; the merge status says why. */}
+                  {detail.canMerge && (
+                    <Button
+                      disabled={!mergeReadiness(detail).allowed || !detail.mergeMethods.length}
+                      onClick={() => setDialog("merge")}
+                    >
+                      <GitMerge />
+                      Merge
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
-            <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
-              <span className="text-status-success">+{detail.additions}</span>{" "}
-              <span className="text-status-danger">−{detail.deletions}</span>, {detail.changedFiles}{" "}
-              file{detail.changedFiles === 1 ? "" : "s"}, updated {ageLabel(detail.updatedAt)}
+            <div className="mt-ds-3 flex flex-wrap items-center gap-ds-2 text-xs text-fg-secondary">
+              <StateBadge detail={detail} />
+              <Branch>{detail.headBranch}</Branch>
+              into
+              <Branch>{detail.baseBranch}</Branch>
+            </div>
+            <p className="mt-ds-2 flex flex-wrap gap-x-ds-3 gap-y-ds-1 text-xs text-fg-secondary tabular-nums">
+              <span className="text-fg-primary">{detail.author ?? "Someone"}</span>
+              <span>
+                {detail.commits} commit{detail.commits === 1 ? "" : "s"}
+              </span>
+              <span>
+                {detail.changedFiles} file{detail.changedFiles === 1 ? "" : "s"}
+              </span>
+              <span>
+                <span className="text-status-success">+{detail.additions}</span>{" "}
+                <span className="text-status-danger">−{detail.deletions}</span>
+              </span>
+              <span>Updated {ageLabel(detail.updatedAt)}</span>
             </p>
             {detail.labels.length > 0 && (
-              <ul aria-label="Labels" className="mt-2.5 flex flex-wrap gap-1.5">
+              <ul aria-label="Labels" className="mt-ds-3 flex flex-wrap gap-ds-2">
                 {detail.labels.map((label) => (
                   <li
                     key={label.name}
@@ -144,27 +194,6 @@ export function PullRequestView({
                 ))}
               </ul>
             )}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {detail.state === "open" && (
-                <Button
-                  disabled={!mergeReadiness(detail).allowed || !detail.mergeMethods.length}
-                  onClick={() => setDialog("merge")}
-                >
-                  <GitMerge />
-                  Merge
-                </Button>
-              )}
-              {detail.state === "open" && detail.canClose && (
-                <Button variant="outline" onClick={() => setDialog("close")}>
-                  <GitPullRequestClosed />
-                  Close
-                </Button>
-              )}
-              <Button variant="ghost" onClick={() => void openExternal(detail.url)}>
-                <ArrowUpRight />
-                Open on GitHub
-              </Button>
-            </div>
           </header>
           {notice && (
             <p role="status" className="mt-4 text-ui text-muted-foreground">
@@ -178,10 +207,11 @@ export function PullRequestView({
           )}
           {detail.state === "open" && <MergeStatus detail={detail} />}
           <section aria-label="Description" className="mt-ds-6 rounded-ds-lg bg-surface-raised">
-            <h3 className="px-ds-4 pt-ds-3 text-ui font-medium">
-              {detail.author ?? "Someone"} opened this {ageLabel(detail.createdAt)}
+            <h3 className="px-ds-4 py-ds-3 text-ui font-normal text-fg-secondary">
+              <span className="font-medium text-fg-primary">{detail.author ?? "Someone"}</span>{" "}
+              opened this {ageLabel(detail.createdAt)}
             </h3>
-            <div className="px-4 py-3 text-ui">
+            <div className="pull-request-text px-ds-4 pb-ds-4 text-ui">
               {detail.body ? (
                 <AgentMarkdown>{detail.body}</AgentMarkdown>
               ) : (
@@ -265,7 +295,7 @@ export function PullRequestView({
 
 function Branch({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded-ds-sm bg-fill-control px-ds-1 py-0.5 font-mono text-xs text-fg-primary">
+    <code className="min-w-0 truncate rounded-ds-sm bg-fill-control px-ds-2 py-0.5 font-mono text-xs text-fg-primary">
       {children}
     </code>
   );
@@ -312,69 +342,116 @@ function MergeStatus({ detail }: { detail: PullRequestDetail }) {
         : readiness.tone === "warning"
           ? CircleAlert
           : CircleX;
-  const failing = detail.checks.filter((check) => check.state === "failing").length;
-  const pending = detail.checks.filter((check) => check.state === "pending").length;
+  const { failing, others, summary } = splitChecks(detail);
   return (
     <section
       aria-label="Merge status"
       className="mt-ds-6 overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
     >
-      <div className="flex items-start gap-3 px-4 py-3">
-        <Icon
-          aria-hidden="true"
-          className={cn(
-            "mt-0.5 size-4 shrink-0",
-            readiness.tone === "ready" && "text-status-success",
-            readiness.tone === "pending" && "animate-spin text-fg-secondary",
-            readiness.tone === "warning" && "text-status-warning",
-            readiness.tone === "blocked" && "text-status-danger",
-          )}
-        />
+      <div className="flex items-start gap-ds-3 px-ds-4 py-ds-3">
+        {/* Without write access nothing is wrong with the pull request, so no icon says there is. */}
+        {detail.canMerge && (
+          <Icon
+            aria-hidden="true"
+            className={cn(
+              "mt-0.5 size-ds-icon-sm shrink-0",
+              readiness.tone === "ready" && "text-status-success",
+              readiness.tone === "pending" && "animate-spin text-fg-secondary",
+              readiness.tone === "warning" && "text-status-warning",
+              readiness.tone === "blocked" && "text-status-danger",
+            )}
+          />
+        )}
         <div className="min-w-0">
           <p className="font-medium">{readiness.title}</p>
           <p className="text-muted-foreground">{readiness.description}</p>
-          {detail.review && (
+          {detail.review && !readiness.review && (
             <p className="mt-1 text-muted-foreground">{reviewLabel[detail.review]}</p>
           )}
         </div>
       </div>
-      {detail.checks.length > 0 && (
-        <>
+      {failing.length > 0 && (
+        <ul aria-label="Failing checks" className="px-ds-1 pb-ds-1">
+          {failing.map((check, index) => (
+            <CheckRow key={`${check.name}-${index}`} check={check} />
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <div className="px-ds-1 pb-ds-1">
           <button
             type="button"
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
-            className="flex min-h-[36px] w-full items-center gap-ds-2 px-ds-4 text-left text-fg-secondary transition-colors duration-(--ds-motion-duration-fast) outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus"
+            className={cn(checkRow, checkButton, "text-fg-secondary")}
           >
-            <span className="flex-1">
-              {detail.checkCount} check{detail.checkCount === 1 ? "" : "s"}
-              {failing ? `, ${failing} failing` : ""}
-              {pending ? `, ${pending} running` : ""}
-            </span>
-            <span className="text-xs">{expanded ? "Hide" : "Show"}</span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-ds-icon-sm shrink-0 transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+                !expanded && "-rotate-90",
+              )}
+            />
+            {summary}
           </button>
-          {expanded && (
-            <ul className="pb-ds-2">
-              {detail.checks.map((check, index) => (
+          <Collapse open={expanded}>
+            <ul>
+              {others.map((check, index) => (
                 <CheckRow key={`${check.name}-${index}`} check={check} />
               ))}
             </ul>
-          )}
-        </>
+          </Collapse>
+        </div>
       )}
     </section>
   );
 }
 
+const checkResult = {
+  passing: "Passing",
+  failing: "Failing",
+  pending: "Running",
+  skipped: "Skipped",
+} as const;
+const checkRow =
+  "flex min-h-(--ds-size-row) w-full items-center gap-ds-3 rounded-ds-md px-ds-3 text-left";
+const checkButton =
+  "outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:min-h-(--ds-size-touch)";
+
+/** A check, which opens its log when the machine says where that is. */
 function CheckRow({ check }: { check: PullRequestCheck }) {
+  const { url } = check;
   const [Icon, tone] = checkIcon[check.state];
-  return (
-    <li className="flex items-center gap-2.5 px-4 py-2">
-      <Icon className={cn("size-4 shrink-0", tone)} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{check.name}</span>
-      <span className="text-xs text-muted-foreground">
-        {check.state === "skipped" ? "Skipped" : checksLabel[check.state].replace("Checks ", "")}
+  const content = (
+    <>
+      <Icon className={cn("size-ds-icon-sm shrink-0", tone)} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate" title={check.name}>
+        {check.name}
       </span>
+      <span
+        className={cn(
+          "shrink-0 text-xs",
+          check.state === "failing" ? "text-status-danger" : "text-fg-secondary",
+        )}
+      >
+        {checkResult[check.state]}
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {url ? (
+        <button
+          type="button"
+          onClick={() => void openExternal(url)}
+          className={cn(checkRow, checkButton)}
+        >
+          {content}
+          <ArrowUpRight className="size-ds-icon-sm shrink-0 text-fg-secondary" aria-hidden="true" />
+        </button>
+      ) : (
+        <div className={checkRow}>{content}</div>
+      )}
     </li>
   );
 }
@@ -390,13 +467,13 @@ function TimelineEntry({ entry }: { entry: PullRequestTimelineEntry }) {
   const review = entry.review ? reviewTone[entry.review] : null;
   return (
     <li className="rounded-ds-lg bg-surface-raised text-ui">
-      <p className="flex flex-wrap items-center gap-x-ds-2 px-ds-4 py-ds-3 text-fg-secondary">
-        <span className="font-medium text-fg-primary">{entry.author ?? "Someone"}</span>
-        {review ? <span className={review[1]}>{review[0]}</span> : <span>commented</span>}
-        <span>{shortAge(entry.createdAt)}</span>
+      <p className="px-ds-4 py-ds-3 text-fg-secondary">
+        <span className="font-medium text-fg-primary">{entry.author ?? "Someone"}</span>{" "}
+        <span className={review?.[1]}>{review ? review[0] : "commented"}</span>{" "}
+        {ageLabel(entry.createdAt)}
       </p>
       {entry.body && (
-        <div className="px-ds-4 pb-ds-3">
+        <div className="pull-request-text px-ds-4 pb-ds-4">
           <AgentMarkdown>{entry.body}</AgentMarkdown>
           {entry.truncated && <Truncated />}
         </div>
@@ -408,7 +485,7 @@ function TimelineEntry({ entry }: { entry: PullRequestTimelineEntry }) {
 function Truncated() {
   return (
     <p className="mt-2 text-xs text-muted-foreground">
-      This is long, so only the beginning is shown. Open on GitHub has the rest.
+      This is long, so only the beginning is shown. The rest is on GitHub.
     </p>
   );
 }

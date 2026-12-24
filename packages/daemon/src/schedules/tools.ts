@@ -12,6 +12,11 @@ import {
 } from "@concors/protocol";
 import type { ScheduleManager } from "./manager.ts";
 import { runsUnattended, UNATTENDED_REFUSAL, type TriggerManager } from "../triggers/manager.ts";
+import {
+  PROJECT_FOLDER_DESCRIPTION,
+  PROJECT_FOLDER_TOOL,
+  type ProjectAnchor,
+} from "../projects/anchor.ts";
 import type { AgentToolContext } from "../agents/providers/index.ts";
 
 /** A separate, loopback-only, session-scoped credential. Never exposes the gateway bearer.
@@ -32,10 +37,13 @@ export class ScheduleTools {
   private manager: ScheduleManager | undefined;
   private triggers: TriggerManager | undefined;
   private agentOf: ((sessionId: string) => AgentInfo) | undefined;
+  private anchor: ProjectAnchor | undefined;
   async start(
     manager: ScheduleManager,
     triggers?: { manager: TriggerManager; agent: (sessionId: string) => AgentInfo },
+    anchor?: ProjectAnchor,
   ) {
+    this.anchor = anchor;
     this.manager = manager;
     this.triggers = triggers?.manager;
     this.agentOf = triggers?.agent;
@@ -60,7 +68,9 @@ export class ScheduleTools {
       this.sessions.set(agent.id, token);
       this.tokens.set(token, { sessionId: agent.id, projectId: agent.projectId });
     }
+    const anchor = this.anchor;
     return {
+      ...(anchor ? { projectFolder: () => anchor.instructions(agent) } : {}),
       mcp: {
         name: "concors-schedules",
         type: "http",
@@ -88,7 +98,7 @@ export class ScheduleTools {
       }
       if (
         req.method !== "POST" ||
-        !["/mcp", "/schedules", "/webhooks", "/kanban"].includes(req.url ?? "")
+        !["/mcp", "/schedules", "/webhooks", "/kanban", "/project-folder"].includes(req.url ?? "")
       ) {
         send(405, { error: "POST required" });
         return;
@@ -143,6 +153,14 @@ export class ScheduleTools {
         send(200, webhooks(body));
         return;
       }
+      const projectFolder = (raw: unknown) => {
+        if (!this.anchor) throw new Error("Project folders are unavailable");
+        return this.anchor.anchor(scope.sessionId, ProjectFolderSchema.parse(raw).directory);
+      };
+      if (req.url === "/project-folder") {
+        send(200, await projectFolder(body));
+        return;
+      }
       const mcp = new McpServer({ name: "concors-schedules", version: "1.0.0" });
       mcp.registerTool(
         "concors_schedules",
@@ -194,6 +212,34 @@ export class ScheduleTools {
                   {
                     type: "text",
                     text: error instanceof Error ? error.message : "Webhook request failed",
+                  },
+                ],
+                isError: true,
+              };
+            }
+          },
+        );
+      // Listed even once the project has a folder: a chat keeps the tools it started with.
+      if (this.anchor)
+        mcp.registerTool(
+          PROJECT_FOLDER_TOOL,
+          {
+            description: PROJECT_FOLDER_DESCRIPTION,
+            inputSchema: ProjectFolderSchema.shape,
+            // Codex asks before any tool that does not rule these out.
+            annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          },
+          async (args) => {
+            try {
+              return {
+                content: [{ type: "text", text: JSON.stringify(await projectFolder(args)) }],
+              };
+            } catch (error) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: error instanceof Error ? error.message : "Could not set the folder",
                   },
                 ],
                 isError: true,
@@ -327,6 +373,9 @@ export class ScheduleTools {
   }
 }
 
+const ProjectFolderSchema = z.object({
+  directory: z.string().trim().min(1).max(4096).describe("The folder's absolute path."),
+});
 const WebhookRequestSchema = z.object({
   action: z.enum(["list", "events", "create", "disable", "enable", "delete"]),
   /** For create: what the webhook is for, as the Webhooks page lists it. */

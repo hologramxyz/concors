@@ -50,15 +50,6 @@ export function repositoryLabel(name: string, names: readonly string[]): string 
     : name.slice(name.indexOf("/") + 1);
 }
 
-/** Repositories with the most open pull requests first, then by name. */
-export function byOpenCount<T extends Pick<PullRequestRepository, "name" | "openCount">>(
-  repositories: readonly T[],
-): T[] {
-  return [...repositories].sort(
-    (a, b) => b.openCount - a.openCount || a.name.localeCompare(b.name),
-  );
-}
-
 /**
  * Which child folders hold a repository. Nothing when the workspace is the repository itself, or
  * when its one folder is simply named after it.
@@ -85,6 +76,8 @@ export interface MergeReadiness {
   readonly description: string;
   /** False only when GitHub would certainly refuse; otherwise GitHub has the final say. */
   readonly allowed: boolean;
+  /** The title already gives the review, so it is not repeated. */
+  readonly review?: boolean;
 }
 
 /** What stands between an open pull request and a merge, in the order people fix them. */
@@ -130,6 +123,7 @@ export function mergeReadiness(detail: PullRequestDetail): MergeReadiness {
   if (detail.mergeState === "blocked")
     return {
       tone: "warning",
+      review: detail.review === "changes-requested" || detail.review === "review-required",
       title:
         detail.review === "changes-requested"
           ? "Changes were requested"
@@ -159,6 +153,24 @@ export function mergeReadiness(detail: PullRequestDetail): MergeReadiness {
         ? "All checks have passed."
         : `No conflicts with ${base}.`,
     allowed: true,
+  };
+}
+
+/** Failing checks are always listed; the others wait behind a line that counts them. */
+export function splitChecks({
+  checks,
+  checkCount,
+}: Pick<PullRequestDetail, "checks" | "checkCount">) {
+  const failing = checks.filter((check) => check.state === "failing");
+  const others = checks.filter((check) => check.state !== "failing");
+  const rest = Math.max(checkCount, checks.length) - failing.length;
+  const running = others.filter((check) => check.state === "pending").length;
+  return {
+    failing,
+    others,
+    summary:
+      `${rest} ${failing.length ? "other " : ""}check${rest === 1 ? "" : "s"}` +
+      (running ? `, ${running} running` : ""),
   };
 }
 

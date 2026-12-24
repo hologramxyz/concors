@@ -856,6 +856,16 @@ export class ApiClient {
       })
     ).data;
   }
+  async issueBotReplyKey(team: string, bot: string) {
+    const path =
+      "/api/v1/team/" + encodeURIComponent(team) + "/bots/" + encodeURIComponent(bot) + "/replies";
+    return (
+      await this.#request("POST", path, {
+        body: {},
+        schema: z.object({ url: z.url(), token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
+      })
+    ).data;
+  }
   async teamKanban(id: string, input: unknown) {
     return (
       await this.#request("POST", "/api/v1/team/" + encodeURIComponent(id) + "/kanban", {

@@ -74,6 +74,25 @@ describe("browser-complete markers in agent replies", () => {
     expect(html).not.toContain("browser-complete");
   });
 
+  it.each([
+    ["nested list", "- First\n  - Before", "    "],
+    ["ordered list", "10. Before", "    "],
+    ["tab-indented list", "- Before", "\t"],
+  ])("hides markers in %s continuations", (_, start, indent) => {
+    const marker = '::browser-complete{title="Checked"}';
+    const html = renderReply([start, indent + marker, indent + "After"].join("\n"));
+
+    expect(html).not.toContain("browser-complete");
+    expect(html).toContain("<li>Before\nAfter</li>");
+  });
+
+  it("keeps markers in indented code and quoted code blocks", () => {
+    const marker = '::browser-complete{title="Example"}';
+    const html = renderReply(["    " + marker, "", "> ~~~", "> " + marker, "> ~~~"].join("\n"));
+
+    expect(html.match(/<code>::browser-complete/g)).toHaveLength(2);
+  });
+
   it("hides a marker parsed as a setext heading and keeps the thematic break", () => {
     const html = renderReply(
       ['::browser-complete{title="Found a startup delay"}', "---", "", "The page loaded."].join(
@@ -86,11 +105,22 @@ describe("browser-complete markers in agent replies", () => {
     expect(html).toContain("<p>The page loaded.</p>");
   });
 
-  it("keeps one quote paragraph around a hidden marker on a lazy continuation line", () => {
+  it("keeps a quoted thematic break in the same quote without turning earlier text into a heading", () => {
+    const html = renderReply(
+      ["> Before", '> ::browser-complete{title="Checked"}', "> ---"].join("\n"),
+    );
+
+    expect(html.match(/<blockquote>/g)).toHaveLength(1);
+    expect(html).toContain("<p>Before</p>");
+    expect(html).toContain("<hr/>");
+    expect(html).not.toContain("browser-complete");
+  });
+
+  it.each(["", "> "])("keeps one quote paragraph when the marker prefix is %j", (prefix) => {
     const html = renderReply(
       [
         "> Check the **first** step.",
-        '::browser-complete{title="Found a startup delay"}',
+        prefix + '::browser-complete{title="Found a startup delay"}',
         "> Then check the second step.",
       ].join("\n"),
     );

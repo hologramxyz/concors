@@ -40,6 +40,7 @@ const Usage = z.object({
 });
 
 const API_KEY_ACCOUNT = "Plan limits apply to Claude subscriptions; this session does not use one.";
+const UNREAD = "Claude did not return usage. The sign-in may have expired; try signing in again.";
 const plans: Record<string, string> = {
   pro: "Pro",
   max: "Max",
@@ -60,6 +61,16 @@ export function readClaudePlanUsage(body: unknown, now = Date.now()): AgentPlanU
   if (!parsed.success)
     return unsupportedPlanUsage("claude", "Claude reported usage we could not read.");
   const { rate_limits: limits, rate_limits_available: available } = parsed.data;
+  const subscription = parsed.data.subscription_type?.trim().toLowerCase() ?? "";
+  const planLabel = plans[subscription] ?? (subscription ? subscription : null);
+  // Limits apply but were not returned: the lookup failed, which is not an account without a plan.
+  if (available && !limits)
+    return {
+      ...unsupportedPlanUsage("claude", UNREAD),
+      status: "error",
+      planLabel,
+      fetchedAt: now,
+    };
   if (available === false || !limits)
     return { ...unsupportedPlanUsage("claude", API_KEY_ACCOUNT), fetchedAt: now };
   const windows: AgentUsageWindow[] = [];
@@ -90,11 +101,10 @@ export function readClaudePlanUsage(body: unknown, now = Date.now()): AgentPlanU
   if (!scoped.has("opus")) add("weekly-opus", "Weekly · Opus", limits.seven_day_opus);
   if (!scoped.has("sonnet")) add("weekly-sonnet", "Weekly · Sonnet", limits.seven_day_sonnet);
   add("weekly-apps", "Weekly · Apps", limits.seven_day_oauth_apps);
-  const subscription = parsed.data.subscription_type?.trim().toLowerCase() ?? "";
   return {
     provider: "claude",
     status: "available",
-    planLabel: plans[subscription] ?? (subscription ? subscription : null),
+    planLabel,
     message: null,
     windows: windows.slice(0, 12),
     fetchedAt: now,

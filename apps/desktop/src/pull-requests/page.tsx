@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import {
+  GitBranch,
   ChevronDown,
   CircleCheck,
   CircleDot,
@@ -47,16 +48,19 @@ import { ProjectImage } from "@/workspace/project-image";
 import { PageMenu, type PageOption } from "@/components/page-menu";
 import { projectIconKey } from "@/workspace/project-icons";
 import { useProjectIcons } from "@/workspace/use-project-icons";
+import { Badge } from "@/components/ui/badge";
+import { Collapse } from "@/components/ui/collapse";
+import { readPref, writePref } from "@/personal/task-prefs";
 import { PullRequestView } from "./detail";
-import { shortAge } from "@/lib/format-date";
 import {
-  byOpenCount,
-  checksLabel,
-  foldersLabel,
-  repositoryLabel,
-  reviewLabel,
-  rowActions,
-} from "./labels";
+  groupByRepository,
+  holderNames,
+  shownPullRequests,
+  type GroupedPullRequest,
+  type RepositoryGroup,
+} from "./groups";
+import { shortAge } from "@/lib/format-date";
+import { checksLabel, foldersLabel, repositoryLabel, reviewLabel, rowActions } from "./labels";
 import { invalidatePullRequests, totalOpenCount, workspaceOpenCount } from "./store";
 import { QuickAction } from "./quick-action";
 import { useInventory } from "./inventory";
@@ -79,9 +83,25 @@ const states = [
   { state: "closed", label: "Closed", Icon: GitPullRequestClosed, tone: "text-status-danger-mark" },
 ] as const;
 
+const FOLDED = "concors.pull-requests.folded";
+function readFolded(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(readPref(FOLDED) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.filter((name) => typeof name === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+const toggled = (names: ReadonlySet<string>, name: string) => {
+  const next = new Set(names);
+  if (!next.delete(name)) next.add(name);
+  return next;
+};
+
 /**
  * Pull requests in the GitHub repositories of every workspace, or of one workspace or repository,
- * grouped by workspace then repository: open ones by default, merged or closed on request. Open
+ * each repository once: open ones by default, those whose branch a workspace has first and the rest
+ * behind "Show more", merged or closed on request. Open
  * rows can be merged or closed in place; opening one shows its details. The machine's own GitHub
  * sign-in is used, so a signed-out machine explains how to sign in instead of listing anything.
  */
@@ -110,6 +130,9 @@ export function PullRequestsPage({
   const state = useInventory(workspace, view.state);
   const icons = useProjectIcons(workspace);
   const [mine, setMine] = useState(false);
+  // Held here rather than by each repository, so opening a pull request and going back keeps them.
+  const [folded, setFolded] = useState(readFolded);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [quick, setQuick] = useState<{
     target: PullRequestTarget;
     action: "merge" | "close";
@@ -155,13 +178,13 @@ export function PullRequestsPage({
   );
   const filtered = filterRow?.project;
   const repository = filtered ? view.repository : null;
-  const shown = (filtered ? listings.filter((item) => item.project === filtered) : listings).map(
-    (row) => ({
+  const groups = groupByRepository(
+    (filtered ? listings.filter((item) => item.project === filtered) : listings).map((row) => ({
       ...row,
-      repositories: byOpenCount(row.listing.repositories).filter(
-        (item) => !repository || item.name.toLowerCase() === repository.toLowerCase(),
-      ),
-    }),
+      live: row.transport?.state.status === "ready",
+    })),
+  ).filter(
+    (item) => !repository || item.repository.name.toLowerCase() === repository.toLowerCase(),
   );
   const filter = (projectId: string | null, repository: string | null = null) =>
     onNavigate({ ...view, projectId, repository, pullRequest: null });
@@ -193,10 +216,6 @@ export function PullRequestsPage({
       </>
     );
   const total = totalOpenCount(listings.map((item) => item.listing));
-  const visible = (repository: PullRequestRepository) =>
-    mine
-      ? repository.pullRequests.filter((pullRequest) => pullRequest.mine)
-      : repository.pullRequests;
   const listed = state.status === "listed";
   const online = connected || fleet?.sources.some((entry) => entry.canEdit);
   // Asked of the open list, which the filters below do not change: nothing to filter or refresh
@@ -420,7 +439,7 @@ export function PullRequestsPage({
               />
             ) : state.status !== "listed" ? (
               <Status>Loading pull requests…</Status>
-            ) : !shown.some((item) => item.repositories.length) ? (
+            ) : !groups.length ? (
               <Empty
                 title={
                   filtered
@@ -453,111 +472,69 @@ export function PullRequestsPage({
                 }
               />
             ) : (
-              <div className="mt-6 space-y-8">
-                {shown.map(
-                  ({
-                    project,
-                    listing,
-                    repositories,
-                    snapshot,
-                    source,
-                    transport,
-                    requests,
-                    key,
-                    machine,
-                    state: hostState,
-                  }) => {
-                    const icon = icons.get(projectIconKey(snapshot.epoch, project));
-                    return (
-                      <section
-                        key={key}
-                        aria-label={machine ? `${project.name}, ${machine}` : project.name}
-                      >
-                        {
-                          <h3 className="mb-3 flex items-center gap-2 text-ui font-medium">
-                            <ProjectImage
-                              key={icon?.source ?? "fallback"}
-                              source={icon?.source ?? null}
-                              isGit={icon?.isGit ?? false}
-                              name={project.name}
-                            />
-                            <span className="min-w-0 truncate">{project.name}</span>
-                            {machine && (
-                              <span className="min-w-0 truncate font-normal text-fg-secondary">
-                                {machine}
-                              </span>
-                            )}
-                            <span className="text-xs font-normal text-fg-secondary tabular-nums">
-                              {workspaceOpenCount(listing)}
-                            </span>
-                          </h3>
+              <div className="mt-6 space-y-3">
+                {groups.map((group) => {
+                  const { name } = group.repository;
+                  const { requests, snapshot, project, state: hostState } = group.via;
+                  const key = name.toLowerCase();
+                  const target = (row: (typeof group.held)[number]): PullRequestTarget => ({
+                    machine: row.via.source?.host.machineId,
+                    projectId: row.via.project.id,
+                    repository: row.repository.name,
+                    number: row.pullRequest.number,
+                  });
+                  return (
+                    <Repository
+                      key={key}
+                      group={group}
+                      state={view.state}
+                      mine={mine}
+                      // With one project listed, every tag would only repeat it.
+                      held={(row) =>
+                        filtered || listings.length < 2 ? [] : holderNames(row.holders, listings)
+                      }
+                      folders={filtered ? foldersLabel(group.repository) : null}
+                      open={!folded.has(key)}
+                      onToggle={() => {
+                        const next = toggled(folded, key);
+                        writePref(FOLDED, JSON.stringify([...next]));
+                        setFolded(next);
+                      }}
+                      expanded={expanded.has(key)}
+                      onExpand={() => setExpanded(toggled(expanded, key))}
+                      onLoadMore={() => void requests?.loadMore(snapshot, project, name)}
+                      pagination={
+                        hostState.pagination?.repository === key ? hostState.pagination : null
+                      }
+                      paginationBusy={paginationBusy}
+                      actions={({ via: { transport } }) =>
+                        transport?.state.status === "ready" &&
+                        !!transport.state.daemon.capabilities?.includes(
+                          PULL_REQUEST_ACTIONS_CAPABILITY,
+                        )
+                      }
+                      onOpen={(row) => {
+                        const from = row.via.source;
+                        if (from?.indexed && fleet) {
+                          fleet.visit(from.host, {
+                            kind: "pull-requests",
+                            projectId: row.via.project.id,
+                            repository: name,
+                            number: row.pullRequest.number,
+                          });
+                          return;
                         }
-                        <div className="space-y-3">
-                          {repositories.map((item) => (
-                            <Repository
-                              key={item.name}
-                              repository={item}
-                              state={view.state}
-                              actions={
-                                transport?.state.status === "ready" &&
-                                !!transport.state.daemon.capabilities?.includes(
-                                  PULL_REQUEST_ACTIONS_CAPABILITY,
-                                )
-                              }
-                              pullRequests={visible(item)}
-                              mine={mine}
-                              onLoadMore={() =>
-                                void requests?.loadMore(snapshot, project, item.name)
-                              }
-                              pagination={
-                                hostState.pagination?.repository === item.name.toLowerCase()
-                                  ? hostState.pagination
-                                  : null
-                              }
-                              paginationBusy={paginationBusy}
-                              onOpen={(number) => {
-                                if (source?.indexed && fleet) {
-                                  fleet.visit(source.host, {
-                                    kind: "pull-requests",
-                                    projectId: project.id,
-                                    repository: item.name,
-                                    number,
-                                  });
-                                  return;
-                                }
-                                listScrollTop.current =
-                                  bodyScroll.current?.scrollTop ??
-                                  scrollContainer.current?.scrollTop ??
-                                  0;
-                                onNavigate({
-                                  ...view,
-                                  pullRequest: {
-                                    machine: source?.host.machineId,
-                                    projectId: project.id,
-                                    repository: item.name,
-                                    number,
-                                  },
-                                });
-                              }}
-                              onAction={(number, action) => {
-                                setNotice(null);
-                                setQuick({
-                                  target: {
-                                    machine: source?.host.machineId,
-                                    projectId: project.id,
-                                    repository: item.name,
-                                    number,
-                                  },
-                                  action,
-                                });
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    );
-                  },
-                )}
+                        listScrollTop.current =
+                          bodyScroll.current?.scrollTop ?? scrollContainer.current?.scrollTop ?? 0;
+                        onNavigate({ ...view, pullRequest: target(row) });
+                      }}
+                      onAction={(row, action) => {
+                        setNotice(null);
+                        setQuick({ target: target(row), action });
+                      }}
+                    />
+                  );
+                })}
               </div>
             )}
             {quick && (!quick.target.machine || quickSource) && (
@@ -583,92 +560,161 @@ export function PullRequestsPage({
   );
 }
 
-function Repository({
-  repository,
+function Repository<T>({
+  group,
   state,
-  actions,
-  pullRequests,
   mine,
+  held,
+  folders,
+  open,
+  onToggle,
+  expanded,
+  onExpand,
+  actions,
   onLoadMore,
   pagination,
   paginationBusy,
   onOpen,
   onAction,
 }: {
-  repository: PullRequestRepository;
+  group: RepositoryGroup<T>;
   state: PullRequestState;
-  actions: boolean;
-  pullRequests: PullRequest[];
   mine: boolean;
+  /** The projects to name on a row. */
+  held: (row: GroupedPullRequest<T>) => readonly string[];
+  folders: string | null;
+  open: boolean;
+  onToggle: () => void;
+  /** Shows what is behind "Show more" too. */
+  expanded: boolean;
+  onExpand: () => void;
+  actions: (row: GroupedPullRequest<T>) => boolean;
   onLoadMore: () => void;
   pagination: { error: string | null } | null;
   paginationBusy: boolean;
-  onOpen: (number: number) => void;
-  onAction: (number: number, action: "merge" | "close") => void;
+  onOpen: (row: GroupedPullRequest<T>) => void;
+  onAction: (row: GroupedPullRequest<T>, action: "merge" | "close") => void;
 }) {
-  const folders = foldersLabel(repository);
+  const { repository } = group;
+  const all = [...group.held, ...group.others];
+  // Opened by you is short already, and history is loaded a page at a time: neither folds its rows.
+  const { shown, more } = mine
+    ? { shown: all.filter(({ pullRequest }) => pullRequest.mine), more: [] }
+    : state === "open"
+      ? shownPullRequests(group)
+      : { shown: all, more: [] };
+  const paged = !!repository.nextCursor || repository.openCount > repository.pullRequests.length;
+  // A repository with nothing to list stays a one-line header.
+  const foldable = !!repository.error || shown.length > 0 || paged;
+  const list = (rows: readonly GroupedPullRequest<T>[]) => (
+    <ul className="space-y-px px-ds-1">
+      {rows.map((row) => (
+        <PullRequestRow
+          key={row.pullRequest.number}
+          pullRequest={row.pullRequest}
+          permission={row.repository.permission}
+          actions={actions(row)}
+          held={held(row)}
+          onOpen={() => onOpen(row)}
+          onAction={(action) => onAction(row, action)}
+        />
+      ))}
+    </ul>
+  );
+  const heading = (
+    <>
+      {foldable && (
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-ds-icon-sm shrink-0 text-fg-secondary transition-transform duration-(--ds-motion-duration-quick) ease-ds-move motion-reduce:transition-none",
+            !open && "-rotate-90",
+          )}
+        />
+      )}
+      <GitBranch aria-hidden="true" className="size-ds-icon-sm shrink-0 text-fg-secondary" />
+      <span className="min-w-0 truncate">{repository.name}</span>
+      {folders && (
+        <span className="min-w-0 truncate text-xs font-normal text-fg-secondary">in {folders}</span>
+      )}
+      <span className="ml-auto shrink-0 text-xs font-normal text-fg-secondary tabular-nums">
+        {repository.error
+          ? "Unavailable"
+          : mine && repository.openCount && !shown.length
+            ? repository.nextCursor
+              ? "None by you on loaded pages"
+              : "None opened by you"
+            : `${repository.openCount} ${state}`}
+      </span>
+    </>
+  );
+  const header = "flex h-(--ds-size-control-xl) w-full min-w-0 items-center gap-ds-2 px-ds-3";
   return (
     <article
       aria-label={repository.name}
-      className="overflow-hidden rounded-ds-lg bg-surface-raised text-ui"
+      className="overflow-hidden rounded-ds-lg bg-surface-raised p-ds-1 text-ui"
     >
-      <header
-        className={cn(
-          "flex min-h-[36px] items-center gap-ds-2 px-ds-4 pt-ds-2",
-          !(repository.error || pullRequests.length > 0) && "pb-ds-2",
-        )}
-      >
-        <h4 className="min-w-0 truncate font-medium">{repository.name}</h4>
-        {folders && (
-          <span className="min-w-0 truncate text-xs text-fg-secondary">in {folders}</span>
-        )}
-        <span className="ml-auto shrink-0 text-xs text-fg-secondary tabular-nums">
-          {repository.error
-            ? "Unavailable"
-            : mine && repository.openCount && !pullRequests.length
-              ? repository.nextCursor
-                ? "None by you on loaded pages"
-                : "None opened by you"
-              : `${repository.openCount} ${state}`}
-        </span>
-      </header>
-      {/* A repository with nothing to list stays a one-line header. */}
-      {repository.error ? (
-        <p className="px-ds-4 py-ds-3 text-fg-secondary">{repository.error}</p>
-      ) : (
-        pullRequests.length > 0 && (
-          <ul className="space-y-px p-ds-1">
-            {pullRequests.map((pullRequest) => (
-              <PullRequestRow
-                key={pullRequest.number}
-                pullRequest={pullRequest}
-                permission={repository.permission}
-                actions={actions}
-                onOpen={() => onOpen(pullRequest.number)}
-                onAction={(action) => onAction(pullRequest.number, action)}
-              />
-            ))}
-          </ul>
-        )
-      )}
-      {!repository.error &&
-        (repository.nextCursor || repository.openCount > repository.pullRequests.length) && (
-          <div className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 pt-ds-1 pb-ds-3">
-            <p className="text-xs text-fg-secondary">
-              Showing {repository.pullRequests.length} of {repository.openCount} {state}.
-            </p>
-            {repository.nextCursor && (
-              <Button size="md" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
-                {pagination && pagination.error === null ? "Loading more…" : "Load more"}
-              </Button>
+      <h3 className="font-medium">
+        {foldable ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className={cn(
+              header,
+              "rounded-ds-md text-left outline-none hover:bg-fill-hover focus-visible:ring-1 focus-visible:ring-focus pointer-coarse:h-(--ds-size-touch)",
             )}
-            {pagination?.error && (
-              <p role="status" className="w-full text-xs text-destructive">
-                {pagination.error}
+          >
+            {heading}
+          </button>
+        ) : (
+          <span className={header}>{heading}</span>
+        )}
+      </h3>
+      {foldable && (
+        <Collapse open={open} className="-mx-ds-1">
+          {repository.error && (
+            <p className="px-ds-4 py-ds-2 text-fg-secondary">{repository.error}</p>
+          )}
+          {!repository.error && shown.length > 0 && list(shown)}
+          {!repository.error && more.length > 0 && (
+            <>
+              <Collapse open={expanded}>
+                <div className="pt-px">{list(more)}</div>
+              </Collapse>
+              <div className="px-ds-2 pt-ds-1">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  aria-expanded={expanded}
+                  onClick={onExpand}
+                  className="text-fg-secondary"
+                >
+                  {expanded ? "Show fewer" : `Show ${more.length} more`}
+                  <ChevronDown className={cn("size-ds-icon-sm", expanded && "rotate-180")} />
+                </Button>
+              </div>
+            </>
+          )}
+          {!repository.error && paged && (state !== "open" || expanded || !more.length) && (
+            <div className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 pt-ds-1 pb-ds-2">
+              <p className="text-xs text-fg-secondary">
+                Showing {repository.pullRequests.length} of {repository.openCount} {state}.
               </p>
-            )}
-          </div>
-        )}
+              {repository.nextCursor && (
+                <Button size="md" variant="outline" onClick={onLoadMore} disabled={paginationBusy}>
+                  {pagination && pagination.error === null ? "Loading more…" : "Load more"}
+                </Button>
+              )}
+              {pagination?.error && (
+                <p role="status" className="w-full text-xs text-destructive">
+                  {pagination.error}
+                </p>
+              )}
+            </div>
+          )}
+        </Collapse>
+      )}
     </article>
   );
 }
@@ -684,12 +730,15 @@ function PullRequestRow({
   pullRequest,
   permission,
   actions,
+  held,
   onOpen,
   onAction,
 }: {
   pullRequest: PullRequest;
   permission: PullRequestRepository["permission"];
   actions: boolean;
+  /** Projects whose folder has its branch, to name on the row. */
+  held: readonly string[];
   onOpen: () => void;
   onAction: (action: "merge" | "close") => void;
 }) {
@@ -710,11 +759,27 @@ function PullRequestRow({
           <p className="mt-0.5 flex min-w-0 gap-ds-2 text-xs text-fg-secondary">
             <span className="shrink-0">#{pullRequest.number}</span>
             {pullRequest.author && <span className="shrink-0">{pullRequest.author}</span>}
-            <span className="min-w-0 truncate">{pullRequest.branch}</span>
+            {held.length > 0 && (
+              <span className="min-w-0 truncate text-fg-primary sm:hidden">{held.join(", ")}</span>
+            )}
+            <span className={cn("min-w-0 truncate", held.length > 0 && "max-sm:hidden")}>
+              {pullRequest.branch}
+            </span>
             <span className="shrink-0">{shortAge(pullRequest.updatedAt)}</span>
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-ds-2 text-xs text-fg-secondary">
+          {held[0] && (
+            <Badge
+              data-pull-request-project=""
+              variant="outline"
+              className="max-w-48 min-w-0 max-sm:hidden"
+              title={held.join("\n")}
+            >
+              <span className="truncate">{held[0]}</span>
+              {held.length > 1 && <span className="shrink-0">+{held.length - 1}</span>}
+            </Badge>
+          )}
           {pullRequest.draft && state === "open" && (
             <span className="rounded-ds-sm bg-fill-control px-ds-1 max-sm:hidden">Draft</span>
           )}
@@ -727,6 +792,11 @@ function PullRequestRow({
               )}
             >
               {reviewLabel[pullRequest.review]}
+            </span>
+          )}
+          {pullRequest.checks === "failing" && state === "open" && (
+            <span className="text-status-danger max-sm:hidden" aria-hidden="true">
+              Failing
             </span>
           )}
           {pullRequest.checks && <Checks state={pullRequest.checks} />}

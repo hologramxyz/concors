@@ -33,6 +33,64 @@ const TabStripHalves = ({ children }: { children: ReactNode }) => (
 // (styles.css holds it steady then).
 const steady = "disabled:bg-action! disabled:text-on-action! disabled:opacity-40";
 
+/**
+ * The tab strip and sidebar share chat and terminal actions. The native browser belongs
+ * to the project on screen, so only its tab strip can open one.
+ */
+export function NewTabItems({
+  disabled = false,
+  resumeDisabled = disabled,
+  shortcuts = true,
+  onCreate,
+  onBrowser,
+  onResume,
+}: {
+  disabled?: boolean;
+  resumeDisabled?: boolean;
+  /** Off for a project that is not on screen: the keys act on the one that is. */
+  shortcuts?: boolean;
+  onCreate: (profile: PaneProfile, terminalProfileId?: string) => void;
+  onBrowser?: (() => void) | undefined;
+  onResume?: (() => void) | undefined;
+}) {
+  const profiles = useTerminalProfiles();
+  return (
+    <>
+      {paneProfiles(profiles.profiles).map(
+        ({ id, profile, label, icon: Icon, terminalProfileId }) => (
+          <Fragment key={id}>
+            <DropdownMenuItem
+              disabled={disabled}
+              onSelect={() => onCreate(profile, profiles.supported ? terminalProfileId : undefined)}
+            >
+              <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
+              <span className="truncate">{label}</span>
+              {shortcuts && profile === "chat" && <MenuShortcutKeys id="new-tab" />}
+            </DropdownMenuItem>
+            {profile === "chat" && <DropdownMenuSeparator />}
+          </Fragment>
+        ),
+      )}
+      {onBrowser && (
+        <DropdownMenuItem disabled={disabled} onSelect={onBrowser}>
+          <Globe className="size-ds-icon-md shrink-0" aria-hidden="true" />
+          <span>Browser</span>
+        </DropdownMenuItem>
+      )}
+      {onResume && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={resumeDisabled} onSelect={onResume}>
+            <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
+            <span className="truncate">Resume a chat</span>
+            {shortcuts && <MenuShortcutKeys id="resume-chat" />}
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
 export function NewTabMenu({
   disabled,
   onCreate,
@@ -247,52 +305,28 @@ export function NewTabMenu({
                 menuTransfersFocus.current = false;
               }}
             >
-              {paneProfiles(profiles.profiles).map(
-                ({ id, profile, label, icon: Icon, terminalProfileId }) => (
-                  <Fragment key={id}>
-                    <DropdownMenuItem
-                      disabled={disabled}
-                      onSelect={() => {
-                        menuTransfersFocus.current = true;
-                        create(profile, terminalProfileId);
-                      }}
-                    >
-                      <Icon className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                      <span className="truncate">{label}</span>
-                      {profile === "chat" && <MenuShortcutKeys id="new-tab" />}
-                    </DropdownMenuItem>
-                    {profile === "chat" && <DropdownMenuSeparator />}
-                  </Fragment>
-                ),
-              )}
-              {onBrowser && (
-                <DropdownMenuItem
-                  disabled={disabled}
-                  onSelect={() => {
+              <NewTabItems
+                disabled={disabled}
+                resumeDisabled={createDisabled}
+                onCreate={(profile, terminalProfileId) => {
+                  menuTransfersFocus.current = true;
+                  create(profile, terminalProfileId);
+                }}
+                onBrowser={
+                  onBrowser &&
+                  (() => {
                     menuTransfersFocus.current = true;
                     onBrowser();
-                  }}
-                >
-                  <Globe className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                  <span>Browser</span>
-                </DropdownMenuItem>
-              )}
-              {onResume && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={createDisabled}
-                    onSelect={() => {
-                      menuTransfersFocus.current = true;
-                      onResume();
-                    }}
-                  >
-                    <History className="size-ds-icon-md shrink-0" aria-hidden="true" />
-                    <span className="truncate">Resume a chat</span>
-                    <MenuShortcutKeys id="resume-chat" />
-                  </DropdownMenuItem>
-                </>
-              )}
+                  })
+                }
+                onResume={
+                  onResume &&
+                  (() => {
+                    menuTransfersFocus.current = true;
+                    onResume();
+                  })
+                }
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </Halves>

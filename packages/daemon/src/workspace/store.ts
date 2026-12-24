@@ -26,6 +26,7 @@ import {
   AGENT_SESSION_LIMIT,
   MAX_LIVE_SUB_AGENTS,
 } from "@concors/protocol";
+import { needsFolder } from "../projects/anchor.ts";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -85,7 +86,8 @@ export class WorkspaceStore {
   /** The home folder, where every one-click workspace starts, so no workspace opened there adopts chats. */
   home = (() => {
     try {
-      return realpathSync(homedir());
+      // Match fs.promises.realpath in project setup, including expanded Windows short names.
+      return realpathSync.native(homedir());
     } catch {
       return homedir();
     }
@@ -307,7 +309,7 @@ export class WorkspaceStore {
         snapshot =
           op.kind === "project.reopen"
             ? this.#reopenProject(current, op.projectId)
-            : applyWorkspaceOperation(current, op);
+            : applyWorkspaceOperation(current, op, this.home);
         if (
           options.preserveSelection &&
           current.selection &&
@@ -608,6 +610,17 @@ export class WorkspaceStore {
     return directory;
   }
 
+  /** Both terminal and chat folder updates must fit in a workspace snapshot sent to clients. */
+  #saveDirectoryChange(state: WorkspaceSnapshot): void {
+    state.revision++;
+    WorkspaceSnapshotSchema.parse(state);
+    const snapshot = JSON.stringify(state);
+    if (Buffer.byteLength(snapshot) > 512 * 1024)
+      throw new Error("Workspace metadata exceeds 512 KiB");
+    this.rememberDirectories(state);
+    this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(snapshot);
+  }
+
   /** Observations change the snapshot revision, not the user's layout edit version. */
   observeDirectory(sessionId: string, directory: string, root: string): boolean {
     const state = this.snapshot();
@@ -629,18 +642,38 @@ export class WorkspaceStore {
         // A name the user chose outlives the move; the icon still follows `directory`.
         if (!project.renamed) project.name = folderName(root);
       }
-      state.revision++;
-      WorkspaceSnapshotSchema.parse(state);
-      if (Buffer.byteLength(JSON.stringify(state)) > 512 * 1024)
-        throw new Error("Workspace metadata exceeds 512 KiB");
-      this.rememberDirectories(state);
-      this.#db.prepare("UPDATE workspace SET snapshot = ? WHERE id = 1").run(JSON.stringify(state));
+      this.#saveDirectoryChange(state);
       this.#db.exec("COMMIT");
       return true;
     } catch (error) {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /**
+   * Gives a one-click project still in the home folder the folder its work is in, for good: from
+   * here on neither its first terminal nor another chat moves it. Returns whether it changed.
+   */
+  anchorProject(projectId: string, directory: string): boolean {
+    const state = this.snapshot();
+    const project = state.projects.find((item) => item.id === projectId);
+    if (!project) throw new Error("This chat's project is not open.");
+    if (project.directory === directory) return false;
+    if (!needsFolder(project, this.home))
+      throw new Error(`This project already has its folder: ${project.directory}`);
+    this.transaction(() => {
+      project.directory = directory;
+      project.directoryMode = "pinned";
+      delete project.followPaneId;
+      if (!project.renamed) project.name = folderName(directory);
+      // A chat not yet started would otherwise start in home. One under way stays where its CLI is.
+      for (const node of project.tabs.flatMap((tab) => tab.nodes))
+        if (node.kind === "pane" && !node.sessionId && node.directory === this.home)
+          node.directory = directory;
+      this.#saveDirectoryChange(state);
+    });
+    return true;
   }
 
   projectSetups(): ProjectSetup[] {

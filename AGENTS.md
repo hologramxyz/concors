@@ -8,6 +8,32 @@ The control plane is a **separate repository**, normally checked out next to thi
 `../concors-server`. Changes that cross the two (an endpoint plus the client that calls it) need a
 pull request in each, and the server one merges first.
 
+## Running it locally
+
+"Spin up Concors" means the native desktop app with hot reload, never a browser tab. From this
+checkout, in the background:
+
+```sh
+pnpm desktop:dev
+```
+
+- **It is ready** when the output says ``Running `target/debug/concors-desktop` `` and the window
+  opens. The first Rust compile takes about two minutes. Port 1420 must be free.
+- **UI changes** (`apps/desktop/src`) hot reload. **Rust changes** (`src-tauri`) rebuild and restart
+  the app by themselves.
+- **Daemon changes** (`packages/daemon`) do not reload, because the app runs a bundled copy. Rebuild
+  it, then restart `pnpm desktop:dev`:
+
+  ```sh
+  pnpm daemon:build && cp packages/daemon/dist/cli.js apps/desktop/src-tauri/target/debug/daemon/lib/cli.js
+  ```
+
+- **API**: `apps/desktop/.env.local` picks it. `VITE_CONCORS_API_URL=http://localhost:1420` with
+  `CONCORS_API_PROXY_TARGET=https://api.concors.dev` uses production, so no local server is needed.
+- **Data** goes in `~/.concors-dev`, apart from the installed app's.
+- **A new worktree** needs `pnpm install`, a copy of `.env.local`, and one
+  `pnpm desktop:package:macos --debug --bundles app` to create the bundled daemon.
+
 ## Checks
 
 ```sh
