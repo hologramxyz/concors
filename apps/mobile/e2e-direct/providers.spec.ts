@@ -248,7 +248,16 @@ for (const native of [false, true]) {
             ["options", "options"],
             ["model:providers", provider],
             ["effort", "brain"],
+            ...(provider === "claude" ? [["mode", "shield"]] : []),
           ]);
+          if (provider === "claude" && content?.kind === "composer")
+            expect(content.controls.find((control) => control.id === "mode")).toMatchObject({
+              disabled: false,
+              options: [
+                { id: "default", selected: true },
+                { id: "bypassPermissions", selected: false },
+              ],
+            });
         }
         await expect(ui.getByRole("log")).not.toContainText("Keep my original conversation");
         await choose("codex", "Codex");

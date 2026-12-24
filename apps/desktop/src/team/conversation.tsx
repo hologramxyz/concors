@@ -1406,6 +1406,7 @@ export function TeamConversation({
                     <BotGreeting
                       key={bot.id}
                       bot={bot}
+                      status={remote.data?.external}
                       empty={!allMessages.length && !sending && !thread.error}
                     />
                   )}

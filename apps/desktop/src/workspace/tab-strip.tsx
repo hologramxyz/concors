@@ -132,6 +132,21 @@ export function TabStrip({
       >
         <div
           ref={contentRef}
+          onAnimationEnd={(event) => {
+            // If the browser skipped frames, an opening tab can land wholly past the edge.
+            // Resize alone leaves a wholly hidden tab where it is, as if scrolled away by hand.
+            if (event.animationName !== "tab-width") return;
+            const tab = event.target;
+            const list = listRef.current;
+            if (
+              !list ||
+              !(tab instanceof HTMLElement) ||
+              !tab.matches("[data-active-tab]:not(.tab-closing)")
+            )
+              return;
+            const range = activeRange(event.currentTarget);
+            if (range) list.scrollLeft = revealedScrollLeft(list, range);
+          }}
           className="relative flex w-max items-center gap-1"
           data-tauri-drag-region={region}
         >

@@ -67,6 +67,7 @@ import {
   type SubscriptionEngine,
 } from "./subscriptions";
 import { Progress } from "@/components/ui/progress";
+import { missingUsageReason, type UsageBlock } from "./missing-usage";
 
 /**
  * One account exchange at a time per subscription: the daemon rejects concurrent flows for the
@@ -202,10 +203,10 @@ export function SubscriptionsSettings({
     machineList.data?.filter((machine) => machine.status !== "deleted") ?? [];
   // An account not signed in on this computer can still show its limits, read from a machine that
   // is signed in to it: the one using it first.
-  const [usageHosts, setUsageHosts] = useState<Record<string, DaemonConnection | null>>({});
-  const reportUsageHost = useCallback((machineId: string, connection: DaemonConnection | null) => {
+  const [usageHosts, setUsageHosts] = useState<Record<string, UsageHost>>({});
+  const reportUsageHost = useCallback((machineId: string, host: UsageHost) => {
     setUsageHosts((current) =>
-      current[machineId] === connection ? current : { ...current, [machineId]: connection },
+      current[machineId] === host ? current : { ...current, [machineId]: host },
     );
   }, []);
   const remoteSources = subscriptions
@@ -218,7 +219,7 @@ export function SubscriptionsSettings({
           const held = machineData[machine.id]?.providers.find(
             (provider) => provider.id === account.id,
           );
-          return connection && held
+          return connection && typeof connection !== "string" && held
             ? [{ machineId: machine.id, name: machine.name, connection, active: !!held.active }]
             : [];
         })
@@ -226,7 +227,51 @@ export function SubscriptionsSettings({
     }))
     .filter((source) => source.hosts.length > 0);
   const remoteUsages = useRemoteUsages(remoteSources);
-  const allUsages = useMemo(() => ({ ...remoteUsages, ...usages }), [remoteUsages, usages]);
+  const [uncheckedIds, setUncheckedIds] = useState<ReadonlySet<string>>(new Set());
+  const accountUnchecked = useCallback(
+    (id: string) =>
+      setUncheckedIds((current) => (current.has(id) ? current : new Set([...current, id]))),
+    [],
+  );
+  // Whether a machine may still turn out to be signed in to an account. Once none can, the account
+  // says so: with nobody to ask, its limits would otherwise look like they were loading for good.
+  const reachingMachines =
+    (signedIn && machineList.data === null && !machineList.error) ||
+    availableMachines.some((machine) => (usageHosts[machine.id] ?? "reaching") === "reaching");
+  const allUsages: Record<string, SubscriptionUsageState> = { ...remoteUsages, ...usages };
+  for (const { id } of subscriptions) {
+    if (allUsages[id] || reachingMachines || remoteSources.some((source) => source.id === id))
+      continue;
+    const held = localSubscriptions.find((provider) => provider.id === id);
+    const connected = accounts[id]?.status === "connected";
+    const checking =
+      localState?.status === "connecting" ||
+      localState?.status === "handshaking" ||
+      (local.supported && !local.data && !local.error) ||
+      (held?.installed && held.enabled && !accounts[id] && !uncheckedIds.has(id)) ||
+      (connected && usageSupported);
+    if (checking) continue;
+    allUsages[id] = {
+      usage: null,
+      loading: false,
+      error: connected
+        ? "Update Concors on this computer to see usage"
+        : held && uncheckedIds.has(id)
+          ? "Could not check the sign-in on this computer"
+          : missingUsageReason(
+              availableMachines.map((machine) => {
+                const host = usageHosts[machine.id];
+                return {
+                  name: machine.name,
+                  holds: !!machineData[machine.id]?.providers.some(
+                    (provider) => provider.id === id,
+                  ),
+                  block: host === "offline" || host === "outdated" ? host : null,
+                };
+              }),
+            ),
+    };
+  }
   // Accounts this computer or the person's own machines already hold join the library, so one
   // set up before the library was kept online is not lost. Others' machines are never read.
   const userId = auth?.user.id;
@@ -569,6 +614,7 @@ export function SubscriptionsSettings({
               usage={allUsages[entry.id]}
               usageSupported={usageSupported}
               onAccount={reportAccount}
+              onAccountUnchecked={accountUnchecked}
               onConnect={() =>
                 void connectHere(entry).catch((cause: unknown) =>
                   setPageError(
@@ -727,6 +773,9 @@ interface SubscriptionUsageState {
   from?: string;
 }
 
+/** Where a machine's accounts can be asked for usage, or why they cannot be. */
+type UsageHost = DaemonConnection | "reaching" | UsageBlock;
+
 interface RemoteUsageSource {
   id: string;
   hosts: { machineId: string; name: string; connection: DaemonConnection }[];
@@ -757,26 +806,42 @@ function useRemoteUsages(sources: RemoteUsageSource[]) {
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
-    const read = async (source: RemoteUsageSource) => {
+    const read = async (source: RemoteUsageSource): Promise<SubscriptionUsageState> => {
+      let failure: SubscriptionUsageState | null = null;
+      const fail = (host: string, message: string, usage: AgentPlanUsage | null = null) => {
+        // The first machine asked is the one using the account, so its reason is the one to show.
+        failure ??= { usage, loading: false, error: message, from: host };
+      };
       for (const host of source.hosts) {
         try {
           const { outcome } = await host.connection.requestProvider(
             { kind: "usage", id: source.id },
             crypto.randomUUID(),
           );
-          const usage = outcome.status === "ok" ? outcome.usage : undefined;
-          if (!usage || usage.status === "signed-out" || usage.status === "error") continue;
-          return { usage, loading: false, error: null, from: host.name };
+          if (outcome.status === "error") {
+            fail(host.name, outcome.message);
+            continue;
+          }
+          const { usage } = outcome;
+          if (!usage) fail(host.name, "This machine did not report plan usage.");
+          else if (usage.status === "signed-out")
+            fail(host.name, `Signed out on ${host.name}. Sign in again to see usage.`, usage);
+          else if (usage.status === "error")
+            fail(host.name, usage.message ?? "Could not read plan usage.", usage);
+          else return { usage, loading: false, error: null, from: host.name };
         } catch {
-          // Unreachable or too old to say; ask the next machine.
+          // Too old to say, or it dropped; ask the next machine.
+          fail(host.name, `Could not reach ${host.name}.`);
         }
       }
-      return null;
+      return failure ?? { usage: null, loading: false, error: "Could not read plan usage." };
     };
     const refresh = () => {
       for (const source of latest.current)
         void read(source).then((state) => {
-          if (cancelled || !state) return;
+          if (cancelled) return;
+          // A failed refresh keeps the last figures; without any, it says why there are none.
+          if (state.error && remoteUsageSnapshots.get(source.id)?.error === null) return;
           remoteUsageSnapshots.set(source.id, state);
           setUsages((current) => ({ ...current, [source.id]: state }));
         });
@@ -1032,7 +1097,7 @@ function RemoteMachineAssignment({
   onRegister: (machineId: string, target: AssignmentTarget | null) => void;
   onSnapshot: (machineId: string, data: ProviderSnapshot | null) => void;
   onLabel: (id: string, label: string) => void;
-  onUsageHost: (machineId: string, connection: DaemonConnection | null) => void;
+  onUsageHost: (machineId: string, host: UsageHost) => void;
 }) {
   const endpoint = useMemo(
     () =>
@@ -1048,15 +1113,23 @@ function RemoteMachineAssignment({
     () => onSnapshot(machine.id, providerMachine.data),
     [machine.id, onSnapshot, providerMachine.data],
   );
-  const usageHost =
-    providerMachine.workspaceReady &&
-    handle.state?.status === "ready" &&
-    !!handle.state.daemon.capabilities?.includes(PROVIDER_USAGE_CAPABILITY)
-      ? handle.transport
-      : null;
+  const ready = handle.state.status === "ready" ? handle.state.daemon : null;
+  const settled =
+    !endpoint ||
+    handle.failed ||
+    (!!ready &&
+      (!providerMachine.supported ||
+        (providerMachine.workspaceReady && (!!providerMachine.data || !!providerMachine.error))));
+  const usageHost: UsageHost = !settled
+    ? "reaching"
+    : !ready || !handle.transport
+      ? "offline"
+      : ready.capabilities?.includes(PROVIDER_USAGE_CAPABILITY)
+        ? handle.transport
+        : "outdated";
   useEffect(() => {
     onUsageHost(machine.id, usageHost);
-    return () => onUsageHost(machine.id, null);
+    return () => onUsageHost(machine.id, "offline");
   }, [machine.id, onUsageHost, usageHost]);
   return (
     <MachineAssignmentCard
@@ -1545,7 +1618,12 @@ function PickerUsage({ usage: state }: { usage: SubscriptionUsageState | undefin
   if (!state || (!state.usage && state.loading))
     return <span className="mt-2 block h-5 rounded bg-muted/60 motion-safe:animate-pulse" />;
   const usage = state.usage;
-  if (!usage || usage.status !== "available" || !usage.windows.length) return null;
+  if (!usage || usage.status !== "available" || !usage.windows.length) {
+    const reason = state.error ?? usage?.message;
+    return reason ? (
+      <span className="mt-0.5 block text-xs text-muted-foreground">{reason}</span>
+    ) : null;
+  }
   return (
     <span className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
       {usage.windows.map((measured) => {
@@ -1588,6 +1666,7 @@ function SubscriptionLibraryRow({
   usageSupported,
   elsewhere,
   onAccount,
+  onAccountUnchecked,
   onConnect,
   onRename,
   onRemove,
@@ -1607,6 +1686,8 @@ function SubscriptionLibraryRow({
   usage: SubscriptionUsageState | undefined;
   usageSupported: boolean;
   onAccount: (id: string, account: AgentAccount) => void;
+  /** Its sign-in could not be read on this computer. */
+  onAccountUnchecked: (id: string) => void;
   onConnect: () => void;
   onRename: (entry: LibraryAccount, name: string | undefined) => Promise<unknown>;
   onRemove: () => void;
@@ -1633,14 +1714,15 @@ function SubscriptionLibraryRow({
         setFailure(null);
       },
       () => {
-        if (!cancelled && !accountRef.current)
-          setFailure({ connection, providerId: entry.id, epoch });
+        if (cancelled || accountRef.current) return;
+        setFailure({ connection, providerId: entry.id, epoch });
+        onAccountUnchecked(entry.id);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [connection, entry.id, usable, epoch, onAccount, workspaceReady]);
+  }, [connection, entry.id, usable, epoch, onAccount, onAccountUnchecked, workspaceReady]);
   const failed =
     failure?.connection === connection &&
     failure.providerId === entry.id &&
@@ -1803,12 +1885,8 @@ function SubscriptionUsage({ usage: state }: { usage: SubscriptionUsageState | u
         ))}
       </div>
     );
-  if (state.error && !state.usage)
-    return (
-      <p className="mt-2.5 min-h-11 text-xs text-muted-foreground" title={state.error}>
-        Usage unavailable
-      </p>
-    );
+  if (state.error && (!state.usage || state.usage.status !== "available"))
+    return <p className="mt-2.5 min-h-11 text-xs text-muted-foreground">{state.error}</p>;
   const usage = state.usage;
   if (!usage) return null;
   if (usage.status !== "available" || !usage.windows.length)

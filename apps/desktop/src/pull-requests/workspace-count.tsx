@@ -5,11 +5,11 @@ import type { WorkspacePullRequests, WorkspaceProject } from "@concors/protocol"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { CompactLayoutContext } from "@/components/compact-layout";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
-import { byOpenCount, pullRequestsLabel, repositoryLabel } from "./labels";
-import { workspaceOpenCount } from "./store";
+import { pullRequestsLabel, repositoryLabel } from "./labels";
+import { heldCount, workspaceOpenCount } from "./store";
 
 /**
- * A workspace's open pull request count, in its sidebar row. Hovering
+ * The open pull requests a workspace holds, in its sidebar row. Hovering
  * shows each repository's share, each opening that repository's pull requests; clicking the count
  * (or tapping, where there is no hover) opens the whole workspace's. Nothing is shown when the
  * workspace has none. Everything stays in Concors.
@@ -46,7 +46,9 @@ export function WorkspacePullRequestCount({
     </button>
   );
   if (mobile) return trigger;
-  const repositories = byOpenCount(listing.repositories);
+  const repositories = listing.repositories
+    .filter((repository) => repository.error || heldCount(repository))
+    .sort((a, b) => heldCount(b) - heldCount(a) || a.name.localeCompare(b.name));
   const names = repositories.map((repository) => repository.name);
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={150} closeDelay={100}>
@@ -65,10 +67,7 @@ export function WorkspacePullRequestCount({
                     setOpen(false);
                     onOpen(project.id, repository.name);
                   }}
-                  className={cn(
-                    "group/repository flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-ui hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
-                    !repository.openCount && "text-muted-foreground",
-                  )}
+                  className="group/repository flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-ui hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
                   <span className="min-w-0 flex-1 truncate">
                     {repositoryLabel(repository.name, names)}
@@ -78,7 +77,7 @@ export function WorkspacePullRequestCount({
                     aria-hidden="true"
                   />
                   <span className="w-5 text-right text-xs text-muted-foreground tabular-nums">
-                    {repository.error ? "–" : repository.openCount}
+                    {repository.error ? "–" : heldCount(repository)}
                   </span>
                 </button>
               </SidebarTooltip>

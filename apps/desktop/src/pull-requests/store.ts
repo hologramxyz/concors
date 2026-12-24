@@ -2,6 +2,7 @@ import type { DaemonConnection } from "@concors/daemon-client";
 import {
   PULL_REQUESTS_CAPABILITY,
   PULL_REQUEST_STATES_CAPABILITY,
+  type PullRequestRepository,
   type PullRequestState as ListedState,
   type WorkspacePullRequests,
   type WorkspaceProject,
@@ -43,8 +44,16 @@ export const unavailablePullRequests: PullRequestState = {
   workspaces: new Map(),
 };
 
+/**
+ * A project's own share of a repository: the pull requests whose branch is in its folder. Several
+ * projects can share a repository, so its whole count would say the same of each. An older daemon
+ * does not say which those are, and then it is the whole count.
+ */
+export const heldCount = ({ held, openCount }: Pick<PullRequestRepository, "held" | "openCount">) =>
+  held?.length ?? openCount;
+
 export function workspaceOpenCount(listing: WorkspacePullRequests | undefined): number {
-  return listing?.repositories.reduce((sum, repository) => sum + repository.openCount, 0) ?? 0;
+  return listing?.repositories.reduce((sum, repository) => sum + heldCount(repository), 0) ?? 0;
 }
 
 /** Workspaces can share a repository (a folder and one of its checkouts): count it once. */

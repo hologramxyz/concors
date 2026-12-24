@@ -244,7 +244,11 @@ export function CreateBotDialog({
             )}
             {external ? (
               <>
-                <ExternalSetup provider={external} />
+                <ExternalSetup
+                  key={external}
+                  provider={external}
+                  replies={!!home.data?.externalReplies}
+                />
                 <p className={fieldHelp}>
                   The template sets the starting name. Your connected provider controls instructions
                   and models.

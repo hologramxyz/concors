@@ -55,8 +55,16 @@ it("reports accounts without plan limits instead of failing", () => {
   );
   expect(apiKey).toMatchObject({ status: "unsupported", windows: [], planLabel: null });
   expect(apiKey.message).toContain("subscriptions");
-  expect(readClaudePlanUsage({ rate_limits_available: true }, now).status).toBe("unsupported");
   expect(readClaudePlanUsage("nonsense", now).status).toBe("unsupported");
+});
+
+it("says the lookup failed when a plan's limits are not returned", () => {
+  const usage = readClaudePlanUsage(
+    { subscription_type: "max", rate_limits_available: true, rate_limits: null },
+    now,
+  );
+  expect(usage).toMatchObject({ status: "error", planLabel: "Max", windows: [] });
+  expect(usage.message).toContain("expired");
 });
 
 it("keeps unusable figures out of the bars", () => {

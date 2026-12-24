@@ -1,7 +1,9 @@
 import {
   folderName,
   WorkspaceSnapshotSchema,
+  type PaneProfile,
   type WorkspaceOperation,
+  type WorkspaceProject,
   type WorkspaceSnapshot,
   type WorkspaceTab,
 } from "./workspace.ts";
@@ -63,10 +65,29 @@ export function validateLayout(tab: WorkspaceTab): void {
     );
 }
 
+/**
+ * A chat started in home keeps its CLI there after it gives the project a folder. New panes
+ * beside it belong in that folder, even on another drive. Keep a worktree or shell's own path.
+ */
+function inheritedDirectory(
+  project: Pick<WorkspaceProject, "directory" | "directoryMode">,
+  source: { profile: PaneProfile; directory?: string | undefined },
+  home: string | undefined,
+): string {
+  const folder = source.directory;
+  if (!folder) return project.directory;
+  const above = /[\\/]$/.test(folder)
+    ? project.directory.startsWith(folder)
+    : project.directory.startsWith(folder + "/") || project.directory.startsWith(folder + "\\");
+  const fromHome = project.directoryMode === "pinned" && folder === home;
+  return source.profile === "chat" && (fromHome || above) ? project.directory : folder;
+}
+
 /** Pure commands; neither rendering nor process creation belongs in this reducer. */
 export function applyWorkspaceOperation(
   current: WorkspaceSnapshot,
   op: WorkspaceOperation,
+  home?: string,
 ): WorkspaceSnapshot {
   const state = WorkspaceSnapshotSchema.parse(current);
   const profiles = state.terminalProfiles ?? DEFAULT_TERMINAL_PROFILES;
@@ -173,7 +194,7 @@ export function applyWorkspaceOperation(
             )
           : undefined;
         const directory =
-          source?.kind === "pane" ? (source.directory ?? project.directory) : project.directory;
+          source?.kind === "pane" ? inheritedDirectory(project, source, home) : project.directory;
         if (
           project.directoryMode === "follow" &&
           !project.followPaneId &&
@@ -470,7 +491,7 @@ export function applyWorkspaceOperation(
                         }
                       : {}),
                   sessionId: null,
-                  directory: pane.directory ?? project.directory,
+                  directory: inheritedDirectory(project, pane, home),
                 },
               );
             } else if (tab.root === pane.id) closeTab(state, project.id, tab.id);

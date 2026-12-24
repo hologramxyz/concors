@@ -1939,8 +1939,12 @@ test("the demo's Pull requests and Schedules pages show sample work, read-only f
   await ui.getByRole("tab", { name: /Open/ }).click();
   await row.click();
   await expect(ui.getByText("Everything in this preview is simulated.")).toBeVisible();
-  await expect(ui.getByRole("button", { name: /^Merge/ })).toBeDisabled();
-  await expect(ui.getByRole("button", { name: /^Close/ })).toHaveCount(0);
+  const detail = ui.getByRole("article", { name: /^Pull request #/ });
+  await expect(detail.getByRole("region", { name: "Merge status" })).toContainText(
+    "You can't merge this pull request",
+  );
+  await expect(detail.getByRole("button", { name: /open on GitHub/ })).toBeVisible();
+  await expect(detail.getByRole("button", { name: /^(Merge|Close)/ })).toHaveCount(0);
   await openMobileSettingsPage(ui, "Schedules");
   await expect(ui.getByText(/Update its Concors service/)).toHaveCount(0);
   await expect(ui.getByText("Morning review")).toBeVisible();

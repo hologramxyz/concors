@@ -148,6 +148,15 @@ export class TestAgentProvider implements AgentProvider {
     this.requests.push({ method, params });
     if (method === "session/controls")
       return {
+        ...(this.provider === "claude"
+          ? {
+              modes: [
+                { id: "default", label: "Always ask" },
+                { id: "bypassPermissions", label: "Bypass permissions" },
+              ],
+              currentMode: "default",
+            }
+          : {}),
         // As the harnesses report it: a Claude Max sign-in, Codex on an OpenAI API key, and
         // nothing said by the others.
         billing:
@@ -744,9 +753,11 @@ export class TestAgentProvider implements AgentProvider {
               "> **Part 1: Railway**",
               ">",
               "> 1. Open the project.",
+              '>    ::browser-complete{title="Checked project"}',
               "> 2. Click **+ New**.",
               ">",
               "> > A note inside the prompt.",
+              '> > ::browser-complete{title="Checked prompt"}',
               "",
               "That's all.",
             ].join("\n"),
