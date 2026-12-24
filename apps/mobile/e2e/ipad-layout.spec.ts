@@ -204,8 +204,11 @@ test("an unfolded iPhone Duo on its side keeps the tabs in the header's one row"
   const divider = await ui
     .locator(".mobile-pane-column")
     .nth(1)
-    .evaluate((column) => getComputedStyle(column).borderImageSource);
-  expect(divider).toContain("rgba(0, 0, 0, 0) 68px");
+    .evaluate((column) => {
+      const style = getComputedStyle(column);
+      return [style.borderLeftColor, style.backgroundPositionY, style.backgroundSize];
+    });
+  expect(divider).toEqual(["rgba(0, 0, 0, 0)", "68px", "1px calc(100% - 68px)"]);
   await page.screenshot({ path: test.info().outputPath("duo-one-row-header.png") });
 });
 
