@@ -1095,6 +1095,38 @@ test("a tab that grows wider keeps the selected tab after it in view", async ({ 
   await page.screenshot({ path: test.info().outputPath("mobile-tab-pushed.png") });
 });
 
+test("a phone unfolding keeps the selected tab in view", async ({ page }) => {
+  const ui = await enter(page);
+  const strip = tabStrip(ui);
+  for (let count = 3; count <= 6; count++) {
+    await newTab(ui);
+    await ui
+      .getByRole("dialog", { name: "New tab", exact: true })
+      .getByRole("button", { name: "New chat", exact: true })
+      .click();
+    await expect(strip.locator("[data-pane-choice]")).toHaveCount(count);
+  }
+  const hidden = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip")?.getBoundingClientRect();
+      const active = node.querySelector("[data-active-tab]")?.getBoundingClientRect();
+      if (!list || !active) return Infinity;
+      return Math.max(list.left - active.left, active.right - list.right, 0);
+    });
+  const scrolled = () =>
+    strip.evaluate((node) => {
+      const list = node.querySelector(".tab-strip");
+      return list ? list.scrollWidth - list.clientWidth : 0;
+    });
+  await expect(strip.locator("[data-pane-choice]").last()).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+  // The wider strip starts again from its first tab, which is not the person scrolling there.
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(ui.locator(".mobile-sidebar")).toHaveAttribute("aria-hidden", "false");
+  expect(await scrolled()).toBeGreaterThan(0);
+  await expect.poll(hidden).toBeLessThanOrEqual(1);
+});
+
 test("tab menus pin, fork and delete chats with desktop's actions, and undo a delete", async ({
   page,
 }) => {

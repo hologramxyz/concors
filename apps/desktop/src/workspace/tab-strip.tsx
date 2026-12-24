@@ -61,8 +61,15 @@ export function TabStrip({
     const list = listRef.current;
     const content = contentRef.current;
     if (!list || !content) return;
-    const onResize = () => revealIfClipped(list, content, inView.current);
+    let width = list.clientWidth;
+    const onResize = () => {
+      width = list.clientWidth;
+      revealIfClipped(list, content, inView.current);
+    };
     const onScroll = () => {
+      // The strip changing width moves its scroll before the resize is seen: a fold opening, a
+      // turn. That is not the person scrolling, so it says nothing of where they left the tab.
+      if (list.clientWidth !== width) return;
       const range = activeRange(content);
       inView.current = !range || overlapsStrip(list, range);
     };
