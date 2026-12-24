@@ -1065,7 +1065,7 @@ export function TeamConversation({
         fromBot: !!m.botId,
       });
       const last = !sameGroup(m, options.next);
-      const resumed = mine ? arrivals.resume(m.id, duration("base")) : null;
+      const resumed = arrivals.resume(m.id, duration("base"));
       // A reply that was streaming keeps the avatar it streamed beside.
       const replyTo = m.botId ? arrivals.replyTo(m.id) : undefined;
       return (
