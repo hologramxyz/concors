@@ -72,9 +72,13 @@ export const Pages: Story = {
     const height = dialog.offsetHeight;
     await expect(within(dialog).queryByRole("button", { name: "Skip" })).toBeNull();
     await expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
-    // Measured from the dialog's edge, since the opening zoom moves both.
-    const inset = () =>
-      dialog.getBoundingClientRect().right - button("Next").getBoundingClientRect().right;
+    // Measured from the dialog's edge, in the dialog's own pixels: the opening zoom moves both
+    // edges and scales the gap between them, and it can still be running at the second reading.
+    const inset = () => {
+      const box = dialog.getBoundingClientRect();
+      const gap = box.right - button("Next").getBoundingClientRect().right;
+      return (gap * dialog.offsetWidth) / box.width;
+    };
     const next = inset();
 
     await userEvent.click(button("Next"));
