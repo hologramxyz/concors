@@ -285,7 +285,7 @@ test("an unfolded iPhone Duo on its side takes a dragged tab on either side and 
   await expect.poll(ids).toEqual([second, terminal]);
 
   // Let go over the header, the tab goes nowhere.
-  const header = await center(ui.locator(".mobile-header-row").first());
+  const header = await center(ui.locator(".mobile-header .mobile-picker").first());
   await drag(page, await center(tabs.nth(0)), { x: header.x, y: header.y }, { rest: 300 });
   await expect(drop).toHaveCount(0);
   expect(await ids()).toEqual([second, terminal]);
