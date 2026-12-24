@@ -31,7 +31,11 @@ import { useAgents } from "@/agents/context";
 import { SidebarToggle } from "@/components/sidebar-toggle";
 import { cn } from "cn";
 import { useWindowChrome } from "@/window/context";
-import type { WorkspaceSnapshot, WorkspaceOperation } from "@concors/protocol";
+import {
+  nextWorkspaceTabName,
+  type WorkspaceSnapshot,
+  type WorkspaceOperation,
+} from "@concors/protocol";
 import type { View } from "@/navigation";
 import { type SignedInAuth } from "@/auth/auth-state";
 import { AccountMenu } from "@/components/account-menu";
@@ -318,6 +322,28 @@ export function AppSidebar(props: AppSidebarProps) {
                               }
                               execute={execute}
                               onCommand={command}
+                              onCreateTab={(project, profile, terminalProfileId) => {
+                                const tabId = crypto.randomUUID();
+                                void execute({
+                                  kind: "tab.create",
+                                  projectId: project.id,
+                                  expectedVersion: project.version,
+                                  tabId,
+                                  paneId: crypto.randomUUID(),
+                                  name: nextWorkspaceTabName(project.tabs),
+                                  profile,
+                                  ...(terminalProfileId ? { terminalProfileId } : {}),
+                                }).then(
+                                  // Also leaves the page or machine that was on screen for it.
+                                  () =>
+                                    fleet.visit(host, {
+                                      kind: "project",
+                                      id: project.id,
+                                      tab: tabId,
+                                    }),
+                                  fleet.report,
+                                );
+                              }}
                             />
                             {workspace?.projects.length === 0 && (
                               <EmptyState compact title="No projects yet" />
