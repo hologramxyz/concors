@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { expect, signedIn, test } from "./signed-in";
 import { chooseProvider } from "./support/agents";
 import { seedProject } from "./support/projects";
@@ -1377,7 +1377,10 @@ test("the page never moves for floating chats or the Bots list", async ({ page }
   await expect(channel.getByText("Message number 29").first()).toBeVisible();
   await still(page.getByPlaceholder("Message #launch"), channel.getByRole("log").locator("> div"));
 
-  await seedProject(page, "Website", tmpdir());
+  // Tasks survive closing a project and follow its directory when reopened.
+  const project = test.info().outputPath("project");
+  await mkdir(project, { recursive: true });
+  await seedProject(page, "Website", project);
   await page.getByRole("button", { name: "New tab options", exact: true }).click();
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
   await chooseProvider(page);
