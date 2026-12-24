@@ -40,6 +40,14 @@ export const ARRIVE =
   "motion-safe:animate-in motion-safe:animation-duration-(--ds-motion-duration-base) motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
 
 /**
+ * A reply's bubble taking the working row's place: the same fade and rise, but only once the dots
+ * have faded out (`quick-out`), in the rest of the entrance's `base` (`fast`), so the dots and the
+ * reply's first letters never share a frame and the hand-over is no longer than an entrance.
+ */
+const HAND_OVER =
+  "motion-safe:animate-in motion-safe:delay-(--ds-motion-duration-quick-out) motion-safe:animation-duration-(--ds-motion-duration-fast) motion-safe:fill-mode-backwards motion-safe:ease-ds-out motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1";
+
+/**
  * A working row's entrance: the fade and rise of a message (ARRIVE), held back `after` ms so it
  * starts once your message's own entrance has finished. Decided when the row mounts and kept, so a
  * later render never restarts it. Without `after` (a conversation opened while its bot works), the
@@ -438,7 +446,7 @@ export function LiveBubble({
       ref={bubble}
       data-live-bubble=""
       // Positioned, so it paints over the absolutely placed status it hands over from.
-      className={cn("relative", arrive && ARRIVE, className)}
+      className={cn("relative", arrive && (from ? HAND_OVER : ARRIVE), className)}
       {...props}
     >
       <div ref={content}>{children}</div>
